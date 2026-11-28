@@ -172,7 +172,7 @@ impl Shell {
     }
 
     pub(crate) fn room_leave(&mut self, cx: &mut Context<Self>) {
-        if self.rooms.leave() {
+        if Multiplayer::leave_and_close(self, cx) {
             cx.notify();
         }
     }
@@ -425,6 +425,26 @@ impl Multiplayer {
         Self::withdraw(host, window, cx);
         Self::launch(host, window, cx);
         Self::match_host(host, cx);
+        // The game going back to the main menu after a room is a leave: close it, so the player can't carry the
+        // room's borrowed ids into Career. The game's status is polled here too, so this holds even while the
+        // launcher isn't on the Multiplayer page as the game runs.
+        let (quit_to_menu, poll_session_game) = {
+            let (m, needs) = <H as Host<Self>>::split(host);
+            (
+                m.session.is_some()
+                    && needs.running
+                    && m.game.closing.is_none()
+                    && !m.leaving
+                    && m.game.left_to_menu(m.lobby.game.as_ref()),
+                m.session.is_some() && m.lobby.game_due(Instant::now()),
+            )
+        };
+        if quit_to_menu {
+            Self::leave_and_close(host, cx);
+        }
+        if poll_session_game {
+            Self::poll_game(host, cx);
+        }
         let dialog = window.has_active_dialog(cx);
         let (m, needs) = <H as Host<Self>>::split(host);
         let mut changed = !dialog && m.drop_held();
@@ -463,6 +483,7 @@ impl Multiplayer {
             if let Some(fix) = m.fix.view() {
                 fix::patch(&mut state, &fix);
             }
+            fix::hide_unbuilt_mismatch(&mut state);
             if m.state.as_ref() != Some(&state) {
                 m.state = Some(state);
                 changed = true;
@@ -603,6 +624,62 @@ impl Multiplayer {
             }
         }
         m.game.closing = Some(pids);
+        true
+    }
+
+    /// Closes the room's F1 25 when the player leaves the room, so a left-over game can't open Career on the
+    /// room's borrowed registry ids and save over a real career. It logs a stop failure rather than notifying,
+    /// as the leave paths carry no window; the game exiting on its own already leaves the room through
+    /// [`Multiplayer::watch_game`], which this does not touch.
+    pub(super) fn close_room_game<H: Host<Self>>(host: &mut H) -> bool {
+        let (m, needs) = host.split();
+        let Some(dir) = needs.game_dir else {
+            return false;
+        };
+        let pids: Vec<u32> = needs
+            .processes
+            .iter()
+            .filter(|g| g.is_in(dir))
+            .map(|g| g.pid)
+            .collect();
+        if pids.is_empty() {
+            return false;
+        }
+        swofty_core::session::request_stop(&needs.store.root);
+        let mut closing = Vec::new();
+        for pid in &pids {
+            match swofty_core::platform::process::stop_process(*pid) {
+                Ok(()) => closing.push(*pid),
+                Err(e) => crate::app::app_log::action("stop f1 25").failed(&e),
+            }
+        }
+        let closed = !closing.is_empty();
+        if closed {
+            m.game.closing = Some(closing);
+        }
+        closed
+    }
+
+    /// Leaves the room and closes its F1 25, opening the outro interstitial while the close runs. Shared by the
+    /// Leave button and the tick's watch for the game going back to the main menu. True when a room was left.
+    pub(super) fn leave_and_close<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) -> bool {
+        if !host.split().0.leave() {
+            return false;
+        }
+        if Self::close_room_game(host) {
+            host.split().0.outro = Some(std::time::Instant::now());
+            cx.spawn(async move |this, cx| {
+                for _ in 0..OUTRO.as_secs() {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(1))
+                        .await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         true
     }
 

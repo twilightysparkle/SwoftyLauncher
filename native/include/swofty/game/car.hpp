@@ -542,6 +542,8 @@ inline constexpr address<"Car_Tyres_CompletePitstopForCarList"> Car_Tyres_Comple
 inline constexpr address<"Car_Upgrades_ApplyToVehicle"> Car_Upgrades_ApplyToVehicle{}; // L3 experimental
 inline constexpr address<"Car_Upgrades_CalcNonLinearMass"> Car_Upgrades_CalcNonLinearMass{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_CalcTypeMass"> Car_Upgrades_CalcTypeMass{}; // L2 experimental
+using Car_WheelPart_Detach_t = void(void *part, uint8_t notify);
+inline constexpr fn<"Car_WheelPart_Detach", Car_WheelPart_Detach_t> Car_WheelPart_Detach{}; // L2 experimental
 inline constexpr address<"Car_Write_Differential"> Car_Write_Differential{}; // L2 experimental
 inline constexpr address<"Car_Write_EnergyRecovery"> Car_Write_EnergyRecovery{}; // L2 experimental
 inline constexpr address<"Car_Write_Engine"> Car_Write_Engine{}; // L2 experimental
@@ -554,6 +556,8 @@ inline constexpr site<"site_Car_AeroStoreRearDownforce"> site_Car_AeroStoreRearD
 inline constexpr site<"site_Car_AeroStoreTotalDrag"> site_Car_AeroStoreTotalDrag{}; // L2 experimental
 inline constexpr site<"site_Car_AeroStoreTotalLift"> site_Car_AeroStoreTotalLift{}; // L2 experimental
 inline constexpr site<"site_Car_ChassisRegistryCount"> site_Car_ChassisRegistryCount{}; // L2 experimental
+inline constexpr site<"site_Car_ContactModify_AssistCheck"> site_Car_ContactModify_AssistCheck{}; // L2 experimental
+inline constexpr site<"site_Car_ContactModify_Exit"> site_Car_ContactModify_Exit{}; // L2 experimental
 inline constexpr site<"site_Car_EngineDriveTorque"> site_Car_EngineDriveTorque{}; // L2 experimental
 inline constexpr call<"site_Car_EngineStepInput_UpdateWearCall"> site_Car_EngineStepInput_UpdateWearCall{}; // L2 experimental
 inline constexpr site<"site_Car_ErsGearModifierLoad"> site_Car_ErsGearModifierLoad{}; // L2 experimental
