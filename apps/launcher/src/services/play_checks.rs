@@ -93,6 +93,8 @@ pub(crate) struct Checked {
     pub damaged: Vec<Damaged>,
     /// The notes hold the last build's HUD customisation warning.
     pub hud_noted: bool,
+    /// The addons that draw over the game while RivaTuner Statistics Server is running.
+    pub rtss: Vec<String>,
 }
 
 pub(crate) fn run(inputs: Inputs) -> Checked {
@@ -172,6 +174,25 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         }
         _ => Verdict::Go,
     };
+    let rtss = timings.time("rtss", || {
+        let painters = swofty_core::diagnostics::overlay_guard::painters(&store, &profile);
+        if painters.is_empty() {
+            return Vec::new();
+        }
+        swofty_core::diagnostics::overlay_guard::rtss_hides(
+            &painters,
+            swofty_core::platform::process::rtss_running(),
+        )
+    });
+    if !rtss.is_empty() {
+        let mut line = String::new();
+        let _ = write!(
+            line,
+            "[play] rtss.exe is running, so {} cannot draw over the game",
+            rtss.join(", ")
+        );
+        lines.push(line);
+    }
     let room = timings.time("room", || Room::now(&store.root));
     Checked {
         profile,
@@ -184,7 +205,21 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         lines,
         damaged,
         hud_noted,
+        rtss,
     }
+}
+
+pub(crate) fn rtss_title() -> &'static str {
+    tr("RivaTuner Statistics Server is running")
+}
+
+pub(crate) fn rtss_text(addons: &[String]) -> String {
+    trf!(
+        "RivaTuner Statistics Server is running, and while it is, {addons} can't draw over the game. Exit \
+         RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play. To keep them \
+         running, add F1_25.exe in RivaTuner Statistics Server and set its Application detection level to None.",
+        addons = addons.join(", ")
+    )
 }
 
 pub(crate) fn hud_editor_title() -> &'static str {
@@ -971,6 +1006,46 @@ mod tests {
             "{:?}",
             checked.lines
         );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn the_rtss_warning_names_the_addons_and_says_what_to_exit() {
+        assert_eq!(
+            rtss_text(&["F1 Broadcast Overlay".into(), "Pitlane".into()]),
+            "RivaTuner Statistics Server is running, and while it is, F1 Broadcast Overlay, Pitlane can't draw \
+             over the game. Exit RivaTuner Statistics Server and MSI Afterburner from the system tray, then \
+             press Play. To keep them running, add F1_25.exe in RivaTuner Statistics Server and set its \
+             Application detection level to None."
+        );
+    }
+
+    #[test]
+    fn an_overlay_addon_is_checked_against_rtss_only_where_it_can_run() {
+        let root = std::env::temp_dir().join(format!("swofty-play-rtss-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let src = root.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(
+            src.join("swofty.json"),
+            r#"{"schema_version":1,"id":"a.hud","name":"Hud","version":"1.0.0","author":"a",
+                "compat":{"game":"f1_25"},"experimental_features":["overlay"]}"#,
+        )
+        .unwrap();
+        let store = Store::new(root.join("data"));
+        store.create_profile("p", None).unwrap();
+        store.install_addon(&src).unwrap();
+        store
+            .update_profile("p", |p| p.set_enabled("a.hud", true))
+            .unwrap();
+        let checked = run(Inputs {
+            store: store.clone(),
+            profile: "p".into(),
+            game: root.join("game"),
+            build_id: None,
+        });
+        assert!(checked.rtss.is_empty() || swofty_core::platform::process::rtss_running());
+        assert!(checked.timings.line().contains("rtss "));
         std::fs::remove_dir_all(&root).ok();
     }
 }

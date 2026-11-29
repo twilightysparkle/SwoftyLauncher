@@ -2,6 +2,7 @@ use super::Pill;
 use crate::services::library::AddonIcon;
 use crate::ui::scale::px;
 use crate::ui::theme::Palette;
+use crate::ui::tokens::space::GUTTER;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::*;
@@ -112,6 +113,84 @@ pub(crate) fn avatar(name: &str, size: f32, p: Palette) -> Div {
     } else {
         monogram(name, size, p)
     }
+}
+
+/// A colour of the accent's family picked by `id`, the same one each time.
+pub(crate) fn face_color(id: &str, p: Palette) -> Hsla {
+    let hash = id
+        .bytes()
+        .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
+    Hsla {
+        h: (p.accent.h + (hash % 12) as f32 / 12.).fract(),
+        ..p.accent
+    }
+}
+
+/// A person's round avatar: their picture, else the first letter of their name on their colour.
+pub(crate) fn face(image: Option<&Arc<Image>>, id: &str, name: &str, size: f32, p: Palette) -> Div {
+    let face = div()
+        .size(px(size))
+        .flex_shrink_0()
+        .rounded_full()
+        .overflow_hidden();
+    match image {
+        Some(image) => face.child(img(image.clone()).size_full().rounded_full()),
+        None => {
+            let c = face_color(id, p);
+            let letter: String = name.trim().chars().take(1).flat_map(char::to_uppercase).collect();
+            face.flex()
+                .items_center()
+                .justify_center()
+                .bg(c.opacity(0.16))
+                .border_1()
+                .border_color(c.opacity(0.45))
+                .text_color(c)
+                .text_size(px(size * 0.44))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(letter)
+        }
+    }
+}
+
+/// The warning above a page whose server couldn't be reached: what that means, the error, and a way to retry.
+pub(crate) fn offline_banner(
+    what: impl Into<SharedString>,
+    detail: String,
+    action: impl IntoElement,
+    p: Palette,
+) -> Div {
+    h_flex()
+        .mx(px(GUTTER))
+        .mb(px(12.))
+        .px(px(12.))
+        .py(px(8.))
+        .gap(px(10.))
+        .flex_shrink_0()
+        .items_center()
+        .rounded(px(8.))
+        .bg(p.warning.opacity(0.08))
+        .border_1()
+        .border_color(p.warning.opacity(0.4))
+        .child(Icon::new(IconName::CloudOff).size(px(15.)).text_color(p.warning))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(what.into()),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.text_muted)
+                        .truncate()
+                        .child(detail),
+                ),
+        )
+        .child(action)
 }
 
 pub(crate) fn label(title: impl Into<SharedString>, p: Palette) -> Div {

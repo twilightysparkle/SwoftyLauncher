@@ -10,9 +10,11 @@
 #include <swofty/mixin.hpp>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <string>
 
 namespace hud::slots {
@@ -108,17 +110,17 @@ void arm()
     });
 }
 
-uint32_t pick(const Reader<Mem> &r, uintptr_t d, uintptr_t ctrl, const std::string &k)
+void note_fallback(const std::string &slot_key, const Pick &p)
 {
-    uint32_t first_found = 0;
-    for (const char *l : kLayouts) {
-        uint32_t ek = djb2(std::string(l) + k);
-        if (ctrl && r.layout_has(d, ctrl, ek))
-            return ek;
-        if (!first_found && r.entry(d, ek).found)
-            first_found = ek;
+    static std::mutex mu;
+    static std::set<std::string> seen;
+    std::string id = slot_key + "/" + p.current;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        if (!seen.insert(id).second)
+            return;
     }
-    return first_found;
+    swofty::log("[hud] %s: no placement in layout %s, using layout %s's", slot_key.c_str(), p.current, p.layout);
 }
 
 }
@@ -127,9 +129,13 @@ uint32_t pick(const Reader<Mem> &r, uintptr_t d, uintptr_t ctrl, const std::stri
 extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, const void *caller, SwoftyHudSlotState *out)
 {
     namespace s = hud::slots;
-    if (!out || out->size < sizeof(SwoftyHudSlotState))
+    constexpr size_t kV1Size = offsetof(SwoftyHudSlotState, default_x);
+    if (!out || out->size < kV1Size)
         return 2;
-    std::memset(reinterpret_cast<char *>(out) + sizeof(uint32_t), 0, sizeof(SwoftyHudSlotState) - sizeof(uint32_t));
+    s::Default def;
+    if (out->size >= sizeof(SwoftyHudSlotState) && out->has_default)
+        def = {true, out->default_x, out->default_y};
+    std::memset(reinterpret_cast<char *>(out) + sizeof(uint32_t), 0, out->size - sizeof(uint32_t));
     out->scale = 1;
     out->opacity = 1;
     out->enabled = 1;
@@ -148,9 +154,12 @@ extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, con
     if (k.empty())
         return 1;
     uintptr_t ctrl = r.any_controller(d);
-    uint32_t ek = s::pick(r, d, ctrl, k);
+    s::Pick pk = s::pick(r, d, ctrl, k, def, !editor);
+    uint32_t ek = pk.key;
     if (!ek)
         return 1;
+    if (pk.fell_back)
+        s::note_fallback(k, pk);
     s::Entry e = r.entry(d, ek);
     if (!e.found)
         return 1;
@@ -174,4 +183,4 @@ extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, con
     return 0;
 }
 
-extern "C" __declspec(dllexport) uint32_t SwoftyCoreHudSlotVersion(void) { return 1; }
+extern "C" __declspec(dllexport) uint32_t SwoftyCoreHudSlotVersion(void) { return 2; }

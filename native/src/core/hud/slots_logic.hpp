@@ -186,4 +186,85 @@ template <class Mem> struct Reader {
     }
 };
 
+inline constexpr float kPlacedEpsilon = 0.005f;
+
+struct Default {
+    bool known = false;
+    float x = 0, y = 0;
+};
+
+inline bool placed(const Entry &e, const Default &d)
+{
+    if (!e.found)
+        return false;
+    if (!d.known)
+        return true;
+    auto far = [](float a, float b) { return a - b > kPlacedEpsilon || b - a > kPlacedEpsilon; };
+    return far(e.x, d.x) || far(e.y, d.y) || far(e.scale, 1.0f) || !e.enabled;
+}
+
+struct Pick {
+    uint32_t key = 0;
+    const char *layout = nullptr;
+    const char *current = nullptr;
+    bool fell_back = false;
+};
+
+template <class Mem>
+Pick pick(const Reader<Mem> &r, uintptr_t data, uintptr_t ctrl, const std::string &slot_key, const Default &def,
+          bool allow_fallback)
+{
+    Pick p;
+    const char *current = nullptr;
+    uint32_t current_key = 0;
+    if (ctrl) {
+        for (const char *l : kLayouts) {
+            uint32_t ek = djb2(std::string(l) + slot_key);
+            if (r.layout_has(data, ctrl, ek)) {
+                current = l;
+                current_key = ek;
+                break;
+            }
+        }
+    }
+    p.current = current;
+    Entry cur;
+    if (current) {
+        cur = r.entry(data, current_key);
+        if (placed(cur, def) || !allow_fallback) {
+            if (cur.found) {
+                p.key = current_key;
+                p.layout = current;
+            }
+            return p;
+        }
+    }
+    uint32_t first_found = 0;
+    const char *first_found_layout = nullptr;
+    for (const char *l : kLayouts) {
+        if (l == current)
+            continue;
+        uint32_t ek = djb2(std::string(l) + slot_key);
+        Entry e = r.entry(data, ek);
+        if (placed(e, def)) {
+            p.key = ek;
+            p.layout = l;
+            p.fell_back = current != nullptr;
+            return p;
+        }
+        if (!first_found && e.found) {
+            first_found = ek;
+            first_found_layout = l;
+        }
+    }
+    if (cur.found) {
+        p.key = current_key;
+        p.layout = current;
+    } else if (first_found) {
+        p.key = first_found;
+        p.layout = first_found_layout;
+    }
+    return p;
+}
+
 }

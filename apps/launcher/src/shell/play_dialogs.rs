@@ -8,6 +8,7 @@ use swofty_core::platform::process::stop_game_in;
 
 use super::Shell;
 use super::launch_alerts::offline_terms;
+use super::play::Launching;
 use swofty_i18n::tr;
 
 impl Shell {
@@ -33,6 +34,36 @@ impl Shell {
                     }
                     window.close_dialog(cx);
                     shell.update(cx, |s, cx| s.play(window, cx)).ok();
+                    false
+                })
+        });
+    }
+
+    pub(crate) fn rtss_warning(&mut self, addons: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let shell = cx.entity().downgrade();
+        let text = crate::services::play_checks::rtss_text(&addons);
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let shell = shell.clone();
+            alert
+                .title(crate::services::play_checks::rtss_title())
+                .description(text.clone())
+                .ok_text(tr("Play anyway"))
+                .show_cancel(true)
+                .on_ok(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    shell
+                        .update(cx, |s, cx| {
+                            let room = s.rooms.game.take_held();
+                            let is_room = room.is_some();
+                            s.launching.rtss_ack_once = true;
+                            if !Launching::play_for(s, room, window, cx) {
+                                s.launching.rtss_ack_once = false;
+                                if is_room {
+                                    s.rooms.launch_result(false);
+                                }
+                            }
+                        })
+                        .ok();
                     false
                 })
         });

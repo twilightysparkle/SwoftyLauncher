@@ -122,6 +122,40 @@ its displacement:
 overlay). The wheel chain tyre wear reads through is `runtime::car_layout::PUNCTURES`, proven on this build. No runtime
 session has checked the new values yet.
 
+## Session clock and race laps
+
+`G_SESSION_CLOCK` and `G_RACE_LAPS` read the session's ruleset. The chain, read in game on this build with the core's own
+reads (the loader.log line `[clock-probe]` while the changes were tested, `SWOFTY_TELEMETRY_VERIFY=1`), and the UDP
+Session packet next to it:
+
+| item | offset | read |
+|---|---|---|
+| `RedFlagSystem.participants` | +0x158 | object whose +0xf0 is the ruleset (`[[RedFlagSystem+0x158]+0xf0]`) |
+| `RedFlagSystem.session_clock` | +0x160 | equals `ruleset+0x2f0` on every session read; the core requires it |
+| ruleset time limit | +0x298 ^ +0x2a0 | float bits xored, seconds: 3600 practice, 1080 Q1, 7200 race |
+| session clock elapsed | clock +0x60 | double seconds; the running byte (+0x98) was 0 on every session read |
+| race lap count | ruleset +0x358 | u32, 5 for a 5 lap race |
+
+The ruleset class is not one class. Races run `RaceRuleset` (`vt_Sess_RaceRuleset`, resolves to RVA `0x57de980` on this
+build, the object's vtable on a race); practice, qualifying and the sprint shootout run another class (`0x57de4c0`) whose
++0x358 is 0. The time limit and the clock sit at the same offsets in both, so the clock group reads on any ruleset whose
+vtable is in the image and whose clock is the red flag system's; the lap count reads only when the vtable is
+`vt_Sess_RaceRuleset`. A running clock (byte +0x98 set) would interpolate from the game timer; no session read has seen
+it, so it is left unread. Time left is `limit - elapsed`, 0 once past the limit, and unread for a limit of 0 or less.
+
+| session (`swofty test session`, Bahrain, UDP on) | type | samples with both | max time left difference | duration | total laps |
+|---|---|---|---|---|---|
+| practice1 | 1 | 36 | 0.79 s | 3600 = UDP | not read (UDP says 1) |
+| qualifying | 5 | 42 | 0.62 s | 1080 = UDP | not read (UDP says 1) |
+| sprint_shootout | 8 | 42 | 0.43 s | = UDP | not read (UDP says 1) |
+| race, 5 laps | 15 | 113 | 0.60 s | 7200 = UDP | 5 = UDP 5 |
+
+The UDP time left updates about once a second, so the difference is its lag. The UDP lap count for practice,
+qualifying and the shootout is 1 and has no counterpart in memory; it keeps coming from UDP.
+
+The struct rows are L2 with no independent `agree` yet, so the generated headers do not declare them: the groups read on
+this build through its `field_proofs` and stay off on the KB build and both EA builds.
+
 ## Automated checks and runtime follow-up
 
 All 26 existing bindings pass checked overlay hints, unique scans and signature checks. Native live/gate/SDK tests cover all groups, missing dependencies, current and old ERS offsets, compounds and inactive-session names/badges. A synthetic PE regression checks shuffled section names. The complete core builds.

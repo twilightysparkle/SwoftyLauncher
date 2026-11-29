@@ -28,7 +28,10 @@ fn embeds_the_posts_in_full_and_the_release_notes_newest_first() {
     let notes = posts.iter().find(|p| p.id == "release/1.2.5").unwrap();
     assert_eq!(notes.title, "Swofty Launcher 1.2.5");
     assert_eq!(notes.version(), "1.2.5");
-    assert_eq!(notes.url.as_deref(), Some("https://f1.swofty.net/releases/1.2.5"));
+    assert_eq!(
+        notes.url.as_deref(),
+        Some("https://launcher.swofty.net/releases/1.2.5")
+    );
     assert!(!notes.summary.is_empty() && !notes.date.is_empty() && notes.body.is_empty());
 }
 

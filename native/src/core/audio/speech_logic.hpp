@@ -105,6 +105,15 @@ public:
     size_t dropped() const { return dropped_; }
     size_t tracked() const { return lines_.size(); }
 
+    bool radio_active() const
+    {
+        for (const Entry &e : lines_)
+            if (e.posted.category == sp::CATEGORY_RADIO &&
+                (e.posted.speaker == "drivers" || e.posted.speaker.rfind("engineer", 0) == 0))
+                return true;
+        return false;
+    }
+
     // Once a frame on the flow thread. serial is the session's serial: a change ends every tracked line as lost.
     template <class Reader, class Emit> void tick(double now, uint64_t serial, Reader &&read, Emit &&emit)
     {

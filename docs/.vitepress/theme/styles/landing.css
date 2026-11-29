@@ -185,6 +185,10 @@
   text-align: center;
 }
 
+.lp--no-shot .lp-hero {
+  padding-bottom: 7rem;
+}
+
 .lp-hero > .lp-waves {
   z-index: 0;
 }
@@ -218,7 +222,6 @@
 .lp-emblem {
   width: clamp(4.5rem, 9vw, 6.5rem);
   height: auto;
-  transform: rotate(-9deg);
   filter: drop-shadow(0 0 1.5rem var(--lp-glow));
 }
 
@@ -251,17 +254,39 @@
   color: var(--lp-mint);
 }
 
+.lp-games {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 9999px;
+  background: rgba(22, 5, 3, 0.9);
+  text-shadow: none;
+}
+
 .lp-game {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  color: var(--lp-gold);
+  padding: 0.2rem 0.9rem;
+  border-radius: 9999px;
+  color: var(--lp-coral-pale);
+  font-size: 1.1rem;
   font-weight: 700;
   text-decoration: none;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
 }
 
 .lp-game:hover {
-  color: var(--lp-text);
+  color: var(--lp-gold);
+}
+
+.lp-game[aria-current] {
+  background-color: var(--lp-gold);
+  color: var(--lp-ink);
 }
 
 .lp-actions {
@@ -870,6 +895,138 @@
 
 .lp-card:hover .lp-card-more .icon {
   transform: translateX(3px);
+}
+
+.lp-section.lp-section--wide {
+  max-width: min(96rem, calc(100% - 3rem));
+}
+
+.lp-game-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 4rem;
+}
+
+.lp-game-head {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 2px solid var(--lp-plum-line);
+}
+
+.lp-game-art {
+  flex-shrink: 0;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 16px;
+  object-fit: cover;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+
+.lp-game-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.lp-game-name h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-family: "Quicksand", ui-sans-serif, sans-serif;
+  font-weight: 700;
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  line-height: 1.2;
+}
+
+.lp-game-name p {
+  margin: 0.3rem 0 0;
+  color: var(--lp-text-dim);
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.lp-badge {
+  padding: 0.25rem 0.7rem;
+  border-radius: 9999px;
+  background: var(--lp-ink);
+  color: var(--lp-gold);
+  font-family: inherit;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+}
+
+.lp-game-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--lp-gold);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.lp-game-link .icon {
+  width: 1em;
+  height: 1em;
+  transition: transform 0.15s;
+}
+
+.lp-game-link:hover .icon {
+  transform: translateX(3px);
+}
+
+.lp-cards.lp-cards--wide {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.lp-card h4 {
+  margin: 0.25rem 0 0;
+  font-family: "Quicksand", ui-sans-serif, sans-serif;
+  font-weight: 700;
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
+
+.lp-card.lp-card--static:hover {
+  border-color: var(--lp-plum-line);
+  background: var(--lp-card);
+  transform: none;
+}
+
+@media (max-width: 1180px) {
+  .lp-cards.lp-cards--wide {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .lp-cards.lp-cards--wide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-section.lp-section--wide {
+    max-width: calc(100% - 2rem);
+  }
+
+  .lp-cards.lp-cards--wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp-game-head {
+    flex-wrap: wrap;
+  }
+
+  .lp-game-art {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
 }
 
 .lp-split--code {

@@ -24,11 +24,14 @@
 // everything after that load for null: an ACCESS_VIOLATION reading 0x80 at F1_25.exe+0x11cdd37 (r15 0, rbx 0, rdi
 // 0x3fff0000) ends the career creation right after the team creation screens.
 //
-// The faulting load is followed by the game's own test of rax, whose null branch skips the car's part rate scaling for
-// that part (0x1411cdd60, 0x29 past the load) and goes on to the next part. A null record resumes there, so the player's
-// part rates keep the values the record-less path gives them. The first occurrences log the registers, the part-rate
-// record keys and a census of the career's entrants (humans, entrants per car kind), the same census the My Team heal logs
-// as the career loads, so the line shows which entrant the local player lacks.
+// r15 is not written again until the function returns, and the pass reads it in three places: lea r13,[r15+0x18]
+// (0x1411cdc75, the base of the seven part pointers), the load above, and mov rax,[r13] (0x1411cdca4), which loads the
+// record's part pointer for each part before storing the part's two rates at +0x3c/+0x40. Those stores are the pass's
+// only effect, so a null record resumes 0x49 past the load, at 0x1411cdd80, the loop's own exit (the compare of r14
+// against 7 jumps there). That code is rsp-relative and nothing after it reads the record. The same code sits at the same
+// offsets on the KB build, Steam 26566308 and EA 1.0.145. The first occurrences log the registers, the part-rate record
+// keys and a census of the career's entrants (humans, entrants per car kind), the same census the My Team heal logs as the
+// career loads, so the line shows which entrant the local player lacks.
 //
 // The site is found by byte scan.
 //
@@ -62,7 +65,6 @@ void record_load(safetyhook::Context &c)
 {
     if (!mp::skips(c.r15))
         return;
-    c.rax = 0;
     c.rip = resume_at;
     if (said.fetch_add(1) >= mp::LOG_LIMIT)
         return;
@@ -73,6 +75,7 @@ void record_load(safetyhook::Context &c)
     r.key = c.rdi;
     r.ruleset = c.r12;
     swofty::log("[myteam] %s", mp::describe(game, r).c_str());
+    swofty::log("[myteam] %s", mp::skipped(resume_at - mp::RESUME, resume_at).c_str());
 }
 
 void setup()
@@ -85,6 +88,12 @@ void setup()
     uintptr_t at = runtime::find(S_RECORD_LOAD, "career", "career");
     if (!at)
         return;
+    uint64_t exit = 0;
+    if (!mem::read(at + mp::RESUME, exit) || !mp::exit_matches(exit)) {
+        swofty::log("[myteam] part rates guard off: the function's exit is not where it was proven to be (0x%llx)",
+                    (unsigned long long)(at + mp::RESUME));
+        return;
+    }
     resume_at = at + mp::RESUME;
     runtime::loader::Installed r = runtime::loader::install(h_record, at, S_RECORD_LOAD.what, record_load);
     if (!r) {
@@ -92,7 +101,7 @@ void setup()
         return;
     }
     swofty::log("[myteam] part rates guard armed: a new My Team career whose local player has no part-rate record skips the "
-                "player's part rates instead of faulting");
+                "player's whole part-rate pass instead of faulting");
 }
 
 }

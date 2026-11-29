@@ -1,0 +1,11 @@
+{
+  "track": {
+    "okayama_career": {
+      "code": "okayama_career",
+      "name": "Okayama career copy",
+      "base": "game/suzuka",
+      "files": "track/",
+      "career_only": true
+    }
+  }
+}

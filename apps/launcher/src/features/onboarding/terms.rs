@@ -4,11 +4,12 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_ads::Consent;
+use swofty_core::game::GameId;
 use swofty_i18n::tr;
 
 use super::steps::{COPY_WIDTH, copy, heading};
 use crate::features::ads::{Ads, Unit};
-use crate::shell::{Shell, offline_terms};
+use crate::shell::{Shell, f1_25_terms, usage_note};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 
@@ -37,7 +38,64 @@ pub(super) fn eula(p: Palette) -> Div {
             tr("Read this before you start. You need to accept it to play."),
             p,
         ))
-        .child(card(p).child(offline_terms(p)))
+        .child(
+            card(p).child(
+                v_flex()
+                    .gap(px(20.))
+                    .child(launcher_terms(p))
+                    .child(game_terms(GameId::F1_25, f1_25_terms(p), p))
+                    .child(game_terms(GameId::Overcooked2, overcooked_2_terms(p), p))
+                    .child(usage_note(p)),
+            ),
+        )
+}
+
+fn paragraph(text: &'static str, p: Palette) -> Div {
+    div().text_size(px(13.)).text_color(p.text).child(text)
+}
+
+/// What the launcher is and what it needs, for every game it supports.
+fn launcher_terms(p: Palette) -> Div {
+    v_flex()
+        .gap(px(10.))
+        .child(paragraph(
+            tr("Swofty Launcher is a free launcher and mod loader for F1 25 and Overcooked 2. It is an \
+                independent community project, not affiliated with, endorsed by or sponsored by Electronic Arts, \
+                Codemasters, Formula 1, any Formula 1 team or driver, Team17 or Ghost Town Games."),
+            p,
+        ))
+        .child(paragraph(
+            tr("You need your own legitimately purchased copy of each game you play with it. The launcher does \
+                not include any of these games or any part of them."),
+            p,
+        ))
+}
+
+fn overcooked_2_terms(p: Palette) -> Div {
+    paragraph(
+        tr(
+            "Modded Overcooked 2 plays online only with other Swofty Launcher players. Online play with mods is at \
+            your own risk.",
+        ),
+        p,
+    )
+}
+
+/// One game's own terms, under its name.
+fn game_terms(game: GameId, terms: Div, p: Palette) -> Div {
+    v_flex()
+        .gap(px(10.))
+        .pt(px(16.))
+        .border_t_1()
+        .border_color(p.border_variant)
+        .child(
+            div()
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.text)
+                .child(game.info().name),
+        )
+        .child(terms)
 }
 
 /// The consent page, loading out of sight during the earlier steps, so the ads

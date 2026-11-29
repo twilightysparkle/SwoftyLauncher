@@ -110,6 +110,10 @@ if (g_history->size >= offsetof(ProgressiveHistory, follow_team) + sizeof(g_hist
     team = g_history->follow_team(driver, year);
 ```
 
+## Services the core publishes
+
+- `hud.badge_keys` (version 1): maps one image key to another for the Live image service, so an add-on that reads badges shows what the game's UI shows. See [Image key map](/reference/std/live#image-key-map-hud-badge-keys).
+
 ## Replacing GetProcAddress
 
 A service takes the place of reaching into another addon's DLL by export name. Progressive's own DLLs use the service, like any other addon. This is the export route it replaces:

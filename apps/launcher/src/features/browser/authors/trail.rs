@@ -78,19 +78,31 @@ impl Trail {
         }
     }
 
+    /// Where All addons was left: `scrolled` when it shows now, else where the trail left it.
+    fn grid_scroll(&self, scrolled: Point<Pixels>) -> Point<Pixels> {
+        match (&self.view, self.steps.first()) {
+            (View::Grid, _) => scrolled,
+            (_, Some((View::Grid, at))) => *at,
+            _ => Point::default(),
+        }
+    }
+
     /// Opens the Creators list as a section of its own: back from it is All addons.
     pub(crate) fn creators(&mut self, scrolled: Point<Pixels>) -> Option<Landing> {
         if self.view == View::Creators {
             return None;
         }
-        let grid = match (&self.view, self.steps.first()) {
-            (View::Grid, _) => scrolled,
-            (_, Some((View::Grid, at))) => *at,
-            _ => Point::default(),
-        };
-        self.steps = vec![(View::Grid, grid)];
+        self.steps = vec![(View::Grid, self.grid_scroll(scrolled))];
         self.view = View::Creators;
         Some(Landing::View(View::Creators, Point::default()))
+    }
+
+    /// Opens `to` from outside the browser, as All addons opens it: back from it is All addons, and the views the
+    /// trail held before are left.
+    pub(crate) fn open_afresh(&mut self, to: View, scrolled: Point<Pixels>) -> Landing {
+        self.steps = vec![(View::Grid, self.grid_scroll(scrolled))];
+        self.view = to.clone();
+        Landing::View(to, Point::default())
     }
 
     /// Opens `to` from the Addons page, with `id` open there to come back to.
@@ -126,6 +138,17 @@ impl Shell {
         if let Some(landing) = self.browser.trail.back() {
             self.land(landing, cx);
         }
+    }
+
+    /// Discover on the page of the addon `id`.
+    pub(crate) fn discover_addon(&mut self, id: &str, cx: &mut Context<Self>) {
+        let scrolled = self.browser.scroll.offset();
+        let landing = self
+            .browser
+            .trail
+            .open_afresh(View::Addon(id.to_owned()), scrolled);
+        self.land(landing, cx);
+        self.go(Page::Browser, cx);
     }
 
     pub(crate) fn browse_from_addons(&mut self, id: &str, to: View, cx: &mut Context<Self>) {
@@ -263,6 +286,30 @@ mod tests {
 
     fn addon(id: &str) -> View {
         View::Addon(id.to_owned())
+    }
+
+    #[test]
+    fn an_addon_opened_from_outside_the_browser_leaves_the_old_trail() {
+        let mut t = Trail::default();
+        t.open(addon("a"), down(120.));
+        t.open(View::Author("maker".into()), down(40.));
+        assert_eq!(
+            t.open_afresh(addon("b"), down(0.)),
+            Landing::View(addon("b"), down(0.))
+        );
+        assert_eq!(t.view(), &addon("b"));
+        assert_eq!(t.steps(), [(View::Grid, down(120.))]);
+        assert_eq!(t.back(), Some(Landing::View(View::Grid, down(120.))));
+
+        let mut t = Trail::default();
+        t.open_afresh(addon("c"), down(300.));
+        assert_eq!(t.steps(), [(View::Grid, down(300.))]);
+        t.open_from_addons("mine", addon("d"));
+        assert_eq!(
+            t.open_afresh(addon("e"), down(0.)),
+            Landing::View(addon("e"), down(0.))
+        );
+        assert_eq!(t.steps(), [(View::Grid, down(0.))]);
     }
 
     #[test]

@@ -122,6 +122,18 @@ constexpr size_t max_zones = 64;
 
 namespace red_flag {
 constexpr uintptr_t state = 0x40;
+constexpr uintptr_t ruleset_owner = 0x158, clock = 0x160;
+}
+
+// The session's ruleset: the object at RedFlagSystem +0x158 holds it at +0xf0, and its clock is the object at +0x2f0 that
+// RedFlagSystem +0x160 also points at. The time limit is two floats' bits xored (+0x298 ^ +0x2a0, seconds, 0 for none),
+// the elapsed time the clock's double at +0x60 while its running byte (+0x98) is clear (Sess_RaceRuleset_GetTimeRemaining
+// reads limit minus elapsed), and the race lap count the ruleset's u32 at +0x358.
+namespace ruleset {
+constexpr uintptr_t object = 0xf0, clock = 0x2f0, limit_a = 0x298, limit_b = 0x2a0, total_laps = 0x358;
+constexpr uintptr_t clock_elapsed = 0x60, clock_running = 0x98;
+constexpr float max_limit_s = 86400.f;
+constexpr uint32_t max_laps = 200;
 }
 
 namespace tyres {
@@ -317,6 +329,15 @@ LIVE_TIE(MarshalZone, definition, marshal::zone_def);
 LIVE_TIE(MarshalZone, flag, marshal::zone_flag);
 LIVE_TIE(MarshalZoneDef, start_fraction, marshal::def_start);
 LIVE_TIE(RedFlagSystem, state, red_flag::state);
+LIVE_TIE(RedFlagSystem, participants, red_flag::ruleset_owner);
+LIVE_TIE(RedFlagSystem, session_clock, red_flag::clock);
+LIVE_TIE(ParticipantsComponent, ruleset, ruleset::object);
+LIVE_TIE(SessionRuleset, clock, ruleset::clock);
+LIVE_TIE(SessionRuleset, time_limit_a, ruleset::limit_a);
+LIVE_TIE(SessionRuleset, time_limit_b, ruleset::limit_b);
+LIVE_TIE(SessionRuleset, total_laps, ruleset::total_laps);
+LIVE_TIE(SessionClock, elapsed, ruleset::clock_elapsed);
+LIVE_TIE(SessionClock, running, ruleset::clock_running);
 LIVE_TIE(ControllerSystem, sets, controllers::sets);
 LIVE_TIE(ControllerSystem, vehicle_manager, controllers::count_vec);
 LIVE_TIE(ControllerSystem, sets_built, controllers::built);

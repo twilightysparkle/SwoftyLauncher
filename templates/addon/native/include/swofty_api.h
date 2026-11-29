@@ -584,6 +584,80 @@ typedef struct SwoftyUi {
     int (*set_ref)(const char *path, const char *target);
 } SwoftyUi;
 
+/* Radio lines (swofty/systems/radio.hpp), read through the SwoftyCoreRadio export, so an addon built against
+   this header also loads on an older core (the export is missing there). An addon posts a line of team radio
+   (text, an optional clip of its own) for a driver; the core queues it, plays the clip when there is one and fires
+   radio.line, radio.line.start and radio.line.end on the flow thread, which a receiver shows. Table version 1.
+   post: line is a SwoftyRadioLine (size = sizeof it). The text is UTF-8 of 1 to SWOFTY_RADIO_TEXT_BYTES bytes with
+   no control characters; audio is NULL or a relative path of a .wav (PCM) inside the calling addon's own folder
+   (swofty/addons/<id>/), which must exist; vehicle is a vehicle id (0 to 21) or SWOFTY_RADIO_NO_CAR; driver is NULL
+   or a driver reference ("game/<label>"), carried for receivers to match; at least one of the two is required.
+   duration_ms 0 takes the clip's length, else a length from the text; any other value is clamped to
+   SWOFTY_RADIO_MIN_MS..SWOFTY_RADIO_MAX_MS. *id receives the line's id (bit 31 set, never an id of the game's own
+   voice lines). Returns SWOFTY_RADIO_OK, or why the line was refused (nothing is queued): SWOFTY_RADIO_BAD_TEXT
+   (empty, invalid UTF-8 or a control character), SWOFTY_RADIO_TOO_LONG, SWOFTY_RADIO_BAD_AUDIO (not a relative
+   path inside the addon's folder, missing, or not a PCM .wav), SWOFTY_RADIO_BAD_SPEAKER (an unknown role or
+   category, a vehicle past 21, neither a vehicle nor a driver, an invalid or over-long driver reference),
+   SWOFTY_RADIO_RATE_LIMITED (SWOFTY_RADIO_RATE_LINES calls inside SWOFTY_RADIO_RATE_WINDOW_MS for the addon, refused
+   ones included), SWOFTY_RADIO_FULL (the queue holds SWOFTY_RADIO_QUEUE_LINES lines and none ranks below this one),
+   SWOFTY_RADIO_NO_ADDON (the caller's DLL is in no addon's manifest) or SWOFTY_RADIO_OFF (the core does not run the
+   module on this build, or its feature is off). Any thread.
+   cancel: drops the line of that id the caller posted: a queued one never starts, the playing one stops;
+   SWOFTY_RADIO_OK, or SWOFTY_RADIO_UNKNOWN for no such line of the caller (it ended, or is another addon's).
+   pending: how many of the caller's lines are queued or playing. */
+#define SWOFTY_RADIO_VERSION 1
+#define SWOFTY_RADIO_TEXT_BYTES 240
+#define SWOFTY_RADIO_AUDIO_BYTES 120
+#define SWOFTY_RADIO_DRIVER_BYTES 64
+#define SWOFTY_RADIO_ADDON_BYTES 64
+#define SWOFTY_RADIO_NO_CAR 0xff
+#define SWOFTY_RADIO_MIN_MS 800
+#define SWOFTY_RADIO_MAX_MS 30000
+#define SWOFTY_RADIO_RATE_LINES 8
+#define SWOFTY_RADIO_RATE_WINDOW_MS 10000
+#define SWOFTY_RADIO_QUEUE_LINES 16
+#define SWOFTY_RADIO_WAIT_MS 30000
+enum {
+    SWOFTY_RADIO_ENGINEER = 0,
+    SWOFTY_RADIO_DRIVER = 1,
+};
+enum {
+    SWOFTY_RADIO_OTHER = 0,
+    SWOFTY_RADIO_STRATEGY = 1,
+    SWOFTY_RADIO_INCIDENT = 2,
+};
+enum {
+    SWOFTY_RADIO_OK = 0,
+    SWOFTY_RADIO_OFF = 1,
+    SWOFTY_RADIO_NO_ADDON = 2,
+    SWOFTY_RADIO_BAD_TEXT = 3,
+    SWOFTY_RADIO_TOO_LONG = 4,
+    SWOFTY_RADIO_BAD_AUDIO = 5,
+    SWOFTY_RADIO_BAD_SPEAKER = 6,
+    SWOFTY_RADIO_RATE_LIMITED = 7,
+    SWOFTY_RADIO_FULL = 8,
+    SWOFTY_RADIO_UNKNOWN = 9,
+};
+typedef struct SwoftyRadioLine {
+    uint32_t size;
+    uint8_t vehicle;
+    uint8_t role;
+    uint8_t category;
+    uint8_t reserved;
+    uint32_t duration_ms;
+    const char *driver;
+    const char *text;
+    const char *audio;
+} SwoftyRadioLine;
+
+typedef struct SwoftyRadio {
+    uint32_t size;
+    uint32_t version;
+    int (*post)(const SwoftyRadioLine *line, uint32_t *id);
+    int (*cancel)(uint32_t id);
+    uint32_t (*pending)(void);
+} SwoftyRadio;
+
 /* The list a ui tile event (ui.home.tiles, ui.career_content.tiles, ui.car_category.tiles, ui.era.tiles) hands a
    handler, as a versioned table of C functions: payload version 2 carries `const SwoftyTileList *tiles` next to the
    opaque v1 `list`. `self` is the first argument of every function. A function a core does not implement is NULL (check
@@ -1447,8 +1521,9 @@ typedef struct SwoftyLiveSession {
     uint32_t road_order[SWOFTY_LIVE_MAX_CARS];
     uint32_t on_track;
     /* The session time left and the session's length in seconds (SWOFTY_LIVE_SHAVE_TIME_LEFT) and the race's lap
-       count (SWOFTY_LIVE_SHAVE_TOTAL_LAPS), from the game's UDP Session packet (formats 2024 and 2025). They take the
-       first three words of what was reserved[8]. */
+       count (SWOFTY_LIVE_SHAVE_TOTAL_LAPS), from the game's memory where the core has proven it (Steam 26566308), else
+       from the game's UDP Session packet (formats 2024 and 2025). They take the first three words of what was
+       reserved[8]. */
     float time_left_s;
     uint32_t total_laps;
     float duration_s;
@@ -2167,6 +2242,7 @@ typedef const SwoftyLapHost *(*SwoftyCoreLapHostFn)(void);
 typedef const SwoftySessionHost *(*SwoftyCoreSessionHostFn)(void);
 typedef uint32_t (*SwoftyCoreLangVersionFn)(void);
 typedef const SwoftyUi *(*SwoftyCoreUiFn)(void);
+typedef const SwoftyRadio *(*SwoftyCoreRadioFn)(void);
 
 #define SWOFTY_STAGE_WINDOW 1
 
@@ -2196,6 +2272,7 @@ SWOFTY_EXPORT const SwoftyLapHost *SwoftyCoreLapHost(void);
 SWOFTY_EXPORT const SwoftySessionHost *SwoftyCoreSessionHost(void);
 SWOFTY_EXPORT uint32_t SwoftyCoreLangVersion(void);
 SWOFTY_EXPORT const SwoftyUi *SwoftyCoreUi(void);
+SWOFTY_EXPORT const SwoftyRadio *SwoftyCoreRadio(void);
 
 #ifdef __cplusplus
 }

@@ -109,6 +109,7 @@ fn build_track(addon: &str, code: &str, base: &str) -> BuildTrack {
         ers: Default::default(),
         copy_directories: Vec::new(),
         ui: None,
+        career_only: false,
         extra: Default::default(),
     };
     let origin = Origin {

@@ -127,6 +127,14 @@ inline uint32_t fill_feed(SwoftyTelemetryFeed &f, const SwoftyLiveSession &s, co
         o.track_length = uint32_t(std::lround(s.track_length_m));
         groups |= PKT_SESSION;
     }
+    if (s.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) {
+        o.session_time_left = s.time_left_s;
+        groups |= PKT_SESSION;
+    }
+    if (s.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS) {
+        o.total_laps = s.total_laps;
+        groups |= PKT_SESSION;
+    }
     if ((s.have & SWOFTY_LIVE_SHAVE_SAFETY_CAR) && s.safety_car != 0xff) {
         o.safety_car_status = s.safety_car;
         groups |= PKT_SESSION;
@@ -203,6 +211,11 @@ inline void cross_check(const SwoftyTelemetryFeed &mem, const SwoftyTelemetryFee
             mismatch(out, 99, "safety_car_status", mem.session.safety_car_status, udp.session.safety_car_status);
         if (mem.session.session_type != udp.session.session_type)
             mismatch(out, 99, "session_type", mem.session.session_type, udp.session.session_type);
+        if (mem.session.total_laps && mem.session.total_laps != udp.session.total_laps)
+            mismatch(out, 99, "total_laps", mem.session.total_laps, udp.session.total_laps);
+        if (mem.session.session_time_left > 0 && udp.session.session_time_left > 0 &&
+            std::fabs(mem.session.session_time_left - udp.session.session_time_left) > 2.0f)
+            mismatch(out, 99, "session_time_left", mem.session.session_time_left, udp.session.session_time_left);
     }
 }
 

@@ -17,7 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const docsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const site = "https://f1.swofty.net";
+const site = "https://launcher.swofty.net";
 
 function frontMatter(text) {
   const lines = text.split(/\r?\n/);

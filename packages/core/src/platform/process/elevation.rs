@@ -6,6 +6,15 @@ pub fn own_elevation() -> Option<bool> {
 
 pub struct ExitProbe(#[cfg(windows)] *mut std::ffi::c_void);
 
+// SAFETY: the handle is a kernel object any thread may query and close; only Drop closes it, once.
+unsafe impl Send for ExitProbe {}
+
+impl std::fmt::Debug for ExitProbe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ExitProbe")
+    }
+}
+
 #[cfg(windows)]
 mod token {
     use std::ffi::c_void;

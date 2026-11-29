@@ -506,10 +506,19 @@ static void v2_virtual()
            "power scale above 4 is refused");
     expect(std::fabs(cl::shaped_torque(100.0f, 1300.0f, 1371.8f, 1.0f, 300.0f) - 100.0f) < 1e-4f,
            "a positive limiter offset changes nothing");
+    uintptr_t live0 = reinterpret_cast<uintptr_t>(car_mem[0]), live1 = reinterpret_cast<uintptr_t>(car_mem[1]);
+    expect(std::fabs(Ops::fuel_flow(live1, 0.02f) - 0.024f) < 1e-6f && std::fabs(Ops::fuel_flow(live0, 0.02f) - 0.01945f) < 1e-6f,
+           "fuel flow follows the k the torque hook last applied for that car");
+    Ops::drive_torque(eng, 100.0f, cut - 3.0f, 1371.8f);
+    expect(Ops::fuel_flow(live1, 0.02f) < 0.024f, "a limiter cut on the torque cuts the fuel with it");
+    expect(Ops::fuel_flow(0, 0.02f) == 0.02f, "a null car leaves the flow alone");
+    expect(cl::scaled_fuel_flow(0.02f, 1.0f) == 0.02f && cl::scaled_fuel_flow(0.02f, 0.0f) == 0.0f,
+           "k = 1 returns the flow bit for bit and k = 0 stops it");
     Ops::drop_owner("profile", SWOFTY_CAR_ALL);
     Ops::drop_owner("one-car", SWOFTY_CAR_ALL);
     expect(Ops::drive_torque(eng, 100.0f, 1000.0f, 1371.8f) == 100.0f && Ops::ai_grip(1, 0, 2.0f) == 2.0f,
            "dropping the layers returns the handlers to doing nothing");
+    expect(Ops::fuel_flow(live1, 0.02f) == 0.02f, "dropping the layers leaves the fuel flow untouched");
 }
 
 static void v2_gating()

@@ -5,7 +5,7 @@ description: Edit a running F1 25 career from the launcher, in My Team and Drive
 
 # Career Mode Editor
 
-The Career Mode Editor addon adds a **Career Editor** page to the launcher. It edits the career that is loaded in F1 25 while the game runs, in My Team and in Driver Career. It needs Swofty Launcher for F1 25 1.0.10 or later.
+The Career Mode Editor addon adds a **Career Editor** page to the launcher. It edits the career that is loaded in F1 25 while the game runs, in My Team and in Driver Career. It needs Swofty Launcher 1.0.10 or later.
 
 ## Install
 

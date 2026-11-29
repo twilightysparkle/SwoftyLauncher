@@ -355,6 +355,20 @@ namespace runtime {
 
 const SwoftyStorage *storage_table() { return &table; }
 
+std::wstring storage_file(const std::string &id, const std::string &path, uint64_t *size)
+{
+    std::string rel;
+    if (id.empty() || !sl::inside(path.c_str(), false, rel))
+        return {};
+    std::wstring full;
+    uint64_t n = 0;
+    if (!locate(root_of(id), rel, full, n))
+        return {};
+    if (size)
+        *size = n;
+    return full;
+}
+
 std::wstring storage_write_path(const std::string &id, const std::string &path)
 {
     std::string rel;

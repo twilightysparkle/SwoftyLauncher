@@ -26,10 +26,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::platform::steam::vdf;
 use crate::platform::steam::vdf::Vdf;
 
-pub use linux::{linux_status, processes};
-pub use registry::{LocalRegistry, Registry, windows_status};
+pub use linux::{linux_running_app, linux_status, processes};
+pub use registry::{LocalRegistry, Registry, windows_running_app, windows_status};
 pub use start::{
-    Ready, Report, Stage, StartError, Starter, Wait, ensure, linux_starter, starter, windows_starter,
+    Ready, Report, Stage, StartError, Starter, StopError, Wait, ensure, linux_starter, shut_down, starter,
+    windows_starter,
 };
 
 pub const FLATPAK_APP: &str = "com.valvesoftware.Steam";
@@ -203,6 +204,23 @@ pub fn status() -> Status {
         Some(home) => linux_status(Path::new(&home), &processes()),
         None => Status::STOPPED,
     }
+}
+
+/// The app of the game Steam started that is still running, when there is one: Windows names it in
+/// `RunningAppID`; on Linux, `registry.vdf` can, and Steam runs each game under a `reaper SteamLaunch AppId=<id>`.
+#[cfg(windows)]
+pub fn running_app() -> Option<u32> {
+    windows_running_app(&LocalRegistry)
+}
+
+#[cfg(not(windows))]
+pub fn running_app() -> Option<u32> {
+    let home = std::env::var_os("HOME")?;
+    let reapers: Vec<String> = crate::platform::process::running_named("reaper")
+        .into_iter()
+        .filter_map(crate::platform::process::command_line)
+        .collect();
+    linux_running_app(Path::new(&home), &reapers)
 }
 
 /// True inside a session Steam itself runs (Steam Deck Game Mode, Big

@@ -41,9 +41,11 @@
 
 [log career/myteam_partrates_guard.cpp]
 [myteam] %s
+[myteam] %s
 [myteam] part rates guard off (SWOFTY_MYTEAM_PARTRATES_GUARD=%s)
+[myteam] part rates guard off: the function's exit is not where it was proven to be (0x%llx)
 [myteam] part rates guard: the hook failed: %s
-[myteam] part rates guard armed: a new My Team career whose local player has no part-rate record skips the player's part rates instead of faulting
+[myteam] part rates guard armed: a new My Team career whose local player has no part-rate record skips the player's whole part-rate pass instead of faulting
 
 [log career/myteam_vehicle_guard.cpp]
 [myteam] save: My Team vehicle base %llu (stat id %u) uses vehicle '%s' from %s (%s), which is not in the game data (no entrants.vehicles row; the addon is off or gone); the base is skipped and the rest of the career loads. Turn %s back on, or if it is on, add that engine back in its settings, to bring this car back%s

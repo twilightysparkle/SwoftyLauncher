@@ -51,7 +51,7 @@ pub(super) fn installed_since(
     fresh.into_iter().map(|(id, _)| id.clone()).collect()
 }
 
-pub(super) const ADDON_DOCS: &str = "https://f1.swofty.net/reference/addons/";
+pub(super) const ADDON_DOCS: &str = "https://launcher.swofty.net/reference/addons/";
 
 pub(super) fn drop_choice(
     icon: IconName,
@@ -183,6 +183,9 @@ impl Shell {
         self.overlays.dropping = false;
         if paths.is_empty() {
             return;
+        }
+        if self.games.side().is_some() {
+            return self.install_side(paths, window, cx);
         }
         let store = self.store.clone();
         let registry = self.library.registry.clone();
@@ -402,9 +405,16 @@ impl Shell {
                             .text_size(px(13.))
                             .line_height(px(19.))
                             .text_color(p.text_muted)
-                            .child(tr(
-                                "Addon folders, .swoftyaddon files, zip and rar archives, track packages and the files your addons import.",
-                            )),
+                            .child(match self.games.side() {
+                                Some(side) => trf!(
+                                    "Addon folders and zip archives for {game}; they come on when they are installed.",
+                                    game = side.def.info.name
+                                ),
+                                None => tr(
+                                    "Addon folders, .swoftyaddon files, zip and rar archives, track packages and the files your addons import.",
+                                )
+                                .to_owned(),
+                            }),
                     ),
             )
     }

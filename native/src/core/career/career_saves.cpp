@@ -17,6 +17,7 @@
 #include "core/hooks/core_events.hpp"
 #include "core/hooks/hooks.hpp"
 #include "core/registry/table.hpp"
+#include "core/runtime/os_error_logic.hpp"
 
 // Career saves (since 1.7.0): the career index and the per-career addon data.
 //
@@ -106,12 +107,21 @@ void read_index_locked()
     }
 }
 
+void log_write_failure(const std::string &rel, const std::string &reason)
+{
+    swofty::log("[saves] could not write %s%s", rel.c_str(), runtime::os_error::suffix(reason).c_str());
+    std::string space = runtime::os_error::first_free_space_line(std::filesystem::path(path_of("careers")));
+    if (!space.empty())
+        swofty::log("[saves] %s", space.c_str());
+}
+
 bool flush_locked()
 {
     read_index_locked();
+    runtime::os_error::last_write().clear();
     if (!put("careers/index.json", index_.to_json())) {
         if (last_error.empty())
-            swofty::log("[saves] could not write careers/index.json");
+            log_write_failure("careers/index.json", runtime::os_error::last_write());
         last_error = "write";
         return false;
     }

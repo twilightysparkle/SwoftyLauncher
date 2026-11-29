@@ -153,6 +153,11 @@ pub(super) fn launch_headline(f: &launch::Failure) -> String {
 }
 
 pub(crate) fn offline_terms(p: Palette) -> impl IntoElement {
+    f1_25_terms(p).child(usage_note(p))
+}
+
+/// What modded F1 25 play means: no EA AntiCheat, and offline only.
+pub(crate) fn f1_25_terms(p: Palette) -> Div {
     v_flex()
         .gap(px(14.))
         .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
@@ -169,9 +174,12 @@ pub(crate) fn offline_terms(p: Palette) -> impl IntoElement {
                          downloaded automatically and verified against pinned SHA-256 digests.",
                 ))),
         )
-        .child(div().text_size(px(12.)).text_color(p.text_muted).child(tr(
-            "We may collect anonymised usage data from your use of the launcher.",
-        )))
+}
+
+pub(crate) fn usage_note(p: Palette) -> Div {
+    div().text_size(px(12.)).text_color(p.text_muted).child(tr(
+        "We may collect anonymised usage data from your use of the launcher.",
+    ))
 }
 
 pub(super) fn saves_alert(

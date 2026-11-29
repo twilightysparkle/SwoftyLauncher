@@ -69,6 +69,18 @@ int main()
     expect(mp::skips(0), "a null part-rate record is skipped");
     expect(!mp::skips(0x7ff000001000), "a part-rate record that exists runs the game's code");
 
+    expect(mp::RESUME == 0x49, "a null record resumes at the loop exit, 0x49 past the load");
+    const unsigned char exit_code[8] = {0x48, 0x8B, 0x54, 0x24, 0x58, 0x48, 0x89, 0x54};
+    uint64_t exit_word = 0;
+    for (int i = 7; i >= 0; i--)
+        exit_word = exit_word << 8 | exit_code[i];
+    expect(mp::exit_matches(exit_word), "the exit's bytes are mov rdx,[rsp+0x58]; mov [rsp+0x60],rdx");
+    expect(!mp::exit_matches(exit_word ^ 1), "any other bytes at the resume point are refused");
+    std::string said = mp::skipped(0x1411cdd37, 0x1411cdd80);
+    expect(said.find("skipped the player's whole part-rate pass at 0x1411cdd37") != std::string::npos &&
+               said.find("exit 0x1411cdd80") != std::string::npos,
+           "the skip line names the site and the exit it resumes at");
+
     Fake f = game(3, 5, 0);
     mp::Records r = mp::records(f, ENGINE);
     expect(r.read && r.count == 3, "the part-rate records are counted from the engine management's range");

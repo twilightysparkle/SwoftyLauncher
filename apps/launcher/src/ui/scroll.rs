@@ -65,6 +65,32 @@ impl SmoothScroll {
             .child(self.overlay(handle, cx))
     }
 
+    /// `body` in a column that fills the space left and scrolls along `handle` with this motion.
+    pub(crate) fn area<T: 'static>(
+        &self,
+        id: impl Into<ElementId>,
+        body: Stateful<Div>,
+        handle: &ScrollHandle,
+        cx: &Context<T>,
+    ) -> Div {
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(
+                div()
+                    .id(id)
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_y_scroll()
+                    .track_scroll(handle)
+                    .child(body.flex_none()),
+            )
+            .child(self.overlay(handle, cx))
+    }
+
     pub(crate) fn overlay<H: ScrollbarHandle + Clone, T: 'static>(&self, handle: &H, cx: &Context<T>) -> Div {
         let view = cx.entity_id();
         let handle = handle.clone();

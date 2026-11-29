@@ -5,7 +5,7 @@ use swofty_core::view::{Block, Body};
 use crate::shell::{Page, Shell};
 
 const CAREER_EDITOR: &str = "swofty.career-editor";
-const CAREER_EDITOR_URL: &str = "https://f1.swofty.net/using/career-editor";
+const CAREER_EDITOR_URL: &str = "https://launcher.swofty.net/using/career-editor";
 
 impl Shell {
     pub(crate) fn db_link_state(&self, link: &LinkSpec) -> LinkState {

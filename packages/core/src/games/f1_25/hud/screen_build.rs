@@ -574,11 +574,27 @@ fn template_of_path(path: &str) -> &'static str {
     }
 }
 
+/// The screens on which another addon's copy of a template already shows and hides the stock board
+/// the records mask, each with that node and the element it masks. The masks of the records go
+/// through wrapper nulls there, so both sides hide the board independently.
+type Shared = BTreeMap<String, (String, String)>;
+
+/// What another addon's copy of a template already claims: the stock board a screen masks
+/// ([`Shared`]), and for each template node a record's `stock_nodes` hides elements of, the elements
+/// another addon's node already shows and hides, with that node's path.
+#[derive(Default)]
+struct Claims {
+    shared: Shared,
+    foreign: BTreeMap<(String, String), String>,
+}
+
 /// Stops with a [`conflict::Conflict`] when another addon's copy of a template already shows and hides
-/// what a record takes over: the stock board a screen masks (that addon replaces the same board), or
 /// an element a record's `stock_nodes` or `restyle` hides. Nodes of the game's own template are left to
-/// the checks of `stock_edit`.
-fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Result<()> {
+/// the checks of `stock_edit`. Another addon's node on the stock board a screen masks is no conflict:
+/// it is returned in [`Shared`]. Another addon's node on an element a record's `stock_nodes` hides is
+/// none either: it is returned in [`Claims::foreign`] and the record hides that element through a
+/// wrapper null. Only a `restyle` hide on such an element stops the build.
+fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Result<Claims> {
     let original = |erp: &str, name: &str| -> Result<Pkg> {
         Ok(Pkg::parse(&first(stock.game_copy(erp, name)?, name)?)?)
     };
@@ -591,49 +607,32 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
         Ok(spec_original.clone().expect("set above"))
     };
     let mut seen = BTreeSet::new();
+    let mut shared = Shared::new();
+    let mut foreign = BTreeMap::new();
     for t in recs.iter().flat_map(|r| &r.targets) {
         let f = &t.facts;
         if !seen.insert(f.key.clone()) {
             continue;
         }
         let replay;
-        let (live, orig, resource): (&Pkg, Pkg, &str) = match template_of_path(&f.parent_ui) {
-            "spectator" => (spectator, spec()?, dials::SPECTATOR),
+        let (live, orig): (&Pkg, Pkg) = match template_of_path(&f.parent_ui) {
+            "spectator" => (spectator, spec()?),
             "replay" => {
                 replay = Pkg::parse(&first(stock.read(&f.template_erp, &f.template)?, &f.template)?)?;
-                (
-                    &replay,
-                    original(&f.template_erp, &f.template)?,
-                    f.template.as_str(),
-                )
+                (&replay, original(&f.template_erp, &f.template)?)
             }
-            _ => (race, race_original.clone(), dials::TEMPLATE),
+            _ => (race, race_original.clone()),
         };
-        if let Some((node, chain)) = conflict::board_fights(&live.root, &orig.root, &f.parent_ui, &f.masks)?
+        if let Some(fight) = conflict::board_fights(&live.root, &orig.root, &f.parent_ui, &f.masks)?
             .into_iter()
             .next()
         {
-            let ours = conflict::addons_of(
-                recs.iter()
-                    .filter(|r| r.targets.iter().any(|x| x.facts.key == f.key))
-                    .map(|r| r.input.addon.as_str()),
-            );
-            return Err(conflict::by(
-                conflict::Conflict::error(
-                    resource,
-                    conflict::Kind::Board {
-                        screen: f.key.clone(),
-                        element: chain,
-                        node,
-                    },
-                ),
-                &ours,
-            ));
+            shared.insert(f.key.clone(), fight);
         }
     }
     for r in recs {
         let ours = [r.input.addon.clone()];
-        let mut hides: Vec<(String, Vec<String>, String)> = r
+        let mut hides: Vec<(String, Vec<String>, String, bool)> = r
             .stock_nodes
             .iter()
             .map(|s| {
@@ -641,15 +640,16 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
                     s.template.clone(),
                     s.hide.clone(),
                     s.scene.clone().unwrap_or_else(|| s.template.clone()),
+                    true,
                 )
             })
             .collect();
         for rs in &r.restyles {
             for parent in &rs.template_parents {
-                hides.push((parent.clone(), rs.hide.clone(), rs.scene.clone()));
+                hides.push((parent.clone(), rs.hide.clone(), rs.scene.clone(), false));
             }
         }
-        for (under, hide, scene) in hides {
+        for (under, hide, scene, wraps) in hides {
             let (live, orig, resource): (&Pkg, Pkg, &str) = match template_of_path(&under) {
                 "spectator" => (spectator, spec()?, dials::SPECTATOR),
                 "replay" => continue,
@@ -658,6 +658,10 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
             for (rel, element) in stock_edit::visible_fights(&live.root, &under, &hide)? {
                 let node = conflict::full_path(&under, &rel);
                 if conflict::has_node(&orig, &node) {
+                    continue;
+                }
+                if wraps {
+                    foreign.entry((under.clone(), element)).or_insert(node);
                     continue;
                 }
                 return Err(conflict::by(
@@ -674,7 +678,7 @@ fn claims(stock: &dyn Stock, recs: &[Rec], race: &Pkg, spectator: &Pkg) -> Resul
             }
         }
     }
-    Ok(())
+    Ok(Claims { shared, foreign })
 }
 
 /// Every addon with a record on the board (`members` of `recs`, whose host scenes take `own_slots`
@@ -703,11 +707,56 @@ fn turn_off(
     (ours, off)
 }
 
-/// The board of a screen whose records are `members`, beside a stock cap of `cap` slots.
-fn board_of(cap: usize, members: &[usize], own_slots: &[usize]) -> walk::Board {
+/// The warning for the standings board when HUD customisation's tree is past the slot limit.
+fn editor_over(
+    key: &str,
+    board: walk::Board,
+    recs: &[Rec],
+    members: &[usize],
+    own_slots: &[usize],
+) -> Option<walk::EditorOver> {
+    if key != "standings" || !board.editor_over() {
+        return None;
+    }
+    let (addons, off) = turn_off(board, recs, members, own_slots, walk::Board::editor_over);
+    Some(walk::EditorOver { addons, off, board })
+}
+
+type Fragments = Vec<Vec<u8>>;
+
+fn host_cap(stock: &dyn Stock) -> Result<Vec<u8>> {
+    first(stock.game_copy(screens::FLOW_RACE, screens::CAP)?, screens::CAP)
+}
+
+/// The slots another addon's own tower adds to the board of `facts`: what its layered copy of the
+/// board's instance and mask scenes holds beyond the game's own copy.
+fn foreign_slots(stock: &dyn Stock, facts: &ScreenFacts) -> usize {
+    let slots = |read: &dyn Fn(&str, &str) -> Result<Fragments>, name: &str| -> usize {
+        [facts.stock_erp.as_str(), screens::FLOW_RACE]
+            .iter()
+            .find_map(|erp| {
+                let bytes = read(erp, name).ok()?.into_iter().next()?;
+                let pkg = Pkg::parse(&bytes).ok()?;
+                Some(walk::cost(stock_edit::scene_root(&pkg).ok()?).slots)
+            })
+            .unwrap_or(0)
+    };
+    let mut scenes = vec![facts.instance.scene.clone()];
+    scenes.extend(facts.mask_wraps().into_iter().map(|(_, _, scene)| scene));
+    scenes.sort();
+    scenes.dedup();
+    scenes
+        .iter()
+        .map(|s| slots(&|e, n| stock.read(e, n), s).saturating_sub(slots(&|e, n| stock.game_copy(e, n), s)))
+        .sum()
+}
+
+/// The board of a screen whose records are `members`, beside a stock cap of `cap` slots and the
+/// `foreign` slots of another addon's tower on it.
+fn board_of(cap: usize, members: &[usize], own_slots: &[usize], foreign: usize) -> walk::Board {
     walk::Board {
         cap,
-        hosts: members.iter().map(|i| own_slots[*i]).sum(),
+        hosts: foreign + members.iter().map(|i| own_slots[*i]).sum::<usize>(),
         records: members.len(),
     }
 }
@@ -789,10 +838,14 @@ pub fn compose_screens(
     let read_from = |erp: &str, name: &str| first(stock.read(erp, name)?, name);
     let race_read = |name: &str| read_from(screens::FLOW_RACE, name);
     let race_tags = StockTags::race(&race_stock.root);
-    claims(stock, &recs, race_stock, spec_stock)?;
+    let Claims {
+        shared,
+        foreign: foreign_nodes,
+    } = claims(stock, &recs, race_stock, spec_stock)?;
 
     let cap_bytes = race_read(screens::CAP)?;
-    let mut cap = Builder::new(&CAP_FACTS, &cap_bytes, mods, bar, Some(om_xm))?;
+    let host_bytes = host_cap(stock)?;
+    let mut cap = Builder::new(&CAP_FACTS, &host_bytes, mods, bar, Some(om_xm))?;
     cap.with_donors(&race_read(screens::STACKED)?, &race_read(screens::LAPC_SCENE)?)?;
     if recs.iter().any(|r| units::used(&r.input.record.elements)) {
         cap.units = units::load(stock, screens::FLOW_RACE)?;
@@ -856,14 +909,17 @@ pub fn compose_screens(
         }
     }
     for (key, (facts, members)) in &by_screen {
-        let board = board_of(cap_slots, members, &own_slots);
+        let foreign = match shared.contains_key(key) {
+            true => foreign_slots(stock, facts),
+            false => 0,
+        };
+        let board = board_of(cap_slots, members, &own_slots, foreign);
         out.lines.push(walk::board_line(key, board));
         if board.over() {
             return Err(too_big(key, facts, board, &recs, members, &own_slots));
         }
-        if key == "standings" && board.editor_over() {
-            let (addons, off) = turn_off(board, &recs, members, &own_slots, walk::Board::editor_over);
-            out.editor = Some(walk::EditorOver { addons, off, board });
+        if let Some(over) = editor_over(key, board, &recs, members, &own_slots) {
+            out.editor = Some(over);
         }
     }
     let mut replay: Option<(Pkg, Pkg)> = None;
@@ -876,11 +932,12 @@ pub fn compose_screens(
         let mut own_masks: BTreeMap<usize, ScreenFacts> = BTreeMap::new();
         let mut by_pfx = members.clone();
         by_pfx.sort_by(|a, b| recs[*a].pfx.cmp(&recs[*b].pfx));
-        let donor = match by_pfx.len() {
-            0 | 1 => None,
+        let foreign = shared.get(key);
+        let donor = match (by_pfx.len(), foreign) {
+            (0 | 1, None) => None,
             _ => Some(stock_edit::plain_null(&race_read(screens::LAPC_SCENE)?)?),
         };
-        for &ri in by_pfx.iter().skip(1) {
+        for &ri in by_pfx.iter().skip(usize::from(foreign.is_none())) {
             let pfx = &recs[ri].pfx;
             let mut mine = facts.clone();
             for ((k, el, scene), chain) in facts.mask_wraps().into_iter().zip(&mut mine.masks) {
@@ -904,9 +961,14 @@ pub fn compose_screens(
                 chain.truncate(k);
                 chain.extend(names);
             }
-            out.lines.push(format!(
-                "{pfx}: screen {key}: another record masks the stock board too, so this record masks it through wrapper nulls"
-            ));
+            out.lines.push(match foreign {
+                Some((node, _)) => format!(
+                    "{pfx}: screen {key}: another addon's template node {node} masks the stock board too, so this record masks it through wrapper nulls"
+                ),
+                None => format!(
+                    "{pfx}: screen {key}: another record masks the stock board too, so this record masks it through wrapper nulls"
+                ),
+            });
             own_masks.insert(ri, mine);
         }
         for res in scenes {
@@ -1070,8 +1132,29 @@ pub fn compose_screens(
                     n
                 }
             };
-            let (s, moved) = stock_edit::share(s, &scene, taken.entry(scene.clone()).or_default());
+            let held = taken.entry(scene.clone()).or_default();
+            let mut theirs = Vec::new();
+            for h in &s.hide {
+                if let Some(node) = foreign_nodes.get(&(s.template.clone(), h.clone())) {
+                    held.insert(h.clone());
+                    theirs.push(format!("{h} ({node})"));
+                }
+            }
+            let (s, moved) = stock_edit::share(s, &scene, held);
             let s = &s;
+            let moved: Vec<String> = moved
+                .into_iter()
+                .filter(|m| !foreign_nodes.contains_key(&(s.template.clone(), m.clone())))
+                .collect();
+            if !theirs.is_empty() {
+                out.lines.push(format!(
+                    "{}: another addon's template node shows and hides {} of {} too, so this record hides {} through wrapper nulls and the element shows only while both allow it",
+                    r.pfx,
+                    theirs.join(", "),
+                    scene.rsplit('/').next().unwrap_or(&scene),
+                    if theirs.len() == 1 { "it" } else { "them" }
+                ));
+            }
             if !moved.is_empty() {
                 out.lines.push(format!(
                     "{}: another record hides {} of {} too, so this record hides them through wrapper nulls",
@@ -1179,9 +1262,9 @@ pub fn compose_screens(
     Ok(out)
 }
 
-/// The scenes the composer writes only when several records share a stock part: a scene the
-/// `stock_nodes` of more than one entry hide one element of (the later entries wrap it,
-/// [`stock_edit::share`]), and the mask scenes of a screen more than one record is on (the later
+/// The scenes the composer writes only when several records share a stock part: a scene a
+/// `stock_nodes` entry hides elements of (a later entry, or another addon's node on the element, makes
+/// it wrap them, [`stock_edit::share`], and the wrapped scene is built on another addon's copy), and the mask scenes of a screen more than one record is on (the later
 /// records mask the board through wrappers).
 pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>> {
     let mut out = BTreeSet::new();
@@ -1201,7 +1284,7 @@ pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>>
         .filter(|i| i.record.screen.is_some())
         .flat_map(|i| &i.record.stock_nodes)
         .collect();
-    if entries.len() < 2 {
+    if entries.is_empty() {
         return Ok(out.into_iter().collect());
     }
     let read =
@@ -1224,6 +1307,9 @@ pub fn shared_scenes(stock: &dyn Stock, inputs: &[Input]) -> Result<Vec<String>>
             if !seen.insert((scene.clone(), h.clone())) {
                 out.insert(scene.clone());
             }
+        }
+        if !s.hide.is_empty() {
+            out.insert(scene);
         }
     }
     Ok(out.into_iter().collect())
@@ -1767,10 +1853,125 @@ mod tests {
     /// SWOFTY 2010, SWOFTY 2011 and TV Timing Tower with the walk slots their own host scenes take
     /// (each record's root and editor copy beside a copy of the cap): one shared host scene took the
     /// race tree past the limit, a host scene each keeps it inside.
+    struct Layered {
+        layered: BTreeMap<String, Vec<u8>>,
+        game: BTreeMap<String, Vec<u8>>,
+    }
+
+    impl Stock for Layered {
+        fn read(&self, _: &str, resource: &str) -> Result<Vec<Vec<u8>>> {
+            self.layered
+                .get(resource)
+                .map(|b| vec![b.clone()])
+                .ok_or_else(|| err(format!("no {resource}")))
+        }
+
+        fn layout(&self, _: &str, _: &str, _: usize) -> Result<swofty_formats::erp::Resource> {
+            Err(err("no layout"))
+        }
+
+        fn header(&self) -> Result<([u8; swofty_formats::erp::HEADER_LEN], u32)> {
+            Err(err("no header"))
+        }
+
+        fn carriers(&self, _: &[&str]) -> Result<BTreeMap<String, Vec<String>>> {
+            Ok(BTreeMap::new())
+        }
+
+        fn game_copy(&self, _: &str, resource: &str) -> Result<Vec<Vec<u8>>> {
+            self.game
+                .get(resource)
+                .map(|b| vec![b.clone()])
+                .ok_or_else(|| err(format!("no {resource}")))
+        }
+    }
+
+    #[test]
+    fn a_host_is_built_on_the_games_cap_not_on_another_addons_tower_in_it() {
+        let cap = |rows: usize| {
+            scene_bytes(
+                screens::CAP,
+                vec![
+                    el(
+                        screens::CAP_ANIM,
+                        "eNull",
+                        vec![el(screens::CAP_NULL, "eNull", vec![leaf(screens::CAP_MESH)])],
+                    ),
+                    el(
+                        "their_tower",
+                        "eNull",
+                        (0..rows).map(|i| leaf(&format!("row{i}"))).collect(),
+                    ),
+                ],
+            )
+        };
+        let (theirs, games) = (cap(6_500), cap(0));
+        let stock = Layered {
+            layered: BTreeMap::from([(screens::CAP.to_owned(), theirs.clone())]),
+            game: BTreeMap::from([(screens::CAP.to_owned(), games.clone())]),
+        };
+        let slots = |b: &[u8]| walk::cost(stock_edit::scene_root(&Pkg::parse(b).unwrap()).unwrap()).slots;
+        let host = host_cap(&stock).unwrap();
+        assert_eq!(host, games);
+        assert!(slots(&theirs) > 6_500 && slots(&host) < 20);
+
+        let mut kids = vec![el(
+            screens::CAP_ANIM,
+            "eNull",
+            vec![el(screens::CAP_NULL, "eNull", vec![leaf(screens::CAP_MESH)])],
+        )];
+        kids.extend([record_root("ee", 0), record_root(&preview_root("ee"), 0)]);
+        let grown = scene_bytes(screens::CAP, kids);
+        let all = vec!["ee".to_owned()];
+        let own = own_host(&grown, "ee", &all).unwrap();
+        assert!(slots(&own) < 30, "{}", slots(&own));
+        let board = board_of(slots(&theirs), &[0], &[slots(&own)], 0);
+        assert!(board.slots() < slots(&theirs) + 30);
+    }
+
+    #[test]
+    fn another_addons_tower_on_the_board_counts_toward_the_editor_tree() {
+        let tower = |n: usize| {
+            scene_bytes(
+                screens::STACKED,
+                vec![el(
+                    "tower",
+                    "eNull",
+                    (0..n).map(|i| leaf(&format!("row{i}"))).collect(),
+                )],
+            )
+        };
+        let stock = Layered {
+            layered: BTreeMap::from([(screens::STACKED.to_owned(), tower(13_000))]),
+            game: BTreeMap::from([(screens::STACKED.to_owned(), tower(10))]),
+        };
+        let facts = screens::standings();
+        let foreign = foreign_slots(&stock, &facts);
+        assert!(foreign > 13_000, "{foreign}");
+        let plain = Layered {
+            layered: stock.game.clone(),
+            game: stock.game.clone(),
+        };
+        assert_eq!(foreign_slots(&plain, &facts), 0);
+
+        let input = screen_input("ours.tower", "t");
+        let recs = vec![rec(&input)];
+        let own = [9510 + CAP_SLOTS];
+        let alone = board_of(CAP_SLOTS, &[0], &own, 0);
+        assert!(editor_over("standings", alone, &recs, &[0], &own).is_none());
+        let both = board_of(CAP_SLOTS, &[0], &own, foreign);
+        assert_eq!(both.editor(), 3 * (CAP_SLOTS + own[0] + foreign) + 816);
+        assert!(!both.over());
+        let over = editor_over("standings", both, &recs, &[0], &own).expect("the editor tree is over");
+        assert_eq!(over.off, ["ours.tower"]);
+        let text = super::super::integrate::editor_text(&|a| a.to_owned(), &over);
+        assert!(text.contains("too big for HUD customisation"), "{text}");
+    }
+
     #[test]
     fn the_players_three_towers_fit_the_board() {
         let own = [2291 + CAP_SLOTS, 2292 + CAP_SLOTS, 9510 + CAP_SLOTS];
-        let board = board_of(CAP_SLOTS, &[0, 1, 2], &own);
+        let board = board_of(CAP_SLOTS, &[0, 1, 2], &own, 0);
         let shared = walk::Board {
             cap: 0,
             hosts: 4 * (CAP_SLOTS + 2291 + 2292 + 9510),
@@ -1791,7 +1992,7 @@ mod tests {
         own.extend([9518; 6]);
         own.push(9518);
         let members: Vec<usize> = (0..7).collect();
-        let board = board_of(CAP_SLOTS, &members, &own);
+        let board = board_of(CAP_SLOTS, &members, &own, 0);
         assert_eq!(
             (board.instances(), board.slots(), board.tree()),
             (8, 59416, 76916)

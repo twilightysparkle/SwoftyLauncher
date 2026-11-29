@@ -124,7 +124,7 @@ impl Report {
                 .unwrap_or_default();
             return format!(
                 "F1 25 was not started: your Swofty Launcher install has no loader folder, the part that puts the \
-                 mods into the game. To fix it, reinstall Swofty Launcher with the installer from f1.swofty.net; \
+                 mods into the game. To fix it, reinstall Swofty Launcher with the installer from launcher.swofty.net; \
                  your addons and settings are kept. If the folder goes missing again, your antivirus removed it: \
                  restore it from the antivirus's quarantine and add the launcher folder{launcher} to its \
                  exclusions."

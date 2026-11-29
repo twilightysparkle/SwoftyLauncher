@@ -7,7 +7,7 @@
 #include <vector>
 
 // The effective track base after boot (contract C4, work/std16/TRACKS-CONTRACTS.md): every track in the base with
-// its id, code, stat id, base, provides and time_trial, the dormant stock rows, and each venue's resolved track.
+// its id, code, stat id, base, provides, time_trial and career_only, the dormant stock rows, and each venue's resolved track.
 // The boot pass fills it once, after the track records are lowered and before the first box press; everything
 // after reads it. The lookups are pure, so host tests build a Base by hand.
 
@@ -35,6 +35,7 @@ struct BaseTrack {
     std::string slot;
     std::vector<std::string> provides;
     bool time_trial = false;
+    bool career_only = false;
     Kind kind = Kind::stock;
     std::string addon;
     std::string name;

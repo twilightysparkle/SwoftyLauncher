@@ -9,6 +9,11 @@ use super::library::libraries;
 use super::read_vdf;
 
 pub fn compat_tool(steam_root: &Path) -> Option<String> {
+    compat_tool_for(steam_root, STEAM_APP_ID)
+}
+
+/// The compatibility tool Steam runs the app `app_id` with: the one picked for it, else Steam's default.
+pub fn compat_tool_for(steam_root: &Path, app_id: u32) -> Option<String> {
     let cfg = read_vdf(&steam_root.join("config/config.vdf"))?;
     let map = cfg.path(&[
         "InstallConfigStore",
@@ -24,7 +29,7 @@ pub fn compat_tool(steam_root: &Path) -> Option<String> {
             .filter(|n| !n.is_empty())
             .map(str::to_owned)
     };
-    name(&STEAM_APP_ID.to_string()).or_else(|| name("0"))
+    name(&app_id.to_string()).or_else(|| name("0"))
 }
 
 pub(super) fn valve_folder_name(tool: &str) -> Option<String> {
@@ -85,6 +90,32 @@ pub fn system_compat_dirs() -> Vec<PathBuf> {
         dirs.push(PathBuf::from(fixed));
     }
     dirs
+}
+
+/// The Proton to run a game with when Steam names none for it: Valve's newest numbered Proton, else Proton
+/// Experimental, else the first other folder with a `proton` script, from the folders `search` looked in.
+pub fn newest_proton(search: &ProtonSearch) -> Option<PathBuf> {
+    let mut found: Vec<PathBuf> = search
+        .searched
+        .iter()
+        .flat_map(|home| std::fs::read_dir(home).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|d| d.join("proton").is_file())
+        .collect();
+    found.sort();
+    let version = |d: &Path| -> Option<(u32, u32)> {
+        let name = d.file_name()?.to_str()?;
+        let (major, minor) = name.strip_prefix("Proton ")?.split_once('.')?;
+        Some((major.parse().ok()?, minor.parse().ok()?))
+    };
+    let named = |d: &Path, want: &str| d.file_name().is_some_and(|n| n == want);
+    found
+        .iter()
+        .filter_map(|d| version(d).map(|v| (v, d)))
+        .max_by_key(|(v, _)| *v)
+        .map(|(_, d)| d.clone())
+        .or_else(|| found.iter().find(|d| named(d, "Proton - Experimental")).cloned())
+        .or_else(|| found.first().cloned())
 }
 
 pub fn find_proton_in(

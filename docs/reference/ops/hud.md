@@ -570,19 +570,16 @@ A compose error (an unknown game value, a missing sprite, a prefix two records s
 
 The editor `.uipre` the composer writes starts from the copy step 2 leaves. A setter that copy already has with the same value is kept once: an addon that ships its own copy of `driver_position_table_stacked.uipre` with `mask` hidden (Project Halo does) and a screen record that hides `mask` too compose, and the file lists `mask` once. Element names the composer adds carry the record's prefix, so they never meet another addon's.
 
-Three claims stop the build, naming the addons on both sides and the addons to turn off:
+Two claims stop the build, naming the addons on both sides and the addons to turn off:
 
 | claim | when |
 |---|---|
 | the editor preview | the copy already sets one of the composer's setters to another value (shows what the composer hides, another text in a label) |
-| the board | a node under a screen's parent that the game's template has not got already shows and hides the stock board the screen masks (`mask` on the standings): another addon replaces the same board |
-| a stock part | a node the game's template has not got already shows and hides an element a record's `stock_nodes` or `restyle` hides |
+| a stock part | a node the game's template has not got already shows and hides an element a record's `restyle` hides |
 
-Two template nodes that show and hide one element fight: one board takes one addon's tower. Project Halo's timing tower (`tt_ctl.tt_mask` on `mask`) and TV Timing Tower's record stop the build with:
+Another addon's node on the stock board a screen masks (Project Halo's timing tower: `tt_ctl.tt_mask` on `mask`, shown by `view_model_data.hud_tt_show`) stops nothing. The record masks the board through wrapper nulls, as it does beside another record, so the game's own list shows only while neither addon's tower is on. The build says `<prefix>: screen standings: another addon's template node <node> masks the stock board too, so this record masks it through wrapper nulls`. Each addon's own tower still draws on its own leaf: with both on, both towers draw, so switch one of them off in its own settings. The size estimate for the board counts the other addon's tower too (its layered scene beyond the game's own), so two towers that together fill HUD customisation's tree past the game's 65,536 slots give the `hud_editor` warning and the Play-time notice.
 
-```text
-the HUD elements do not compose: Project Halo and TV Timing Tower both replace the Track Position list, and only one of them can switch the game's own list off; turn Project Halo or TV Timing Tower off in this profile (Project Halo's template node hud_track_position.osd_visibility_option.track_position.tt_ctl.tt_mask already shows and hides mask)
-```
+Another addon's node that shows and hides an element a record's `stock_nodes` hides (Project Halo's `v_tt_lapc_car_category_logo` on `car_category_logo` of `lap_counter.idf`, with SWOFTY 2010) stops nothing either: the record hides that element through a wrapper null, so it shows only while both allow it, and the build says `<prefix>: another addon's template node shows and hides <element> (<node>) of <scene> too, so this record hides it through wrapper nulls`.
 
 The other side is the addon whose archive change put the node or setter there. When no addon's change holds it, the refusal says "another addon" and asks for Send Logs.
 

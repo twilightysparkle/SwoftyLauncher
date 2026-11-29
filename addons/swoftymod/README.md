@@ -1,6 +1,6 @@
 # SwoftyMod
 
-SwoftyMod (`swofty.core`) is the built-in addon. It adds core functionality for addon loading and customisation in Swofty Launcher for F1 25. It is always enabled and cannot be disabled or removed.
+SwoftyMod (`swofty.core`) is the built-in addon. It adds core functionality for addon loading and customisation in Swofty Launcher. It is always enabled and cannot be disabled or removed.
 
 It provides:
 

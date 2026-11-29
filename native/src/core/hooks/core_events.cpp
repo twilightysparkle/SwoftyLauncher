@@ -7,6 +7,7 @@
 #include <swofty/systems/sessions.hpp>
 #include <swofty/systems/sounds.hpp>
 #include <swofty/systems/spectator.hpp>
+#include <swofty/systems/radio.hpp>
 #include <swofty/systems/speech.hpp>
 #include <swofty/systems/tracks.hpp>
 #include <swofty/systems/tyre_damage.hpp>
@@ -85,6 +86,9 @@ static_assert(declared<swofty::tyre_damage::events::Damage>(SWOFTY_POINT_NOTIFY)
 static_assert(declared<swofty::speech::events::Line>(SWOFTY_POINT_NOTIFY));
 static_assert(declared<swofty::speech::events::Timed>(SWOFTY_POINT_NOTIFY));
 static_assert(declared<swofty::speech::events::Ended>(SWOFTY_POINT_NOTIFY));
+static_assert(declared<swofty::radio::events::Line>(SWOFTY_POINT_NOTIFY));
+static_assert(declared<swofty::radio::events::Started>(SWOFTY_POINT_NOTIFY));
+static_assert(declared<swofty::radio::events::Ended>(SWOFTY_POINT_NOTIFY));
 static_assert(declared<swofty::laps::events::Sealing>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::weather::events::Setup>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::laps::events::Recorded>(SWOFTY_POINT_NOTIFY));
@@ -204,6 +208,9 @@ bool car_tyre_damage(swofty::tyre_damage::events::Damage &payload) { return fire
 bool speech_line(swofty::speech::events::Line &payload) { return fire(payload); }
 bool speech_line_timed(swofty::speech::events::Timed &payload) { return fire(payload); }
 bool speech_line_end(swofty::speech::events::Ended &payload) { return fire(payload); }
+bool radio_line(swofty::radio::events::Line &payload) { return fire(payload); }
+bool radio_line_start(swofty::radio::events::Started &payload) { return fire(payload); }
+bool radio_line_end(swofty::radio::events::Ended &payload) { return fire(payload); }
 
 bool laps_sealing(swofty::laps::events::Sealing &payload) { return fire(payload); }
 bool weather_setup(swofty::weather::events::Setup &payload) { return fire(payload); }

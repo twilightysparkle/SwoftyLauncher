@@ -55,6 +55,28 @@ pub(super) fn is_client_binary(exe: &str) -> bool {
     exe.replace('\\', "/").ends_with("ubuntu12_32/steam")
 }
 
+/// The app of a game Steam started that still runs: `RunningAppID` in a `registry.vdf` under `home`, or the
+/// `AppId=<id>` of a `reaper` running a game, one of the command lines in `reapers`.
+pub fn linux_running_app(home: &Path, reapers: &[String]) -> Option<u32> {
+    let keys = ["Registry", "HKCU", "Software", "Valve", "Steam", "RunningAppID"];
+    installs(home)
+        .iter()
+        .filter_map(|i| {
+            read_vdf(&i.dot.join("registry.vdf"))?
+                .path(&keys)?
+                .str()?
+                .trim()
+                .parse()
+                .ok()
+        })
+        .chain(reapers.iter().filter_map(|line| {
+            let mut words = line.split_whitespace();
+            words.any(|w| w == "SteamLaunch").then_some(())?;
+            words.find_map(|w| w.strip_prefix("AppId=")?.parse().ok())
+        }))
+        .find(|id| *id != 0)
+}
+
 pub fn linux_status(home: &Path, procs: &[Proc]) -> Status {
     let installs = installs(home);
     for i in &installs {

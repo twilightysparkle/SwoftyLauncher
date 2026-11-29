@@ -11,6 +11,7 @@ pub mod automatic;
 mod collect;
 mod crashes;
 mod files;
+mod overcooked_2;
 pub mod perf;
 mod redact;
 mod summary;
@@ -21,6 +22,7 @@ pub use automatic::{Automatic, Outcome, RoomRun};
 pub use collect::newest_sessions;
 pub use crashes::{Crash, newest_crash, recent_crashes, summarise_crash};
 use files::{file_name, modified};
+pub use overcooked_2::overcooked_2_copy;
 pub use redact::{redact_env, redact_json, redact_page_tokens, secret_name};
 pub use system::os_description;
 pub use upload::{KIND_HEADER, LogServer, SendError, Sent, Stage};
@@ -136,10 +138,12 @@ pub fn check_message(raw: &str) -> std::result::Result<String, String> {
     }
 }
 
-/// Whether the data folder holds a launch log or a game session, the logs
-/// that show what happened when the game ran.
+/// Whether the data folder holds a launch log or a game session of F1 25 or
+/// Overcooked 2, the logs that show what happened when the game ran.
 pub fn has_session(store: &Store) -> bool {
-    LAUNCH_LOGS.iter().any(|l| store.root.join(l).is_file()) || !newest_sessions(store, 1).is_empty()
+    LAUNCH_LOGS.iter().any(|l| store.root.join(l).is_file())
+        || !newest_sessions(store, 1).is_empty()
+        || !overcooked_2::newest_sessions(&store.root, 1).is_empty()
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -186,6 +190,8 @@ pub struct Report {
     pub room: Option<Value>,
     /// Set when the launcher sends the bundle by itself, without asking the player.
     pub automatic: Option<Automatic>,
+    /// The Overcooked 2 copy Play uses, from [`overcooked_2_copy`].
+    pub overcooked_2: Option<crate::games::Found>,
 }
 
 impl Report {
@@ -197,6 +203,7 @@ impl Report {
             game,
             room,
             automatic: Some(automatic),
+            overcooked_2: None,
         }
     }
 }

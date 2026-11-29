@@ -51,6 +51,11 @@ struct Line;
 struct Timed;
 struct Ended;
 }
+namespace swofty::radio::events {
+struct Line;
+struct Started;
+struct Ended;
+}
 namespace swofty::career::events {
 struct AddActivity;
 struct StandingsRebuild;
@@ -113,6 +118,9 @@ bool car_tyre_damage(swofty::tyre_damage::events::Damage &payload);
 bool speech_line(swofty::speech::events::Line &payload);
 bool speech_line_timed(swofty::speech::events::Timed &payload);
 bool speech_line_end(swofty::speech::events::Ended &payload);
+bool radio_line(swofty::radio::events::Line &payload);
+bool radio_line_start(swofty::radio::events::Started &payload);
+bool radio_line_end(swofty::radio::events::Ended &payload);
 bool laps_sealing(swofty::laps::events::Sealing &payload);
 bool weather_setup(swofty::weather::events::Setup &payload);
 bool laps_recorded(const char *path, int32_t time_ms, int32_t valid);

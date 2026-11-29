@@ -140,6 +140,27 @@ int main()
                l2012.more.front() == "game/melbourne",
            "a 12-team era box made from its entrant list: a track without its world is left out, a 10-garage world fits");
 
+    {
+        trk::Base career = cs_base();
+        for (auto &t : career.tracks)
+            t.career_only = t.code == "okayama" || t.code == "melbourne";
+        for (trk::Mode mode : {trk::Mode::grand_prix, trk::Mode::time_trial}) {
+            trk::List c = trk::build_list(career, &facts, box, mode, {{1, "venue/albert_park"}, {2, "venue/okayama"}}, none);
+            bool listed_anywhere = trk::listed(c.calendar, "game/melbourne") || trk::listed(c.calendar, "mod.okayama/okayama") ||
+                                   trk::listed(c.more, "game/melbourne") || trk::listed(c.more, "mod.okayama/okayama");
+            int career_left = 0;
+            for (auto &o : c.left_out)
+                career_left += (o.track == "game/melbourne" || o.track == "mod.okayama/okayama") && o.reason == "career only";
+            expect(
+                !listed_anywhere && career_left == 2,
+                std::string("a career-only track is in neither the calendar nor More tracks, and is left out as career only: ") +
+                    trk::mode_name(mode));
+        }
+        trk::List c = trk::build_list(career, &facts, box, trk::Mode::grand_prix, {}, none);
+        expect(trk::list_line(box.package, trk::Mode::grand_prix, c).find("2 tracks (career only)") != std::string::npos,
+               "the [tracks] box line names the career-only tracks");
+    }
+
     printf("%s\n", fails ? "list_test: FAILED" : "list_test: all passed");
     return fails ? 1 : 0;
 }

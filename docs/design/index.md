@@ -1,6 +1,6 @@
 # Design notes
 
-If you're contributing to Swofty Launcher for F1 25, start here for the intended design and the work still needed. To set it up, follow [Installation](/guide/installation).
+If you're contributing to Swofty Launcher, start here for the intended design and the work still needed. To set it up, follow [Installation](/guide/installation).
 
 ## Goals
 

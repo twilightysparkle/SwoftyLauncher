@@ -47,6 +47,13 @@ The core wraps the game's save device at its start and replaces the Steam remote
 [saves] sandbox: the game's corrupt-save upload (#1) is off in a launcher saves session; nothing is zipped or uploaded
 ```
 
+A write that fails logs the OS reason after the line, and the first failed write of a session also logs the free space of the drive that holds the save folder. A full drive reads as error 112, a file another process holds as error 32 and a refused write as error 5.
+
+```text
+[saves] sandbox: FileWrite savegame@profile#QKRHMYXE (1591736 bytes) -> FAILED (error 112: There is not enough space on the disk.)
+[saves] the save folder's drive has 0.0 GB free
+```
+
 The game's corrupt-save upload to Steam is off in these sessions.
 
 ### The first start
@@ -188,10 +195,13 @@ Only the profile save has a plain store generation. The game's other saves, such
 [saves] plain store: could not capture the registered containers at save: <why>; this generation holds their load-time bytes (as_of load)
 [saves] plain store: wrote generation 42 (save, 9 container(s))
 [saves] plain store: the save generation was not written (<why>); the game's save is untouched
+[saves] could not write careers/index.json (error 112: There is not enough space on the disk.)
 [saves] plain store: could not capture <name>: <why>
 [saves] did not put back ReplayHighlights_ReplayHighlights: it is not a game mode's container
 [saves] a save other than the profile (its root registers 1 container(s): ReplayHighlights_ReplayHighlights): no kept save containers, career events or plain store generation for it
 ```
+
+`<why>` of a generation that was not written ends with the OS error of the file that failed, such as `could not move CURRENT to generation 341 (error 112: There is not enough space on the disk.)`. The first failed write of any store logs `[saves] the save folder's drive has <n> GB free` once.
 
 A container is checked against the size and SHA-256 in its manifest before it is injected.
 

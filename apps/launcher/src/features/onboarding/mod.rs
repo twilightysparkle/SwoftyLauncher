@@ -1,4 +1,5 @@
 mod art;
+mod games;
 mod steps;
 mod terms;
 mod welcome;
@@ -9,6 +10,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, Icon, Sizable, h_flex};
 use gpui_kit::*;
+use swofty_core::game::GameId;
 use swofty_core::session::{ONBOARDING_VERSION, UiMode};
 use swofty_i18n::tr;
 
@@ -36,16 +38,18 @@ pub(crate) enum Step {
     Welcome,
     Language,
     Display,
+    Games,
     Terms,
     Ads,
     Done,
 }
 
 impl Step {
-    const ALL: [Step; 6] = [
+    const ALL: [Step; 7] = [
         Step::Welcome,
         Step::Language,
         Step::Display,
+        Step::Games,
         Step::Terms,
         Step::Ads,
         Step::Done,
@@ -66,6 +70,9 @@ pub(crate) struct Onboarding {
     consent_since: Instant,
     ads_since: Instant,
     timeout_logged: bool,
+    /// The game picked on the games step; the first one installed when none is.
+    game: Option<GameId>,
+    library: games::Library,
     pub(crate) focus: FocusHandle,
 }
 
@@ -79,6 +86,8 @@ impl Onboarding {
             consent_since: Instant::now(),
             ads_since: Instant::now(),
             timeout_logged: false,
+            game: None,
+            library: games::Library::Reading,
             focus: cx.focus_handle(),
         }
     }
@@ -91,6 +100,30 @@ impl Shell {
         window.focus(&wizard.focus, cx);
         self.overlays.onboarding = Some(wizard);
         self.watch_consent(cx);
+        self.read_steam_library(cx);
+    }
+
+    /// Reads which apps the Steam libraries here hold, off the UI thread, for the games step.
+    fn read_steam_library(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let library = cx
+                .background_executor()
+                .spawn(async { games::Library::read() })
+                .await;
+            this.update(cx, |s, cx| {
+                let apps = match &library {
+                    games::Library::Apps(apps) => apps.len().to_string(),
+                    _ => "no".to_owned(),
+                };
+                crate::app::app_log::note(&format!("onboarding: Steam's package cache lists {apps} apps"));
+                if let Some(wizard) = &mut s.overlays.onboarding {
+                    wizard.library = library;
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The ad privacy choices on their own, from Settings.
@@ -267,7 +300,7 @@ impl Shell {
             Step::Welcome => tr("Get started"),
             Step::Terms | Step::Ads => tr("Accept"),
             Step::Done => tr("Start"),
-            Step::Language | Step::Display => tr("Next"),
+            Step::Language | Step::Display | Step::Games => tr("Next"),
         }
     }
 
@@ -358,11 +391,18 @@ impl Shell {
             cx.notify();
             return;
         }
+        let game = wizard
+            .game
+            .or_else(|| games::default_game(&self.game_statuses(&wizard.library)));
         let mut config = self.store.config();
         config.onboarding = Some(ONBOARDING_VERSION);
         config.ui_mode = Some(wizard.mode);
         self.save_config_toast(&config, window, cx);
         self.scaling.mode = config.ui_mode;
+        if let Some(game) = game {
+            crate::app::app_log::note(&format!("onboarding: starting on {}", game.info().name));
+            self.pick_game(game, window, cx);
+        }
         cx.notify();
     }
 
@@ -395,6 +435,7 @@ impl Shell {
             Step::Welcome => welcome::view(p),
             Step::Language => self.language_step(p, cx),
             Step::Display => self.display_step(wizard.mode, p, cx),
+            Step::Games => self.games_step(p, cx),
             Step::Terms => terms::eula(p),
             Step::Ads => self.ads_step(wizard.privacy_only, wizard.reopen, p),
             Step::Done => steps::done(p),

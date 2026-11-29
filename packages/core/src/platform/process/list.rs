@@ -190,6 +190,63 @@ pub(super) mod win32 {
         }
     }
 
+    /// The command line of the process `pid`, as Windows keeps it for the process (`ProcessCommandLineInformation`,
+    /// Windows 8.1 and later), or None when it cannot be opened.
+    pub fn command_line(pid: u32) -> Option<String> {
+        const PROCESS_COMMAND_LINE_INFORMATION: u32 = 60;
+        #[repr(C)]
+        struct UnicodeString {
+            length: u16,
+            _maximum_length: u16,
+            buffer: *const u16,
+        }
+        #[link(name = "ntdll")]
+        unsafe extern "system" {
+            fn NtQueryInformationProcess(
+                process: *mut c_void,
+                class: u32,
+                info: *mut c_void,
+                len: u32,
+                returned: *mut u32,
+            ) -> i32;
+        }
+        // SAFETY: the handle is checked before use and closed once. The buffer is u64s, so the UNICODE_STRING the
+        // call writes at its start is aligned; its `buffer` points inside our buffer, which outlives the read, and
+        // `length` is in bytes.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if handle.is_null() {
+                return None;
+            }
+            let mut needed = 0u32;
+            NtQueryInformationProcess(
+                handle,
+                PROCESS_COMMAND_LINE_INFORMATION,
+                std::ptr::null_mut(),
+                0,
+                &mut needed,
+            );
+            let mut buf = vec![0u64; (needed.max(64 * 1024) as usize).div_ceil(8)];
+            let status = NtQueryInformationProcess(
+                handle,
+                PROCESS_COMMAND_LINE_INFORMATION,
+                buf.as_mut_ptr().cast(),
+                (buf.len() * 8) as u32,
+                &mut needed,
+            );
+            CloseHandle(handle);
+            if status < 0 {
+                return None;
+            }
+            let text = &*(buf.as_ptr() as *const UnicodeString);
+            if text.buffer.is_null() {
+                return None;
+            }
+            let chars = std::slice::from_raw_parts(text.buffer, usize::from(text.length) / 2);
+            Some(String::from_utf16_lossy(chars))
+        }
+    }
+
     /// The exe file name of the process that started `pid`, from the process list.
     pub fn parent_name(pid: u32) -> Option<String> {
         // SAFETY: as in process_ids; the entry is zeroed with its size set and exe_file is read only up to its

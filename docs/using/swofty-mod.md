@@ -12,7 +12,7 @@ To change an addon's settings without leaving the game, open **ADDON SETTINGS**.
 1. Press **Play** in the launcher to launch the game.
 2. On the home menu, select **ADDON SETTINGS**, directly under **Career**. You can also press **F9** (**R3** on a controller).
 
-You'll also see a panel on the home screen confirming you launched with Swofty Launcher for F1 25.
+You'll also see a panel on the home screen confirming you launched with Swofty Launcher.
 
 ## What's listed
 

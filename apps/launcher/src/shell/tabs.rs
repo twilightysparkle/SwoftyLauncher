@@ -8,6 +8,8 @@ pub enum Tab {
     Home,
     Library,
     Discover,
+    /// The custom levels of a game that has them; not one of F1 25's tabs.
+    Levels,
     Online,
     Store,
 }
@@ -20,6 +22,7 @@ impl Tab {
             Self::Home => tr("Home"),
             Self::Library => tr("Library"),
             Self::Discover => tr("Discover"),
+            Self::Levels => tr("Levels"),
             Self::Online => tr("Online"),
             Self::Store => tr("Donate"),
         }
@@ -30,6 +33,7 @@ impl Tab {
             Self::Home => IconName::Newspaper,
             Self::Library => IconName::Puzzle,
             Self::Discover => IconName::PackageSearch,
+            Self::Levels => IconName::ChefHat,
             Self::Online => IconName::Trophy,
             Self::Store => IconName::Heart,
         }
@@ -40,6 +44,7 @@ impl Tab {
             Self::Home => p.tab_home,
             Self::Library => p.tab_library,
             Self::Discover => p.tab_discover,
+            Self::Levels => p.tab_levels,
             Self::Online => p.tab_trial,
             Self::Store => p.tab_store,
         }
@@ -50,6 +55,7 @@ impl Tab {
             Self::Home => Page::News,
             Self::Library => Page::Addons,
             Self::Discover => Page::Browser,
+            Self::Levels => Page::Levels,
             Self::Online => Page::Online,
             Self::Store => Page::Store,
         }
@@ -82,6 +88,7 @@ impl Page {
         match self {
             Self::News => Some(Tab::Home),
             Self::Browser => Some(Tab::Discover),
+            Self::Levels => Some(Tab::Levels),
             Self::Online | Self::Multiplayer | Self::Moderation => Some(Tab::Online),
             Self::Store => Some(Tab::Store),
             Self::Settings | Self::Tools => None,
@@ -171,10 +178,14 @@ pub struct Cursor {
 }
 
 impl Cursor {
+    #[cfg(test)]
     pub fn on_tab(tab: Option<Tab>) -> Self {
-        let col = tab
-            .and_then(|t| Tab::ALL.iter().position(|x| *x == t))
-            .unwrap_or(0);
+        Self::in_tabs(&Tab::ALL, tab)
+    }
+
+    /// On `tab` in the bar that shows `tabs`.
+    pub fn in_tabs(tabs: &[Tab], tab: Option<Tab>) -> Self {
+        let col = tab.and_then(|t| tabs.iter().position(|x| *x == t)).unwrap_or(0);
         Self { row: Row::Tabs, col }
     }
 
@@ -222,6 +233,9 @@ mod tests {
         for tab in Tab::ALL {
             assert_eq!(tab.home().tab(), Some(tab));
         }
+        assert_eq!(Page::Levels.tab(), Some(Tab::Levels));
+        assert!(Tab::Levels.home() == Page::Levels);
+        assert!(!Tab::ALL.contains(&Tab::Levels), "F1 25 has no Levels tab");
     }
 
     #[test]

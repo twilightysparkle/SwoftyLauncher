@@ -64,13 +64,6 @@ pub enum Kind {
         have: Setting,
         want: Setting,
     },
-    /// A template node under a screen's parent that the game's template has not got already shows
-    /// and hides the stock board the screen's records mask: another addon replaces the same board.
-    Board {
-        screen: String,
-        element: String,
-        node: String,
-    },
     /// A template node the game's template has not got already shows and hides a stock element a
     /// record's `stock_nodes` or `restyle` hides.
     Shown {
@@ -115,7 +108,7 @@ impl Conflict {
     /// The template node of another addon that holds the other claim.
     pub fn node(&self) -> Option<&str> {
         match &self.kind {
-            Kind::Board { node, .. } | Kind::Shown { node, .. } => Some(node),
+            Kind::Shown { node, .. } => Some(node),
             Kind::Preview { .. } | Kind::Walk { .. } | Kind::Clips { .. } => None,
         }
     }
@@ -128,10 +121,6 @@ impl Conflict {
                 shown_on(&self.resource),
                 have.words(element),
                 want.words(element)
-            ),
-            Kind::Board { screen, .. } => format!(
-                "{theirs} and {ours} both replace {}, and only one of them can switch the game's own list off",
-                screens::board_of(screen),
             ),
             Kind::Shown { element, scene, .. } => format!(
                 "{theirs} and {ours} both show and hide {element} of {}",
@@ -161,9 +150,6 @@ impl Conflict {
     pub fn detail(&self, theirs: &str) -> String {
         match &self.kind {
             Kind::Preview { .. } => format!("{} from {theirs}", short(&self.resource)),
-            Kind::Board { element, node, .. } => {
-                format!("{theirs}'s template node {node} already shows and hides {element}")
-            }
             Kind::Shown { node, .. } => format!("{theirs}'s template node {node}"),
             Kind::Walk { board, instances, .. } => {
                 format!("the board holds {instances} host scenes, {board} walk slots in all")
@@ -409,24 +395,6 @@ mod tests {
 
     #[test]
     fn a_conflict_says_both_sides_and_what_they_claim() {
-        let board = Conflict {
-            resource: super::super::dials::TEMPLATE.to_owned(),
-            addons: vec!["pablo.tv-timing-tower".to_owned()],
-            kind: Kind::Board {
-                screen: "standings".into(),
-                element: "mask".into(),
-                node: format!("{PARENT}.tt_ctl.tt_mask"),
-            },
-        };
-        assert_eq!(board.node(), Some(format!("{PARENT}.tt_ctl.tt_mask").as_str()));
-        assert_eq!(
-            board.text("TV Timing Tower", "Project Halo"),
-            "Project Halo and TV Timing Tower both replace the Track Position list, and only one of them can switch the game's own list off"
-        );
-        assert_eq!(
-            board.detail("Project Halo"),
-            format!("Project Halo's template node {PARENT}.tt_ctl.tt_mask already shows and hides mask")
-        );
         let shown = Conflict {
             resource: super::super::dials::TEMPLATE.to_owned(),
             addons: vec![],

@@ -1,6 +1,6 @@
 ---
 title: Addons, mods and tracks
-description: The three kinds of content Swofty Launcher for F1 25 loads — addons, mods and tracks — what each one is and which page installs it.
+description: The three kinds of content Swofty Launcher loads — addons, mods and tracks — what each one is and which page installs it.
 ---
 
 # Addons, mods and tracks

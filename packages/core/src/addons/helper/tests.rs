@@ -1192,3 +1192,77 @@ fn a_helper_that_never_says_hello_fails_at_the_start_deadline_naming_the_antivir
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+fn build_cx<'a>(
+    r: &'a Reading,
+    p: &'a ProfileInfo,
+    options: &'a BTreeMap<String, Value>,
+    features: &'a Features,
+) -> BuildCx<'a> {
+    BuildCx {
+        cx: Cx::new("t.helper", p, &r.data, &r.cache, None, &r.state),
+        options,
+        features,
+    }
+}
+
+#[test]
+fn a_build_helper_that_cannot_start_is_skipped_with_a_warning() {
+    use std::os::unix::fs::PermissionsExt;
+    let r = Reading::new("unstartable");
+    let (p, options, f) = (profile("default"), BTreeMap::new(), Features::default());
+
+    let missing = r.root.join("missing");
+    reading_addon(&missing, "exit 0\n");
+    std::fs::remove_file(missing.join("bin/helper")).unwrap();
+    let broken = r.root.join("broken");
+    reading_addon(&broken, "exit 0\n");
+    let script = std::fs::read_to_string(broken.join("bin/helper")).unwrap();
+    std::fs::remove_file(broken.join("bin/helper")).unwrap();
+    std::fs::write(
+        broken.join("bin/helper"),
+        script.replacen("#!/bin/sh", "#!/nonexistent/ld-linux", 1),
+    )
+    .unwrap();
+    std::fs::set_permissions(broken.join("bin/helper"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let silent = r.root.join("silent");
+    reading_addon(&silent, "exit 0\n");
+
+    for dir in [&missing, &broken, &silent] {
+        let h = helper(dir);
+        let (batch, ran) = h.build_kept(&build_cx(&r, &p, &options, &f), &r.kept).unwrap();
+        assert!(batch.ops.is_empty() && batch.lines.is_empty(), "{dir:?}");
+        assert!(matches!(ran, Some(HookRun::Skipped(_))), "{dir:?}: {ran:?}");
+        assert_eq!(batch.warnings.len(), 1, "{dir:?}");
+        assert!(batch.warnings[0].starts_with("Helper "), "{}", batch.warnings[0]);
+        assert!(
+            batch.warnings[0].contains("built without"),
+            "{}",
+            batch.warnings[0]
+        );
+        let (again, ran) = h.build_kept(&build_cx(&r, &p, &options, &f), &r.kept).unwrap();
+        assert_eq!(again.warnings, batch.warnings);
+        assert!(matches!(ran, Some(HookRun::Skipped(_))));
+    }
+    let h = helper(&broken);
+    let (batch, _) = h.build_kept(&build_cx(&r, &p, &options, &f), &r.kept).unwrap();
+    assert!(
+        batch.warnings[0].contains("No such file"),
+        "{}",
+        batch.warnings[0]
+    );
+}
+
+#[test]
+fn a_build_helper_that_starts_and_then_fails_still_fails_the_build() {
+    let r = Reading::new("fails-after-start");
+    let dir = r.root.join("addon");
+    reading_addon(
+        &dir,
+        "read -r l; echo '{\"id\":0,\"result\":{\"api\":1}}'\nread -r l; echo '{\"id\":1,\"error\":\"nope\"}'\nread -r l\n",
+    );
+    let (p, options, f) = (profile("default"), BTreeMap::new(), Features::default());
+    let h = helper(&dir);
+    assert!(h.build_kept(&build_cx(&r, &p, &options, &f), &r.kept).is_err());
+    h.stop();
+}

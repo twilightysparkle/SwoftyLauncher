@@ -17,6 +17,7 @@
 
 #include "core/career/save_splice_logic.hpp"
 #include "core/runtime/durable_file.hpp"
+#include "core/runtime/os_error_logic.hpp"
 #include "core/runtime/json.hpp"
 
 // Pure logic of the plain save store (plain_saves.cpp): the launcher's own copy of every root container of the
@@ -401,20 +402,25 @@ public:
         std::error_code ec;
         fs::create_directories(dir / CONTAINERS, ec);
         if (ec)
-            return why = "could not create " + dir.string() + ": " + ec.message(), 0;
+            return why = "could not create " + dir.string() + runtime::os_error::suffix(runtime::os_error::text(ec)), 0;
         for (const Body &b : bodies) {
             if (!b.bytes)
                 return why = "container " + b.name + " has no bytes", 0;
             if (!runtime::durable::write_file(dir / CONTAINERS / container_file(b.name), b.bytes->data(), b.bytes->size()))
-                return why = "could not write container " + b.name, 0;
+                return why = "could not write container " + b.name + runtime::os_error::suffix(runtime::os_error::last_write()),
+                       0;
         }
         runtime::durable::sync_dir(dir / CONTAINERS);
         if (!runtime::durable::write_file(dir / MANIFEST, manifest_json(n, h, bodies)))
-            return why = "could not write the manifest of generation " + std::to_string(n), 0;
+            return why = "could not write the manifest of generation " + std::to_string(n) +
+                         runtime::os_error::suffix(runtime::os_error::last_write()),
+                   0;
         runtime::durable::sync_dir(dir);
         runtime::durable::sync_dir(root_ / GENERATIONS);
         if (!runtime::durable::write_file(root_ / CURRENT, std::to_string(n) + "\n"))
-            return why = "could not move CURRENT to generation " + std::to_string(n), 0;
+            return why = "could not move CURRENT to generation " + std::to_string(n) +
+                         runtime::os_error::suffix(runtime::os_error::last_write()),
+                   0;
         return n;
     }
 

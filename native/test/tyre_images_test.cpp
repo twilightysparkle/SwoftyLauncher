@@ -96,6 +96,26 @@ static void slices()
     assert(c.load(catalogue({"Soft", "Wet", "Hard"}, custom), read));
     assert(c.decode(prefix + "Wet", pixels) && pixels.rgba[1] == 255);
     assert(!c.decode(prefix + "Hard", pixels));
+    assert(c.load(catalogue({"Soft", "Wet"}, custom), read));
+    {
+        badge_keys::Store store;
+        const auto family = c.family();
+        assert(family == "tyre_allocation.key_icons");
+        assert(c.decode(prefix + "Soft", pixels, store.snapshot().get()) && pixels.rgba[0] == 255);
+        store.publish("a", family, {{"Soft", "Wet"}});
+        const auto keys = store.snapshot();
+        assert(c.decode(prefix + "Soft", pixels, keys.get()) && pixels.rgba[1] == 255 && pixels.rgba[3] == 255);
+        assert(c.decode(prefix + "Wet", pixels, keys.get()) && pixels.rgba[1] == 255);
+        store.publish("a", family, {{"Soft", "Absent"}});
+        assert(c.decode(prefix + "Soft", pixels, store.snapshot().get()) && pixels.rgba[0] == 255 && pixels.rgba[3] == 0);
+        store.publish("a", family, {{"Soft", "Wet"}});
+        store.publish("a", "other.family", {{"Soft", "Wet"}});
+        store.publish("a", family, {});
+        assert(c.decode(prefix + "Soft", pixels, store.snapshot().get()) && pixels.rgba[0] == 255);
+        store.publish("b", "other.family", {{"Soft", "Wet"}});
+        assert(c.decode(prefix + "Soft", pixels, store.snapshot().get()) && pixels.rgba[0] == 255);
+    }
+    std::puts("PASS: a published key map selects the slice, falls back for an absent name and for another family");
     assert(!c.load(catalogue({"Soft", "Wet"}, "../../outside.texarray"), read));
     assert(!live_image_reference::catalogue(prefix + "../Soft"));
     assert(!live_image_reference::catalogue(prefix));

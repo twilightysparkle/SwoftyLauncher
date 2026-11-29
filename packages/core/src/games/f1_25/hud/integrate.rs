@@ -397,12 +397,10 @@ pub fn compose_in_build(
 #[cfg(test)]
 mod tests {
     use swofty_addon::asset::{Root, Source};
-    use swofty_formats::pkg::{Node, Obj, Val};
 
     use super::*;
     use crate::hud::GameStock;
     use crate::hud::conflict::{Kind, Setting};
-    use crate::ui::node;
 
     const HALO: &str = "nick.f1-2026-halo";
     const PLANKED: &str = "d.planked";
@@ -410,7 +408,6 @@ mod tests {
     const S10: &str = "swofty.swofty-seasons-2010";
     const S11: &str = "swofty.swofty-seasons-2011";
     const REQUIRED: [&str; 2] = [S10, S11];
-    const PARENT: &str = "hud_track_position.osd_visibility_option.track_position";
 
     fn name(id: &str) -> String {
         match id {
@@ -421,28 +418,6 @@ mod tests {
             S11 => "SWOFTY 2011".into(),
             other => other.into(),
         }
-    }
-
-    fn template(extra: Vec<Node>) -> Vec<u8> {
-        let t = node::group_node(
-            "hud_track_position",
-            vec![],
-            &[],
-            vec![node::group_node(
-                "osd_visibility_option",
-                vec![],
-                &[],
-                vec![node::group_node("track_position", vec![], &[], extra)],
-            )],
-        );
-        Pkg {
-            name: *b"UIDF",
-            root: Node::Obj(Obj::new(vec![(Val::str("Templates"), node::arr(vec![t]))])),
-            vca: vec![],
-            layout: None,
-        }
-        .to_bytes()
-        .unwrap()
     }
 
     fn replace(path: &str) -> ErpOp {
@@ -502,59 +477,6 @@ mod tests {
         assert_eq!(
             text(&s, &c, &changes),
             "the HUD elements do not compose: Project Halo and TV Timing Tower set the HUD editor preview of the Track Position list differently: Project Halo shows mask, TV Timing Tower hides mask; turn Project Halo or TV Timing Tower off in this profile (driver_position_table_stacked.uipre from Project Halo)"
-        );
-        std::fs::remove_dir_all(&s.root).ok();
-    }
-
-    #[test]
-    fn a_board_conflict_names_the_addon_whose_copy_holds_the_node() {
-        let s = store("board");
-        let halo = s.addons_dir().join(HALO).join("t.ui");
-        let planked = s.addons_dir().join(PLANKED).join("t.ui");
-        for (p, extra) in [
-            (
-                &halo,
-                vec![node::group_node(
-                    "tt_ctl",
-                    vec![],
-                    &[],
-                    vec![node::hidden("tt_mask", &["mask"])],
-                )],
-            ),
-            (&planked, vec![]),
-        ] {
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, template(extra)).unwrap();
-        }
-        let op = replace("t.ui");
-        let changes = [
-            Change {
-                resource: dials::TEMPLATE.into(),
-                who: name(PLANKED),
-                op: &op,
-                addon: PLANKED,
-            },
-            Change {
-                resource: dials::TEMPLATE.into(),
-                who: name(HALO),
-                op: &op,
-                addon: HALO,
-            },
-        ];
-        let c = Conflict {
-            resource: dials::TEMPLATE.into(),
-            addons: vec![TOWER.into()],
-            kind: Kind::Board {
-                screen: "standings".into(),
-                element: "mask".into(),
-                node: format!("{PARENT}.tt_ctl.tt_mask"),
-            },
-        };
-        assert_eq!(
-            text(&s, &c, &changes),
-            format!(
-                "the HUD elements do not compose: Project Halo and TV Timing Tower both replace the Track Position list, and only one of them can switch the game's own list off; turn Project Halo or TV Timing Tower off in this profile (Project Halo's template node {PARENT}.tt_ctl.tt_mask already shows and hides mask)"
-            )
         );
         std::fs::remove_dir_all(&s.root).ok();
     }

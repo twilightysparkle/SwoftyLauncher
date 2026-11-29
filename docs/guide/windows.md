@@ -1,6 +1,6 @@
 ---
 title: Windows
-description: Set up Swofty Launcher for F1 25 on Windows, point it at the game and launch your first modded session.
+description: Set up Swofty Launcher on Windows, point it at the game and launch your first modded session.
 ---
 
 # Windows

@@ -2,6 +2,7 @@
 #include <swofty_api.h>
 
 #include "core/live/live_layout.hpp"
+#include "core/runtime/utf8.hpp"
 #include "core/live/live_mem.hpp"
 #include "core/live/live_badges.hpp"
 
@@ -56,6 +57,11 @@ inline char tyre_letter_of_visual(uint8_t v)
     return v == 16 ? 'S' : v == 17 ? 'M' : v == 18 ? 'H' : v == 7 ? 'I' : v == 8 ? 'W' : 0;
 }
 
+inline char tyre_letter_of_f2_visual(uint8_t v)
+{
+    return v == 19 ? 'U' : v == 20 ? 'S' : v == 21 ? 'M' : v == 22 ? 'H' : v == 15 ? 'W' : 0;
+}
+
 inline char tyre_letter_of_compound(int32_t c)
 {
     return c == 3 ? 'S' : c == 4 ? 'M' : c == 5 ? 'H' : c == 7 ? 'I' : c == 8 ? 'W' : 0;
@@ -63,38 +69,13 @@ inline char tyre_letter_of_compound(int32_t c)
 
 inline char checked_tyre_letter(uint8_t visual, int32_t compound)
 {
+    if (char f2 = tyre_letter_of_f2_visual(visual))
+        return f2;
     char a = tyre_letter_of_visual(visual), b = tyre_letter_of_compound(compound);
     return a && a == b ? a : 0;
 }
 
-// Length of the longest prefix of s[0..n) that is whole, valid UTF-8 and no longer than max bytes; npos when s holds a
-// control character or an invalid sequence (the string is then not a name).
-inline size_t utf8_prefix(const char *s, size_t n, size_t max)
-{
-    size_t i = 0, keep = 0;
-    while (i < n) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        size_t len = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
-        if (!len || (len == 1 && (c < 0x20 || c == 0x7f)) || (len == 2 && c < 0xc2) || (len == 4 && c > 0xf4) || i + len > n)
-            return ~size_t(0);
-        for (size_t k = 1; k < len; k++)
-            if ((static_cast<unsigned char>(s[i + k]) & 0xc0) != 0x80)
-                return ~size_t(0);
-        if (len == 3) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            if ((c == 0xe0 && d < 0xa0) || (c == 0xed && d > 0x9f))
-                return ~size_t(0);
-        } else if (len == 4) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            if ((c == 0xf0 && d < 0x90) || (c == 0xf4 && d > 0x8f))
-                return ~size_t(0);
-        }
-        i += len;
-        if (i <= max)
-            keep = i;
-    }
-    return keep;
-}
+using swofty_core::utf8_prefix;
 
 struct Event {
     enum Kind : uint8_t { retirement, overtake, collision } kind;
@@ -226,6 +207,8 @@ public:
             job_mode();
         if (g_[G_TRACK] && due(t_track_, 1.0))
             job_track();
+        if ((g_[G_SESSION_CLOCK] || g_[G_RACE_LAPS]) && due(t_clock_, 0.1))
+            job_clock();
         read_car_systems(changed);
         compose();
         ++seq;
@@ -412,14 +395,14 @@ private:
     Gates g_;
     double now_ = 0, last_now_ = -1e18;
     double t_scan_ = -1e9, t_ctrl_ = -1e9, t_cls_ = -1e9, t_prog_ = -1e9, t_timing_ = -1e9, t_pit_ = -1e9, t_pen_ = -1e9,
-           t_tyre_ = -1e9, t_flags_ = -1e9, t_mode_ = -1e9, t_track_ = -1e9, t_cars_ = -1e9, t_laps_ = -1e9, t_best_ = -1e9;
+           t_tyre_ = -1e9, t_flags_ = -1e9, t_mode_ = -1e9, t_track_ = -1e9, t_cars_ = -1e9, t_laps_ = -1e9, t_best_ = -1e9,
+           t_clock_ = -1e9;
     const char *stop_ = "";
 
     uintptr_t slots_[MAX_CARS] = {};
     uint32_t slot_count_ = 0;
     int n_cars_ = 0;
     CarRef refs_[MAX_CARS];
-    bool field_ers_ = false;
     size_t entrants_ = 0;
 
     Slot c_results_, c_spectator_, c_timing_, c_pit_, c_sc_, c_log_, c_s1_, c_tyres_, c_marshal_, c_red_, c_mode_, c_teams_;
@@ -441,6 +424,9 @@ private:
     Tyre tyre_[MAX_CARS];
     Laps laps_[MAX_CARS];
     float sector_end_[8] = {};
+    bool clock_ok_ = false, laps_ok_ = false;
+    float time_left_ = 0, time_limit_ = 0;
+    uint32_t race_laps_ = 0;
     int sector_count_ = 0;
     float sector_track_ = 0;
     bool sectors_ok_ = false;
@@ -487,7 +473,7 @@ private:
     void reset_timers()
     {
         t_scan_ = t_ctrl_ = t_cls_ = t_prog_ = t_timing_ = t_pit_ = t_pen_ = t_tyre_ = t_flags_ = t_mode_ = t_track_ = t_cars_ =
-            t_laps_ = t_best_ = -1e9;
+            t_laps_ = t_best_ = t_clock_ = -1e9;
     }
 
     bool due(double &t, double period)
@@ -504,9 +490,9 @@ private:
             return;
         n_cars_ = 0;
         slot_count_ = 0;
-        field_ers_ = false;
         entrants_ = 0;
         cls_ok_ = false;
+        clock_ok_ = laps_ok_ = false;
         classified_ = 0;
         observed_valid_ = false;
         events_.clear();
@@ -730,7 +716,7 @@ private:
     bool racer(unsigned id) const
     {
         const CarRef *r = ref_of(id);
-        return r && (r->es || (!field_ers_ && id < entrants_));
+        return r && (r->es || id < entrants_);
     }
 
     const CarRef *ref_of(unsigned id) const
@@ -746,13 +732,10 @@ private:
         slot_count_ = count;
         std::memcpy(slots_, slots, count * sizeof(uintptr_t));
         n_cars_ = 0;
-        field_ers_ = false;
         for (uint32_t i = 0; i < count; i++) {
             CarRef c;
-            if (read_ref(slots_[i], i, c)) {
+            if (read_ref(slots_[i], i, c))
                 refs_[n_cars_++] = c;
-                field_ers_ = field_ers_ || c.es;
-            }
         }
     }
 
@@ -1399,6 +1382,41 @@ private:
                                                           : SWOFTY_LIVE_MODE_UNKNOWN;
     }
 
+    bool in_image(uintptr_t p) const { return !(p & 7) && p && (!s_.image_hi || (p >= s_.image_lo && p < s_.image_hi)); }
+
+    void job_clock()
+    {
+        clock_ok_ = laps_ok_ = false;
+        uintptr_t rf = find(c_red_, s_.key_red_flag), owner = 0, rs = 0, vt = 0, clock = 0, copy = 0;
+        if (!rf || !m_.get(rf + L::red_flag::ruleset_owner, owner) || !owner || (owner & 7) ||
+            !m_.get(owner + L::ruleset::object, rs) || !rs || (rs & 7) || !m_.get(rs, vt) || !in_image(vt) ||
+            !m_.get(rs + L::ruleset::clock, clock) || !clock || (clock & 7) || !m_.get(rf + L::red_flag::clock, copy) ||
+            copy != clock)
+            return;
+        uint32_t a = 0, b = 0;
+        double elapsed = 0;
+        uint8_t running = 1;
+        if (g_[G_SESSION_CLOCK] && m_.get(rs + L::ruleset::limit_a, a) && m_.get(rs + L::ruleset::limit_b, b) &&
+            m_.get(clock + L::ruleset::clock_elapsed, elapsed) && m_.get(clock + L::ruleset::clock_running, running) &&
+            running == 0) {
+            uint32_t bits = a ^ b;
+            float limit;
+            std::memcpy(&limit, &bits, sizeof limit);
+            if (within(limit, 1.f, L::ruleset::max_limit_s) && std::isfinite(elapsed) && elapsed >= 0 &&
+                elapsed < double(L::ruleset::max_limit_s) * 4) {
+                time_limit_ = limit;
+                time_left_ = elapsed >= limit ? 0.f : float(double(limit) - elapsed);
+                clock_ok_ = true;
+            }
+        }
+        uint32_t laps = 0;
+        if (g_[G_RACE_LAPS] && s_.vt_race_ruleset && vt == s_.vt_race_ruleset && m_.get(rs + L::ruleset::total_laps, laps) &&
+            laps >= 1 && laps <= L::ruleset::max_laps) {
+            race_laps_ = laps;
+            laps_ok_ = true;
+        }
+    }
+
     void job_track()
     {
         float len = 0;
@@ -1669,6 +1687,15 @@ private:
         if (game_mode_ok_) {
             ses.game_mode = game_mode_;
             ses.have |= SWOFTY_LIVE_SHAVE_GAME_MODE;
+        }
+        if (clock_ok_) {
+            ses.time_left_s = time_left_;
+            ses.duration_s = time_limit_;
+            ses.have |= SWOFTY_LIVE_SHAVE_TIME_LEFT;
+        }
+        if (laps_ok_) {
+            ses.total_laps = race_laps_;
+            ses.have |= SWOFTY_LIVE_SHAVE_TOTAL_LAPS;
         }
         if (sectors_ok_) {
             ses.sector_count = uint32_t(sector_count_);

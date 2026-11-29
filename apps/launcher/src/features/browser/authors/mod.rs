@@ -67,16 +67,6 @@ fn joined(iso: &str) -> Option<String> {
     ))
 }
 
-fn face_color(id: &str, p: Palette) -> Hsla {
-    let hash = id
-        .bytes()
-        .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
-    Hsla {
-        h: (p.accent.h + (hash % 12) as f32 / 12.).fract(),
-        ..p.accent
-    }
-}
-
 fn author_links(links: &[publishers::Link]) -> Vec<AnyElement> {
     links
         .iter()

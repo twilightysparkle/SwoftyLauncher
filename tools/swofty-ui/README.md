@@ -2,7 +2,7 @@
 
 A local web app for viewing and editing F1 25 UI scenes (`.idf`, the `eScene` layout graph that `tools/idf.py`
 decodes). It reads the game's UI ERPs in place and never writes to the game folder. User documentation:
-<https://f1.swofty.net/reference/ui/swofty-ui>.
+<https://launcher.swofty.net/reference/ui/swofty-ui>.
 
 Release archives ship it as `bin/swofty-ui` (Linux) and `bin\swofty-ui.exe` (Windows), a one-file PyInstaller build
 that needs no Python. From source it needs Python 3.14 or newer, or Python 3.10 to 3.13 with the `zstandard` module or the

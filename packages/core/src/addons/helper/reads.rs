@@ -31,6 +31,7 @@ pub(super) struct Asked {
 pub enum HookRun {
     Reused(String),
     Ran(String),
+    Skipped(String),
 }
 
 impl std::fmt::Display for HookRun {
@@ -38,6 +39,7 @@ impl std::fmt::Display for HookRun {
         match self {
             Self::Reused(why) => write!(f, "reused: {why}"),
             Self::Ran(why) => write!(f, "ran: {why}"),
+            Self::Skipped(why) => write!(f, "skipped: {why}"),
         }
     }
 }

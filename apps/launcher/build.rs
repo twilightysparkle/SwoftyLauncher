@@ -1,6 +1,6 @@
 use std::path::Path;
 
-const SITE: &str = "https://f1.swofty.net";
+const SITE: &str = "https://launcher.swofty.net";
 
 fn front_matter(text: &str) -> Vec<(String, String)> {
     let mut lines = text.lines();

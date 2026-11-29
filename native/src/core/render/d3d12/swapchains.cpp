@@ -209,6 +209,12 @@ void Swapchains::per_buffer_queues(IDXGISwapChain3 *sc)
         }
 }
 
+size_t Swapchains::known()
+{
+    std::lock_guard<std::mutex> g(lock);
+    return chains.size();
+}
+
 void Swapchains::set_color_space(IDXGISwapChain3 *sc, DXGI_COLOR_SPACE_TYPE cs, HRESULT hr)
 {
     std::lock_guard<std::mutex> g(lock);

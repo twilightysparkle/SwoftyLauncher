@@ -210,7 +210,7 @@ pub(super) fn view(p: Palette) -> Div {
         .text_center()
         .text_size(px(15.))
         .text_color(p.text_muted)
-        .child(tr("Addons, mods and tracks for F1 25, in one place."));
+        .child(tr("Addons and mods for F1 25 and Overcooked 2, in one place."));
     v_flex()
         .items_center()
         .gap(px(6.))

@@ -321,9 +321,13 @@ void write_async(const char *event, std::vector<Body> bodies)
             if (n)
                 swofty::log("[saves] plain store: wrote generation %llu (%s, %zu container(s))", (unsigned long long)n,
                             ev.c_str(), bodies.size());
-            else
+            else {
                 swofty::log("[saves] plain store: the %s generation was not written (%s); the game's save is untouched",
                             ev.c_str(), why.c_str());
+                std::string space = runtime::os_error::first_free_space_line(c->root);
+                if (!space.empty())
+                    swofty::log("[saves] %s", space.c_str());
+            }
         }).detach();
     } catch (...) {
         swofty::log("[saves] plain store: could not start the writer thread; the game's save is untouched");

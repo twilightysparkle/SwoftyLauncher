@@ -85,7 +85,9 @@ struct Row {
 
 constexpr Row ROWS[] = {
     {"site_Car_EngineDriveTorque", true},
+    {"site_Car_FuelFlowStore", true},
     {"Car_Upgrades_ApplyToVehicle", true},
+    {"Car_Setup_ApplyTuning", false},
     {"site_Car_SetupTuningApplied", true},
     {"site_Ai_TableGripInput", true},
     {"CarF1Aero.lift_scale", true},
@@ -1063,6 +1065,8 @@ void engine_torque(SwoftyContext *c)
     });
 }
 
+void fuel_flow_store(SwoftyContext *c) { c->xmm0.f32[0] = swofty_core::hooks::Ops::fuel_flow(c->rbx, c->xmm0.f32[0]); }
+
 void ai_system_built(SwoftyContext *c) { swofty_core::hooks::Ops::racecraft_pushed(c->rbx); }
 
 void ai_grip(SwoftyContext *c)
@@ -1081,10 +1085,16 @@ static std::vector<CoreMixins> car_levers_mixins()
         return out;
     g_levers_offered = true;
     std::vector<SwoftyMixin> mixins;
-    if (swofty_core::hooks::row_ready("site_Car_EngineDriveTorque") && swofty::api->resolve("site_Car_EngineDriveTorque"))
+    bool torque_armed = false;
+    if (swofty_core::hooks::row_ready("site_Car_EngineDriveTorque") && swofty::api->resolve("site_Car_EngineDriveTorque")) {
         mixins.push_back({"site_Car_EngineDriveTorque", SWOFTY_MIXIN_SITE, 100, (void *)&engine_torque, nullptr});
-    else
+        torque_armed = true;
+    } else
         swofty::log("[cars] engine.power_scale and engine.limiter_offset_rpm off: needs site_Car_EngineDriveTorque");
+    if (torque_armed && swofty_core::hooks::row_ready("site_Car_FuelFlowStore") && swofty::api->resolve("site_Car_FuelFlowStore"))
+        mixins.push_back({"site_Car_FuelFlowStore", SWOFTY_MIXIN_SITE, 100, (void *)&fuel_flow_store, nullptr});
+    else if (torque_armed)
+        swofty::log("[cars] engine.power_scale fuel cut off: needs site_Car_FuelFlowStore");
     if (swofty_core::hooks::row_ready("site_Ai_TableGripInput") && swofty::api->resolve("site_Ai_TableGripInput"))
         mixins.push_back({"site_Ai_TableGripInput", SWOFTY_MIXIN_SITE, 100, (void *)&ai_grip, nullptr});
     else

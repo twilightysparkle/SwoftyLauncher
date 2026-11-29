@@ -3,10 +3,12 @@ import { computed } from "vue";
 import { useData } from "vitepress";
 import Icon from "./Icon.vue";
 import DownloadButton from "./DownloadButton.vue";
+import { useGame } from "../games";
 import { useLinks } from "../links";
 
 const { frontmatter: fm, theme } = useData();
 const { to, asset, rel } = useLinks();
+const { games, game } = useGame();
 
 const repo = computed(() => theme.value.repo as string);
 const hero = computed(() => fm.value.hero ?? {});
@@ -60,11 +62,11 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
 </script>
 
 <template>
-  <div class="lp">
+  <div class="lp" :class="{ 'lp--no-shot': !shots.hero }">
     <a class="lp-skip" href="#lp-main">Skip to content</a>
 
     <nav class="lp-nav" aria-label="Site">
-      <a class="lp-btn lp-btn--ink" :href="to('/')" aria-current="page"><Icon name="home" /><span>Home</span></a>
+      <a class="lp-btn lp-btn--ink" :href="to(game.landing)" aria-current="page"><Icon name="home" /><span>Home</span></a>
       <a class="lp-btn lp-btn--ink" :href="to(hero.docs)"><Icon name="book" /><span>Docs</span></a>
       <a class="lp-btn lp-btn--ink" href="https://publish.f1.swofty.net" aria-label="Publishing">
         <Icon name="upload" /><span class="lp-nav-label">Publishing</span>
@@ -82,24 +84,23 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
 
       <div class="lp-hero-inner">
         <div class="lp-brand">
-          <svg class="lp-emblem" viewBox="0 0 64 64" aria-hidden="true">
-            <rect x="5" y="5" width="54" height="54" rx="15" fill="none" stroke="currentColor" stroke-width="5" />
-            <path
-              d="M44 19H26.5a7.5 7.5 0 0 0 0 15h11a7.5 7.5 0 0 1 0 15H19"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="5.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <circle cx="46" cy="49" r="3.4" fill="currentColor" />
-          </svg>
+          <img class="lp-emblem" :src="asset('/logo.svg')" alt="" width="512" height="512" />
           <h1 class="lp-title">{{ hero.name }}</h1>
         </div>
 
         <p class="lp-tagline">
           <span v-html="hero.tagline" />
-          <a class="lp-game" :href="hero.game?.link" rel="noopener"><Icon name="flag" /><span>{{ hero.game?.text }}</span></a>
+          <span class="lp-games" role="group" aria-label="Game">
+            <a
+              v-for="g in games"
+              :key="g.id"
+              class="lp-game"
+              :href="to(g.landing)"
+              :aria-current="g.id === game.id ? 'page' : undefined"
+            >
+              <Icon :name="g.icon" /><span>{{ g.name }}</span>
+            </a>
+          </span>
         </p>
 
         <div class="lp-actions">
@@ -115,7 +116,7 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
       <div class="lp-side lp-side--left" aria-hidden="true" />
       <div class="lp-side lp-side--right" aria-hidden="true" />
 
-      <figure class="lp-shot lp-shot--hero">
+      <figure v-if="shots.hero" class="lp-shot lp-shot--hero">
         <img :src="asset(shots.hero.src)" :alt="shots.hero.alt" width="1920" height="1080" />
       </figure>
 
@@ -130,7 +131,7 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
         </template>
       </div>
 
-      <section class="lp-gallery" aria-label="Screenshots">
+      <section v-if="shots.gallery?.length" class="lp-gallery" aria-label="Screenshots">
         <figure v-for="g in shots.gallery" :key="g.src" class="lp-shot" :class="`lp-shot--${g.shape}`">
           <img :src="asset(g.src)" :alt="g.alt" :width="g.shape === 'wide' ? 1920 : 1000" :height="g.shape === 'wide' ? 1080 : 888" loading="lazy" />
           <figcaption>{{ g.caption }}</figcaption>
@@ -146,7 +147,40 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
         </ul>
       </section>
 
-      <section class="lp-section" aria-labelledby="lp-features">
+      <section v-if="fm.featureGames" class="lp-section lp-section--wide" aria-labelledby="lp-features">
+        <h2 id="lp-features" class="lp-heading" v-html="fm.featuresTitle" />
+        <div class="lp-game-blocks">
+          <section v-for="g in fm.featureGames" :key="g.name" class="lp-game-block" :aria-label="g.name">
+            <header class="lp-game-head">
+              <img class="lp-game-art" :src="asset(g.art)" alt="" width="256" height="256" loading="lazy" />
+              <div class="lp-game-name">
+                <h3>
+                  <span>{{ g.name }}</span><span v-if="g.badge" class="lp-badge">{{ g.badge }}</span>
+                </h3>
+                <p v-html="g.summary" />
+              </div>
+              <a v-if="g.docs" class="lp-game-link" :href="to(g.docs)">{{ g.docsText ?? "Docs" }} <Icon name="arrow" /></a>
+            </header>
+            <div class="lp-cards lp-cards--wide">
+              <component
+                :is="f.link ? 'a' : 'div'"
+                v-for="f in g.features"
+                :key="f.title"
+                class="lp-card"
+                :class="{ 'lp-card--static': !f.link }"
+                :href="f.link ? to(f.link) : undefined"
+              >
+                <span class="lp-card-icon"><Icon :name="f.icon" /></span>
+                <h4>{{ f.title }}</h4>
+                <p v-html="f.details" />
+                <span v-if="f.link" class="lp-card-more">Read more <Icon name="arrow" /></span>
+              </component>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section v-else class="lp-section" aria-labelledby="lp-features">
         <h2 id="lp-features" class="lp-heading" v-html="fm.featuresTitle" />
         <div class="lp-cards">
           <a v-for="f in fm.features" :key="f.title" class="lp-card" :href="to(f.link)">
@@ -196,7 +230,7 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
       </svg>
       <div class="lp-footer-inner">
         <div class="lp-linkrow">
-          <a :href="to('/guide/')"><Icon name="book" /><span>Documentation</span></a>
+          <a :href="to(game.docs)"><Icon name="book" /><span>Documentation</span></a>
           <span class="lp-dot" aria-hidden="true" />
           <a :href="repo" rel="noopener"><span class="vpi-social-github lp-gh" /><span>Source Code</span></a>
           <span class="lp-dot" aria-hidden="true" />
@@ -205,7 +239,7 @@ const footPaths = footBands.map((b) => ({ color: b.color, d: wave(b, 1440, 420) 
           <a :href="`${repo}/blob/main/LICENSE`" rel="noopener"><Icon name="scale" /><span>Licence</span></a>
         </div>
         <p>Released under the PolyForm Noncommercial 1.0.0 licence. The SDK and the addon template are MIT.</p>
-        <p>Not affiliated with Codemasters, Electronic Arts or Formula 1.</p>
+        <p>{{ game.disclaimer }}</p>
         <p class="lp-credit">
           Styled after <a href="https://geode-sdk.org/" rel="noopener">Geode</a>. The docs reuse CSS from the
           <a href="https://github.com/geode-sdk/docs" rel="noopener">Geode docs</a> under the MIT licence; see

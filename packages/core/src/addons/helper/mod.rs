@@ -199,7 +199,7 @@ impl HelperAddon {
 
     pub fn failure(&self) -> Option<String> {
         match &*self.lock() {
-            Run::Dead(e) => Some(e.clone()),
+            Run::Dead(e, _) => Some(e.clone()),
             _ => None,
         }
     }
@@ -220,7 +220,7 @@ impl HelperAddon {
             Err(TryLockError::Poisoned(e)) => e.into_inner(),
             Err(TryLockError::WouldBlock) => return None,
         };
-        if let Run::Dead(e) = &*run {
+        if let Run::Dead(e, _) = &*run {
             return Some(Ok(self.dead_view(e.clone())));
         }
         if self.paused() && !matches!(*run, Run::Live(_)) {
@@ -268,6 +268,22 @@ impl HelperAddon {
         Stale::add(&mut stale, section.map(str::to_owned));
     }
 
+    /// Why the helper cannot be started, whether now or in an earlier attempt this session; None when it
+    /// is running or was started and has died since.
+    fn unstartable(&self, run: &mut Run, cx: &Cx) -> Option<String> {
+        match run {
+            Run::Dead(e, false) => Some(e.clone()),
+            Run::Idle if !self.paused() => match self.start(cx) {
+                Ok(live) => {
+                    *run = Run::Live(live);
+                    None
+                }
+                Err(e) => Some(self.fail_with(run, e, false).to_string()),
+            },
+            _ => None,
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, Run> {
         self.run.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -307,7 +323,7 @@ impl HelperAddon {
         progress: Option<&dyn Progress>,
         asked: Option<&mut Vec<reads::Asked>>,
     ) -> Result<T> {
-        if let Run::Dead(e) = &*run {
+        if let Run::Dead(e, _) = &*run {
             return Err(swofty_addon::Error::Other(e.clone()));
         }
         if matches!(*run, Run::Idle) {
@@ -317,7 +333,7 @@ impl HelperAddon {
                     self.name()
                 )));
             }
-            *run = Run::Live(self.start(cx).map_err(|e| self.fail(&mut run, e))?);
+            *run = Run::Live(self.start(cx).map_err(|e| self.fail_with(&mut run, e, false))?);
         }
         let Run::Live(live) = &mut *run else {
             unreachable!("started above");
@@ -332,8 +348,12 @@ impl HelperAddon {
     }
 
     fn fail(&self, run: &mut Run, e: String) -> swofty_addon::Error {
+        self.fail_with(run, e, true)
+    }
+
+    fn fail_with(&self, run: &mut Run, e: String, started: bool) -> swofty_addon::Error {
         let e = format!("{} {e}", self.name());
-        *run = Run::Dead(e.clone());
+        *run = Run::Dead(e.clone(), started);
         swofty_addon::Error::Other(e)
     }
 

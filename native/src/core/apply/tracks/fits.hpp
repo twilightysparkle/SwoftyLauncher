@@ -54,7 +54,7 @@ struct BoxInfo {
     std::vector<std::string> world_tracks;
 };
 
-enum class Rule { none, time_trial, world, grid, ai, difficulties, offered, garages };
+enum class Rule { none, time_trial, world, grid, ai, difficulties, offered, garages, career_only };
 
 struct Fit {
     bool ok = true;
@@ -125,6 +125,8 @@ inline Fit fits(const BoxInfo &box, const BaseTrack &track, Mode mode, const Fac
 {
     Fit f;
     std::string tt_why;
+    if (track.career_only)
+        return fail(f, Rule::career_only, 0, 0, {}, "career only");
     if (mode == Mode::time_trial && !runs_time_trial(track, facts, tt_why))
         return fail(f, Rule::time_trial, 0, 0, tt_why,
                     "no Time Trial support" + (tt_why.empty() ? std::string() : " (" + tt_why + ")"));
@@ -247,6 +249,9 @@ inline Decision decide(const BaseTrack *track, const BoxInfo &box, Mode mode, co
         break;
     case Rule::offered:
         d.body = boxname + " doesn't offer it.";
+        break;
+    case Rule::career_only:
+        d.body = "It is raced in careers only.";
         break;
     case Rule::garages:
         d.body =

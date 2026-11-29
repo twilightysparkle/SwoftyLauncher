@@ -74,6 +74,7 @@ struct Done {
     int64_t stat_id = -1;
     std::vector<std::string> provides, sets;
     bool new_row = false;
+    bool career_only = false;
 };
 
 struct Plan {
@@ -220,6 +221,7 @@ inline Plan lower_records(registry::Store &st, Db &db, const Tables &t, const Sc
                l.sets,    l.new_row};
         if (d.name.empty())
             d.name = code;
+        d.career_only = rec["career_only"].as_bool(false);
         for (auto &line : l.lines)
             p.lines.push_back("track " + id + ": " + line);
         for (auto &w : l.warnings)
@@ -275,6 +277,7 @@ inline Base make_base(const Scan &scan, const std::vector<Older> &older, const P
         t.slot = d.slot;
         t.provides = d.provides;
         t.time_trial = false;
+        t.career_only = d.career_only;
         t.kind = Kind::record;
         t.addon = d.addon;
         t.name = d.name;
@@ -290,6 +293,7 @@ inline Base make_base(const Scan &scan, const std::vector<Older> &older, const P
             t.slot = o->second->slot;
             if (!o->second->venue.empty())
                 t.provides.push_back(o->second->venue);
+            t.career_only = o->second->career_only;
             t.kind = Kind::older;
             t.addon = o->second->addon;
             t.name = o->second->name.empty() ? r.code : o->second->name;

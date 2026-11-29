@@ -46,6 +46,11 @@ pub fn windows_status(
     }
 }
 
+/// The app Windows Steam names in `RunningAppID` while a game it started runs; 0 is none.
+pub fn windows_running_app(reg: &dyn Registry) -> Option<u32> {
+    reg_dword(&reg.query(STEAM_KEY)?, "RunningAppID").filter(|id| *id != 0)
+}
+
 /// The newest sign-in `loginusers.vdf` records under the registered Steam
 /// folder or `roots`.
 pub(super) fn windows_login(reg: &dyn Registry, roots: &[PathBuf]) -> Option<SystemTime> {

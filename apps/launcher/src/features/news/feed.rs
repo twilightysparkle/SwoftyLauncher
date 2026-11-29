@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use swofty_i18n::{tr, trf};
 
-pub const FEED_URL: &str = "https://f1.swofty.net/news.json";
+pub const FEED_URL: &str = "https://launcher.swofty.net/news.json";
 
 pub(super) const EMBEDDED: &str = include_str!(concat!(env!("OUT_DIR"), "/news.json"));
 

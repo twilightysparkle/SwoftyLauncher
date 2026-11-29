@@ -79,6 +79,10 @@ A vehicle points at its sound with `cars::Vehicle::engine_sound` (see [Cars](/st
 
 <Split>
 
+::: warning Stock cars not applied yet
+The core doesn't apply layers on the stock `game/` vehicles or engine sounds yet. A layer like the one below loads and changes nothing, and the log says `engine_sound boot: 0 new database key(s) planned; no addon records or layers`. A sound reaches the game only on a vehicle an addon adds with its own `donor`, `audio_switch` and `audio_from`.
+:::
+
 An engine sound pack brings a V10 under its own key and points cars at it.
 
 - **The V10 is a record** under the pack's key. Nothing stock is overwritten.

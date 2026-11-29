@@ -1,6 +1,6 @@
 # HUD dial
 
-A starting point for a HUD addon for Swofty Launcher for F1 25: a small dial in the 2026 car's HUD with a speed text, a gear text, an RPM sweep, an ERS bar and a pit lamp. Copy this directory, rename it, and change `id` in `swofty.json`.
+A starting point for an F1 25 HUD addon for Swofty Launcher: a small dial in the 2026 car's HUD with a speed text, a gear text, an RPM sweep, an ERS bar and a pit lamp. Copy this directory, rename it, and change `id` in `swofty.json`.
 
 ## Contents
 

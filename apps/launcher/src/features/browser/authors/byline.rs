@@ -9,7 +9,7 @@ use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_i18n::{tr, trf};
 
-use super::{CRUMBS_SHOWN, View, face_color};
+use super::{CRUMBS_SHOWN, View};
 use crate::shell::Shell;
 use crate::ui::back_row;
 use crate::ui::scale::{Hit, px};
@@ -25,28 +25,7 @@ impl Shell {
         size: f32,
         p: Palette,
     ) -> Div {
-        let face = div()
-            .size(px(size))
-            .flex_shrink_0()
-            .rounded_full()
-            .overflow_hidden();
-        match url.and_then(|u| self.browser.avatars.get(u)) {
-            Some(image) => face.child(img(image.clone()).size_full().rounded_full()),
-            None => {
-                let c = face_color(id, p);
-                let letter: String = name.trim().chars().take(1).flat_map(char::to_uppercase).collect();
-                face.flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(c.opacity(0.16))
-                    .border_1()
-                    .border_color(c.opacity(0.45))
-                    .text_color(c)
-                    .text_size(px(size * 0.44))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(letter)
-            }
-        }
+        crate::ui::face(url.and_then(|u| self.browser.avatars.get(u)), id, name, size, p)
     }
 
     pub(super) fn author_link(

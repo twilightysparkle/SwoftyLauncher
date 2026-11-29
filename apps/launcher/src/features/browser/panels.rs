@@ -147,49 +147,19 @@ impl Shell {
             }
             (Trouble::Failed(_), false) => tr("The registry answered with an error · nothing saved to show"),
         };
-        Some(
-            h_flex()
-                .mx(px(GUTTER))
-                .mb(px(12.))
-                .px(px(12.))
-                .py(px(8.))
-                .gap(px(10.))
-                .flex_shrink_0()
-                .items_center()
-                .rounded(px(8.))
-                .bg(p.warning.opacity(0.08))
-                .border_1()
-                .border_color(p.warning.opacity(0.4))
-                .child(Icon::new(IconName::CloudOff).size(px(15.)).text_color(p.warning))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(what),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(p.text_muted)
-                                .truncate()
-                                .child(trouble.to_string()),
-                        ),
-                )
-                .child(
-                    Button::new("browser-retry")
-                        .outline()
-                        .tap_sm()
-                        .icon(IconName::RefreshCw)
-                        .label(tr("Retry"))
-                        .loading(self.browser.feed.fetching)
-                        .disabled(self.browser.feed.fetching)
-                        .on_click(cx.listener(|this, _, _, cx| Browser::fetch_catalog(this, cx))),
-                ),
-        )
+        Some(crate::ui::offline_banner(
+            what,
+            trouble.to_string(),
+            Button::new("browser-retry")
+                .outline()
+                .tap_sm()
+                .icon(IconName::RefreshCw)
+                .label(tr("Retry"))
+                .loading(self.browser.feed.fetching)
+                .disabled(self.browser.feed.fetching)
+                .on_click(cx.listener(|this, _, _, cx| Browser::fetch_catalog(this, cx))),
+            p,
+        ))
     }
 
     pub(super) fn activity_panel(&self, p: Palette, cx: &mut Context<Self>) -> Stateful<Div> {

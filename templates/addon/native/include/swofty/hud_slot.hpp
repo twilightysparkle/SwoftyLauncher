@@ -29,6 +29,8 @@ typedef struct SwoftyHudSlotState {
     float box[4];
     uint32_t element_key;
     char key[96];
+    float default_x, default_y;
+    int32_t has_default;
 } SwoftyHudSlotState;
 }
 
@@ -137,6 +139,8 @@ inline Result read(const Slot &s, SwoftyHudSlotState &st)
     auto fn = detail::read_fn();
     if (!fn)
         return Result::unavailable;
+    default_offset(s, st.default_x, st.default_y);
+    st.has_default = s.w > 0 && s.h > 0;
     return fn(s.id, reinterpret_cast<const void *>(&detail::anchor), &st) == 0 ? Result::ok : Result::no_slot;
 }
 

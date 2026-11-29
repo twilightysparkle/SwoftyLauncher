@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "core/career/save_diag_logic.hpp"
+#include "core/runtime/os_error_logic.hpp"
 #include "core/testing/save_sandbox_logic.hpp"
 
 // Test save sandbox (re/db/subsystems/core.md#save-sandbox, docs/design/std-2/test-suite.md "The save
@@ -167,11 +168,20 @@ std::string named(const char *name) { return name ? std::string(name) : std::str
 bool p_file_write(Proxy *, const char *name, const void *data, int32_t size)
 {
     std::lock_guard<std::mutex> g(lock);
+    runtime::os_error::last_write().clear();
     bool ok = remote->write(named(name), data, size);
     if (ok && !batch_open)
         remote->settle_lone();
     ++calls[ss::FileWrite];
-    swofty::log("[saves] sandbox: FileWrite %s (%d bytes) -> %s", named(name).c_str(), size, ok ? "written" : "FAILED");
+    if (ok) {
+        swofty::log("[saves] sandbox: FileWrite %s (%d bytes) -> written", named(name).c_str(), size);
+        return ok;
+    }
+    swofty::log("[saves] sandbox: FileWrite %s (%d bytes) -> FAILED%s", named(name).c_str(), size,
+                runtime::os_error::suffix(runtime::os_error::last_write()).c_str());
+    std::string space = runtime::os_error::first_free_space_line(remote->root());
+    if (!space.empty())
+        swofty::log("[saves] %s", space.c_str());
     return ok;
 }
 

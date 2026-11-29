@@ -23,6 +23,7 @@ impl Shell {
         match self.navigation.page {
             Page::Browser if self.browser.has_back() => self.browse_back(cx),
             Page::Addons if self.navigation.open_addon.is_some() => self.close_addon_panel(cx),
+            Page::Levels if self.levels.open.is_some() => self.close_level(cx),
             _ => return false,
         }
         true
@@ -38,6 +39,7 @@ impl Shell {
         self.news_scroll.cancel();
         self.addons.cancel_scroll();
         self.browser.smooth.cancel();
+        self.levels.smooth.cancel();
         self.db.rows_motion.cancel();
         self.db.list_motion.cancel();
     }
@@ -51,7 +53,7 @@ impl Shell {
     }
 
     pub(crate) fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
-        let page = after_access(self.nav_mp(), page);
+        let page = super::games::page_for(self.games.active, after_access(self.nav_mp(), page));
         if self.navigation.page != page {
             self.cancel_scroll();
         }
@@ -75,6 +77,12 @@ impl Shell {
         }
         if page == Page::Store {
             crate::features::store::StorePage::open(self, cx);
+        }
+        if page == Page::Levels {
+            self.enter_levels(cx);
+        }
+        if matches!(page, Page::Addons | Page::Browser) {
+            self.read_local_levels();
         }
         if let Some(i) = self.open_section().filter(|i| !self.section_loaded(*i)) {
             crate::features::sections::AddonViews::fetch(self, Some(i), cx);

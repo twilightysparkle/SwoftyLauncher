@@ -169,6 +169,8 @@ runtime::loader::FunctionSet speech_core_set{runtime::loader::CoreSetId::speech,
 
 bool runtime::speech_live() { return armed.load() || (wanted.load() && !gate.settled()); }
 
+bool runtime::speech_radio_active() { return armed.load() && tracker.radio_active(); }
+
 void runtime::speech_tick()
 {
     if (!armed.load())

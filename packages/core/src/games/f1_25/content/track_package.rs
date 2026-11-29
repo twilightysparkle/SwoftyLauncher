@@ -63,8 +63,15 @@ pub struct TrackPackage {
     pub copy_directories: Vec<CopyDirectory>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui: Option<TrackUi>,
+    /// Offered in no Grand Prix or Time Trial box: only a career or code that names it races it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub career_only: bool,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

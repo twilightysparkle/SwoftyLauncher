@@ -69,7 +69,7 @@ struct Pit { int speed_limit = 0; float stop_time_dry = 0, stop_time_wet = 0; };
 struct Date { int day = 0, month = 0; };                                       // weekend_day, weekend_month
 
 struct Track {                                     // track: a tracks.Track row, its files, its rows in every data set
-    static constexpr Version version{1, 2};
+    static constexpr Version version{1, 4};
     std::string code;                              // its folder and row label, [a-z0-9_]+
     std::string name;                              // shown in logs and the conflicts report
     Ref<Track> base;                               // the track its rows are cloned from, in every data set
@@ -81,6 +81,7 @@ struct Track {                                     // track: a tracks.Track row,
     int corners = 0;
     float latitude = 0, longitude = 0;
     bool time_trial = false;                       // offered in Time Trial boxes; stock tracks are true
+    bool career_only = false;                      // offered in no Grand Prix or Time Trial box: only a career or code that names it races it
     StatId stat_id = StatId::automatic;            // 0 to 254; automatic: from the install's stat-id store
     json::Value extra;
 };
@@ -390,6 +391,7 @@ A track that doesn't fit is left out of that box, with the reason in the log. A 
 - **World.** The track's files hold the world the box's setup mode loads, when other tracks hold it. F1 2012 Season's setup mode `bdx_2012_mode` loads its own `2012` worlds, which it ships for the stock tracks only. A community track such as Mugello is left out of that box.
 - **Grid size.** That world, with any extra slots from `tracks::slots`, has a grid slot for every car the box runs. Grid size is one boot setting per install, and each box is clamped to it.
 - **AI data.** Every car in the box has AI data at the track: an AI line for its `ai_package_folder/asset_filename`, and the track's `ai_track_difficulties` entry for its package.
+- **Career only.** A track whose `career_only` is true fits no box, in either mode. See [Career-only tracks](#career-only-tracks).
 - **Time Trial support.** In a Time Trial box, the track is a stock track, a track made for 1.5 or a record track with `time_trial` set, and its facts don't say `time_trial: false`.
 - **Garages.** In a box with a [world of its own](#a-boxs-own-world), that world has a garage and a pit box for every team.
 
@@ -635,13 +637,32 @@ tracks::per_package.layer(tracks::per_package["swofty.classic-seasons-2018/f1_20
 });
 ```
 
+## Career-only tracks
+
+A track whose `career_only` is `true` is offered in no Grand Prix or Time Trial box: stock boxes, an addon's boxes and boxes added later. Its record stays in the base, so a career or an addon's code can still name it, and a career calendar or a native weekend write can race it. The box lists leave it out with the reason `career only`, and the track select guard refuses it with "It is raced in careers only." A `track.per_package` entry's `offered` cannot bring it back.
+
+An addon that bundles a track for one career (a real circuit that career races in place of a stock one) sets it, so the track never shows in the other modes and a separate install of the same circuit stays unaffected. Give the bundled copy its own track code, folder, names and stat id: two tracks with one code are refused.
+
+- **A track record:** `"career_only": true` in `registry/track.json`, or `career_only = true` in code. It is in the `track` schema from 1.4.
+- **A track made as in 1.5 (`track.add`):** `"career_only": true` at the top level of the track's `manifest.json`. The build writes it to `older-tracks.json` and the core reads it from there.
+
+```json
+{ "track": { "okayama_career": { "code": "okayama_career", "base": "game/suzuka", "files": "track/", "career_only": true } } }
+```
+
+```text
+[tracks] box game/f1_2026 (grand_prix): 25 tracks; left out 2 tracks (career only)
+```
+
+The track select screens still list every track in the base, as they do for any track the box can't run; the guard stops the confirm.
+
 ## Imported tracks
 
 <Split>
 
 A track imported from a zip, or made for 1.5, is an addon with `track.add` in `ops/track.json`. A track record, `registry/track.json` or `tracks::tracks.add`, moves its database rows to the core.
 
-1. **Without a track record, `track.add` runs as in 1.5.** The launcher adds the rows, places the files and gives the track the stat id after the highest enabled one. It reports each track to the core, which lists it as `<addon id>/<code>` with `time_trial` false.
+1. **Without a track record, `track.add` runs as in 1.5.** The launcher adds the rows, places the files and gives the track the stat id after the highest enabled one. It reports each track to the core, which lists it as `<addon id>/<code>` with `time_trial` false, and `career_only` when the track's `manifest.json` sets it.
 2. **The venue comes from the track's name, never its code.** `mod.bahrain24` is Sepang, `mod.hanoi` is Valencia and `mod.miami24` is Igora Drive. The launcher matches the name against the venues' names.
 3. **With a track record,** `track.add` places the files only: the archive, mipmaps, asset groups, UI art, the extra grid slots and the AI line fix. The core clones the base track's rows in every data set at boot, routes the track resource to the track's own asset groups, points its `TrackTextures` at the menu pictures the build made (the facts file's `ui_lists`), adds the menu entries and names, takes the stat id from the install's store and provides the venue.
 4. **Package fixes happen once, at import:** stand-in worlds, mip paths, passing space on the AI line.
@@ -809,7 +830,7 @@ What the game's files and code show, from the F1 25 build on Steam 26566308. *Pr
 
 An F2 intro is not supported, so there is no `f2` key: a record that sets one gets a warning and its whole `video` is ignored. No `TrackVideo` row or other database value names the F2 file, so there is nothing for the core to point at the addon's file with. The F2 boxes look the file up by a rule the code doesn't show. An added track's row now holds a `track_map/swofty/...` value, and what the F2 boxes play for it is not tested.
 
-The `video` and `time_trial_video` fields, and the object form of both, are in the `track` schema from 1.3. A string `video` is valid from 1.2.
+The `video` and `time_trial_video` fields, and the object form of both, are in the `track` schema from 1.3. A string `video` is valid from 1.2. `career_only` is in it from 1.4.
 
 ## Worlds, slots and AI lines
 

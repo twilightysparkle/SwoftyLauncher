@@ -29,6 +29,18 @@ fn wine_loads_a_native_version_dll_unless_the_player_set_one() {
 }
 
 #[test]
+fn wine_loads_a_native_winhttp_dll_for_doorstop_unless_the_player_set_one() {
+    assert_eq!(with_dll_override(None, "winhttp").as_deref(), Some("winhttp=n,b"));
+    assert_eq!(
+        with_dll_override(Some("version=n,b"), "winhttp").as_deref(),
+        Some("version=n,b;winhttp=n,b")
+    );
+    for set in ["winhttp=b", "WinHttp.dll=n", "dxgi,winhttp=n,b"] {
+        assert_eq!(with_dll_override(Some(set), "winhttp"), None, "{set}");
+    }
+}
+
+#[test]
 fn config_remembers_and_clamps_download_job_limit() {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     assert_eq!(config.download_jobs(), 2);
@@ -317,6 +329,18 @@ fn config_remembers_dismissed_cards() {
     config.dismissed_cards.insert("discord-banner".into());
     let back: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
     assert!(back.dismissed_cards.contains("discord-banner"));
+}
+
+#[test]
+fn a_config_from_before_tours_has_seen_none_and_keeps_the_ones_finished() {
+    let old: Config = serde_json::from_str(r#"{"onboarding": 2, "game": "overcooked_2"}"#).unwrap();
+    assert!(old.tours_seen.is_empty());
+    assert!(!old.needs_onboarding());
+    assert!(!serde_json::to_string(&old).unwrap().contains("tours_seen"));
+    let mut config = old;
+    config.tours_seen.insert("game-picker".into());
+    let back: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+    assert!(back.tours_seen.contains("game-picker"));
 }
 
 fn strings(args: &[&str]) -> Vec<String> {

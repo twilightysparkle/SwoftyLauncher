@@ -158,6 +158,15 @@ static void generations(const fs::path &tmp)
     uint64_t bad = root.write_generation(header("save"), b1, why);
     expect(bad == 0 && root.current() == 1u && !why.empty(), "store: a failed generation leaves CURRENT where it was");
     fs::remove(root.path() / "generations" / "000000000002");
+    expect(why.find("(error ") != std::string::npos, "store: a failed generation names the OS error in its reason");
+    expect(runtime::os_error::text(std::make_error_code(std::errc::no_space_on_device)).find("error 28") == 0,
+           "store: an std::error_code reads as its number and text");
+    std::string line = runtime::os_error::free_space_line(root.path() / "does" / "not" / "exist");
+    expect(line.find("GB free") != std::string::npos, "store: the free space line reads a folder that is not made yet");
+    runtime::os_error::free_space_logged() = false;
+    expect(!runtime::os_error::first_free_space_line(root.path()).empty() &&
+               runtime::os_error::first_free_space_line(root.path()).empty(),
+           "store: the free space line comes once");
 }
 
 static void putback(const fs::path &tmp)

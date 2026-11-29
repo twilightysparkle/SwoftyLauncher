@@ -1,6 +1,6 @@
 # HUD tower
 
-A starting point for a timing tower for Swofty Launcher for F1 25: one `hud.element` record that replaces the track-position board with a 30-row standings tower, on the HUD, the replay screen and the spectator screen. Copy this directory, rename it, and change `id` in `swofty.json`.
+A starting point for an F1 25 timing tower for Swofty Launcher: one `hud.element` record that replaces the track-position board with a 30-row standings tower, on the HUD, the replay screen and the spectator screen. Copy this directory, rename it, and change `id` in `swofty.json`.
 
 ## Contents
 

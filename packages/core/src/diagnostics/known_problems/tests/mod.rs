@@ -9,6 +9,7 @@ mod hooks;
 mod logos;
 mod long_log;
 mod memory;
+mod overlay_rival;
 mod render_slots;
 mod saves;
 mod session_exit;

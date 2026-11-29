@@ -19,8 +19,8 @@ pub(crate) use list::named;
 #[cfg(windows)]
 pub(crate) use list::named_paths;
 pub use list::{descends_from, parent_name};
-use paths::{exe_folder, host_path};
-pub use paths::{same_folder, same_path};
+use paths::exe_folder;
+pub use paths::{host_path, same_folder, same_path};
 #[cfg(any(target_os = "linux", windows))]
 pub(crate) use times::started;
 
@@ -74,6 +74,61 @@ pub fn flag(name: &str, value: impl AsRef<std::ffi::OsStr>) -> std::ffi::OsStrin
     let mut arg = std::ffi::OsString::from(format!("--{name}="));
     arg.push(value);
     arg
+}
+
+/// The pids of the processes running an exe named `name`.
+pub fn running_named(name: &str) -> Vec<u32> {
+    named(name).into_iter().map(|p| p.pid).collect()
+}
+
+/// The value of `key` in the environment the process `pid` was started with, where the system shows it (Linux).
+pub fn env_of(pid: u32, key: &str) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
+    let prefix = format!("{key}=");
+    environ
+        .split(|&b| b == 0)
+        .find_map(|entry| entry.strip_prefix(prefix.as_bytes()))
+        .map(|value| String::from_utf8_lossy(value).into_owned())
+}
+
+/// The command line the process `pid` was started with, its arguments joined by spaces, where the system shows
+/// it: `/proc` on Linux, the process's own record on Windows.
+pub fn command_line(pid: u32) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+        let args: Vec<String> = bytes
+            .split(|&b| b == 0)
+            .filter(|a| !a.is_empty())
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect();
+        (!args.is_empty()).then(|| args.join(" "))
+    }
+    #[cfg(windows)]
+    {
+        list::win32::command_line(pid)
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
+/// When the process `pid` started, where the system shows it.
+pub fn started_at(pid: u32) -> Option<SystemTime> {
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        times::started(pid)
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = pid;
+        None
+    }
 }
 
 pub fn game_running() -> bool {
@@ -157,6 +212,10 @@ pub fn started_elsewhere(
         .collect()
 }
 
+pub fn rtss_running() -> bool {
+    cfg!(windows) && !named("RTSS.exe").is_empty()
+}
+
 pub fn steamvr_running() -> bool {
     !named(if cfg!(windows) { "vrserver.exe" } else { "vrserver" }).is_empty()
 }
@@ -195,3 +254,40 @@ pub fn stop_game_in(dir: &Path) -> std::io::Result<Vec<u32>> {
 
 #[cfg(test)]
 mod tests;
+
+/// The pid of a process running `exe` that `pid` is, or that `pid` started directly or further down: a game a
+/// wrapper such as `steam-run` started runs as a grandchild, and a Windows exe Proton started runs in a Wine
+/// process that names the exe as its first argument.
+pub fn descendant_running(pid: u32, exe: &Path) -> Option<u32> {
+    #[cfg(target_os = "linux")]
+    {
+        let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        let wine = name.to_ascii_lowercase().ends_with(".exe");
+        let runs = |p: u32| {
+            std::fs::read_link(format!("/proc/{p}/exe")).is_ok_and(|e| same_path(&e, exe))
+                || (wine
+                    && list::runs_exe(
+                        &std::fs::read(format!("/proc/{p}/cmdline")).unwrap_or_default(),
+                        name,
+                    ))
+        };
+        descendant_where(pid, runs)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (pid, exe);
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn descendant_where(pid: u32, runs: impl Fn(u32) -> bool) -> Option<u32> {
+    if runs(pid) {
+        return Some(pid);
+    }
+    std::fs::read_dir("/proc")
+        .ok()?
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+        .find(|p| *p != pid && runs(*p) && descends_from(*p, pid))
+}

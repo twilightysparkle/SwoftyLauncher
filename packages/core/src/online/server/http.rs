@@ -25,6 +25,87 @@ pub fn bearer_allowed(server: &str) -> bool {
     }
 }
 
+/// What a server answered: its status, its body, and how many seconds it asks to wait before the next try.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub status: u16,
+    pub body: Vec<u8>,
+    pub retry_after: Option<u64>,
+}
+
+impl Answer {
+    pub fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+}
+
+/// One call to `url` with `method` (`GET`, `POST`, `PUT` or `DELETE`) and the body as its content type and bytes.
+/// With a Bearer `token`, the call refuses plain http to anything but this machine and follows no redirect; the
+/// answer's body is read up to `limit` bytes. Only a call that gets no answer fails; any status comes back.
+pub fn call(
+    method: &str,
+    url: &str,
+    token: Option<&str>,
+    body: Option<(&str, &[u8])>,
+    timeout: std::time::Duration,
+    limit: u64,
+) -> Result<Answer, String> {
+    if token.is_some() && !bearer_allowed(url) {
+        return Err(format!(
+            "refusing to send the session token to {url} over plain http; use https"
+        ));
+    }
+    fn dress<B>(
+        request: ureq::RequestBuilder<B>,
+        token: Option<&str>,
+        content_type: Option<&str>,
+        timeout: std::time::Duration,
+    ) -> ureq::RequestBuilder<B> {
+        let mut request = request
+            .header("User-Agent", crate::catalog::agent_name())
+            .header("Accept-Encoding", "identity");
+        if let Some(token) = token {
+            request = request.header("Authorization", &format!("Bearer {token}"));
+        }
+        if let Some(content_type) = content_type {
+            request = request.header("Content-Type", content_type);
+        }
+        request
+            .config()
+            .timeout_global(Some(timeout))
+            .timeout_connect(Some(std::time::Duration::from_secs(10)))
+            .max_redirects(if token.is_some() { 0 } else { 5 })
+            .http_status_as_error(false)
+            .build()
+    }
+    let content_type = body.map(|(t, _)| t);
+    let bytes = body.map_or(&[][..], |(_, b)| b);
+    let sent = match method {
+        "GET" => dress(ureq::get(url), token, None, timeout).call(),
+        "DELETE" => dress(ureq::delete(url), token, None, timeout).call(),
+        "PUT" => dress(ureq::put(url), token, content_type, timeout).send(bytes),
+        _ => dress(ureq::post(url), token, content_type, timeout).send(bytes),
+    };
+    let mut response = sent.map_err(|e| format!("couldn't reach {url}: {e}"))?;
+    let status = response.status().as_u16();
+    let retry_after = response
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    let body = response
+        .body_mut()
+        .with_config()
+        .limit(limit)
+        .read_to_vec()
+        .map_err(|e| format!("reading the answer to {method} {url}: {e}"))?;
+    Ok(Answer {
+        status,
+        body,
+        retry_after,
+    })
+}
+
 /// One field of a `multipart/form-data` body.
 pub struct Field<'a> {
     pub name: &'a str,
@@ -107,7 +188,7 @@ mod tests {
 
     #[test]
     fn sends_a_token_over_https_or_loopback_only() {
-        assert!(bearer_allowed("https://f1.swofty.net"));
+        assert!(bearer_allowed("https://launcher.swofty.net"));
         assert!(bearer_allowed("http://127.0.0.1:8471"));
         assert!(bearer_allowed("http://localhost:1"));
         assert!(!bearer_allowed("http://10.0.0.5:8471"));

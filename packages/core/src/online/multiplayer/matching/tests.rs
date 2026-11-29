@@ -44,6 +44,7 @@ fn listed(id: &str, name: &str, versions: Vec<catalog::Version>) -> Addon {
         downloads: 0,
         downloads_30d: 0,
         stars: 0,
+        level_content: false,
         trend: None,
         created_at: String::new(),
         updated_at: String::new(),

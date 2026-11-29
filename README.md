@@ -1,6 +1,6 @@
-# Swofty Launcher for F1 25
+# Swofty Launcher
 
-A launcher and mod loader for F1 25 on Windows and Linux. Addons change the game's data and engine, mods and community tracks drop onto the Mods page, and profiles keep separate setups.
+A launcher and mod loader that brings mod support to F1 25 and Overcooked 2 on Windows and Linux. In F1 25, addons change the game's data and engine, mods and community tracks drop onto the Mods page, and profiles keep separate setups.
 
 ![The launcher's Home page with the Swofty Launcher 1.9 news post, the Discord server banner and the changelogs](docs/public/screenshots/hero-launcher.png)
 
@@ -11,11 +11,11 @@ A launcher and mod loader for F1 25 on Windows and Linux. Addons change the game
 - **DB Editor:** Change drivers, teams, line-ups, tracks, the calendar, weather, points and any other value in the game database from the launcher. Changes are saved as packages: data addons you turn on per profile, stack and share as zips. EGO GameDatabases Editor exports of value changes import as packages.
 - **Profiles:** Keep separate setups like *Vanilla*, *26 car grid* or *Classic tracks*. The game folder goes back to vanilla when a session ends.
 - **In-game addon settings:** Change addon settings from the game's main menu, in **ADDON SETTINGS** under Career.
-- **Swofty UI:** View and edit the game's menu layouts (`.idf` scenes) with real textures, then ship the edits in an addon. It comes with every release as `bin/swofty-ui`. See [Swofty UI](https://f1.swofty.net/reference/ui/swofty-ui).
+- **Swofty UI:** View and edit the game's menu layouts (`.idf` scenes) with real textures, then ship the edits in an addon. It comes with every release as `bin/swofty-ui`. See [Swofty UI](https://launcher.swofty.net/reference/ui/swofty-ui).
 
 ## Install
 
-Follow the [installation guide](https://f1.swofty.net/guide/installation).
+Follow the [installation guide](https://launcher.swofty.net/guide/installation).
 
 ## Supported platforms
 
@@ -37,7 +37,7 @@ pnpm install
 pnpm docs:dev
 ```
 
-See the [development guide](https://f1.swofty.net/reference/development) for build details.
+See the [development guide](https://launcher.swofty.net/reference/development) for build details.
 
 ## Licence
 

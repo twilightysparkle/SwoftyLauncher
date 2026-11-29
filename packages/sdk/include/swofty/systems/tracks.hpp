@@ -64,7 +64,7 @@ struct Date {
 SWOFTY_RECORD(Date, day, month)
 
 struct Track {
-    static constexpr Version version{1, 3};
+    static constexpr Version version{1, 4};
     std::string code;
     std::string name;
     Ref<Track> base;
@@ -76,11 +76,12 @@ struct Track {
     int corners = 0;
     float latitude = 0, longitude = 0;
     bool time_trial = false;
+    bool career_only = false;
     StatId stat_id = StatId::automatic;
     json::Value extra;
 };
 SWOFTY_RECORD(Track, code, name, base, slot, provides, names, files, length_metres, corners, latitude, longitude,
-              time_trial, stat_id)
+              time_trial, career_only, stat_id)
 
 struct TrackData {
     static constexpr Version version{1, 0};

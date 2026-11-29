@@ -17,6 +17,7 @@ public:
     bool learning(void *sc) const;
     bool at_present(IDXGISwapChain3 *sc, const std::string &pfg, Swapchain &out);
     void per_buffer_queues(IDXGISwapChain3 *sc);
+    size_t known();
     void set_color_space(IDXGISwapChain3 *sc, DXGI_COLOR_SPACE_TYPE cs, HRESULT hr);
 
 private:

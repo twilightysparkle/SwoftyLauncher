@@ -13,7 +13,7 @@ use swofty_core::install::Game;
 use swofty_core::store::Store;
 use swofty_core::ui::node::{
     CHILDREN, NodeExt, ObjExt, clone_node, edit, find_path, fix_ids, group_node, hidden, node_at_mut,
-    root_obj,
+    root_obj, visible_node,
 };
 use swofty_formats::erp::{Erp, ErpFile};
 use swofty_formats::gvdb::Gvdb;
@@ -1054,7 +1054,7 @@ fn a_board_another_addon_hides_in_the_editor_preview_still_takes_a_screen_record
 }
 
 #[test]
-fn another_addons_own_tower_on_the_board_stops_the_build_naming_both() {
+fn another_addons_own_tower_on_the_board_composes_through_wrapper_nulls() {
     let Some(game) = real() else { return };
     let f = Fixture::new("two-towers", &game);
     f.replacing("b.tower", &game, dials::TEMPLATE, &|bytes| {
@@ -1069,16 +1069,94 @@ fn another_addons_own_tower_on_the_board_stops_the_build_naming_both() {
         .unwrap()
     });
     f.screen_addon("s.tower");
-    let err = build(&f.store, "default", &f.game).unwrap_err().to_string();
+    let built = build(&f.store, "default", &f.game).unwrap();
     assert!(
-        err.contains(
-            "the HUD elements do not compose: b.tower and s.tower both replace the Track Position list"
-        ),
-        "{err}"
+        built.lines.iter().any(|l| l.contains("s_tower: screen standings")
+            && l.contains(&format!("{STANDINGS}.tt_ctl.tt_mask"))
+            && l.contains("masks the stock board too, so this record masks it through wrapper nulls")),
+        "{:#?}",
+        built.lines
     );
+}
+
+#[test]
+fn a_wrapped_scene_is_built_on_another_addons_copy_of_it() {
+    let Some(game) = real() else { return };
+    let f = Fixture::new("wrapped-layered", &game);
+    let lapc = hud::screens::LAPC_PARENT;
+    f.replacing("b.tower", &game, dials::TEMPLATE, &|bytes| {
+        edit(&bytes, |p| {
+            let at = find_path(&p.root, lapc)?;
+            let target = node_at_mut(&mut p.root, &at)?;
+            let mut grp = group_node(
+                "tt_lapc",
+                vec![],
+                &[],
+                vec![visible_node(
+                    "v_tt_lapc_car_category_logo",
+                    "car_category_logo",
+                    true,
+                    Some("view_model_data.hud_tt_lapc"),
+                    false,
+                )],
+            );
+            fix_ids(&mut grp, Some(lapc));
+            target.slot_mut(CHILDREN)?.push(grp);
+            Ok(())
+        })
+        .unwrap()
+    });
+    let marker = "zz_other_addons_marker";
+    f.replacing("c.scene", &game, hud::screens::LAPC_SCENE, &|bytes| {
+        edit(&bytes, |p| {
+            let root = swofty_core::ui::idf::scenes_mut(p)?
+                .first_mut()
+                .unwrap()
+                .o_mut()?
+                .at_mut("scene")?;
+            let mut extra = swofty_core::ui::idf::children_mut(root)?.last().unwrap().clone();
+            swofty_core::ui::idf::rename(&mut extra, marker)?;
+            swofty_core::ui::idf::recompute_ids(&mut extra, marker)?;
+            swofty_core::ui::idf::children_mut(root)?.push(extra);
+            let entry = &mut swofty_core::ui::idf::scenes_mut(p)?[0];
+            swofty_core::ui::idf::relookup(entry)?;
+            Ok(())
+        })
+        .unwrap()
+    });
+    let mut rec = screen_record();
+    rec["stock_nodes"] = serde_json::json!([
+        { "template": lapc, "hide": ["car_category_logo"],
+          "while": { "view_model": "view_model_data.hud_t_show" } }
+    ]);
+    let hud_json = serde_json::json!({ "hud.element": { "tower": rec } });
+    f.install(
+        "s.tower",
+        serde_json::json!({ "operations": { "hud": ["hud.json"] } }),
+        vec![("hud.json", hud_json.to_string().into_bytes())],
+    );
+    let built = build(&f.store, "default", &f.game).unwrap();
     assert!(
-        err.contains("turn b.tower or s.tower off in this profile"),
-        "{err}"
+        built
+            .lines
+            .iter()
+            .any(|l| l.contains("shows and hides car_category_logo")
+                && l.contains("hides it through wrapper nulls")),
+        "{:#?}",
+        built.lines
     );
-    assert!(err.contains(&format!("{STANDINGS}.tt_ctl.tt_mask")), "{err}");
+    let archive = f
+        .store
+        .addon_cache_dir("s.tower")
+        .join("hud/hud_screen_scene.erp");
+    let erp = Erp::parse(&std::fs::read(archive).unwrap()).unwrap();
+    let scene = erp.find(hud::screens::LAPC_SCENE).unwrap().fragments[0]
+        .data()
+        .unwrap();
+    let text = String::from_utf8_lossy(&scene);
+    assert!(
+        text.contains(marker),
+        "the wrapped scene lost the other addon's copy"
+    );
+    assert!(text.contains("_w_car_category_logo"));
 }

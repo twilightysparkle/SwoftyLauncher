@@ -2,7 +2,7 @@
   "name": "f1-mod-manager",
   "private": true,
   "version": "0.2.11",
-  "description": "Swofty Launcher for F1 25, a launcher and mod loader for F1 25",
+  "description": "Swofty Launcher, a launcher and mod loader for F1 25",
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "engines": {

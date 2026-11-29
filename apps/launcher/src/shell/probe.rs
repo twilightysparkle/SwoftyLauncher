@@ -5,6 +5,7 @@ use crate::shell::notices::{Notification, Notify};
 use gpui_kit::*;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use swofty_core::game::GameId;
 use swofty_core::game_folder::busy::Busy;
 use swofty_core::game_folder::recovery::{self, Blocked};
 use swofty_core::platform::process::GameProcess;
@@ -136,7 +137,7 @@ impl Shell {
         {
             crate::features::career_saves::SavesPage::refresh(self, cx);
         }
-        if probe.saves_marker && self.saves.take_notice(&root) {
+        if probe.saves_marker && self.games.active == GameId::F1_25 && self.saves.take_notice(&root) {
             self.show_saves_notice(window, cx);
         }
         self.announce_reports(&probe, window, cx);

@@ -376,6 +376,29 @@ int main()
     f = trk::fits(bcs, *base.by_code("okayama"), trk::Mode::grand_prix, &mugello);
     expect(f.ok, "a box whose world the track holds isn't touched by the world rule");
 
+    {
+        trk::Base career = cs_base();
+        for (auto &t : career.tracks)
+            if (t.code == "okayama")
+                t.career_only = true;
+        trk::BaseTrack *only = nullptr;
+        for (auto &t : career.tracks)
+            if (t.code == "okayama")
+                only = &t;
+        for (trk::Mode mode : {trk::Mode::grand_prix, trk::Mode::time_trial})
+            for (trk::BoxInfo b : {cs2016(), cs2016(12), bcs}) {
+                f = trk::fits(b, *only, mode, &mugello);
+                expect(!f.ok && f.rule == trk::Rule::career_only && f.reason == "career only",
+                       std::string("a career-only track fits no box: ") + trk::mode_name(mode) + " in " + b.package);
+            }
+        d = trk::decide(only, bcs, trk::Mode::grand_prix, trk::fits(bcs, *only, trk::Mode::grand_prix, &mugello), "");
+        expect(!d.ok && d.title == "Okayama can't run in " + bcs.package && d.body == "It is raced in careers only." &&
+                   d.line == "[tracks] guard: mod.okayama/okayama in " + bcs.package + " (grand_prix): refused (career only)",
+               "the guard's popup and refusal line for a career-only track");
+        f = trk::fits(cs2016(), *career.by_code("melbourne"), trk::Mode::grand_prix, &mugello);
+        expect(f.ok, "the other tracks are not touched by career_only");
+    }
+
     printf("%s\n", fails ? "fits_test: FAILED" : "fits_test: all passed");
     return fails ? 1 : 0;
 }

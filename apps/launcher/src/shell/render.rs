@@ -63,7 +63,12 @@ impl Render for Shell {
             crate::ui::scale::current(),
         );
         self.layout.window_width = layout_width;
-        let side = self.profiles_sidebar(p, cx);
+        let side = self
+            .games
+            .side()
+            .is_none()
+            .then(|| self.profiles_sidebar(p, cx))
+            .flatten();
         if side.is_some() {
             self.layout.content_width = (self.layout.content_width - self.profiles_width()).max(320.);
         }
@@ -85,7 +90,9 @@ impl Render for Shell {
         for note in std::mem::take(&mut self.account.toasts) {
             window.notify(note, cx);
         }
+        let own_store = self.games.side().is_some();
         let content = match self.navigation.page {
+            Page::Addons if own_store => self.game_addons_page(p, cx),
             Page::News => self.news_page(p, short, cx),
             Page::Importer => self.importer_page(p, cx),
             Page::Tools => match self.developer_section(p, cx) {
@@ -103,6 +110,7 @@ impl Render for Shell {
             },
             Page::Addons => self.addons_page(p, cx),
             Page::Browser => self.browser_page(p, cx),
+            Page::Levels => self.levels_page(p, cx),
             Page::Downloads => self.downloads_page(p, cx),
             Page::Shaders => self.shaders.clone().into_any_element(),
             Page::Database => self.db_page(p, cx),
@@ -147,26 +155,30 @@ impl Render for Shell {
             .text_size(px(14.))
             .child(self.top_bar(p, layout_width, window, cx))
             .child(
-                h_flex().flex_1().min_h_0().items_start().bg(p.background).child(
-                    h_flex()
-                        .flex_1()
-                        .h_full()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .bg(p.background)
-                        .children(side)
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .h_full()
-                                .min_w_0()
-                                .pt(crate::ui::scale::fixed(if has_sub {
-                                    super::topbar::SUB_HEIGHT - 20.
-                                } else {
-                                    0.
-                                }))
-                                .child(content),
-                        ),
+                self.game_fade(
+                    "game-fade-page",
+                    8.,
+                    h_flex().flex_1().min_h_0().items_start().bg(p.background).child(
+                        h_flex()
+                            .flex_1()
+                            .h_full()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .bg(p.background)
+                            .children(side)
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .h_full()
+                                    .min_w_0()
+                                    .pt(crate::ui::scale::fixed(if has_sub {
+                                        super::topbar::SUB_HEIGHT - 20.
+                                    } else {
+                                        0.
+                                    }))
+                                    .child(content),
+                            ),
+                    ),
                 ),
             )
             .children(self.sub_row(p, layout_width, cx))
@@ -177,13 +189,14 @@ impl Render for Shell {
             .child(self.play_bar(p, wide, cx))
             .children(ad_video)
             .children(self.task_dialog(p, window, cx))
-            .children(self.crash_overlay(p, cx))
-            .children(self.multiplayer_outro(p, cx))
+            .children(self.crash_overlay(p, cx).filter(|_| !own_store))
+            .children(self.multiplayer_outro(p, cx).filter(|_| !own_store))
             .children(self.ban_overlay(p, cx))
             .children(self.data_move_overlay(p, cx))
             .children(self.found_data_overlay(p, cx))
             .when(self.overlays.dropping, |d| d.child(self.drop_overlay(p)))
             .children(self.scale_rescue(p, window, cx))
+            .children(self.tour_layer(p, window, cx))
             .children(self.consent_probe(p))
             .children(self.ads.sweep());
         self.note_slow("render", page, started);

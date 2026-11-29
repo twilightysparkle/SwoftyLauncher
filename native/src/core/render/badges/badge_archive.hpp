@@ -9,6 +9,7 @@
 #pragma warning(pop)
 #endif
 #include "core/render/badges/badge_image_data.hpp"
+#include "core/render/badges/badge_keys.hpp"
 #include "core/render/badges/live_image_reference.hpp"
 #include <filesystem>
 #include <windows.h>
@@ -363,12 +364,25 @@ struct Catalogue {
         // requested index, so an unused/missing slice cannot hide valid rows.
         return read("eaid://" + uri + ".image", fragments) && surface.load(fragments);
     }
-    bool decode(const std::string &reference, Pixels &out) const
+    std::string family() const
+    {
+        constexpr std::string_view root = "overrides.";
+        std::string_view path = descriptor.path;
+        return std::string(path.starts_with(root) ? path.substr(root.size()) : path);
+    }
+    bool decode(const std::string &reference, Pixels &out, const badge_keys::Snapshot *keys = nullptr) const
     {
         const auto prefix = live_image_reference::prefix(descriptor);
         if (!reference.starts_with(prefix))
             return false;
-        auto it = indices.find(reference.substr(prefix.size()));
+        const auto name = reference.substr(prefix.size());
+        if (keys)
+            if (const auto *shown = keys->mapped(family(), name)) {
+                auto mapped = indices.find(*shown);
+                if (mapped != indices.end() && mapped->second >= 0)
+                    return surface.decode(size_t(mapped->second), out);
+            }
+        auto it = indices.find(name);
         return it != indices.end() && it->second >= 0 && surface.decode(size_t(it->second), out);
     }
 };

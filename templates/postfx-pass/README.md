@@ -1,6 +1,6 @@
 # Post-process pass
 
-A starting point for a post-process pass for Swofty Launcher for F1 25: a vignette with saturation, and a glow that blurs the bright parts at half resolution and adds them back, set with three sliders. Copy this directory, rename it, and change `id` in `swofty.json`.
+A starting point for an F1 25 post-process pass for Swofty Launcher: a vignette with saturation, and a glow that blurs the bright parts at half resolution and adds them back, set with three sliders. Copy this directory, rename it, and change `id` in `swofty.json`.
 
 ## Contents
 

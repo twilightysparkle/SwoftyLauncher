@@ -35,7 +35,9 @@
     "how": "static"
    }
   ],
-  "used_by": []
+  "used_by": [
+   "native/src/core/live/live_state.cpp"
+  ]
  },
  "verify": [
   {

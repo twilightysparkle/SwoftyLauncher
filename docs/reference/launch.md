@@ -1,6 +1,6 @@
 ---
 title: Launching the game
-description: How Swofty Launcher for F1 25 starts a modded session on Windows and Linux, where the logs go, and what happens when the game exits.
+description: How Swofty Launcher starts a modded session on Windows and Linux, where the logs go, and what happens when the game exits.
 ---
 
 # Launching the game
@@ -155,7 +155,7 @@ Before a modded session, `swofty run` and the launcher's **Play** compare `F1_25
 
 ## Linux: the Steam wrapper
 
-Set Steam's launch option to `swofty run -- %command%` so its Play button starts Swofty Launcher for F1 25. The launcher uses your configured Proton version and records session logs.
+Set Steam's launch option to `swofty run -- %command%` so its Play button starts Swofty Launcher. The launcher uses your configured Proton version and records session logs.
 
 To go back to Steam's normal launch, clear the option.
 

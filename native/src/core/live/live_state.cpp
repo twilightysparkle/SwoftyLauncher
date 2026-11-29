@@ -55,6 +55,7 @@ const Named SITE_NAMES[] = {
     {"g_Live_ControllerSystem", &lv::Sites::controllers},
     {"vt_Sess_ControllerSystem", &lv::Sites::vt_controllers},
     {"vt_Sess_HumanController", &lv::Sites::vt_human},
+    {"vt_Sess_RaceRuleset", &lv::Sites::vt_race_ruleset},
     {"g_Live_SectorEnds", &lv::Sites::sector_block},
     {"g_Live_SectorCount", &lv::Sites::sector_count},
     {"g_Live_RacingVehicles", &lv::Sites::track_world},
@@ -246,6 +247,7 @@ void publish()
     g_snap.frame = ++g_frame;
     g_snap.valid = g_live->active();
     g_snap.ses = g_live->ses;
+    g_snap.memory_clock = g_live->ses.have & lv::CLOCK_HAVE;
     std::memcpy(g_snap.cars, g_live->cars, sizeof g_snap.cars);
     std::memcpy(g_snap.details, g_live->details, sizeof g_snap.details);
     std::memcpy(g_snap.present, g_live->present, sizeof g_snap.present);
@@ -527,10 +529,11 @@ uint32_t live_fill_feed(SwoftyTelemetryFeed &f)
     lv::Snapshot s;
     if (!lv::snap_read(&g_snap, &s) || !s.valid)
         return 0;
-    uint32_t groups = lv::fill_feed(f, s.ses, s.cars, s.present);
+    SwoftyLiveSession ses = lv::memory_session(s);
+    uint32_t groups = lv::fill_feed(f, ses, s.cars, s.present);
     if (g_verify) {
         swofty::tel::feed_init(&g_mem_view);
-        lv::fill_feed(g_mem_view, s.ses, s.cars, s.present);
+        lv::fill_feed(g_mem_view, ses, s.cars, s.present);
     }
     return groups;
 }

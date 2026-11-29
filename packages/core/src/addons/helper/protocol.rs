@@ -14,7 +14,7 @@ use super::Result;
 pub(super) enum Run {
     Idle,
     Live(Live),
-    Dead(String),
+    Dead(String, bool),
 }
 
 pub(super) struct Live {

@@ -94,7 +94,7 @@ The [layer](/std/layers) changes the 2017 Ferrari's own sound, wherever that rec
 
 `SWOFTY_REGISTER` runs before the game loads its database. A vehicle's `engine_sound` supplies the audio records the core applies at boot ([Cars](/std/systems/cars)), and a package and its era box apply when the box opens ([Content](/std/content#or-as-a-variant-with-its-own-box)).
 
-To put the V10 on the stock 2025 Ferrari instead, in every year that inherits its sound, layer `cars::vehicles["game/ferrari_2025"]`. A year that sets its own sound keeps it, including Classic Seasons' cars with period sounds. See [How changes reach seasons and careers](/std/inheritance).
+To put the V10 on the stock 2025 Ferrari instead, in every year that inherits its sound, layer `cars::vehicles["game/ferrari_2025"]`. The core doesn't apply layers on stock `game/` vehicles yet, so this changes nothing in this version ([Sounds](/std/systems/sounds)). A year that sets its own sound keeps it, including Classic Seasons' cars with period sounds. See [How changes reach seasons and careers](/std/inheritance).
 
 ## 3. Name the addon and declare its target
 

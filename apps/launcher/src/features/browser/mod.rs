@@ -24,6 +24,7 @@ mod tracks;
 mod updates;
 
 pub(crate) use state::Browser;
+pub(crate) use sync::avatar_dir;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

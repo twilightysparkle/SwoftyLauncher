@@ -67,6 +67,7 @@ pub(super) fn update_identity(update: &Update) -> Addon {
         downloads: 0,
         downloads_30d: 0,
         stars: 0,
+        level_content: false,
         trend: None,
         created_at: String::new(),
         updated_at: String::new(),

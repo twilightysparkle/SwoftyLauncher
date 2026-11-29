@@ -114,6 +114,9 @@ pub struct Config {
     /// Set by "Don't ask again" on the prompt that offers addons and saves found in another folder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_find_prompt: bool,
+    /// The folders that prompt offered when the player chose "Not now"; it doesn't offer them again on start.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub dismissed_found: BTreeSet<String>,
     #[serde(default)]
     pub data_version: u32,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -130,6 +133,9 @@ pub struct Config {
     pub news_seen: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub dismissed_cards: BTreeSet<String>,
+    /// The ids of the launcher's tours the player has finished, such as `game-picker`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub tours_seen: BTreeSet<String>,
     /// The career vault's size cap in MB; 500 when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vault_cap_mb: Option<u64>,
@@ -153,6 +159,12 @@ pub struct Config {
     /// Offer Addon Browser updates for installed addons that are off as well; off unless turned on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub update_off_addons: bool,
+    /// The id of the game the launcher shows, picked in the bottom left; F1 25 when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
+    /// The copy Play uses for each game other than F1 25 (whose copy is `games.active`), by game id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub game_copies: BTreeMap<String, PathBuf>,
 }
 
 fn on() -> bool {
@@ -494,20 +506,27 @@ pub fn is_compat_layer(name: &str) -> bool {
 /// registry a wineserver wrote back over the launcher's. None when the value
 /// already names version.dll, which is left as the player set it.
 pub fn with_version_override(value: Option<&str>) -> Option<String> {
-    const OVERRIDE: &str = "version=n,b";
-    let names_version = |v: &str| {
+    with_dll_override(value, "version")
+}
+
+/// `WINEDLLOVERRIDES` with Wine loading the native `dll` (a name such as
+/// `winhttp`) from the game folder before its own. None when the value
+/// already names that dll, which is left as the player set it.
+pub fn with_dll_override(value: Option<&str>, dll: &str) -> Option<String> {
+    let names_dll = |v: &str| {
         v.split(';').any(|entry| {
             let names = entry.split_once('=').map_or(entry, |(names, _)| names);
             names.split(',').any(|n| {
                 let n = n.trim().trim_start_matches('*').to_ascii_lowercase();
-                n == "version" || n == "version.dll"
+                n == dll || n.strip_suffix(".dll") == Some(dll)
             })
         })
     };
+    let entry = format!("{dll}=n,b");
     match value.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(v) if names_version(v) => None,
-        Some(v) => Some(format!("{};{OVERRIDE}", v.trim_end_matches(';'))),
-        None => Some(OVERRIDE.to_owned()),
+        Some(v) if names_dll(v) => None,
+        Some(v) => Some(format!("{};{entry}", v.trim_end_matches(';'))),
+        None => Some(entry),
     }
 }
 

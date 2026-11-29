@@ -169,7 +169,7 @@ impl Shell {
         if !idle {
             return None;
         }
-        match self.browser.requirements(&self.library, listed)? {
+        match self.browser.requirements(self.browser_library(), listed)? {
             Ok(plan) if plan.also().is_empty() => None,
             Ok(plan) => {
                 let names = plan
@@ -262,6 +262,15 @@ impl Shell {
             )
             .when_some(installed, |d, v| {
                 d.child(stat(tr("INSTALLED"), format!("v{v}"), p.success, p))
+            })
+            .when(self.level_content(a), |d| {
+                d.child(stat(
+                    tr("LEVELS"),
+                    crate::features::levels::used_text(self.levels_using(&a.id))
+                        .unwrap_or_else(|| tr("None of your levels use it").to_owned()),
+                    p.text,
+                    p,
+                ))
             })
     }
 

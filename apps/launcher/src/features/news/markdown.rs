@@ -3,7 +3,7 @@
 //! blocks, and inline bold, italics, code and links. HTML and images are
 //! dropped, and only `https:`, `mailto:` and site-relative links are kept.
 
-pub const SITE: &str = "https://f1.swofty.net";
+pub const SITE: &str = "https://launcher.swofty.net";
 
 pub const MAX_COLUMNS: usize = 32;
 
@@ -603,8 +603,8 @@ mod tests {
     #[test]
     fn keeps_only_https_mailto_and_site_links() {
         assert_eq!(
-            safe_url("https://f1.swofty.net/guide/").as_deref(),
-            Some("https://f1.swofty.net/guide/")
+            safe_url("https://launcher.swofty.net/guide/").as_deref(),
+            Some("https://launcher.swofty.net/guide/")
         );
         assert_eq!(
             safe_url("HTTPS://discord.gg/x").as_deref(),
@@ -616,10 +616,10 @@ mod tests {
         );
         assert_eq!(
             safe_url("/using/addons.md#order").as_deref(),
-            Some("https://f1.swofty.net/using/addons#order")
+            Some("https://launcher.swofty.net/using/addons#order")
         );
         for bad in [
-            "http://f1.swofty.net",
+            "http://launcher.swofty.net",
             "javascript:alert(1)",
             "file:///etc/passwd",
             "//evil.example",
@@ -644,7 +644,12 @@ mod tests {
                 (" Drop a ", false, false, None),
                 (".serps", false, true, None),
                 (" on ", false, false, None),
-                ("the docs", false, false, Some("https://f1.swofty.net/using/mods")),
+                (
+                    "the docs",
+                    false,
+                    false,
+                    Some("https://launcher.swofty.net/using/mods")
+                ),
                 (" or x).", false, false, None),
             ]
         );
@@ -741,7 +746,12 @@ mod tests {
             [
                 ("a | b", false, true, None),
                 (" and ", false, false, None),
-                ("docs", false, false, Some("https://f1.swofty.net/using/mods")),
+                (
+                    "docs",
+                    false,
+                    false,
+                    Some("https://launcher.swofty.net/using/mods")
+                ),
             ]
         );
         assert_eq!(plain(&t.rows[1][0]), "x | y");

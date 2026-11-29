@@ -14,7 +14,7 @@ pub(super) fn exe_folder(path: &str) -> Option<PathBuf> {
 
 /// A path as Wine shows it (`Z:\home\...`, `D:\F1 25\...`) on this computer:
 /// `Z:` is the root, and any other drive is the prefix's `dosdevices` link.
-pub(super) fn host_path(windows: &str, prefix: Option<&Path>) -> Option<PathBuf> {
+pub fn host_path(windows: &str, prefix: Option<&Path>) -> Option<PathBuf> {
     if windows.starts_with('/') {
         return Some(PathBuf::from(windows));
     }

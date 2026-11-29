@@ -86,7 +86,7 @@ A call answers empty while no session is live, on a core without the live state,
 [live] timing off on the EA build: k_Live_RelativeGapHelperKey does not resolve in this build's bindings
 [live] pit lane off on the EA build: its layout is not proven there (SWOFTY_LIVE_FORCE=1 reads it anyway)
 [live] lap times off on the EA build: its layout is not proven there (SWOFTY_LIVE_FORCE=1 reads it anyway)
-[live] session time left off: needs a session clock row read without a call (Sess_RaceRuleset_GetTimeRemaining interpolates RaceRuleset +0x2f0 from the game timer)
+[live] session clock off on the EA build: its layout is not proven there (SWOFTY_LIVE_FORCE=1 reads it anyway)
 [live] off: build 1234567890 has no proven live layouts
 ```
 
@@ -122,7 +122,7 @@ typedef struct SwoftyLiveCar {
     float time_penalty_s;
     int32_t gap_leader_ms, gap_ahead_ms; // SWOFTY_LIVE_NO_GAP when the game marks them invalid
     uint8_t drive_through, stop_go, warnings, track_limit_warnings;
-    char tyre_letter;              // 'S' 'M' 'H' 'I' 'W', 0 unknown
+    char tyre_letter;              // 'U' 'S' 'M' 'H' 'I' 'W', 0 unknown
     uint8_t sector;                // 1-based
     uint8_t drs;
     uint8_t pit_status;            // 0 on track, 1 in the pit lane, 2 in the pit box (SWOFTY_LIVE_HAVE_PIT_LANE)
@@ -375,6 +375,24 @@ The table holds the 24 stock circuits' official turn numbers, picked by the game
 
 The table is Project Halo's, by nyannoying ("Uses work from Project Halo by nyannoying", <https://github.com/nyannoying1337/f1-25-project-halo>); see `THIRD_PARTY.md` in the launcher repository.
 
+## Image key map (`hud.badge_keys`)
+
+A core service, published by the core under the name `hud.badge_keys` (version 1), lets an add-on that redirects what the game's own UI shows also tell the Live image service. `set(family, from, to, count)` replaces the add-on's own map for one image family: each `from` is the key the reader asks for (`haas_26` in `#overrides.osd.timing_tower.team_badges_hud.haas_26`), and `to` is the key in the same family whose image the service returns. The family is the catalogue path without `overrides.`, for example `osd.timing_tower.team_badges_hud`, and it takes the tyre families too. `image` decodes the slice of `to`; when the catalogue has no `to`, it decodes `from`, and a key nobody maps is unchanged. `team_badge_texture` and `tyre_icon_texture` keep answering the stock reference.
+
+```cpp
+#include <swofty/badge_keys.hpp>
+
+swofty::services::when<swofty::badge_keys::Service>([](const swofty::badge_keys::Service &service) {
+    swofty::badge_keys::set(service, "osd.timing_tower.team_badges_hud", {{"haas_26", "sw10_caterham"}});
+});
+```
+
+An add-on publishes again whenever its map changes, such as at a season rollover; the new map replaces its old one, an empty map removes it, and the image revision changes so readers upload the image again. When several add-ons map the same key, the last `set` wins for that key; keys only one add-on maps are kept. The core reads one snapshot of the maps per request, so a publish never shows a half-replaced map.
+
+## Tyre letters
+
+`tyre_letter` names the fitted tyre: `S` soft, `M` medium, `H` hard, `I` intermediate, `W` wet and `U` for the F2 super soft. An F1-layout set needs its visual id (16, 17, 18, 7, 8) and its compound (3, 4, 5, 7, 8) to agree. An F2-layout set is read from its visual id alone: 19 super soft (`U`), 20 soft (`S`), 21 medium (`M`), 22 hard (`H`) and 15 wet (`W`), so an F2 soft is `S` like an F1 soft. The F2 ids are the UDP visual ids and are not yet confirmed in game, so the compound is not checked for them. A reader that only knows the older letters shows `U` as unknown.
+
 ## Tyre images
 
 `live::tyre_icon_texture(vehicle)` (Live table version 5) returns the fitted visual
@@ -541,7 +559,7 @@ assert(swofty::live::driver_portrait_image(1)->height == 800);
 
 ## When a group reads
 
-The core reads each group (car systems, ERS, progress, classification, timing, pit, pit lane, penalties, tyres, flags, controllers, spectator, game mode, team badges, rendered badges, driver names, track, grid, lap times, tyre wear, tyre age and the game's message bus) only when every site it needs resolves on the running build and its KB rows are verified. The two tests are the same one: the generated bindings export a site only for a row that is L2 or better with an independent `agree`, and the generated game headers declare a struct field under the same rule, so a group turns on by itself when its rows land and the headers are regenerated. The offsets the reader uses are tied to the generated structs with `static_assert`s, so a header that declares a field somewhere else fails the build.
+The core reads each group (car systems, ERS, progress, classification, timing, pit, pit lane, penalties, tyres, flags, controllers, spectator, game mode, team badges, rendered badges, driver names, track, grid, lap times, tyre wear, tyre age, session clock, race laps and the game's message bus) only when every site it needs resolves on the running build and its KB rows are verified. The two tests are the same one: the generated bindings export a site only for a row that is L2 or better with an independent `agree`, and the generated game headers declare a struct field under the same rule, so a group turns on by itself when its rows land and the headers are regenerated. The offsets the reader uses are tied to the generated structs with `static_assert`s, so a header that declares a field somewhere else fails the build.
 
 A group also needs its layout proven for the running build. The Steam build is the one the knowledge base describes. The EA App build (PE timestamp 1789128892) runs every group but driver names and rendered badges, because each struct field the groups read was compared against the Steam code that reads it, and every site they need resolves in the EA bindings set. One displacement differs and the core applies it for you: the game manager's progress system is at `+0x2a0` on EA and at `+0x2d0` on Steam, so the progress group (and everything the core derives from lap distance) reads that field at the right place on each build. A build in neither column, such as a future patch, runs no group at all.
 
@@ -556,8 +574,9 @@ A group also needs its layout proven for the running build. The Steam build is t
 | driver names | yes | no, layout not compared yet |
 | rendered badges | yes | no |
 | grid, lap times, tyre wear, tyre age | yes | no, layout not compared yet |
+| session clock, race laps | Steam 26566308 only | no |
 
-Grid, lap times, tyre wear and tyre age read on the KB Steam build and on Steam 26566308; both EA App builds (the older one and 1.0.145) leave them off. Tyre wear also needs the wheel chain proof that tyre damage reads through.
+Grid, lap times, tyre wear and tyre age read on the KB Steam build and on Steam 26566308; both EA App builds (the older one and 1.0.145) leave them off. Tyre wear also needs the wheel chain proof that tyre damage reads through. The session clock and race laps were read in game on Steam 26566308 only (practice, qualifying, sprint shootout and race against the UDP Session packet); every other build leaves them off and reads the UDP values.
 
 A group that is yes still waits for its rows, as above, and the EA proof is static: it compares code, so run an EA race with `SWOFTY_TELEMETRY_VERIFY=1` once to compare the values with the game's UDP output. A group with any site that does not resolve stays off even with `SWOFTY_LIVE_FORCE=1`, which reads the groups whose sites resolve without waiting for verification, and on EA also without waiting for the layout proof; use it on a test machine to produce the evidence that verifies them, together with `SWOFTY_TELEMETRY_VERIFY=1` (see [Telemetry](./telemetry#memory-source)).
 
@@ -573,8 +592,8 @@ The values below have no verified memory source. The core decodes them from the 
 
 | Field | Bit | UDP packet and field | 2024, 2025 | 2026 |
 |---|---|---|---|---|
-| `time_left_s`, `duration_s` | `SHAVE_TIME_LEFT` | Session (1) `m_sessionTimeLeft`, `m_sessionDuration` | yes | no |
-| `total_laps` | `SHAVE_TOTAL_LAPS` | Session (1) `m_totalLaps` | yes | no |
+| `time_left_s`, `duration_s` | `SHAVE_TIME_LEFT` | memory on Steam 26566308: the session ruleset's time limit less its clock; else Session (1) `m_sessionTimeLeft`, `m_sessionDuration` | yes | no |
+| `total_laps` | `SHAVE_TOTAL_LAPS` | memory on Steam 26566308: the race ruleset's lap count (races only); else Session (1) `m_totalLaps` | yes | no |
 | `pit_window_*`, `pit_rejoin_position` | `SHAVE_PIT_WINDOW` | Session (1) `m_pitStopWindowIdealLap`, `m_pitStopWindowLatestLap`, `m_pitStopRejoinPosition` | yes | no |
 | `safety_car` 3 (formation) | `SHAVE_SAFETY_CAR` | Session (1) `m_safetyCarStatus` 3 | yes | no |
 | `safety_car_phase` | `SHAVE_SAFETY_CAR_PHASE` | Event `SCAR` `eventType` | yes | yes |
@@ -601,7 +620,7 @@ The car index of a UDP packet is taken as the vehicle id, as for the telemetry f
 
 ## Not read yet
 
-Active aero mode, Boost and Overtake state, car setup values and tyre temperatures have no verified memory source and no UDP source in the live state. `SWOFTY_LIVE_HAVE_BOOST` and `_AERO_MODE` are declared so the structs stay stable when they land and stay clear until then. The session time left, the race lap count, DRS allowed, the pit limiter and the identity fields read from UDP (above).
+Active aero mode, Boost and Overtake state, car setup values and tyre temperatures have no verified memory source and no UDP source in the live state. `SWOFTY_LIVE_HAVE_BOOST` and `_AERO_MODE` are declared so the structs stay stable when they land and stay clear until then. The session time left and the race lap count read from memory on Steam 26566308 and from UDP elsewhere; DRS allowed, the pit limiter and the identity fields read from UDP (above).
 
 The 2026 values need the 2026 UDP layout, which the repository does not catalogue (`packages/core` has no 2026 game, and the decoders know the 2026 packet sizes only):
 
@@ -611,11 +630,9 @@ The 2026 values need the 2026 UDP layout, which the repository does not catalogu
 - **Participants (4):** the 2026 offsets past `teamId` (race number, name, livery colours).
 - **Session History (11) and Final Classification (8):** the 2026 sizes and layouts.
 
-The game's 2026 packet builder (`Game_TelemetryOutputUDPUpdateable_PreparePackets`) writes every one of these. The core logs the unread session and setup values once:
+The game's 2026 packet builder (`Game_TelemetryOutputUDPUpdateable_PreparePackets`) writes every one of these. The core logs the unread setup values once:
 
 ```text
-[live] session time left from memory off: needs a session clock row read without a call (Sess_RaceRuleset_GetTimeRemaining interpolates RaceRuleset +0x2f0 from the game timer); read from the UDP Session packet
-[live] total laps from memory off: needs the race lap count: RaceRuleset +0x358 with the ruleset class proven on each session type; read from the UDP Session packet
 [live] setup values off: needs the car setup record rows; CarOps gives several setup values
 ```
 

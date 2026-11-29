@@ -25,6 +25,7 @@ pub struct Palette {
     pub tab_home: Hsla,
     pub tab_library: Hsla,
     pub tab_discover: Hsla,
+    pub tab_levels: Hsla,
     pub tab_trial: Hsla,
     pub tab_store: Hsla,
 }
@@ -59,6 +60,7 @@ impl Palette {
             tab_home: hex(0x7ba6ff),
             tab_library: hex(0xf4b942),
             tab_discover: hex(0x4fd1b4),
+            tab_levels: hex(0xff8a3d),
             tab_trial: hex(0xf27b6b),
             tab_store: hex(0xe64980),
         }

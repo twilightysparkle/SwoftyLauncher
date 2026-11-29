@@ -34,6 +34,24 @@ pub fn gb(bytes: u64) -> String {
     format!("{:.1}", bytes as f64 / (1u64 << 30) as f64)
 }
 
+/// `path` without spaces where Windows keeps a short (8.3) name for the folders that have them, for a program
+/// that splits its arguments at spaces; a file that isn't there yet keeps its own name in its folder's short path.
+/// `path` as it is elsewhere, without spaces, or when the volume keeps no short names.
+pub fn spaceless(path: &Path) -> PathBuf {
+    if !path.to_string_lossy().contains(' ') {
+        return path.to_path_buf();
+    }
+    if path.exists() {
+        return sys::short(path).unwrap_or_else(|| path.to_path_buf());
+    }
+    match (path.parent(), path.file_name()) {
+        (Some(dir), Some(name)) if dir.exists() => sys::short(dir)
+            .map(|d| d.join(name))
+            .unwrap_or_else(|| path.to_path_buf()),
+        _ => path.to_path_buf(),
+    }
+}
+
 fn existing(path: &Path) -> Option<&Path> {
     path.ancestors().find(|a| !a.as_os_str().is_empty() && a.exists())
 }
@@ -49,6 +67,17 @@ mod sys {
     unsafe extern "system" {
         fn GetDiskFreeSpaceExW(dir: *const u16, available: *mut u64, total: *mut u64, free: *mut u64) -> i32;
         fn GetVolumePathNameW(path: *const u16, out: *mut u16, len: u32) -> i32;
+        fn GetShortPathNameW(long: *const u16, short: *mut u16, len: u32) -> u32;
+    }
+
+    pub fn short(path: &Path) -> Option<std::path::PathBuf> {
+        use std::os::windows::ffi::OsStringExt;
+        let long = wide(path);
+        let mut out = vec![0u16; 1024];
+        // SAFETY: both buffers outlive the call, and `out`'s length is passed; a result longer than `out` is
+        // refused below.
+        let len = unsafe { GetShortPathNameW(long.as_ptr(), out.as_mut_ptr(), out.len() as u32) } as usize;
+        (len > 0 && len < out.len()).then(|| std::ffi::OsString::from_wide(&out[..len]).into())
     }
 
     fn wide(path: &Path) -> Vec<u16> {
@@ -95,6 +124,10 @@ mod sys {
 
     use super::Volume;
 
+    pub fn short(_: &Path) -> Option<std::path::PathBuf> {
+        None
+    }
+
     pub fn free_space(path: &Path) -> Option<u64> {
         let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
         // SAFETY: statvfs fills the zeroed struct, and the path is
@@ -121,6 +154,10 @@ mod sys {
     use std::path::Path;
 
     use super::Volume;
+
+    pub fn short(_: &Path) -> Option<std::path::PathBuf> {
+        None
+    }
 
     pub fn free_space(_: &Path) -> Option<u64> {
         None

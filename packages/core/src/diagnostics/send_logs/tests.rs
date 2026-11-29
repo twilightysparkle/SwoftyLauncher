@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::files::*;
+use super::overcooked_2::{BOX_SENT, PLAYER_LOG_CAP};
 use super::redact::*;
 use super::summary::*;
 use super::system::*;
@@ -101,6 +102,7 @@ fn report(game: &Path) -> Report {
         },
         room: None,
         automatic: None,
+        overcooked_2: None,
     }
 }
 
@@ -3125,4 +3127,360 @@ fn names_the_addon_that_held_up_the_start() {
         "{perf}"
     );
     std::fs::remove_dir_all(&root).ok();
+}
+
+const OC2_CORE_LOG: &str = "\
+22:24:23 [core] Swofty Core 0.3.0 for Overcooked 2 (std 0.3.0, Harmony 2.3.6, Doorstop 4.5.0)
+22:24:23 [core] session /data/games/overcooked_2/sessions/20261129-112423/session.json from launcher 1.10.75, 1 addon(s)
+22:24:24 [core] Overcooked 2 build 66.678012
+22:24:25 [core] error: t.bad failed: Bad.Load threw InvalidOperationException: boom
+22:24:25 [core] addons: 1 loaded, 1 failed
+22:24:39 [core] main menu shown
+22:24:53 [core] in Steam lobby 109775241663747047 as host
+22:25:10 [core] holding the load of s_dlc_01 until every Swofty player has the level
+22:25:20 [core] warning: Sam didn't confirm the level was dropped; loading s_dlc_01 anyway
+22:25:21 [core] sent the held load of s_dlc_01
+22:26:00 [t.cafe] warning: no spinner model
+22:27:16 [core] main menu button swofty.levels clicked
+";
+
+const OC2_PLAYER_LOG: &str = "\
+Initialize engine version: 2017.4.8f1 (5ab7f4878ef1)
+[Swofty] 22:24:25 [core] error: t.bad failed: Bad.Load threw InvalidOperationException: boom
+NullReferenceException: Object reference not set to an instance of an object
+  at Kitchen.Tick () [0x00000] in <filename unknown>:0
+UnityEngine.DebugLogHandler:Internal_LogException(Exception, Object)
+NullReferenceException: Object reference not set to an instance of an object
+  at Kitchen.Tick () [0x00000] in <filename unknown>:0
+";
+
+/// An Overcooked 2 data folder under `data`: one addon on, a saved level, a level folder that can't be read and a
+/// session for each of `sessions` with what a session that reached the main menu online writes. Gives the newest.
+fn fake_overcooked_2(data: &Path, sessions: &[&str]) -> PathBuf {
+    let oc2 = data.join("games/overcooked_2");
+    put(&oc2.join("enabled.json"), r#"{"enabled":["t.cafe","t.gone"]}"#);
+    put(
+        &oc2.join("addons/t.cafe/swofty.json"),
+        r#"{"id":"t.cafe","name":"Cafe","version":"1.0.1","author":"t","compat":{"game":"overcooked_2","std":"^0.3"},"assemblies":["Cafe.dll"]}"#,
+    );
+    put(&oc2.join("addons/t.cafe/Cafe.dll"), "MZ");
+    put(&oc2.join("addons/t.broken/swofty.json"), "{");
+    put(
+        &oc2.join("levels/mine/0123456789ab/level.json"),
+        r#"{"schema":2,"game":"overcooked_2","id":"0123456789ab","name":"Floss Rush","version":3,"base":{"scene":"s_tutorial_01","title":"Tutorial"},"players":{"min":1,"max":4}}"#,
+    );
+    put(
+        &oc2.join("levels/mine/0123456789ab/thumbnail.png"),
+        b"\x89PNG\r\n\x1a\nthumb",
+    );
+    put(&oc2.join("levels/mine/broken/level.json"), "not json");
+    std::fs::create_dir_all(oc2.join("levels/downloaded")).unwrap();
+    for name in sessions {
+        let dir = oc2.join("sessions").join(name);
+        put(&dir.join("core.log"), OC2_CORE_LOG);
+        put(&dir.join("player.log"), OC2_PLAYER_LOG);
+        put(&dir.join("output.log"), "[S_API] SteamAPI_Init(): Loaded OK.\n");
+        put(
+            &dir.join("session.json"),
+            json!({
+                "schema": 1,
+                "launcher": "1.10.75",
+                "game_dir": "C:\\Games\\Overcooked! 2",
+                "data_dir": oc2,
+                "log": dir.join("core.log"),
+                "status": dir.join("status.json"),
+                "addons": [{"id": "t.cafe", "name": "Cafe", "version": "1.0.1", "dir": oc2.join("addons/t.cafe"), "assemblies": ["Cafe.dll"]}],
+                "levels_dir": oc2.join("levels"),
+                "inbox": dir.join("inbox"),
+            })
+            .to_string(),
+        );
+        put(
+            &dir.join("status.json"),
+            r#"{"core":"0.3.0","std":"0.3.0","loaded":["t.cafe"],"failed":[{"id":"t.bad","error":"Bad.Load threw InvalidOperationException: boom"}],"main_menu":true}"#,
+        );
+        std::fs::create_dir_all(dir.join("inbox")).unwrap();
+        put(
+            &dir.join("outbox/1764415493000-000.json"),
+            r#"{"event":"level_refused","id":"0123456789ab","reason":"Sam has no Cafe"}"#,
+        );
+    }
+    oc2.join("sessions").join(sessions.iter().max().unwrap())
+}
+
+fn steam_copy(dir: &Path) -> crate::games::Found {
+    crate::games::Found {
+        game: crate::game::GameId::Overcooked2,
+        dir: dir.to_path_buf(),
+        store: Some(crate::game::StoreId::Steam { app_id: 728_880 }),
+        build_id: Some(12_345),
+    }
+}
+
+#[test]
+fn bundles_the_newest_overcooked_2_sessions_and_says_what_they_show() {
+    let root = tmp("oc2");
+    let (store, game) = fake_data(&root);
+    let newest = fake_overcooked_2(
+        &store.root,
+        &[
+            "20261126-080000",
+            "20261127-080000",
+            "20261128-080000",
+            "20261129-112423",
+        ],
+    );
+    for i in 0..BOX_SENT + 2 {
+        put(
+            &newest.join(format!("inbox/1764415400{i:03}-000.json")),
+            format!(r#"{{"cmd":"play_level","dir":"/levels/{i}"}}"#),
+        );
+    }
+    let mut report = report(&game);
+    report.overcooked_2 = Some(steam_copy(Path::new("/games/Overcooked! 2")));
+    let bundle = Bundle::collect_with(&store, &report, Limits::default(), "20261129-120000");
+    let zip = bundle.zip().unwrap();
+    let got: BTreeSet<String> = names(&zip)
+        .into_iter()
+        .filter(|n| n.starts_with("overcooked_2/"))
+        .collect();
+    let mut want: BTreeSet<String> = ["overcooked_2/addons.json", "overcooked_2/levels.txt"]
+        .map(String::from)
+        .into();
+    for s in ["20261127-080000", "20261128-080000", "20261129-112423"] {
+        for f in [
+            "core.log",
+            "output.log",
+            "player.log",
+            "session.json",
+            "status.json",
+            "outbox/1764415493000-000.json",
+        ] {
+            want.insert(format!("overcooked_2/sessions/{s}/{f}"));
+        }
+    }
+    for i in 0..BOX_SENT {
+        want.insert(format!(
+            "overcooked_2/sessions/20261129-112423/inbox/1764415400{i:03}-000.json"
+        ));
+    }
+    assert_eq!(got, want);
+    let left_out = "overcooked_2/sessions/20261129-112423/inbox/: 2 more file(s) left out after the first 20";
+    assert!(
+        bundle.skipped.iter().any(|s| s == left_out),
+        "{:?}",
+        bundle.skipped
+    );
+    assert_eq!(
+        entry(&zip, "overcooked_2/sessions/20261129-112423/core.log"),
+        OC2_CORE_LOG
+    );
+    assert!(
+        entry(
+            &zip,
+            "overcooked_2/sessions/20261129-112423/outbox/1764415493000-000.json"
+        )
+        .contains("Sam has no Cafe")
+    );
+    let addons: Value = serde_json::from_str(&entry(&zip, "overcooked_2/addons.json")).unwrap();
+    assert_eq!(addons["enabled"], json!(["t.cafe", "t.gone"]));
+    assert_eq!(addons["enabled_not_installed"], json!(["t.gone"]));
+    assert_eq!(addons["installed"][0]["id"], "t.cafe");
+    assert_eq!(addons["installed"][0]["std"], "^0.3");
+    assert_eq!(addons["installed"][0]["missing"], json!([]));
+    assert_eq!(addons["unreadable"][0]["id"], "t.broken");
+    let levels = entry(&zip, "overcooked_2/levels.txt");
+    assert!(
+        levels.contains(
+            "\nmine/ (2 folder(s))\n  0123456789ab  \"Floss Rush\" v3 on Tutorial, 1 to 4 player(s)  (level.json 166 B, \
+             thumbnail.png 13 B)\n  broken  can't be read: "
+        ),
+        "{levels}"
+    );
+    assert!(levels.contains("\ndownloaded/ (0 folder(s))\n"), "{levels}");
+
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains(
+            "\nOvercooked 2     found at /games/Overcooked! 2 (Steam build 12345), newest session 2026-11-29 11:24:23 UTC\n"
+        ),
+        "{summary}"
+    );
+    assert!(!summary.contains("Game sessions"), "{summary}");
+    let at = summary.find("\nOvercooked 2\n").expect("an Overcooked 2 section");
+    assert!(
+        at < summary.find("\nMod loader\n").unwrap(),
+        "the game played last comes first:\n{summary}"
+    );
+    let section = &summary[at..summary.find("\nMod loader\n").unwrap()];
+    for want in [
+        "\n  Copy Play uses   found at /games/Overcooked! 2 (Steam build 12345)\n",
+        "\n  Sessions         3 kept, newest 20261129-112423: started 2026-11-29 11:24:23 UTC\n",
+        "\n  Launcher         1.10.75 (session.json)\n",
+        "\n  Game folder      C:\\Games\\Overcooked! 2 (session.json)\n",
+        "\n  Addons on        1: Cafe 1.0.1 (t.cafe)\n",
+        "\n  Game build       66.678012 (core.log)\n",
+        "\n  Core             0.3.0, std 0.3.0 (status.json)\n",
+        "\n  Addons loaded    1 loaded (t.cafe), 1 failed\n",
+        "\n  Addon failed     t.bad: Bad.Load threw InvalidOperationException: boom\n",
+        "\n  Main menu        reached\n",
+        "\n  Inbox, outbox    22 and 1 file(s) not handled yet\n",
+        "\n  Installed        1 addon(s), 2 on (enabled.json): Cafe 1.0.1 (t.cafe), t.gone (not installed)\n",
+        "\n  Can't be used    t.broken: ",
+        "\n  Levels           2 in mine/, 0 in downloaded/ (overcooked_2/levels.txt)\n",
+        "\n  core.log warnings and errors (3)\n\
+         \x20   22:24:25 [core] error: t.bad failed: Bad.Load threw InvalidOperationException: boom\n\
+         \x20   22:25:20 [core] warning: Sam didn't confirm the level was dropped; loading s_dlc_01 anyway\n\
+         \x20   22:26:00 [t.cafe] warning: no spinner model\n",
+        "\n  core.log online lines (5)\n\
+         \x20   22:24:23 [core] session /data/games/overcooked_2/sessions/20261129-112423/session.json from launcher \
+         1.10.75, 1 addon(s)\n\
+         \x20   22:24:53 [core] in Steam lobby 109775241663747047 as host\n\
+         \x20   22:25:10 [core] holding the load of s_dlc_01 until every Swofty player has the level\n\
+         \x20   22:25:20 [core] warning: Sam didn't confirm the level was dropped; loading s_dlc_01 anyway\n\
+         \x20   22:25:21 [core] sent the held load of s_dlc_01\n",
+        "\n  player.log exceptions (1 kind(s), 2 in all)\n\
+         \x20   NullReferenceException: Object reference not set to an instance of an object (2 times)\n",
+        "\n  Earlier sessions\n\
+         \x20   20261128-080000  started 2026-11-28 08:00:00 UTC  core 0.3.0, 1 loaded (t.cafe), 1 failed, main menu reached\n\
+         \x20   20261127-080000  started 2026-11-27 08:00:00 UTC  core 0.3.0, 1 loaded (t.cafe), 1 failed, main menu reached\n",
+    ] {
+        assert!(section.contains(want), "{want} missing from:\n{section}");
+    }
+    assert!(!section.contains("output.log"), "{section}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_big_player_log_keeps_its_start_and_end_and_says_it_was_cut() {
+    let root = tmp("oc2-big");
+    let (store, game) = fake_data(&root);
+    let dir = store.root.join("games/overcooked_2/sessions/20261001-080000");
+    let lines: String = (0..200_000)
+        .map(|i| format!("player line {i:06} from Unity\n"))
+        .collect();
+    assert!(lines.len() as u64 > 2 * PLAYER_LOG_CAP);
+    put(&dir.join("player.log"), &lines);
+    put(
+        &dir.join("output.log"),
+        "[Swofty] Swofty Core could not start: System.IO.FileNotFoundException: Swofty.Overcooked2.Std\n",
+    );
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    let log = bundle
+        .entries
+        .iter()
+        .find(|e| e.path == "overcooked_2/sessions/20261001-080000/player.log")
+        .unwrap();
+    assert!(log.data.len() as u64 <= PLAYER_LOG_CAP, "{}", log.data.len());
+    let text = String::from_utf8(log.data.clone()).unwrap();
+    assert!(
+        text.starts_with("player line 000000 from Unity\n"),
+        "{}",
+        &text[..64]
+    );
+    assert!(text.ends_with("player line 199999 from Unity\n"));
+    let gap = text
+        .lines()
+        .find(|l| l.starts_with("[swofty: left out "))
+        .expect("a line where the log was cut");
+    assert!(
+        gap.ends_with(&format!("of {} here]", size(lines.len() as u64))),
+        "{gap}"
+    );
+    let note = log.note.as_deref().unwrap();
+    assert!(note.starts_with("first 64.0 KB and last "), "{note}");
+
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains("\nOvercooked 2     not found, newest session 2026-10-01 08:00:00 UTC\n"),
+        "{summary}"
+    );
+    let at = summary.find("\nOvercooked 2\n").unwrap();
+    assert!(
+        summary.find("\nPerformance\n").unwrap() < at && at < summary.find("\nAddons\n").unwrap(),
+        "F1 25 played last, so its sections come first:\n{summary}"
+    );
+    for want in [
+        "\n  Copy Play uses   not found\n",
+        "\n  session.json     could not be read: ",
+        "\n  Core             no status.json: the core never got as far as loading the addons\n",
+        "\n  Inbox, outbox    0 and 0 file(s) not handled yet\n",
+        "\n  Installed        0 addon(s), 0 on (enabled.json)\n",
+        "\n  core.log: none, so the core never started",
+        "\n  output.log Swofty lines (1)\n\
+         \x20   [Swofty] Swofty Core could not start: System.IO.FileNotFoundException: Swofty.Overcooked2.Std\n",
+        "\n  player.log exceptions: none\n",
+    ] {
+        assert!(summary.contains(want), "{want} missing from:\n{summary}");
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_player_who_never_ran_overcooked_2_gets_one_line_about_it() {
+    let root = tmp("oc2-none");
+    let (store, game) = fake_data(&root);
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    assert!(
+        !bundle.entries.iter().any(|e| e.path.starts_with("overcooked_2/")),
+        "{:?}",
+        bundle.listing()
+    );
+    let summary = summary_of(&bundle);
+    let lines: Vec<&str> = summary.lines().filter(|l| l.contains("Overcooked 2")).collect();
+    assert_eq!(
+        lines,
+        ["Overcooked 2     not found, never started from the launcher"],
+        "{summary}"
+    );
+
+    let mut found = report(&game);
+    found.overcooked_2 = Some(steam_copy(Path::new("/games/Overcooked! 2")));
+    let summary = summary_of(&Bundle::collect_with(&store, &found, Limits::default(), "x"));
+    let lines: Vec<&str> = summary.lines().filter(|l| l.contains("Overcooked 2")).collect();
+    assert_eq!(
+        lines,
+        [
+            "Overcooked 2     found at /games/Overcooked! 2 (Steam build 12345), never started from the launcher"
+        ],
+        "{summary}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn an_overcooked_2_session_counts_as_a_game_session() {
+    let root = tmp("oc2-session");
+    let store = Store::new(root.join("data"));
+    let none = "\nGame sessions    none found: no launch log in state/ and no session in sessions/\n";
+    let collect = || {
+        summary_of(&Bundle::collect_with(
+            &store,
+            &report(&root),
+            Limits::default(),
+            "x",
+        ))
+    };
+    assert!(!has_session(&store));
+    assert!(collect().contains(none), "{}", collect());
+    put(
+        &store
+            .root
+            .join("games/overcooked_2/sessions/20261129-112423/core.log"),
+        OC2_CORE_LOG,
+    );
+    assert!(has_session(&store));
+    assert!(!collect().contains("Game sessions"), "{}", collect());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn the_overcooked_2_copy_is_the_one_picked_else_the_first_found() {
+    let copies = vec![steam_copy(Path::new("/a")), steam_copy(Path::new("/b"))];
+    let pick =
+        |p: Option<&str>| crate::games::detect::play_copy(&copies, p.map(Path::new)).map(|f| f.dir.clone());
+    assert_eq!(pick(Some("/b")), Some(PathBuf::from("/b")));
+    assert_eq!(pick(Some("/gone")), Some(PathBuf::from("/a")));
+    assert_eq!(pick(None), Some(PathBuf::from("/a")));
+    assert_eq!(crate::games::detect::play_copy(&[], None), None);
 }

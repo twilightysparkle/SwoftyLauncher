@@ -150,6 +150,7 @@ pub fn record_package(
             false => Vec::new(),
         },
         ui: None,
+        career_only: false,
         extra: Default::default(),
     };
     pkg.validate().map_err(|e| unusable(e.to_string()))?;

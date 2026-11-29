@@ -509,7 +509,7 @@
      "addon": "swofty.career-editor",
      "section": "editor",
      "tab": "drivers",
-     "url": "https://f1.swofty.net/using/career-editor"
+     "url": "https://launcher.swofty.net/using/career-editor"
     }
    ]
   },
@@ -1920,7 +1920,7 @@
      "addon": "swofty.career-editor",
      "section": "editor",
      "tab": "team",
-     "url": "https://f1.swofty.net/using/career-editor"
+     "url": "https://launcher.swofty.net/using/career-editor"
     }
    ]
   },
@@ -2082,7 +2082,7 @@
      "addon": "swofty.career-editor",
      "section": "editor",
      "tab": "drivers",
-     "url": "https://f1.swofty.net/using/career-editor"
+     "url": "https://launcher.swofty.net/using/career-editor"
     },
     {
      "label": "Driver Manager drivers",
@@ -3729,7 +3729,7 @@
      "addon": "swofty.career-editor",
      "section": "editor",
      "tab": "season",
-     "url": "https://f1.swofty.net/using/career-editor"
+     "url": "https://launcher.swofty.net/using/career-editor"
     }
    ],
    "notes": [
@@ -3918,7 +3918,7 @@
      "addon": "swofty.career-editor",
      "section": "editor",
      "tab": "season",
-     "url": "https://f1.swofty.net/using/career-editor"
+     "url": "https://launcher.swofty.net/using/career-editor"
     }
    ]
   },
@@ -4043,7 +4043,7 @@
      "addon": "swofty.career-editor",
      "section": "editor",
      "tab": "weather",
-     "url": "https://f1.swofty.net/using/career-editor"
+     "url": "https://launcher.swofty.net/using/career-editor"
     }
    ]
   },
@@ -4246,7 +4246,7 @@
      "addon": "swofty.career-editor",
      "section": "editor",
      "tab": "season",
-     "url": "https://f1.swofty.net/using/career-editor"
+     "url": "https://launcher.swofty.net/using/career-editor"
     }
    ]
   },

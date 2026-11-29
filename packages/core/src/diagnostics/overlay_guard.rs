@@ -32,6 +32,15 @@ pub fn painters(store: &Store, profile: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The names of the addons in `painters` that RivaTuner Statistics Server keeps from drawing, none when it
+/// isn't running.
+pub fn rtss_hides(painters: &[(String, String)], rtss_running: bool) -> Vec<String> {
+    match rtss_running {
+        true => painters.iter().map(|(_, name)| name.clone()).collect(),
+        false => Vec::new(),
+    }
+}
+
 /// What a session's `loader.log` says about the overlay, from its `[overlay]` lines.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionOverlay {
@@ -180,6 +189,20 @@ mod tests {
 2026-10-24 02:38:06.370 [35760] [overlay] captured the game's direct command queue 00000000D1AE5A30
 2026-10-24 02:38:06.753 [31308] [overlay] renderer up: 2560x1440, 4 buffer(s), format 24
 ";
+
+    #[test]
+    fn rtss_hides_the_painters_only_while_it_runs() {
+        let painters = vec![
+            (
+                "swofty.f1-broadcast-overlay".to_owned(),
+                "F1 Broadcast Overlay".to_owned(),
+            ),
+            ("kizi.pitlane".to_owned(), "Pitlane".to_owned()),
+        ];
+        assert_eq!(rtss_hides(&painters, true), ["F1 Broadcast Overlay", "Pitlane"]);
+        assert!(rtss_hides(&painters, false).is_empty());
+        assert!(rtss_hides(&[], true).is_empty());
+    }
 
     #[test]
     fn picture_features_share_one_effect_tag() {

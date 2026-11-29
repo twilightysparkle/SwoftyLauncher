@@ -1,5 +1,6 @@
 mod failure;
 mod follow;
+mod game_wrap;
 mod launch;
 mod wrapper;
 mod wrapper_log;
@@ -19,6 +20,9 @@ use swofty_core::store::Store;
 
 impl Execute for RunArgs {
     fn execute(self, invocation: &Invocation) -> Result<ExitCode> {
+        if invocation.game.addons.is_some() {
+            return game_wrap::run(invocation, &self.steam_command);
+        }
         run(&invocation.store, &invocation.profile, self)
     }
 }

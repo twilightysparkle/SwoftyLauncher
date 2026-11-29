@@ -15,7 +15,7 @@ use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::{label, tag};
 
 /// The effect library's page in the launcher docs.
-pub(super) const DOCS_URL: &str = "https://f1.swofty.net/reference/addons/shader-effects";
+pub(super) const DOCS_URL: &str = "https://launcher.swofty.net/reference/addons/shader-effects";
 
 fn number(n: f64) -> String {
     format!("{n}")

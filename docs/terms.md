@@ -5,17 +5,17 @@ description: The terms that cover Swofty Launcher, its addon registry and its we
 
 # Terms of Service
 
-Last updated: 14 November 2026
+Last updated: 29 November 2026
 
 These terms cover Swofty Launcher, its addon registry and its websites (together, "the launcher"), which are provided by Swofty. By installing or using the launcher you agree to them.
 
 ## 1. What the launcher is
 
-Swofty Launcher is a free launcher and mod loader for F1 25. It is an independent community project. It is not affiliated with, endorsed by or sponsored by Electronic Arts, Codemasters, Formula 1 or any team or driver. All trademarks belong to their owners.
+Swofty Launcher is a free launcher and mod loader for F1 25 and Overcooked 2. It is an independent community project. It is not affiliated with, endorsed by or sponsored by Electronic Arts, Codemasters, Formula 1, any Formula 1 team or driver, Team17 or Ghost Town Games. All trademarks belong to their owners.
 
 ## 2. What you need
 
-You need your own legitimately purchased copy of F1 25. The launcher does not include the game or any part of it. Modded play is offline only.
+You need your own legitimately purchased copy of each game you play with the launcher. The launcher does not include any of these games or any part of them. Modded F1 25 play is offline only. Modded Overcooked 2 plays online only with other Swofty Launcher players, and online play with mods is at your own risk.
 
 ## 3. Addons and mods
 

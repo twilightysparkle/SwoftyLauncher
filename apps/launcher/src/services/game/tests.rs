@@ -221,7 +221,7 @@ fn a_cli_that_crashed_without_its_error_says_it_crashed() {
     };
     let said = format!(
         "the swofty command crashed ({crashed}) before the game started. Reinstall Swofty Launcher with the \
-         installer from f1.swofty.net; your addons and settings are kept"
+         installer from launcher.swofty.net; your addons and settings are kept"
     );
     assert_eq!(launch_failure("", Some(crashed)), said);
     assert_eq!(
@@ -245,7 +245,7 @@ fn a_cli_that_crashed_without_its_error_says_it_crashed() {
     assert_eq!(
         said,
         "the swofty command crashed (exit code: 0xc0000005) before the game started. Reinstall Swofty \
-         Launcher with the installer from f1.swofty.net; your addons and settings are kept"
+         Launcher with the installer from launcher.swofty.net; your addons and settings are kept"
     );
 }
 

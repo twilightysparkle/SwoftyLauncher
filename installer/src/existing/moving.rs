@@ -69,6 +69,7 @@ impl Move {
         }
         .cleanup();
         self.relocate(|from, to| std::fs::rename(from, to))?;
+        swofty_core::games::overcooked_2::steam::follow_move(&self.from, &self.to, &mut |_| {});
         let exe = Install {
             root: self.to.clone(),
         }

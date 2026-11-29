@@ -115,7 +115,7 @@ impl<'a> SteamClient<'a> {
             }
             log(
                 note,
-                "starting Steam is turned off (launch.start_store or --no-start-store); open Steam if F1 25 \
+                "starting Steam is turned off (launch.start_store or --no-start-store); open Steam if the game \
                  doesn't start"
                     .into(),
             );
@@ -173,6 +173,22 @@ impl<'a> SteamClient<'a> {
 }
 
 impl steam::Steam {
+    /// Brings Steam up and signed in for a Steam game in `game` that Steam starts, as Play does for F1 25: left
+    /// as it is inside a session Steam runs, and started only when `allowed` ([`ClientStart::allowed`]).
+    pub fn bring_up_for(
+        &self,
+        game: &Path,
+        allowed: bool,
+        note: &mut dyn FnMut(ClientNote),
+    ) -> Result<ClientReady, String> {
+        let mut detect = client::status;
+        SteamClient {
+            steam_session: client::steam_session(),
+            ..SteamClient::starting(Some(game), &mut detect)
+        }
+        .ensure(allowed, note)
+    }
+
     /// Brings Steam up and signed in whatever folder the game is in, as `swofty steam start` does.
     pub fn start_client(
         &self,

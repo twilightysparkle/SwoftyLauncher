@@ -264,6 +264,8 @@ impl Bundle {
         if let Some(dir) = &report.game.dir {
             line("Game folder", &dir.display().to_string());
         }
+        let overcooked_2 = &from.overcooked_2;
+        line("Overcooked 2", &overcooked_2.line());
         line("Data folder", &store.root.display().to_string());
         let moving = |name: &str| {
             self.entries
@@ -307,6 +309,19 @@ impl Bundle {
             if let Some(d) = ids.diagnosis(&installed, &std::collections::BTreeMap::new()) {
                 s.push_str(&format!("  found: {}\n", d.text()));
             }
+        }
+        let overcooked_2_section = || {
+            let mut out = String::from("Overcooked 2\n");
+            for l in overcooked_2.section() {
+                out.push_str(&l);
+                out.push('\n');
+            }
+            out
+        };
+        let overcooked_2_first = overcooked_2.used() && overcooked_2.played_last(&from.sessions);
+        if overcooked_2_first {
+            s.push_str("\n\n");
+            s.push_str(overcooked_2_section().trim_end_matches('\n'));
         }
         s.push_str("\n\nMod loader\n");
         if let Some(r) = crate::diagnostics::quarantine::Report::read(&store.root) {
@@ -434,6 +449,10 @@ impl Bundle {
         });
         if let Some((label, d)) = slow {
             s.push_str(&format!("  start: {} ({label})\n", d.title));
+        }
+        if overcooked_2.used() && !overcooked_2_first {
+            s.push('\n');
+            s.push_str(&overcooked_2_section());
         }
         s.push_str("\nAddons\n");
         s.push_str(&from.addon_lines());

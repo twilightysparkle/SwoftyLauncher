@@ -1,6 +1,6 @@
 ---
 title: Updating
-description: Update Swofty Launcher for F1 25 from the update bar or the command line, and keep Simplified for Swofty, addons and mods up to date.
+description: Update Swofty Launcher from the update bar or the command line, and keep Simplified for Swofty, addons and mods up to date.
 ---
 
 # Updating

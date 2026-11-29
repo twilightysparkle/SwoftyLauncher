@@ -90,7 +90,7 @@ fn checked(p: Palette) -> impl IntoElement {
         .child(Icon::new(IconName::Check).size(px(14.)).text_color(p.on_accent))
 }
 
-fn choice(id: SharedString, selected: bool, p: Palette) -> Stateful<Div> {
+pub(super) fn choice(id: SharedString, selected: bool, p: Palette) -> Stateful<Div> {
     div()
         .id(id)
         .relative()

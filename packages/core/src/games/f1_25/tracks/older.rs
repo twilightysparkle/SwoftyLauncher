@@ -128,6 +128,9 @@ pub struct OlderTrack {
     pub slot: Option<String>,
     pub stat_id: Option<u32>,
     pub venue: Option<String>,
+    /// Offered in no Grand Prix or Time Trial box (the track's `career_only`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub career_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -166,6 +169,7 @@ pub fn older_tracks(
             OlderTrack {
                 addon: (*addon).to_owned(),
                 venue: pkg.track_name.as_deref().and_then(|n| venues.by_name(n)),
+                career_only: pkg.career_only,
                 base: format!("game/{}", pkg.activation.base_track().unwrap_or(&code)),
                 slot: stock.contains(&code).then(|| format!("game/{code}")),
                 stat_id: ids.iter().find(|(c, _)| *c == code).and_then(|(_, id)| *id),

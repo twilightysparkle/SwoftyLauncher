@@ -20,10 +20,22 @@ constexpr uint64_t ENTRANTS_BEGIN = 0x2e0;
 constexpr uint64_t ENTRANTS_END = 0x2e8;
 constexpr size_t MAX_RECORDS = 0x400;
 constexpr size_t LOG_KEYS = 24;
-constexpr uintptr_t RESUME = 0x29;
+constexpr uintptr_t RESUME = 0x49;
+constexpr uint64_t EXIT_BYTES = 0x5489485824548B48ull;
 constexpr int LOG_LIMIT = 3;
 
 inline bool skips(uint64_t record) { return record == 0; }
+
+inline bool exit_matches(uint64_t bytes) { return bytes == EXIT_BYTES; }
+
+inline std::string skipped(uint64_t site, uint64_t resume)
+{
+    char out[192];
+    snprintf(out, sizeof out,
+             "part rates: skipped the player's whole part-rate pass at 0x%llx, resuming at the function's exit 0x%llx",
+             (unsigned long long)site, (unsigned long long)resume);
+    return out;
+}
 
 struct Registers {
     uint64_t engine = 0, matched = 0, key = 0, ruleset = 0;

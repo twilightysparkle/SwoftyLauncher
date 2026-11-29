@@ -1,5 +1,5 @@
 {
-  description = "Swofty Launcher for F1 25 development shell";
+  description = "Swofty Launcher development shell";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
@@ -48,6 +48,7 @@
               openssl
               xvfb-run
               wineWow64Packages.stable
+              dotnet-sdk_8
             ];
             buildInputs = runtimeLibs ++ [ pkgs.zstd pkgs.openssl ];
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;

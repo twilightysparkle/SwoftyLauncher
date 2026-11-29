@@ -1,6 +1,6 @@
 ---
 title: Linux and Steam Deck
-description: Set up Swofty Launcher for F1 25 on Linux and the Steam Deck with the Steam launch option, and launch your first modded session.
+description: Set up Swofty Launcher on Linux and the Steam Deck with the Steam launch option, and launch your first modded session.
 ---
 
 # Linux and Steam Deck
@@ -27,7 +27,7 @@ You can now start the modded game with either Steam's **Play** button or the lau
 
 ## 3. Play
 
-1. Open **Swofty Launcher for F1 25** from the app menu, or `bin/swofty-launcher` in the install folder. The status line next to **Play** reads **Ready** when the launcher has found the game.
+1. Open **Swofty Launcher** from the app menu, or `bin/swofty-launcher` in the install folder. The status line next to **Play** reads **Ready** when the launcher has found the game.
 2. [Install your addons](/using/addons) and [mods](/using/mods), then pick a [profile](/using/profiles).
 3. Press **Play**.
 4. On your first Play, the launcher opens a one-time setup. Say whether your game folder holds mods Swofty didn't add, then select **I understand**. If you said no on a Steam copy, the launcher checks the game files against Steam's own list at launch and goes straight on. Otherwise select **Verify game files in Steam**, wait for Steam to finish, then select **I've verified, continue**. On the EA app copy, repair the game in the EA app instead.

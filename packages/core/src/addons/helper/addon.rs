@@ -134,16 +134,22 @@ impl HelperAddon {
             Ok((built, why)) => return Ok((self.batch(built), Some(HookRun::Reused(why)))),
             Err(why) => why,
         };
+        let mut run = self.lock();
+        if let Some(why) = self.unstartable(&mut run, &cx.cx) {
+            return Ok((
+                AssetBatch {
+                    warnings: vec![format!(
+                        "{why}, so the game was built without what it adds; its panel will not work until that is fixed"
+                    )],
+                    ..AssetBatch::default()
+                },
+                Some(HookRun::Skipped(why)),
+            ));
+        }
         let started = SystemTime::now();
         let mut asked = Vec::new();
-        let built: Result<Built> = self.call_asking(
-            self.lock(),
-            &cx.cx,
-            call,
-            self.timeouts.long,
-            None,
-            Some(&mut asked),
-        );
+        let built: Result<Built> =
+            self.call_asking(run, &cx.cx, call, self.timeouts.long, None, Some(&mut asked));
         match built {
             Ok(built) => {
                 reads::keep(kept, asking, &built, asked, started, &folders, self.settled);

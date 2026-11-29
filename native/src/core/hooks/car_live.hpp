@@ -341,7 +341,7 @@ constexpr float LIMITER_RAMP_RPM = 60.0f;
 
 // The engine drive torque per full throttle after the car's power factor and limiter offset (the cut starts
 // LIMITER_RAMP_RPM under the lowered limiter and reaches zero torque at it). A positive offset changes nothing.
-inline float shaped_torque(float torque, float rad_s, float limiter_rad_s, float power_scale, float limiter_offset_rpm)
+inline float shaped_k(float rad_s, float limiter_rad_s, float power_scale, float limiter_offset_rpm)
 {
     float k = power_scale;
     if (limiter_offset_rpm < 0 && limiter_rad_s > 0) {
@@ -352,8 +352,15 @@ inline float shaped_torque(float torque, float rad_s, float limiter_rad_s, float
             k *= f > 0.f ? f : 0.f;
         }
     }
-    return torque * k;
+    return k;
 }
+
+inline float shaped_torque(float torque, float rad_s, float limiter_rad_s, float power_scale, float limiter_offset_rpm)
+{
+    return torque * shaped_k(rad_s, limiter_rad_s, power_scale, limiter_offset_rpm);
+}
+
+inline float scaled_fuel_flow(float flow, float k) { return k == 1.0f ? flow : flow * k; }
 
 template <class Tag> struct Ops {
     static inline Env env;
@@ -379,6 +386,7 @@ template <class Tag> struct Ops {
     static inline Slot slots[MAX_CARS][FIELD_COUNT];
     static inline ai_racecraft::Fields racecraft;
     static inline std::atomic<float> virt[MAX_CARS][VIRTUALS];
+    static inline std::atomic<float> fuel_k[MAX_CARS];
     static inline std::atomic<bool> dirty{false}, power_active{false}, ai_active{false};
     static inline std::mutex slot_lock;
 
@@ -388,6 +396,8 @@ template <class Tag> struct Ops {
             for (auto &f : FIELDS)
                 if (f.kind == Kind::virt)
                     virt[c][f.vslot] = f.neutral;
+        for (uint32_t c = 0; c < MAX_CARS; c++)
+            fuel_k[c] = 1.0f;
         power_active = false;
         ai_active = false;
     }
@@ -976,8 +986,18 @@ template <class Tag> struct Ops {
         uint32_t index = 0;
         if (!power_active.load(std::memory_order_relaxed) || !car_index_of_system(engine, index))
             return torque;
-        return shaped_torque(torque, rad_s, limiter(), virt[index][0].load(std::memory_order_relaxed),
-                             virt[index][1].load(std::memory_order_relaxed));
+        float k = shaped_k(rad_s, limiter(), virt[index][0].load(std::memory_order_relaxed),
+                           virt[index][1].load(std::memory_order_relaxed));
+        fuel_k[index].store(k, std::memory_order_relaxed);
+        return torque * k;
+    }
+
+    static float fuel_flow(uintptr_t car, float flow)
+    {
+        uint8_t id = 0;
+        if (!power_active.load(std::memory_order_relaxed) || !car || !rd(car + CAR_VEHICLE_ID, id) || id >= MAX_CARS)
+            return flow;
+        return scaled_fuel_flow(flow, fuel_k[id].load(std::memory_order_relaxed));
     }
 
     static float ai_grip(uint32_t index, uint8_t weather, float grip)

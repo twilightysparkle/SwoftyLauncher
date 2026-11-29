@@ -31,10 +31,21 @@ SwapchainHooks hooks;
 thread_local int creating, presenting;
 std::atomic<bool> in_present;
 
+void creation_failed(const char *how, HRESULT hr, HWND wnd, UINT w, UINT h, DXGI_FORMAT fmt, UINT buffers, int depth)
+{
+    swofty::log("[d3d12] %s failed: 0x%08lx for window %p (%ux%u, format %d, %u buffer(s)); %zu swapchain(s) known to the "
+                "core, which keeps them as plain pointers and holds no reference to any of them; %s",
+                how, static_cast<unsigned long>(hr), static_cast<void *>(wnd), w, h, int(fmt), buffers, swapchains.known(),
+                depth ? "called from inside another creation" : "called by the game");
+}
+
 HRESULT STDMETHODCALLTYPE create_hook(IDXGIFactory *f, IUnknown *dev, DXGI_SWAP_CHAIN_DESC *d, IDXGISwapChain **out)
 {
     creating++;
     HRESULT hr = hooks.create.call<HRESULT>(f, dev, d, out);
+    if (FAILED(hr) && d)
+        creation_failed("IDXGIFactory::CreateSwapChain", hr, d->OutputWindow, d->BufferDesc.Width, d->BufferDesc.Height,
+                        d->BufferDesc.Format, d->BufferCount, creating - 1);
     if (--creating == 0 && SUCCEEDED(hr) && out && *out && d)
         swapchains.created("IDXGIFactory::CreateSwapChain", dev, *out, d->BufferDesc.Width, d->BufferDesc.Height,
                            d->BufferDesc.Format, d->BufferCount, hooks.impl_create);
@@ -46,6 +57,8 @@ HRESULT STDMETHODCALLTYPE create_hwnd_hook(IDXGIFactory2 *f, IUnknown *dev, HWND
 {
     creating++;
     HRESULT hr = hooks.create_hwnd.call<HRESULT>(f, dev, wnd, d, fs, o, out);
+    if (FAILED(hr) && d)
+        creation_failed("CreateSwapChainForHwnd", hr, wnd, d->Width, d->Height, d->Format, d->BufferCount, creating - 1);
     if (--creating == 0 && SUCCEEDED(hr) && out && *out && d)
         swapchains.created("CreateSwapChainForHwnd", dev, *out, d->Width, d->Height, d->Format, d->BufferCount, hooks.impl_hwnd);
     return hr;
@@ -56,6 +69,9 @@ HRESULT STDMETHODCALLTYPE create_core_hook(IDXGIFactory2 *f, IUnknown *dev, IUnk
 {
     creating++;
     HRESULT hr = hooks.create_core.call<HRESULT>(f, dev, wnd, d, o, out);
+    if (FAILED(hr) && d)
+        creation_failed("CreateSwapChainForCoreWindow", hr, nullptr, d->Width, d->Height, d->Format, d->BufferCount,
+                        creating - 1);
     if (--creating == 0 && SUCCEEDED(hr) && out && *out && d)
         swapchains.created("CreateSwapChainForCoreWindow", dev, *out, d->Width, d->Height, d->Format, d->BufferCount,
                            hooks.impl_core);
@@ -67,6 +83,9 @@ HRESULT STDMETHODCALLTYPE create_comp_hook(IDXGIFactory2 *f, IUnknown *dev, cons
 {
     creating++;
     HRESULT hr = hooks.create_comp.call<HRESULT>(f, dev, d, o, out);
+    if (FAILED(hr) && d)
+        creation_failed("CreateSwapChainForComposition", hr, nullptr, d->Width, d->Height, d->Format, d->BufferCount,
+                        creating - 1);
     if (--creating == 0 && SUCCEEDED(hr) && out && *out && d)
         swapchains.created("CreateSwapChainForComposition", dev, *out, d->Width, d->Height, d->Format, d->BufferCount,
                            hooks.impl_comp);

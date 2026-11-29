@@ -121,7 +121,7 @@ the cap that holds only that record's root and editor copy, under the cap's anim
 names. Every `<prefix>_host` instance, on every screen the record names, references it (`fileRef`
 and `xref`, with the cap's material binding kept). The stock board's own cap instance draws the cap as
 the game has it, so it holds no record and needs no hides, and no record's elements draw inside
-another record's host.
+another record's host. A host is copied from the game's own cap, not from another addon's replacement of it (Project Halo's tower is its cap), so the host holds no copy of that tower.
 
 A board holds the bare cap once and each record's host once: `(1 + records) x cap + every record`
 walk slots. A family of addons that each must work alone (a season per addon, say) can carry one

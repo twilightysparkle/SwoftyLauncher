@@ -591,7 +591,7 @@ impl Shell {
                         .tap_sm()
                         .icon(IconName::ExternalLink)
                         .label(if on_site {
-                            tr("Read on f1.swofty.net")
+                            tr("Read on launcher.swofty.net")
                         } else {
                             tr("Open in browser")
                         })

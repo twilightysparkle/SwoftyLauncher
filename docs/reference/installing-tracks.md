@@ -130,7 +130,7 @@ The game reads a track's `statId` as one byte, so at most 255 tracks (stock ones
 
   A saved calendar that named the track that is off shows the new track from then on. The track that is off takes a free id, or another off track's id, when it is turned on again. When every id belongs to a track that is on, the build fails with `tracks have no free statId up to 254`.
 - A kept id that a row of the database now holds moves to the next free id.
-- A career whose calendar holds a track stat id with no row loads into a crash. The crash dialog then names the track addon to turn back on.
+- A career whose calendar holds a track stat id with no row still loads. Team HQ > Standings leaves that round out, Team HQ shows it without a track, and its weekend races Melbourne, which the save keeps for that round. Turn the track addon back on, or point the round at another track with **Replace track** in [Career Editor](/using/career-editor) before the career reaches it.
 
 Each clone copies all source-row keys listed in `track_tables.json`, plus any keys named by your manifest's overrides. The table's `_<row>_instancecount_` grows by one.
 

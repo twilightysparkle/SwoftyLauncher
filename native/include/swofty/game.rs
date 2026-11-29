@@ -173,7 +173,22 @@ pub struct NeVecU32 {
 }
 
 #[repr(C)]
+pub struct ParticipantsComponent {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
 pub struct RnDDepartmentConfig {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct SessionClock {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct SessionRuleset {
     _opaque: [u8; 0],
 }
 

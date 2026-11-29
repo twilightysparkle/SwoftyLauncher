@@ -27,7 +27,7 @@ static int failures;
     } while (0)
 
 constexpr uintptr_t BASE = 0x1000000;
-constexpr uintptr_t VT = 0x1500, VT_CAR = 0x1510, VT_CTRL = 0x1520, VT_HUMAN = 0x1530;
+constexpr uintptr_t VT = 0x1500, VT_CAR = 0x1510, VT_CTRL = 0x1520, VT_HUMAN = 0x1530, VT_RACE = 0x1540, VT_PRACTICE = 0x1550;
 constexpr uintptr_t KEY_BASE = 0x1800;
 
 struct Arena {
@@ -71,7 +71,7 @@ struct World {
     uintptr_t cars[4] = {}, results = 0, results_entries[3] = {}, progress_entries[3] = {}, timing = 0, pit_sys = 0,
               pit_rec[4] = {}, sc = 0, red = 0, marshal = 0, mode_ctx = 0, spect = 0, ctrl_sets[4] = {}, ctrl_sys = 0,
               engines[4] = {}, bodies[4] = {}, states[4] = {}, chassis[4] = {}, steer[4] = {}, gearbox[4] = {}, ers[4] = {},
-              tyre_sys = 0, penalty = 0, s1 = 0, mode_obj = 0, human[4] = {};
+              tyre_sys = 0, penalty = 0, s1 = 0, mode_obj = 0, human[4] = {}, owner = 0, ruleset = 0, clock = 0;
     int n_cars = 4;
 
     explicit World(uintptr_t progress_at = L::progress::from_manager)
@@ -239,6 +239,16 @@ struct World {
         red = a.alloc(0x100);
         reg_add(s.key_red_flag, red);
         a.put<uint8_t>(red + L::red_flag::state, 0);
+        owner = a.alloc(0x100);
+        ruleset = a.alloc(0x400);
+        clock = a.alloc(0xc0);
+        a.put<uintptr_t>(red + L::red_flag::ruleset_owner, owner);
+        a.put<uintptr_t>(red + L::red_flag::clock, clock);
+        a.put<uintptr_t>(owner + L::ruleset::object, ruleset);
+        a.put<uintptr_t>(ruleset, VT_RACE);
+        a.put<uintptr_t>(ruleset + L::ruleset::clock, clock);
+        s.vt_race_ruleset = VT_RACE;
+        set_clock(3600.f, 100.25, 58);
 
         s.sector_block = a.alloc(L::track::sector_block);
         a.put<float>(s.sector_block + 0, 1500.f);
@@ -304,8 +314,34 @@ struct World {
         a.put<uint32_t>(results_entries[i] + L::results::pos_b, 0x77);
     }
 
+    void set_clock(float limit, double elapsed, uint32_t laps, uint8_t running = 0)
+    {
+        const uint32_t key = 0xa6305538;
+        a.put<uint32_t>(ruleset + L::ruleset::limit_a, bits(limit) ^ key);
+        a.put<uint32_t>(ruleset + L::ruleset::limit_b, key);
+        a.put<double>(clock + L::ruleset::clock_elapsed, elapsed);
+        a.put<uint8_t>(clock + L::ruleset::clock_running, running);
+        a.put<uint32_t>(ruleset + L::ruleset::total_laps, laps);
+    }
+
     Mem mem() { return Mem{arena_read, &a}; }
 };
+
+static void test_racers_without_ers()
+{
+    World w;
+    w.a.put<uintptr_t>(w.cars[1] + L::car::ers, 0);
+    Live live(w.mem(), w.s, Gates::all());
+    live.update(0.0);
+    const SwoftyLiveSession &s = live.ses;
+    CHECK(s.cars == 4 && s.racers == 3);
+    CHECK(s.classified == 3 && s.order[0] == 1 && s.order[1] == 0 && s.order[2] == 2);
+    CHECK(s.on_track == 3);
+    for (int i = 0; i < 3; i++)
+        CHECK(live.cars[i].flags & SWOFTY_LIVE_CAR_RACER);
+    CHECK(live.cars[1].ers_class == 0 && live.cars[0].ers_class == 1);
+    CHECK(!(live.cars[3].flags & SWOFTY_LIVE_CAR_RACER));
+}
 
 static void test_order_gaps_cars()
 {
@@ -516,6 +552,11 @@ static void test_helpers()
     CHECK(checked_tyre_letter(16, 3) == 'S' && checked_tyre_letter(17, 4) == 'M' && checked_tyre_letter(18, 5) == 'H' &&
           checked_tyre_letter(7, 7) == 'I' && checked_tyre_letter(8, 8) == 'W');
     CHECK(checked_tyre_letter(16, 4) == 0 && checked_tyre_letter(99, 3) == 0);
+    CHECK(checked_tyre_letter(19, 0) == 'U' && checked_tyre_letter(20, 0) == 'S' && checked_tyre_letter(21, 0) == 'M' &&
+          checked_tyre_letter(22, 0) == 'H' && checked_tyre_letter(15, 0) == 'W');
+    CHECK(checked_tyre_letter(19, 2) == 'U' && checked_tyre_letter(20, 3) == 'S' && checked_tyre_letter(21, 4) == 'M' &&
+          checked_tyre_letter(22, 5) == 'H' && checked_tyre_letter(15, 8) == 'W');
+    CHECK(checked_tyre_letter(23, 0) == 0 && checked_tyre_letter(14, 0) == 0);
 }
 
 static void test_snapshot()
@@ -1154,7 +1195,7 @@ static void test_build_gate()
     World kb;
     kb.s = resolved_everywhere(kb.s);
     Decision dk = decide(kb.s, KB_BUILD, false, backed);
-    CHECK(on_mask(dk) == mapped);
+    CHECK(on_mask(dk) == (mapped & KB_BUILD.groups));
     CHECK(dk.verdict[G_TYRES].why == Why::row && dk.verdict[G_PROGRESS].why == Why::on);
     Decision undeclared = decide(kb.s, KB_BUILD, false);
     for (unsigned g = 0; g < G_COUNT; g++)
@@ -1162,8 +1203,11 @@ static void test_build_gate()
 
     CHECK(proof_for(1789118616u) == &KB_BUILD && proof_for(1789128892u) == &EA_BUILD && !proof_for(1234u) && !proof_for(0));
     CHECK(EA_BUILD.progress_from_manager == 0x2a0 && KB_BUILD.progress_from_manager == L::progress::from_manager);
-    CHECK(EA_BUILD.groups == (ALL_GROUPS & ~(bit(G_DRIVER_NAMES) | bit(G_BADGE_RENDER) | STEAM_ONLY_GROUPS)) &&
-          KB_BUILD.groups == ALL_GROUPS);
+    CHECK(EA_BUILD.groups == (ALL_GROUPS & ~(bit(G_DRIVER_NAMES) | bit(G_BADGE_RENDER) | STEAM_ONLY_GROUPS | CLOCK_GROUPS)) &&
+          KB_BUILD.groups == (ALL_GROUPS & ~CLOCK_GROUPS));
+    CHECK(CLOCK_GROUPS == (bit(G_SESSION_CLOCK) | bit(G_RACE_LAPS)));
+    CHECK(dk.verdict[G_SESSION_CLOCK].why == Why::build && dk.verdict[G_RACE_LAPS].why == Why::build);
+    CHECK(!undeclared.gates[G_SESSION_CLOCK] && undeclared.verdict[G_SESSION_CLOCK].why == Why::row);
     CHECK(STEAM_ONLY_GROUPS == (bit(G_GRID) | bit(G_LAP_TIMES) | bit(G_TYRE_WEAR) | bit(G_TYRE_AGE)));
 
     World ea(EA_BUILD.progress_from_manager);
@@ -1211,6 +1255,7 @@ static void test_steam_26566308()
     CHECK(build->groups == ALL_GROUPS);
     CHECK(build->progress_from_manager == 0x2d0);
     CHECK(!KB_BUILD.field_proofs && !EA_BUILD.field_proofs);
+    CHECK(build->field_proofs == (bit(G_DRIVER_NAMES) | CLOCK_GROUPS));
     World w;
     Arena &a = w.a;
     uintptr_t reg = a.get<uintptr_t>(a.get<uintptr_t>(w.s.game_manager) + L::registry::from_manager);
@@ -1249,6 +1294,13 @@ static void test_steam_26566308()
     BuildProof missing_fields = *build;
     missing_fields.field_proofs = 0;
     CHECK(!decide(sites, missing_fields, false).gates[G_DRIVER_NAMES]);
+    CHECK(!decide(sites, missing_fields, false).gates[G_SESSION_CLOCK] &&
+          !decide(sites, missing_fields, false).gates[G_RACE_LAPS]);
+    CHECK(d.gates[G_SESSION_CLOCK] && d.gates[G_RACE_LAPS]);
+    Sites no_class = sites;
+    no_class.vt_race_ruleset = 0;
+    Decision dn = decide(no_class, *build, false);
+    CHECK(dn.gates[G_SESSION_CLOCK] && !dn.gates[G_RACE_LAPS] && dn.verdict[G_RACE_LAPS].missing == &Sites::vt_race_ruleset);
     Row unmapped[G_COUNT];
     std::memcpy(unmapped, ROWS, sizeof unmapped);
     unmapped[G_DRIVER_NAMES].mapped = false;
@@ -1364,7 +1416,7 @@ static void test_steam_26566308_ers_mode()
 static void test_ea_1_0_145()
 {
     const BuildProof *build = proof_for(1794315435u);
-    CHECK(build == &EA_1_0_145_BUILD && build->groups == ALL_GROUPS);
+    CHECK(build == &EA_1_0_145_BUILD && build->groups == (ALL_GROUPS & ~CLOCK_GROUPS));
     CHECK(build->progress_from_manager == 0x2a0 && build->ers_mode == 0x1a6c);
     CHECK(build->field_proofs == bit(G_DRIVER_NAMES));
     CHECK(!proof_for(1794315434u) && !proof_for(1794315436u));
@@ -1538,6 +1590,123 @@ static void test_detail()
     CHECK(!(unproven.details[1].have & SWOFTY_LIVE_HAVE_TYRE_WEAR) && (unproven.details[1].have & SWOFTY_LIVE_HAVE_TYRE_AGE));
 }
 
+static void test_session_clock()
+{
+    World w;
+    Live live(w.mem(), w.s, Gates::all());
+    live.update(0.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) && live.ses.time_left_s == 3499.75f && live.ses.duration_s == 3600.f);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS) && live.ses.total_laps == 58);
+
+    w.set_clock(3600.f, 3700.0, 58);
+    live.update(1.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) && live.ses.time_left_s == 0.f);
+
+    w.a.put<uintptr_t>(w.ruleset, VT_PRACTICE);
+    w.set_clock(1080.f, 72.5, 0);
+    live.update(2.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) && live.ses.time_left_s == 1007.5f && live.ses.duration_s == 1080.f);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS) && live.ses.total_laps == 0);
+
+    w.a.put<uint32_t>(w.ruleset + L::ruleset::total_laps, 5);
+    live.update(3.0);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS));
+
+    w.a.put<uintptr_t>(w.ruleset, VT_RACE);
+    w.set_clock(7200.f, 0.0, 5);
+    live.update(4.0);
+    CHECK((live.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS) && live.ses.total_laps == 5 && live.ses.time_left_s == 7200.f);
+
+    for (uint32_t laps : {0u, 201u, 0xffffffffu}) {
+        w.set_clock(7200.f, 1.0, laps);
+        live.update(5.0 + laps % 7);
+        CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS) && (live.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT));
+    }
+
+    for (float limit : {0.f, -5.f, 1.0e9f, std::nanf("")}) {
+        w.set_clock(limit, 1.0, 5);
+        live.update(20.0);
+        CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) && (live.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS));
+    }
+    w.set_clock(3600.f, 1.0, 5, 1);
+    live.update(21.0);
+    CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) && (live.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS));
+    for (double bad : {-1.0, std::nan(""), 1.0e12}) {
+        w.set_clock(3600.f, bad, 5);
+        live.update(22.0);
+        CHECK(!(live.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT));
+    }
+
+    World torn;
+    torn.a.put<uintptr_t>(torn.red + L::red_flag::clock, torn.clock + 16);
+    Live other_clock(torn.mem(), torn.s, Gates::all());
+    other_clock.update(0.0);
+    CHECK(!(other_clock.ses.have & (SWOFTY_LIVE_SHAVE_TIME_LEFT | SWOFTY_LIVE_SHAVE_TOTAL_LAPS)));
+    World no_vt;
+    no_vt.a.put<uintptr_t>(no_vt.ruleset, 0x4000);
+    Live outside(no_vt.mem(), no_vt.s, Gates::all());
+    outside.update(0.0);
+    CHECK(!(outside.ses.have & (SWOFTY_LIVE_SHAVE_TIME_LEFT | SWOFTY_LIVE_SHAVE_TOTAL_LAPS)));
+    World no_owner;
+    no_owner.a.put<uintptr_t>(no_owner.red + L::red_flag::ruleset_owner, 0);
+    Live ownerless(no_owner.mem(), no_owner.s, Gates::all());
+    ownerless.update(0.0);
+    CHECK(!(ownerless.ses.have & (SWOFTY_LIVE_SHAVE_TIME_LEFT | SWOFTY_LIVE_SHAVE_TOTAL_LAPS)));
+
+    World gated;
+    Gates only_clock = Gates::all();
+    only_clock.on[G_RACE_LAPS] = false;
+    Live clock_only(gated.mem(), gated.s, only_clock);
+    clock_only.update(0.0);
+    CHECK((clock_only.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) && !(clock_only.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS));
+    Gates only_laps = Gates::all();
+    only_laps.on[G_SESSION_CLOCK] = false;
+    Live laps_only(gated.mem(), gated.s, only_laps);
+    laps_only.update(0.0);
+    CHECK(!(laps_only.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) && (laps_only.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS));
+    Gates none = Gates::all();
+    none.on[G_RACE_LAPS] = none.on[G_SESSION_CLOCK] = false;
+    Live neither(gated.mem(), gated.s, none);
+    neither.update(0.0);
+    CHECK(!(neither.ses.have & (SWOFTY_LIVE_SHAVE_TIME_LEFT | SWOFTY_LIVE_SHAVE_TOTAL_LAPS)));
+    Sites no_vt_site = gated.s;
+    no_vt_site.vt_race_ruleset = 0;
+    Live no_class(gated.mem(), no_vt_site, Gates::all());
+    no_class.update(0.0);
+    CHECK((no_class.ses.have & SWOFTY_LIVE_SHAVE_TIME_LEFT) && !(no_class.ses.have & SWOFTY_LIVE_SHAVE_TOTAL_LAPS));
+
+    SwoftyTelemetryFeed f;
+    swofty::tel::feed_init(&f);
+    uint32_t groups = fill_feed(f, live.ses, live.cars, live.present);
+    CHECK((groups & PKT_SESSION) && f.session.total_laps == 5 && f.session.session_time_left == 0.f);
+    Live race(gated.mem(), gated.s, Gates::all());
+    race.update(0.0);
+    SwoftyTelemetryFeed mem;
+    swofty::tel::feed_init(&mem);
+    fill_feed(mem, race.ses, race.cars, race.present);
+    CHECK(mem.session.total_laps == 58 && mem.session.session_time_left == 3499.75f);
+    SwoftyTelemetryFeed udp;
+    swofty::tel::feed_init(&udp);
+    udp.session = mem.session;
+    udp.session.session_time_left = 3499.f;
+    std::vector<std::string> bad;
+    cross_check(mem, udp, PKT_SESSION, bad);
+    CHECK(bad.empty());
+    udp.session.total_laps = 57;
+    udp.session.session_time_left = 3000.f;
+    bad.clear();
+    cross_check(mem, udp, PKT_SESSION, bad);
+    CHECK(bad.size() == 2);
+
+    Snapshot snap;
+    snap.ses = race.ses;
+    snap.ses.have |= SWOFTY_LIVE_SHAVE_SAFETY_CAR;
+    CHECK((memory_session(snap).have & CLOCK_HAVE) == 0 && (memory_session(snap).have & SWOFTY_LIVE_SHAVE_SAFETY_CAR));
+    snap.memory_clock = SWOFTY_LIVE_SHAVE_TIME_LEFT;
+    CHECK((memory_session(snap).have & CLOCK_HAVE) == SWOFTY_LIVE_SHAVE_TIME_LEFT &&
+          (memory_session(snap).have & SWOFTY_LIVE_SHAVE_SAFETY_CAR));
+}
+
 static void test_readiness_rows()
 {
     for (unsigned g = 0; g < G_COUNT; g++) {
@@ -1559,6 +1728,7 @@ static void test_readiness_rows()
 int main()
 {
     test_order_gaps_cars();
+    test_racers_without_ers();
     test_inert_and_gates();
     test_player_watched();
     test_events();
@@ -1575,6 +1745,7 @@ int main()
     test_bus_logic();
     test_bus_subscribe();
     test_bus_events_in_live();
+    test_session_clock();
     test_readiness_rows();
     test_build_gate();
     test_steam_26566308();

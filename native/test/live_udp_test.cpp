@@ -112,6 +112,23 @@ static void test_session()
     auto w = swofty::live::pit_window(s.ses);
     expect(w && w->ideal_lap == 18 && w->latest_lap == 24 && w->rejoin_position == 9, "the pit window: laps 18 to 24, rejoin P9");
 
+    lv::Snapshot mem = snapshot();
+    mem.ses.have |= SWOFTY_LIVE_SHAVE_TIME_LEFT | SWOFTY_LIVE_SHAVE_TOTAL_LAPS;
+    mem.ses.time_left_s = 2500.5f;
+    mem.ses.duration_s = 3000.f;
+    mem.ses.total_laps = 5;
+    merge(u, mem);
+    expect(swofty::live::total_laps(mem.ses) == 5u && swofty::live::time_left_s(mem.ses) == 2500.5f &&
+               mem.ses.duration_s == 3000.f,
+           "total laps and time left the memory read filled are not replaced by the UDP packet");
+    lv::Snapshot half = snapshot();
+    half.ses.have |= SWOFTY_LIVE_SHAVE_TIME_LEFT;
+    half.ses.time_left_s = 2500.5f;
+    half.ses.duration_s = 3000.f;
+    merge(u, half);
+    expect(swofty::live::time_left_s(half.ses) == 2500.5f && swofty::live::total_laps(half.ses) == 57u,
+           "UDP fills the value memory leaves clear and keeps the one memory read");
+
     lv::Snapshot late = snapshot();
     merge(u, late, 1000 + udp::STALE_MS + 1);
     expect(!(late.ses.have & (SWOFTY_LIVE_SHAVE_TIME_LEFT | SWOFTY_LIVE_SHAVE_TOTAL_LAPS)),

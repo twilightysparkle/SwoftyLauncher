@@ -195,6 +195,7 @@ inline Scan scan(const Db &db, const Tables &t)
 struct Older {
     std::string addon, code, name, base, slot, venue;
     int64_t stat_id = -1;
+    bool career_only = false;
 };
 
 struct OlderFile {
@@ -235,6 +236,7 @@ inline OlderFile parse_older(const std::string &text, const std::string &build_p
             o.slot = std::string(t["slot"].as_string());
             o.venue = std::string(t["venue"].as_string());
             o.stat_id = t["stat_id"].is_int() ? t["stat_id"].as_int() : -1;
+            o.career_only = t["career_only"].as_bool(false);
             if (o.addon.empty() || o.code.empty()) {
                 out.lines.push_back("[tracks] older-tracks.json: an entry without addon or code; left out");
                 continue;
@@ -253,7 +255,7 @@ inline const Older *older_of(const std::vector<Older> &older, std::string_view c
 }
 
 inline Value track_value(const std::string &code, const std::string &name, const std::string &base, const std::string &slot,
-                         const std::vector<std::string> &provides, bool time_trial, int64_t stat_id)
+                         const std::vector<std::string> &provides, bool time_trial, int64_t stat_id, bool career_only = false)
 {
     Value list = Value::array();
     for (auto &p : provides)
@@ -266,6 +268,8 @@ inline Value track_value(const std::string &code, const std::string &name, const
                              {"time_trial", Value(time_trial)}});
     if (stat_id >= 0 && stat_id <= 254)
         v["stat_id"] = Value(stat_id);
+    if (career_only)
+        v["career_only"] = Value(true);
     return v;
 }
 
@@ -317,7 +321,7 @@ inline Seeds seeds(const Scan &s, const std::vector<Older> &older)
         out.older.push_back(
             {o.addon,
              {"track", o.code,
-              track_value(o.code, o.name.empty() ? o.code : o.name, o.base, o.slot, provides, false, o.stat_id)}});
+              track_value(o.code, o.name.empty() ? o.code : o.name, o.base, o.slot, provides, false, o.stat_id, o.career_only)}});
     }
     return out;
 }

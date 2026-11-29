@@ -38,16 +38,18 @@ impl Starter {
     /// Windows, a registered steam.exe that will not start falls back to the
     /// `steam://` handler.
     pub fn start(&self) -> std::io::Result<Child> {
-        match self.spawn_silent() {
+        match self.spawn(&["-silent"]) {
             Err(e) if cfg!(windows) && matches!(self, Self::Exe(_)) => {
-                Self::Url.spawn_silent().map_err(|_| e)
+                Self::Url.spawn(&["-silent"]).map_err(|_| e)
             }
             spawned => spawned,
         }
     }
 
-    fn spawn_silent(&self) -> std::io::Result<Child> {
-        let mut c = self.command(&["-silent"]).unwrap_or_else(|| {
+    /// The client with `args` (`-applaunch <app> …`, `-shutdown`), detached from this process with its output
+    /// dropped; a running client takes the command over, and this one exits. [`Starter::Url`] opens Steam.
+    pub fn spawn<S: AsRef<OsStr>>(&self, args: &[S]) -> std::io::Result<Child> {
+        let mut c = self.command(args).unwrap_or_else(|| {
             let mut c = Command::new("cmd");
             c.args(["/C", "start", "", "steam://open/main"]);
             c
@@ -126,6 +128,36 @@ pub fn starter(_install: &[&Path]) -> Option<Starter> {
 pub fn starter(install: &[&Path]) -> Option<Starter> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
     linux_starter(std::env::var_os("PATH").as_deref(), &home, install)
+}
+
+/// Asks the running client to close with `steam -shutdown` (`shutdown`), then waits until `detect` sees no client,
+/// for at most `wait.timeout`. Steam writes its config files back as it exits, so a file it keeps open is only
+/// safe to change after this.
+pub fn shut_down(
+    mut detect: impl FnMut() -> Status,
+    shutdown: impl FnOnce() -> std::io::Result<Child>,
+    wait: Wait,
+) -> Result<(), StopError> {
+    if detect().state == State::Stopped {
+        return Ok(());
+    }
+    let _child = Reaped(Some(shutdown().map_err(|e| StopError::Spawn(e.to_string()))?));
+    let since = Instant::now();
+    while detect().state != State::Stopped {
+        if since.elapsed() >= wait.timeout {
+            return Err(StopError::Timeout(wait.timeout.as_secs()));
+        }
+        std::thread::sleep(wait.poll);
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StopError {
+    #[error("Steam didn't close within {0} s; close Steam yourself and try again")]
+    Timeout(u64),
+    #[error("could not ask Steam to close ({0}); close Steam yourself and try again")]
+    Spawn(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

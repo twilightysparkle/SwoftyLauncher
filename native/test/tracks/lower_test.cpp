@@ -322,7 +322,7 @@ static void declare_tracks(const std::string &regs)
     st.set_validator(&registry::schema_validator());
     const SwoftyRegistry *t = registry::table();
     for (const char *name : {"track", "track.venue", "track.data", "track.per_package"}) {
-        std::string schema = slurp(regs + "/" + name + "/1.0.json");
+        std::string schema = slurp(regs + "/" + name + (std::string_view(name) == "track" ? "/1.4.json" : "/1.0.json"));
         t->declare(name, SwoftyText{schema.data(), schema.size()});
     }
 }
@@ -348,7 +348,7 @@ static void seed_tests(const Fixture &f, const std::string &regs)
 
     std::string older_json = R"({"version":1,"profile":"Classic Seasons","tracks":[
         {"addon":"mod.older","code":"okayama","name":"Okayama International Circuit","base":"game/suzuka","slot":null,"stat_id":44,"venue":"venue/okayama"},
-        {"addon":"mod.older","code":"sochi","name":"Sochi Autodrom","base":"game/baku","slot":"game/sochi","stat_id":18,"venue":"venue/sochi"}]})";
+        {"addon":"mod.older","code":"sochi","name":"Sochi Autodrom","base":"game/baku","slot":"game/sochi","stat_id":18,"venue":"venue/sochi","career_only":true}]})";
     tk::OlderFile other = tk::parse_older(older_json, "Tails what-if");
     check(!other.read && other.tracks.empty() && !other.lines.empty() &&
               other.lines[0].find("is for profile Classic Seasons; this build is Tails what-if") != std::string::npos,
@@ -384,6 +384,10 @@ static void seed_tests(const Fixture &f, const std::string &regs)
     check(seeded.older.size() == 2 && seeded.older[0].second.value["provides"][0].as_string() == "venue/okayama" &&
               !seeded.older[0].second.value["time_trial"].as_bool(),
           "an older track is <addon>/<code>, not in Time Trial, providing its matched venue");
+    check(older.tracks[1].career_only && !older.tracks[0].career_only &&
+              std::as_const(seeded.older[1].second.value)["career_only"].as_bool() &&
+              !std::as_const(seeded.older[0].second.value)["career_only"].as_bool(),
+          "career_only is read from older-tracks.json and seeded on the older track's record only when set");
 
     ids::Pool pool = tk::track_pool(s.used, older.tracks);
     check(!pool.ranges.empty() && pool.ranges.front().first == 254 && pool.ranges.back().first == 43,
@@ -397,7 +401,7 @@ static void seed_tests(const Fixture &f, const std::string &regs)
     auto &st = registry::store();
     int r1 = registry::load_data_file("mod.a", "registry/track.json", R"j({ "track": {
         "sepang": { "code": "sepang", "name": "Sepang International Circuit", "base": "game/bahrain", "provides": ["venue/sepang"], "stat_id": "auto" },
-        "albert": { "code": "albert", "base": "game/melbourne", "provides": ["venue/albert_park"] },
+        "albert": { "code": "albert", "base": "game/melbourne", "provides": ["venue/albert_park"], "career_only": true },
         "fill_sochi": { "code": "sochi", "base": "game/baku", "slot": "game/sochi" } } })j");
     int r2 = registry::load_data_file("mod.b", "registry/track.json", R"j({ "track": {
         "a_bahrain24": { "code": "bahrain24", "base": "game/bahrain", "slot": "game/bahrain24" },
@@ -508,6 +512,9 @@ static void seed_tests(const Fixture &f, const std::string &regs)
               b.by_stat_id(18) == b.by_id("mod.older/sochi"),
           "the base holds the older track in the dormant row it fills");
     check(!b.by_code("okayama"), "an older track whose row the database lacks is not in the base");
+    check(b.by_id("mod.older/sochi")->career_only && !b.by_id("game/melbourne")->career_only &&
+              b.by_id("mod.a/albert")->career_only && !b.by_id("mod.a/sepang")->career_only,
+          "the base carries career_only for an older track and a record track");
     check(b.by_id("game/melbourne") && b.by_id("game/melbourne")->time_trial && !b.by_id("game/sochi"),
           "stock rows with assets are in the base, dormant rows are not");
     check(b.filled["game/sochi"] == "mod.older/sochi" && b.filled["game/bahrain24"] == "mod.b/a_bahrain24",

@@ -38,6 +38,7 @@ jobs:
       docs: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.docs == 'true' }}
       std: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.std == 'true' }}
       compat: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.compat == 'true' }}
+      overcooked-2: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.overcooked-2 == 'true' }}
     steps:
       # GitHub lists at most 3,000 of a pull request's files, in path order, so the filter would miss every area
       # whose files come after the first 3,000 (a bulk change to re/bindings hides templates/ and tools/). A pull
@@ -102,6 +103,12 @@ jobs:
             compat:
               - *always
               - tools/compat/**
+            # Swofty Core for Overcooked 2 (C#) and the addon templates that build against it.
+            overcooked-2:
+              - *always
+              - games/overcooked_2/**
+              - templates/overcooked-2-addon/**
+              - templates/overcooked-2-content-addon/**
 
   # The first answer on a change: formatting needs only the toolchain, so it reports within a minute.
   format:

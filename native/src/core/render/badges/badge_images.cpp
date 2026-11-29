@@ -482,7 +482,7 @@ int sources(char *out, uint32_t cap, uint64_t *revision)
 struct ArchiveWork {
     std::map<std::string, std::shared_ptr<archive::Catalogue>> catalogues;
     std::map<std::string, archive::Pixels> result;
-    uint64_t source{}, session{};
+    uint64_t source{}, session{}, keys{};
 };
 struct ArchiveAccess {
     std::mutex lock;
@@ -490,7 +490,7 @@ struct ArchiveAccess {
     std::map<std::string, std::shared_ptr<archive::Catalogue>> catalogues;
     std::map<std::string, archive::Pixels> cache;
     std::set<std::string> waiting;
-    uint64_t source{}, session{}, serial{};
+    uint64_t source{}, session{}, serial{}, keys{};
 };
 ArchiveAccess archive_access;
 
@@ -498,6 +498,7 @@ int archive_image(const char *reference, uint8_t *rgba, uint32_t cap, uint32_t *
 {
     archive::Env env;
     uint64_t source, session;
+    const auto shown = badge_keys::store().snapshot();
     {
         std::lock_guard guard(mu);
         source = source_revision;
@@ -519,8 +520,9 @@ int archive_image(const char *reference, uint8_t *rgba, uint32_t cap, uint32_t *
     }
     auto &state = archive_access;
     std::lock_guard guard(state.lock);
-    if (state.source != source || state.session != session) {
+    if (state.source != source || state.session != session || state.keys != shown->revision) {
         state.source = source;
+        state.keys = shown->revision;
         state.session = session;
         state.catalogues.clear();
         state.cache.clear();
@@ -529,7 +531,7 @@ int archive_image(const char *reference, uint8_t *rgba, uint32_t cap, uint32_t *
     }
     if (state.pending.valid() && state.pending.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         auto result = state.pending.get();
-        if (result.source == source && result.session == session) {
+        if (result.source == source && result.session == session && result.keys == shown->revision) {
             state.catalogues = std::move(result.catalogues);
             for (auto &[key, pixels] : result.result) {
                 state.cache[key] = std::move(pixels);
@@ -558,10 +560,11 @@ int archive_image(const char *reference, uint8_t *rgba, uint32_t cap, uint32_t *
         auto keys = state.waiting;
         auto catalogues = state.catalogues;
         state.pending = std::async(std::launch::async, [env = std::move(env), keys = std::move(keys),
-                                                        catalogues = std::move(catalogues), source, session]() mutable {
+                                                        catalogues = std::move(catalogues), source, session, shown]() mutable {
             ArchiveWork result;
             result.source = source;
             result.session = session;
+            result.keys = shown->revision;
             try {
                 std::unique_ptr<archive::Resources> resources;
                 auto get_resources = [&]() -> archive::Resources & {
@@ -579,7 +582,7 @@ int archive_image(const char *reference, uint8_t *rgba, uint32_t cap, uint32_t *
                                 catalogue = std::move(loaded);
                         }
                         if (catalogue)
-                            catalogue->decode(key, pixels);
+                            catalogue->decode(key, pixels, shown.get());
                     } else {
                         std::vector<std::string> fragments;
                         archive::Surface surface;

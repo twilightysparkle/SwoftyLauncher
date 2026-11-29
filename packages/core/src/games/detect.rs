@@ -17,6 +17,13 @@ pub struct Found {
     pub build_id: Option<u64>,
 }
 
+/// The copy Play uses among `found`: the one the player picked while it is still there, else the first.
+pub fn play_copy<'a>(found: &'a [Found], picked: Option<&Path>) -> Option<&'a Found> {
+    picked
+        .and_then(|p| found.iter().find(|f| same_dir(&f.dir, p)))
+        .or_else(|| found.first())
+}
+
 /// Where detection looks: the launcher's config (for folders the player added), the Steam roots and the
 /// folders of Epic Games Launcher manifests.
 pub struct Probe<'a> {

@@ -216,6 +216,37 @@ fn windows_matches_active_process_to_a_running_steam_exe() {
 }
 
 #[test]
+fn a_game_steam_started_is_named_by_running_app_id_or_its_reaper() {
+    let steam =
+        |id: u32| FakeRegistry([(STEAM_KEY, format!("    RunningAppID    REG_DWORD    {id:#x}\r\n"))].into());
+    assert_eq!(windows_running_app(&steam(3_059_520)), Some(3_059_520));
+    assert_eq!(windows_running_app(&steam(0)), None);
+    assert_eq!(windows_running_app(&FakeRegistry(BTreeMap::new())), None);
+
+    let home = Home::new("running-app");
+    assert_eq!(linux_running_app(&home.0, &[]), None);
+    let reaper =
+        "/s/ubuntu12_32/reaper SteamLaunch AppId=728880 -- /s/ubuntu12_32/steam-launch-wrapper -- /g/x";
+    assert_eq!(linux_running_app(&home.0, &[reaper.to_owned()]), Some(728_880));
+    assert_eq!(
+        linux_running_app(&home.0, &["/usr/bin/reaper AppId=1".to_owned()]),
+        None
+    );
+    let registry = |id: &str| {
+        format!(
+            "\"Registry\" {{ \"HKCU\" {{ \"Software\" {{ \"Valve\" {{ \"Steam\" {{ \"RunningAppID\" \"{id}\" }} }} }} }} }}"
+        )
+    };
+    home.write(".steam/registry.vdf", &registry("0"));
+    assert_eq!(linux_running_app(&home.0, &[]), None);
+    home.write(
+        ".var/app/com.valvesoftware.Steam/.steam/registry.vdf",
+        &registry("3059520"),
+    );
+    assert_eq!(linux_running_app(&home.0, &[]), Some(3_059_520));
+}
+
+#[test]
 fn windows_takes_a_sign_in_loginusers_records_over_active_user_0() {
     let root = Home::new("winlogin");
     let now = SystemTime::now();
@@ -394,6 +425,13 @@ fn scripted(states: &[State]) -> impl FnMut() -> Status + use<> {
     }
 }
 
+fn exits() -> std::io::Result<Child> {
+    match cfg!(windows) {
+        true => Command::new("cmd").args(["/C", "exit", "0"]).spawn(),
+        false => Command::new("true").spawn(),
+    }
+}
+
 fn never() -> std::io::Result<Child> {
     panic!("Steam was started while it was already up")
 }
@@ -416,6 +454,31 @@ fn changes(reports: &[Report]) -> Vec<State> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn closes_a_running_steam_and_waits_until_it_has_gone() {
+    let asked = Cell::new(0);
+    let got = shut_down(
+        scripted(&[State::Ready, State::Ready, State::Ready, State::Stopped]),
+        || {
+            asked.set(asked.get() + 1);
+            exits()
+        },
+        quick(),
+    );
+    assert_eq!(got, Ok(()));
+    assert_eq!(asked.get(), 1);
+    let got = shut_down(scripted(&[State::Stopped]), never, quick());
+    assert_eq!(got, Ok(()));
+    let got = shut_down(scripted(&[State::Ready]), exits, quick());
+    assert_eq!(got, Err(StopError::Timeout(0)));
+    let got = shut_down(
+        scripted(&[State::SigningIn]),
+        || Err(std::io::Error::other("no steam")),
+        quick(),
+    );
+    assert_eq!(got, Err(StopError::Spawn("no steam".into())));
 }
 
 #[test]

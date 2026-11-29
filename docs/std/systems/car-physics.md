@@ -170,7 +170,7 @@ aero.slipstream_front_wing             0 .. 1, the same for the front wing
 aero.slipstream_rear_wing              0 .. 1, the same for the rear wing
 aero.slipstream_lift                   0 .. 1, the same for the body lift
 aero.slipstream_car_width              0.1 .. 10, the width of the wake the car leaves
-engine.power_scale                     0 .. 4, the engine drive torque, written to no game data
+engine.power_scale                     0 .. 4, the engine drive torque and fuel flow, written to no game data
 engine.limiter_offset_rpm              negative: the torque is cut that many rpm under the limiter
 ai.grip_scale                          0 .. 4, the AI's table grip input, dry weather only
 ai.blocking.fraction_of_follow_speed   0 .. 4, per car, layers only: the blocking evaluator's fraction once the race start is over (stock 0.975)
@@ -187,7 +187,7 @@ suspension.front.camber  .toe  .anti_roll  .ride_height_offset
 suspension.rear.camber   .toe  .anti_roll  .ride_height_offset
 ```
 
-`engine.power_scale`, `engine.limiter_offset_rpm` and `ai.grip_scale` are the core's own handlers: nothing is written to the car, and a car with no layer on them runs the game's code unchanged. The suspension fields are copied into the solver every frame, so a write reaches the car on the next frame.
+`engine.power_scale`, `engine.limiter_offset_rpm` and `ai.grip_scale` are the core's own handlers: nothing is written to the car, and a car with no layer on them runs the game's code unchanged. `engine.power_scale` scales the fuel flow too, and the limiter cut with it. The suspension fields are copied into the solver every frame, so a write reaches the car on the next frame.
 
 The `ai.<group>.<key>` fields are the per-car AI driver config slots: `blocking`, `alongside`, `divebomb_defense`, `offset_variation`, `overtake` and `space_seeking`, 59 in all, listed with their kind and range in [AI](./ai#racecraft-per-car-live). They are per car and take layers only (`set` answers `Result::unavailable`). The core never writes the game's database cell: it points the car's slot in its AI record at an own cell holding the composed value, and puts the game's pointer back when the car's last layer on the field goes. The base of a layer is the game's value for that car. `get` returns the value the AI reads. The fields answer `Result::unavailable` until the AI system is built and has stopped growing, and a layer made earlier applies then. A session change forgets every swap and leaves the old session's records alone; the owned cells are not freed. The `_at_race_start` pair is read while the race start state machine is before its last state, the plain pair after it.
 
@@ -427,7 +427,7 @@ A data-only addon that gives the Mercedes works team 3% more engine torque in SW
 }
 ```
 
-`power_scale` multiplies the engine's drive torque. To reach the works team in every SWOFTY season, drop `within` and the `requires` entry. To reach one driver's car only, add `"driver": ["game/lewis_hamilton"]` to `cars`. Before 1.10.14 the core skipped a profile whose `cars` named a team; from 1.10.14 it applies it to that team's cars.
+`power_scale` multiplies the engine's drive torque and its fuel flow, so consumption and engine heat follow the power. To reach the works team in every SWOFTY season, drop `within` and the `requires` entry. To reach one driver's car only, add `"driver": ["game/lewis_hamilton"]` to `cars`. Before 1.10.14 the core skipped a profile whose `cars` named a team; from 1.10.14 it applies it to that team's cars.
 
 ## Events
 

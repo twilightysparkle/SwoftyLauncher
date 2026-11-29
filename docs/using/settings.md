@@ -37,7 +37,7 @@ description: Settings holds the launcher's own options in five categories, shows
 
 ## Display
 
-**Display mode** switches between **PC mode**, the normal layout, and **TV mode**, which scales the whole launcher up by 30% and widens the scrollbars, for handhelds and couch play. The welcome wizard asks for it, with your language, the first time the launcher opens and once after an update that changes the wizard. Each choice applies as you pick it, Esc or **Skip** closes the wizard, and you can change both here at any time.
+**Display mode** switches between **PC mode**, the normal layout, and **TV mode**, which scales the whole launcher up by 30% and widens the scrollbars, for handhelds and couch play. The welcome wizard asks for it, with your language and the game to start with, the first time the launcher opens and once after an update that changes the wizard. Each choice applies as you pick it, Esc or **Skip** closes the wizard, and you can change both here at any time.
 
 **Interface scale** makes the whole launcher larger or smaller on top of the display mode. **Auto** is the default and keeps the size the display mode gives. The slider runs from 1% to 400% in steps of 1%, and the percentage multiplies the display mode's size: TV mode at 75% is about 98% of the PC layout. The change applies when you let go of the slider, and the launcher keeps it for next time. **Reset to automatic** returns to Auto, and so does **Ctrl+0** on any page. A **Reset interface scale** button also shows at a fixed size in the bottom right corner, just above the play bar, when the scale is below 60%, or above 100% with the window narrower than 1024 pixels at that scale (on a window 1920 pixels wide, from 188% in PC mode). On a Steam Deck in gaming mode, TV mode with **90%** or **75%** fits the 1280x800 screen with room to spare.
 
@@ -88,7 +88,7 @@ If the launcher or the computer stops during a move, the next start finishes it 
 When the launcher starts with none of your own addons, it looks in a fixed list of places, and a prompt appears when it finds a folder that has addons of yours and a config, profiles or saves: **We found your addons and saves in** the folder, with the number of addons, its size and when it was last used. Several finds are listed newest first.
 
 - **Use them** points Swofty at that folder and restarts the launcher. The empty folder it made is kept beside it as `Swofty.fresh-<date>`, and the launcher never deletes it. A folder inside the launcher's own folder is moved out to the usual place instead.
-- **Not now** closes the prompt until the next start.
+- **Not now** closes the prompt, and the launcher doesn't offer those folders again when it starts. A folder it hasn't offered before brings the prompt back.
 - **Don't ask again** turns the prompt off. **Find** under **Find my addons** still works.
 
 The places are the folders next to your Swofty folder called `Swofty.old`, `Swofty.old-2` and `Swofty.fresh-…`, the places your addons and saves were moved from (recorded in `swofty-data-history.json` beside the Swofty folder), the launcher's folder and the `Swofty` and `SwoftyData` folders in it, and on Windows the folders on each drive whose name starts with `Swofty`, in the drive's top folder and in `Games` and `Program Files`. It doesn't search inside other folders. Addons that ship with the launcher don't count.
@@ -115,6 +115,7 @@ When you press **Play** with less than 3 GB free on F1 25's own drive (the drive
 | Switch | What it does |
 |---|---|
 | **Developer mode** | Shows the [Tools](/using/tools) page with the `swofty dev` actions, as the same item in the **Play** menu does |
+| **Show the tours again** | With **Developer mode** on: shows the launcher's tours again, such as the one for the game picker |
 | **Clear old logs** | Off by default. On: clears old session logs when the launcher starts, as **Clear old** does, without asking. Off keeps every log |
 
 ## About

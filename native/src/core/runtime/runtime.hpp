@@ -287,6 +287,13 @@ void live_tick(double now);
 // Speech events (core/audio/speech.cpp): whether the core fires speech.line and its follow-ups, and the flow tick.
 bool speech_live();
 void speech_tick();
+// Whether the game's own team radio (the player's engineer or driver reply) has a line on the air (speech.cpp), and the
+// radio module (audio/radio.cpp): whether it fires radio.line and its follow-ups, and the flow tick.
+bool speech_radio_active();
+bool radio_live();
+void radio_tick();
+// The full path of a file of the addon `id`'s own folder (a relative path), and its size; empty when there is none.
+std::wstring storage_file(const std::string &id, const std::string &path, uint64_t *size);
 bool live_memory_verified();
 bool live_collision_needs_udp();
 bool live_events_from_memory();

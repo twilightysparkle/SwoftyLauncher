@@ -5,6 +5,9 @@
 
 #include "core/hooks/guard.hpp"
 #include "core/services/services.hpp"
+#include "core/render/badges/badge_keys.hpp"
+
+#include <swofty/badge_keys.hpp>
 
 namespace swofty_core::hooks {
 std::string describe_fault(unsigned long code, uintptr_t at, const char *what);
@@ -27,6 +30,24 @@ std::string caller(const void *from)
     return id.empty() ? (dll.empty() ? std::string("an unlisted dll") : dll) : id;
 }
 
+int s_badge_keys(const char *family, const char *const *from, const char *const *to, uint32_t count)
+{
+    if (!family || !*family || (count && (!from || !to)))
+        return SWOFTY_ASSET_INVALID;
+    badge_keys::Map map;
+    for (uint32_t i = 0; i < count; i++) {
+        if (!from[i] || !to[i] || !*from[i] || !*to[i])
+            return SWOFTY_ASSET_INVALID;
+        map[from[i]] = to[i];
+    }
+    const auto owner = caller(__builtin_return_address(0));
+    swofty::log("[services] hud.badge_keys %s by %s: %u key(s)", family, owner.empty() ? "the core" : owner.c_str(), count);
+    badge_keys::store().publish(owner, family, std::move(map));
+    return SWOFTY_ASSET_OK;
+}
+
+const swofty::badge_keys::Service badge_keys_service{sizeof(swofty::badge_keys::Service), s_badge_keys};
+
 Registry &registry()
 {
     static Registry r([](const std::string &s) { swofty::log("%s", s.c_str()); },
@@ -37,6 +58,9 @@ Registry &registry()
                           *what = hooks::describe_fault(seen.code, seen.at, seen.what);
                           return false;
                       });
+    static const bool core_services = r.publish("", swofty::badge_keys::Service::name, swofty::badge_keys::Service::version,
+                                                &badge_keys_service, sizeof badge_keys_service) == SWOFTY_ASSET_OK;
+    (void)core_services;
     return r;
 }
 

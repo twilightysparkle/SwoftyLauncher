@@ -136,6 +136,11 @@ pub fn install(
     if crate::platform::process::game_running() {
         return Err(Error::Other("close F1 25 before updating".into()));
     }
+    if cfg!(windows) && part == Part::Launcher && !crate::games::overcooked_2::running_pids().is_empty() {
+        return Err(Error::Other(
+            "close Overcooked 2 before updating; Windows keeps the Swofty Core it runs open".into(),
+        ));
+    }
     match part {
         Part::Addon => managed::install_release(store, release, launcher, progress),
         Part::Launcher => copy

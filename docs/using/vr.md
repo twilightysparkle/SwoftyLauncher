@@ -1,6 +1,6 @@
 ---
 title: Playing in VR
-description: Start F1 25 in VR from Swofty Launcher for F1 25, the same way Steam's Launch in SteamVR mode does.
+description: Start F1 25 in VR from Swofty Launcher, the same way Steam's Launch in SteamVR mode does.
 ---
 
 # Playing in VR

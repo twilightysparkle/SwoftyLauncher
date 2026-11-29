@@ -1,6 +1,6 @@
 [package]
 name = "swofty-core"
-description = "Store, manifests, resolver and Steam discovery for Swofty Launcher for F1 25"
+description = "Store, manifests, resolver and Steam discovery for Swofty Launcher"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -53,6 +53,7 @@ impl Shell {
     pub(crate) fn start_ui_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mode = self.scaling.mode.unwrap_or_default();
         crate::ui::scale::apply(mode, self.scaling.percent, window, cx);
+        self.watch_tours(window, cx);
         if !self.store.config().needs_onboarding() {
             window.focus(&self.root_focus, cx);
             self.check_ad_consent(window, cx);

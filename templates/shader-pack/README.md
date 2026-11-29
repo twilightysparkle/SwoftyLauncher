@@ -1,6 +1,6 @@
 # Shader pack
 
-A starting point for a shader pack for Swofty Launcher for F1 25: three colour looks for the race, picked with a setting. Copy this directory, rename it, and change `id` in `swofty.json`.
+A starting point for an F1 25 shader pack for Swofty Launcher: three colour looks for the race, picked with a setting. Copy this directory, rename it, and change `id` in `swofty.json`.
 
 ## Contents
 
@@ -32,4 +32,4 @@ The build prints `shaders: Monochrome Looks grades the picture with looks/monoch
 
 Looks are SDR. With HDR on in the game's display settings, the picture keeps the game's own colours.
 
-Shader packs are documented under Modding, Shader packs, in the Swofty Launcher for F1 25 documentation.
+Shader packs are documented under Modding, Shader packs, in the Swofty Launcher documentation.

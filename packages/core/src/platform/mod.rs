@@ -2,6 +2,7 @@
 //! settings and policies that decide whether a program may start.
 
 pub mod app_control;
+pub mod cli;
 pub mod disk;
 pub mod ea_app;
 pub mod ensure;

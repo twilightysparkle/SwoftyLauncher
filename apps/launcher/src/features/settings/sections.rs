@@ -20,7 +20,7 @@ use crate::ui::form::{Choice, Notice, SettingRow, SettingsSection, ValuePill, se
 use crate::ui::format::size_coarse as size;
 use crate::ui::theme::Palette;
 
-const DOCS: &str = "https://f1.swofty.net";
+const DOCS: &str = "https://launcher.swofty.net";
 
 fn link_button(id: &'static str, url: &'static str) -> Button {
     Button::new(id)
@@ -357,17 +357,60 @@ impl Shell {
                     .control(room_crash_logs),
             );
         }
+        let mut dev = SettingsSection::new(tr("Developer")).row(
+            SettingRow::new(tr("Developer mode"))
+                .description(tr("Shows the Tools page with the swofty dev actions"))
+                .control(developer),
+        );
+        if self.prefs.developer_mode {
+            dev = dev.row(
+                SettingRow::new(tr("Tours"))
+                    .description(tr(
+                        "Shows the launcher's tours again, such as the one for the game picker",
+                    ))
+                    .control(
+                        Button::new("settings-tours-again")
+                            .outline()
+                            .tap_sm()
+                            .label(tr("Show the tours again"))
+                            .on_click(cx.listener(|this, _, window, cx| this.show_tours_again(window, cx))),
+                    ),
+            );
+        }
         v_flex()
             .gap(px(24.))
-            .child(
-                SettingsSection::new(tr("Developer")).row(
-                    SettingRow::new(tr("Developer mode"))
-                        .description(tr("Shows the Tools page with the swofty dev actions"))
-                        .control(developer),
-                ),
-            )
+            .child(dev)
             .child(logs)
+            .children(self.settings_game_setups(cx))
             .into_any_element()
+    }
+
+    /// A section for each side game whose Play changed something on this computer, such as Overcooked 2's Steam
+    /// launch option, with a way to take it back.
+    fn settings_game_setups(&self, cx: &mut Context<Self>) -> Vec<SettingsSection> {
+        self.games
+            .sides
+            .iter()
+            .filter_map(|side| {
+                let swofty_core::games::Setup::SteamLaunchOption { .. } = side.made_setup.as_ref()?;
+                let game = side.game();
+                let remove = Button::new(SharedString::from(format!("settings-undo-setup-{}", side.def.info.id)))
+                    .outline()
+                    .tap_sm()
+                    .label(tr("Remove"))
+                    .on_click(cx.listener(move |this, _, window, cx| this.undo_side_setup(game, window, cx)));
+                Some(
+                    SettingsSection::new(side.def.info.name).row(
+                        SettingRow::new(tr("Steam launch option"))
+                            .description(trf!(
+                                "Steam starts {game} through Swofty Launcher, so Steam's overlay and invites work. Removing it keeps the rest of your launch options; Play sets it again.",
+                                game = side.def.info.name
+                            ))
+                            .control(remove),
+                    ),
+                )
+            })
+            .collect()
     }
 
     pub(super) fn settings_about(&self, _: &mut Context<Self>) -> AnyElement {

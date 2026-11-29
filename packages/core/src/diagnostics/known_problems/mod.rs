@@ -16,6 +16,7 @@ mod hang;
 mod hooks;
 mod logos;
 mod memory;
+mod overlay_rival;
 mod package_ids;
 mod render_slots;
 mod saves;
@@ -59,6 +60,7 @@ pub use game_version::{LATEST_GAME_VERSION, older_game, outdated_exe, outdated_g
 use graphics::graphics_mods;
 use hang::{hang, hang_watchdog};
 pub use logos::unbuilt_logos;
+pub use overlay_rival::hidden_overlay;
 pub use package_ids::{PACKAGE_ID_MAX, PackageIds};
 pub use saves::unsaved_profile;
 pub(crate) use slow_init::slow_start;
@@ -153,6 +155,21 @@ pub fn logos(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Opt
 /// when its log says the kept careers could not be written back.
 pub fn saves(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Option<Diagnosis> {
     unsaved_profile(&evidence(session, game, store))
+}
+
+/// Why `session`, which ended without a crash, drew no overlay, when its log says RivaTuner Statistics Server
+/// held the game's Present while an overlay addon was on.
+pub fn overlay_hidden(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Option<Diagnosis> {
+    let addons = store.addons().unwrap_or_default();
+    let e = evidence_with(session, game, store, &addons);
+    let painters: Vec<String> = e
+        .enabled
+        .iter()
+        .filter_map(|id| addons.get(id))
+        .filter(|m| crate::diagnostics::overlay_guard::draws_over_the_game(m))
+        .map(|m| m.name.clone())
+        .collect();
+    hidden_overlay(&e, &painters)
 }
 
 /// The cause of a crash, from the first rule that recognises it. A crash no

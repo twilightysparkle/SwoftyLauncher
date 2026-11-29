@@ -8,6 +8,7 @@ use swofty_core::store::Store;
 pub(crate) mod account;
 mod console_window;
 pub(crate) mod download_dock;
+pub(crate) mod games;
 pub(crate) mod host;
 mod launch_alerts;
 mod nav;
@@ -31,7 +32,7 @@ pub(crate) mod tabs;
 mod topbar;
 pub(crate) mod ui_mode;
 
-pub(crate) use launch_alerts::offline_terms;
+pub(crate) use launch_alerts::{f1_25_terms, usage_note};
 pub use page::{Page, PlayState};
 pub(crate) use play::Launching;
 pub(crate) use prompt::Prompt;
@@ -67,6 +68,7 @@ pub struct Shell {
     pub(crate) news: crate::features::news::News,
     pub(crate) news_scroll: crate::features::news::NewsScroll,
     pub(crate) browser: crate::features::browser::Browser,
+    pub(crate) levels: crate::features::levels::Levels,
     pub(crate) shaders: Entity<crate::features::shaders::ShadersView>,
     pub(crate) tools: crate::features::tools::Carousel,
     pub(crate) settings: crate::features::settings::Settings,
@@ -82,6 +84,12 @@ pub struct Shell {
     pub(crate) _background: crate::shell::startup::Background,
     pub(crate) overlays: overlays::Overlays,
     pub(crate) navigation: crate::shell::nav::Navigation,
+    /// The game shown, picked in the bottom left, and every other game's own state.
+    pub(crate) games: crate::shell::games::Games,
+    /// The tours, which one is due and where their targets are.
+    pub(crate) tours: crate::features::tour::Tours,
+    /// The stacked cards of the game picker in the bottom left.
+    pub(crate) picker: crate::shell::play_bar::picker::Stack,
 }
 
 pub struct SliderSlot {

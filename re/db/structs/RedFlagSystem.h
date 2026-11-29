@@ -17,5 +17,6 @@ struct RedFlagSystem {
     /* 0x13c */ float countdown_low_length; // L1 decomp:re/decomp/143583fb0.c
     /* 0x148 */ void *controller_system; // L2 decomp:re/decomp/143583b60.c;xref:0x143583b60 VehicleControllerSystem for setController
     /* 0x150 */ void *session;          // L1 decomp:re/decomp/143583b60.c car list via +0x88 -> +0x260 vtable 0xa0
-    /* 0x158 */ void *participants;     // L1 decomp:re/decomp/143583cb0.c cars +0x108..+0x110 (8 bytes each, id byte at +0)
+    /* 0x158 */ ParticipantsComponent *participants; // L1 decomp:re/decomp/143583cb0.c cars +0x108..+0x110 (8 bytes each, id byte at +0)
+    /* 0x160 */ SessionClock *session_clock; // L2 decomp:re/decomp/142ccef80.c;xref:0x142ccf012 the clock the session ruleset's +0x2f0 holds too
 };

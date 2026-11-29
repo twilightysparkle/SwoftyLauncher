@@ -94,11 +94,13 @@ class NativeTables(unittest.TestCase):
 
     def test_a_group_whose_site_does_not_resolve_is_off_with_the_binding_to_port(self):
         kb = buildport.layout_report('kb', lambda name: True)
-        self.assertEqual(kb['live'], [])
-        site = next(s for g in self.live['groups'] for s in self.live['sites'].get(g, []))
+        self.assertTrue(all(g['why'] == ['its layouts are not compared on this build'] for g in kb['live']), kb['live'])
+        base = {g['group'] for g in kb['live']}
+        site = next(s for g in self.live['groups'] if g not in base for s in self.live['sites'].get(g, []))
         r = buildport.layout_report('kb', lambda name: name != site)
-        self.assertTrue(r['live'])
-        self.assertTrue(all(site in ' '.join(g['why']) for g in r['live']), r['live'])
+        gained = [g for g in r['live'] if g['group'] not in base]
+        self.assertTrue(gained)
+        self.assertTrue(all(site in ' '.join(g['why']) for g in gained), gained)
 
 
 @NEEDS_EXE_MODULES
