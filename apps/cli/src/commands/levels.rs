@@ -277,6 +277,7 @@ fn play(
     };
     let started = crate::commands::play::start(invocation, launch, &copy, Some(&dir), how)
         .with_context(|| format!("starting {} with {}", game.info.name, envelope.name))?;
+    crate::commands::usage::report_in_background(invocation, started.pid(), &copy);
     println!(
         "started {} (pid {}) to play {}",
         game.info.name,

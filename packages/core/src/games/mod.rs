@@ -77,6 +77,9 @@ pub struct Exec {
     pub output: Option<PathBuf>,
     /// What the start did, for its log.
     pub notes: Vec<String>,
+    /// The copy's folder when the program plays a session no Play follows (one Steam's own Play started), whose
+    /// usage the caller reports.
+    pub unfollowed: Option<PathBuf>,
 }
 
 /// Starts the game. F1 25's arrives when its launching is split by game.
@@ -188,6 +191,72 @@ pub enum Exit {
     Code(u32),
     /// A game its store started is gone; the system keeps no exit code for it.
     Gone,
+}
+
+/// The signals a game's process dies of when it crashes.
+#[cfg(target_os = "linux")]
+const CRASH_SIGNALS: [i32; 5] = [
+    libc::SIGSEGV,
+    libc::SIGBUS,
+    libc::SIGILL,
+    libc::SIGFPE,
+    libc::SIGABRT,
+];
+
+impl Exit {
+    fn code(&self) -> Option<i32> {
+        match self {
+            Self::Status(status) => status.code(),
+            Self::Code(code) => Some(*code as i32),
+            Self::Gone => None,
+        }
+    }
+
+    fn crash_signal(&self) -> Option<i32> {
+        #[cfg(target_os = "linux")]
+        if let Self::Status(status) = self {
+            return std::os::unix::process::ExitStatusExt::signal(status)
+                .filter(|s| CRASH_SIGNALS.contains(s));
+        }
+        None
+    }
+
+    /// How the session of `game` that ended this way ended: stopped when the player pressed Stop in the launcher
+    /// (`stopped`), a quit on exit code 0, a crash on a crash code or a crash signal, else unknown.
+    pub fn session_end(&self, game: &str, stopped: bool) -> crate::session::SessionEnd {
+        use crate::session::{Ending, SessionEnd};
+        let exit_code = self.code();
+        let end = |end, crash_code, reason| SessionEnd {
+            end,
+            exit_code,
+            crash_code,
+            reason,
+        };
+        if stopped {
+            return end(
+                Ending::Stopped,
+                None,
+                format!("Stop in the launcher closed {game}; {game} {self}"),
+            );
+        }
+        match exit_code {
+            Some(0) => end(Ending::Quit, None, format!("{game} exited with code 0")),
+            Some(c) if crate::session::crash_code(c as u32) => end(
+                Ending::Crash,
+                Some(c as u32),
+                format!("{game} exited with a crash code ({:#010x})", c as u32),
+            ),
+            Some(c) => end(Ending::Unknown, None, format!("{game} exited with code {c}")),
+            None if self.crash_signal().is_some() => {
+                end(Ending::Crash, None, format!("{game} crashed ({self})"))
+            }
+            None => end(
+                Ending::Unknown,
+                None,
+                format!("{game} {self}, and the session could not read its exit code"),
+            ),
+        }
+    }
 }
 
 impl std::fmt::Display for Exit {

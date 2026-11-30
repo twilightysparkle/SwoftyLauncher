@@ -11399,6 +11399,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_HudCustomisation_ApplyData: Binding = Binding {
+        id: "Game_HudCustomisation_ApplyData",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_HudDriverCardVM_OnBound: Binding = Binding {
         id: "Game_HudDriverCardVM_OnBound",
         kind: "func",

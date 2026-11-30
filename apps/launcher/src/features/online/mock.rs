@@ -465,6 +465,7 @@ impl BoardsApi for MockBoards {
                     .into_iter()
                     .find(|r| r.driver.id == id)
                     .map(|r| SeasonStanding {
+                        id: season_id(YEARS[s]),
                         season: label(YEARS[s]),
                         rank: r.rank,
                         points: r.points,

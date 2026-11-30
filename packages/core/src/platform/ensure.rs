@@ -2,7 +2,7 @@
 //! EA app running for an EA app copy. The lines are the ones `swofty run` logs under the store's name.
 
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 
 use crate::platform::ea_app;
@@ -272,7 +272,7 @@ impl EaClient<'_> {
                 };
                 note(ClientNote::Log("detected: closed; starting the EA app".into()));
                 note(ClientNote::Stage("Starting the EA app…"));
-                let mut child = detach(&mut open).map_err(|e| {
+                let mut child = crate::platform::process::detach(&mut open).map_err(|e| {
                     if crate::platform::run_as_admin::needs_elevation(&e) {
                         note(ClientNote::RunAsAdmin(std::path::PathBuf::from(
                             open.get_program(),
@@ -339,15 +339,6 @@ fn wait_for_app(
         }
         std::thread::sleep(poll);
     }
-}
-
-fn detach(c: &mut Command) -> std::io::Result<Child> {
-    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(c, 0);
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(c, 0x0000_0008 | 0x0000_0200);
-    c.spawn()
 }
 
 #[cfg(test)]

@@ -508,6 +508,7 @@ pub(super) fn profile_of(dto: ProfileDto) -> Profile {
             .filter(|s| content_listed(&s.id))
             .filter_map(|s| {
                 s.rank.map(|rank| SeasonStanding {
+                    id: s.id,
                     season: s.name,
                     rank,
                     points: s.score,

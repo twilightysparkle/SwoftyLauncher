@@ -1,6 +1,6 @@
 use super::model::*;
 use super::widgets::*;
-use super::{Online, Target};
+use super::{Load, Online, Target};
 use crate::shell::Shell;
 use crate::ui::scale::Hit;
 use crate::ui::scale::px;
@@ -114,7 +114,7 @@ impl Shell {
                 )
                 .into_any_element()
         };
-        let pinned = self.rank_you(p);
+        let pinned = self.rank_you(scope, p);
         panel(p)
             .flex_1()
             .min_h_0()
@@ -176,7 +176,7 @@ impl Shell {
             .flex_shrink_0()
             .child(self.rank_header(title, p))
             .children(body)
-            .children(self.rank_you(p))
+            .children(self.rank_you(scope, p))
             .into_any_element()
     }
 
@@ -190,12 +190,13 @@ impl Shell {
     }
 
     /// The signed-in player's own place, pinned under a ranking.
-    fn rank_you(&self, p: Palette) -> Option<Div> {
-        let m = self
-            .account
-            .display_name()
-            .and(self.online.me.as_ref())
-            .and_then(|m| m.entry.as_ref())?;
+    fn rank_you(&self, scope: &str, p: Palette) -> Option<Div> {
+        let me = self.account.display_name().and(self.online.me.as_ref())?;
+        let profile = self.online.profiles.get(&me.driver.id).and_then(|l| match l {
+            Load::Ready(p) => Some(p),
+            _ => None,
+        });
+        let m = me.standing(profile, scope)?;
         Some(
             h_flex()
                 .h(px(46.))

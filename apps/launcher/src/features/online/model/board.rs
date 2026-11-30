@@ -28,6 +28,7 @@ pub struct BestLap {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeasonStanding {
+    pub id: String,
     pub season: String,
     pub rank: u32,
     pub points: f32,
@@ -53,6 +54,22 @@ pub struct RankingPage {
 pub struct Me {
     pub driver: Driver,
     pub entry: Option<RankEntry>,
+}
+
+impl Me {
+    pub fn standing(&self, profile: Option<&Profile>, scope: &str) -> Option<RankEntry> {
+        if scope == "all" {
+            return self.entry.clone();
+        }
+        let s = profile?.seasons.iter().find(|s| s.id == scope)?;
+        Some(RankEntry {
+            rank: s.rank,
+            driver: self.driver.clone(),
+            points: s.points,
+            wins: 0,
+            podiums: 0,
+        })
+    }
 }
 
 pub const SHOW_SETUPS: bool = false;

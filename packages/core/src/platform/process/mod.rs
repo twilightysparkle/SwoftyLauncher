@@ -131,6 +131,37 @@ pub fn started_at(pid: u32) -> Option<SystemTime> {
     }
 }
 
+/// Whether the process `pid` runs: it hasn't exited, and isn't only waiting for its parent to reap it.
+pub fn alive(pid: u32) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let dir = PathBuf::from(format!("/proc/{pid}"));
+        dir.join("stat").is_file() && !list::is_dead(&dir)
+    }
+    #[cfg(windows)]
+    {
+        ExitProbe::open(pid).is_ok_and(|p| p.exit_code().is_none())
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = pid;
+        false
+    }
+}
+
+/// Starts `c` on its own, apart from this process: no console, input or output, and in a process group of its
+/// own, so it outlives this process and a stop sent to this one's group.
+pub fn detach(c: &mut Command) -> std::io::Result<std::process::Child> {
+    c.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(c, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(c, 0x0000_0008 | 0x0000_0200);
+    c.spawn()
+}
+
 pub fn game_running() -> bool {
     !game_processes().is_empty()
 }

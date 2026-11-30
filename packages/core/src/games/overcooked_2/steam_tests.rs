@@ -655,6 +655,11 @@ fn steam_s_own_play_gets_a_session_of_its_own_with_doorstop_put_in_just_before_t
     );
     assert!(!env.contains_key("WINEDLLOVERRIDES"));
     assert_eq!(exec.output, Some(dir.join(session::OUTPUT_FILE)));
+    assert_eq!(
+        exec.unfollowed.as_deref(),
+        Some(game.as_path()),
+        "no Play follows Steam's own Play, so the launch option reports its session"
+    );
     let log = std::fs::read_to_string(t.data().join("games/overcooked_2").join(LOG_FILE)).unwrap();
     assert!(log.contains("Steam's own Play"), "{log}");
     assert!(dir.join(LOG_FILE).is_file());
@@ -734,6 +739,10 @@ fn the_launch_play_left_is_played_under_proton_with_its_paths_shown_through_wine
     ]);
     let exec = wrap_with(&t.data(), &command, &steam_env, "1.10.75", 1_010, &no_core).unwrap();
     assert!(!Pending::path(&store).exists());
+    assert_eq!(
+        exec.unfollowed, None,
+        "the Play that left the launch reports its session"
+    );
     let wine = |p: &Path| Paths::Wine.show(p).display().to_string();
     let mut want = command[1..].to_vec();
     want.extend([
@@ -778,6 +787,7 @@ fn without_its_core_the_game_still_starts_as_steam_gave_it_and_play_hears_why() 
     assert_eq!(exec.program, command[0]);
     assert_eq!(exec.args, command[1..]);
     assert!(exec.env.is_empty());
+    assert_eq!(exec.unfollowed, None);
     assert!(
         exec.notes
             .iter()
@@ -951,6 +961,10 @@ fn on_linux_steam_s_launch_option_plays_the_session_play_left() {
     );
     assert!(started.placed.is_empty());
     assert!(!Pending::path(&Store::new(&t.data())).exists());
+    assert_eq!(
+        exec.unfollowed, None,
+        "Play follows the game and reports its session"
+    );
 }
 
 #[test]

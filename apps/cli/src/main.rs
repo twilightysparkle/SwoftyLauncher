@@ -101,7 +101,12 @@ impl Command {
     fn for_every_game(&self) -> bool {
         matches!(
             self,
-            Command::Addons(_) | Command::Levels(_) | Command::Play(_) | Command::Games(_) | Command::Run(_)
+            Command::Addons(_)
+                | Command::Levels(_)
+                | Command::Play(_)
+                | Command::Games(_)
+                | Command::Run(_)
+                | Command::UsageSession(_)
         )
     }
 }
@@ -137,6 +142,7 @@ impl Execute for Command {
             Command::Update(args) => args.execute(invocation),
             Command::Registry(cmd) => cmd.execute(invocation),
             Command::Hud(cmd) => cmd.execute(invocation),
+            Command::UsageSession(args) => args.execute(invocation),
             Command::Careers => {
                 registry::careers(&invocation.store, &invocation.profile).map(|()| ExitCode::SUCCESS)
             }

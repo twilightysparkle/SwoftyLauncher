@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     addons, build, db, dev, game, games, hud, laps, levels, logs, offline, play, postfx, profile, registry,
-    run, saves, settings, setup, shaders, steam, testing, update,
+    run, saves, settings, setup, shaders, steam, testing, update, usage,
 };
 
 #[derive(Parser)]
@@ -154,6 +154,12 @@ pub(crate) enum Command {
     Careers,
     #[command(about = "Check for a new release and install it into this copy")]
     Update(update::UpdateArgs),
+    #[command(
+        name = usage::COMMAND,
+        hide = true,
+        about = "Report the usage of the session a game process plays until it exits"
+    )]
+    UsageSession(usage::UsageSessionArgs),
 }
 
 pub(crate) fn data_dir_arg(args: &[OsString]) -> Option<PathBuf> {

@@ -864,6 +864,7 @@ using Game_Handle_SpecGarageCrewEvent_Thunk_t = uint64_t(void *self, void *event
 inline constexpr fn<"Game_Handle_SpecGarageCrewEvent_Thunk", Game_Handle_SpecGarageCrewEvent_Thunk_t> Game_Handle_SpecGarageCrewEvent_Thunk{}; // L2 experimental
 inline constexpr address<"Game_HomeScreen_OnHomeScreenInfoResult"> Game_HomeScreen_OnHomeScreenInfoResult{}; // L2 experimental
 inline constexpr address<"Game_HomeScreen_RequestHomeScreenInfo"> Game_HomeScreen_RequestHomeScreenInfo{}; // L2 experimental
+inline constexpr address<"Game_HudCustomisation_ApplyData"> Game_HudCustomisation_ApplyData{}; // L2 experimental
 inline constexpr address<"Game_HudDriverCardVM_OnBound"> Game_HudDriverCardVM_OnBound{}; // L2 experimental
 inline constexpr address<"Game_HudDriverListVM_OnBound"> Game_HudDriverListVM_OnBound{}; // L2 experimental
 inline constexpr address<"Game_HudFeaturedDriverVM_OnBound"> Game_HudFeaturedDriverVM_OnBound{}; // L2 experimental

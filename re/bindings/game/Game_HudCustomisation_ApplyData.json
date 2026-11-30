@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/14380fe20.c;xref:0x14380ab8c",
    "notes": "V6292 name/purpose and quoted strings/cxx confirmed in body"
+  },
+  {
+   "date": "2026-11-29",
+   "verifier": "Moorzii",
+   "kind": "func",
+   "item": "Game_HudCustomisation_ApplyData",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1438123b0-0x14381286c;xref:0x14380d11c,0x143810ddd,0x143812c88",
+   "notes": "gh:Moorzii Re-derived from own llvm-objdump read on steam-26566308. (self=customisation controller, edx=flags): logs self and the editor byte self+0x8a; data=self+0x68, data vfunc +0x8 gives the element vector (0xf0 stride); keeps the elements the current layout (data+0x2e0)[self+0x94] lists (filter self+0x90 key list when the layout has filters, else the layout key list), looks each key up in the map at data+0x640 (0x24-byte entries) and calls 0x143813200 (Hud_HudCust_Apply_ElementData) with (self, element, entry+4 or null, flags); in editor mode posts a UI message after the loop. Proto: void Game_HudCustomisation_ApplyData(void *self, uint32_t flags); flags pass straight through as Apply_ElementData's flags, -1 applies everything. Note correction: elements are those included by the current layout or filter."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "Moorzii",
+   "date": "2026-11-29",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1438123b0",
+    "target": "0x1438123b0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "70d11c029b592b1a869201df8db25a3de22919e3cd014ba8fb0c3c0769f0e1f0"
+  }
+ ]
 }

@@ -478,3 +478,61 @@ fn the_time_trial_card_shows_the_players_best_against_the_record() {
     assert_eq!(own_gap(Some(91_234), Some(90_000)), OwnGap::Behind(1_234));
     assert_eq!(own_gap(Some(91_234), None), OwnGap::Record);
 }
+
+fn me_with(global: u32, seasons: &[(&str, u32, f32)]) -> (Me, Profile) {
+    let driver = Driver {
+        id: "7".into(),
+        name: "me".into(),
+        avatar: None,
+    };
+    let global = RankEntry {
+        rank: global,
+        driver: driver.clone(),
+        points: 0.44,
+        wins: 3,
+        podiums: 4,
+    };
+    let me = Me {
+        driver: driver.clone(),
+        entry: Some(global.clone()),
+    };
+    let profile = Profile {
+        driver,
+        global: Some(global),
+        seasons: seasons
+            .iter()
+            .map(|(id, rank, points)| SeasonStanding {
+                id: (*id).into(),
+                season: format!("name {id}"),
+                rank: *rank,
+                points: *points,
+            })
+            .collect(),
+        bests: Vec::new(),
+        recent: Vec::new(),
+    };
+    (me, profile)
+}
+
+#[test]
+fn the_you_row_shows_the_global_place_on_the_global_ranking() {
+    let (me, profile) = me_with(996, &[("2012", 84, 10.18)]);
+    let you = me.standing(Some(&profile), "all").unwrap();
+    assert_eq!((you.rank, you.points), (996, 0.44));
+    assert_eq!(me.standing(None, "all").unwrap().rank, 996);
+}
+
+#[test]
+fn the_you_row_shows_the_place_in_the_season_being_ranked() {
+    let (me, profile) = me_with(996, &[("2011", 12, 3.), ("2012", 84, 10.18)]);
+    let you = me.standing(Some(&profile), "2012").unwrap();
+    assert_eq!((you.rank, you.points), (84, 10.18));
+    assert_eq!(you.driver, me.driver);
+}
+
+#[test]
+fn the_you_row_hides_when_the_season_is_missing_or_the_profile_not_loaded() {
+    let (me, profile) = me_with(996, &[("2012", 84, 10.18)]);
+    assert!(me.standing(Some(&profile), "2013").is_none());
+    assert!(me.standing(None, "2012").is_none());
+}

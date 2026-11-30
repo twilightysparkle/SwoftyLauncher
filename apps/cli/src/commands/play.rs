@@ -142,10 +142,15 @@ impl Execute for PlayArgs {
         println!("started {} (pid {})", game.info.name, started.game_pid());
         println!("session {}", started.session.display());
         if !self.wait {
+            crate::commands::usage::report_in_background(invocation, started.pid(), &dir);
             return Ok(ExitCode::SUCCESS);
         }
+        let usage = swofty_core::online::server::usage::Session::start(root, game.info.game, &dir);
         let status = started.wait().context("waiting for the game")?;
         started.finish();
+        if let Some(usage) = usage {
+            usage.end(&status.session_end(game.info.name, false));
+        }
         println!("exited {status}");
         match session::read_status(&started.session) {
             Some(s) => {

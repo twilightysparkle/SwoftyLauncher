@@ -79,7 +79,11 @@ pub(crate) fn play(
             &format!("starting F1 25 in VR ({})", command.extra.join(" ")),
         );
     }
-    let usage = swofty_core::online::server::usage::Session::start(&store.root, game);
+    let usage = swofty_core::online::server::usage::Session::start(
+        &store.root,
+        swofty_core::game::GameId::F1_25,
+        game,
+    );
     let laps = crate::commands::laps::begin(store, config, profile, g);
     let mut watch = LoaderWatch::new(store, g, &session, launched, placed_loader);
     session_env::remove_leftover(game);

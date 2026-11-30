@@ -686,9 +686,10 @@ fn shell_join(args: &[String]) -> String {
 
 /// What Overcooked 2's Steam launch option runs for the data folder `root`: Steam's launch `command` with the core
 /// put in, for the caller to exec so Steam follows the game. `env` reads the environment Steam gave. It plays the
-/// launch Play left ([`Pending`]), or, when the player pressed Play in Steam, writes a session of its own. A launch
-/// the core can't be put in still starts, as Steam gave it, so Steam's Play always starts the game; why is in the
-/// notes, and in the session for the Play waiting on it ([`ERROR_FILE`]).
+/// launch Play left ([`Pending`]), or, when the player pressed Play in Steam, writes a session of its own, which no
+/// Play follows ([`Exec::unfollowed`]). A launch the core can't be put in still starts, as Steam gave it, so
+/// Steam's Play always starts the game; why is in the notes, and in the session for the Play waiting on it
+/// ([`ERROR_FILE`]).
 pub fn wrap(
     root: &Path,
     command: &[String],
@@ -738,6 +739,7 @@ pub fn wrap_with(
                 env: Vec::new(),
                 output: None,
                 notes: Vec::new(),
+                unfollowed: None,
             }
         }
     };
@@ -796,6 +798,7 @@ fn core_into(
         ));
         command[at] = wide.display().to_string();
     }
+    let unfollowed = pending.is_none().then(|| game_dir.clone());
     let (dir, core) = match pending {
         Some(pending) => {
             let dir = pending
@@ -855,6 +858,7 @@ fn core_into(
         env,
         output: Some(dir.join(session::OUTPUT_FILE)),
         notes: Vec::new(),
+        unfollowed,
     })
 }
 

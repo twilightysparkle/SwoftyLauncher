@@ -244,6 +244,14 @@ impl Config {
     pub fn ui_mode_or_default(&self) -> UiMode {
         self.ui_mode.unwrap_or_default()
     }
+
+    /// The game picked in the bottom left: F1 25 when none is, or one this launcher doesn't know.
+    pub fn picked_game(&self) -> swofty_addon::game::GameId {
+        self.game
+            .as_deref()
+            .and_then(swofty_addon::game::GameId::parse)
+            .unwrap_or(swofty_addon::game::GameId::F1_25)
+    }
 }
 
 /// The copies of F1 25 the player added by folder, and the one Play uses.
