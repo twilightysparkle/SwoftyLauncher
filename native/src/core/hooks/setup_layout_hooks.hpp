@@ -8,5 +8,8 @@ namespace swofty_core::setup_layout_hooks {
 void arm();
 // Enters or leaves the layout for the current facts. Called at every populate and before every ApplyTuning.
 void refresh();
+// The setup screen's cells of a slider (car_setup.sliders min, max and steps, as the screen reads them now); false
+// before arm() resolved them.
+bool slider_cells(int slider, float &min, float &max, int &steps);
 
 }

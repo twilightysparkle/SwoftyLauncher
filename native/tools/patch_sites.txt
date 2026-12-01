@@ -69,6 +69,7 @@ core/assets/overlay.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cas
 core/assets/overlay.cpp: return hook(h_resolve, at, &resolve_hook, "overlay: Fs_Resolve_Mount"); => inline sig S_RESOLVE
 core/assets/overlay.cpp: hook(h_lang, at, &load_lang_hook, "lang: Loc_Load_LanguageFile"); => inline sig S_LOAD_LNG
 core/assets/resources.cpp: auto h = safetyhook::MidHook::create(reinterpret_cast<void *>(at), site); => mid sig S_SITE
+core/audio/speech.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(&post_event_hook)); => inline sig AK_POST
 core/boxes/picker/time_trial.cpp: auto r = runtime::loader::install(entrant_cap.fill_participants, FILL_PARTICIPANTS, entrant_cap_mid); => mid sig SIG_FILL_PARTICIPANTS
 core/career/career_start.cpp: auto r = loader::install(h_run, {S_RUN_ROUTE, "start gate", "career"}, reinterpret_cast<void *>(&run_route_hook)); => inline sig S_RUN_ROUTE
 core/career/hub_tab.cpp: if (laptop && !(install(h_end, end, S_TABS_END.what, tabs_end) && install(h_rnd, gate, S_RND_GATE.what, rnd_gate))) { => mid sig S_TABS_END S_RND_GATE
@@ -110,6 +111,7 @@ core/frontend/main_menu/navigation_hooks.cpp: auto h = safetyhook::InlineHook::c
 core/frontend/main_menu/navigation_hooks.cpp: auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(container_detour)); => inline sig S_CONTAINER
 core/frontend/main_menu/tiles.cpp: if (!VirtualProtect(block.at, sizeof jmp, PAGE_EXECUTE_READWRITE, &old)) { => bytes=5 sig S_BLOCK
 core/frontend/mfd.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cast<void *>(update), reinterpret_cast<void *>(&update_hook)); => inline sig S_UPDATE
+core/frontend/mfd_rows.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(&dispatch_hook)); => inline sig S_DISPATCH
 core/diagnostics/tyre_models.cpp: } else if (auto r = safetyhook::InlineHook::create(target, detour)) { => inline sig S_UPDATE_VEHICLE
 core/frontend/player_name.cpp: auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(&lookup_hook)); => inline sig S_NAME
 core/frontend/player_name/copies.cpp: return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(at), data, n, &done) != 0 && done == n; => none
@@ -147,6 +149,8 @@ core/guards/career/sequencer_records_guard.cpp: if (arm("events sequencer player
 core/guards/career/sequencer_records_guard.cpp: if (arm("recognition record guard", SITE_RECOGNITION, SITE_RECOGNITION_EXIT, recognition_record, h_recognition, => mid binding SITE_RECOGNITION
 core/guards/career/standings_drop.cpp: bool install() override => none
 core/guards/career/standings_drop.cpp: auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(recompute), reinterpret_cast<void *>(&recompute_hook)); => inline sig S_RECOMPUTE
+core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed f = runtime::loader::install(h_first_key, first, S_FIRST_KEY.what, first_lookup); => mid sig S_FIRST_KEY
+core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_compare, compare_at, S_COMPARE.what, compare); => mid sig S_COMPARE
 core/guards/career/teamhq_track_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot, at, s.what, fn); => via
 core/guards/career/teamhq_track_guard.cpp: uintptr_t track = arm(h_track, S_TRACK_LOAD, track_load, track_next, TRACK_LOAD_LEN), => mid sig S_TRACK_LOAD
 core/guards/career/teamhq_track_guard.cpp: handle = arm(h_handle, S_RECORD_HANDLE, record_handle, handle_next, RECORD_LOAD_LEN), => mid sig S_RECORD_HANDLE
@@ -275,3 +279,5 @@ loader/version.c: if (!VirtualProtect(at, 1, PAGE_EXECUTE_READWRITE, &old)) => o
 core/hooks/setup_layout_hooks.cpp: auto b = runtime::loader::install(h_build, build, S_BUILD.what, reinterpret_cast<void *>(&d_build)); => inline sig S_BUILD
 core/hooks/setup_layout_hooks.cpp: auto p = runtime::loader::install(h_populate, populate, S_POPULATE.what, reinterpret_cast<void *>(&d_populate)); => inline sig S_POPULATE
 core/hooks/setup_layout_hooks.cpp: auto ch = runtime::loader::install(h_changed, changed, S_VALUE_CHANGED.what, reinterpret_cast<void *>(&d_changed)); => inline sig S_VALUE_CHANGED
+core/hooks/setup_layout_hooks.cpp: auto pu = runtime::loader::install(h_publish, publish, S_PUBLISH.what, reinterpret_cast<void *>(&d_publish)); => inline sig S_PUBLISH
+core/hooks/setup_layout_hooks.cpp: auto f = runtime::loader::install(h_format, format, S_FORMAT.what, reinterpret_cast<void *>(&d_format)); => inline sig S_FORMAT

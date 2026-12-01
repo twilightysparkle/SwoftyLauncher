@@ -1329,6 +1329,32 @@ fn reads_the_performance_report_from_the_data_folder_when_the_game_folder_refuse
 }
 
 #[test]
+fn finds_the_configured_game_when_the_launcher_has_not_probed_it() {
+    let root = tmp("detect");
+    let (store, game) = fake_data(&root);
+    put(&game.join(crate::GAME_EXE), "exe");
+    put(&game.join("swofty/loader.log"), "live loader line\n");
+    let config = serde_json::json!({
+        "games": { "active": game, "added": [game] },
+    });
+    put(&store.root.join("config.json"), config.to_string());
+    let unprobed = Report {
+        game: GameInfo::default(),
+        ..report(&game)
+    };
+    let bundle = Bundle::collect_with(&store, &unprobed, Limits::default(), "x");
+    assert_ne!(bundle.game, "not found");
+    let zip = bundle.zip().unwrap();
+    assert_eq!(entry(&zip, "game/loader.log"), "live loader line\n");
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains("F1 25            found, version unknown"),
+        "{summary}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn says_when_there_is_no_launch_or_game_session() {
     let root = tmp("nosession");
     let store = Store::new(root.join("data"));

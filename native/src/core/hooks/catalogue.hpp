@@ -134,6 +134,7 @@ inline constexpr Event EVENTS[] = {
     {"ui.vm.resolve", M, "swofty::ui::events::VmResolve", 2, true, Fired::game, nullptr},
     {"lang.lookup", M, "swofty::ui::events::LangLookup", 1, true, Fired::game, nullptr},
     {"hud.mfd.pages", M, "swofty::ui::events::MfdPages", 1, false, Fired::game, nullptr},
+    {"hud.mfd.row", N, "swofty::hud::mfd::events::Row", 1, false, Fired::yes, nullptr},
 
     {"audio.bundle.resolve", M, "swofty::sounds::events::BundleResolve", 1, false, Fired::no, nullptr},
     {"team.logo.resolve", M, "swofty::teams::events::LogoResolve", 1, false, Fired::game, nullptr},
@@ -141,10 +142,13 @@ inline constexpr Event EVENTS[] = {
     {"speech.line", N, "swofty::speech::events::Line", 1, false, Fired::yes, nullptr},
     {"speech.line.timed", N, "swofty::speech::events::Timed", 1, false, Fired::yes, nullptr},
     {"speech.line.end", N, "swofty::speech::events::Ended", 1, false, Fired::yes, nullptr},
+    {"speech.line.dropped", N, "swofty::speech::events::Dropped", 1, false, Fired::yes, nullptr},
 
     {"radio.line", N, "swofty::radio::events::Line", 1, false, Fired::yes, nullptr},
     {"radio.line.start", N, "swofty::radio::events::Started", 1, false, Fired::yes, nullptr},
     {"radio.line.end", N, "swofty::radio::events::Ended", 1, false, Fired::yes, nullptr},
+    {"voice.listen", N, "swofty::voice::events::Listen", 1, false, Fired::yes, nullptr},
+    {"voice.command", C, "swofty::voice::events::Command", 1, false, Fired::yes, nullptr},
 };
 
 inline const Event *find(std::string_view id)

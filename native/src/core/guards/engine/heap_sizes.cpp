@@ -35,15 +35,15 @@ hs::Config read_config(const uint8_t *config)
 uint64_t apply(SwoftyContext *c, hs::Factory factory, uint64_t size)
 {
     hs::Config config = read_config(reinterpret_cast<const uint8_t *>(c->rdi));
-    const hs::Spec *spec = hs::find(factory, size, config);
+    char frame[hs::kNameLen + 1] = {};
+    if (factory == hs::Factory::plain)
+        hs::frame_name(reinterpret_cast<const uint8_t *>(c->rsp), frame);
+    const hs::Spec *spec = hs::find(factory, size, config, factory == hs::Factory::plain ? frame : nullptr);
     if (!spec)
         return size;
     size_t i = spec - hs::kHeaps;
     if (!armed[i] || applied[i].exchange(true))
         return size;
-    char frame[hs::kNameLen + 1] = {};
-    if (factory == hs::Factory::plain)
-        hs::frame_name(reinterpret_cast<const uint8_t *>(c->rsp), frame);
     swofty::log("%s", hs::apply_line(*spec, config, frame, size, choices[i]).c_str());
     return choices[i].bytes;
 }

@@ -159,6 +159,27 @@ impl Fixture {
         );
     }
 
+    fn pit_addon(&self) {
+        self.install(
+            "e.pit",
+            serde_json::json!({
+                "hud": { "mfd_rows": [
+                    { "id": "serve_penalty", "page": "pit_settings", "label": "SERVE PENALTY", "values": ["NO", "YES"] },
+                    { "id": "map", "page": "car_settings", "label": "ENGINE MAP", "values": ["1", "2", "3"] }
+                ] }
+            }),
+            vec![],
+        );
+    }
+
+    fn pit_info_addon(&self) {
+        self.install(
+            "f.traffic",
+            serde_json::json!({ "hud": { "pit_info": true } }),
+            vec![],
+        );
+    }
+
     fn planked(&self, real: &Path) {
         let originals = GameStock::with_baseline(real, &Store::open_default().root).unwrap();
         let stock = ErpFile::open(&originals.original(FLOW_RACE)).unwrap();
@@ -254,6 +275,133 @@ fn two_hud_addons_the_mfd_page_and_a_replaced_template_compose_into_one() {
             .unwrap();
     assert!(scene.resources.iter().any(|r| r.name.contains("one_hud_base")));
     assert!(scene.resources.iter().any(|r| r.name.contains("two_hud_base")));
+}
+
+const PIT_ROW: &str = "hud_mfd_dynamic.mfd.attacher.pit_settings_panel.settings_list.swofty_mfd_0";
+const CAR_ROW: &str = "hud_mfd_dynamic.mfd.attacher.car_settings_panel.settings_list.swofty_mfd_1";
+
+#[test]
+fn the_mfd_rows_go_into_the_menu_templates_and_the_composed_hud() {
+    let Some(game) = real() else { return };
+    let f = Fixture::new("pit", &game);
+    f.pit_addon();
+    let built = build(&f.store, "default", &f.game).unwrap();
+    for rel in swofty_core::ui::mfd::TEMPLATE_ERPS {
+        let t = template_of(&built.plan.data[&swofty_core::ui::ui_file(rel)]);
+        assert!(has(&t, PIT_ROW), "{rel}: the pit row");
+        assert!(has(&t, CAR_ROW), "{rel}: the car settings row");
+        assert!(!has(&t, PANEL), "{rel}: no ADDONS page without MFD rows");
+    }
+    assert_eq!(
+        built
+            .lines
+            .iter()
+            .filter(|l| l.starts_with("MFD "))
+            .collect::<Vec<_>>(),
+        [
+            "MFD pit_settings page: swofty_mfd_0 is row serve_penalty of e.pit",
+            "MFD car_settings page: swofty_mfd_1 is row map of e.pit"
+        ]
+    );
+
+    f.hud_addon("one.hud");
+    f.mfd_addon();
+    let built = build(&f.store, "default", &f.game).unwrap();
+    let tone = swofty_core::ui::stock_rows::tone_element("green");
+    for rel in swofty_core::ui::mfd::TEMPLATE_ERPS {
+        let archive = &built.plan.data[&swofty_core::ui::ui_file(rel)];
+        assert!(
+            scene_has(archive, swofty_core::ui::stock_rows::ROW_SCENE, &tone),
+            "{rel}: the row prefab's tone elements"
+        );
+    }
+    let cached = f.store.addon_cache_dir("one.hud").join("hud/hud_template.erp");
+    for (what, t) in [
+        ("the composed overlay archive", template_of(&cached)),
+        (
+            "the built flow_race.erp",
+            template_of(&built.plan.data[FLOW_RACE]),
+        ),
+    ] {
+        assert!(has(&t, PIT_ROW), "{what}: the pit row");
+        assert!(has(&t, CAR_ROW), "{what}: the car settings row");
+        assert!(has(&t, PANEL), "{what}: the MFD page");
+        assert!(
+            has(&t, &format!("{PIT_ROW}.value_green")),
+            "{what}: the pit row's tone labels"
+        );
+        assert!(
+            has(&t, &format!("{}.one_hud_ctl", dials::F126.race_parent)),
+            "{what}: one.hud"
+        );
+    }
+}
+
+const PIT_GROUP: &str = "hud_pit_window.content.swofty_pit_info";
+const PIT_LANE_GROUP: &str = "hud_pit_lane_timer.osd_visibility_option.pit_timer.swofty_pit_info";
+
+fn scene_has_block(archive: &Path, scene: &str) -> bool {
+    scene_has(archive, scene, "swofty_pit_info")
+}
+
+fn scene_has(archive: &Path, scene: &str, element: &str) -> bool {
+    let file = ErpFile::open(archive).unwrap();
+    let res = file.erp.find(scene).unwrap();
+    let data = file.load(res).unwrap().fragments[0].data().unwrap();
+    let p = Pkg::parse(&data).unwrap();
+    let root = swofty_core::ui::idf::scenes(&p).unwrap()[0]
+        .as_obj()
+        .unwrap()
+        .get("scene")
+        .unwrap()
+        .clone();
+    swofty_core::ui::idf::find(&root, element).is_some()
+}
+
+#[test]
+fn the_pit_info_line_goes_into_the_pit_scenes_and_templates_with_and_without_hud_addons() {
+    let Some(game) = real() else { return };
+    let f = Fixture::new("pitinfo", &game);
+    f.pit_info_addon();
+    for with_hud in [false, true] {
+        if with_hud {
+            f.hud_addon("one.hud");
+        }
+        let built = build(&f.store, "default", &f.game).unwrap();
+        for rel in swofty_core::ui::mfd::TEMPLATE_ERPS {
+            let rel = swofty_core::ui::ui_file(rel);
+            let archive = &built.plan.data[&rel];
+            let t = template_of(archive);
+            assert!(
+                has(&t, PIT_GROUP),
+                "{rel} (hud addon {with_hud}): the pit window group"
+            );
+            assert!(
+                has(&t, PIT_LANE_GROUP),
+                "{rel} (hud addon {with_hud}): the pit lane group"
+            );
+            for g in &swofty_core::ui::pit_info::GRAPHICS {
+                assert!(
+                    scene_has_block(archive, g.scene),
+                    "{rel} (hud addon {with_hud}): {}",
+                    g.scene
+                );
+            }
+        }
+        let persistent = &built.plan.data[&swofty_core::ui::ui_file("persistent.erp")];
+        for g in &swofty_core::ui::pit_info::GRAPHICS {
+            assert!(
+                scene_has_block(persistent, g.scene),
+                "persistent.erp (hud addon {with_hud}): {}",
+                g.scene
+            );
+        }
+        assert!(
+            built.lines.iter().any(|l| l.starts_with("pit graphics: ")),
+            "{:#?}",
+            built.lines
+        );
+    }
 }
 
 #[test]

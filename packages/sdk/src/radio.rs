@@ -1,6 +1,6 @@
 use std::ffi::{c_char, c_int};
 
-pub const RADIO_VERSION: u32 = 1;
+pub const RADIO_VERSION: u32 = 2;
 pub const RADIO_TEXT_BYTES: usize = 240;
 pub const RADIO_AUDIO_BYTES: usize = 120;
 pub const RADIO_DRIVER_BYTES: usize = 64;
@@ -12,6 +12,11 @@ pub const RADIO_RATE_LINES: u32 = 8;
 pub const RADIO_RATE_WINDOW_MS: u32 = 10000;
 pub const RADIO_QUEUE_LINES: u32 = 16;
 pub const RADIO_WAIT_MS: u32 = 30000;
+pub const RADIO_CLIPS: u32 = 24;
+pub const RADIO_CROSSFADE_MS: u32 = 6;
+pub const RADIO_GAIN_MAX: u32 = 4;
+pub const RADIO_LIMIT_MILLIDB: i32 = -100;
+pub const RADIO_TRANSCRIPT: u32 = 0x1;
 
 pub const RADIO_ENGINEER: u8 = 0;
 pub const RADIO_DRIVER: u8 = 1;
@@ -43,6 +48,11 @@ pub struct SwoftyRadioLine {
     pub driver: *const c_char,
     pub text: *const c_char,
     pub audio: *const c_char,
+    pub clips: *const *const c_char,
+    pub clip_count: u32,
+    pub gain: f32,
+    pub flags: u32,
+    pub reserved2: u32,
 }
 
 #[repr(C)]

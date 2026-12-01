@@ -37,8 +37,14 @@ fn every_c_type_keeps_its_size_alignment_and_field_offsets() {
     layout!(SwoftyCareer, 80, 8, [available: 0, state: 8, flow: 16, flow_status: 24, entity: 32, component: 40, component_by_desc: 48, post: 56, block: 64, unblock: 72]);
     layout!(SwoftyCareerStart, 80, 4, [mode: 0, kind: 4, blocked: 8, reserved: 12, route: 16]);
     layout!(SwoftyPopup, 16, 8, [available: 0, show: 8]);
-    layout!(SwoftyRadioLine, 40, 8, [size: 0, vehicle: 4, role: 5, category: 6, reserved: 7, duration_ms: 8, driver: 16, text: 24, audio: 32]);
+    layout!(SwoftyRadioLine, 64, 8, [size: 0, vehicle: 4, role: 5, category: 6, reserved: 7, duration_ms: 8, driver: 16, text: 24, audio: 32, clips: 40, clip_count: 48, gain: 52, flags: 56, reserved2: 60]);
     layout!(SwoftyRadio, 32, 8, [size: 0, version: 4, post: 8, cancel: 16, pending: 24]);
+    layout!(SwoftyAddons, 16, 8, [size: 0, version: 4, on: 8]);
+    layout!(SwoftySpeechValue, 16, 8, [kind: 0, reserved: 4, value: 8]);
+    layout!(SwoftySpeech, 72, 8, [size: 0, version: 4, mute: 8, unmute: 16, say_event: 24, say_stems: 32, has_event: 40, has_stem: 48, mute_event: 56, unmute_event: 64]);
+    layout!(SwoftyMfd, 48, 8, [size: 0, version: 4, value: 8, set_value: 16, set_text: 24, set_tone: 32, set_pit_info: 40]);
+    layout!(SwoftyVoiceRecogniser, 24, 8, [size: 0, reserved: 4, user: 8, listen: 16]);
+    layout!(SwoftyVoice, 56, 8, [size: 0, version: 4, recognise: 8, heard: 16, commands: 24, add: 32, state: 40, run: 48]);
     layout!(SwoftyLang, 56, 8, [available: 0, override_set: 8, override_clear: 16, override_clear_all: 24, refresh: 32, text: 40, language: 48]);
     layout!(SwoftyCareerContentDesc, 80, 8, [size: 0, model: 4, id: 8, title: 16, description: 24, data_group: 32, suffix: 40, mode: 48, entitlement: 56, car_group: 64, badge: 68, careers: 72]);
     layout!(SwoftyCareerContentInfo, 352, 8, [index: 0, state: 4, mode_stat_id: 8, data_group_index: 16, tiles: 24, presses: 28, id: 32, data_group: 96, why: 160]);

@@ -49,8 +49,11 @@ struct LayoutSection {
     std::vector<LayoutRow> rows;
 };
 
+// append keeps the game's rows of every tab and adds a section's rows after them (a slider the game already shows on
+// that tab is not added twice); replace shows only the layout's rows and leaves a tab without a section empty.
 struct Layout {
     std::string id;
+    bool append = false;
     std::vector<LayoutSection> sections;
 };
 
@@ -71,7 +74,7 @@ inline LayoutVerdict check_layout(const Layout &l)
         if (tabs[s.tab])
             return {false, "tab " + std::to_string(s.tab) + " is used by two sections"};
         tabs[s.tab] = true;
-        if (s.title.empty())
+        if (s.title.empty() && !l.append)
             return {false, "a section needs a title"};
         if (s.rows.empty() || int(s.rows.size()) > LAYOUT_TAB_ROWS)
             return {false, "a section has 1 to 10 rows"};
@@ -287,6 +290,37 @@ inline std::vector<uint32_t> tab_indexes(const Layout &l, int tab)
     return out;
 }
 
+inline bool has_tab(const Layout &l, int tab)
+{
+    for (const auto &s : l.sections)
+        if (s.tab == tab)
+            return true;
+    return false;
+}
+
+// The group array a tab shows under the layout, from the array the game built for it (count 0 when the game builds no
+// such tab): the layout's rows in replace mode, the game's rows then the layout's in append mode.
+inline std::vector<uint32_t> tab_rows(const Layout &l, int tab, const uint32_t *game, uint32_t count)
+{
+    if (!l.append)
+        return tab_indexes(l, tab);
+    std::vector<uint32_t> out(game, game + (game ? count : 0));
+    for (uint32_t s : tab_indexes(l, tab)) {
+        bool dup = false;
+        for (uint32_t g : out)
+            dup = dup || g == s;
+        if (!dup)
+            out.push_back(s);
+    }
+    return out;
+}
+
+// The game's text key of each tab's title (the table beside the tab names that BuildSetupGroupList reads); the fuel tab
+// shares its key with the fuel load slider's name.
+inline constexpr std::array<const char *, LAYOUT_TABS> TAB_TITLE_KEYS = {
+    "lng_cs_fuel_load",        "lng_cs_aerodynamics_title", "lng_cs_transmission_title", "lng_cs_suspension_geo_title",
+    "lng_cs_suspension_title", "lng_cs_brakes_title",       "lng_cs_tyres_title",        "lng_cs_weight_distribution_title"};
+
 struct CellSwap {
     int slider;
     float min, max;
@@ -313,11 +347,12 @@ struct LangSet {
 };
 
 // The text the scope sets: tab titles on the game's own title keys (tab_title_keys), in tab order.
-inline std::vector<LangSet> title_overrides(const Layout &l, const std::array<const char *, LAYOUT_TABS> &tab_title_keys)
+inline std::vector<LangSet> title_overrides(const Layout &l,
+                                            const std::array<const char *, LAYOUT_TABS> &tab_title_keys = TAB_TITLE_KEYS)
 {
     std::vector<LangSet> out;
     for (const auto &s : l.sections)
-        if (s.tab >= 0 && s.tab < LAYOUT_TABS && tab_title_keys[s.tab] && *tab_title_keys[s.tab])
+        if (s.tab >= 0 && s.tab < LAYOUT_TABS && !s.title.empty() && tab_title_keys[s.tab] && *tab_title_keys[s.tab])
             out.push_back({tab_title_keys[s.tab], s.title});
     return out;
 }

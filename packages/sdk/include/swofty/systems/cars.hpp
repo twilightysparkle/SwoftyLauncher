@@ -376,7 +376,7 @@ struct Profile {
 SWOFTY_RECORD(Profile, within, when, cars, ai_only, player_only, priority, power_scale, limiter_offset_rpm, lift_scale,
               drag_scale, grip_scale, ai_grip_scale, fuel_modes, scope)
 
-// One row of a setup screen layout (setup.layout 1.0, experimental): the slider, as an SDK SetupSlider name or the
+// One row of a setup screen layout (setup.layout 1.1, experimental): the slider, as an SDK SetupSlider name or the
 // stock database label, with its own name, unit, displayed range and step count, and its own value and range text
 // (format, decimals, group, labels, range_text).
 struct SetupLayoutRow {
@@ -402,13 +402,15 @@ struct SetupLayoutSection {
 SWOFTY_RECORD(SetupLayoutSection, tab, title, rows)
 
 // The car setup screen of one scope: which sliders show in which tab slot, in which order, with their own names and
-// ranges (docs/reference/std/setup-layout.md). within: the selectors of content/layers.
+// ranges (docs/reference/std/setup-layout.md). within: the selectors of content/layers. mode: "replace" (the default,
+// only the layout's sections) or "append" (each tab keeps the game's rows and a section adds its own after them).
 struct SetupLayout {
-    static constexpr Version version{1, 0};
+    static constexpr Version version{1, 1};
     json::Value within;
+    std::string mode;
     std::vector<SetupLayoutSection> sections;
 };
-SWOFTY_RECORD(SetupLayout, within, sections)
+SWOFTY_RECORD(SetupLayout, within, mode, sections)
 
 struct Part {
     std::string node;
@@ -1025,5 +1027,41 @@ struct PartsRegister {
                       : Result::unavailable;
     }
 };
+
+}
+
+namespace swofty::cars::live {
+
+// A setup slider of a car: the step the car's setup holds (the setup it last applied), and the setup screen's step
+// count and range, the screen showing value() (psi for the tyre pressures).
+struct SetupSliderState {
+    int32_t step = 0, steps = 0;
+    float min = 0, max = 0;
+    float value() const { return steps > 0 ? min + (max - min) * float(step) / float(steps) : min; }
+};
+
+// std::nullopt until the car has applied a setup, on a core older than car ops version 5, or when the screen's cells
+// do not resolve on this build.
+inline std::optional<SetupSliderState> setup_slider(uint32_t car_index, events::SetupSlider slider)
+{
+    auto t = swofty::detail::live_car_ops();
+    SetupSliderState s;
+    if (!t || t->version < 5 || !t->setup_slider ||
+        t->setup_slider(car_index, uint32_t(slider), &s.step, &s.steps, &s.min, &s.max) != SWOFTY_ASSET_OK)
+        return std::nullopt;
+    return s;
+}
+
+// The step a tyre pressure slider (tyre_pressure_0 to tyre_pressure_3) takes when the crew fits the car's tyres at its
+// next stop: the core writes it into the car's setup and re-applies the pressures alone, and car.setup.applied fires
+// with the new steps. -1 withdraws the request. Result::invalid for another slider or a step above its count,
+// Result::unavailable when the core cannot apply a setup on this build.
+inline Result queue_setup_step(uint32_t car_index, events::SetupSlider slider, int32_t step)
+{
+    auto t = swofty::detail::live_car_ops();
+    if (!t || t->version < 5 || !t->queue_setup_step)
+        return Result::unavailable;
+    return swofty::detail::result(t->queue_setup_step(car_index, uint32_t(slider), step));
+}
 
 }

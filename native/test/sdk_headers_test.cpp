@@ -9,10 +9,12 @@
 #include <string>
 #include <type_traits>
 
+#include <swofty/addons.hpp>
 #include <swofty/d3d12.hpp>
 #include <swofty/ease.hpp>
 #include <swofty/events.hpp>
 #include <swofty/fake_hud.hpp>
+#include <swofty/fake_mfd.hpp>
 #include <swofty/game_assets.hpp>
 #include <swofty/game_mem.hpp>
 #include <swofty/hud_format.hpp>
@@ -37,6 +39,7 @@
 #include <swofty/systems/pitlane.hpp>
 #include <swofty/systems/race_control.hpp>
 #include <swofty/systems/radio.hpp>
+#include <swofty/systems/voice.hpp>
 #include <swofty/systems/sessions.hpp>
 #include <swofty/systems/sounds.hpp>
 #include <swofty/systems/laps.hpp>
@@ -275,7 +278,7 @@ static void unavailable_without_core()
           round.ai_grip_scale == 0.87f && round.when.size() == 2 && !round.fuel_modes);
     CHECK(std::string(cars::profiles.name()) == "car.profile" && !cars::profiles.schema().empty());
     CHECK(std::string(cars::setup_layouts.name()) == "setup.layout" &&
-          cars::setup_layouts.schema().find("\"x-version\":\"1.0\"") != std::string::npos &&
+          cars::setup_layouts.schema().find("\"x-version\":\"1.1\"") != std::string::npos &&
           cars::setup_layouts.schema().find("\"sections\"") != std::string::npos);
     cars::SetupLayout layout_round;
     cars::SetupLayoutRow lean_row;
@@ -1076,8 +1079,98 @@ static void game_memory()
     gm::set_table(nullptr);
 }
 
+namespace addons_fake {
+int on(const char *id)
+{
+    return id && (std::strcmp(id, "swofty.rnd-tyres-thermal") == 0 || std::strcmp(id, "swofty.pirelli-rainbow-tyres") == 0) ? 1
+                                                                                                                            : 0;
+}
+}
+
+static void addons_queries()
+{
+    namespace a = swofty::addons;
+    CHECK(!a::available());
+    CHECK(!a::on("swofty.rnd-tyres-thermal"));
+    CHECK(!a::on(""));
+
+    SwoftyAddons bad_ver{sizeof(SwoftyAddons), 0, addons_fake::on};
+    a::detail::set_table(&bad_ver);
+    CHECK(!a::available());
+    CHECK(!a::on("swofty.rnd-tyres-thermal"));
+
+    SwoftyAddons bad_size{sizeof(uint32_t) * 2, SWOFTY_ADDONS_VERSION, addons_fake::on};
+    a::detail::set_table(&bad_size);
+    CHECK(!a::available());
+    CHECK(!a::on("swofty.rnd-tyres-thermal"));
+
+    SwoftyAddons t{sizeof(SwoftyAddons), SWOFTY_ADDONS_VERSION, addons_fake::on};
+    a::detail::set_table(&t);
+    CHECK(a::available());
+    CHECK(a::on("swofty.rnd-tyres-thermal"));
+    CHECK(a::on("swofty.pirelli-rainbow-tyres"));
+    CHECK(!a::on("swofty.disabled-addon"));
+    CHECK(!a::on(""));
+    // Non-null-terminated string_view slice must still match cleanly.
+    std::string padded = "xxswofty.pirelli-rainbow-tyresyy";
+    CHECK(a::on(std::string_view(padded).substr(2, 28)));
+    a::detail::set_table(nullptr);
+    CHECK(!a::available());
+}
+
+static void mfd_rows()
+{
+    namespace m = swofty::hud::mfd;
+    CHECK(!m::available());
+    CHECK(!m::value("engine_map"));
+    CHECK(m::set_value("engine_map", 1) == m::Result::off);
+    static_assert(sizeof(m::events::Row) == 120 && offsetof(m::events::Row, addon) == 20 && offsetof(m::events::Row, row) == 84);
+
+    swofty::fake::Mfd fake;
+    fake.row("engine_map", {"1 QUALI", "2 PUSH", "3 STANDARD"}, 2);
+    fake.row("traffic", {"LOW", "MEDIUM", "HIGH"}, 0, true);
+    fake.row("gaps", {"ASK"});
+    fake.install();
+    CHECK(m::available());
+
+    std::vector<std::string> heard;
+    CHECK(swofty::events::on<m::events::Row>().after([&](const m::events::Row &e, const swofty::events::Context &) {
+        heard.push_back(std::string(m::addon(e)) + "/" + std::string(m::row(e)) + " " + std::to_string(e.old_index) + ">" +
+                        std::to_string(e.new_index) + (e.pressed ? " pressed" : ""));
+    }) == swofty::events::Result::ok);
+    CHECK(fake.press("engine_map", false));
+    CHECK(fake.press("gaps", true));
+    CHECK(!fake.press("traffic", true));
+    CHECK(heard.size() == 2 && heard[0] == "fake.addon/engine_map 2>1" && heard[1] == "fake.addon/gaps 0>0 pressed");
+    CHECK(m::value("engine_map") == 1u);
+
+    CHECK(m::set_value("traffic", 2) == m::Result::ok);
+    CHECK(m::set_value("traffic", 3) == m::Result::bad_value);
+    CHECK(m::set_tone("traffic", m::Tone::red) == m::Result::ok);
+    CHECK(fake.value("traffic") == 2u && fake.tone("traffic") == m::Tone::red && fake.shown("traffic") == "HIGH");
+    CHECK(m::set_text("traffic", "HIGH 3 CARS") == m::Result::ok && fake.shown("traffic") == "HIGH 3 CARS");
+    CHECK(m::set_text("traffic", "A TEXT LONGER THAN 16") == m::Result::bad_value);
+    CHECK(m::set_value("traffic", 1) == m::Result::ok && fake.shown("traffic") == "MEDIUM");
+    CHECK(m::set_value("nope", 0) == m::Result::no_row);
+    CHECK(!m::value("nope"));
+
+    CHECK(m::set_pit_info("PITTING INTO TRAFFIC", "HIGH", m::Tone::red) == m::Result::ok);
+    CHECK(fake.pit_shown() && fake.pit_label() == "PITTING INTO TRAFFIC" && fake.pit_value() == "HIGH" &&
+          fake.pit_tone() == m::Tone::red);
+    CHECK(m::set_pit_info("A LABEL LONGER THAN TWENTY FOUR", "X") == m::Result::bad_value);
+    CHECK(m::set_pit_info("TRAFFIC", "LOW", m::Tone(4)) == m::Result::bad_value);
+    CHECK(m::clear_pit_info() == m::Result::ok && !fake.pit_shown() && fake.pit_value().empty());
+    fake.set_pit_info_declared(false);
+    CHECK(m::set_pit_info("TRAFFIC", "LOW") == m::Result::no_row);
+    fake.set_table_present(false);
+    CHECK(!m::available());
+    fake.uninstall();
+}
+
 int main()
 {
+    mfd_rows();
+    addons_queries();
     game_memory();
     hud_runtime_headers();
     game_assets_wrappers();

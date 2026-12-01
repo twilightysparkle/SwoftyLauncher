@@ -185,7 +185,44 @@ brakes.bias                            0 .. 1, rewritten when a setup is applied
 brakes.pressure                        0 .. 4
 suspension.front.camber  .toe  .anti_roll  .ride_height_offset
 suspension.rear.camber   .toe  .anti_roll  .ride_height_offset
+
+ers.max_deploy_power                   W, 0 .. 2e6 (2025 126.3 kW, 2026 350 kW); every mode's deploy power scales with it
+ers.<mode>.gear_<1..8>                 -1 .. 2, the deploy fraction of one gear in one mode (none, medium, overtake, hotlap)
+ers.deploy_limit                       J deployed per lap, 0 .. 1e8 (2025 4 MJ, 2026 13 MJ)
+ers.harvest_limit                      J the MGU-K may harvest per lap, the limit in force (2025 2 MJ)
+ers.harvest_efficiency_mguk            0 .. 4, the MGU-K's brake harvest efficiency (0.95)
+ers.harvest_efficiency_mguh            0 .. 4, the MGU-H's exhaust harvest efficiency (0.95; 0 on 2026 cars)
+ers.max_brake_torque_mguk              Nm, the MGU-K's harvest torque limit under braking
+ers.exhaust_power_coefficient          the MGU-H's exhaust power factor
+ers.wear_rate_es  .wear_rate_mguk      the energy store's and the MGU-K's wear per second of use
+engine.wear_ice_rate  .wear_tc_rate  .wear_mguh_rate  .wear_ce_rate   the engine's ICE, turbo, MGU-H and control electronics wear rates
+
+ers.deploy_scale.<mode>                group, 0 .. 4: multiplies the eight gear cells of one mode
+ers.deploy_scale.gear_<1..8>           group: multiplies that gear's cell in every mode
+ers.harvest_scale                      group: multiplies both harvest efficiencies
+engine.pu_wear_scale                   group: multiplies the six power unit wear rates
 ```
+
+The game deploys `max_deploy_power x gear cell x the track's deploy factor` in the car's current ERS mode, the product clamped to -1 .. 1, so a cell scaled past the track's ceiling deploys no more: raise `ers.max_deploy_power` for more power than the stock map's best gear. It reads every ERS field on every physics step, so a write reaches the car on the next one. `ers.harvest_limit` is the limit the game copied from the handling file at the car's ERS reset; a layer on it outlives that reset like any other.
+
+A group field has no storage of its own. It takes `scale` layers only (`set` and `add` layers answer `Result::invalid`, and `set` answers `Result::unavailable`), and each of its layers joins the layers of every field it names, in priority order with them, so one ERS map is a handful of group layers:
+
+```cpp
+using namespace swofty;
+using cars::live::Cars;
+using cars::live::Layer;
+
+// ATTACK: 15 % more deploy in 5th to 8th gear in every mode, and 10 % more harvest.
+static Layer attack[] = {
+    Layer::scale(Cars::player(), "ers.deploy_scale.gear_5", 1.15f),
+    Layer::scale(Cars::player(), "ers.deploy_scale.gear_6", 1.15f),
+    Layer::scale(Cars::player(), "ers.deploy_scale.gear_7", 1.15f),
+    Layer::scale(Cars::player(), "ers.deploy_scale.gear_8", 1.15f),
+    Layer::scale(Cars::player(), "ers.harvest_scale", 1.10f),
+};
+```
+
+`get` on a group answers the product of that group's own layers on the car.
 
 `engine.power_scale`, `engine.limiter_offset_rpm` and `ai.grip_scale` are the core's own handlers: nothing is written to the car, and a car with no layer on them runs the game's code unchanged. `engine.power_scale` scales the fuel flow too, and the limiter cut with it. The suspension fields are copied into the solver every frame, so a write reaches the car on the next frame.
 
@@ -554,6 +591,23 @@ events::on<cars::events::SetupApplied>().after([](const cars::events::SetupAppli
 
 `step()` answers `std::nullopt` on a handler built against payload version 1 headers, and when `steps_valid` is 0: the core could not read the block (the `Car_Setup_ApplyTuning` entry hook is not installed on this build). Mapped from the game's code; not tested in game yet.
 
+### A car's setup and tyre pressures at a stop
+
+`cars::live::setup_slider(car, slider)` (car ops version 5) reads one slider of a car outside the event: the step the setup it last applied holds, and the setup screen's step count and range (`car_setup.sliders`), so `value()` is the number the screen shows: psi for the tyre pressures `tyre_pressure_0` to `_3` (front right, front left, rear right, rear left). `std::nullopt` until the car has applied a setup.
+
+`cars::live::queue_setup_step(car, slider, step)` changes a tyre pressure at the car's next stop. When the crew has fitted the tyres (`session.pit_stop.tyres`), the core writes the queued steps into the setup the car last applied and calls `Car_Setup_ApplyTuning` with every other slider's skip bit set, so only the pressures change: the fitted tyres get the new pressure and `car.setup.applied` fires with the new steps. The call ends as every apply does: the suspension is recomputed from the car's values, which only the pressures have changed, and the game posts its setup-applied message, whose one listener is the career objective that counts the setups a driver has lapped in, so a stop pressure change counts there as a garage change would. The fuel load is skipped, so the tank is not refilled. A step of -1 withdraws the request; the request is used by one stop. `Result::invalid` for another slider or a step above its count, `Result::unavailable` on a core without the setup apply call on this build.
+
+```cpp
+using namespace swofty;
+using cars::events::SetupSlider;
+
+if (auto fl = cars::live::setup_slider(car, SetupSlider::tyre_pressure_1))
+    for (SetupSlider s : {SetupSlider::tyre_pressure_0, SetupSlider::tyre_pressure_1})
+        cars::live::queue_setup_step(car, s, std::max(0, fl->step - 1));   // one click down on the front pair
+```
+
+The game applies a slider's step as a fraction of the screen's step count across the car's own `F1Tuning` range (the pressure psi comes from `FrontTyrePressureMin/Max` and `RearTyrePressureMin/Max`), so the screen's range and the physics range agree only where the car's handling matches the screen's table.
+
 ### Locked sliders per box
 
 A box can lock setup sliders its era did not have: `rules.setup_locked` in its `content.package` (1.8) lists `car_setup.sliders` labels. With `SWOFTY_BOX_SETUP=1` the core adds their bits to the game's own setup lock mask, the one parc ferme sets, after every setup apply while that box is pressed or one of its career seasons loads. The game's setters then refuse those sliders, as they refuse the parc ferme ones. A stock box press or leaving the boxes stops adding the bits.
@@ -584,6 +638,7 @@ These fields are on; each rests on a verified row:
 
 ```text
 engine.power_scale, engine.limiter_offset_rpm, ai.grip_scale
+ers.* (CarErs rows), ers.deploy_scale.*, ers.harvest_scale
 aero.lift_scale, aero.drag_scale, aero.slipstream_*
 brakes.bias, brakes.pressure
 suspension.front/rear.camber, toe, anti_roll, ride_height_offset

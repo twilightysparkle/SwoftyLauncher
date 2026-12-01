@@ -146,6 +146,14 @@
 [guard] weekends: track id %u has no record (%s, record 0x%llx, node 0x%llx, %llu tracks); the round shows no track
 [career] weekends track guard off: site_Career_WeekendsTrackRecordLoad is not resolved in this build
 
+[log career/team_move_sort_guard.cpp]
+[career] %s
+[career] team-move sort guard off (SWOFTY_TEAM_MOVE_SORT_GUARD=%s)
+[career] team-move sort guard off: the comparator is not found on this build
+[career] team-move sort guard: the first hook failed: %s
+[career] team-move sort guard: the hook failed: %s
+[career] team-move sort guard armed: a team with no ranking entry sorts last in the AI team-move simulation instead of throwing
+
 [log career/teamhq_track_guard.cpp]
 [career] teamhq: track %u has no track data; the event shows no track
 [career] teamhq: advance view model track %u has no track data; the event shows no track

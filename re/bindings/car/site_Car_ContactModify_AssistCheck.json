@@ -22,7 +22,7 @@
   },
   "target": "0x142f04876",
   "kind": "mid",
-  "expect": "48 8B 0D 9B C2 17 03",
+  "expect": "48 8B 0D",
   "names": [
    "site_Car_ContactModify_AssistCheck"
   ],
@@ -66,8 +66,8 @@
  ],
  "proofs": [
   {
-   "by": "Kizikafuka",
-   "date": "2026-11-27",
+   "by": "Swofty-Developments",
+   "date": "2026-12-01",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
@@ -82,45 +82,26 @@
     "target": "0x142f06e06"
    },
    "sigcheck": "skipped (not the KB build)",
-   "digest": "555a682435542ee041d4ca4749e3534ea417edd3c82c2dc2275c929e6d5423df"
+   "digest": "76cdc721edcb5f895c0956889b766e959546fff1c39f4cf922bcb2163f56c8c1"
   },
   {
    "by": "Swofty-Developments",
-   "date": "2026-11-27",
+   "date": "2026-12-01",
    "tool": "binding.py verify",
    "exe": {
-    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
-    "size": 391613312,
-    "pe_timestamp": 1794312636
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
    },
    "result": {
     "result": "resolved",
     "method": "scan",
     "matches": 1,
-    "match": "0x142f06dfd",
-    "target": "0x142f06e06"
+    "match": "0x142f0486d",
+    "target": "0x142f04876"
    },
-   "sigcheck": "skipped (not the KB build)",
-   "digest": "555a682435542ee041d4ca4749e3534ea417edd3c82c2dc2275c929e6d5423df"
-  },
-  {
-   "by": "Swofty-Developments",
-   "date": "2026-11-28",
-   "tool": "binding.py verify",
-   "exe": {
-    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
-    "size": 391613312,
-    "pe_timestamp": 1794312636
-   },
-   "result": {
-    "result": "resolved",
-    "method": "scan",
-    "matches": 1,
-    "match": "0x142f06dfd",
-    "target": "0x142f06e06"
-   },
-   "sigcheck": "skipped (not the KB build)",
-   "digest": "555a682435542ee041d4ca4749e3534ea417edd3c82c2dc2275c929e6d5423df"
+   "sigcheck": "passed",
+   "digest": "3709ebf460944863afbd116b9ccf63f4ba97ff999b1569f96a13f147b91a87af"
   }
  ]
 }

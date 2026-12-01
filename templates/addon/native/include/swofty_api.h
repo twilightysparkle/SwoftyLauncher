@@ -587,25 +587,38 @@ typedef struct SwoftyUi {
 /* Radio lines (swofty/systems/radio.hpp), read through the SwoftyCoreRadio export, so an addon built against
    this header also loads on an older core (the export is missing there). An addon posts a line of team radio
    (text, an optional clip of its own) for a driver; the core queues it, plays the clip when there is one and fires
-   radio.line, radio.line.start and radio.line.end on the flow thread, which a receiver shows. Table version 1.
+   radio.line, radio.line.start and radio.line.end on the flow thread, which a receiver shows. Table version 2.
    post: line is a SwoftyRadioLine (size = sizeof it). The text is UTF-8 of 1 to SWOFTY_RADIO_TEXT_BYTES bytes with
    no control characters; audio is NULL or a relative path of a .wav (PCM) inside the calling addon's own folder
    (swofty/addons/<id>/), which must exist; vehicle is a vehicle id (0 to 21) or SWOFTY_RADIO_NO_CAR; driver is NULL
    or a driver reference ("game/<label>"), carried for receivers to match; at least one of the two is required.
    duration_ms 0 takes the clip's length, else a length from the text; any other value is clamped to
-   SWOFTY_RADIO_MIN_MS..SWOFTY_RADIO_MAX_MS. *id receives the line's id (bit 31 set, never an id of the game's own
+   SWOFTY_RADIO_MIN_MS..SWOFTY_RADIO_MAX_MS. Version 2 adds clips, clip_count, gain and flags, read when size covers
+   flags: clips is NULL or clip_count (at most SWOFTY_RADIO_CLIPS) relative paths of 16-bit PCM .wavs of one rate and
+   channel count inside the addon's folder, which the core joins into one clip (a crossfade of SWOFTY_RADIO_CROSSFADE_MS
+   between two) and plays as the line's audio; audio must then be NULL. gain (above 0 up to SWOFTY_RADIO_GAIN_MAX; 0,
+   below 0 and NaN play at the clip's own level) multiplies the samples of the clips, or of audio, which must then be
+   16-bit PCM too when gain is not 1, before the line enters the radio; a result over full scale is soft-limited
+   (a ceiling of SWOFTY_RADIO_LIMIT_MILLIDB thousandths of a dBFS, a short look-ahead) instead of clipped. flags SWOFTY_RADIO_TRANSCRIPT makes a transcript line (what a driver said, no audio and no
+   clips): it fires the three events like any line but never takes the radio channel, so it neither waits for nor holds
+   up other lines and the game's radio does not stop it; it starts on the next flow tick and ends after its duration.
+   A version 1 core ignores the four fields: it plays audio only, at its own level, and queues a transcript as a normal
+   line, so check the table version first. *id receives the line's id (bit 31 set, never an id of the game's own
    voice lines). Returns SWOFTY_RADIO_OK, or why the line was refused (nothing is queued): SWOFTY_RADIO_BAD_TEXT
    (empty, invalid UTF-8 or a control character), SWOFTY_RADIO_TOO_LONG, SWOFTY_RADIO_BAD_AUDIO (not a relative
-   path inside the addon's folder, missing, or not a PCM .wav), SWOFTY_RADIO_BAD_SPEAKER (an unknown role or
-   category, a vehicle past 21, neither a vehicle nor a driver, an invalid or over-long driver reference),
+   path inside the addon's folder, missing, or not a PCM .wav; for clips also more than SWOFTY_RADIO_CLIPS, audio
+   set beside them, a clip that is not 16-bit PCM, or clips of different formats; a transcript with audio or clips;
+   gain other than 1 on an audio that is not 16-bit PCM), SWOFTY_RADIO_BAD_SPEAKER (an unknown role or category, a
+   vehicle past 21, neither a vehicle nor a driver, an invalid or over-long driver reference),
    SWOFTY_RADIO_RATE_LIMITED (SWOFTY_RADIO_RATE_LINES calls inside SWOFTY_RADIO_RATE_WINDOW_MS for the addon, refused
-   ones included), SWOFTY_RADIO_FULL (the queue holds SWOFTY_RADIO_QUEUE_LINES lines and none ranks below this one),
+   ones included), SWOFTY_RADIO_FULL (the queue holds SWOFTY_RADIO_QUEUE_LINES lines and none ranks below this one, or
+   SWOFTY_RADIO_QUEUE_LINES transcripts are showing),
    SWOFTY_RADIO_NO_ADDON (the caller's DLL is in no addon's manifest) or SWOFTY_RADIO_OFF (the core does not run the
    module on this build, or its feature is off). Any thread.
    cancel: drops the line of that id the caller posted: a queued one never starts, the playing one stops;
    SWOFTY_RADIO_OK, or SWOFTY_RADIO_UNKNOWN for no such line of the caller (it ended, or is another addon's).
    pending: how many of the caller's lines are queued or playing. */
-#define SWOFTY_RADIO_VERSION 1
+#define SWOFTY_RADIO_VERSION 2
 #define SWOFTY_RADIO_TEXT_BYTES 240
 #define SWOFTY_RADIO_AUDIO_BYTES 120
 #define SWOFTY_RADIO_DRIVER_BYTES 64
@@ -617,6 +630,11 @@ typedef struct SwoftyUi {
 #define SWOFTY_RADIO_RATE_WINDOW_MS 10000
 #define SWOFTY_RADIO_QUEUE_LINES 16
 #define SWOFTY_RADIO_WAIT_MS 30000
+#define SWOFTY_RADIO_CLIPS 24
+#define SWOFTY_RADIO_CROSSFADE_MS 6
+#define SWOFTY_RADIO_GAIN_MAX 4
+#define SWOFTY_RADIO_LIMIT_MILLIDB -100
+#define SWOFTY_RADIO_TRANSCRIPT 0x1
 enum {
     SWOFTY_RADIO_ENGINEER = 0,
     SWOFTY_RADIO_DRIVER = 1,
@@ -648,6 +666,11 @@ typedef struct SwoftyRadioLine {
     const char *driver;
     const char *text;
     const char *audio;
+    const char *const *clips;
+    uint32_t clip_count;
+    float gain;
+    uint32_t flags;
+    uint32_t reserved2;
 } SwoftyRadioLine;
 
 typedef struct SwoftyRadio {
@@ -657,6 +680,206 @@ typedef struct SwoftyRadio {
     int (*cancel)(uint32_t id);
     uint32_t (*pending)(void);
 } SwoftyRadio;
+
+/* Voice commands (swofty/systems/voice.hpp), read through the SwoftyCoreVoice export, so an addon built against this
+   header also loads on an older core (the export is missing there). The game keeps its own voice commands (its Talk
+   binding, the voice panel on the MFD, its engineer's answers); an addon takes the place of the game's speech
+   recogniser (the Microsoft Speech Platform). Table version 1.
+   recognise: the calling addon becomes the recogniser. r->listen(r->user, 1) runs when the game opens its listening
+   window (the player pressed Talk, or the window resumes after the engineer spoke) and (r->user, 0) when it closes
+   it, on the game's thread: return at once. Call it from SwoftyAddonInit or SWOFTY_ON_LOAD, before the game sets up
+   recognition at boot (later: SWOFTY_VOICE_LATE). One addon at a time (another one's call: SWOFTY_VOICE_TAKEN);
+   NULL withdraws the caller. Without a recogniser the game keeps its own.
+   heard: what was said in the window, UTF-8 text of at most SWOFTY_VOICE_TEXT_BYTES bytes, confidence 0 to 1; only
+   the recogniser calls it (SWOFTY_VOICE_NOT_RECOGNISER), from any thread, also after the window closed. The core
+   matches the text against the commands of the game's active list, ignoring letter case, punctuation and extra
+   spaces. A match runs the game's own path: the panel shows the command as recognised and the engineer answers. Any
+   other text fires voice.command on the flow thread; when a handler sets handled, the panel shows it as recognised,
+   otherwise as not recognised and the engineer asks to say it again. Empty text is not recognised.
+   commands: the commands a recogniser should expect, the game's active list first, then every addon command, each
+   followed by '\n', UTF-8; SWOFTY_VOICE_TOO_SMALL with *len the size needed when cap is too small or out is NULL.
+   add: a command of the calling addon, a phrase of 1 to SWOFTY_VOICE_PHRASE_BYTES - 1 bytes; *id receives its id
+   (bit 31 set), which voice.command carries when the text matches the phrase. The same phrase twice gives the same
+   id. At most SWOFTY_VOICE_COMMANDS across addons (SWOFTY_VOICE_FULL).
+   state: SWOFTY_VOICE_STATE_OFF (no module, or its feature is off), _GAME (the game runs its own recogniser),
+   _WAITING (a recogniser is registered, the game has not set recognition up yet), _IDLE or _LISTENING.
+   run: runs a command of the game's active list as if the player had said it, with no speech: command is the
+   keyword's name as the game's speech_recognition.xml spells it ("Box", "Engineer Quiet"; the same in every
+   language) or its phrase in the speech language ("box this lap"). Any addon may call it, from any thread, whether an
+   addon or the game recognises speech. SWOFTY_VOICE_OK: the game takes it on its next speech update exactly as a
+   spoken one (the panel, the command, the engineer's answer; whether the game then acts, a pit stop for example, is
+   the game's rule, as for a spoken command). SWOFTY_VOICE_NOT_ACTIVE: the game has no speech recognition, or its
+   active list has no such enabled command right now (each session type and the engineer's questions have their own
+   list). */
+#define SWOFTY_VOICE_VERSION 1
+#define SWOFTY_VOICE_TEXT_BYTES 240
+#define SWOFTY_VOICE_PHRASE_BYTES 64
+#define SWOFTY_VOICE_ADDON_BYTES 64
+#define SWOFTY_VOICE_COMMANDS 64
+#define SWOFTY_VOICE_ID_BIT 0x80000000u
+enum {
+    SWOFTY_VOICE_OK = 0,
+    SWOFTY_VOICE_OFF = 1,
+    SWOFTY_VOICE_NO_ADDON = 2,
+    SWOFTY_VOICE_TAKEN = 3,
+    SWOFTY_VOICE_LATE = 4,
+    SWOFTY_VOICE_NOT_RECOGNISER = 5,
+    SWOFTY_VOICE_BAD_TEXT = 6,
+    SWOFTY_VOICE_FULL = 7,
+    SWOFTY_VOICE_TOO_SMALL = 8,
+    SWOFTY_VOICE_NOT_ACTIVE = 9,
+};
+enum {
+    SWOFTY_VOICE_STATE_OFF = 0,
+    SWOFTY_VOICE_STATE_GAME = 1,
+    SWOFTY_VOICE_STATE_WAITING = 2,
+    SWOFTY_VOICE_STATE_IDLE = 3,
+    SWOFTY_VOICE_STATE_LISTENING = 4,
+};
+typedef void (*SwoftyVoiceListenFn)(void *user, int on);
+typedef struct SwoftyVoiceRecogniser {
+    uint32_t size;
+    uint32_t reserved;
+    void *user;
+    SwoftyVoiceListenFn listen;
+} SwoftyVoiceRecogniser;
+
+typedef struct SwoftyVoice {
+    uint32_t size;
+    uint32_t version;
+    int (*recognise)(const SwoftyVoiceRecogniser *r);
+    int (*heard)(const char *text, float confidence);
+    int (*commands)(char *out, size_t cap, size_t *len);
+    int (*add)(const char *phrase, uint32_t *id);
+    int (*state)(void);
+    int (*run)(const char *command);
+} SwoftyVoice;
+
+/* Enabled-addon queries (swofty/addons.hpp), read through the SwoftyCoreAddons export, so an addon built against
+   this header also loads on an older core (the export is missing there and on() returns 0). Table version 1.
+   on: returns 1 when the addon with that id is enabled in the current launch profile (native or data-only), 0 when
+   it is disabled, unknown, NULL or empty. Safe from any thread, from SWOFTY_REGISTER onward. */
+#define SWOFTY_ADDONS_VERSION 1
+typedef struct SwoftyAddons {
+    uint32_t size;
+    uint32_t version;
+    int (*on)(const char *id);
+} SwoftyAddons;
+
+/* The game's own voice lines (swofty/systems/speech.hpp), read through the SwoftyCoreSpeech export, so an addon built
+   against this header also loads on an older core (the export is missing there and every call answers
+   SWOFTY_SPEECH_OFF). Table version 1. Every call works out the calling addon from its return address and answers
+   SWOFTY_SPEECH_NO_ADDON for a DLL in no addon's manifest. Any thread.
+   mute: holds the caller's mute on the game's voice lines whose speaker name starts with `speaker` ("engineer" holds
+   engineer1) and whose category is `category` (SWOFTY_SPEECH_ANY_CATEGORY for every category). The game does not play
+   a muted line and shows no subtitle for it; it retires the line as if it had played, so whatever waits on it goes
+   on, and the core fires speech.line.dropped for it instead of speech.line. A line said through say_event or
+   say_stems is never muted. The mute holds until unmute or the game exits; the same mute twice is one mute. Returns
+   SWOFTY_SPEECH_OK, SWOFTY_SPEECH_BAD (a speaker that is empty, longer than 31 bytes or not [A-Za-z0-9_]),
+   SWOFTY_SPEECH_FULL (the caller holds SWOFTY_SPEECH_MUTES mutes) or SWOFTY_SPEECH_OFF (the core cannot mute on this
+   build: the speech events are off or the line layout is not proven).
+   unmute: lifts that mute of the caller: SWOFTY_SPEECH_OK, or SWOFTY_SPEECH_UNKNOWN when the caller holds no such
+   mute.
+   mute_event, unmute_event: the same for the lines of one speech event of the game (`event`, any case, the name the
+   game requests it by: "eng_radiocheck"), whatever its speaker and category. The event mutes and the speaker mutes
+   share the SWOFTY_SPEECH_MUTES an addon may hold.
+   say_event: makes the game's speech system say its speech event `event` (a name from the game's speech events,
+   any case: "eng_gap_ahd", "eng_trailing"), then, as one utterance, the fragments the game's engineer says for each
+   of `values` (count 0 to SWOFTY_SPEECH_VALUES) in order. The core picks the variant the game would say next; each
+   part is a line of the game's on the event's speaker, with its radio sound, subtitle, volume and ducking, said one
+   after another. The core says one line at a time, so an utterance waits for the one before it; a part the game will
+   not play yet (under a line of higher priority) is asked for again for up to 20 seconds. *id (may be NULL) receives
+   the game's line id of the first part (speech.line carries it), or 0 when the utterance waits behind another.
+   Returns SWOFTY_SPEECH_OK, SWOFTY_SPEECH_BAD (a name that is empty, longer than SWOFTY_SPEECH_NAME_BYTES - 1 or not
+   [A-Za-z0-9_], too many values, a value of an unknown kind or one the game has no fragments for),
+   SWOFTY_SPEECH_UNKNOWN (the game has no such event loaded, or no variant it can say), SWOFTY_SPEECH_FULL (8
+   utterances wait already) or SWOFTY_SPEECH_OFF (the core cannot reach the game's speech system on this build, or
+   the session has none).
+   say_stems: the same for 1 to SWOFTY_SPEECH_PARTS stems said back to back as one utterance. A stem is a line's
+   subtitle stem ("eng_time_s_12") or "event#index" (variant index of a speech event, from 0: "eng_gap_ahd#2"). A
+   stem that is not an event's name is looked up among the variants of the event its name less a variant suffix
+   names ("eng_gap_ahd_03" in eng_gap_ahd); a stem whose event is named otherwise needs event#index.
+   has_event, has_stem: 1 when the game's loaded speech events hold that event, or a variant with that stem (or that
+   event#index), else 0. */
+#define SWOFTY_SPEECH_VERSION 1
+#define SWOFTY_SPEECH_NAME_BYTES 96
+#define SWOFTY_SPEECH_PARTS 8
+#define SWOFTY_SPEECH_VALUES 4
+#define SWOFTY_SPEECH_MUTES 32
+#define SWOFTY_SPEECH_ANY_CATEGORY 0xff
+enum {
+    SWOFTY_SPEECH_SECONDS = 1,
+    SWOFTY_SPEECH_LAPTIME = 2,
+    SWOFTY_SPEECH_NUMBER = 3,
+};
+enum {
+    SWOFTY_SPEECH_OK = 0,
+    SWOFTY_SPEECH_OFF = 1,
+    SWOFTY_SPEECH_NO_ADDON = 2,
+    SWOFTY_SPEECH_UNKNOWN = 3,
+    SWOFTY_SPEECH_BAD = 4,
+    SWOFTY_SPEECH_FULL = 5,
+};
+/* kind: SWOFTY_SPEECH_SECONDS (a gap or a time in seconds, 0 to 239.9, said to a tenth: "one point four seconds", "a
+   minute and twelve point three seconds"; a whole minute plus under a second has no fragments), SWOFTY_SPEECH_LAPTIME
+   (a lap time of 1:00.0 to 3:59.9 in seconds, said as minutes, seconds and tenth) or SWOFTY_SPEECH_NUMBER (a whole
+   number 0 to 59). */
+typedef struct SwoftySpeechValue {
+    uint32_t kind;
+    uint32_t reserved;
+    double value;
+} SwoftySpeechValue;
+
+typedef struct SwoftySpeech {
+    uint32_t size;
+    uint32_t version;
+    int (*mute)(const char *speaker, uint8_t category);
+    int (*unmute)(const char *speaker, uint8_t category);
+    int (*say_event)(const char *event, const SwoftySpeechValue *values, uint32_t count, uint32_t *id);
+    int (*say_stems)(const char *const *stems, uint32_t count, uint32_t *id);
+    int (*has_event)(const char *event);
+    int (*has_stem)(const char *stem);
+    int (*mute_event)(const char *event);
+    int (*unmute_event)(const char *event);
+} SwoftySpeech;
+/* The calling addon's rows on the race MFD (swofty/mfd.hpp, manifest hud.mfd_rows), read through the SwoftyCoreMfd
+   export, so an addon built against this header also loads on an older core (the export is missing there). Table
+   version 1. A row is named by the id its addon's manifest gives it; the core finds the addon from the module that
+   calls. Every call is safe from any thread; a change shows on the MFD from the next frame.
+   value: *index receives the row's current value index.
+   set_value: moves the row to that value (a read-only row too) and drops a set_text text. It fires no hud.mfd.row.
+   set_text: shows text in place of the value's own until the value changes; "" goes back to the value's text.
+   UTF-8, 1 to SWOFTY_MFD_TEXT_BYTES - 1 bytes.
+   set_tone: colours the row's value, SWOFTY_MFD_TONE_*.
+   set_pit_info: the pit graphics' info line (manifest hud.pit_info): label over value, the value in tone, on the pit
+   window graphic and the pit lane timer. label 1 to SWOFTY_MFD_LABEL_BYTES - 1 bytes, value 0 to
+   SWOFTY_MFD_TEXT_BYTES - 1; label "" hides the line. The last call from any addon with hud.pit_info shows.
+   Each returns SWOFTY_MFD_OK, SWOFTY_MFD_NO_ROW (the calling addon has no such row on the MFD this launch: unknown
+   id, the addon is off, or the page was full; for set_pit_info, the addon has no hud.pit_info or is off),
+   SWOFTY_MFD_BAD_VALUE (index or tone out of range, text too long or with a control character) or SWOFTY_MFD_OFF
+   (the build's MFD input is not proven; rows show their first value). */
+#define SWOFTY_MFD_VERSION 1
+#define SWOFTY_MFD_ROW_BYTES 33
+#define SWOFTY_MFD_ADDON_BYTES 64
+#define SWOFTY_MFD_TEXT_BYTES 17
+#define SWOFTY_MFD_LABEL_BYTES 25
+#define SWOFTY_MFD_OK 0
+#define SWOFTY_MFD_NO_ROW 1
+#define SWOFTY_MFD_BAD_VALUE 2
+#define SWOFTY_MFD_OFF 3
+#define SWOFTY_MFD_TONE_WHITE 0
+#define SWOFTY_MFD_TONE_GREEN 1
+#define SWOFTY_MFD_TONE_AMBER 2
+#define SWOFTY_MFD_TONE_RED 3
+typedef struct SwoftyMfd {
+    uint32_t size;
+    uint32_t version;
+    int (*value)(const char *row, uint32_t *index);
+    int (*set_value)(const char *row, uint32_t index);
+    int (*set_text)(const char *row, const char *text);
+    int (*set_tone)(const char *row, uint32_t tone);
+    int (*set_pit_info)(const char *label, const char *value, uint32_t tone);
+} SwoftyMfd;
 
 /* The list a ui tile event (ui.home.tiles, ui.career_content.tiles, ui.car_category.tiles, ui.era.tiles) hands a
    handler, as a versioned table of C functions: payload version 2 carries `const SwoftyTileList *tiles` next to the
@@ -1477,6 +1700,7 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_SHAVE_PIT_WINDOW (1ull << 18)
 #define SWOFTY_LIVE_SHAVE_START_LIGHTS (1ull << 19)
 #define SWOFTY_LIVE_SHAVE_HUD (1ull << 20)
+#define SWOFTY_LIVE_SHAVE_MFD (1ull << 21)
 
 #define SWOFTY_LIVE_NO_CAR 0xff
 #define SWOFTY_LIVE_SC_DEPLOYED 0
@@ -1489,6 +1713,8 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_HUD_REPLAY 4
 #define SWOFTY_LIVE_HUD_PHOTO 8
 #define SWOFTY_LIVE_HUD_PAUSED 16
+
+#define SWOFTY_LIVE_MFD_CLOSED 0xff
 
 #define SWOFTY_LIVE_MODE_UNKNOWN 0
 #define SWOFTY_LIVE_MODE_GRAND_PRIX 1
@@ -1551,7 +1777,11 @@ typedef struct SwoftyLiveSession {
        states and pause calls, not its HUD setting. */
     uint8_t hud_visible;
     uint8_t hud_hidden_by;
-    uint8_t pad2[2];
+    /* The player's MFD (SWOFTY_LIVE_SHAVE_MFD): the panel open on it, SWOFTY_LIVE_MFD_CLOSED while it is closed. From
+       the game's UDP Car Telemetry packet (m_mfdPanelIndex), so it needs the game's UDP telemetry output on. It takes
+       the first byte of what was pad2[2]. */
+    uint8_t mfd_panel;
+    uint8_t pad2;
     uint32_t reserved[1];
 } SwoftyLiveSession;
 
@@ -1705,7 +1935,7 @@ typedef struct SwoftyLive {
    SWOFTY_CAR_CHASSIS_BALLAST_KG rebuilds the mass without fuel until the next fuel update.
    Virtual fields (engine.power_scale, engine.limiter_offset_rpm, ai.grip_scale) write nothing to game data: the
    core's handlers on site_Car_EngineDriveTorque and site_Ai_TableGripInput read them per car. */
-#define SWOFTY_CAR_OPS_VERSION 4
+#define SWOFTY_CAR_OPS_VERSION 5
 #define SWOFTY_CAR_ALL 0xffffffffu
 
 #define SWOFTY_CAR_STEERING_LOCK 1u
@@ -1838,6 +2068,36 @@ typedef struct SwoftyLive {
 #define SWOFTY_CAR_AI_BLOCKING_AVOIDANCE_DECREASE_RATE 126u
 #define SWOFTY_CAR_AI_BLOCKING_MERGE_BACK_TO_RACING_LINE 127u
 
+/* Version 7: the EnergyRecoverySystem and the power unit wear rates, read by the game on every step, so a write reaches
+   the car on the next one. ERS_MAX_DEPLOY_POWER W (2025 126.3e3, 2026 350e3); ERS_DEPLOY_LIMIT J deployed per lap
+   (DeployLimitMGUK); ERS_HARVEST_LIMIT J the MGU-K may harvest per lap, the limit in force (the ERS reset copies
+   HarvestLimitMGUK into it); the MGU-K and MGU-H harvest efficiencies; the MGU-K brake torque limit (Nm); the MGU-H
+   exhaust power coefficient; the ES and MGU-K base wear rates. ENGINE_WEAR_*_RATE are the Engine's ICE, TC, MGU-H and
+   CE wear rates (per hour of use). ERS_GEAR_BASE + mode * 8 + gear - 1 is the deploy fraction of one forward gear
+   (1 to 8) in one ERS mode (0 none, 1 medium, 2 overtake, 3 hotlap): the game deploys MaxDeployPower x fraction x
+   the track's factor, the product clamped to -1 .. 1. Group fields take scale layers only and multiply every field
+   they name: ERS_DEPLOY_SCALE_BASE + mode the mode's eight gear cells, ERS_DEPLOY_SCALE_GEAR_1 + gear - 1 that gear in
+   every mode, ERS_HARVEST_SCALE both harvest efficiencies, PU_WEAR_SCALE the six wear rates; get returns the group's
+   own factor and set answers SWOFTY_ASSET_UNAVAILABLE. */
+#define SWOFTY_CAR_ERS_MAX_DEPLOY_POWER 128u
+#define SWOFTY_CAR_ERS_DEPLOY_LIMIT 129u
+#define SWOFTY_CAR_ERS_HARVEST_LIMIT 130u
+#define SWOFTY_CAR_ERS_HARVEST_EFFICIENCY_MGUK 131u
+#define SWOFTY_CAR_ERS_HARVEST_EFFICIENCY_MGUH 132u
+#define SWOFTY_CAR_ERS_MAX_BRAKE_TORQUE_MGUK 133u
+#define SWOFTY_CAR_ERS_EXHAUST_POWER_COEFFICIENT 134u
+#define SWOFTY_CAR_ERS_WEAR_RATE_ES 135u
+#define SWOFTY_CAR_ERS_WEAR_RATE_MGUK 136u
+#define SWOFTY_CAR_ENGINE_WEAR_ICE_RATE 137u
+#define SWOFTY_CAR_ENGINE_WEAR_TC_RATE 138u
+#define SWOFTY_CAR_ENGINE_WEAR_MGUH_RATE 139u
+#define SWOFTY_CAR_ENGINE_WEAR_CE_RATE 140u
+#define SWOFTY_CAR_ERS_GEAR_BASE 144u /* 144 .. 175 */
+#define SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE 176u /* 176 .. 179 */
+#define SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 180u /* 180 .. 187 */
+#define SWOFTY_CAR_ERS_HARVEST_SCALE 188u
+#define SWOFTY_CAR_PU_WEAR_SCALE 189u
+
 #define SWOFTY_CAR_FUEL_MIX_LEAN 1u
 #define SWOFTY_CAR_FUEL_MIX_STANDARD 2u
 #define SWOFTY_CAR_FUEL_MIX_RICH 4u
@@ -1871,6 +2131,18 @@ typedef struct SwoftyCarOps {
        MFD does not offer the car (unlock_fuel_mixes makes one offered); SWOFTY_ASSET_UNAVAILABLE when the core has
        no mode switch on this build. */
     int (*set_fuel_mix)(uint32_t index, uint32_t mode);
+    /* version 5. setup_slider: the step car_setup slider `slider` (0 to 41) holds in the setup the car last applied,
+       and the setup screen's step count and range of that slider (the car_setup.sliders cells; the screen shows
+       lerp(min, max, step / steps), psi for the tyre pressures 21 front right, 22 front left, 23 rear right, 24 rear
+       left). steps, min and max may be NULL. SWOFTY_ASSET_LATE until the car has applied a setup;
+       SWOFTY_ASSET_UNAVAILABLE, with *step set, when the screen's cells do not resolve on this build.
+       queue_setup_step: the step a tyre pressure slider (21 to 24) takes when the crew fits the car's tyres at its
+       next stop (session.pit_stop.tyres): the core writes it into the car's setup and re-applies the four pressure
+       sliders alone, which sets the fitted tyres' pressures and fires car.setup.applied with the new steps. A step of
+       -1 withdraws the request. SWOFTY_ASSET_INVALID for another slider or a step above the slider's count;
+       SWOFTY_ASSET_UNAVAILABLE when the core has no setup apply call on this build. */
+    int (*setup_slider)(uint32_t index, uint32_t slider, int32_t *step, int32_t *steps, float *min, float *max);
+    int (*queue_setup_step)(uint32_t index, uint32_t slider, int32_t step);
 } SwoftyCarOps;
 
 /* Memory checks (standard library, swofty/mem.hpp), from the core export SwoftyCoreMem; not a SwoftyApi field, so
@@ -2243,6 +2515,10 @@ typedef const SwoftySessionHost *(*SwoftyCoreSessionHostFn)(void);
 typedef uint32_t (*SwoftyCoreLangVersionFn)(void);
 typedef const SwoftyUi *(*SwoftyCoreUiFn)(void);
 typedef const SwoftyRadio *(*SwoftyCoreRadioFn)(void);
+typedef const SwoftyAddons *(*SwoftyCoreAddonsFn)(void);
+typedef const SwoftySpeech *(*SwoftyCoreSpeechFn)(void);
+typedef const SwoftyMfd *(*SwoftyCoreMfdFn)(void);
+typedef const SwoftyVoice *(*SwoftyCoreVoiceFn)(void);
 
 #define SWOFTY_STAGE_WINDOW 1
 
@@ -2273,6 +2549,9 @@ SWOFTY_EXPORT const SwoftySessionHost *SwoftyCoreSessionHost(void);
 SWOFTY_EXPORT uint32_t SwoftyCoreLangVersion(void);
 SWOFTY_EXPORT const SwoftyUi *SwoftyCoreUi(void);
 SWOFTY_EXPORT const SwoftyRadio *SwoftyCoreRadio(void);
+SWOFTY_EXPORT const SwoftyAddons *SwoftyCoreAddons(void);
+SWOFTY_EXPORT const SwoftySpeech *SwoftyCoreSpeech(void);
+SWOFTY_EXPORT const SwoftyMfd *SwoftyCoreMfd(void);
 
 #ifdef __cplusplus
 }

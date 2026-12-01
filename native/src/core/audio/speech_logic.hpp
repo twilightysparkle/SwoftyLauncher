@@ -32,7 +32,8 @@ inline constexpr double UNTIMED_SECONDS = 60.0, PAST_END_SECONDS = 30.0;
 
 inline bool fires(std::string_view point)
 {
-    return point == sp::events::Line::point || point == sp::events::Timed::point || point == sp::events::Ended::point;
+    return point == sp::events::Line::point || point == sp::events::Timed::point || point == sp::events::Ended::point ||
+           point == sp::events::Dropped::point;
 }
 
 struct Posted {

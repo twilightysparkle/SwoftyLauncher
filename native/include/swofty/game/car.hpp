@@ -89,7 +89,15 @@ struct CarEngine {
     CarLive *car; // L2 experimental
     uint8_t _pad_0x10[0x8a0];
     CarObfFloat vtf_limiter_rotation_rate; // L2 experimental
-    uint8_t _pad_0x8bc[0x1c5c];
+    uint8_t _pad_0x8bc[0x8ac];
+    CarObfFloat wear_ice_rate; // L2 experimental
+    uint8_t _pad_0x1174[0x554];
+    CarObfFloat wear_tc_rate; // L2 experimental
+    uint8_t _pad_0x16d4[0x2ac];
+    CarObfFloat wear_mguh_rate; // L2 experimental
+    uint8_t _pad_0x198c[0x554];
+    CarObfFloat wear_ce_rate; // L2 experimental
+    uint8_t _pad_0x1eec[0x62c];
     CarObfFloat max_torque; // L3 stable
     uint8_t _pad_0x2524[0x4];
     float limiter_rotation_rate; // L3 stable
@@ -100,6 +108,10 @@ struct CarEngine {
 };
 static_assert(offsetof(CarEngine, car) == 0x8);
 static_assert(offsetof(CarEngine, vtf_limiter_rotation_rate) == 0x8b0);
+static_assert(offsetof(CarEngine, wear_ice_rate) == 0x1168);
+static_assert(offsetof(CarEngine, wear_tc_rate) == 0x16c8);
+static_assert(offsetof(CarEngine, wear_mguh_rate) == 0x1980);
+static_assert(offsetof(CarEngine, wear_ce_rate) == 0x1ee0);
 static_assert(offsetof(CarEngine, max_torque) == 0x2518);
 static_assert(offsetof(CarEngine, limiter_rotation_rate) == 0x2528);
 static_assert(offsetof(CarEngine, rotation_rate) == 0x2538);

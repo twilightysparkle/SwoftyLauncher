@@ -352,6 +352,16 @@ impl Bundle {
         stamp: &str,
         default: &Path,
     ) -> Self {
+        let detected;
+        let report = if report.game.dir.is_none() {
+            detected = Report {
+                game: super::GameInfo::detect(store),
+                ..report.clone()
+            };
+            &detected
+        } else {
+            report
+        };
         let mut c = Collector {
             limits,
             used: 0,

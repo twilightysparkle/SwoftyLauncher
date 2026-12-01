@@ -135,6 +135,27 @@ The core's log names the first 4 posted lines (`[speech] line 1 posted: speaker 
 
 The core wraps `Game_SpeechSystem_PostLine` at priority -100, below the addons' wraps and the [characters](./characters) voice mute. A line that a higher wrap does not pass on to the game fires nothing.
 
+## Mute the game's lines and say its own
+
+With the speech control table (`control_available()`), an addon can hold back the game's own lines and have the game say the lines it chooses.
+
+```cpp
+namespace sp = swofty::speech;
+
+sp::mute("engineer", sp::CATEGORY_RADIO);                 // every engineer radio line
+sp::mute_event("eng_lapsremaining");                       // one speech event, any speaker
+sp::Said s = sp::say("eng_gap_ahd", {sp::seconds(1.4)});   // "Gap to the car ahead: 1.4"
+sp::say(sp::Stems{{"eng_gap_bhd#0", "eng_time_s_12"}});    // stems back to back
+```
+
+- **`mute(speaker, category)`** holds back every line whose speaker starts with `speaker` and whose category is `category` (`ANY_CATEGORY` for all) until `unmute` with the same arguments or the game exits. **`mute_event(event)`** holds back every line of one speech event, whatever its speaker; the event is the stem without its variant number (`eng_lapsremaining_02` is `eng_lapsremaining`). An addon holds at most `MUTES` (32) mutes, speaker and event mutes together, and the one past them returns `full`.
+- A held-back line plays no audio and shows no subtitle. The core marks it finished, so the game retires it as if it had played and whatever waits on it carries on. `speech.line.dropped` fires with its id, speaker and stem; `speech.line` does not.
+- **`say(event, values)`** (up to `VALUES`, 4) says a speech event the way the game's engineer does: the variant the game would say next, then the values in his own fragments: `seconds` (0 to 239.9, to a tenth), `laptime` (1:00.0 to 3:59.9) and `number` (0 to 59). **`say(Stems)`** says 1 to `PARTS` (8) stems back to back; `event#n` names variant n of an event. Any event or stem of the loaded speech banks works, including the nested ones the game only says inside its own conversations (`eng_gap_ahd`, the number fragments).
+- Each part is one of the game's lines, played through its own speech pipeline: the speaker's radio sound and effect, the team radio volume, the ducking, the subtitle and the `speech.line` events. The parts play one after another, and the core says one line at a time, so an utterance waits for the one before it. A part the game will not play yet (a line of higher priority is on) is asked for again for up to 20 seconds, then the rest of the utterance is dropped.
+- No mute holds back a line said through `say`. `Said.id` is the first part's line id, or 0 when the utterance waits behind another.
+- `has_event(name)` and `has_stem(stem)` say whether the loaded speech banks hold them.
+- `Result`: `ok`; `off` (no table, or the speech system is not up); `no_addon` (called from outside an addon); `unknown` (no such event or stem, or no variant the game can say); `bad` (a value out of range, too many parts); `full` (too many mutes, or 8 utterances waiting).
+
 ## Test it on the host
 
 `swofty/fake_speech.hpp` installs a fake core whose hooks table runs your handlers and whose strings table answers `swofty::lang::text`, `subtitle` and `language`.

@@ -32,12 +32,15 @@ static const hs::Spec &spec(const char *name)
 
 int main()
 {
-    const hs::Spec &audio = spec("AUDIO_BUNDLE"), &save = spec("SAVE_TEMP_ALLOC"), &game = spec("GAME_DEFAULT");
+    const hs::Spec &audio = spec("AUDIO_BUNDLE"), &save = spec("SAVE_TEMP_ALLOC"), &game = spec("GAME_DEFAULT"),
+                   &param = spec("PARAMETER_STUDIO");
     constexpr uint64_t M = hs::kMiB;
 
     CHECK(audio.stock == 45088768);
     CHECK(save.stock == 78643200);
     CHECK(game.stock == 408944640);
+    CHECK(param.stock == 54525952 && param.frame && !std::strcmp(param.frame, "PARAMETER_ST"));
+    CHECK(!std::strcmp(param.env, "SWOFTY_PARAMETER_STUDIO_MB"));
     CHECK(!std::strcmp(audio.env, "SWOFTY_AUDIO_BUNDLE_MB"));
     CHECK(!std::strcmp(save.env, "SWOFTY_SAVE_TEMP_MB"));
     CHECK(!std::strcmp(game.env, "SWOFTY_GAME_HEAP_MB"));
@@ -64,6 +67,34 @@ int main()
     CHECK(!hs::find(F::plain, 195 * M, {1, 0, 0}) && !hs::find(F::plain, 2600 * M, {1, 100, 0}));
     CHECK(!hs::find(F::plain, 1024 * M, {1, 100, 0}));
 
+    CHECK(hs::find(F::plain, 52 * M, {1, 100, 0}, "PARAMETER_ST") == &param);
+    CHECK(hs::find(F::plain, 52 * M, {1, 100, 0}, "PARAMETER_STUDIO") == &param);
+    CHECK(!hs::find(F::plain, 52 * M, {1, 100, 0}, "TRACK_INFO"));
+    CHECK(!hs::find(F::plain, 52 * M, {1, 100, 0}, "TRACK_INFO??"));
+    CHECK(!hs::find(F::plain, 52 * M, {1, 100, 0}, "????????????"));
+    CHECK(!hs::find(F::plain, 52 * M, {1, 100, 0}));
+    CHECK(!hs::find(F::plain, 52 * M, {0, 100, 0}, "PARAMETER_ST"));
+    CHECK(!hs::find(F::internal, 52 * M, {1, 100, 0}, "PARAMETER_ST"));
+    CHECK(!hs::find(F::plain, 26 * M, {1, 100, 0}, "PARAMETER_ST"));
+    CHECK(hs::find(F::plain, 390 * M, {1, 100, 0}, "GAME_DEFAULT") == &game);
+    {
+        hs::Choice c = hs::choose(param, nullptr, 32 * GiB);
+        CHECK(c.raised(param) && c.bytes == 256 * M && c.source == hs::Source::ram);
+        c = hs::choose(param, nullptr, 8 * GiB);
+        CHECK(c.raised(param) && c.bytes == 128 * M && c.source == hs::Source::small_ram);
+        c = hs::choose(param, "300", 32 * GiB);
+        CHECK(c.bytes == 300 * M && c.source == hs::Source::env);
+        CHECK(hs::choose(param, "99999", 32 * GiB).bytes == 1024 * M);
+        for (const char *off : {"0", "off", "52", "26"}) {
+            c = hs::choose(param, off, 32 * GiB);
+            CHECK(!c.raised(param) && c.bytes == param.stock);
+        }
+        CHECK(hs::choose(param, "53", 32 * GiB).raised(param));
+        CHECK(hs::choose(param, "lots", 32 * GiB).bad_env);
+        c = hs::choose(param, nullptr, 32 * GiB);
+        CHECK(hs::apply_line(param, {1, 100, 0}, "PARAMETER_ST", param.stock, c) ==
+              "[heap] heap 'PARAMETER_ST' (virtual 1, pagesize 0): size 54525952 -> 268435456 bytes (256 MiB, default)");
+    }
     {
         hs::Choice c = hs::choose(audio, nullptr, 32 * GiB);
         CHECK(c.raised(audio) && c.source == hs::Source::ram && c.bytes == 96 * M && !c.bad_env);

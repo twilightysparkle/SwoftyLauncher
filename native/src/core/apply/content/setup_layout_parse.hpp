@@ -41,6 +41,16 @@ inline bool parse_setup_layout(const std::string &id, const swofty::json::Value 
             *why = "sections is not a list";
         return false;
     }
+    const auto &mode = member(rec, "mode");
+    if (!mode.is_null()) {
+        const auto *m = mode.if_string();
+        if (!m || (*m != "append" && *m != "replace")) {
+            if (why)
+                *why = "mode is append or replace";
+            return false;
+        }
+        out.layout.append = *m == "append";
+    }
     for (size_t i = 0; i < sections.size(); i++) {
         const auto &s = sections[i];
         LayoutSection sec;

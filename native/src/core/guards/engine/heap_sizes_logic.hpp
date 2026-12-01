@@ -36,15 +36,18 @@ struct Spec {
     const char *env;
     const char *tag;
     const char *label;
+    const char *frame;
 };
 
 constexpr Spec kHeaps[] = {
     {"AUDIO_BUNDLE", Factory::plain, 43 * kMiB, Virtual::off, 2 * (uint32_t)kMiB, false, 96, 64, 512, 2 * kMiB,
-     "SWOFTY_AUDIO_BUNDLE_MB", "[audio] ", "AUDIO_BUNDLE heap"},
+     "SWOFTY_AUDIO_BUNDLE_MB", "[audio] ", "AUDIO_BUNDLE heap", nullptr},
     {"SAVE_TEMP_ALLOC", Factory::internal, 75 * kMiB, Virtual::on, 0, true, 512, 320, 1024, 1, "SWOFTY_SAVE_TEMP_MB",
-     "[saves] temp pool: ", "SAVE_TEMP_ALLOC"},
+     "[saves] temp pool: ", "SAVE_TEMP_ALLOC", nullptr},
     {"GAME_DEFAULT", Factory::plain, 390 * kMiB, Virtual::on, 0, false, 1024, 1024, 2600, 1, "SWOFTY_GAME_HEAP_MB", "[heap] ",
-     "GAME_DEFAULT heap"},
+     "GAME_DEFAULT heap", nullptr},
+    {"PARAMETER_STUDIO", Factory::plain, 52 * kMiB, Virtual::on, 0, false, 256, 128, 1024, 1, "SWOFTY_PARAMETER_STUDIO_MB",
+     "[heap] ", "PARAMETER_STUDIO heap", "PARAMETER_ST"},
 };
 constexpr size_t kHeapCount = sizeof kHeaps / sizeof kHeaps[0];
 
@@ -61,9 +64,11 @@ struct Choice {
     bool raised(const Spec &s) const { return source != Source::off && bytes > s.stock; }
 };
 
-inline bool matches(const Spec &s, Factory f, uint64_t size, const Config &c)
+inline bool matches(const Spec &s, Factory f, uint64_t size, const Config &c, const char *frame = nullptr)
 {
     if (s.factory != f || size != s.stock)
+        return false;
+    if (s.frame && (!frame || std::strncmp(frame, s.frame, kNameLen) != 0))
         return false;
     if (s.virt == Virtual::off && c.virt != 0)
         return false;
@@ -76,10 +81,10 @@ inline bool matches(const Spec &s, Factory f, uint64_t size, const Config &c)
     return true;
 }
 
-inline const Spec *find(Factory f, uint64_t size, const Config &c)
+inline const Spec *find(Factory f, uint64_t size, const Config &c, const char *frame = nullptr)
 {
     for (const Spec &s : kHeaps)
-        if (matches(s, f, size, c))
+        if (matches(s, f, size, c, frame))
             return &s;
     return nullptr;
 }

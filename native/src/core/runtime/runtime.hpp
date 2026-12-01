@@ -13,6 +13,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/boxes/era/box.hpp"
@@ -151,6 +152,8 @@ inline bool game_in_front()
 }
 void mfd_setup();
 void mfd_tick();
+void mfd_rows_setup();
+void mfd_rows_tick();
 int popup_show(const std::string &title, const std::string &body, const std::string &by);
 int popup_confirm(const std::string &title, const std::string &body, void *fn, void *ctx, void (*failed)(void *),
                   const std::string &by);
@@ -290,8 +293,22 @@ void speech_tick();
 // Whether the game's own team radio (the player's engineer or driver reply) has a line on the air (speech.cpp), and the
 // radio module (audio/radio.cpp): whether it fires radio.line and its follow-ups, and the flow tick.
 bool speech_radio_active();
+// Std radio through the game's own engineer (speech.cpp): asks the speech queue for a carrier line and hands Wwise the
+// samples in place of its file, with the text as its subtitle; false when the game's pipeline cannot take it. Stop marks
+// the radio line's carrier stopped, and ends hands over the radio lines whose carrier ended (true) or never played.
+bool speech_carry(uint32_t radio, const int16_t *samples, size_t count, uint32_t rate, uint16_t channels,
+                  const std::string &text);
+void speech_carry_stop(uint32_t radio);
+void speech_carry_ends(std::vector<std::pair<uint32_t, bool>> &out);
+// A std radio line's text in the game's subtitle box (SWOFTY_SUBTITLE_SHOW=1): shown for ms as the engineer's or the
+// driver's, hidden by speech_subtitle_end. False when the subtitles view model is not found.
+bool speech_subtitle(uint32_t radio, const std::string &text, uint32_t ms, bool driver);
+void speech_subtitle_end(uint32_t radio);
 bool radio_live();
 void radio_tick();
+// Voice commands (core/audio/voice.cpp): whether the core fires voice.listen and voice.command, and the flow tick.
+bool voice_live();
+void voice_tick();
 // The full path of a file of the addon `id`'s own folder (a relative path), and its size; empty when there is none.
 std::wstring storage_file(const std::string &id, const std::string &path, uint64_t *size);
 bool live_memory_verified();

@@ -21,8 +21,9 @@
 //   fake.start(id);                                         // radio.line.start
 //   fake.end(id);                                           // radio.line.end, reason finished
 //
-// As a producer, the addon calls swofty::radio::post and the fake answers ok, keeps the message in posted() and
-// numbers it like the core does; set_result makes post answer a refusal instead.
+// As a producer, the addon calls swofty::radio::post and the fake answers ok, keeps the message in posted() (clips,
+// gain and transcript included) and numbers it like the core does; set_result makes post answer a refusal instead, and
+// set_version(1) plays a core without clips, gain and transcripts.
 
 namespace swofty::fake {
 
@@ -85,6 +86,8 @@ public:
 
     void set_result(radio::Result r) { result_ = r; }
 
+    void set_version(uint32_t v) { table_.version = v; }
+
     size_t handlers(std::string_view point) const
     {
         size_t n = 0;
@@ -97,7 +100,7 @@ public:
     const std::vector<uint32_t> &cancelled() const { return cancelled_; }
 
     uint32_t line(uint8_t vehicle, radio::Role role, std::string_view text, radio::Category category = radio::Category::other,
-                  uint32_t duration_ms = 3000, std::string_view driver = {}, bool audio = false)
+                  uint32_t duration_ms = 3000, std::string_view driver = {}, bool audio = false, bool transcript = false)
     {
         uint32_t id = radio::ID_BIT | ++next_id_;
         radio::events::Line p{};
@@ -107,6 +110,7 @@ public:
         p.role = role;
         p.category = category;
         p.has_audio = audio ? 1 : 0;
+        p.flags = transcript ? radio::FLAG_TRANSCRIPT : 0;
         p.reason = radio::End::finished;
         std::snprintf(p.addon, sizeof p.addon, "fake.addon");
         std::snprintf(p.driver, sizeof p.driver, "%.*s", int(driver.size()), driver.data());
@@ -253,6 +257,12 @@ private:
         m.category = radio::Category(line->category);
         m.duration_ms = line->duration_ms;
         m.audio = line->audio ? line->audio : "";
+        if (c->table_.version >= 2 && line->size >= offsetof(SwoftyRadioLine, flags) + sizeof line->flags) {
+            for (uint32_t i = 0; line->clips && i < line->clip_count; i++)
+                m.clips.push_back(line->clips[i] ? line->clips[i] : "");
+            m.gain = line->gain;
+            m.transcript = (line->flags & SWOFTY_RADIO_TRANSCRIPT) != 0;
+        }
         c->posted_.push_back(std::move(m));
         if (id)
             *id = radio::ID_BIT | ++c->next_id_;

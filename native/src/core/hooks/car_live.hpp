@@ -7,10 +7,12 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <swofty_api.h>
 
+#include "core/apply/content/setup_steps.hpp"
 #include "core/hooks/ai_racecraft.hpp"
 
 // The core's live car operations (SwoftyCoreCarOps, standard library 1.6): cars::live reads and writes a
@@ -29,14 +31,15 @@ constexpr uintptr_t FUEL_CAPACITY = 0x98, FUEL_MASS = 0x100;
 constexpr uint32_t MAX_CARS = 32;
 
 constexpr uintptr_t ENGINE = 0x530, STEERING = 0x560, GEARBOX = 0x538, DIFFERENTIAL = 0x578, TURBO = 0x5a0, FUEL_TANK = 0x540,
-                    WING_DAMAGE = 0x5c8, SUSPENSION_DAMAGE = 0x5d0, FUEL_ECU = 0x548;
+                    WING_DAMAGE = 0x5c8, SUSPENSION_DAMAGE = 0x5d0, FUEL_ECU = 0x548, ERS = 0x5a8;
 constexpr uintptr_t FUEL_ECU_MODE = 0x128;
 constexpr uintptr_t MODE_AVAIL_FUEL = 0x28, MODE_AVAIL_STRIDE = 0x20;
 constexpr uint32_t MODE_AVAIL_CARS = 26;
 
 // cell: a per-car AI driver config float, int or curve behind a game database cell (ai_racecraft.hpp); vslot is its
-// index in ai_racecraft::DRIVER.
-enum class Kind { plain, obf, virt, cell };
+// index in ai_racecraft::DRIVER. group: no storage of its own; a scale layer on it multiplies every field its members
+// pattern names (ers.deploy_scale.medium scales the eight Medium gear cells).
+enum class Kind { plain, obf, virt, cell, group };
 
 // What set re-runs after the write so the game's derived copy follows: the engine's derived values
 // (Car_Engine_ComputeDerived_Thunk), the gearbox's ratio table (Car_Tuning_SetFinalDrive with 0x20|0x2000, which
@@ -68,10 +71,12 @@ struct Field {
     float neutral = 0;
     bool relative = false;
     uint32_t vslot = NO_VIRTUAL;
+    const char *members = nullptr;
 };
 
 inline constexpr float BIG = 1e9f;
 constexpr uintptr_t F1_AERO = 0x570, BRAKE_ECU = 0x550, CHASSIS = 0x558;
+constexpr uintptr_t ERS_MODES = 0x1880, ERS_MODE_STRIDE = 0x40, ERS_GEAR_MODIFIERS = 0x10;
 
 #define AI_CELL(ID, GROUP, KEY, LO, HI)                                                                                          \
     {ID,                                                                                                                         \
@@ -87,6 +92,26 @@ constexpr uintptr_t F1_AERO = 0x570, BRAKE_ECU = 0x550, CHASSIS = 0x558;
      0,                                                                                                                          \
      false,                                                                                                                      \
      ai_racecraft::slot(#GROUP "." #KEY)}
+
+#define ERS_PLAIN(ID, NAME, OFFSET, LO, HI, ROW) {ID, NAME, ERS, OFFSET, Kind::plain, LO, HI, Rederive::none, Via::system, ROW}
+#define ENGINE_WEAR(ID, KEY, OFFSET)                                                                                             \
+    {ID, "engine." #KEY, ENGINE, OFFSET, Kind::obf, 0, 100, Rederive::none, Via::system, "CarEngine." #KEY}
+#define ERS_GEAR(MODE, NAME, GEAR)                                                                                               \
+    {SWOFTY_CAR_ERS_GEAR_BASE + MODE * 8 + GEAR - 1,                                                                             \
+     "ers." #NAME ".gear_" #GEAR,                                                                                                \
+     ERS,                                                                                                                        \
+     ERS_MODES + MODE * ERS_MODE_STRIDE + ERS_GEAR_MODIFIERS + (GEAR + 1) * 4,                                                   \
+     Kind::plain,                                                                                                                \
+     -1,                                                                                                                         \
+     2,                                                                                                                          \
+     Rederive::none,                                                                                                             \
+     Via::system,                                                                                                                \
+     "CarErs.modes"}
+#define ERS_GEARS(MODE, NAME)                                                                                                    \
+    ERS_GEAR(MODE, NAME, 1), ERS_GEAR(MODE, NAME, 2), ERS_GEAR(MODE, NAME, 3), ERS_GEAR(MODE, NAME, 4), ERS_GEAR(MODE, NAME, 5), \
+        ERS_GEAR(MODE, NAME, 6), ERS_GEAR(MODE, NAME, 7), ERS_GEAR(MODE, NAME, 8)
+#define GROUP(ID, NAME, MEMBERS)                                                                                                 \
+    {ID, NAME, 0, 0, Kind::group, 0, 4, Rederive::none, Via::system, nullptr, 1, false, NO_VIRTUAL, MEMBERS}
 
 inline constexpr Field FIELDS[] = {
     {SWOFTY_CAR_STEERING_LOCK, "steering.max_steering_lock", STEERING, 0x28, Kind::obf, 0.01f, 1.5708f},
@@ -282,9 +307,52 @@ inline constexpr Field FIELDS[] = {
     AI_CELL(SWOFTY_CAR_AI_BLOCKING_BLOCKING_VARIABLE_OFFSET_FRACTION, blocking, blocking_variable_offset_fraction, 0.0f, 1.0f),
     AI_CELL(SWOFTY_CAR_AI_BLOCKING_AVOIDANCE_DECREASE_RATE, blocking, avoidance_decrease_rate, 0.0f, 100.0f),
     AI_CELL(SWOFTY_CAR_AI_BLOCKING_MERGE_BACK_TO_RACING_LINE, blocking, merge_back_to_racing_line, 0.0f, 10.0f),
+    // Version 5: the EnergyRecoverySystem (CarErs, plain floats) and the power unit wear rates. Car_Powertrain_Step
+    // reads the deploy power, the gear cells, the limits, the efficiencies and the brake torque on every step,
+    // Car_Ers_StepWear the ES and MGU-K wear rates and Car_Engine_UpdateWear the engine's (obf).
+    ERS_PLAIN(SWOFTY_CAR_ERS_MAX_DEPLOY_POWER, "ers.max_deploy_power", 0x28, 0, 2e6f, "CarErs.max_deploy_power"),
+    ERS_PLAIN(SWOFTY_CAR_ERS_DEPLOY_LIMIT, "ers.deploy_limit", 0x5c, 0, 1e8f, "CarErs.deploy_limit_mguk"),
+    ERS_PLAIN(SWOFTY_CAR_ERS_HARVEST_LIMIT, "ers.harvest_limit", 0x19f4, 0, 1e8f, "CarErs.lap_harvest_limit"),
+    ERS_PLAIN(SWOFTY_CAR_ERS_HARVEST_EFFICIENCY_MGUK, "ers.harvest_efficiency_mguk", 0x68, 0, 4,
+              "CarErs.energy_harvest_efficiency_mguk"),
+    ERS_PLAIN(SWOFTY_CAR_ERS_HARVEST_EFFICIENCY_MGUH, "ers.harvest_efficiency_mguh", 0x6c, 0, 4,
+              "CarErs.energy_harvest_efficiency_mguh"),
+    ERS_PLAIN(SWOFTY_CAR_ERS_MAX_BRAKE_TORQUE_MGUK, "ers.max_brake_torque_mguk", 0x70, 0, 1e4f, "CarErs.max_brake_torque_mguk"),
+    ERS_PLAIN(SWOFTY_CAR_ERS_EXHAUST_POWER_COEFFICIENT, "ers.exhaust_power_coefficient", 0x74, 0, 1e3f,
+              "CarErs.exhaust_power_coefficient"),
+    ERS_PLAIN(SWOFTY_CAR_ERS_WEAR_RATE_ES, "ers.wear_rate_es", 0xb28, 0, 1, "CarErs.base_wear_rate_es"),
+    ERS_PLAIN(SWOFTY_CAR_ERS_WEAR_RATE_MGUK, "ers.wear_rate_mguk", 0x1328, 0, 1, "CarErs.base_wear_rate_mguk"),
+    ENGINE_WEAR(SWOFTY_CAR_ENGINE_WEAR_ICE_RATE, wear_ice_rate, 0x1168),
+    ENGINE_WEAR(SWOFTY_CAR_ENGINE_WEAR_TC_RATE, wear_tc_rate, 0x16c8),
+    ENGINE_WEAR(SWOFTY_CAR_ENGINE_WEAR_MGUH_RATE, wear_mguh_rate, 0x1980),
+    ENGINE_WEAR(SWOFTY_CAR_ENGINE_WEAR_CE_RATE, wear_ce_rate, 0x1ee0),
+    // The deploy fraction per gear of each ERS mode (CarErs.modes[m].gear_modifier[gear + 1], index 2 is 1st).
+    ERS_GEARS(0, none),
+    ERS_GEARS(1, medium),
+    ERS_GEARS(2, overtake),
+    ERS_GEARS(3, hotlap),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 0, "ers.deploy_scale.none", "ers.none.gear_*"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 1, "ers.deploy_scale.medium", "ers.medium.gear_*"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 2, "ers.deploy_scale.overtake", "ers.overtake.gear_*"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 3, "ers.deploy_scale.hotlap", "ers.hotlap.gear_*"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 0, "ers.deploy_scale.gear_1", "ers.*.gear_1"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 1, "ers.deploy_scale.gear_2", "ers.*.gear_2"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 2, "ers.deploy_scale.gear_3", "ers.*.gear_3"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 3, "ers.deploy_scale.gear_4", "ers.*.gear_4"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 4, "ers.deploy_scale.gear_5", "ers.*.gear_5"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 5, "ers.deploy_scale.gear_6", "ers.*.gear_6"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 6, "ers.deploy_scale.gear_7", "ers.*.gear_7"),
+    GROUP(SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 7, "ers.deploy_scale.gear_8", "ers.*.gear_8"),
+    GROUP(SWOFTY_CAR_ERS_HARVEST_SCALE, "ers.harvest_scale", "ers.harvest_efficiency_*"),
+    GROUP(SWOFTY_CAR_PU_WEAR_SCALE, "engine.pu_wear_scale", "engine.wear_*_rate ers.wear_rate_*"),
 };
 
 #undef AI_CELL
+#undef ERS_PLAIN
+#undef ENGINE_WEAR
+#undef ERS_GEAR
+#undef ERS_GEARS
+#undef GROUP
 
 inline constexpr const char *RACECRAFT_ROWS[] = {"AiSystem.records_begin", "AiCarRecord.vehicle_index",
                                                  "AiCarRecord.driver_config", "site_Ai_BuildSystem_RecordPushed"};
@@ -315,6 +383,50 @@ inline const Field *field(uint32_t id)
     return i < 0 ? nullptr : &FIELDS[i];
 }
 
+// One pattern of a group's members: a field path with at most one '*', which matches any run of characters.
+inline bool glob_match(std::string_view pattern, std::string_view name)
+{
+    size_t star = pattern.find('*');
+    if (star == std::string_view::npos)
+        return pattern == name;
+    std::string_view head = pattern.substr(0, star), tail = pattern.substr(star + 1);
+    return name.size() >= head.size() + tail.size() && name.starts_with(head) && name.ends_with(tail);
+}
+
+inline bool group_names(const Field &group, const Field &member)
+{
+    if (group.kind != Kind::group || !group.members || member.kind == Kind::group)
+        return false;
+    std::string_view rest = group.members;
+    while (!rest.empty()) {
+        size_t space = rest.find(' ');
+        if (glob_match(rest.substr(0, space), member.name))
+            return true;
+        rest = space == std::string_view::npos ? std::string_view() : rest.substr(space + 1);
+    }
+    return false;
+}
+
+// Whether a layer on the field with id layer_field reaches the field f: its own layers, and its groups' layers.
+inline bool layer_reaches(uint32_t layer_field, const Field &f)
+{
+    if (layer_field == f.id)
+        return true;
+    static const auto table = [] {
+        std::vector<std::vector<uint32_t>> groups_of(FIELD_COUNT);
+        for (size_t m = 0; m < FIELD_COUNT; m++)
+            for (const Field &g : FIELDS)
+                if (group_names(g, FIELDS[m]))
+                    groups_of[m].push_back(g.id);
+        return groups_of;
+    }();
+    int i = field_index(f.id);
+    if (i < 0)
+        return false;
+    const std::vector<uint32_t> &groups = table[size_t(i)];
+    return std::find(groups.begin(), groups.end(), layer_field) != groups.end();
+}
+
 struct Env {
     std::function<bool(uintptr_t addr, void *out, size_t n)> read;
     std::function<bool(uintptr_t addr, const void *in, size_t n)> write;
@@ -331,6 +443,10 @@ struct Env {
     std::function<bool(bool lifted)> race_max_gate;
     std::function<uintptr_t(uint32_t index, uintptr_t car)> tyre_component;
     std::function<void(uintptr_t tyre_component)> tyre_refit;
+    // Car_Setup_ApplyTuning (setup entry, skip mask, setup block): applies every slider whose bit is clear in *skip.
+    std::function<void(uintptr_t entry, uint64_t *skip, uintptr_t block)> apply_tuning;
+    // The setup screen's cells of a slider (car_setup.sliders min, max and steps); false when they cannot be read.
+    std::function<bool(int slider, float &min, float &max, int &steps)> slider_cells;
     // Whether the KB row a field needs has its independent agree verify row; null means every row is ready.
     std::function<bool(const char *row)> row_ready;
     uintptr_t table = 0, count = 0;
@@ -480,7 +596,7 @@ template <class Tag> struct Ops {
     // The address of a field's storage on one car; sys is the system the field belongs to (for a rederive).
     static int locate(uintptr_t car, const Field &f, uintptr_t &sys, uintptr_t &at)
     {
-        if (f.kind == Kind::virt || f.kind == Kind::cell)
+        if (f.kind == Kind::virt || f.kind == Kind::cell || f.kind == Kind::group)
             return SWOFTY_ASSET_UNAVAILABLE;
         if (f.via == Via::system) {
             if (int r = system_at(car, f.system, sys); r != SWOFTY_ASSET_OK)
@@ -577,7 +693,7 @@ template <class Tag> struct Ops {
     {
         std::vector<LayerRec> mine;
         for (auto &l : all)
-            if (l.field == f.id)
+            if (layer_reaches(l.field, f))
                 mine.push_back(l);
         std::stable_sort(mine.begin(), mine.end(), [](const LayerRec &a, const LayerRec &b) {
             return a.priority != b.priority ? a.priority < b.priority : a.order < b.order;
@@ -591,8 +707,9 @@ template <class Tag> struct Ops {
     static bool has_layer(uint32_t index, uint32_t field)
     {
         std::lock_guard<std::mutex> g(lay_lock);
+        const Field *f = car_live::field(field);
         for (auto &l : layers)
-            if (l.field == field && (l.index == SWOFTY_CAR_ALL || l.index == index))
+            if (f && layer_reaches(l.field, *f) && (l.index == SWOFTY_CAR_ALL || l.index == index))
                 return true;
         return false;
     }
@@ -620,6 +737,22 @@ template <class Tag> struct Ops {
         ai_active = ai;
     }
 
+    // A group's own layers composed from 1: the factor it puts on each of its members.
+    static float group_scale(uint32_t index, const Field &group)
+    {
+        float v = 1;
+        std::vector<LayerRec> mine;
+        for (auto &l : layers_of(index))
+            if (l.field == group.id)
+                mine.push_back(l);
+        std::stable_sort(mine.begin(), mine.end(), [](const LayerRec &a, const LayerRec &b) {
+            return a.priority != b.priority ? a.priority < b.priority : a.order < b.order;
+        });
+        for (auto &l : mine)
+            v *= l.value;
+        return v;
+    }
+
     static int op_get(uint32_t index, const void *handle, uint32_t id, float *value)
     {
         const Field *f = field(id);
@@ -631,6 +764,12 @@ template <class Tag> struct Ops {
             if (index >= MAX_CARS)
                 return SWOFTY_ASSET_INVALID;
             *value = virt[index][f->vslot].load();
+            return SWOFTY_ASSET_OK;
+        }
+        if (f->kind == Kind::group) {
+            if (index >= MAX_CARS)
+                return SWOFTY_ASSET_INVALID;
+            *value = group_scale(index, *f);
             return SWOFTY_ASSET_OK;
         }
         if (f->kind == Kind::cell) {
@@ -719,7 +858,7 @@ template <class Tag> struct Ops {
         const Field *f = field(id);
         if (!f || !std::isfinite(value) || value < f->lo || value > f->hi)
             return SWOFTY_ASSET_INVALID;
-        if (!ready(*f) || f->kind == Kind::cell)
+        if (!ready(*f) || f->kind == Kind::cell || f->kind == Kind::group)
             return SWOFTY_ASSET_UNAVAILABLE;
         if (f->kind == Kind::virt) {
             if (index >= MAX_CARS)
@@ -802,9 +941,9 @@ template <class Tag> struct Ops {
         std::unique_lock<std::mutex> g(slot_lock);
         for (size_t i = 0; i < FIELD_COUNT; i++) {
             const Field &f = FIELDS[i];
-            if (f.kind == Kind::virt)
+            if (f.kind == Kind::virt || f.kind == Kind::group)
                 continue;
-            bool want = std::any_of(mine.begin(), mine.end(), [&](const LayerRec &l) { return l.field == f.id; });
+            bool want = std::any_of(mine.begin(), mine.end(), [&](const LayerRec &l) { return layer_reaches(l.field, f); });
             if (f.kind == Kind::cell) {
                 apply_cell(index, f, want, mine);
                 continue;
@@ -871,7 +1010,8 @@ template <class Tag> struct Ops {
                          uint32_t *token)
     {
         const Field *f = field(id);
-        if (!f || op > SWOFTY_CAR_OP_ADD || !std::isfinite(value) || (index != SWOFTY_CAR_ALL && index >= MAX_CARS))
+        if (!f || op > SWOFTY_CAR_OP_ADD || !std::isfinite(value) || (index != SWOFTY_CAR_ALL && index >= MAX_CARS) ||
+            (f->kind == Kind::group && (op != SWOFTY_CAR_OP_SCALE || value < f->lo || value > f->hi)))
             return SWOFTY_ASSET_INVALID;
         if (!ready(*f))
             return SWOFTY_ASSET_UNAVAILABLE;
@@ -1053,11 +1193,37 @@ template <class Tag> struct Ops {
         if (amount > 0 && rd(wing + SYSTEM_CAR, car))
             queue(car, What::damage, amount, part);
     }
-    static void setup_applied(uintptr_t f1_tuning, const int32_t *steps = nullptr)
+    // The setup a car last applied (Car_Setup_ApplyTuning's entry and block, read at its end site) and the tyre
+    // pressure steps an addon queued for its next stop (step + 1, 0 for none), sliders 21 to 24.
+    struct SetupSeen {
+        uintptr_t car = 0, entry = 0, block = 0;
+        bool has_steps = false;
+        int32_t steps[apply::content::SETUP_SLIDER_COUNT] = {};
+    };
+    static constexpr uint32_t PRESSURE_FIRST = 21, PRESSURES = 4;
+    static constexpr uintptr_t SETUP_ENTRY_CAR = 0x28;
+    static inline std::mutex setup_lock;
+    static inline SetupSeen setup_seen[MAX_CARS];
+    static inline int32_t stop_steps[MAX_CARS][PRESSURES] = {};
+
+    static void setup_applied(uintptr_t f1_tuning, const int32_t *steps = nullptr, uintptr_t entry = 0, uintptr_t block = 0)
     {
-        uintptr_t car = 0;
-        if (rd(f1_tuning + SYSTEM_CAR, car))
-            queue(car, What::setup, 0, 0, steps);
+        uintptr_t car = 0, entry_car = 0;
+        if (!rd(f1_tuning + SYSTEM_CAR, car))
+            return;
+        uint8_t id = 0;
+        if (car && entry && block && rd(car + CAR_VEHICLE_ID, id) && id < MAX_CARS && rd(entry + SETUP_ENTRY_CAR, entry_car) &&
+            entry_car == car) {
+            std::lock_guard<std::mutex> g(setup_lock);
+            SetupSeen &s = setup_seen[id];
+            s.car = car;
+            s.entry = entry;
+            s.block = block;
+            s.has_steps = steps != nullptr;
+            if (steps)
+                std::copy(steps, steps + apply::content::SETUP_SLIDER_COUNT, s.steps);
+        }
+        queue(car, What::setup, 0, 0, steps);
     }
 
     static std::vector<Pending> take()
@@ -1246,6 +1412,89 @@ template <class Tag> struct Ops {
         return SWOFTY_ASSET_OK;
     }
 
+    static int op_setup_slider(uint32_t index, uint32_t slider, int32_t *step, int32_t *steps, float *min, float *max)
+    {
+        if (slider >= uint32_t(apply::content::SETUP_SLIDER_COUNT) || !step)
+            return SWOFTY_ASSET_INVALID;
+        uintptr_t car = 0;
+        if (int r = car_at(index, nullptr, car); r != SWOFTY_ASSET_OK)
+            return r;
+        {
+            std::lock_guard<std::mutex> g(setup_lock);
+            const SetupSeen &s = setup_seen[index];
+            if (!s.has_steps || s.car != car)
+                return SWOFTY_ASSET_LATE;
+            *step = s.steps[slider];
+        }
+        float mn = 0, mx = 0;
+        int st = 0;
+        bool cells = env.slider_cells && env.slider_cells(int(slider), mn, mx, st);
+        if (steps)
+            *steps = cells ? st : 0;
+        if (min)
+            *min = cells ? mn : 0;
+        if (max)
+            *max = cells ? mx : 0;
+        return cells || (!steps && !min && !max) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
+    }
+
+    static int op_queue_setup_step(uint32_t index, uint32_t slider, int32_t step)
+    {
+        if (slider < PRESSURE_FIRST || slider >= PRESSURE_FIRST + PRESSURES || step < -1)
+            return SWOFTY_ASSET_INVALID;
+        if (!env.apply_tuning)
+            return SWOFTY_ASSET_UNAVAILABLE;
+        uintptr_t car = 0;
+        if (int r = car_at(index, nullptr, car); r != SWOFTY_ASSET_OK)
+            return r;
+        float mn = 0, mx = 0;
+        int st = 0;
+        if (step > 0 && env.slider_cells && env.slider_cells(int(slider), mn, mx, st) && step > st)
+            return SWOFTY_ASSET_INVALID;
+        std::lock_guard<std::mutex> g(setup_lock);
+        stop_steps[index][slider - PRESSURE_FIRST] = step + 1;
+        return SWOFTY_ASSET_OK;
+    }
+
+    // At a stop, once the crew has fitted the car's tyres: the queued pressure steps go into the block the car last
+    // applied, and Car_Setup_ApplyTuning re-applies those sliders alone (every other bit of the skip mask set), which
+    // sets the fitted tyres' pressures and fires car.setup.applied with the new steps. Returns the sliders applied.
+    static uint32_t stop_tyres_fitted(uint32_t index)
+    {
+        if (index >= MAX_CARS || !env.apply_tuning)
+            return 0;
+        SetupSeen s;
+        int32_t queued[PRESSURES] = {};
+        {
+            std::lock_guard<std::mutex> g(setup_lock);
+            s = setup_seen[index];
+            std::copy(stop_steps[index], stop_steps[index] + PRESSURES, queued);
+            std::fill(stop_steps[index], stop_steps[index] + PRESSURES, 0);
+        }
+        uint64_t skip = ~uint64_t(0);
+        for (uint32_t i = 0; i < PRESSURES; i++)
+            if (queued[i])
+                skip &= ~(uint64_t(1) << (PRESSURE_FIRST + i));
+        uintptr_t car = 0, entry_car = 0;
+        uint8_t select = 0;
+        if (skip == ~uint64_t(0) || car_at(index, nullptr, car) != SWOFTY_ASSET_OK || s.car != car || !s.entry || !s.block ||
+            !rd(s.entry + SETUP_ENTRY_CAR, entry_car) || entry_car != car ||
+            !rd(s.block + apply::content::SETUP_BLOCK_SELECT, select))
+            return 0;
+        uintptr_t at = s.block + (select ? apply::content::SETUP_BLOCK_STEPS_ALT : apply::content::SETUP_BLOCK_STEPS);
+        uint32_t applied = 0;
+        for (uint32_t i = 0; i < PRESSURES; i++) {
+            if (!queued[i])
+                continue;
+            int32_t v = queued[i] - 1;
+            if (!env.write || !env.write(at + (PRESSURE_FIRST + i) * 4, &v, sizeof v))
+                return 0;
+            applied |= 1u << i;
+        }
+        env.apply_tuning(s.entry, &skip, s.block);
+        return applied;
+    }
+
     static inline const SwoftyCarOps table = {
         SWOFTY_CAR_OPS_VERSION,
         op_available,
@@ -1260,6 +1509,8 @@ template <class Tag> struct Ops {
         op_unlock_fuel_mixes,
         op_fuel_mix,
         op_set_fuel_mix,
+        op_setup_slider,
+        op_queue_setup_step,
     };
 };
 

@@ -112,7 +112,8 @@ game
 │  ├─ ui.route.open                cancel    a route is about to run; replace = it doesn't
 │  ├─ ui.vm.resolve                modify    hot: a view-model path is looked up
 │  ├─ lang.lookup                  modify    hot: a text key is looked up
-│  └─ hud.mfd.pages                modify    the race HUD's MFD pages; hide only
+│  ├─ hud.mfd.pages                modify    the race HUD's MFD pages; hide only
+│  └─ hud.mfd.row                  notify    the player changed an addon's MFD row
 │
 ├─ career
 │  ├─ career.starting              cancel    a career route; replace = career::block
@@ -224,6 +225,7 @@ The UI points, all in `swofty/systems/ui.hpp` and all `Fired::game` (the core in
 | `ui.vm.resolve` | `ui::events::VmResolve` | 2 | modify | yes |
 | `lang.lookup` | `ui::events::LangLookup` | 1 | modify | yes |
 | `hud.mfd.pages` | `ui::events::MfdPages` | 1 | modify | no |
+| `hud.mfd.row` | `hud::mfd::events::Row` | 1 | notify | no |
 
 `ai.controller.update` and `car.controllers.rebuilt` need the in-game checks T145 and T144. `session.lap` fires from the core's ERS new-lap site (see [Sessions](/std/systems/sessions#a-cars-lap)). `session.flag`, `session.safety_car.deploy`, `session.red_flag`, `session.sector`, `session.car.status` and the race control messages (`session.penalty`, `session.penalty.served`, `session.drs`, `session.start_lights`, `session.safety_car.phase`, `session.fastest_lap`, `session.classification`, `session.start_reaction`) fire from the live state's frame tick while the `telemetry` feature is on (see [Race control](/reference/std/race-control)). `car.tyre.damage` fires from the same tick (see [Tyre damage](/reference/std/tyre-damage)). `car.built` and `car.reset` fire once per built or re-read car on the next frame (see [Car physics](/std/systems/car-physics#changing-a-car-live)); `car.vtf.read` and `car.upgrades.fit` are not fired yet. `car.parts.register`, `car.damage`, `session.pit`, `session.pit_stop` and `session.pit_stop.tyres` fire from the game ([Car physics](/std/systems/car-physics#events)). `session.end` and `session.unload` fire from the flow hook: `session.end` when the session state exits (or on a restart), `session.unload` when unloading begins (see [Events reference](/reference/std/events)). `game.pause` and `game.resume` fire when the game's pause reason mask goes from 0 to non-zero and back to 0 (see [Events reference](/reference/std/events#pause-and-resume)), and `on_frame` keeps running in the pause menu ([Pausing](/std/systems/failures#pausing)). `session.weather.setup` fires from the core's weather setup wrap with `SWOFTY_WEATHER_CHAIN=1` on the KB build and Steam 1.0.145 (see [Weather](/std/systems/weather#the-setup-event)). The other points in the tree (`session.state.enter`, `session.results.finalise`, `career.season.process` and the rest of the session group) are the design for later headers; addons made for 1.5 and earlier subscribe to some of these moments by shorter names, which still work: see [Compatibility](/std/compatibility#events).
 

@@ -13,6 +13,8 @@ size_t settings_mfd_rows();
 bool settings_mfd_step(size_t row, int dir);
 // The id of the addon whose code holds `from` (empty when none), and in `dll` that module's name.
 std::string settings_addon(const void *from, std::string &dll);
+// True when the addon with that id is enabled in the current launch profile (native or data-only).
+bool settings_addon_on(const char *id);
 int settings_get(const char *id, uint32_t type, SwoftySettingValue *out);
 int settings_watch(const char *id, SwoftySettingFn fn, void *user);
 bool settings_command(uint32_t hash);

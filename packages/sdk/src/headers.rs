@@ -30,3 +30,5 @@ pub const TIMING_HEADER: &str = include_str!("../include/swofty/timing.hpp");
 pub const FAKE_HUD_HEADER: &str = include_str!("../include/swofty/fake_hud.hpp");
 pub const LIVE_HEADER: &str = include_str!("../include/swofty/live.hpp");
 pub const FAKE_LIVE_HEADER: &str = include_str!("../include/swofty/fake_live.hpp");
+pub const ADDONS_HEADER: &str = include_str!("../include/swofty/addons.hpp");
+pub const MFD_HEADER: &str = include_str!("../include/swofty/mfd.hpp");

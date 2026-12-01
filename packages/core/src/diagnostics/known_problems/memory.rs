@@ -1,5 +1,5 @@
 use super::evidence::Evidence;
-use super::wording::{list, name};
+use super::wording::{SEND_LOGS, list, name};
 use super::{Crash, Diagnosis};
 
 /// Imported Sepang, the heaviest imported track: the track code of its package.
@@ -254,9 +254,30 @@ pub(super) fn windows_memory(e: &Evidence) -> Diagnosis {
     }
 }
 
+fn particle_heap() -> Diagnosis {
+    Diagnosis {
+        id: "particle_heap",
+        title: "F1 25 ran out of memory for smoke, spray and sparks".to_owned(),
+        what: "F1 25 keeps a fixed amount of memory for the smoke, spray and spark effects of the cars, and it \
+               filled up as a race was starting, so the game closed. The screen goes black first. It is a limit \
+               in the game, not your PC's memory."
+            .to_owned(),
+        steps: vec![
+            "Instead of Restart Session or a red flag restart, leave to the main menu and start the session again."
+                .to_owned(),
+            "Close F1 25 and press Play again after two or three races or restarts in one run of the game."
+                .to_owned(),
+            SEND_LOGS.to_owned(),
+        ],
+    }
+}
+
 pub(super) fn heap_exhausted(c: &Crash) -> Option<Diagnosis> {
     let e = c.evidence;
     let (code, message) = heap_error(e)?;
+    if code == 0xc && message.contains("'PARAMETER_STUDIO'") {
+        return Some(particle_heap());
+    }
     if code == 0xc && message.contains("'GAME_DEFAULT'") {
         if absurd_request(&message) && replay_state_dropped(e) {
             return Some(replay_state());

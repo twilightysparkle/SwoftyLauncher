@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/runtime/json.hpp"
@@ -68,7 +69,18 @@ struct AddonSettings {
     std::vector<std::string> enable_commands;
     std::vector<Option> options;
     int enabled = -1;
+    bool active = false;
 };
+
+inline bool addon_on(const std::vector<AddonSettings> &addons, std::string_view id)
+{
+    if (id.empty())
+        return false;
+    for (const auto &a : addons)
+        if (a.id == id)
+            return a.active;
+    return false;
+}
 
 struct Command {
     int kind;

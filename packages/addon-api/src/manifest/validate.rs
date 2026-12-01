@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::manifest::compat::Platform;
-use crate::manifest::hud::{HudMfd, MFD_ROWS_MAX, MFD_TEXT_MAX};
+use crate::manifest::hud::{
+    HudMfd, HudMfdPage, HudMfdRow, MFD_PAGE_TITLE_MAX, MFD_ROW_ID_MAX, MFD_ROW_LABEL_MAX, MFD_ROW_VALUE_MAX,
+    MFD_ROW_VALUES_MAX, MFD_ROWS_MAX, MFD_TEXT_MAX, MfdRowPage,
+};
 use crate::manifest::kind::ExperimentalFeature;
 use crate::manifest::options::{Binds, OptionType};
 use crate::manifest::postfx::{
@@ -27,6 +30,78 @@ pub fn https_url(url: &str) -> Option<&str> {
     url.strip_prefix("https://")
         .filter(|rest| !rest.is_empty())
         .map(|_| url)
+}
+
+fn valid_row_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MFD_ROW_ID_MAX
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+fn short_text(text: &str, max: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= max
+}
+
+fn validate_mfd_row(r: &HudMfdRow) -> std::result::Result<(), String> {
+    if !valid_row_id(&r.id) {
+        return Err(format!(
+            "id {:?} must be 1 to {MFD_ROW_ID_MAX} of a-z, 0-9 and _",
+            r.id
+        ));
+    }
+    if !short_text(&r.label, MFD_ROW_LABEL_MAX) {
+        return Err(format!("label must be 1 to {MFD_ROW_LABEL_MAX} characters"));
+    }
+    if r.values.is_empty() || r.values.len() > MFD_ROW_VALUES_MAX {
+        return Err(format!("values must list 1 to {MFD_ROW_VALUES_MAX} texts"));
+    }
+    if let Some(k) = r.values.iter().position(|v| !short_text(v, MFD_ROW_VALUE_MAX)) {
+        return Err(format!("values[{k}] must be 1 to {MFD_ROW_VALUE_MAX} characters"));
+    }
+    if r.default >= r.values.len() {
+        return Err(format!("default {} is past the last value", r.default));
+    }
+    Ok(())
+}
+
+fn validate_mfd_rows(rows: &[HudMfdRow]) -> std::result::Result<(), String> {
+    if rows.is_empty() {
+        return Err("list at least one row".into());
+    }
+    let mut seen = BTreeMap::new();
+    for (i, r) in rows.iter().enumerate() {
+        validate_mfd_row(r).map_err(|e| format!("[{i}].{e}"))?;
+        if seen.insert(r.id.as_str(), ()).is_some() {
+            return Err(format!("[{i}].id {} is listed twice", r.id));
+        }
+    }
+    for page in MfdRowPage::ALL {
+        let n = rows.iter().filter(|r| r.page == page).count();
+        if n > page.capacity() {
+            return Err(format!(
+                "the {} page holds {} rows, {n} listed",
+                page.name(),
+                page.capacity()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_mfd_page(page: Option<&HudMfdPage>, rows: &[HudMfdRow]) -> std::result::Result<(), String> {
+    let on_page = rows.iter().any(|r| r.page == MfdRowPage::Addon);
+    match page {
+        Some(p) if !short_text(&p.title, MFD_PAGE_TITLE_MAX) => Err(format!(
+            "hud.mfd_page.title must be 1 to {MFD_PAGE_TITLE_MAX} characters"
+        )),
+        Some(_) if !on_page => Err("hud.mfd_page names a page no row of hud.mfd_rows is on".into()),
+        None if on_page => {
+            Err("hud.mfd_rows puts rows on the addon page; give it a hud.mfd_page title".into())
+        }
+        _ => Ok(()),
+    }
 }
 
 impl AddonManifest {
@@ -176,6 +251,13 @@ impl AddonManifest {
         }
         if let Some(m) = self.hud.as_ref().and_then(|h| h.mfd.as_ref()) {
             self.validate_mfd(m).or_else(|e| fail(format!("hud.mfd: {e}")))?;
+        }
+        if let Some(h) = &self.hud {
+            let rows = h.mfd_rows.as_deref().unwrap_or_default();
+            if h.mfd_rows.is_some() {
+                validate_mfd_rows(rows).or_else(|e| fail(format!("hud.mfd_rows: {e}")))?;
+            }
+            validate_mfd_page(h.mfd_page.as_ref(), rows).or_else(fail)?;
         }
         if let Some(l) = &self.launcher {
             if l.program.is_empty() {

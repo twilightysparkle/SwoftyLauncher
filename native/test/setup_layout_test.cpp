@@ -87,6 +87,20 @@ int main()
     auto titles = c::title_overrides(l, keys);
     expect(titles.size() == 2 && titles[0].key == "lng_cs_aerodynamics_title" && titles[1].text == "Fuel mix",
            "titles go on the game's tab title keys");
+    auto stock = c::title_overrides(l);
+    expect(stock.size() == 2 && stock[0].key == "lng_cs_fuel_load" && stock[1].key == "lng_cs_weight_distribution_title",
+           "the default title keys are the game's table");
+
+    auto app = l;
+    app.append = true;
+    app.sections[1].title.clear();
+    expect(c::check_layout(app).ok && c::title_overrides(app).size() == 1, "an append section may keep the game's title");
+    const uint32_t game[] = {26, 37};
+    auto rows = c::tab_rows(app, 7, game, 2);
+    expect(rows.size() == 5 && rows[0] == 26 && rows[1] == 37 && rows[2] == 38 && rows[4] == 40,
+           "append rows follow the game's and skip the ones it has");
+    expect(c::has_tab(app, 7) && !c::has_tab(app, 3), "has_tab names the tabs with a section");
+    expect(c::tab_rows(l, 3, game, 2).empty() && c::tab_rows(l, 7, game, 2).size() == 4, "replace rows are the layout's alone");
 
     std::map<int, std::pair<float, float>> cells;
     std::map<int, int> steps_cells;

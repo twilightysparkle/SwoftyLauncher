@@ -285,7 +285,8 @@ typedef struct SwoftyLiveSession {
     uint8_t start_lights;          // 1 to 5 lit, 0 from lights out (SWOFTY_LIVE_SHAVE_START_LIGHTS)
     uint8_t hud_visible;           // 1 while the game shows its race HUD (SWOFTY_LIVE_SHAVE_HUD)
     uint8_t hud_hidden_by;         // SWOFTY_LIVE_HUD_* bits: what hides it
-    uint8_t pad2[2];
+    uint8_t mfd_panel;             // the panel open on the player's MFD, 0xff closed (SWOFTY_LIVE_SHAVE_MFD)
+    uint8_t pad2;
     uint32_t reserved[1];
 } SwoftyLiveSession;
 ```
@@ -309,6 +310,7 @@ if (auto f = live::fastest_lap(*s))
 | `live::pit_window(s)` | `live::PitWindow{ideal_lap, latest_lap, rejoin_position}` |
 | `live::hud_visible(s)` | `std::optional<bool>`: whether the game shows its race HUD now; empty when the bit is clear |
 | `live::hud_hidden_by(s)` | the `SWOFTY_LIVE_HUD_*` bits that hide it, 0 while it shows |
+| `live::mfd_panel(s)`, `live::mfd_open(s)` | the panel open on the player's MFD (`SWOFTY_LIVE_MFD_CLOSED` closed), empty when the bit is clear; whether it is open, false when the bit is clear |
 
 ### The race HUD
 
@@ -333,6 +335,8 @@ void on_frame(double)
 | `SWOFTY_LIVE_HUD_PAUSED` | a held pause reason (`swofty::view::pause_reasons()`), the pause menu among them |
 
 `hud_visible` is 1 while driving (from the start lights on) and while spectating (the spectator HUD). The value comes from the game's flow states (the `[view] kind=… flags=…` log lines) and its pause calls, the same sources as [`swofty::view`](./events#pause-and-resume) and the post-processing view. At lights out the game passes through unnamed flow states for two or three frames between the start lights and the race; a menu reading that lasts 100 ms or less straight after the HUD showed keeps `hud_visible` at 1, so a menu that opens from driving reads hidden up to 100 ms late. The game's own HUD setting (HUD off in the options) is not read. `SWOFTY_LIVE_SHAVE_HUD` is clear until the core has seen a flow state, and `live::session()` itself is empty outside a session.
+
+The game's MFD sits in the bottom right of the screen, and its tallest pages (an addon page with many rows) reach up to the middle of the screen. An overlay drawn in that corner moves or hides while `live::mfd_open(*s)` is true, so the MFD stays readable. `mfd_panel` is the game's `m_mfdPanelIndex` from its UDP telemetry, so the bit is clear while the game's UDP output is off; in a race 0 is the car setup page, 1 pits, 2 damage, 3 engine, 4 temperatures, and the pages after those (addon pages among them) count on from 5.
 
 The watched car follows the spectator director only while the spectator HUD is up. The safety car cinematic and the winner sequence also switch the director on, and those do not count. A red flag is reported when the game's red flag system says so, or when every marshal zone reads red; the game's own byte stayed 0 through a red flag in a race, so the zones are the second witness. The safety car value is 0 while a red flag is out, because the game's byte also reads 1 then.
 
@@ -599,6 +603,7 @@ The values below have no verified memory source. The core decodes them from the 
 | `safety_car_phase` | `SHAVE_SAFETY_CAR_PHASE` | Event `SCAR` `eventType` | yes | yes |
 | `drs_enabled`, `drs_reason` | `SHAVE_DRS` | Event `DRSE`, `DRSD` (`reason` in 2025) | yes | yes |
 | `start_lights` | `SHAVE_START_LIGHTS` | Event `STLG` `numLights`, `LGOT` | yes | yes |
+| `mfd_panel` | `SHAVE_MFD` | Car Telemetry (6) `m_mfdPanelIndex` | yes | yes |
 | `fastest_lap_*` | `SHAVE_FASTEST_LAP` | memory: the lowest `best_lap_ms` of every car while lap times read (Steam); else Event `FTLP` | yes | yes |
 | `driver_status` | `HAVE_DRIVER_STATUS` | Lap Data (2) `m_driverStatus` | yes | yes |
 | `pit_lane_*`, `pit_stop_ms` | `HAVE_PIT_TIMING` | Lap Data (2) `m_pitLaneTimerActive`, `m_pitLaneTimeInLaneInMS`, `m_pitStopTimerInMS` | yes | yes |

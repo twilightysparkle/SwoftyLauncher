@@ -22,8 +22,10 @@
 #include <swofty/mixin.hpp>
 #include <swofty/selector.hpp>
 
-#if defined(__clang__) && __has_warning("-Wmissing-designated-field-initializers")
+#if defined(__clang__)
+#if __has_warning("-Wmissing-designated-field-initializers")
 #pragma clang diagnostic ignored "-Wmissing-designated-field-initializers"
+#endif
 #endif
 
 // Record values (standard library 1.6): the value types records are made of, SWOFTY_RECORD, Keyed lists

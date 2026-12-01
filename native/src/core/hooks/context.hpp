@@ -31,6 +31,8 @@ struct Facts {
     std::string content, content_registry, content_owner;
     // The entrant list the session loads: the pressed box's list in Grand Prix and Time Trial (f1_1990_gp), the career's own in careers.
     std::string entrant_list;
+    // The setup mode the game's session settings name (f1, f1_26, swofty_f1, classic, f2), read when a session loads.
+    std::string game_setup_mode;
     std::vector<std::string> chain, owners;
     struct Career {
         std::string id, data_group;
@@ -52,6 +54,14 @@ struct Facts {
     std::vector<std::string> vehicle_packages;
     uint64_t epoch = 0;
 };
+
+// The session's setup mode: the active content package's (an addon may name its own), else the game's.
+inline const std::string &setup_mode_of(const Facts &f)
+{
+    if (f.session && !f.session->setup_mode.empty())
+        return f.session->setup_mode;
+    return f.game_setup_mode;
+}
 
 using RecordFn = std::function<std::string(const Facts &, std::string_view registry)>;
 
@@ -110,7 +120,7 @@ inline std::string part_json(const Facts &f, std::string_view part, const Record
                                                  {"track", ref(s.track)},
                                                  {"weather", Value(s.weather)},
                                                  {"laps", Value(s.laps)},
-                                                 {"setup_mode", Value(s.setup_mode)}}));
+                                                 {"setup_mode", Value(setup_mode_of(f))}}));
     }
     if (part == "player")
         return f.player ? swofty::json::dump(entrant_json(*f.player)) : std::string("null");
@@ -136,6 +146,8 @@ inline std::string summary(const Facts &f)
         s += ", " + std::to_string(f.career->year);
     if (!f.entrant_list.empty())
         s += ", list " + f.entrant_list;
+    if (!setup_mode_of(f).empty())
+        s += ", setup mode " + setup_mode_of(f);
     return s;
 }
 
@@ -347,7 +359,7 @@ private:
         case Op::year:
             return f.career && f.career->year >= n.from && f.career->year <= n.to;
         case Op::setup_mode:
-            return f.session && any_of(n.values, f.session->setup_mode);
+            return !setup_mode_of(f).empty() && any_of(n.values, setup_mode_of(f));
         case Op::entrant_list:
             return !f.entrant_list.empty() && any_of(n.values, f.entrant_list);
         case Op::vehicle_package:

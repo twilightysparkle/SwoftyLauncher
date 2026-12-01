@@ -3,6 +3,8 @@
 
 namespace swofty::game {
 
+using Ui_Append_SelectableRow_DisplayNameTick_t = void(void *self, uint32_t token, const char *display_name);
+inline constexpr fn<"Ui_Append_SelectableRow_DisplayNameTick", Ui_Append_SelectableRow_DisplayNameTick_t> Ui_Append_SelectableRow_DisplayNameTick{}; // L2 experimental
 using Ui_AssetHandleCache_FindOrCreate_t = void(void *cache, void *key, char *out_created);
 inline constexpr fn<"Ui_AssetHandleCache_FindOrCreate", Ui_AssetHandleCache_FindOrCreate_t> Ui_AssetHandleCache_FindOrCreate{}; // L2 experimental
 inline constexpr address<"Ui_Bind_ContractHubDriverRow"> Ui_Bind_ContractHubDriverRow{}; // L2 experimental

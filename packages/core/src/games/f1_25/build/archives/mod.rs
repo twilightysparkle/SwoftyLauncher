@@ -180,12 +180,13 @@ impl Pipeline<'_, '_> {
                 .filter_map(|o| run.addons.get(o))
                 .any(|m| m.id != id && m.requires.iter().any(|r| r.id == id))
         };
-        let mfd_rows = match inputs.menus {
-            true => crate::ui::mfd_rows(session),
-            false => Vec::new(),
+        let (mfd_rows, page_rows) = match inputs.menus {
+            true => (crate::ui::mfd_rows(session), crate::ui::page_rows(session)),
+            false => (Vec::new(), Vec::new()),
         };
+        let pit = inputs.menus && crate::ui::pit_info_on(session);
         let page = crate::ui::mfd_page_rows(&mfd_rows);
-        let mfd_edit = |data: &[u8]| crate::ui::mfd::templates(data, &page);
+        let mfd_edit = |data: &[u8]| crate::ui::mfd_templates(data, &page, &page_rows, pit);
         let gate = |data: &[u8]| crate::ui::patch::persistent_gate(data);
         let menus = inputs.menus;
         let screen_edit = |res: &str| {
@@ -205,7 +206,8 @@ impl Pipeline<'_, '_> {
             },
             erp_ops,
             hud_inputs,
-            (!page.is_empty()).then_some(&mfd_edit as crate::hud::TemplateBase),
+            (!page.is_empty() || !page_rows.is_empty() || pit)
+                .then_some(&mfd_edit as crate::hud::TemplateBase),
             Some(&screen_edit),
         )?;
         let owner = hud_inputs[0].addon.clone();

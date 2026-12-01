@@ -837,7 +837,15 @@ pub struct CarEngine {
     pub car: *mut CarLive,
     _pad_0x10: [u8; 0x8a0],
     pub vtf_limiter_rotation_rate: CarObfFloat,
-    _pad_0x8bc: [u8; 0x1c5c],
+    _pad_0x8bc: [u8; 0x8ac],
+    pub wear_ice_rate: CarObfFloat,
+    _pad_0x1174: [u8; 0x554],
+    pub wear_tc_rate: CarObfFloat,
+    _pad_0x16d4: [u8; 0x2ac],
+    pub wear_mguh_rate: CarObfFloat,
+    _pad_0x198c: [u8; 0x554],
+    pub wear_ce_rate: CarObfFloat,
+    _pad_0x1eec: [u8; 0x62c],
     pub max_torque: CarObfFloat,
     _pad_0x2524: [u8; 0x4],
     pub limiter_rotation_rate: f32,
@@ -848,6 +856,10 @@ pub struct CarEngine {
 }
 const _: () = assert!(core::mem::offset_of!(CarEngine, car) == 0x8);
 const _: () = assert!(core::mem::offset_of!(CarEngine, vtf_limiter_rotation_rate) == 0x8b0);
+const _: () = assert!(core::mem::offset_of!(CarEngine, wear_ice_rate) == 0x1168);
+const _: () = assert!(core::mem::offset_of!(CarEngine, wear_tc_rate) == 0x16c8);
+const _: () = assert!(core::mem::offset_of!(CarEngine, wear_mguh_rate) == 0x1980);
+const _: () = assert!(core::mem::offset_of!(CarEngine, wear_ce_rate) == 0x1ee0);
 const _: () = assert!(core::mem::offset_of!(CarEngine, max_torque) == 0x2518);
 const _: () = assert!(core::mem::offset_of!(CarEngine, limiter_rotation_rate) == 0x2528);
 const _: () = assert!(core::mem::offset_of!(CarEngine, rotation_rate) == 0x2538);
@@ -3678,6 +3690,90 @@ const _: () = assert!(core::mem::offset_of!(VisualCompound, stat_id) == 0x0);
 const _: () = assert!(core::mem::offset_of!(VisualCompound, audio_compound) == 0x50);
 
 #[repr(C)]
+pub struct VoiceRecogniserVtbl {
+    pub destroy: *mut c_void,
+    pub update: *mut c_void,
+    pub add_keyword_list: *mut c_void,
+    pub commit: *mut c_void,
+    pub set_active_list: *mut c_void,
+    pub has_active_list: *mut c_void,
+    pub start_listening: *mut c_void,
+    pub stop_listening: *mut c_void,
+    pub kind: *mut c_void,
+    pub config: *mut c_void,
+}
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, destroy) == 0x0);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, update) == 0x8);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, add_keyword_list) == 0x10);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, commit) == 0x18);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, set_active_list) == 0x20);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, has_active_list) == 0x28);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, start_listening) == 0x30);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, stop_listening) == 0x38);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, kind) == 0x40);
+const _: () = assert!(core::mem::offset_of!(VoiceRecogniserVtbl, config) == 0x48);
+const _: () = assert!(core::mem::size_of::<VoiceRecogniserVtbl>() == 0x50);
+
+#[repr(C)]
+pub struct VoiceRecognitionResult {
+    pub has_result: u8,
+    pub consumed: u8,
+    pub flag: u8,
+    _pad_0x3: [u8; 0x5],
+    pub hash: u64,
+    pub text_vtable: *mut c_void,
+    pub text_capacity: u64,
+    pub text_ptr: *mut c_char,
+    pub text: [c_char; 64],
+    pub confidence: f32,
+    _pad_0x6c: [u8; 0x4],
+}
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, has_result) == 0x0);
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, consumed) == 0x1);
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, flag) == 0x2);
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, hash) == 0x8);
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, text_vtable) == 0x10);
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, text_capacity) == 0x18);
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, text_ptr) == 0x20);
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, text) == 0x28);
+const _: () = assert!(core::mem::offset_of!(VoiceRecognitionResult, confidence) == 0x68);
+const _: () = assert!(core::mem::size_of::<VoiceRecognitionResult>() == 0x70);
+
+#[repr(C)]
+pub struct VoiceSpeechModule {
+    _pad_0x0: [u8; 0x10],
+    pub recogniser: *mut c_void,
+    _pad_0x18: [u8; 0x18],
+    pub language: i32,
+    _pad_0x34: [u8; 0x4],
+    pub recogniser_status: i32,
+    _pad_0x3c: [u8; 0x12c],
+    pub allocator: *mut c_void,
+    _pad_0x170: [u8; 0x1c],
+    pub listening: i32,
+    pub listen_seconds: f32,
+    _pad_0x194: [u8; 0x4],
+    pub on_audio_level: *mut c_void,
+    pub on_result: *mut c_void,
+    _pad_0x1a8: [u8; 0x86928],
+    pub active_list: *mut c_void,
+    _pad_0x86ad8: [u8; 0x48],
+    pub on_ui_action: *mut c_void,
+    pub on_ui_action_ctx: *mut c_void,
+}
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, recogniser) == 0x10);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, language) == 0x30);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, recogniser_status) == 0x38);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, allocator) == 0x168);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, listening) == 0x18c);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, listen_seconds) == 0x190);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, on_audio_level) == 0x198);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, on_result) == 0x1a0);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, active_list) == 0x86ad0);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, on_ui_action) == 0x86b20);
+const _: () = assert!(core::mem::offset_of!(VoiceSpeechModule, on_ui_action_ctx) == 0x86b28);
+
+#[repr(C)]
 pub struct WeatherAndTimeOfDayComponent {
     _pad_0x0: [u8; 0x2a0],
     pub weather_system: *mut GameWeatherSystem,
@@ -5032,6 +5128,8 @@ pub type Trk_SettingsSelectTrackTabVm_OnCommandRaised_t =
     unsafe extern "C" fn(vm: *mut c_void, cmd: *mut *mut u32) -> *mut c_char;
 pub type Trk_TimeTrialTrackSelectVm_OnCommandRaised_t =
     unsafe extern "C" fn(vm: *mut c_void, cmd: *mut *mut u32) -> u64;
+pub type Ui_Append_SelectableRow_DisplayNameTick_t =
+    unsafe extern "C" fn(self_: *mut c_void, token: u32, display_name: *const c_char);
 pub type Ui_AssetHandleCache_FindOrCreate_t =
     unsafe extern "C" fn(cache: *mut c_void, key: *mut c_void, out_created: *mut c_char);
 pub type Ui_Build_DriverCustomisationWillThumb_t = unsafe extern "C" fn(
@@ -5161,6 +5259,9 @@ pub type Vm_TeamHqTimeline_AnyDayBoolB_t = unsafe extern "C" fn(vm: *mut c_void,
 pub type Vm_TeamHqTimeline_GetCurrentDayIndex_t = unsafe extern "C" fn(vm: *mut c_void) -> u64;
 pub type Vm_TitleSponsorsLoyalty_RefreshFlags_t = unsafe extern "C" fn(vm: *mut c_void);
 pub type Vm_WizardTitleSlice_DestroyRange_t = unsafe extern "C" fn(begin: *mut c_void, end: *mut c_void);
+pub type Voice_Build_CommandList_t = unsafe extern "C" fn(commands: *mut c_void);
+pub type Voice_Create_Recogniser_Thunk_t =
+    unsafe extern "C" fn(config: *mut c_int, node: *mut c_void) -> *mut c_void;
 
 pub mod bindings {
     use super::{Binding, Status};
@@ -13809,6 +13910,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_VoiceCommands_OnUiAction: Binding = Binding {
+        id: "Game_VoiceCommands_OnUiAction",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_VotingManager_CastVote: Binding = Binding {
         id: "Game_VotingManager_CastVote",
         kind: "func",
@@ -20354,6 +20460,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ui_Append_SelectableRow_DisplayNameTick: Binding = Binding {
+        id: "Ui_Append_SelectableRow_DisplayNameTick",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ui_AssetHandleCache_FindOrCreate: Binding = Binding {
         id: "Ui_AssetHandleCache_FindOrCreate",
         kind: "func",
@@ -21476,6 +21587,16 @@ pub mod bindings {
     };
     pub const Vm_WizardTitleSlice_DestroyRange: Binding = Binding {
         id: "Vm_WizardTitleSlice_DestroyRange",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Voice_Build_CommandList: Binding = Binding {
+        id: "Voice_Build_CommandList",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Voice_Create_Recogniser_Thunk: Binding = Binding {
+        id: "Voice_Create_Recogniser_Thunk",
         kind: "func",
         status: Status::Experimental,
     };
@@ -23666,6 +23787,46 @@ pub mod bindings {
     };
     pub const site_Sess_WheelMapInsertCall: Binding = Binding {
         id: "site_Sess_WheelMapInsertCall",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_Aux1Switch: Binding = Binding {
+        id: "site_Snd_CarAudio_Aux1Switch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_Aux2Switch: Binding = Binding {
+        id: "site_Snd_CarAudio_Aux2Switch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_Aux3Switch: Binding = Binding {
+        id: "site_Snd_CarAudio_Aux3Switch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_CabinSwitch: Binding = Binding {
+        id: "site_Snd_CarAudio_CabinSwitch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_EngineSwitch: Binding = Binding {
+        id: "site_Snd_CarAudio_EngineSwitch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_ExhaustSwitch: Binding = Binding {
+        id: "site_Snd_CarAudio_ExhaustSwitch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_GearboxSwitch: Binding = Binding {
+        id: "site_Snd_CarAudio_GearboxSwitch",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Snd_CarAudio_SwitchesSet: Binding = Binding {
+        id: "site_Snd_CarAudio_SwitchesSet",
         kind: "site",
         status: Status::Experimental,
     };

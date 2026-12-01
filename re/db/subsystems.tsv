@@ -23,4 +23,5 @@ teams	Team	engine-re	open	team identity for new teams: entrants.teams rows and t
 tracks	Trk	trk-t5	open	track select screens (Grand Prix, Time Trial, career wizard) and their view models, the track list nodes they read, the TRACK_DATA record store and set query (track system 1.6.x: the guard and ui.track_select.build sites)
 ui	Ui	ui-idf	open	authored UI formats (!pkg .ui/UIDF node grammar, .uidb/.uir/scene .idf) + ERP UI packaging + the view-model binding runtime + how to edit/add menus and widgets
 vm	Vm	ui-re	open	UI view-model registry: node properties, setters, routes
+voice	Voice	mfd-voicecmd	open	the game's voice commands: the speech module, its keyword lists and recogniser interface (Microsoft Speech Platform 11 behind it), and the Talk-driven listening window
 wearables	Wear	re-wear	open	driver wear: helmet/suit/glove item rows, driver customisations (looks), team customisations per season (team kit), the customisation catalogue and the driver actor spawner's kit pick

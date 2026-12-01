@@ -22,6 +22,17 @@ void note_list(const std::string &name)
     swofty_core::hooks::update_facts([&](swofty_core::hooks::Facts &f) { f.entrant_list = name; });
 }
 
+void note_setup_mode(uintptr_t ctx)
+{
+    uintptr_t holder = 0, setup = 0, gsm = 0, gsm_holder = 0, gsm_name = 0;
+    std::string name;
+    if (!mem::read(ctx + MODE_SETUP, holder) || !holder || !mem::read(holder + SETUP_MODES, setup) || !setup ||
+        !mem::read(setup + SETUP_GAME_SETUP_MODE, gsm) || !gsm || !mem::read(gsm + SETUP_MODE_NAME, gsm_holder) || !gsm_holder ||
+        !mem::read(gsm_holder + 0x10, gsm_name) || !mem::c_string(gsm_name, name, 64))
+        name.clear();
+    swofty_core::hooks::update_facts([&](swofty_core::hooks::Facts &f) { f.game_setup_mode = name; });
+}
+
 constinit SessionLines lines;
 
 }
@@ -329,6 +340,7 @@ void session_load_held(LoadSeen &seen)
     if (!slot || !mem::read(slot, mgr) || !mgr || !mem::read(mgr + offsetof(swofty::game::GameManager, mode_context), ctx) ||
         !ctx)
         return;
+    note_setup_mode(ctx);
     if (!time_trial(reinterpret_cast<void *>(ctx))) {
         CareerSession career = career_session(ctx);
         leave_front_end(ctx, career.kept);

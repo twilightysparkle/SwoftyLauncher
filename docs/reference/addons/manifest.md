@@ -364,7 +364,38 @@ The page needs your addon on in the profile. An addon has at most one `hub_tab`.
 
 Each row shows the option's label and its current value. Launchers up to 1.5.26 reject a manifest with `hud`.
 
-Development switches in the game's environment: `SWOFTY_MFD_TEST=open` opens the ADDONS page every `SWOFTY_MFD_TEST_EVERY` seconds (6 by default) through the game's own MFD open call, and `SWOFTY_MFD_TEST=next` also steps the first row's option each time, which saves the value as a change in ADDON SETTINGS does. `SWOFTY_MFD_TEST_PANEL` opens another page of the main group by name, such as `car_settings_panel`. The launcher builds the page into the game's UI files when the addon is on; the core updates a row whenever the option changes. Rows from every addon with `hud.mfd` share the one page, at most 8 in all, in load order. Changing a value from the MFD is not built yet: players change the options in ADDON SETTINGS or on the **Addons** page.
+Development switches in the game's environment: `SWOFTY_MFD_TEST=open` opens the ADDONS page every `SWOFTY_MFD_TEST_EVERY` seconds (6 by default) through the game's own MFD open call, and `SWOFTY_MFD_TEST=next` also steps the first row's option each time, which saves the value as a change in ADDON SETTINGS does. `SWOFTY_MFD_TEST_PANEL` opens another page of the main group by name, such as `car_settings_panel`, or several in turn as a comma-separated list, and `SWOFTY_MFD_TEST_COUNT` stops after that many opens. The launcher builds the page into the game's UI files when the addon is on; the core updates a row whenever the option changes. Rows from every addon with `hud.mfd` share the one page, at most 8 in all, in load order. Changing a value from the MFD is not built yet: players change the options in ADDON SETTINGS or on the **Addons** page.
+
+### hud.mfd_rows
+
+`hud.mfd_rows` adds rows to the race MFD that the player changes with the MFD's own left and right: on the pit page after the tyre row, on the car settings page after the ERS row, or on your addon's own page.
+
+```json
+"hud": {
+  "mfd_rows": [
+    { "id": "front_pressure", "page": "pit_settings", "label": "FRONT PRESSURE", "values": ["-0.4", "-0.2", "0.0", "+0.2", "+0.4"], "default": 2, "icon": "tyres" },
+    { "id": "traffic", "page": "pit_settings", "label": "PITTING INTO TRAFFIC", "values": ["LOW", "MEDIUM", "HIGH"], "read_only": true },
+    { "id": "engine_map", "page": "car_settings", "label": "ENGINE MAP", "values": ["1 QUALI", "2 PUSH", "3 STANDARD"], "default": 2 },
+    { "id": "gaps", "page": "addon", "label": "GAPS", "values": ["ASK"] }
+  ],
+  "mfd_page": { "title": "RADIO" },
+  "pit_info": true
+}
+```
+
+| Field | Type | Value |
+|---|---|---|
+| `mfd_rows[].id` | string | 1 to 32 of `a-z`, `0-9` and `_`, unique in the addon. Your native code names the row by it. |
+| `mfd_rows[].page` | string | `pit_settings`, `car_settings` or `addon`. |
+| `mfd_rows[].label` | string | 1 to 24 characters, shown as written. The game's own rows are in capitals. |
+| `mfd_rows[].values` | array | 1 to 12 texts of 1 to 16 characters. Left and right step through them. A row with one value is an action row: left or right presses it and its value stays. |
+| `mfd_rows[].default` | number? | The index of the value the row starts on. Defaults to 0. |
+| `mfd_rows[].read_only` | bool? | The player cannot select or change the row; your addon sets its value. Defaults to false. |
+| `mfd_rows[].icon` | string? | One of the game's row icons, shown beside the label: `tyres`, `repair`, `fuel`, `brake_bias`, `differential` or `downforce`. Defaults to no icon. |
+| `mfd_page.title` | string | The header of your addon's own page, 1 to 24 characters. Required when a row is on `addon`, refused otherwise. |
+| `pit_info` | bool? | Adds an info line, a label over a value, under the pit window graphic and the pit lane timer. Your native code fills it with `set_pit_info`. Defaults to false. |
+
+The pit and car settings pages each hold 4 addon rows and the addon page 12, from every addon that is on, in load order; rows past that are left out. The addon page belongs to the first addon that is on and has `mfd_page`. Your addon reads, hears and sets its rows through `swofty/mfd.hpp`, described in [MFD rows](/reference/std/mfd). Launchers before 1.10.86 reject `hud.mfd_rows`, `hud.mfd_page` and `hud.pit_info`.
 
 ## operations
 

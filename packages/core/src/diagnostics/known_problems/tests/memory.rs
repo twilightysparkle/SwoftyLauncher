@@ -220,3 +220,26 @@ fn windows_running_out_of_memory_is_not_the_graphics_card() {
         format!("{COMMIT}2026-10-21 07:05:50.000 [1] [offline] module: winex11.drv @ 0x6ffffde80000\n");
     assert_eq!(diagnose(&e), None);
 }
+
+const PARTICLE_HEAP: &str = "\
+2026-11-30 16:16:24.482 [26292] [crash] Ne heap error 0xc (fatal) on thread 26292: Allocation error. Requested size:2384, Free Memory:106448, Largest Free Block:1712, HeapSize:27262976, Alignment: 16; heap 000000006E8A03E0 'PARAMETER_STUDIO', capacity 27262976, used 54419504, free 106448, largest free 1712
+2026-11-30 16:16:24.482 [16168] [crash] writing a crash report: fatal Ne heap error 0xc in heap 'PARAMETER_STUDIO': Allocation error. Requested size:2384, Free Memory:106448, Largest Free Block:1712, HeapSize:27262976, Alignment: 16
+";
+
+#[test]
+fn a_full_particle_heap_is_not_the_game_heap() {
+    let d = diagnose(&ev(PARTICLE_HEAP, &[])).unwrap();
+    assert_eq!(d.id, "particle_heap");
+    assert!(d.what.contains("smoke, spray and spark effects"), "{}", d.what);
+    assert!(d.steps[0].contains("main menu"), "{:?}", d.steps);
+}
+
+#[test]
+fn a_full_particle_heap_is_read_from_the_crash_report_too() {
+    let mut e = ev("", &[]);
+    e.report = Some(
+        "reason       fatal Ne heap error 0xc in heap 'PARAMETER_STUDIO': Allocation error. Requested size:2384, Free Memory:106448\n"
+            .to_owned(),
+    );
+    assert_eq!(diagnose(&e).unwrap().id, "particle_heap");
+}

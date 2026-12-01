@@ -23,6 +23,20 @@ _Static_assert(sizeof(SwoftyText) == 16, "text layout");
 _Static_assert(SWOFTY_MEM_VERSION == 1 && offsetof(SwoftyMem, readable) == 8 && offsetof(SwoftyMem, invalidate) == 16 &&
                    sizeof(SwoftyMem) == 24,
                "memory table version 1 layout");
+_Static_assert(SWOFTY_ADDONS_VERSION == 1 && offsetof(SwoftyAddons, version) == 4 && offsetof(SwoftyAddons, on) == 8 &&
+                   sizeof(SwoftyAddons) == 16,
+               "addons table version 1 layout");
+_Static_assert(SWOFTY_SPEECH_VERSION == 1 && offsetof(SwoftySpeech, mute) == 8 && offsetof(SwoftySpeech, say_event) == 24 &&
+                   offsetof(SwoftySpeech, unmute_event) == 64 && sizeof(SwoftySpeech) == 72 && sizeof(SwoftySpeechValue) == 16 &&
+                   offsetof(SwoftySpeechValue, value) == 8,
+               "speech table version 1 layout");
+_Static_assert(SWOFTY_MFD_VERSION == 1 && offsetof(SwoftyMfd, version) == 4 && offsetof(SwoftyMfd, value) == 8 &&
+                   offsetof(SwoftyMfd, set_value) == 16 && offsetof(SwoftyMfd, set_text) == 24 &&
+                   offsetof(SwoftyMfd, set_tone) == 32 && offsetof(SwoftyMfd, set_pit_info) == 40 && sizeof(SwoftyMfd) == 48,
+               "mfd table version 1 layout");
+_Static_assert(SWOFTY_MFD_OK == 0 && SWOFTY_MFD_OFF == 3 && SWOFTY_MFD_TONE_WHITE == 0 && SWOFTY_MFD_TONE_RED == 3 &&
+                   SWOFTY_MFD_TEXT_BYTES == 17 && SWOFTY_MFD_LABEL_BYTES == 25,
+               "mfd codes");
 _Static_assert(SWOFTY_TOO_SMALL == 4 && SWOFTY_SCOPE_CAREER == 2 && SWOFTY_SCOPE_AUTOMATIC == 3 && SWOFTY_PHASE_AFTER == 2,
                "codes");
 
@@ -40,10 +54,12 @@ int main(void)
     SwoftyCoreRegistryFn r = 0;
     SwoftyCoreHooksFn h = 0;
     SwoftyCoreServicesFn s = 0;
+    SwoftyCoreAddonsFn a = 0;
+    SwoftyCoreSpeechFn sp = 0;
     SwoftyAddonRegisterFn reg = 0;
     api.version = SWOFTY_API_VERSION;
     SwoftyEvBundleResolve b = {sizeof b, 1, 4, "game/williams_2026", "williams", "game/williams_2026", 0, 0};
-    if (api.registry || api.hooks || api.services || r || h || s || reg || phase_count() != 3 || b.size != 56)
+    if (api.registry || api.hooks || api.services || r || h || s || a || sp || reg || phase_count() != 3 || b.size != 56)
         return 1;
     printf("sdk_api_c_test: ok\n");
     return 0;

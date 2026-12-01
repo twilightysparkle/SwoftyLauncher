@@ -1,11 +1,13 @@
 // Host unit test for the radio module (std lib radio): the post checks (UTF-8 text, speaker, clip path, WAV length),
 // the per-addon rate limit, the one-channel queue that turns posted lines into radio.line, radio.line.start and
-// radio.line.end (core/audio/radio_logic.hpp), and swofty/fake_radio.hpp with the helpers in swofty/systems/radio.hpp.
+// radio.line.end (core/audio/radio_logic.hpp), the v2 clip mixer and transcript lines, and swofty/fake_radio.hpp with
+// the helpers in swofty/systems/radio.hpp.
 #include "core/audio/radio_logic.hpp"
 
 #include <swofty/fake_radio.hpp>
 #include <swofty/systems/radio.hpp>
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -22,13 +24,15 @@ static void expect(bool ok, const std::string &what)
     fails += !ok;
 }
 
-static_assert(sizeof(SwoftyRadioLine) == 40 && offsetof(SwoftyRadioLine, audio) == 32);
+static_assert(sizeof(SwoftyRadioLine) == 64 && offsetof(SwoftyRadioLine, audio) == 32);
+static_assert(offsetof(SwoftyRadioLine, clips) == 40 && offsetof(SwoftyRadioLine, clip_count) == 48 &&
+              offsetof(SwoftyRadioLine, gain) == 52 && offsetof(SwoftyRadioLine, flags) == 56);
 static_assert(sizeof(SwoftyRadio) == 32 && offsetof(SwoftyRadio, pending) == 24);
 static_assert(sizeof(rd::events::Line) == 412);
 static_assert(sizeof(rd::events::Started) == sizeof(rd::events::Line) && sizeof(rd::events::Ended) == sizeof(rd::events::Line));
 static_assert(offsetof(rd::events::Line, id) == 8 && offsetof(rd::events::Line, text) == 156 &&
               offsetof(rd::events::Line, addon) == 28 && offsetof(rd::events::Line, driver) == 92 &&
-              offsetof(rd::events::Line, reason) == 24);
+              offsetof(rd::events::Line, reason) == 24 && offsetof(rd::events::Line, flags) == 25);
 
 struct Sink {
     std::vector<rl::Moment> got;
@@ -373,6 +377,50 @@ static void game_radio_checks()
     expect(c.pending("x") == 1, "a preempted line is not played again");
 }
 
+static void handed_checks()
+{
+    rl::Channel c;
+    Sink s;
+    uint32_t a = 0, b = 0;
+    c.add("x", req("to the game", 0, 1, 2000), 0.0, a);
+    c.tick(0.1, 1, false, s);
+    expect(s.order() == "LS", "it starts");
+    expect(c.hand(a) && !c.hand(a + 1), "the playing line is handed to the game, no other");
+    s.clear();
+    c.tick(0.2, 1, true, s);
+    expect(s.order().empty(), "the game's radio does not preempt a handed line (it is the game's line)");
+    c.tick(5.0, 1, false, s);
+    expect(s.order().empty(), "its planned end does not end it");
+    c.handed_end(a, rd::End::finished);
+    c.tick(5.1, 1, false, s);
+    expect(s.order() == "E" && s.got[0].payload.reason == rd::End::finished, "the game's end ends it");
+    s.clear();
+    c.add("x", req("never played", 0, 1, 2000), 6.0, b);
+    c.tick(6.1, 1, false, s);
+    c.hand(b);
+    c.handed_end(b, rd::End::dropped);
+    c.handed_end(b, rd::End::finished);
+    c.tick(6.2, 1, false, s);
+    expect(s.order() == "LSE" && s.got[2].payload.reason == rd::End::dropped, "a carrier the game never played: dropped");
+    s.clear();
+    uint32_t d = 0;
+    c.add("x", req("slack", 0, 1, 2000), 7.0, d);
+    c.tick(7.1, 1, false, s);
+    c.hand(d);
+    c.tick(7.1 + 2.0 + rl::HAND_SLACK_SECONDS - 0.1, 1, false, s);
+    expect(s.order() == "LS", "the slack holds it");
+    c.tick(7.1 + 2.0 + rl::HAND_SLACK_SECONDS + 0.1, 1, false, s);
+    expect(s.order() == "LSE", "past the slack it finishes");
+    s.clear();
+    uint32_t e = 0;
+    c.add("x", req("cancel", 0, 1, 2000), 50.0, e);
+    c.tick(50.1, 1, false, s);
+    c.hand(e);
+    c.cancel("x", e);
+    c.tick(50.2, 1, false, s);
+    expect(s.order() == "LSE" && s.got[2].payload.reason == rd::End::cancelled, "a handed line is cancelled");
+}
+
 static void clip_tracker_checks()
 {
     rl::ClipTracker t;
@@ -473,6 +521,196 @@ static void session_checks()
     expect(c.pending("x") == 0 && !c.playing(), "and the channel is empty");
 }
 
+static rl::Pcm tone(uint32_t frames, int16_t value, uint32_t rate = 22050, uint16_t channels = 1)
+{
+    rl::Pcm p;
+    p.rate = rate;
+    p.channels = channels;
+    p.samples.assign(size_t(frames) * channels, value);
+    return p;
+}
+
+static std::optional<rl::Pcm> reread(const rl::Mixed &m) { return rl::read_pcm16(m.wav->data(), m.wav->size()); }
+
+static void mix_checks()
+{
+    std::vector<uint8_t> bytes = rl::wav_bytes(tone(441, 1234));
+    auto back = rl::read_pcm16(bytes.data(), bytes.size());
+    expect(back && back->rate == 22050 && back->channels == 1 && back->samples.size() == 441 && back->samples[7] == 1234,
+           "a 16-bit WAV reads back");
+    auto ms = rl::wav_duration_ms(bytes.data(), bytes.size(), bytes.size());
+    expect(ms && *ms == 20, "and its length is 20 ms");
+    std::vector<uint8_t> streamed = bytes;
+    streamed[40] = 0x00, streamed[41] = 0xff, streamed[42] = 0xff, streamed[43] = 0xff;
+    auto cut = rl::read_pcm16(streamed.data(), streamed.size());
+    expect(cut && cut->samples.size() == 441, "a streamed WAV's data size is cut to what the file holds");
+    std::vector<uint8_t> eight = bytes;
+    eight[34] = 8;
+    expect(!rl::read_pcm16(eight.data(), eight.size()), "8-bit PCM is refused");
+    std::vector<uint8_t> floats = bytes;
+    floats[20] = 3;
+    expect(!rl::read_pcm16(floats.data(), floats.size()) && !rl::read_pcm16(bytes.data(), 30),
+           "float and short files are refused");
+
+    auto joined = rl::mix_clips({tone(1000, 1000), tone(1000, 1000), tone(1000, 1000)}, 1.0f);
+    uint32_t fade = 22050 * rl::CROSSFADE_MS / 1000;
+    auto j = joined ? reread(*joined) : std::nullopt;
+    expect(j && j->samples.size() == 3000 - 2 * fade,
+           "three clips overlap by the crossfade: " + std::to_string(j ? j->samples.size() : 0));
+    bool flat = j.has_value();
+    for (size_t i = 0; j && i < j->samples.size(); i++)
+        flat = flat && j->samples[i] == 1000;
+    expect(flat, "a crossfade between equal clips keeps the level");
+    expect(joined && joined->ms == uint32_t((3000 - 2 * fade) * 1000 / 22050), "the mix's length is in ms");
+
+    auto ramp = rl::mix_clips({tone(1000, 0), tone(1000, 10000)}, 1.0f);
+    auto r = ramp ? reread(*ramp) : std::nullopt;
+    bool rising = r.has_value();
+    for (size_t i = 1000 - fade; r && i < 1000; i++)
+        rising = rising && r->samples[i] >= r->samples[i - 1] && r->samples[i] > 0 && r->samples[i] < 10000;
+    expect(rising && r->samples[1000] == 10000, "the crossfade rises from one clip into the next");
+
+    auto level = [](float gain, int16_t v) {
+        auto m = rl::mix_clips({tone(200, v)}, gain);
+        auto p = m ? reread(*m) : std::nullopt;
+        return p ? int(p->samples[100]) : -1;
+    };
+    expect(level(0.5f, 1000) == 500 && level(2.3f, 1000) == 2300 && level(4.0f, 1000) == 4000, "gain scales the samples");
+    expect(level(5.0f, 1000) == 4000 && level(0.0f, 1000) == 1000 && level(-1.0f, 1000) == 1000 &&
+               level(std::nanf(""), 1000) == 1000,
+           "gain is capped at 4, and 0, below 0 and NaN play as recorded");
+    const int ceiling = int(std::lround(32767.0 * std::pow(10.0, SWOFTY_RADIO_LIMIT_MILLIDB / 20000.0))) + 1;
+    expect(level(4.0f, 20000) <= ceiling && level(4.0f, 20000) >= ceiling - 2 && level(4.0f, -20000) >= -ceiling &&
+               level(4.0f, -20000) <= -ceiling + 2,
+           "a gained clip over full scale is held at the limiter's ceiling");
+    expect(level(1.0f, 32767) == 32767, "a mix that stays within full scale is not limited");
+
+    rl::Pcm burst = tone(22050, 1000);
+    for (size_t i = 11025; i < 11025 + 220; i++)
+        burst.samples[i] = int16_t(i % 2 ? 20000 : -20000);
+    auto limited = rl::mix_clips({burst}, 2.3f);
+    auto lp = limited ? reread(*limited) : std::nullopt;
+    int peak = 0;
+    bool falls = true;
+    for (size_t i = 0; lp && i < lp->samples.size(); i++)
+        peak = std::max(peak, std::abs(int(lp->samples[i])));
+    for (size_t i = 11025 - 40; lp && i < 11025; i++)
+        falls = falls && lp->samples[i] <= lp->samples[i - 1] && lp->samples[i] > 0;
+    expect(lp && peak <= ceiling && peak >= ceiling - 2, "a burst over full scale is held at the ceiling, not clipped");
+    expect(lp && lp->samples[10000] == 2300 && lp->samples[22000] == 2300, "the limiter leaves the rest of the line alone");
+    expect(lp && falls && lp->samples[11024] < 2300, "the gain ramps down ahead of the burst");
+    expect(!rl::mix_clips({tone(100, 1), tone(100, 1, 44100)}, 1.0f) &&
+               !rl::mix_clips({tone(100, 1), tone(100, 1, 22050, 2)}, 1.0f),
+           "clips of different rates or channel counts are refused");
+    expect(!rl::mix_clips({}, 1.0f) && !rl::mix_clips({tone(0, 1)}, 1.0f), "no clips, or an empty clip, are refused");
+    auto capped = rl::mix_clips({tone(22050, 5)}, 1.0f, rl::CROSSFADE_MS, 100);
+    expect(capped && capped->ms == 100, "a mix is cut at the line's longest length");
+    auto stereo = rl::mix_clips({tone(4800, 7, 48000, 2), tone(4800, 7, 48000, 2)}, 1.0f);
+    auto st = stereo ? reread(*stereo) : std::nullopt;
+    expect(st && st->channels == 2 && st->rate == 48000 && st->frames() == 9600 - 48000 * rl::CROSSFADE_MS / 1000,
+           "stereo clips mix by frames");
+    auto shorts = rl::mix_clips({tone(90, 7), tone(90, 7)}, 1.0f);
+    auto sh = shorts ? reread(*shorts) : std::nullopt;
+    expect(sh && sh->samples.size() == 180 - 30, "a short clip's crossfade is a third of it");
+}
+
+static rl::Request transcript(const char *text)
+{
+    rl::Request r = req(text, 0, 0, 0);
+    r.role = 1;
+    r.transcript = true;
+    return r;
+}
+
+static void transcript_checks()
+{
+    rl::Channel c;
+    Sink s;
+    uint32_t a = 0, b = 0, t = 0;
+    c.add("x", req("engineer talking", 0, 0, 5000), 0.0, a);
+    c.tick(0.1, 1, false, s);
+    expect(s.order() == "LS", "the engineer's line plays");
+    s.clear();
+    c.add("x", transcript("Box box, copy."), 0.2, t);
+    c.add("x", req("engineer reply", 2, 0, 5000), 0.2, b);
+    expect(c.queued() == 1 && c.showing() == 1 && c.pending("x") == 3, "a transcript is shown, not queued");
+    c.tick(0.3, 1, false, s);
+    expect(s.order() == "LLS" && s.got[2].payload.id == t, "it starts on the next tick while a line plays: " + s.order());
+    const rd::events::Line p = s.got[2].payload;
+    expect(rd::transcript(p) && p.has_audio == 0 && p.role == rd::Role::driver && !rd::transcript(s.got[0].payload),
+           "its payload says transcript, no audio");
+    expect(p.duration_ms == rl::planned_ms(0, 0, std::strlen("Box box, copy.")), "its length comes from the text");
+    s.clear();
+    c.tick(0.5, 1, true, s);
+    expect(s.order() == "E" && s.got[0].payload.id == a && s.got[0].payload.reason == rd::End::preempted,
+           "the game's radio preempts the engineer's line but not the transcript");
+    s.clear();
+    c.tick(1.2, 1, false, s);
+    expect(s.order() == "S" && s.got[0].payload.id == b, "the queued reply starts after the gap, transcript or not");
+    s.clear();
+    c.tick(0.3 + p.duration_ms / 1000.0 + 0.01, 1, false, s);
+    expect(s.order() == "E" && s.got[0].payload.id == t && s.got[0].payload.reason == rd::End::finished &&
+               rd::transcript(s.got[0].payload),
+           "the transcript ends after its own length: " + s.order());
+    expect(c.showing() == 0, "and is gone");
+
+    rl::Channel full;
+    uint32_t id = 0;
+    for (size_t i = 0; i < rl::QUEUE_LINES; i++)
+        full.add("x", transcript("words"), 0.0, id);
+    expect(full.add("x", transcript("one more"), 0.0, id) == SWOFTY_RADIO_FULL, "at most 16 transcripts show at once");
+    expect(full.add("x", req("a line"), 0.0, id) == SWOFTY_RADIO_OK, "and they take no queue room");
+
+    rl::Channel cut;
+    Sink s2;
+    uint32_t x = 0, y = 0;
+    cut.add("x", transcript("cancel me"), 0.0, x);
+    cut.add("x", transcript("lose me"), 0.0, y);
+    cut.tick(0.1, 3, false, s2);
+    expect(cut.cancel("y", x) == SWOFTY_RADIO_UNKNOWN && cut.cancel("x", x) == SWOFTY_RADIO_OK,
+           "only its own addon cancels a transcript");
+    s2.clear();
+    cut.tick(0.2, 3, false, s2);
+    expect(s2.order() == "E" && s2.got[0].payload.reason == rd::End::cancelled, "a cancelled transcript ends");
+    s2.clear();
+    cut.tick(0.3, 4, false, s2);
+    expect(s2.order() == "E" && s2.got[0].payload.id == y && s2.got[0].payload.reason == rd::End::lost,
+           "a session change ends a transcript as lost");
+}
+
+static void sdk_v2_checks()
+{
+    swofty::fake::Radio fake;
+    fake.install();
+    expect(rd::version() == 2 && rd::clips_supported() && rd::transcripts_supported(), "a version 2 core has clips");
+    rd::Message m;
+    m.text = "Car ahead, Leclerc, 1.4.";
+    m.vehicle = 0;
+    m.clips = {"voice/x16b680c4.wav", "voice/pause.c.wav", "voice/d.leclerc.m.wav"};
+    m.gain = 1.5f;
+    expect(rd::post(m).ok() && fake.posted().size() == 1 && fake.posted()[0].clips == m.clips && fake.posted()[0].gain == 1.5f &&
+               !fake.posted()[0].transcript,
+           "clips and gain reach the table");
+    rd::Message said;
+    said.text = "Box box, copy.";
+    said.vehicle = 0;
+    said.role = rd::Role::driver;
+    said.transcript = true;
+    expect(rd::post(said).ok() && fake.posted().size() == 2 && fake.posted()[1].transcript && fake.posted()[1].clips.empty(),
+           "a transcript reaches the table");
+    bool flagged = false;
+    swofty::events::on<rd::events::Started>().after(
+        [&](const rd::events::Started &l, const swofty::events::Context &) { flagged = rd::transcript(l); });
+    fake.start(fake.line(0, rd::Role::driver, "Box box, copy.", rd::Category::other, 1500, {}, false, true));
+    expect(flagged, "a receiver sees the transcript flag");
+    fake.set_version(1);
+    expect(!rd::clips_supported() && !rd::transcripts_supported(), "a version 1 core has neither");
+    expect(rd::post(said).result == rd::Result::off && fake.posted().size() == 2,
+           "a transcript is not posted to a version 1 core, where it would take the channel");
+    expect(rd::post(m).ok() && fake.posted().size() == 3 && fake.posted()[2].clips.empty() && fake.posted()[2].gain == 1.0f,
+           "clips on a version 1 core post the text only");
+}
+
 static void sdk_checks()
 {
     swofty::fake::Radio fake;
@@ -537,11 +775,15 @@ int main()
     clip_checks();
     cancel_checks();
     game_radio_checks();
+    handed_checks();
     clip_tracker_checks();
     room_checks();
     limits_checks();
     session_checks();
+    mix_checks();
+    transcript_checks();
     sdk_checks();
+    sdk_v2_checks();
     printf("%s\n", fails ? "FAILED" : "all ok");
     return fails ? 1 : 0;
 }

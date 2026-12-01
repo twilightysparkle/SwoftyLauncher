@@ -50,7 +50,61 @@ int main()
     expect(p.layout.sections[1].rows[0].min == 42.0f && p.layout.sections[1].rows[0].max == 40.0f,
            "a descending ballast row keeps its order");
 
-    for (const char *bad : {"tab-out-of-range", "tab-misspelt", "rows-empty", "row-without-name", "steps-zero", "no-sections"}) {
+    auto pu_doc = read(dir + "power_unit@1.1.json");
+    c::ParsedLayout pu;
+    ok = c::parse_setup_layout("power_unit", pu_doc["setup.layout"]["power_unit"], pu, &why);
+    expect(ok && pu.layout.append, "the append example parses in append mode: " + why);
+    const uint32_t tyres[] = {21, 22, 23, 24};
+    auto kept = c::tab_rows(pu.layout, 6, tyres, 4);
+    expect(kept.size() == 4 && kept[0] == 21 && kept[3] == 24, "append mode keeps a tab it has no section for");
+    auto added = c::tab_rows(pu.layout, 7, nullptr, 0);
+    expect(added.size() == 2 && added[0] == 37 && added[1] == 38, "append mode fills tab 7 when the game builds none");
+    const uint32_t ballast[] = {25, 37};
+    auto both = c::tab_rows(pu.layout, 7, ballast, 2);
+    expect(both.size() == 3 && both[0] == 25 && both[1] == 37 && both[2] == 38,
+           "append mode adds after the game's rows and never twice");
+    const auto &engine = pu.layout.sections[0].rows[0], &ers = pu.layout.sections[0].rows[1];
+    expect(c::controls_text(engine) && c::value_text(engine, 1, 3) == "Standard" && c::value_text(engine, 3, 3) == "Quali" &&
+               c::value_text(ers, 1, 6) == "Balanced" && c::value_text(ers, 6, 6) == "Custom 2" &&
+               c::range_text_of(engine, 3).empty(),
+           "the power unit rows show their labels at each step and no range text");
+    auto titles = c::title_overrides(pu.layout);
+    expect(titles.size() == 1 && titles[0].key == "lng_cs_weight_distribution_title" && titles[0].text == "Power unit",
+           "the section title goes on the tab's title key");
+    expect(c::tab_rows(p.layout, 6, tyres, 4).empty(), "replace mode leaves a tab without a section empty");
+    std::vector<c::ParsedLayout> modes{pu};
+    for (const char *mode : {"f1", "f1_26", "swofty_f1", "classic", "f2"}) {
+        h::Facts f;
+        f.session.emplace();
+        f.session->setup_mode = mode;
+        bool want = std::string(mode) == "f1" || std::string(mode) == "f1_26";
+        expect((c::pick_layout(modes, &f) == 0) == want,
+               std::string("the setup_mode scope ") + (want ? "takes " : "skips ") + mode);
+    }
+    for (const char *mode : {"f1", "f1_26", "swofty_f1", "classic"}) {
+        h::Facts f;
+        f.game_setup_mode = mode;
+        bool want = std::string(mode) == "f1" || std::string(mode) == "f1_26";
+        expect((c::pick_layout(modes, &f) == 0) == want,
+               std::string("the game's setup mode, with no content package, ") + (want ? "takes " : "skips ") + mode);
+    }
+    {
+        h::Facts f;
+        f.session.emplace();
+        f.session->setup_mode = "swofty.f1-1990/f1_1990";
+        f.game_setup_mode = "f1_26";
+        expect(c::pick_layout(modes, &f) < 0 && h::setup_mode_of(f) == "swofty.f1-1990/f1_1990",
+               "a content package's own setup mode wins over the game's");
+    }
+    auto untitled = swofty::json::parse(R"({"sections":[{"tab":1,"rows":[{"slider":"front_wing","name":"F"}]}]})");
+    c::ParsedLayout u;
+    expect(!c::parse_setup_layout("u", untitled, u, &why), "replace mode needs a section title");
+    untitled["mode"] = swofty::json::Value("append");
+    expect(c::parse_setup_layout("u", untitled, u, &why) && c::title_overrides(u.layout).empty(),
+           "an append section without a title keeps the game's");
+
+    for (const char *bad : {"tab-out-of-range", "tab-misspelt", "rows-empty", "row-without-name", "steps-zero", "no-sections",
+                            "mode-unknown@1.1"}) {
         auto rec = read(dir + "must-fail/" + bad + ".json");
         c::ParsedLayout q;
         std::string reason;

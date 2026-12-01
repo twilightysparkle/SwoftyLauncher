@@ -1432,6 +1432,7 @@ inline constexpr address<"Game_VirtualHelpPageVM_OnDeactivate"> Game_VirtualHelp
 inline constexpr address<"Game_VirtualPerformance_Initialise"> Game_VirtualPerformance_Initialise{}; // L2 experimental
 inline constexpr address<"Game_VirtualSession_Simulate"> Game_VirtualSession_Simulate{}; // L2 experimental
 inline constexpr address<"Game_VoPlaySoundEffectNode_Execute"> Game_VoPlaySoundEffectNode_Execute{}; // L2 experimental
+inline constexpr address<"Game_VoiceCommands_OnUiAction"> Game_VoiceCommands_OnUiAction{}; // L2 experimental
 inline constexpr address<"Game_VotingManager_CastVote"> Game_VotingManager_CastVote{}; // L2 experimental
 inline constexpr address<"Game_VotingManager_Destroy"> Game_VotingManager_Destroy{}; // L2 experimental
 inline constexpr address<"Game_VotingManager_HandleStatus"> Game_VotingManager_HandleStatus{}; // L2 experimental

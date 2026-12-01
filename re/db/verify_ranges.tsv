@@ -6,3 +6,5 @@ first	last	owner	granted	notes
 140000	149999	load-game	2026-11-18	the load-game lane and its blind verifiers (v110/load-game)
 150000	159999	spare	2026-11-18	unassigned: a lead renames the owner to a lane before any row draws from it
 160000	169999	saves	2026-11-19	the save overhaul lanes and their blind verifiers (v110/saves-*, v110/resume-list)
+180000	187999	mfd-overhaul	2026-11-30	the mfd overhaul lanes (mfd/*) and their blind verifiers
+188000	189999	mfdo-l3verify	2026-12-01	the blind verifier of the mfd overhaul voice command lane (mfd/voicecmd)

@@ -44,5 +44,13 @@ inline constexpr fn<"Snd_Request_JobWorker", Snd_Request_JobWorker_t> Snd_Reques
 inline constexpr data<"g_Snd_JobWorkerLock", void *> g_Snd_JobWorkerLock{}; // L2 experimental
 inline constexpr data<"g_Snd_JobWorkerOverflow", uint8_t[1152]> g_Snd_JobWorkerOverflow{}; // L2 experimental
 inline constexpr data<"g_Snd_JobWorkerPending", int32_t> g_Snd_JobWorkerPending{}; // L2 experimental
+inline constexpr site<"site_Snd_CarAudio_Aux1Switch"> site_Snd_CarAudio_Aux1Switch{}; // L2 experimental
+inline constexpr site<"site_Snd_CarAudio_Aux2Switch"> site_Snd_CarAudio_Aux2Switch{}; // L2 experimental
+inline constexpr site<"site_Snd_CarAudio_Aux3Switch"> site_Snd_CarAudio_Aux3Switch{}; // L2 experimental
+inline constexpr site<"site_Snd_CarAudio_CabinSwitch"> site_Snd_CarAudio_CabinSwitch{}; // L2 experimental
+inline constexpr site<"site_Snd_CarAudio_EngineSwitch"> site_Snd_CarAudio_EngineSwitch{}; // L2 experimental
+inline constexpr site<"site_Snd_CarAudio_ExhaustSwitch"> site_Snd_CarAudio_ExhaustSwitch{}; // L2 experimental
+inline constexpr site<"site_Snd_CarAudio_GearboxSwitch"> site_Snd_CarAudio_GearboxSwitch{}; // L2 experimental
+inline constexpr site<"site_Snd_CarAudio_SwitchesSet"> site_Snd_CarAudio_SwitchesSet{}; // L2 experimental
 
 }

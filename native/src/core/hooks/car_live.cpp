@@ -87,7 +87,7 @@ constexpr Row ROWS[] = {
     {"site_Car_EngineDriveTorque", true},
     {"site_Car_FuelFlowStore", true},
     {"Car_Upgrades_ApplyToVehicle", true},
-    {"Car_Setup_ApplyTuning", false},
+    {"Car_Setup_ApplyTuning", true},
     {"site_Car_SetupTuningApplied", true},
     {"site_Ai_TableGripInput", true},
     {"CarF1Aero.lift_scale", true},
@@ -175,6 +175,20 @@ constexpr Row ROWS[] = {
     {"AiDriverConfig.blocking_blocking_variable_offset_fraction", true},
     {"AiDriverConfig.blocking_avoidance_decrease_rate", true},
     {"AiDriverConfig.blocking_merge_back_to_racing_line", false},
+    {"CarErs.max_deploy_power", true},
+    {"CarErs.deploy_limit_mguk", true},
+    {"CarErs.lap_harvest_limit", true},
+    {"CarErs.energy_harvest_efficiency_mguk", true},
+    {"CarErs.energy_harvest_efficiency_mguh", true},
+    {"CarErs.max_brake_torque_mguk", true},
+    {"CarErs.exhaust_power_coefficient", true},
+    {"CarErs.base_wear_rate_es", true},
+    {"CarErs.base_wear_rate_mguk", true},
+    {"CarErs.modes", true},
+    {"CarEngine.wear_ice_rate", true},
+    {"CarEngine.wear_tc_rate", true},
+    {"CarEngine.wear_mguh_rate", true},
+    {"CarEngine.wear_ce_rate", true},
 };
 
 bool row_ready(const char *name)
@@ -233,10 +247,12 @@ void m_setup(safetyhook::Context &ctx)
         return true;
     };
     bool hooked = t_apply_block != 0;
-    bool got = hooked && apply::content::read_setup_steps(t_apply_block, read, steps);
+    uintptr_t block = hooked ? t_apply_block : 0;
+    bool got = hooked && apply::content::read_setup_steps(block, read, steps);
     uint32_t path = got ? 0 : 1;
     if (!got && ctx.rsi) {
-        got = apply::content::read_setup_steps(apply::content::setup_entry_block(ctx.rsi, read), read, steps);
+        block = apply::content::setup_entry_block(ctx.rsi, read);
+        got = apply::content::read_setup_steps(block, read, steps);
         if (got)
             path = 2;
     }
@@ -247,7 +263,7 @@ void m_setup(safetyhook::Context &ctx)
                     path == 0   ? "from the hook's block"
                     : path == 2 ? "from the setup entry's active block"
                                 : "not read");
-    Ops::setup_applied(ctx.rdi, got ? steps.data() : nullptr);
+    Ops::setup_applied(ctx.rdi, got ? steps.data() : nullptr, ctx.rsi, got ? block : 0);
 }
 
 void d_reset(void *loader, uint32_t arg)
@@ -346,6 +362,9 @@ void d_pit_tyres(void *mgr, uint8_t vehicle)
     g_pit_tyres->original<void>(mgr, vehicle);
     bool kept = t_tyres_kept > 0;
     t_tyres_kept = -1;
+    if (uint32_t applied = Ops::stop_tyres_fitted(vehicle))
+        swofty::log("[cars] car %u: queued tyre pressure steps applied at the stop (sliders 0x%x from 21)", unsigned(vehicle),
+                    applied);
     events::session_pit_stop_tyres(vehicle, kept);
 }
 
@@ -891,6 +910,16 @@ void setup()
         swofty::log("[session] session.pit_stop stationary time and tyre change off: needs PitStopInstance.car");
         swofty::log("[cars] refit_tyres off: needs Car_Tyre_SetWearFactor, CarChassis.tyre_physics_group and the car to tyre "
                     "component path");
+        if (!row_ready("Car_Setup_ApplyTuning"))
+            swofty::log("[cars] queue_setup_step off: needs Car_Setup_ApplyTuning");
+        else if (uintptr_t fn = swofty::api->resolve("Car_Setup_ApplyTuning"))
+            e.apply_tuning = [fn](uintptr_t entry, uint64_t *skip, uintptr_t block) {
+                reinterpret_cast<void (*)(void *, uint64_t *, void *)>(fn)(reinterpret_cast<void *>(entry), skip,
+                                                                           reinterpret_cast<void *>(block));
+            };
+        else
+            swofty::log("[cars] queue_setup_step off: Car_Setup_ApplyTuning does not resolve");
+        e.slider_cells = setup_layout_hooks::slider_cells;
         if (uintptr_t fn = swofty::api->resolve("Car_FuelEcu_SetMode_Thunk"))
             e.fuel_set_mode = [fn](uintptr_t ecu, int mode) {
                 reinterpret_cast<void (*)(void *, int)>(fn)(reinterpret_cast<void *>(ecu), mode);

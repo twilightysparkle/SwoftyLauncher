@@ -22,6 +22,7 @@ namespace older = swofty_core::registry::older;
 using namespace std::chrono_literals;
 
 void settings_attach(SwoftyApi *a, const std::wstring &dir);
+bool settings_addon_on(const char *id);
 int settings_get(const char *id, uint32_t type, SwoftySettingValue *out);
 int settings_watch(const char *id, SwoftySettingFn fn, void *user);
 bool settings_command(uint32_t hash);
@@ -164,7 +165,9 @@ int main()
             {"value": "long", "text": "Long", "command": "memo_days_long"}]},
         {"id": "on", "type": "toggle", "current": 1, "states": [
             {"value": false, "text": "OFF", "command": "memo_on_off"},
-            {"value": true, "text": "ON", "command": "memo_on_on"}]}]}]})";
+            {"value": true, "text": "ON", "command": "memo_on_on"}]}]},
+        {"id": "swofty.pirelli-rainbow-tyres", "enabled": true, "enable_commands": ["swofty_enable:swofty.pirelli-rainbow-tyres:0", "swofty_enable:swofty.pirelli-rainbow-tyres:1"]},
+        {"id": "swofty.disabled-pack", "enabled": false, "enable_commands": ["swofty_enable:swofty.disabled-pack:0", "swofty_enable:swofty.disabled-pack:1"]}]})";
     if (FILE *f = _wfopen((dir + L"settings.json").c_str(), L"wb")) {
         std::fwrite(doc.data(), 1, doc.size(), f);
         std::fclose(f);
@@ -274,6 +277,21 @@ int main()
     SwoftySettingValue v{};
     check(settings_get("days", SWOFTY_SETTING_TOGGLE, &v) == 0, "a type mismatch still returns 0");
     check(settings_get("missing", SWOFTY_SETTING_TOGGLE, &v) == 0, "an undeclared option still returns 0");
+
+    const SwoftyAddons *addons_api = SwoftyCoreAddons();
+    check(addons_api && addons_api->version == SWOFTY_ADDONS_VERSION && addons_api->size == sizeof(SwoftyAddons) &&
+              addons_api->on,
+          "SwoftyCoreAddons returns a valid version 1 table");
+    check(addons_api->on("ex.memo") == 1, "native addon with omitted enabled field defaults to on");
+    check(addons_api->on("swofty.pirelli-rainbow-tyres") == 1, "data-only enabled addon is on");
+    check(addons_api->on("swofty.disabled-pack") == 0, "disabled addon is off");
+    check(addons_api->on("swofty.missing") == 0, "unknown addon is off");
+    check(addons_api->on("") == 0 && addons_api->on(nullptr) == 0, "empty and null addon ids are off");
+    check(settings_command(djb2("swofty_enable:swofty.pirelli-rainbow-tyres:0")), "queue disable for next launch");
+    check(settings_command(djb2("swofty_enable:swofty.disabled-pack:1")), "queue enable for next launch");
+    check(addons_api->on("swofty.pirelli-rainbow-tyres") == 1 && addons_api->on("swofty.disabled-pack") == 0,
+          "next-launch enable requests do not alter current-session addon state");
+
     std::printf("%s\n", failures ? "settings_get test: FAILED" : "settings_get test: passed");
     return failures ? 1 : 0;
 }

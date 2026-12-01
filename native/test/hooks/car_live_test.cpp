@@ -36,7 +36,7 @@ using Ops = cl::Ops<Tag>;
 static constexpr int CARS = 3;
 alignas(16) static uint8_t car_mem[CARS][0x600];
 alignas(16) static uint8_t steering[CARS][0x100], gearbox[CARS][0x700], diff[CARS][0x100], turbo[CARS][0x310], tank[CARS][0x110],
-    wing[CARS][0xc8], susp[CARS][0x140], engine[CARS][0x8c0];
+    wing[CARS][0xc8], susp[CARS][0x140], engine[CARS][0x2000];
 static uintptr_t table[32];
 static uint32_t count;
 static bool flow = true;
@@ -345,6 +345,123 @@ static void build_v2()
 }
 
 static uint32_t token_of(Ops &, uint32_t t) { return t; }
+
+alignas(16) static uint8_t ers[CARS][0x1a78];
+static constexpr float MEDIUM[8] = {0.0f, 0.2f, 0.3f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f};
+static constexpr float HOTLAP[8] = {1.0f, 0.25f, 0.45f, 0.9f, 1.0f, 1.0f, 0.9f, 0.9f};
+
+static size_t gear_cell(int mode, int gear)
+{
+    return cl::ERS_MODES + mode * cl::ERS_MODE_STRIDE + cl::ERS_GEAR_MODIFIERS + (gear + 1) * 4;
+}
+
+static uint32_t path_id(const char *path)
+{
+    uint32_t id = 0;
+    return Ops::op_field(path, &id) == SWOFTY_ASSET_OK ? id : 0;
+}
+
+static void build_ers()
+{
+    build_v2();
+    for (int i = 0; i < CARS; i++) {
+        memset(ers[i], 0, sizeof ers[i]);
+        attach(car_mem[i], cl::ERS, ers[i]);
+        at<float>(ers[i], 0x28) = 126.3e3f;
+        at<float>(ers[i], 0x5c) = 4e6f;
+        at<float>(ers[i], 0x68) = 0.95f;
+        at<float>(ers[i], 0x6c) = 0.95f;
+        at<float>(ers[i], 0xb28) = 1e-5f;
+        at<float>(ers[i], 0x1328) = 1.5e-5f;
+        at<float>(ers[i], 0x19f4) = 2e6f;
+        for (int g = 1; g <= 8; g++) {
+            at<float>(ers[i], gear_cell(1, g)) = MEDIUM[g - 1];
+            at<float>(ers[i], gear_cell(2, g)) = 1.0f;
+            at<float>(ers[i], gear_cell(3, g)) = HOTLAP[g - 1];
+        }
+        put_obf(engine[i], 0x1168, 0.015f, 0x0f0f0f0fu);
+    }
+}
+
+static bool near(float a, float b) { return std::fabs(a - b) <= 1e-5f * std::max(1.0f, std::fabs(b)); }
+
+static void v5_ers()
+{
+    build_ers();
+    cl::Env e = make_env();
+    e.row_ready = [](const char *row) { return std::strncmp(row, "CarEngine.wear_", 15) != 0; };
+    Ops::bind(std::move(e));
+    float v = 0;
+    expect(path_id("ers.max_deploy_power") == SWOFTY_CAR_ERS_MAX_DEPLOY_POWER &&
+               path_id("ers.medium.gear_4") == SWOFTY_CAR_ERS_GEAR_BASE + 1 * 8 + 3 &&
+               path_id("ers.deploy_scale.hotlap") == SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 3 &&
+               path_id("ers.deploy_scale.gear_8") == SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 7 &&
+               path_id("ers.harvest_scale") == SWOFTY_CAR_ERS_HARVEST_SCALE &&
+               path_id("engine.pu_wear_scale") == SWOFTY_CAR_PU_WEAR_SCALE,
+           "the ERS paths name their ids");
+    expect(Ops::op_get(0, nullptr, SWOFTY_CAR_ERS_MAX_DEPLOY_POWER, &v) == SWOFTY_ASSET_OK && v == 126.3e3f &&
+               Ops::op_get(0, nullptr, SWOFTY_CAR_ERS_GEAR_BASE + 3 * 8 + 4, &v) == SWOFTY_ASSET_OK && v == 1.0f,
+           "max deploy power and a Hotlap gear cell read plain from the ERS system at CarLive+0x5a8");
+
+    uint32_t power = 0, medium = 0, fourth = 0, harvest = 0;
+    expect(Ops::op_layer("map", 0, SWOFTY_CAR_ERS_MAX_DEPLOY_POWER, SWOFTY_CAR_OP_SCALE, 1.1f, 0, &power) == SWOFTY_ASSET_OK &&
+               near(plain(ers[0], 0x28), 126.3e3f * 1.1f) && plain(ers[1], 0x28) == 126.3e3f,
+           "a scale layer on the player's max deploy power writes that car only");
+    expect(Ops::op_layer("map", 0, SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 1, SWOFTY_CAR_OP_SCALE, 1.2f, 0, &medium) ==
+               SWOFTY_ASSET_OK,
+           "a scale layer on ers.deploy_scale.medium");
+    bool medium_ok = true, others_ok = true;
+    for (int g = 1; g <= 8; g++) {
+        medium_ok &= near(plain(ers[0], gear_cell(1, g)), MEDIUM[g - 1] * 1.2f);
+        others_ok &= plain(ers[0], gear_cell(3, g)) == HOTLAP[g - 1] && plain(ers[0], gear_cell(2, g)) == 1.0f;
+    }
+    expect(medium_ok && others_ok, "scales the eight Medium gear cells and leaves the other modes alone");
+    expect(Ops::op_get(0, nullptr, SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 1, &v) == SWOFTY_ASSET_OK && near(v, 1.2f) &&
+               Ops::op_get(1, nullptr, SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 1, &v) == SWOFTY_ASSET_OK && v == 1.0f,
+           "get on a group answers its own factor per car");
+    expect(Ops::op_layer("map", 0, SWOFTY_CAR_ERS_DEPLOY_SCALE_GEAR_1 + 3, SWOFTY_CAR_OP_SCALE, 0.5f, 0, &fourth) ==
+                   SWOFTY_ASSET_OK &&
+               near(plain(ers[0], gear_cell(1, 4)), 0.7f * 1.2f * 0.5f) && near(plain(ers[0], gear_cell(3, 4)), 0.9f * 0.5f) &&
+               near(plain(ers[0], gear_cell(1, 5)), 0.7f * 1.2f),
+           "a gear group composes with the mode group on the cells both name");
+    expect(Ops::op_layer("map", 0, SWOFTY_CAR_ERS_DEPLOY_SCALE_BASE + 1, SWOFTY_CAR_OP_SET, 1.0f, 0, nullptr) ==
+                   SWOFTY_ASSET_INVALID &&
+               Ops::op_layer("map", 0, SWOFTY_CAR_ERS_HARVEST_SCALE, SWOFTY_CAR_OP_SCALE, 9.0f, 0, nullptr) ==
+                   SWOFTY_ASSET_INVALID &&
+               Ops::op_set(0, nullptr, SWOFTY_CAR_ERS_HARVEST_SCALE, 1.0f) == SWOFTY_ASSET_UNAVAILABLE,
+           "a group takes scale layers within 0 .. 4 only, and set on it is unavailable");
+    expect(Ops::op_layer("map", 0, SWOFTY_CAR_ERS_HARVEST_SCALE, SWOFTY_CAR_OP_SCALE, 1.25f, 0, &harvest) == SWOFTY_ASSET_OK &&
+               near(plain(ers[0], 0x68), 0.95f * 1.25f) && near(plain(ers[0], 0x6c), 0.95f * 1.25f),
+           "ers.harvest_scale scales both harvest efficiencies");
+
+    at<float>(ers[0], gear_cell(1, 4)) = 0.6f;
+    Ops::apply_all();
+    expect(near(plain(ers[0], gear_cell(1, 4)), 0.6f * 1.2f * 0.5f),
+           "a value the game rewrote is the new base, and the groups apply on it");
+
+    Ops::op_unlayer(fourth);
+    Ops::op_unlayer(medium);
+    bool restored = plain(ers[0], gear_cell(1, 4)) == 0.6f && plain(ers[0], gear_cell(3, 4)) == 0.9f;
+    for (int g = 5; g <= 8; g++)
+        restored &= plain(ers[0], gear_cell(1, g)) == MEDIUM[g - 1];
+    expect(restored, "removing the group layers puts every cell back");
+    Ops::op_unlayer(power);
+    Ops::op_unlayer(harvest);
+    expect(plain(ers[0], 0x28) == 126.3e3f && plain(ers[0], 0x68) == 0.95f, "and the plain fields too");
+
+    expect(Ops::op_get(0, nullptr, SWOFTY_CAR_ENGINE_WEAR_ICE_RATE, &v) == SWOFTY_ASSET_UNAVAILABLE,
+           "the engine wear rates stay off until their rows are verified");
+    expect(Ops::op_layer("map", 0, SWOFTY_CAR_PU_WEAR_SCALE, SWOFTY_CAR_OP_SCALE, 1.12f, 0, nullptr) == SWOFTY_ASSET_OK &&
+               near(plain(ers[0], 0xb28), 1e-5f * 1.12f) && near(plain(ers[0], 0x1328), 1.5e-5f * 1.12f) &&
+               (at<uint32_t>(engine[0], 0x1168) ^ at<uint32_t>(engine[0], 0x1170)) == bits(0.015f),
+           "engine.pu_wear_scale reaches the members that are on and leaves an off one alone");
+
+    Ops::bind(make_env());
+    expect(Ops::op_layer("map", 0, SWOFTY_CAR_PU_WEAR_SCALE, SWOFTY_CAR_OP_SCALE, 2.0f, 0, nullptr) == SWOFTY_ASSET_OK &&
+               Ops::op_get(0, nullptr, SWOFTY_CAR_ENGINE_WEAR_ICE_RATE, &v) == SWOFTY_ASSET_OK && near(v, 0.03f) &&
+               at<uint32_t>(engine[0], 0x1170) == 0x0f0f0f0fu,
+           "with its row ready, the ICE wear rate (obf) takes the group's scale");
+}
 
 static void v2_fields()
 {
@@ -909,6 +1026,89 @@ static void car_builds()
            "the operations' log line names the build as it has since 1.9.74");
 }
 
+static void v5_setup_steps()
+{
+    build_world();
+    static uint64_t last_skip;
+    static uintptr_t last_entry, last_block;
+    static int applies;
+    applies = 0;
+    cl::Env e = make_env();
+    e.apply_tuning = [](uintptr_t entry, uint64_t *skip, uintptr_t block) {
+        applies++;
+        last_skip = *skip;
+        last_entry = entry;
+        last_block = block;
+    };
+    e.slider_cells = [](int slider, float &mn, float &mx, int &steps) {
+        if (slider < 21 || slider > 24)
+            return false;
+        mn = 21.0f;
+        mx = 25.0f;
+        steps = 8;
+        return true;
+    };
+    Ops::bind(std::move(e));
+    alignas(16) static uint8_t tuning[0x100], entry[0x100], block[0x160];
+    memset(tuning, 0, sizeof tuning);
+    memset(entry, 0, sizeof entry);
+    memset(block, 0, sizeof block);
+    at<void *>(tuning, cl::SYSTEM_CAR) = car_mem[0];
+    at<void *>(entry, 0x28) = car_mem[0];
+    block[0x158] = 1;
+    int32_t steps[42] = {};
+    steps[21] = steps[22] = 4;
+    steps[23] = steps[24] = 3;
+    steps[37] = 2;
+    memcpy(block + 0xb0, steps, sizeof steps);
+    auto p = [](uint8_t *b) { return reinterpret_cast<uintptr_t>(b); };
+    int32_t st = -1, n = 0;
+    float mn = 0, mx = 0;
+    expect(Ops::op_setup_slider(1, 21, &st, &n, &mn, &mx) == SWOFTY_ASSET_LATE,
+           "setup_slider is late before the car applied a setup");
+    Ops::setup_applied(p(tuning), steps, p(entry), p(block));
+    Ops::take();
+    expect(Ops::op_setup_slider(0, 21, &st, &n, &mn, &mx) == SWOFTY_ASSET_OK && st == 4 && n == 8 && mn == 21.0f && mx == 25.0f,
+           "setup_slider gives the applied step and the screen's psi range");
+    expect(Ops::op_setup_slider(0, 37, &st, nullptr, nullptr, nullptr) == SWOFTY_ASSET_OK && st == 2,
+           "a slider's step reads without its cells when no range is asked");
+    expect(Ops::op_setup_slider(0, 37, &st, &n, nullptr, nullptr) == SWOFTY_ASSET_UNAVAILABLE && st == 2 && n == 0,
+           "a range that cannot be read is unavailable, the step still set");
+    expect(Ops::op_setup_slider(0, 42, &st, &n, &mn, &mx) == SWOFTY_ASSET_INVALID, "slider 42 does not exist");
+    expect(Ops::op_queue_setup_step(0, 20, 1) == SWOFTY_ASSET_INVALID &&
+               Ops::op_queue_setup_step(0, 25, 1) == SWOFTY_ASSET_INVALID,
+           "only the four tyre pressures are queued");
+    expect(Ops::op_queue_setup_step(0, 21, 9) == SWOFTY_ASSET_INVALID, "a step above the slider's count is refused");
+    expect(Ops::op_queue_setup_step(0, 21, 6) == SWOFTY_ASSET_OK && Ops::op_queue_setup_step(0, 22, 6) == SWOFTY_ASSET_OK &&
+               Ops::op_queue_setup_step(0, 23, 1) == SWOFTY_ASSET_OK && Ops::op_queue_setup_step(0, 23, -1) == SWOFTY_ASSET_OK,
+           "the front pair is queued and a withdrawn rear request is dropped");
+    expect(Ops::stop_tyres_fitted(1) == 0 && applies == 0, "another car's stop applies nothing");
+    uint32_t got = Ops::stop_tyres_fitted(0);
+    expect(got == 0x3 && applies == 1 && last_entry == p(entry) && last_block == p(block),
+           "the stop applies the queued sliders through the entry and block the car last applied");
+    expect(last_skip == ~((uint64_t(1) << 21) | (uint64_t(1) << 22)), "the skip mask leaves only the queued sliders");
+    expect(at<int32_t>(block, 0xb0 + 21 * 4) == 6 && at<int32_t>(block, 0xb0 + 22 * 4) == 6 &&
+               at<int32_t>(block, 0xb0 + 23 * 4) == 3 && at<int32_t>(block, 0x08 + 21 * 4) == 0,
+           "the steps go into the block's active array (+0xb0 while byte +0x158 is set)");
+    expect(Ops::stop_tyres_fitted(0) == 0 && applies == 1, "a request is used once");
+    swofty::detail::set_car_ops_table(&Ops::table);
+    using SS = swofty::cars::events::SetupSlider;
+    auto fl = live::setup_slider(0, SS::tyre_pressure_0);
+    expect(fl && fl->step == 4 && fl->steps == 8 && fl->value() == 23.0f,
+           "the SDK reads the step the car last applied and its psi (the event of the stop's apply brings the new one)");
+    expect(live::queue_setup_step(0, SS::tyre_pressure_1, 9) == Result::invalid &&
+               live::queue_setup_step(0, SS::brake_cooling_front, 1) == Result::invalid,
+           "the SDK queue refuses a step above the count and a slider that is not a pressure");
+    swofty::detail::set_car_ops_table(nullptr);
+    expect(Ops::op_queue_setup_step(0, 24, 2) == SWOFTY_ASSET_OK, "a rear request is queued");
+    at<void *>(entry, 0x28) = car_mem[1];
+    expect(Ops::stop_tyres_fitted(0) == 0 && applies == 1 && at<int32_t>(block, 0xb0 + 24 * 4) == 3,
+           "an entry that no longer names the car is left alone");
+    Ops::bind(make_env());
+    expect(Ops::op_queue_setup_step(0, 21, 1) == SWOFTY_ASSET_UNAVAILABLE, "no setup apply call, no queue");
+    expect(!live::setup_slider(0, swofty::cars::events::SetupSlider::tyre_pressure_0), "the SDK wrapper needs the table");
+}
+
 int main()
 {
     car_builds();
@@ -923,6 +1123,8 @@ int main()
     v2_gating();
     v2_refit();
     v3_fuel();
+    v5_ers();
+    v5_setup_steps();
     replay_frames();
     replay_hold();
     player_facts_sync();

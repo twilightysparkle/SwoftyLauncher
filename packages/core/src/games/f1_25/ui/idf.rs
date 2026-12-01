@@ -324,6 +324,17 @@ pub fn position(e: &Node) -> Option<[f64; 3]> {
     }
 }
 
+pub fn rotation(e: &Node) -> Option<[f64; 4]> {
+    let v = e.as_obj()?.get("rotation")?.as_val()?;
+    match &v.value {
+        Value::Raw(b) if b.len() >= 16 => {
+            let f = |i: usize| f32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().expect("4 bytes")) as f64;
+            Some([f(0), f(1), f(2), f(3)])
+        }
+        _ => None,
+    }
+}
+
 /// Moves the stock customisation selection box: `tl_customisation` and `br_customisation`.
 pub fn set_box(root: &mut Node, tl: [f64; 3], br: [f64; 3]) -> Result<()> {
     for (name, p) in [("tl_customisation", tl), ("br_customisation", br)] {

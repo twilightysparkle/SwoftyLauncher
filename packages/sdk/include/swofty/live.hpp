@@ -375,6 +375,16 @@ inline uint8_t hud_hidden_by(const Session &s)
     return has(s, SWOFTY_LIVE_SHAVE_HUD) ? s.hud_hidden_by : 0;
 }
 
+// The panel open on the player's MFD, SWOFTY_LIVE_MFD_CLOSED while it is closed. Empty when the core cannot tell (the
+// game's UDP telemetry output is off, or a core without the read).
+inline std::optional<uint8_t> mfd_panel(const Session &s)
+{
+    return has(s, SWOFTY_LIVE_SHAVE_MFD) ? std::optional<uint8_t>(s.mfd_panel) : std::nullopt;
+}
+
+// Whether the player's MFD is open now; false when it is closed or the core cannot tell.
+inline bool mfd_open(const Session &s) { return has(s, SWOFTY_LIVE_SHAVE_MFD) && s.mfd_panel != SWOFTY_LIVE_MFD_CLOSED; }
+
 struct PitWindow {
     uint8_t ideal_lap, latest_lap, rejoin_position;
 };

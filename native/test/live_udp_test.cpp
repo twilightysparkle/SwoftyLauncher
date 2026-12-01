@@ -149,6 +149,36 @@ static void test_session()
     expect(feed(u, p24) && !feed(u, packet(2026, 1, 900)), "2024 Session is read, the uncatalogued 2026 one is not");
 }
 
+static void test_mfd()
+{
+    udp::Source u;
+    lv::Snapshot none = snapshot();
+    merge(u, none);
+    expect(!swofty::live::mfd_panel(none.ses) && !swofty::live::mfd_open(none.ses),
+           "no Car Telemetry packet: the MFD is unknown");
+    Bytes t = packet(2025, 6, 1352);
+    t[29 + 22 * 60] = 5;
+    expect(feed(u, t), "a 2025 Car Telemetry packet is read");
+    lv::Snapshot s = snapshot();
+    merge(u, s);
+    expect(swofty::live::mfd_panel(s.ses) == uint8_t(5) && swofty::live::mfd_open(s.ses), "the player's MFD shows panel 5");
+    t[29 + 22 * 60] = SWOFTY_LIVE_MFD_CLOSED;
+    feed(u, t, 1100);
+    s = snapshot();
+    merge(u, s, 1100);
+    expect(swofty::live::mfd_panel(s.ses) == uint8_t(SWOFTY_LIVE_MFD_CLOSED) && !swofty::live::mfd_open(s.ses), "then closed");
+    s = snapshot();
+    merge(u, s, 1100 + udp::STALE_MS + 1);
+    expect(!(s.ses.have & SWOFTY_LIVE_SHAVE_MFD), "a Car Telemetry packet older than five seconds leaves the bit clear");
+    Bytes t26 = packet(2026, 6, 1448);
+    t26[29 + 24 * 59] = 0;
+    expect(feed(u, t26, 2000), "a 2026 Car Telemetry packet is read");
+    s = snapshot();
+    merge(u, s, 2000);
+    expect(swofty::live::mfd_panel(s.ses) == uint8_t(0) && swofty::live::mfd_open(s.ses), "2026: the car setup page");
+    expect(!feed(u, packet(2025, 6, 1349)), "a Car Telemetry packet of another size is not read");
+}
+
 static void test_cars()
 {
     udp::Source u;
@@ -631,6 +661,7 @@ static void test_sdk_fake()
 int main()
 {
     test_session();
+    test_mfd();
     test_cars();
     test_sector_bests();
     test_classification();

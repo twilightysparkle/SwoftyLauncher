@@ -122,12 +122,33 @@ static void commands_and_memo()
     CHECK(copy.at(7, state) && state == 3);
 }
 
+static void addon_enabled_queries()
+{
+    sm::AddonSettings native_on{"swofty.rnd-tyres-thermal", {L"rnd.dll"}, {}, {}};
+    native_on.active = true;
+    sm::AddonSettings data_on{"swofty.pirelli-rainbow-tyres", {}, {}, {}};
+    data_on.active = true;
+    // Toggling for next launch (enabled = 0) does not change the current session's active state.
+    data_on.enabled = 0;
+    sm::AddonSettings data_off{"swofty.disabled-pack", {}, {}, {}};
+    data_off.active = false;
+    data_off.enabled = 1;
+    std::vector<sm::AddonSettings> addons = {native_on, data_on, data_off};
+
+    CHECK(sm::addon_on(addons, "swofty.rnd-tyres-thermal"));
+    CHECK(sm::addon_on(addons, "swofty.pirelli-rainbow-tyres"));
+    CHECK(!sm::addon_on(addons, "swofty.disabled-pack"));
+    CHECK(!sm::addon_on(addons, "swofty.unknown"));
+    CHECK(!sm::addon_on(addons, ""));
+}
+
 int main()
 {
     json_text();
     requests();
     options();
     commands_and_memo();
+    addon_enabled_queries();
     if (g_fail) {
         std::printf("%d check(s) failed\n", g_fail);
         return 1;

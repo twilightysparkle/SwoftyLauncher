@@ -266,6 +266,7 @@ void settings_attach(SwoftyApi *a, const std::wstring &dir)
                 m.options.push_back(std::move(o)), count++;
         }
         bool on = jm["enabled"].type == json::Value::Bool ? jm["enabled"].b : true;
+        m.active = on;
         for (auto &r : jm["mfd"]["rows"].a)
             for (size_t j = 0; on && j < m.options.size(); j++)
                 if (m.options[j].id == r.str() && mfd_rows.size() < 8)
@@ -308,6 +309,30 @@ std::string settings_addon(const void *from, std::string &dll)
     dll = w->dll;
     return w->addon < 0 ? std::string() : addons[w->addon].id;
 }
+
+bool settings_addon_on(const char *id)
+{
+    if (!loaded || !id || !*id)
+        return false;
+    AcquireSRWLockShared(&lock);
+    bool on = addon_on(addons, id);
+    ReleaseSRWLockShared(&lock);
+    return on;
+}
+
+namespace {
+
+int addons_api_on(const char *id) { return settings_addon_on(id) ? 1 : 0; }
+
+const SwoftyAddons addons_table = {
+    sizeof(SwoftyAddons),
+    SWOFTY_ADDONS_VERSION,
+    addons_api_on,
+};
+
+}
+
+extern "C" __declspec(dllexport) const SwoftyAddons *SwoftyCoreAddons(void) { return &addons_table; }
 
 int settings_get(const char *id, uint32_t type, SwoftySettingValue *out)
 {

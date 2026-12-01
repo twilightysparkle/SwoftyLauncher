@@ -59,7 +59,7 @@ pub const CORE_REGISTRIES: &[(&str, &str)] = &[
     ("livery", "1.0"),
     ("rules.drs", "1.0"),
     ("session.points", "1.0"),
-    ("setup.layout", "1.0"),
+    ("setup.layout", "1.1"),
     ("suit", "1.0"),
     ("team.constructor", "1.0"),
     ("team.garage", "1.0"),

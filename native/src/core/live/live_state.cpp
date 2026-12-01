@@ -497,6 +497,11 @@ void live_tick(double now)
         for (const lv::Event &e : g_bus_queue.drain())
             g_live->add_event(e);
         refresh_turns();
+        for (const lv::TyreNote &n : g_live->take_tyre_notes()) {
+            char l[2] = {n.letter, 0};
+            swofty::log("[live] car %u tyre: option %u visual stat %u compound %d actual %u -> letter %s", n.car, n.option,
+                        n.visual, n.compound, n.actual, n.letter ? l : "none");
+        }
         for (const lv::Event &e : g_live->take_events())
             g_events.push_back(e);
         if (g_events.size() > 256)
@@ -551,8 +556,8 @@ void live_udp(const uint8_t *buf, size_t len)
     }
     if (read && !g_udp_said.exchange(true)) {
         DWORD err = GetLastError();
-        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing and identity "
-                    "from the game's UDP packets (format %d)",
+        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing, identity "
+                    "and the MFD panel from the game's UDP packets (format %d)",
                     buf[0] | buf[1] << 8);
         SetLastError(err);
     }

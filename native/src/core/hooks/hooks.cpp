@@ -11,6 +11,7 @@
 #include "core/live/race_control.hpp"
 #include "core/live/tyre_damage.hpp"
 #include "core/audio/radio_logic.hpp"
+#include "core/audio/voice_logic.hpp"
 #include "core/audio/speech_logic.hpp"
 
 #include <mutex>
@@ -185,6 +186,8 @@ int h_live(const char *point, uint32_t *version)
     if (r == SWOFTY_ASSET_OK && swofty_core::speech::fires(point) && !runtime::speech_live())
         return SWOFTY_ASSET_UNAVAILABLE;
     if (r == SWOFTY_ASSET_OK && swofty_core::radio::fires(point) && !runtime::radio_live())
+        return SWOFTY_ASSET_UNAVAILABLE;
+    if (r == SWOFTY_ASSET_OK && swofty_core::voice::fires(point) && !runtime::voice_live())
         return SWOFTY_ASSET_UNAVAILABLE;
     return r;
 }

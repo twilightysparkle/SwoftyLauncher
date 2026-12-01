@@ -15,7 +15,9 @@ pub mod mfd;
 pub mod node;
 pub mod pages;
 pub mod patch;
+pub mod pit_info;
 pub mod rows;
+pub mod stock_rows;
 pub mod tile_image;
 
 use std::collections::BTreeMap;
@@ -41,7 +43,7 @@ pub use addon_screens::named_root;
 use addon_screens::{
     Routing, Targets, career_setups, options_pages, resume_screen, screen_problems, ui_state,
 };
-pub use addons_page::{MfdRow, mfd_page_rows, mfd_rows};
+pub use addons_page::{MfdRow, PageRow, mfd_page_rows, mfd_rows, page_rows, pit_info_on};
 use archive_writes::{
     check_resume_routes, check_setup_routes, register, route_problems, write_databases, write_flags,
     write_flow_persistent, write_frontend, write_leaderboard, write_mfd_templates, write_persistent,
@@ -112,6 +114,23 @@ pub type Writer<'a> = dyn Fn(&str, &str) -> Option<String> + 'a;
 
 type Patch<'a> = Box<dyn FnOnce(&[u8]) -> Result<Vec<u8>> + 'a>;
 
+/// The launcher's edits of the race HUD templates: the ADDONS MFD page, then the addon rows on the
+/// game's own pages, then the pit graphics' info line.
+pub fn mfd_templates(data: &[u8], page: &[mfd::Row], rows: &[PageRow], pit: bool) -> Result<Vec<u8>> {
+    let data = match page.is_empty() {
+        true => data.to_vec(),
+        false => mfd::templates(data, page)?,
+    };
+    let data = match rows.is_empty() {
+        true => data,
+        false => stock_rows::templates(&data, rows)?,
+    };
+    match pit {
+        true => pit_info::templates(&data),
+        false => Ok(data),
+    }
+}
+
 fn screen_flow(input: &dyn Fn(&str) -> PathBuf, flows_ui: &[u8], erp: &str, screen: &str) -> Result<String> {
     let path = input(&ui_file(&format!("{erp}.erp")));
     let file = ErpFile::open(&path)?;
@@ -150,7 +169,9 @@ pub fn build(
     let mut problems = screen_problems(&built)?;
     let targets = Targets::of(&flow, &setups, resume.as_ref());
     let mfd_rows = mfd_rows(settings);
-    let state = ui_state(&flow, &mfd_rows)?;
+    let page_rows = page_rows(settings);
+    let pit = pit_info_on(settings);
+    let state = ui_state(&flow, &mfd_rows, &page_rows, pit)?;
     let popup = Popup::for_version(env!("CARGO_PKG_VERSION"));
     let show_panel = panel_shown(settings);
 
@@ -162,7 +183,8 @@ pub fn build(
         &targets,
         &setups,
         resume.as_ref(),
-        !mfd_rows.is_empty(),
+        &stock_rows::metadata_panels(!mfd_rows.is_empty(), &page_rows),
+        pit,
         archives,
     )?;
     check_setup_routes(&setups, &persistent.placed)?;
@@ -211,8 +233,8 @@ pub fn build(
         frontend.rows_built,
         frontend.tile_images_built,
     )?;
-    if !mfd_rows.is_empty() {
-        write_mfd_templates(input, out, &mfd_rows, &mut build, archives)?;
+    if !mfd_rows.is_empty() || !page_rows.is_empty() || pit {
+        write_mfd_templates(input, out, &mfd_rows, &page_rows, pit, &mut build, archives)?;
     }
     let eras = picker_rows(
         season_picker_split(settings),
