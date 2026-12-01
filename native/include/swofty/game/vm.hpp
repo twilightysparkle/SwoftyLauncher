@@ -55,6 +55,8 @@ using Vm_Node_Clear_t = bool(void *unused, void *node);
 inline constexpr fn<"Vm_Node_Clear", Vm_Node_Clear_t> Vm_Node_Clear{}; // L2 experimental
 using Vm_NotificationButton_BuildNameCommand_t = void *(void *out, void *src, void *a3, void *a4);
 inline constexpr fn<"Vm_NotificationButton_BuildNameCommand", Vm_NotificationButton_BuildNameCommand_t> Vm_NotificationButton_BuildNameCommand{}; // L2 experimental
+using Vm_Raise_NodeEvent_WithArgPairs_t = void(void *el, uint32_t *eventId, void *key1, void *val1, void *key2, void *val2);
+inline constexpr fn<"Vm_Raise_NodeEvent_WithArgPairs", Vm_Raise_NodeEvent_WithArgPairs_t> Vm_Raise_NodeEvent_WithArgPairs{}; // L2 experimental
 inline constexpr address<"Vm_Register_CustomisationAndMenuViewModelTypes"> Vm_Register_CustomisationAndMenuViewModelTypes{}; // L2 experimental
 using Vm_Release_FinanceTabNodes_t = void(void *self);
 inline constexpr fn<"Vm_Release_FinanceTabNodes", Vm_Release_FinanceTabNodes_t> Vm_Release_FinanceTabNodes{}; // L2 experimental

@@ -571,5 +571,34 @@ public sealed class " + className + @" : IAddon
             Assert.Empty(Content.Chefs);
             Assert.Throws<InvalidOperationException>(() => Assets.Texture(typeof(ContentTests).Assembly.Location));
         }
+
+        private sealed class PlateEntry
+        {
+            internal string Name;
+        }
+
+        [Fact]
+        public void ReloadingALevelReplacesItsPlateLooksInsteadOfStackingThem()
+        {
+            PlateEntry tomato = new PlateEntry { Name = "tomato" };
+            PlateEntry onion = new PlateEntry { Name = "onion" };
+            Array lookup = new PlateEntry[] { tomato, null, onion };
+            HashSet<object> ours = new HashSet<object>();
+
+            for (int load = 1; load <= 3; load++)
+            {
+                List<object> mine = new List<object> { new PlateEntry { Name = "trout " + load }, new PlateEntry { Name = "berries " + load } };
+                List<object> previous = new List<object>(ours);
+                ours.UnionWith(mine);
+                lookup = ContentPlates.Replace(lookup, typeof(PlateEntry), ours, mine);
+                ours.ExceptWith(previous);
+
+                Assert.IsType<PlateEntry[]>(lookup);
+                Assert.Equal(new[] { "tomato", "onion", "trout " + load, "berries " + load }, lookup.Cast<PlateEntry>().Select(e => e.Name));
+            }
+
+            Assert.Equal(new[] { "tomato" }, ContentPlates.Replace(new PlateEntry[] { tomato }, typeof(PlateEntry), ours, new List<object>()).Cast<PlateEntry>().Select(e => e.Name));
+            Assert.Empty(ContentPlates.Replace(null, typeof(PlateEntry), ours, new List<object>()));
+        }
 }
 }

@@ -21,9 +21,8 @@ use swofty_i18n::tr;
 /// buttons, in logical pixels.
 const HEADER_SIDE: f32 = 500.;
 
-/// Off until RevIQ sets up the `video` unit, which would otherwise leave the
-/// card empty.
-const VIDEO_LIVE: bool = false;
+/// Whether the Play-start floating video unit (`video`) is live.
+const VIDEO_LIVE: bool = true;
 
 /// How long the video plays before it can be closed.
 const VIDEO_SKIP: Duration = Duration::from_secs(5);

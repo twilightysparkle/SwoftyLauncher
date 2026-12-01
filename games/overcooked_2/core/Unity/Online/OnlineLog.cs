@@ -26,7 +26,15 @@ namespace Swofty.Overcooked2.Core
             new[] { "Team17.Online.SteamOnlineMultiplayerSessionCoordinator", "OnSteamLobbyJoined" },
             new[] { "Team17.Online.SteamOnlineMultiplayerSessionCoordinator", "OnSteamLobbyMembersChanged" },
             new[] { "Team17.Online.SteamOnlineMultiplayerGameInviteCoordinator", "OnLobbyJoinRequested" },
+            new[] { "Team17.Online.SteamOnlineMultiplayerSessionCoordinator", "ReceiveJoinRequestMessage" },
+            new[] { "Team17.Online.SteamOnlineMultiplayerSessionCoordinator", "ReceiveJoinRequestReplyMessage" },
+            new[] { "Team17.Online.SteamOnlineMultiplayerSessionTransportCoordinator", "Open" },
+            new[] { "Team17.Online.SteamOnlineMultiplayerSessionTransportCoordinator", "OnSteamConnectionRequest" },
+            new[] { "Team17.Online.SteamOnlineMultiplayerSessionTransportCoordinator", "OnSteamConnectionFail" },
         };
+
+        private static readonly Dictionary<ulong, string> p2p = new Dictionary<ulong, string>();
+        private static FieldInfo lobbyField;
 
         private static CoreHost host;
         private static MethodInfo localize;
@@ -72,6 +80,19 @@ namespace Swofty.Overcooked2.Core
                     }
                 }
             }
+            Type transport = AccessTools.TypeByName("Team17.Online.SteamOnlineMultiplayerSessionTransportCoordinator");
+            MethodInfo open = transport == null ? null : AccessTools.Method(transport, "Open");
+            try
+            {
+                if (open != null)
+                {
+                    harmony.Patch(open, prefix: new HarmonyMethod(typeof(OnlineLog), nameof(ClearStalePrefix)));
+                }
+            }
+            catch (Exception e)
+            {
+                host.Log.Warn("online: could not patch the Steam transport: " + Events.Brief(e));
+            }
             Type dialog = AccessTools.TypeByName("T17DialogBox");
             MethodInfo init = dialog == null ? null : AccessTools.Method(dialog, "Initialize");
             MethodInfo message = dialog == null ? null : AccessTools.Method(dialog, "SetMessage", new[] { typeof(string), typeof(bool) });
@@ -91,6 +112,7 @@ namespace Swofty.Overcooked2.Core
             switcherState = switcher == null ? null : AccessTools.Method(switcher, "GetRequestedConnectionState");
             Type coordinator = AccessTools.TypeByName("Team17.Online.SteamOnlineMultiplayerSessionCoordinator");
             sessionStatus = coordinator == null ? null : AccessTools.Field(coordinator, "m_sessionStatus");
+            lobbyField = coordinator == null ? null : AccessTools.Field(coordinator, "m_lobbyId");
             host.Log.Info("online log: tracing " + patched + " online method(s), game dialogs " + (init != null ? "on" : "off"));
         }
 
@@ -149,12 +171,67 @@ namespace Swofty.Overcooked2.Core
                 return;
             }
             string status = Str(sessionStatus.GetValue(coordinator));
+            Peers(coordinator, status);
             if (status == lastSession)
             {
                 return;
             }
             host.Log.Info("online: session " + (lastSession ?? "start") + " -> " + status);
             lastSession = status;
+        }
+
+        private static void ClearStalePrefix(object[] __args)
+        {
+            try
+            {
+                if (!Steam.Ready || __args == null || __args.Length == 0)
+                {
+                    return;
+                }
+                ulong lobby = Steam.Value(__args[0]);
+                ulong me = Steam.LocalId();
+                foreach (ulong member in Steam.Members(lobby))
+                {
+                    if (member != me && Steam.CloseSession(member))
+                    {
+                        host.Log.Info("online: closed an old Steam P2P connection with " + Steam.Name(member, false) + " before connecting");
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                host.Log.Warn("online: could not close old Steam P2P connections: " + Events.Brief(e));
+            }
+        }
+
+        private static void Peers(object coordinator, string status)
+        {
+            if (lobbyField == null || !Steam.Ready || (status != "eJoining" && status != "eConnectingToHost" && status != "eRunning"))
+            {
+                p2p.Clear();
+                return;
+            }
+            ulong lobby = Steam.Value(lobbyField.GetValue(coordinator));
+            if (lobby == 0UL)
+            {
+                return;
+            }
+            ulong me = Steam.LocalId();
+            foreach (ulong member in Steam.Members(lobby))
+            {
+                if (member == me)
+                {
+                    continue;
+                }
+                string state = Steam.SessionState(member);
+                string old;
+                if (state == null || (p2p.TryGetValue(member, out old) && old == state))
+                {
+                    continue;
+                }
+                p2p[member] = state;
+                host.Log.Info("online: Steam P2P with " + Steam.Name(member, false) + ": " + state);
+            }
         }
 
         private static void Overlay()

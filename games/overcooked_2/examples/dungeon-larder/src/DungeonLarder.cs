@@ -25,9 +25,10 @@ namespace DungeonLarder
                 .Category("Dungeon Larder")
                 .Icon("art/turnip.png")
                 .Model("art/turnip.obj", Atlas)
+                .PreparedModel("chopped", "art/turnip-chopped.obj", Atlas)
                 .PreparedModel("stewed", "art/turnip-stewed.obj", Atlas)
                 .Crate()
-                .Preps("stewed");
+                .Preps("chopped", "stewed");
 
             ContentApi.Station("stew-pot")
                 .Name("Stew Pot")
@@ -74,8 +75,8 @@ namespace DungeonLarder
                 .Name("Rat Run")
                 .Title("Dungeon Kitchen")
                 .Label("NEW RECIPES")
-                .Page("Stew a glowcap in the stew pot and plate it: Glowcap Gruel.", "art/howto-gruel.png", "Glowcap Gruel")
-                .Page("Stew a turnip, chop a glowcap, and plate them together: Turnip Stew.", "art/howto-stew.png", "Turnip Stew")
+                .Page("Chop a glowcap, stew it in the stew pot and plate it: Glowcap Gruel.", "art/howto-gruel.png", "Glowcap Gruel")
+                .Page("Chop and stew a turnip, chop a glowcap, and plate them together: Turnip Stew.", "art/howto-stew.png", "Turnip Stew")
                 .Page("Every 40 seconds the portcullis slams shut. Pass food over the middle counters, or send it on the mine cart.", "art/howto-gates.png", "The Gates")
                 .Page("A rat comes out of the hole in the middle to steal from the counters. Press any button next to it to shoo it away!", "art/howto-rat.png", "The Rat");
         }

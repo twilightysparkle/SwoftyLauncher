@@ -39,11 +39,41 @@
   "made_on_target": "0x144207540",
   "twin": "made on steam-26566308; the target 0x144207540 is KB 0x144204f70: Ne_Time_BreakDownMicroseconds (0x41f15f0) and Vm_Node_Clear (0x420f330) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-11-30",
+   "verifier": "Moorzii",
+   "kind": "func",
+   "item": "Vm_Raise_NodeEvent_WithArgPairs",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x144207540-0x1442076b8;xref:0x144230258,0x144231f7e",
+   "notes": "gh:Moorzii Re-derived from own llvm-objdump read of the whole body on steam-26566308. Scans el+0x30..+0x38 for the first component whose type chain is not the 0x14612bca0/0x14612bca8 sentinel; with none, returns without raising. In that component's entry list (component-0x18..-0x10) finds the entry whose +0x28 equals *eventId and for each target in entry+0x10..+0x18 calls 0x144382b00(target, key1, val1, ui) and (target, key2, val2, ui); 0x144382b00 returns at once when the key is null (test rdx,rdx; je), so null pairs only raise. Then calls Vm_Raise_NodeEvent(g_Vm_UiSystem vf+0x48()+0x230, el, eventId, 0, 0). Callers 0x144230258 and 0x144231f7e. Use: the HUD customisation controller raises event 0x55fb17a8 itself (Vm_Raise_NodeEvent, steam 0x14380f8ea) the first time a placement changes, next to setting its +0x9b flag; that event is what makes the screen ask to save on leaving. An addon that moves elements raises the same event through this binding with null pairs."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144207540",
+    "target": "0x144207540"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "5b6c29ffcb61313eca9c78e3bedefb19fd4167f7e858c9a46010813af17c4513"
+  },
+  {
+   "by": "Moorzii",
+   "date": "2026-11-30",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

@@ -7,6 +7,17 @@ description: The Overcooked 2 Levels tab of Swofty Launcher. Find custom levels 
 
 With Overcooked 2 picked, **Levels** is the tab after **Discover**. It lists the custom levels players made in the level editor: the ones uploaded to the Swofty server, the ones you made on this computer, and the ones you downloaded.
 
+## Showcase levels
+
+Four levels show what addons can do. Each needs two addons, which its page offers to install.
+
+| Level | Kitchen |
+|---|---|
+| [Rat Run](./rat-run) | A dungeon split by a wall, with slamming portcullis gates, a thieving rat and a mine cart. |
+| [Clockwork Bakery](./clockwork-bakery) | A bakery in a clock tower. A turntable turns on the hour, a pendulum swings across the doorway and a cuckoo dives down the front aisle. |
+| [Molten Forge](./molten-forge) | A foundry inside a volcano. Lava vents erupt, lava surges over the walkways and Ember the salamander gives chefs a hot foot. |
+| [Sky Galley](./sky-galley) | An airship above the clouds. Gusts push chefs across the deck, a cargo crane swings food over the hatch and a storm brings lightning. |
+
 ## Finding a level
 
 The column on the left has the search and the sections:

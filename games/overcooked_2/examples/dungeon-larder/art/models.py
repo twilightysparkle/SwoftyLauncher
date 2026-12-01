@@ -49,9 +49,9 @@ def glowcap():
 def glowcap_chopped():
     m = Mesh()
     for k, (x, z, rot) in enumerate([(-0.08, 0.02, 10), (0.0, -0.05, 70), (0.08, 0.03, -20), (0.01, 0.08, 120)]):
-        s = cylinder(0.075, 0.035, CAP, seg=16, cap_region=SLICE).scale(1.0, 1.0, 0.55).rot_y(rot).move(x, 0.0, z)
+        s = cylinder(0.075, 0.06, CAP, seg=16, cap_region=SLICE).scale(1.0, 1.0, 0.55).rot_y(rot).move(x, 0.0, z)
         m.add(s)
-    m.add(cylinder(0.04, 0.03, STEM, seg=10, cap_region=SLICE).rot_z(90).move(0.02, 0.05, 0.0))
+    m.add(cylinder(0.04, 0.03, STEM, seg=10, cap_region=SLICE).rot_z(90).move(0.02, 0.07, 0.0))
     return m
 
 
@@ -89,6 +89,16 @@ def turnip():
     return m
 
 
+def turnip_chopped():
+    m = Mesh()
+    for (x, z, rot, r) in [(-0.07, 0.03, 15, 0.08), (0.03, -0.05, 60, 0.075), (0.08, 0.04, -25, 0.07), (-0.01, 0.08, 110, 0.065)]:
+        m.add(cylinder(r, 0.06, TURNIP, seg=18, cap_region=SLICE).scale(1.0, 1.0, 0.8).rot_y(rot).move(x, 0.0, z))
+    for k in range(3):
+        a = 360.0 * k / 3 + 40
+        m.add(cylinder(0.008, 0.07, LEAF, seg=5, caps=False).rot_x(-60).rot_y(a).move(-0.1, 0.055, -0.06))
+    return m
+
+
 def turnip_stewed():
     m = mound(STEW, 0.17, 0.08)
     for (x, z, rot) in [(0.06, 0.02, 20), (-0.05, -0.04, 65), (-0.02, 0.07, 10), (0.05, -0.07, 40), (-0.08, 0.02, 80)]:
@@ -108,9 +118,7 @@ def stewpot():
     pot = lathe([(0.0, 0.1), (0.16, 0.11), (0.27, 0.17), (0.32, 0.27), (0.32, 0.38), (0.29, 0.46), (0.3, 0.49),
                  (0.33, 0.5), (0.31, 0.53), (0.27, 0.52), (0.26, 0.47)], IRON, seg=28)
     m.add(pot)
-    m.add(disc(0.265, 0.455, GRUEL, seg=28))
-    for (x, z, s) in [(0.08, 0.05, 0.04), (-0.1, -0.06, 0.035), (0.02, -0.12, 0.03), (-0.05, 0.1, 0.028)]:
-        m.add(sphere(s, BUBBLE, seg=8, rings=5).scale(1.0, 0.7, 1.0).move(x, 0.45, z))
+    m.add(disc(0.25, 0.2, COAL, seg=28))
     for side in (-1, 1):
         lug = lathe([(0.035, 0.0), (0.05, 0.015), (0.035, 0.03)], IRON, seg=10).rot_z(90).move(side * 0.33, 0.42, 0)
         m.add(lug)
@@ -128,5 +136,6 @@ if __name__ == "__main__":
     out(glowcap_chopped(), "glowcap-chopped")
     out(glowcap_stewed(), "glowcap-stewed")
     out(turnip(), "turnip")
+    out(turnip_chopped(), "turnip-chopped")
     out(turnip_stewed(), "turnip-stewed")
     out(stewpot(), "stewpot")

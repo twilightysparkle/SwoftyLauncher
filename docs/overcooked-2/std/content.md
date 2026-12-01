@@ -57,7 +57,7 @@ namespace Dumplings
 }
 ```
 
-`"level_content": true` gives the addon a **Level content** badge in the launcher. Start from `templates/overcooked-2-content-addon`, which is this addon with its art. [Taco Stand](./content-taco-stand) is a full example with every kind. [Rat Run](../levels/rat-run)'s two addons are a full level built on [the kitchen API](./content-kitchen), [rigs](./content-rigs) and [scenery](./content-scenery). Their source, and older examples such as Haunted Larder and Carousel Cafe, are in `games/overcooked_2/examples/`.
+`"level_content": true` gives the addon a **Level content** badge in the launcher. Start from `templates/overcooked-2-content-addon`, which is this addon with its art. [Taco Stand](./content-taco-stand) is a full example with every kind. [Rat Run](../levels/rat-run)'s two addons are a full level built on [the kitchen API](./content-kitchen), [rigs](./content-rigs) and [scenery](./content-scenery), and so are those of [Clockwork Bakery](../levels/clockwork-bakery), [Molten Forge](../levels/molten-forge) and [Sky Galley](../levels/sky-galley). Their source, and older examples such as Haunted Larder and Carousel Cafe, are in `games/overcooked_2/examples/`.
 
 | Builder | Makes | Page |
 |---|---|---|

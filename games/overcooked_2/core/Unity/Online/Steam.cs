@@ -23,6 +23,9 @@ namespace Swofty.Overcooked2.Core
         private static MethodInfo sendPacket;
         private static MethodInfo packetAvailable;
         private static MethodInfo readPacket;
+        private static MethodInfo sessionState;
+        private static MethodInfo closeSession;
+        private static Type sessionStateType;
         private static object reliable;
         private static MethodInfo overlayEnabled;
 
@@ -79,6 +82,9 @@ namespace Swofty.Overcooked2.Core
                 packetAvailable = AccessTools.Method(networking, "IsP2PPacketAvailable", new[] { typeof(uint).MakeByRefType(), typeof(int) });
                 readPacket = AccessTools.Method(networking, "ReadP2PPacket", new[] { typeof(byte[]), typeof(uint), typeof(uint).MakeByRefType(), steamIdType.MakeByRefType(), typeof(int) });
                 reliable = Enum.Parse(sendType, "k_EP2PSendReliable");
+                sessionStateType = steamworks.GetType("Steamworks.P2PSessionState_t");
+                sessionState = sessionStateType == null ? null : AccessTools.Method(networking, "GetP2PSessionState", new[] { steamIdType, sessionStateType.MakeByRefType() });
+                closeSession = AccessTools.Method(networking, "CloseP2PSessionWithUser", new[] { steamIdType });
             }
             MethodInfo count = AccessTools.Method(mm, "GetNumLobbyMembers", new[] { steamIdType });
             if (steamIdCtor == null || steamIdValue == null || getMemberData == null || setMemberData == null || getLobbyData == null || setLobbyData == null
@@ -175,6 +181,30 @@ namespace Swofty.Overcooked2.Core
                 return exact;
             }
             return buffer;
+        }
+
+        internal static bool CloseSession(ulong user)
+        {
+            return closeSession != null && (bool)closeSession.Invoke(null, new[] { Id(user) });
+        }
+
+        internal static string SessionState(ulong user)
+        {
+            if (sessionState == null)
+            {
+                return null;
+            }
+            object[] args = { Id(user), Activator.CreateInstance(sessionStateType) };
+            if (!(bool)sessionState.Invoke(null, args))
+            {
+                return "no session";
+            }
+            object st = args[1];
+            Func<string, object> f = n => AccessTools.Field(sessionStateType, n) == null ? null : AccessTools.Field(sessionStateType, n).GetValue(st);
+            uint ip = Convert.ToUInt32(f("m_nRemoteIP") ?? 0u);
+            return "active " + f("m_bConnectionActive") + ", connecting " + f("m_bConnecting") + ", relay " + f("m_bUsingRelay")
+                + ", error " + f("m_eP2PSessionError") + ", queued " + (Convert.ToInt32(f("m_nPacketsQueuedForSend") ?? 0) > 0 ? "yes" : "no")
+                + ", remote " + (ip == 0 ? "-" : ((ip >> 24) & 255) + "." + ((ip >> 16) & 255) + "." + ((ip >> 8) & 255) + "." + (ip & 255) + ":" + f("m_nRemotePort"));
         }
 
         internal static bool? OverlayEnabled()

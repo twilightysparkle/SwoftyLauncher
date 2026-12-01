@@ -46,8 +46,9 @@ public sealed class IngredientBuilder
 - `Model`: its own OBJ and PNG. Or `LooksLike("Tomato")` borrows a built-in food's model, with `Tint("#7fb24a")` over it. One of the two is required.
 - `Icon`: shown in orders, on the plate and in the editor.
 - `Crate`: the editor can place a crate of it. The lid shows `lidPng`, or the icon.
-- `Preps`: the preps it takes. `"chopped"` is done on the game's chopping boards; any other prep needs a station of this addon that gives it. Without preps it goes on a plate as it is.
-- `PreparedModel`: the model once it has that prep. Without one, a prepared food keeps the model.
+- `Preps`: the preps it takes. `"chopped"` is done on the game's chopping boards in three chops, and the food shows its chopped model from halfway. A food that takes `"chopped"` and a cooking prep is chopped first: only the chopped food goes on the cooking station. Any prep other than `"chopped"` needs a station of this addon that gives it. Without preps it goes on a plate as it is.
+- `PreparedModel`: the model once it has that prep. Without one, a prepared food keeps the model. Models are built with their bottom at y = 0; the core sets them on counters, boards, plates and in a chef's hands, and lowers them into a pot's liquid.
+- A cooked food left on a cooking station burns: after 1.2 times the station's time (at least 8 seconds), with a warning sound and a red bar from halfway, it turns into a burnt food that matches no recipe. A burnt food shows its cooked model in dark grey.
 
 ## Stations
 
@@ -68,7 +69,7 @@ public sealed class StationBuilder
 
 - `On(StationBase.Board)`: a chef works it by hand, like chopping, and must stand at it. Every other kind cooks by itself once an ingredient is on it.
 - `Prep`: the prep it gives. `"toasted"` becomes `"<addon id>/toasted"`; recipes and `Preps` name it `"toasted"` inside the addon.
-- `Model`: drawn on the station's worktop, for a griddle or a pot. `Tint` colours the station itself.
+- `Model`: drawn on the station's worktop, for a griddle or a pot. `Tint` colours the station itself. A station that isn't a board shows a liquid in its model while it holds food, coloured like the food and darker once it's cooked or burnt, with a progress bar that faces the camera.
 - `Accepts`: only these ingredients go on it. Without it, every ingredient that lists its prep does.
 
 A station is an editor object: placed in a level, it takes the cell of a counter. Only the host changes what is on it, so it stays in step online.

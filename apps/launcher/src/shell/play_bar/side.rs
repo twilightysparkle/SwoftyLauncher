@@ -9,6 +9,7 @@ use gpui_kit::component::{Disableable, Icon, Side as MenuSide, Sizable, h_flex, 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::StoreId;
+use swofty_core::updates::updater::Gate;
 use swofty_i18n::{tr, trf, trn};
 
 use super::{HEIGHT, badge, launch_failed, link, status_row};
@@ -33,6 +34,7 @@ impl Shell {
         wide: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let gate = self.update_gate(&self.play_state());
         h_flex()
             .h(px(HEIGHT))
             .flex_shrink_0()
@@ -50,9 +52,15 @@ impl Shell {
                     .pr(px(16.))
                     .gap(px(20.))
                     .child(self.side_info(side, p, wide, cx))
-                    .child(self.side_status(side, p))
+                    .child(match self.update_status(gate, status_row(), p, cx) {
+                        Some(row) => row.into_any_element(),
+                        None => self.side_status(side, p),
+                    })
                     .child(self.footer_links(p, cx))
-                    .child(self.side_button(side, p, cx)),
+                    .child(match gate {
+                        Gate::Play => self.side_button(side, p, cx),
+                        _ => self.update_button(gate, p, cx),
+                    }),
             )
             .into_any_element()
     }

@@ -18,6 +18,7 @@ use swofty_core::updates::release::{self as update, Install, Release};
 use swofty_core::updates::updater::{self, Catalog, Gate, Part, Phase, Plan, Ran, Track};
 
 use crate::features::sections::{Reporter, Shared};
+use crate::shell::games::SideState;
 use crate::shell::host::{Host, Hosted};
 use crate::shell::play_bar::link;
 use crate::shell::{PlayState, Shell};
@@ -213,7 +214,13 @@ pub(crate) const NOT_RELEASE_FOLDER: &str = "does not run from a release folder"
 
 impl Shell {
     pub(crate) fn update_gate(&self, state: &PlayState) -> Gate {
-        self.updates.gate(update_held(state, self.updating_addons()))
+        self.updates.gate(self.updates_held(state))
+    }
+
+    /// Whether F1 25, another game or the addon queue holds updates back.
+    fn updates_held(&self, state: &PlayState) -> bool {
+        update_held(state, self.updating_addons())
+            || self.games.sides.iter().any(|s| side_holds_updates(s.state()))
     }
 
     fn start_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -537,6 +544,14 @@ fn holds_updates(state: &PlayState) -> bool {
     )
 }
 
+/// The states of another game an update waits for.
+fn side_holds_updates(state: SideState) -> bool {
+    matches!(
+        state,
+        SideState::Starting | SideState::Running | SideState::Stopping
+    )
+}
+
 /// The play states and the addon queue an update waits for.
 fn update_held(state: &PlayState, addons_updating: bool) -> bool {
     addons_updating || holds_updates(state)
@@ -563,7 +578,7 @@ impl Hosted for Updates {
 impl Host<Updates> for Shell {
     fn split(&mut self) -> (&mut Updates, UpdatesNeeds<'_>) {
         let locked = self.data_move_locked();
-        let busy = update_held(&self.play_state(), self.updating_addons());
+        let busy = self.updates_held(&self.play_state());
         (
             &mut self.updates,
             UpdatesNeeds {
@@ -857,6 +872,21 @@ mod tests {
         let mut u = blocked();
         u.launcher.tag = Some("v0.0.1".into());
         assert!(u.blocked_notice().is_none());
+    }
+
+    #[test]
+    fn an_update_waits_while_another_game_starts_runs_or_stops() {
+        for busy in [SideState::Starting, SideState::Running, SideState::Stopping] {
+            assert!(side_holds_updates(busy));
+        }
+        for idle in [
+            SideState::Ready,
+            SideState::Detecting,
+            SideState::NotFound,
+            SideState::NoCore,
+        ] {
+            assert!(!side_holds_updates(idle));
+        }
     }
 
     #[test]

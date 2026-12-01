@@ -57,6 +57,11 @@ namespace Swofty.Overcooked2.Core
         internal const int UidBase = 0x53570000;
         internal const int RecipeBase = UidBase + 0x8000;
         internal const int LevelBase = UidBase + 0xC000;
+        private const int PartBase = UidBase + 0x10000;
+        private const int ChopStages = 3;
+        internal const string BurntPrep = "burnt";
+        private const int BurntSlot = 15;
+        private const string BurntTint = "#2b2622";
 
         private static readonly Dictionary<string, ScriptableObject> nodes = new Dictionary<string, ScriptableObject>(StringComparer.Ordinal);
         private static readonly Dictionary<string, ScriptableObject> orders = new Dictionary<string, ScriptableObject>(StringComparer.Ordinal);
@@ -94,7 +99,7 @@ namespace Swofty.Overcooked2.Core
             }
             string p = string.IsNullOrEmpty(prep) ? "raw" : prep;
             IngredientDefinition def = (IngredientDefinition)item.Definition;
-            int slot = p == "raw" ? 0 : def.PrepList.IndexOf(p) + 1;
+            int slot = p == "raw" ? 0 : p == BurntPrep ? BurntSlot : def.PrepList.IndexOf(p) + 1;
             if (slot < 0 || (p != "raw" && slot == 0))
             {
                 return null;
@@ -270,6 +275,8 @@ namespace Swofty.Overcooked2.Core
             {
                 forms[p] = Form(item, def, p, plateTemplate, null);
             }
+            string cooked = def.PrepList.Find(p => p != "chopped");
+            GameObject burnt = cooked == null ? null : Form(item, def, BurntPrep, plateTemplate, null);
             GameObject crate;
             if (chops)
             {
@@ -285,13 +292,26 @@ namespace Swofty.Overcooked2.Core
                 crate = Form(item, def, "raw", plateTemplate, null);
             }
             ContentItemTag tag = crate.GetComponent<ContentItemTag>();
+            ContentItemTag chopped = chops ? forms["chopped"].GetComponent<ContentItemTag>() : null;
             foreach (KeyValuePair<string, GameObject> f in forms)
             {
                 if (f.Key != "chopped")
                 {
-                    tag.VariantPreps.Add(f.Key);
-                    tag.Variants.Add(f.Value);
+                    ContentItemTag from = chopped ?? tag;
+                    from.VariantPreps.Add(f.Key);
+                    from.Variants.Add(f.Value);
+                    if (burnt != null)
+                    {
+                        ContentItemTag done = f.Value.GetComponent<ContentItemTag>();
+                        done.VariantPreps.Add(BurntPrep);
+                        done.Variants.Add(burnt);
+                    }
                 }
+            }
+            if (chops)
+            {
+                Component work = crate.GetComponent(R.Need("WorkableItem"));
+                ContentRuntime.Log.Info("content: " + item.Id + " chops in " + R.Get(work, "m_stages") + " stage(s)");
             }
             prefabs[item.Id + "|crate"] = crate;
         }
@@ -300,17 +320,19 @@ namespace Swofty.Overcooked2.Core
         {
             GameObject go = UnityEngine.Object.Instantiate(template, root.transform, false);
             go.name = "Swofty " + item.Id + (prep == "raw" ? string.Empty : " " + prep);
-            ModelRef model = prep == "raw" ? def.Model : def.PreparedModel(prep) ?? def.Model;
+            bool burnt = prep == BurntPrep;
+            string cooked = burnt ? def.PrepList.Find(p => p != "chopped") : null;
+            ModelRef model = prep == "raw" ? def.Model : (burnt ? def.PreparedModel(cooked) : def.PreparedModel(prep)) ?? def.Model;
             if (model != null && model.Obj != null)
             {
                 Texture2D tex = model.Png == null ? null : ContentAssets.Texture(ContentAssets.PathOf(item, model.Png));
-                string tint = prep == "raw" || def.PreparedModel(prep) != null ? def.Tint : Darker(def.Tint);
+                string tint = burnt ? BurntTint : prep == "raw" || def.PreparedModel(prep) != null ? def.Tint : Darker(def.Tint);
                 Material mat = ContentAssets.Material(ContentAssets.FirstMaterial(go), tex, tint);
                 ContentAssets.ReplaceModel(go, ContentAssets.Mesh(ContentAssets.PathOf(item, model.Obj), model.Scale), mat);
             }
             else
             {
-                ContentAssets.Tint(go, prep == "raw" ? def.Tint : Darker(def.Tint ?? "#ffffff"));
+                ContentAssets.Tint(go, burnt ? BurntTint : prep == "raw" ? def.Tint : Darker(def.Tint ?? "#ffffff"));
             }
             Component ipc = go.GetComponent(R.Need("IngredientPropertiesComponent"));
             Component work = go.GetComponent(R.Need("WorkableItem"));
@@ -321,6 +343,8 @@ namespace Swofty.Overcooked2.Core
                     UnityEngine.Object.DestroyImmediate(ipc);
                 }
                 R.Set(work, "m_nextPrefab", next);
+                R.Set(work, "m_stages", ChopStages);
+                ChopLook(go, next);
             }
             else
             {
@@ -340,6 +364,31 @@ namespace Swofty.Overcooked2.Core
             ContentItemTag.Remember(tag);
             prefabs[item.Id + "|" + prep] = go;
             return go;
+        }
+
+        private static void ChopLook(GameObject raw, GameObject cut)
+        {
+            Transform whole = raw.transform.Find("Swofty model");
+            Transform pieces = cut.transform.Find("Swofty model");
+            if (whole == null || pieces == null)
+            {
+                return;
+            }
+            GameObject copy = new GameObject("Swofty model cut");
+            copy.layer = whole.gameObject.layer;
+            copy.transform.SetParent(raw.transform, false);
+            copy.transform.localPosition = whole.localPosition;
+            copy.transform.localRotation = pieces.localRotation;
+            Vector3 want = pieces.lossyScale;
+            Vector3 have = raw.transform.lossyScale;
+            copy.transform.localScale = new Vector3(want.x / have.x, want.y / have.y, want.z / have.z);
+            copy.AddComponent<MeshFilter>().sharedMesh = pieces.GetComponent<MeshFilter>().sharedMesh;
+            MeshRenderer r = copy.AddComponent<MeshRenderer>();
+            r.sharedMaterial = pieces.GetComponent<MeshRenderer>().sharedMaterial;
+            r.enabled = false;
+            ContentChopLook look = raw.AddComponent<ContentChopLook>();
+            look.Whole = whole.GetComponent<MeshRenderer>();
+            look.Cut = r;
         }
 
         private static string Darker(string hex)
@@ -435,6 +484,21 @@ namespace Swofty.Overcooked2.Core
             R.Set(twin, "m_orderGuiDescription", Array.CreateInstance(R.Need("RecipeWidgetUIController+RecipeTileData"), 0));
             orders[key] = order;
             orders[key + " (any part)"] = twin;
+            for (int i = 0; parts.Count > 1 && i < parts.Count; i++)
+            {
+                ScriptableObject single = ScriptableObject.CreateInstance(R.Need("CompositeOrderNode"));
+                single.name = order.name + " (" + parts[i].name + ")";
+                single.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                Array one = Array.CreateInstance(nodeType, 1);
+                one.SetValue(parts[i], 0);
+                R.Set(single, "m_composition", one);
+                R.Set(single, "m_optional", Array.CreateInstance(nodeType, 0));
+                R.Set(single, "m_platingStep", plating);
+                R.Set(single, "m_platingPrefab", platingPrefab);
+                R.Set(single, "m_uID", PartBase + (uid - RecipeBase) * 8 + i);
+                R.Set(single, "m_orderGuiDescription", Array.CreateInstance(R.Need("RecipeWidgetUIController+RecipeTileData"), 0));
+                orders[key + " (part " + i + ")"] = single;
+            }
             recipeByUid[uid] = key;
             recipeByUid[uid + 1] = key;
             timeByUid[uid] = spec.Time;

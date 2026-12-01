@@ -9,6 +9,87 @@ namespace Swofty.Overcooked2.Core
     internal static class ContentPlates
     {
         private const string RenderPrefix = "Swofty render ";
+        private static readonly HashSet<object> added = new HashSet<object>();
+        private static FieldInfo container;
+
+        internal static void Install(Harmony harmony, CoreLog log)
+        {
+            Type meal = R.T("OverlapModelsMealDecisions");
+            MethodInfo create = meal == null ? null : AccessTools.Method(meal, "CreateRenderChildren");
+            container = R.T("MealCosmeticDecisions") == null ? null : AccessTools.Field(R.T("MealCosmeticDecisions"), "m_container");
+            if (create == null || container == null)
+            {
+                log.Warn("content: the game has no OverlapModelsMealDecisions.CreateRenderChildren; custom food on a plate isn't stacked");
+                return;
+            }
+            harmony.Patch(create, postfix: new HarmonyMethod(typeof(ContentPlates), nameof(StackPostfix)));
+        }
+
+        private static void StackPostfix(object __instance)
+        {
+            try
+            {
+                GameObject box = container.GetValue(__instance) as GameObject;
+                if (box != null)
+                {
+                    Stack(box.transform);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static void Stack(Transform box)
+        {
+            List<Transform> mine = new List<Transform>();
+            foreach (Transform c in box)
+            {
+                if (c.name.StartsWith(RenderPrefix, StringComparison.Ordinal))
+                {
+                    mine.Add(c);
+                }
+            }
+            if (mine.Count < 2)
+            {
+                return;
+            }
+            mine.Sort((a, b) => Footprint(b).CompareTo(Footprint(a)));
+            Bounds bottom = Extent(mine[0]);
+            float lift = bottom.size.y * 0.7f;
+            int toppings = mine.Count - 1;
+            for (int i = 1; i < mine.Count; i++)
+            {
+                float angle = toppings == 1 ? 0f : (i - 1) * Mathf.PI * 2f / toppings;
+                float spread = toppings == 1 ? 0f : bottom.extents.x * 0.35f;
+                mine[i].position += new Vector3(Mathf.Cos(angle) * spread, lift, Mathf.Sin(angle) * spread);
+            }
+        }
+
+        private static float Footprint(Transform t)
+        {
+            Bounds b = Extent(t);
+            return b.size.x * b.size.z;
+        }
+
+        private static Bounds Extent(Transform t)
+        {
+            Bounds b = new Bounds(t.position, Vector3.zero);
+            bool any = false;
+            foreach (Renderer r in t.GetComponentsInChildren<Renderer>())
+            {
+                if (!any)
+                {
+                    b = r.bounds;
+                    any = true;
+                }
+                else
+                {
+                    b.Encapsulate(r.bounds);
+                }
+            }
+            return b;
+        }
 
         internal static int Add(IList<KeyValuePair<ScriptableObject, GameObject>> forms, Transform parent)
         {
@@ -45,28 +126,40 @@ namespace Swofty.Overcooked2.Core
                 R.Set(entry, "m_amountAllowed", 1);
                 mine.Add(entry);
             }
+            List<object> previous = new List<object>(added);
+            added.UnionWith(mine);
             foreach (UnityEngine.Object l in lookups)
             {
-                Array old = (Array)array.GetValue(l) ?? Array.CreateInstance(entryType, 0);
-                List<object> keep = new List<object>();
+                array.SetValue(l, Replace((Array)array.GetValue(l), entryType, added, mine));
+                cached.SetValue(l, false);
+            }
+            foreach (object p in previous)
+            {
+                added.Remove(p);
+            }
+            return lookups.Count;
+        }
+
+        internal static Array Replace(Array old, Type entryType, ICollection<object> ours, IList<object> mine)
+        {
+            List<object> keep = new List<object>();
+            if (old != null)
+            {
                 foreach (object e in old)
                 {
-                    GameObject prefab = e == null ? null : R.Get(e, "m_prefab") as GameObject;
-                    if (e != null && (prefab == null || !prefab.name.StartsWith(RenderPrefix, StringComparison.Ordinal)))
+                    if (e != null && !ours.Contains(e))
                     {
                         keep.Add(e);
                     }
                 }
-                keep.AddRange(mine);
-                Array next = Array.CreateInstance(entryType, keep.Count);
-                for (int i = 0; i < keep.Count; i++)
-                {
-                    next.SetValue(keep[i], i);
-                }
-                array.SetValue(l, next);
-                cached.SetValue(l, false);
             }
-            return lookups.Count;
+            keep.AddRange(mine);
+            Array next = Array.CreateInstance(entryType, keep.Count);
+            for (int i = 0; i < keep.Count; i++)
+            {
+                next.SetValue(keep[i], i);
+            }
+            return next;
         }
 
         private static HashSet<UnityEngine.Object> Gates()

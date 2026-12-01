@@ -5200,6 +5200,14 @@ pub type Vm_List_AppendChild_t = unsafe extern "C" fn(list: *mut c_void) -> *mut
 pub type Vm_Node_Clear_t = unsafe extern "C" fn(unused: *mut c_void, node: *mut c_void) -> bool;
 pub type Vm_NotificationButton_BuildNameCommand_t =
     unsafe extern "C" fn(out: *mut c_void, src: *mut c_void, a3: *mut c_void, a4: *mut c_void) -> *mut c_void;
+pub type Vm_Raise_NodeEvent_WithArgPairs_t = unsafe extern "C" fn(
+    el: *mut c_void,
+    eventId: *mut u32,
+    key1: *mut c_void,
+    val1: *mut c_void,
+    key2: *mut c_void,
+    val2: *mut c_void,
+);
 pub type Vm_Release_FinanceTabNodes_t = unsafe extern "C" fn(self_: *mut c_void);
 pub type Vm_Release_Node_t = unsafe extern "C" fn(registry: *mut c_void, node: *mut c_void);
 pub type Vm_Release_PerkRowNodes_t = unsafe extern "C" fn(self_: *mut c_void);
@@ -21307,6 +21315,11 @@ pub mod bindings {
     };
     pub const Vm_NotificationButton_BuildNameCommand: Binding = Binding {
         id: "Vm_NotificationButton_BuildNameCommand",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Vm_Raise_NodeEvent_WithArgPairs: Binding = Binding {
+        id: "Vm_Raise_NodeEvent_WithArgPairs",
         kind: "func",
         status: Status::Experimental,
     };

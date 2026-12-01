@@ -206,14 +206,23 @@ namespace Swofty.Overcooked2.Core
             GameObject holder = new GameObject("Swofty model");
             holder.layer = keep != null ? keep.gameObject.layer : root.layer;
             holder.transform.SetParent(root.transform, false);
+            Vector3 s = root.transform.lossyScale;
+            holder.transform.localScale = new Vector3(Inverse(s.x), Inverse(s.y), Inverse(s.z));
+            holder.transform.localPosition = new Vector3(0f, RestLift * Inverse(s.y), 0f);
             if (keep != null)
             {
-                holder.transform.localPosition = root.transform.InverseTransformPoint(keep.bounds.center) - new Vector3(0f, root.transform.InverseTransformVector(keep.bounds.extents).y, 0f);
                 Blank(keep);
             }
             holder.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer mr = holder.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
+        }
+
+        private const float RestLift = 0.04f;
+
+        private static float Inverse(float v)
+        {
+            return Mathf.Abs(v) < 1e-5f ? 1f : 1f / v;
         }
 
         private static void Blank(Renderer r)
