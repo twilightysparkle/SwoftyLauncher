@@ -402,8 +402,13 @@
 %s
 [tracks] track select guard off (SWOFTY_TRACK_GUARD=%s)
 [tracks] track data lookup guard off (SWOFTY_TRACK_LOOKUP_GUARD=%s)
+[tracks] track tabs off (%s=%s)
+[tracks] track tabs off: needs %s, which this build does not resolve
+[tracks] grand prix track tabs off: needs %s, which this build does not resolve
 [tracks] track select guard off: needs %s, which this build does not resolve
 [tracks] track data lookup guard off: needs %s, which this build does not resolve
 [tracks] track select guard off: needs %s, which this build does not resolve
 [tracks] track data lookup guard %s
+[tracks] track tabs %s
+[tracks] grand prix track tabs %s
 [tracks] track select guard %s

@@ -112,6 +112,10 @@ const SCHEMAS: &[(&str, &str)] = &[
         include_str!("../../../../../sdk/std/registries/hud.element/1.7.json"),
     ),
     (
+        "hud.slot",
+        include_str!("../../../../../sdk/std/registries/hud.slot/1.1.json"),
+    ),
+    (
         "hud.widget",
         include_str!("../../../../../sdk/std/registries/hud.widget/1.0.json"),
     ),

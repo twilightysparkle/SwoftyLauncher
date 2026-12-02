@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "pat:log-message-method;decomp:re/decomp/1402918b0.c;xref:0x142762f9f,0x1455e5538",
-  "notes": "logged method name destroyScenes (class from the log channel); log channel NeActorSceneDataResource: 'destroyScenes \"%s\"'"
+  "notes": "logged method name destroyScenes (class from the log channel); log channel NeActorSceneDataResource: 'destroyScenes \"%s\"' Class check 2026-12-01 (mechanical): writes vtable 0x1455e5530; slot0 0x1402918a0 returns type record 0x14601e180; name \"ActorSceneData\" stored at 0x14033546c."
  },
  "signature": {
   "id": "core.actor_scene_data_resource_destroy_scenes",

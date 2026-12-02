@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141454a10.c;xref:0x1456e3b58",
-  "notes": "Decal system scalar destructor (vtable slot +8): destroys projection-area proxies ('NeCustomisationDecalsProjectionAreaProxy() destructor'). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3060)"
+  "notes": "Decal system scalar destructor (vtable slot +8): destroys projection-area proxies ('NeCustomisationDecalsProjectionAreaProxy() destructor'). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3060) Class check 2026-12-01 (mechanical): writes vtable 0x1456e3b50; slot0 0x141454a00 returns type record 0x146064d10; name \"GameDecalCustomisationSystem\" stored at 0x141475c08. The class differs from the name: this code is the GameDecalCustomisationSystem destructor (shared base-class code, or the name is too specific)."
  },
  "signature": {
   "id": "game.customisation_decals_destroy",

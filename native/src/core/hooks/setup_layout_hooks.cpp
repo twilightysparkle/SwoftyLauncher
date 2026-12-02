@@ -65,7 +65,9 @@
 // never entered), and the layout is left again, with its cells and strings put back, whenever the scope's facts stop
 // matching (checked at every populate and at every Car_Setup_ApplyTuning, so a session in another mode restores before
 // its cars are tuned). A row's name goes on the game's own text key for that slider (the lang override), a section's
-// title on the tab's title key, the unit on the group's shared range key when every row of that group agrees. The layouts are the registry's setup.layout records, and SWOFTY_SETUP_LAYOUT_FILE (a
+// title on the tab's title key, the unit on the group's shared range key when every row of that group agrees. A row's
+// description, and the name of a slider without a key of its own (2 and 3), go on the core's per-slider keys
+// (row_desc_key, row_name_key), written into the row's entry and list row after every populate and value change. The layouts are the registry's setup.layout records, and SWOFTY_SETUP_LAYOUT_FILE (a
 // JSON file with the `setup.layout` record, read in addition to the registry's, for development) and the probe from
 // SWOFTY_SETUP_LAYOUT_LOG=1.
 
@@ -154,6 +156,7 @@ std::vector<Entry> g_layouts;
 int g_active = -1;
 c::ScopeSwitch g_switch;
 std::vector<std::string> g_keys;
+std::set<int> g_row_descs, g_row_names;
 std::set<std::string> g_said;
 
 void say_once(const std::string &line)
@@ -251,8 +254,14 @@ void put_strings(const c::Layout &l)
             const char *k = c::name_key(r.slider);
             if (*k && !r.name.empty() && lang->override_set("*", k, r.name.c_str()) == 0)
                 g_keys.push_back(k);
-            else if (!*k)
-                say_once("[setups] layout: slider " + std::to_string(r.slider) + " has no text key of its own; its name stays");
+            else if (!*k && !r.name.empty() && lang->override_set("*", c::row_name_key(r.slider).c_str(), r.name.c_str()) == 0) {
+                g_keys.push_back(c::row_name_key(r.slider));
+                g_row_names.insert(r.slider);
+            }
+            if (!r.desc.empty() && lang->override_set("*", c::row_desc_key(r.slider).c_str(), r.desc.c_str()) == 0) {
+                g_keys.push_back(c::row_desc_key(r.slider));
+                g_row_descs.insert(r.slider);
+            }
             const char *u = c::unit_key(r.slider);
             if (*u && !r.unit.empty())
                 units[u].insert(r.unit);
@@ -274,6 +283,8 @@ void drop_strings()
         for (const auto &k : g_keys)
             lang->override_clear("*", k.c_str());
     g_keys.clear();
+    g_row_descs.clear();
+    g_row_names.clear();
 }
 
 void probe_cells(const char *when)
@@ -453,6 +464,17 @@ void record_group(void *list, const uint32_t *idx, uint32_t n, uint32_t tab)
     rt::add_group_rows(g_group, rows);
 }
 
+void put_row_key(void *reg, void *entry, const std::vector<rt::GroupRow> &group, int slider, const char *field,
+                 const std::string &key)
+{
+    frontend::vm::set_string(reg, entry, field, key.c_str());
+    if (const rt::GroupRow *g = rt::group_row_of(group, slider))
+        if (uintptr_t row = group_row_handle(reg, g->list, g->tab, slider))
+            frontend::vm::set_string(reg, reinterpret_cast<void *>(row), field, key.c_str());
+    if (g_probe)
+        swofty::log("[setup-layout] slider %d %s key %s (entry %p)", slider, field, key.c_str(), entry);
+}
+
 void put_row_texts(void *vm)
 {
     void *reg = *swofty::game::g_Vm_Registry;
@@ -466,13 +488,19 @@ void put_row_texts(void *vm)
     }
     for (const auto &sec : g_layouts[g_active].layout.sections)
         for (const auto &r : sec.rows) {
+            uintptr_t slot = entry_slot(vm, r.slider);
+            void *parent = nullptr;
+            if (!slot_parent(slot, parent))
+                continue;
+            if (g_row_descs.count(r.slider))
+                put_row_key(reg, parent, group, r.slider, "desc", c::row_desc_key(r.slider));
+            if (g_row_names.count(r.slider))
+                put_row_key(reg, parent, group, r.slider, "name", c::row_name_key(r.slider));
             if (!c::controls_text(r))
                 continue;
             float mn = 0, mx = 0;
             int game_steps = 0, step = 0;
-            uintptr_t slot = entry_slot(vm, r.slider);
-            void *parent = nullptr;
-            if (!read_cells(r.slider, mn, mx, game_steps) || !slot_parent(slot, parent) || !stored_step(vm, r.slider, step))
+            if (!read_cells(r.slider, mn, mx, game_steps) || !stored_step(vm, r.slider, step))
                 continue;
             int steps = game_steps > 0 ? game_steps : 1;
             uint8_t no = 0;

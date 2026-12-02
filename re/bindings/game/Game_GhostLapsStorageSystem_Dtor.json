@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f90d20.c;xref:0x142fece3b,0x142fecef2",
-  "notes": "~GhostLapsStorageSystem (vtable 0x1457fd160, +0x20 subvtable 0x1457fd2b0). If handler +0x278 exists: cancelTasks + ~Handler + free. Addon: lifetime end of the TT ghost storage system; release hooks here. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2360)"
+  "notes": "~GhostLapsStorageSystem (vtable 0x1457fd160, +0x20 subvtable 0x1457fd2b0). If handler +0x278 exists: cancelTasks + ~Handler + free. Addon: lifetime end of the TT ghost storage system; release hooks here. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2360) Class check 2026-12-01 (mechanical): writes vtable 0x1457fd160; slot0 0x142fece20 returns type record 0x1460967c8; name \"GhostLapsStorageSystem\" stored at 0x1430347c4."
  },
  "signature": {
   "id": "game.ghost_laps_storage_system_dtor",

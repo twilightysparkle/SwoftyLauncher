@@ -28,6 +28,15 @@ public:
     bool window_hooked() const { return game_wnd.load() != nullptr; }
     void showroom_opened(const char *why);
     void showroom_closed() { key_log.opened.store(false, std::memory_order_relaxed); }
+    // Keeps mouse, wheel and raw mouse messages from the game until `until` (GetTickCount64) while keys and pads still
+    // reach it; the core's own editors hold it for the frames they draw. The cursor draws meanwhile.
+    void hold_mouse(ULONGLONG until) { mouse_until.store(until, std::memory_order_relaxed); }
+    bool mouse_held(ULONGLONG now) const { return now < mouse_until.load(std::memory_order_relaxed); }
+    // The snapshot frame() folded for this frame; the present thread only.
+    const hud::input::Snapshot &frame_snapshot() const { return frame_snap; }
+    // Queues an event as if the window had received it, with positions in framebuffer pixels (the test agent's
+    // headless mouse).
+    void inject(hud::input::Event e);
 
 private:
     static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp);
@@ -40,7 +49,8 @@ private:
     std::atomic<bool> focus_held{false};
     std::atomic<WNDPROC> game_proc{nullptr};
     std::atomic<HWND> game_wnd{nullptr};
-    std::atomic<uint32_t> client_size{0};
+    std::atomic<uint32_t> client_size{0}, frame_size{0};
+    std::atomic<ULONGLONG> mouse_until{0};
     hud::input::KeyLog key_log;
     std::atomic<unsigned> blocked_msgs{0}, blocked_raw{0};
     ULONGLONG blocked_reported = 0;

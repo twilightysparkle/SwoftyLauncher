@@ -19,6 +19,8 @@ pub mod pit_info;
 pub mod rows;
 pub mod stock_rows;
 pub mod tile_image;
+pub mod track_select;
+pub mod track_select_gp;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -245,7 +247,7 @@ pub fn build(
         &mut build.warnings,
         archives,
     )?;
-    let hubs = hub_tabs(
+    let mut hubs = hub_tabs(
         settings,
         input,
         writer,
@@ -254,6 +256,24 @@ pub fn build(
         &mut build.warnings,
         archives,
     )?;
+    hubs.extend(track_select::write_screen(
+        input,
+        writer,
+        out,
+        frontend.track_select,
+        &mut build.lines,
+        &mut build.warnings,
+        archives,
+    )?);
+    hubs.extend(track_select_gp::write_container(
+        input,
+        writer,
+        out,
+        frontend.grand_prix,
+        &mut build.lines,
+        &mut build.warnings,
+        archives,
+    )?);
     if lang {
         build.strings = popup.strings();
         build

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_MyTeamIntro_InitMaterialSlotStatics(void *obj, void *arg)",
   "evidence": "decomp:re/decomp/14416e6a0.c;xref:0x140265976;xref:0x1402661b5;xref:0x140aca55a",
-  "notes": "myteam-g2: Calls obj vtable +0xd0, FUN_14421cfe0, then one-time static init (critical section at 0x14604e0b8, vtable 145899160) of the shared material package state. Level 1."
+  "notes": "myteam-g2: Calls obj vtable +0xd0, FUN_14421cfe0, then one-time static init (critical section at 0x14604e0b8, vtable 145899160) of the shared material package state. Level 1. Better name: Ui_VideoElement_StopVideo (bound record keeps its name). Proto: void f(void *video_element, void *on_done_callback). The static init is only the lazy queue-service lookup. (KB name check 2026-11-30, static)"
  },
  "signature": {
   "id": "game.my_team_intro_init_material_slot_statics",

@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "decomp:re/decomp/1447a9ad0.c;xref:0x143915590",
-  "notes": "Validates a zstream state (self-pointer check, magic status values 0x39..0x71, 0x29a, 0x2a) then frees buffers through the user free callback. 8 callers incl. Ne_Libpng_WriteImage (0x143915590). Hypothesis (zlib deflateEnd)."
+  "notes": "Validates a zstream state (self-pointer check, magic status values 0x39..0x71, 0x29a, 0x2a) then frees buffers through the user free callback. 8 callers incl. Ne_Libpng_WriteImage (0x143915590). Hypothesis (zlib deflateEnd). Better name: Ne_Zlib_DeflateEnd (bound record keeps its name). Plain zlib deflateEnd, not libpng-specific (callers: libpng, zip, tinyexr, deflateInit2_ failure path). (KB name check 2026-11-30, static)"
  },
  "signature": {
   "id": "core.libpng_deflate_end_checked",

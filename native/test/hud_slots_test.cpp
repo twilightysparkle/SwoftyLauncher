@@ -140,27 +140,36 @@ void test_pick()
         h.put<uint8_t>(info + i, 1);
     };
 
-    s::Pick p = s::pick(r, DATA, CTRL, k, def, true);
+    s::Pick p = s::pick(r, DATA, CTRL, k, def, false);
     CHECK(p.key == 0 && !p.fell_back);
 
     put(1, race, 3.0f, 1.0f, true, 1);
-    p = s::pick(r, DATA, CTRL, k, def, true);
-    CHECK(p.key == race && p.fell_back && std::string(p.layout) == "race" && std::string(p.current) == "qualifying");
     p = s::pick(r, DATA, CTRL, k, def, false);
+    CHECK(p.key == race && p.fell_back && std::string(p.layout) == "race" && std::string(p.current) == "qualifying");
+    p = s::pick(r, DATA, CTRL, k, def, true);
     CHECK(p.key == 0 && !p.fell_back);
 
     put(2, prac, 5.0f, 1.0f, true, 1);
-    p = s::pick(r, DATA, CTRL, k, def, true);
+    p = s::pick(r, DATA, CTRL, k, def, false);
     CHECK(p.key == race && p.fell_back);
 
     put(3, quali, -1.0f, 2.0f, true, 1);
-    p = s::pick(r, DATA, CTRL, k, def, true);
-    CHECK(p.key == quali && !p.fell_back && std::string(p.layout) == "qualifying");
     p = s::pick(r, DATA, CTRL, k, def, false);
+    CHECK(p.key == quali && !p.fell_back && std::string(p.layout) == "qualifying");
+    p = s::pick(r, DATA, CTRL, k, def, true);
     CHECK(p.key == quali);
 
-    p = s::pick(r, DATA, 0, k, def, true);
+    p = s::pick(r, DATA, 0, k, def, false);
     CHECK(p.key == race && !p.fell_back && p.current == nullptr);
+
+    h.put<uint32_t>(KEYS, 7);
+    p = s::pick(r, DATA, CTRL, k, def, true);
+    CHECK(p.absent && p.key == 0 && p.current == nullptr);
+    p = s::pick(r, DATA, CTRL, k, def, false);
+    CHECK(!p.absent && p.key == race);
+    h.put<int32_t>(CTRL + s::C_LAYOUT, 3);
+    p = s::pick(r, DATA, CTRL, k, def, true);
+    CHECK(!p.absent && p.key == race);
 }
 
 void test_pick_defaults()
@@ -192,34 +201,34 @@ void test_pick_defaults()
 
     put(0, quali, 0.0f, 0.63f, true, 1.0f);
     put(1, prac, 0.002f, 0.632f, true, 1.0f);
-    s::Pick p = s::pick(r, DATA, CTRL, k, def, true);
+    s::Pick p = s::pick(r, DATA, CTRL, k, def, false);
     CHECK(p.key == quali && !p.fell_back);
 
     put(2, race, 0.0f, 1.74f, true, 1.09f);
-    p = s::pick(r, DATA, CTRL, k, def, true);
-    CHECK(p.key == race && p.fell_back && std::string(p.layout) == "race");
     p = s::pick(r, DATA, CTRL, k, def, false);
+    CHECK(p.key == race && p.fell_back && std::string(p.layout) == "race");
+    p = s::pick(r, DATA, CTRL, k, def, true);
     CHECK(p.key == quali && !p.fell_back);
-    p = s::pick(r, DATA, CTRL, k, unknown, true);
+    p = s::pick(r, DATA, CTRL, k, unknown, false);
     CHECK(p.key == quali && !p.fell_back);
 
     put(2, race, 0.0f, 0.63f, true, 1.0f);
     put(1, prac, 0.0f, 0.63f, true, 1.04f);
-    p = s::pick(r, DATA, CTRL, k, def, true);
+    p = s::pick(r, DATA, CTRL, k, def, false);
     CHECK(p.key == prac && p.fell_back);
 
     put(1, prac, 0.0f, 0.63f, true, 1.0f);
     put(2, race, 0.0f, 0.63f, false, 1.0f);
-    p = s::pick(r, DATA, CTRL, k, def, true);
+    p = s::pick(r, DATA, CTRL, k, def, false);
     CHECK(p.key == race && p.fell_back);
 
     put(0, quali, 0.0f, 0.63f, false, 1.0f);
-    p = s::pick(r, DATA, CTRL, k, def, true);
+    p = s::pick(r, DATA, CTRL, k, def, false);
     CHECK(p.key == quali && !p.fell_back);
 
     put(0, quali, 0.0f, 0.63f, true, 1.0f);
     put(2, race, 0.0f, 0.63f, true, 1.0f);
-    p = s::pick(r, DATA, CTRL, k, def, true);
+    p = s::pick(r, DATA, CTRL, k, def, false);
     CHECK(p.key == quali && !p.fell_back);
 }
 
@@ -256,9 +265,23 @@ void test_place()
     CHECK(!hs::place(slot, st, 1920, 1080).visible);
 }
 
+void test_hidden_in_editor()
+{
+    s::Entry e;
+    e.found = true;
+    e.x = 2;
+    CHECK(!s::shown_in_editor(e, true, true).enabled);
+    CHECK(s::shown_in_editor(e, true, true).found && near(s::shown_in_editor(e, true, true).x, 2));
+    CHECK(s::shown_in_editor(e, true, false).enabled);
+    CHECK(s::shown_in_editor(e, false, true).enabled);
+    e.enabled = false;
+    CHECK(!s::shown_in_editor(e, false, false).enabled);
+}
+
 int main()
 {
     test_keys();
+    test_hidden_in_editor();
     test_reader();
     test_pick();
     test_pick_defaults();

@@ -32,6 +32,8 @@ Launcher 1.10.30 adds `setup.layout` (experimental, `"feature": "registry_setup_
 
 Launcher 1.10.54 adds `ui.texture_slice`, `ui.tile`, `ui.screen`, `ui.route`, `ui.option` and `hud.widget` (all experimental, `"feature": "registry_ui_*"` / `registry_hud_widget`): the core or the launcher's build applies each, with the limits listed in docs/std/systems/ui.md.
 
+Launcher 1.10.99 adds the schema of `hud.slot` (stable, no feature), the addon HUD editor entries of `operations.hud` files since 1.10.21, at 1.1: `sessions` names the session layouts a slot is in (docs/reference/std/hud-slots.md).
+
 ## A schema file
 
 A schema describes one record's value: the JSON form of the record struct, as data files write it and as the core's validation reads it. It uses a subset of JSON Schema:

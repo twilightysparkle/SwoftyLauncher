@@ -6,7 +6,6 @@ use swofty_formats::pkg::{Node, Pkg, Val};
 
 use super::idf::{self, elem_name};
 use super::node::*;
-use super::rows::set_scene_name;
 use crate::Result;
 
 pub const SCENE: &str = "eaid://ui_package/art/components/options/options_spawned/swofty_o_career_row.idf";
@@ -122,46 +121,28 @@ fn text(label: &Node, c: &Column) -> Result<Node> {
 
 /// The row scene from the stock `o_button_value` scene's bytes.
 pub fn row_scene(stock: &[u8]) -> Result<Vec<u8>> {
-    let mut doc = Pkg::parse(stock)?;
-    let entry = idf::scenes_mut(&mut doc)?
-        .first_mut()
-        .ok_or_else(|| err(format!("{STOCK} has no scenes")))?;
-    if idf::scene_name(entry) != Some(idf::scene_id(STOCK)) {
-        return Err(err(format!("not {STOCK}")));
-    }
-    set_scene_name(entry, idf::scene_id(SCENE))?;
-    let root = entry.o_mut()?.at_mut("scene")?;
-    let tl = idf::detached(idf::expect(root, "tl")?);
-    let mut br = idf::detached(idf::expect(root, "br")?);
-    idf::clear_list(&mut br, "anims")?;
-    idf::set_transform(&mut br, [HALF_WIDTH, -0.2, 0.0], IDENTITY, [1.0, 1.0, 1.0])?;
-    let mut base = idf::detached(idf::expect(root, "indicator")?);
-    idf::rename(&mut base, BASE)?;
-    idf::retarget(&mut base, STOCK)?;
-    idf::set_param(&mut base, "guid", Val::str(guid(BASE)))?;
-    idf::set_transform(&mut base, [0.0, 0.0, 0.0], IDENTITY, [1.0, 1.0, 1.0])?;
-    let label = idf::expect(root, "label")?.clone();
-    let mut kids = vec![tl, br, base];
-    for c in COLUMNS {
-        kids.push(text(&label, &c)?);
-    }
-    for k in &mut kids {
-        let name = elem_name(k).to_owned();
-        idf::recompute_ids(k, &name)?;
-    }
-    *idf::children_mut(root)? = kids;
-    idf::relookup(entry)?;
-    let out = doc.to_bytes()?;
-    let back = Pkg::parse(&out)?;
-    if back.to_bytes()? != out {
-        return Err(err(format!("{SCENE} does not round-trip")));
-    }
-    let mut bad = idf::xref_mismatches(&back)?;
-    bad.extend(idf::id_problems(&back)?);
-    if !bad.is_empty() {
-        return Err(err(format!("{SCENE}: {}", bad.join("; "))));
-    }
-    Ok(out)
+    idf::renamed_scene(stock, STOCK, SCENE, |root| {
+        let tl = idf::detached(idf::expect(root, "tl")?);
+        let mut br = idf::detached(idf::expect(root, "br")?);
+        idf::clear_list(&mut br, "anims")?;
+        idf::set_transform(&mut br, [HALF_WIDTH, -0.2, 0.0], IDENTITY, [1.0, 1.0, 1.0])?;
+        let mut base = idf::detached(idf::expect(root, "indicator")?);
+        idf::rename(&mut base, BASE)?;
+        idf::retarget(&mut base, STOCK)?;
+        idf::set_param(&mut base, "guid", Val::str(guid(BASE)))?;
+        idf::set_transform(&mut base, [0.0, 0.0, 0.0], IDENTITY, [1.0, 1.0, 1.0])?;
+        let label = idf::expect(root, "label")?.clone();
+        let mut kids = vec![tl, br, base];
+        for c in COLUMNS {
+            kids.push(text(&label, &c)?);
+        }
+        for k in &mut kids {
+            let name = elem_name(k).to_owned();
+            idf::recompute_ids(k, &name)?;
+        }
+        *idf::children_mut(root)? = kids;
+        Ok(())
+    })
 }
 
 fn lookup(scene: &[u8]) -> Result<std::collections::BTreeSet<u32>> {

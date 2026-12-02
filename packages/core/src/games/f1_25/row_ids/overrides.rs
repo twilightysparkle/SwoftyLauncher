@@ -179,10 +179,11 @@ pub fn lent() -> Option<Overrides> {
 
 impl Store {
     /// Gives the rows of `overrides` for the addons in `order` the host's ids for this build only: the store is
-    /// not written afterwards, and the aliases leave these rows out. An id another row of the build keeps
-    /// (one in `order`, not itself overridden) or a registry record of an addon in `order` holds is
-    /// refused, naming both rows. A registry record of an addon outside the build doesn't register this
-    /// session, so its id is lent.
+    /// not written afterwards, and the aliases leave these rows out. Another row holding a host id gives it
+    /// up for this build, such as a row an addon's older version added: a row the build then adds after
+    /// all refuses the build in [`Store::lent_missed`], naming both. A registry record of an addon in
+    /// `order` holding a host id is refused, naming both. A registry record of an addon outside the build
+    /// doesn't register this session, so its id is lent.
     pub fn lend(&mut self, overrides: &Overrides, order: &[String]) -> std::result::Result<usize, String> {
         let wanted = overrides.keys(order);
         self.lent_build = order.iter().cloned().collect();
@@ -208,11 +209,7 @@ impl Store {
             if let Some(other) = self.by_id.get(table).and_then(|ids| ids.get(&id))
                 && order.iter().any(|a| a == addon_of(other))
             {
-                return Err(format!(
-                    "the host's stat id {id} for {} is the one your {} uses",
-                    row_name(key),
-                    row_name(other)
-                ));
+                self.lent_moved.push((other.clone(), id, key.clone()));
             }
             if let Some(record) = self.pinned.get(pool(table)).and_then(|ids| ids.get(&id))
                 && self.pin_holds(record)
@@ -265,8 +262,28 @@ impl Store {
         self.lent_build.is_empty() || !record.contains('/') || self.lent_build.contains(addon_of(record))
     }
 
-    /// The first lent row the build gave another id than the host's, as the message that refuses the build.
+    /// The rows of addons in the build that gave up their id to a host's row in [`Store::lend`], by name.
+    pub fn lent_moved(&self) -> Vec<String> {
+        self.lent_moved
+            .iter()
+            .map(|(other, id, _)| format!("{} (stat id {id})", row_name(other)))
+            .collect()
+    }
+
+    /// The first lent row the build gave another id than the host's, or the first row that gave up its id
+    /// to a host's row and that the build adds after all, as the message that refuses the build.
     pub fn lent_missed(&self) -> Option<String> {
+        let added = self
+            .lent_moved
+            .iter()
+            .find(|(other, _, _)| self.claimed.contains(other));
+        if let Some((other, id, key)) = added {
+            return Some(format!(
+                "the host's stat id {id} for {} is the one your {} uses",
+                row_name(key),
+                row_name(other)
+            ));
+        }
         self.lent.iter().find_map(|(key, &id)| {
             let got = self.rows.get(key).copied();
             (got != Some(id)).then(|| {

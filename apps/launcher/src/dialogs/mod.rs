@@ -3,6 +3,7 @@ pub(crate) mod ban;
 pub(crate) mod crash;
 pub(crate) mod data_move;
 pub(crate) mod ea_app;
+pub(crate) mod email_login;
 pub(crate) mod found_data;
 pub(crate) mod game_edited;
 pub(crate) mod profiles;

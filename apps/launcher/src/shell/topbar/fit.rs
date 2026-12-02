@@ -59,11 +59,14 @@ pub(super) fn tabs_width(labels: &[&str], tight: bool) -> f32 {
         + 2. * labels.len().saturating_sub(1) as f32
 }
 
+const EMAIL_SLIVER: f32 = 43.;
+const EMAIL_SLIVER_FULL: f32 = 1. + 24. + 16. + 6. + 5. * CHAR;
+
 fn account_width(account: Account, signed_in: Option<usize>, bar: f32) -> f32 {
     match (account, signed_in) {
-        (Account::Full, None) => 40. + 28. + 19. * CHAR,
-        (Account::Small, None) => 40. + 28. + 6. * CHAR,
-        (Account::IconOnly, None) => 40. + 18.,
+        (Account::Full, None) => 40. + 28. + 19. * CHAR + EMAIL_SLIVER_FULL,
+        (Account::Small, None) => 40. + 28. + 6. * CHAR + EMAIL_SLIVER,
+        (Account::IconOnly, None) => 40. + 18. + EMAIL_SLIVER,
         (Account::Full, Some(n)) => bar + 16. + 16. + 18. + 24. + (n as f32 * 8.).min(190.),
         (Account::Small, Some(n)) => bar + 16. + 16. + 18. + 24. + (n as f32 * 8.).min(110.),
         (Account::IconOnly, Some(_)) => bar + 8.,

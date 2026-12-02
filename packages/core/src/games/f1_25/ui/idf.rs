@@ -216,6 +216,52 @@ pub fn scene_name(entry: &Node) -> Option<u64> {
     }
 }
 
+pub fn set_scene_name(entry: &mut Node, id: u64) -> Result<()> {
+    let o = entry.o_mut()?;
+    let mut v = o
+        .get("name")
+        .and_then(Node::as_val)
+        .cloned()
+        .ok_or_else(|| err("a scene without a name"))?;
+    match &mut v.value {
+        Value::Raw(b) if b.len() >= 8 => b[..8].copy_from_slice(&id.to_le_bytes()),
+        _ => return Err(err("a scene that is not named by a component id")),
+    }
+    o.set("name", Node::Val(v));
+    Ok(())
+}
+
+/// A new scene `to` from the stock scene `from`'s bytes: `edit` changes its root, then the node lookup is rebuilt
+/// and the result must round-trip with consistent references and element ids.
+pub fn renamed_scene(
+    stock: &[u8],
+    from: &str,
+    to: &str,
+    edit: impl FnOnce(&mut Node) -> Result<()>,
+) -> Result<Vec<u8>> {
+    let mut doc = Pkg::parse(stock)?;
+    let entry = scenes_mut(&mut doc)?
+        .first_mut()
+        .ok_or_else(|| err(format!("{from} has no scenes")))?;
+    if scene_name(entry) != Some(scene_id(from)) {
+        return Err(err(format!("not {from}")));
+    }
+    set_scene_name(entry, scene_id(to))?;
+    edit(entry.o_mut()?.at_mut("scene")?)?;
+    relookup(entry)?;
+    let out = doc.to_bytes()?;
+    let back = Pkg::parse(&out)?;
+    if back.to_bytes()? != out {
+        return Err(err(format!("{to} does not round-trip")));
+    }
+    let mut bad = xref_mismatches(&back)?;
+    bad.extend(id_problems(&back)?);
+    if !bad.is_empty() {
+        return Err(err(format!("{to}: {}", bad.join("; "))));
+    }
+    Ok(out)
+}
+
 pub fn xref_mismatches(p: &Pkg) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for entry in scenes(p)? {

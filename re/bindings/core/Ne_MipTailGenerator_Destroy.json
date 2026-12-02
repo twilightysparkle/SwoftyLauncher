@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "pat:log-message-cxx;decomp:re/decomp/143eab230.c;xref:0x143e9fca7,0x1459b2188",
-  "notes": "cxx=NeMipTailGenerator::~NeMipTailGenerator; log channel MIPTAIL: 'NeMipTailGenerator::~NeMipTailGenerator'"
+  "notes": "cxx=NeMipTailGenerator::~NeMipTailGenerator; log channel MIPTAIL: 'NeMipTailGenerator::~NeMipTailGenerator' Class check 2026-12-01 (mechanical): writes vtable 0x1459b2180; slot0 0x1424ce6a0 returns type record 0x146c621b8; name \"DirectGfxGen\" stored at 0x143f13449. The class differs from the name: this code is the DirectGfxGen destructor (shared base-class code, or the name is too specific)."
  },
  "signature": {
   "id": "core.mip_tail_generator_destroy",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1432b3a20.c;xref:0x14095db71,0x14095e151,0x142eea6f3",
-  "notes": "Base destructor body of every F1OS online service task (vtable 0x145832500): logs 'Destroying online service task %s' (name +0x28) on F1OS, frees child +0x38 via allocator +0x30, decrements the ref-counted handle +0x10 (short at +4) and releases it through global 0x146ca54a8 vcall +0x38 when it reaches 0. Called from 20 task destructors. Addon: one hook to see every online task teardown. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3287)"
+  "notes": "Base destructor body of every F1OS online service task (vtable 0x145832500): logs 'Destroying online service task %s' (name +0x28) on F1OS, frees child +0x38 via allocator +0x30, decrements the ref-counted handle +0x10 (short at +4) and releases it through global 0x146ca54a8 vcall +0x38 when it reaches 0. Called from 20 task destructors. Addon: one hook to see every online task teardown. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3287) Class check 2026-12-01 (mechanical): writes vtable 0x145832500; slot0 0x14095da80 returns type record 0x1460c4ad8; name \"OnlineTaskBase\" stored at 0x14334c76e. The class differs from the name: this code is the OnlineTaskBase destructor (shared base-class code, or the name is too specific)."
  },
  "signature": {
   "id": "game.f1os_destroy_online_service_task_base",

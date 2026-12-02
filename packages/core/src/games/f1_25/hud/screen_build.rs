@@ -559,7 +559,7 @@ pub fn attach(
     node::fix_ids(&mut grp, Some(parent));
     let base = format!("{parent}.{}", grp.name());
     target.slot_mut(node::CHILDREN)?.push(grp);
-    if let Some((on, off)) = &facts.wire {
+    if let Some((on, off)) = facts.wire.as_ref().or(facts.open.as_ref()) {
         node::wire_command(target, on, &base, "trigger")?;
         node::wire_command(target, off, &base, "untrigger")?;
     }

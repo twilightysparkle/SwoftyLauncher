@@ -88,7 +88,7 @@ fn a_lent_track_id_is_the_one_the_build_gives_even_where_a_turned_off_track_keep
 }
 
 #[test]
-fn a_lent_track_id_a_track_of_the_build_keeps_is_refused_by_name() {
+fn a_lent_track_id_a_track_of_the_build_adds_is_refused_by_name() {
     let mut store = Store::default();
     let on = [
         ("mod.lemans", "le_mans_2017"),
@@ -103,7 +103,9 @@ fn a_lent_track_id_a_track_of_the_build_keeps_is_refused_by_name() {
         ..Overrides::default()
     };
     let order: Vec<String> = on.iter().map(|(a, _)| (*a).to_owned()).collect();
-    let err = store.lend(&host, &order).unwrap_err();
+    assert_eq!(store.lend(&host, &order), Ok(1));
+    track_build(&mut store, &on, &[]);
+    let err = store.lent_missed().unwrap();
     assert!(err.contains("le_mans_2017"), "{err}");
 }
 

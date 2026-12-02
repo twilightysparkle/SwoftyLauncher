@@ -147,6 +147,9 @@ int main()
     expect(std::string(c::name_key(37)) == "lng_cs_brake_ch_front" && std::string(c::name_key(2)).empty() &&
                std::string(c::unit_key(39)) == "lng_cs_brake_cd_range",
            "the text keys of the fuel rows are the game's");
+    expect(c::row_desc_key(2) == "lng_cs_swofty_row_desc_2" && c::row_desc_key(37) != c::row_desc_key(38) &&
+               c::row_name_key(3) == "lng_cs_swofty_row_name_3" && c::row_name_key(3) != c::row_desc_key(3),
+           "each slider has its own description key and name key, apart from the game's");
     c::LayoutRow tr;
     tr.slider = 11;
     tr.name = "Spring";

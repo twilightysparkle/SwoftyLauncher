@@ -3,6 +3,7 @@
 #include "core/hud/overlay/overlay.hpp"
 #include "core/frontend/main_menu.hpp"
 #include "core/hud/arm_policy.hpp"
+#include "core/hud/osd_editor.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/diagnostics/steps.hpp"
 #include "core/hud/room_cover.hpp"
@@ -111,6 +112,7 @@ hud::drawlist::Frame &Overlay::build_frame(const std::vector<hud::drawlist::Pain
         perf::Scope painting(paint_probe);
         input.frame(subs, float(width), float(height), now);
         hud::drawlist::build(subs, frame, float(width), float(height), settings().off);
+        hud::osd::paint(frame, now);
         input.draw_cursor(frame);
         hud::room_cover::paint(frame, now);
         frontend::main_menu::paint(frame, now);
@@ -158,13 +160,14 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
     bool cover = hud::room_cover::active();
     bool menu = frontend::main_menu::drawing();
     bool barred = runtime::lap_host::notice_drawing();
+    bool osd = hud::osd::drawing();
     if (menu) {
         if (!std::exchange(menu_frame_told, true))
             swofty::log(
                 "[main-menu] the present hook passed its first frame with the main menu panel due (%zu paint callback(s))",
                 subs.size());
     }
-    if (subs.empty() && !capture.on && !cover && !menu && !barred) {
+    if (subs.empty() && !capture.on && !cover && !menu && !barred && !osd) {
         before_fg.drop();
         return;
     }
@@ -224,12 +227,12 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
             swofty::log("[overlay] frame generation owns swapchain %p; the overlay draws into the game's back buffer "
                         "before Present instead",
                         static_cast<void *>(sc));
-            if (implemented)
+            if (implemented || core_input)
                 input.hook_window(desc.OutputWindow);
         }
         before_fg.set_active(true);
         bool addons = !subs.empty() && !settings().killed("paint");
-        if (addons || cover || menu || barred) {
+        if (addons || cover || menu || barred || osd) {
             hud::drawlist::Frame &frame = build_frame(addons ? subs : std::vector<hud::drawlist::Paintsub>(),
                                                       desc.BufferDesc.Width, desc.BufferDesc.Height, now);
             before_fg.keep(sc, frame, desc, color_space, now);
@@ -270,7 +273,7 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
                         static_cast<void *>(sc), unsigned(desc.BufferUsage));
         return;
     }
-    if (fresh && implemented)
+    if (fresh && (implemented || core_input))
         input.hook_window(desc.OutputWindow);
     if (fresh) {
         drawn_by = c.by;
@@ -280,7 +283,7 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
                     desc.BufferDesc.Height, int(desc.BufferDesc.Format), desc.BufferCount, c.by.c_str());
     }
     bool addons = !subs.empty() && !settings().killed("paint");
-    if (addons || cover || menu || barred)
+    if (addons || cover || menu || barred || osd)
         paint_frame(sc, c.queue, addons ? subs : std::vector<hud::drawlist::Paintsub>(), desc, now, color_space);
     if (capture.on && !settings().killed("capture"))
         capture.step(renderer, sc, c.queue, desc, now);
@@ -395,7 +398,8 @@ void Overlay::setup()
     bool cover = hud::room_cover::setup();
     bool menu = frontend::main_menu::wants_overlay();
     bool barred = runtime::lap_host::notice_wanted();
-    hud::arm_policy::ArmReasons reasons{on, capture.on, cover, menu || barred};
+    bool osd = hud::osd::wants_overlay();
+    hud::arm_policy::ArmReasons reasons{on, capture.on, cover, menu || barred || osd};
     if (!reasons.any()) {
         swofty::log("[overlay] the overlay feature is experimental and off; the HUD present hook is not armed");
         return;
@@ -427,9 +431,12 @@ void Overlay::setup()
         swofty::log("[tt-barred] the present hook arms for the Time Trial barred addons warning");
     if (cover)
         swofty::log("[cover] a direct start is requested; the present hook arms for its cover screen");
+    if (osd)
+        swofty::log("[osd-editor] the present hook arms for the HUD editor's mouse tools");
     if (!on && capture.on)
         swofty::log("[overlay] the overlay is off; the present hook arms for SWOFTY_FRAME_CAPTURE only");
     implemented = on;
+    core_input = osd;
     arming.store(true);
 }
 

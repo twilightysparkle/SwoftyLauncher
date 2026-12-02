@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1437a4160.c;xref:0x1437a9250,0x1437a9383,0x1437ab663",
-  "notes": "GameSurfacePack destroy(pack,recreate): logs 'destroy' (GameSurfacePack). Looks up '<eaid://ego_package/textures/game_surface_pack.tif>.image' and '...tif' in resource set pack[2] (0x143993770); each found: vcall+8(0) then free via allocator pack[0] vt+0x38. When recreate!=0 rebuilds the 0x1d8 texture object (vt 0x1458c11f0, fmt 0xe) into pack[0x3003], registers it and a 0x70 view (0x143b73940), sets pack+0x1802c=1. Callers in 0x1437a9180 (both paths) and 0x1437ab5d0. (lane owner review requested)"
+  "notes": "GameSurfacePack destroy(pack,recreate): logs 'destroy' (GameSurfacePack). Looks up '<eaid://ego_package/textures/game_surface_pack.tif>.image' and '...tif' in resource set pack[2] (0x143993770); each found: vcall+8(0) then free via allocator pack[0] vt+0x38. When recreate!=0 rebuilds the 0x1d8 texture object (vt 0x1458c11f0, fmt 0xe) into pack[0x3003], registers it and a 0x70 view (0x143b73940), sets pack+0x1802c=1. Callers in 0x1437a9180 (both paths) and 0x1437ab5d0. (lane owner review requested) Class check 2026-12-01 (mechanical): writes vtable 0x1458c11f0; slot0 0x143e99040 returns type record 0x146c62198; name \"GfxSurfaceRes\" stored at 0x143f13af7. The class differs from the name: this code is the GfxSurfaceRes destructor (shared base-class code, or the name is too specific)."
  },
  "signature": {
   "id": "game.game_surface_pack_destroy",

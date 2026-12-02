@@ -192,6 +192,11 @@ impl Shell {
             cx.notify();
             return;
         }
+        if key == "escape" && self.overlays.email_login.is_some() {
+            self.close_email_login(cx);
+            cx.stop_propagation();
+            return;
+        }
         if key == "escape" && self.navigation.popover.is_some() {
             self.navigation.popover = None;
             cx.notify();

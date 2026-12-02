@@ -9,7 +9,7 @@
   "subsystem": "render",
   "proto": "-",
   "evidence": "decomp:re/decomp/143a0ed70.c;xref:0x14589e860",
-  "notes": "NeGfx2Buffer destructor (vtable slot 1, param_2 = delete flag): decrements counters, frees views this[0x10]/this[0x11], removes the buffer from the global resource hash map (FNV-1a of the pointer, [0x14618caa8]+0x400..). Reference only. | #587: L2 by lead-authorised promotion for lane owner overlay (independent agree V2891)"
+  "notes": "NeGfx2Buffer destructor (vtable slot 1, param_2 = delete flag): decrements counters, frees views this[0x10]/this[0x11], removes the buffer from the global resource hash map (FNV-1a of the pointer, [0x14618caa8]+0x400..). Reference only. | #587: L2 by lead-authorised promotion for lane owner overlay (independent agree V2891) Class check 2026-12-01 (mechanical): writes vtable 0x14589e858; slot0 0x143a0ed60 returns type record 0x14618c5c0; name \"GfxBuffer\" stored at 0x143a350fe. The class differs from the name: this code is the GfxBuffer destructor (shared base-class code, or the name is too specific)."
  },
  "signature": {
   "id": "render.gfx2_buffer_destroy",

@@ -113,7 +113,7 @@ fn adjust_tooltip(t: &mut Node, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn on_scene(t: &mut Node, scene: &str) -> Result<()> {
+pub(super) fn on_scene(t: &mut Node, scene: &str) -> Result<()> {
     let path = scene.strip_suffix(".idf").unwrap_or(scene);
     let comp = t
         .slot_mut(5)?

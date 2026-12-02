@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141b191e0.c;xref:0x145730220",
-  "notes": "F1 World Fanzones onboarding VM slot 20: enable_input, stops the busy spinner and releases fade reason FanzonesOnboarding (bit 30) -> fade in. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2669)"
+  "notes": "F1 World Fanzones onboarding VM slot 20: enable_input, stops the busy spinner and releases fade reason FanzonesOnboarding (bit 30) -> fade in. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2669) Better name: Game_F1WorldPlayTabVM_CloseEventMap (bound record keeps its name). Class is F1WorldPlayTabViewModel; the FanzonesOnboarding fade release is only the last step. (KB name check 2026-11-30, static)"
  },
  "signature": {
   "id": "game.fanzones_onboarding_v_m_fade_in",

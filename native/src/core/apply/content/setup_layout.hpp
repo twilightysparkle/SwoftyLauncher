@@ -247,6 +247,12 @@ inline const char *name_key(int slider)
     return slider >= 0 && slider < SETUP_SLIDER_COUNT ? keys[slider] : "";
 }
 
+// The core's own text keys of a row: the description, and the name of a slider without a key of its own (name_key "").
+// The game's description is one key per group ("lng_cs_*_desc"), so rows of a group would share it; the core writes
+// these keys into the row's `desc` and `name` (the screen localises both) and overrides them with the row's text.
+inline std::string row_desc_key(int slider) { return "lng_cs_swofty_row_desc_" + std::to_string(slider); }
+inline std::string row_name_key(int slider) { return "lng_cs_swofty_row_name_" + std::to_string(slider); }
+
 // The text key of the unit string a slider's group shows ("lng_cs_*_range"), shared by the sliders of a group, "" where
 // the switch has none for it.
 inline const char *unit_key(int slider)

@@ -192,6 +192,7 @@ impl Render for Shell {
             .children(self.crash_overlay(p, cx).filter(|_| !own_store))
             .children(self.multiplayer_outro(p, cx).filter(|_| !own_store))
             .children(self.ban_overlay(p, cx))
+            .children(self.email_login_overlay(p, cx))
             .children(self.data_move_overlay(p, cx))
             .children(self.found_data_overlay(p, cx))
             .when(self.overlays.dropping, |d| d.child(self.drop_overlay(p)))

@@ -52,6 +52,7 @@ impl Shell {
             || self.account.ban.is_some()
             || self.overlays.moving.is_some()
             || self.overlays.found_data.is_some()
+            || self.overlays.email_login.is_some()
             || self.overlays.dropping
             || window.has_active_dialog(cx)
             || window.has_active_sheet(cx)

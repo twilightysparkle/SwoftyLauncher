@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "decomp:re/decomp/14399ff40.c;xref:0x14023ba78,0x14025144a",
-  "notes": "Data value accessor: if value object +0x20 exists returns its vcall +0x28 result, otherwise records error code 5 (type mismatch) in the TLS error chain. Callers: Game_CutsceneContext_ParseSceneContext, Game_DataDrivenCutSceneScript_CreateComponents, Sess_Parse_BenchmarkConfig."
+  "notes": "Data value accessor: if value object +0x20 exists returns its vcall +0x28 result, otherwise records error code 5 (type mismatch) in the TLS error chain. Callers: Game_CutsceneContext_ParseSceneContext, Game_DataDrivenCutSceneScript_CreateComponents, Sess_Parse_BenchmarkConfig. Better name: Ne_DataReader_ReadNext (bound record keeps its name). Format-detecting reader wrapper forwarding slot 5 (read next element/record) to the inner reader, error 5 when none; no float conversion. (KB name check 2026-11-30, static)"
  },
  "signature": {
   "id": "core.script_value_get_float",

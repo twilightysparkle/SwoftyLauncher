@@ -1080,3 +1080,31 @@ fn an_archive_put_whole_replaces_earlier_resource_edits() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn erp_ops_read_and_replace_the_archive_an_added_track_places() {
+    use crate::games::f1_25::build::archives::{Bases, stage_erps};
+    let root = PathBuf::from("swofty-track-archive");
+    let rel = crate::activation::place::track_file("okayama");
+    let placed = root.join("cache/maps/okayama").join(&rel);
+    let puts = BTreeMap::new();
+    let original = |r: &str| root.join("game").join(r);
+    let bases = Bases {
+        staged: BTreeMap::new(),
+        puts: &puts,
+        added: BTreeMap::from([(rel.clone(), placed.clone())]),
+        original: &original,
+    };
+    assert_eq!(bases.path(&rel), placed);
+    let stock = "2025_asset_groups/ui_package/a.erp";
+    assert_eq!(bases.path(stock), root.join("game").join(stock));
+    let mut built = Built {
+        overlay: root.join("overlay"),
+        ..Built::default()
+    };
+    built.plan.added.insert(rel.clone(), placed);
+    stage_erps(&mut built, &BTreeMap::new(), vec![rel.clone(), stock.to_owned()]).unwrap();
+    assert_eq!(built.plan.added[&rel], root.join("overlay").join(&rel));
+    assert!(!built.plan.data.contains_key(&rel), "{:?}", built.plan.data);
+    assert_eq!(built.plan.data[stock], root.join("overlay").join(stock));
+}

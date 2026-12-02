@@ -1,9 +1,12 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use swofty_formats::gvdb::{Gvdb, Record, instance_count_path};
+use swofty_formats::hash::fnv1a64;
 
 use crate::Result;
+use crate::ops::stat_id_field;
 
 use super::{ALIAS_TABLES, ALIASES_VERSION, Store, addon_of, pool};
 
@@ -29,6 +32,50 @@ impl IdAliases {
             tables: self.tables.clone(),
         };
         crate::write_json(path, &file)
+    }
+
+    /// Drops any alias whose old id is held by a live row in `db`: a row whose addon set its own
+    /// `stat_id` (such as Driver Manager) is not tracked in `row-ids.json`, so an earlier row moved
+    /// out of its way must not alias that live id onto the moved row.
+    pub fn drop_live_ids(&mut self, db: &Gvdb) {
+        let tables: Vec<(&str, &str, &str)> = ALIAS_TABLES
+            .iter()
+            .filter_map(|(full, name)| {
+                self.tables.get(*name).filter(|t| !t.is_empty())?;
+                let (table, row) = full.rsplit_once('.')?;
+                Some((*name, table, row))
+            })
+            .collect();
+        if tables.is_empty() {
+            return;
+        }
+        let text = |found: &HashMap<u64, &Record>, path: &str| {
+            found.get(&fnv1a64(path)).map(|r| r.text().trim().to_owned())
+        };
+        let count_path = |table: &str, row: &str| instance_count_path(table, row);
+        let counted = db.get_keys(&tables.iter().map(|(_, t, r)| fnv1a64(count_path(t, r))).collect());
+        let count = |table: &str, row: &str| {
+            text(&counted, &count_path(table, row))
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0)
+        };
+        let id_path =
+            |table: &str, row: &str, i: usize| format!("{table}.{row}_{i}.{}", stat_id_field(table, row));
+        let ids = db.get_keys(
+            &tables
+                .iter()
+                .flat_map(|&(_, t, r)| (0..count(t, r)).map(move |i| fnv1a64(id_path(t, r, i))))
+                .collect(),
+        );
+        for (name, table, row) in tables {
+            let live: HashSet<i64> = (0..count(table, row))
+                .filter_map(|i| text(&ids, &id_path(table, row, i))?.parse::<i64>().ok())
+                .collect();
+            if let Some(map) = self.tables.get_mut(name) {
+                map.retain(|old, _| !live.contains(old));
+            }
+        }
+        self.tables.retain(|_, map| !map.is_empty());
     }
 }
 

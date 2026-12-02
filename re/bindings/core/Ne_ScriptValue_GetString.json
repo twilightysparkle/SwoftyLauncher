@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "decomp:re/decomp/1439a0540.c;xref:0x1402514d3,0x140251c2e",
-  "notes": "Like Ne_ScriptValue_GetFloat but uses vcall +0x48 on value object +0x20; error code 5 when missing. Callers: Game_DataDrivenCutSceneScript_CreateComponents, Sess_Parse_BenchmarkConfig."
+  "notes": "Like Ne_ScriptValue_GetFloat but uses vcall +0x48 on value object +0x20; error code 5 when missing. Callers: Game_DataDrivenCutSceneScript_CreateComponents, Sess_Parse_BenchmarkConfig. Better name: Ne_DataReader_LeaveElement (bound record keeps its name). Forwards slot 9 (leave/skip current element); no string read. (KB name check 2026-11-30, static)"
  },
  "signature": {
   "id": "core.script_value_get_string",

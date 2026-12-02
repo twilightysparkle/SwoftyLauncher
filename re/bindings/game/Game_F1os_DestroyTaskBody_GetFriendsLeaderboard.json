@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143348bd0.c;xref:0x14334826b,0x143348b2b",
-  "notes": "Non-deleting destructor body of the GetFriendsLeaderboard online service task (vtable 0x1458384c0): frees members +0x58/+0x60, +0x80/+0x88, +0xb0/+0xb8, then base part (vtable 0x145832500, 'Destroying online service task %s' on F1OS, handle +0x10 release). Called from the deleting dtors 0x143348260 and 0x143348b20. Addon: lifetime end of a friends leaderboard task. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3311)"
+  "notes": "Non-deleting destructor body of the GetFriendsLeaderboard online service task (vtable 0x1458384c0): frees members +0x58/+0x60, +0x80/+0x88, +0xb0/+0xb8, then base part (vtable 0x145832500, 'Destroying online service task %s' on F1OS, handle +0x10 release). Called from the deleting dtors 0x143348260 and 0x143348b20. Addon: lifetime end of a friends leaderboard task. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3311) Class check 2026-12-01 (mechanical): writes vtable 0x1458384c0; slot0 0x14095da80 returns type record 0x1460c4ad8; name \"OnlineTaskBase\" stored at 0x14334c76e. The class differs from the name: this code is the OnlineTaskBase destructor (shared base-class code, or the name is too specific)."
  },
  "signature": {
   "id": "game.f1os_destroy_task_body_get_friends_leaderboard",

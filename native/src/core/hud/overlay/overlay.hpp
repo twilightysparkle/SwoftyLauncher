@@ -36,6 +36,8 @@ struct Overlay {
     std::mutex image_failed_lock;
     std::vector<std::string> image_failed;
     bool implemented = false;
+    // The core draws an editor that reads the mouse (the HUD editor), so the window is subclassed without the gate.
+    bool core_input = false;
     std::string device_hook_rival_seen;
     std::vector<std::pair<void *, bool>> told;
     std::vector<void *> unknown_told;

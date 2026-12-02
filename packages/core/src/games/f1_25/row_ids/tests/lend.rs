@@ -91,17 +91,46 @@ fn two_addons_that_swap_ids_with_the_host_are_not_a_collision() {
 }
 
 #[test]
-fn an_id_another_row_of_the_build_uses_is_refused_and_one_of_an_addon_left_out_is_not() {
+fn a_row_the_build_no_longer_adds_gives_its_id_to_the_host() {
+    let (data, _) = players_store("lend-stale");
+    let before = std::fs::read(path(&data)).unwrap();
+    let (mut store, _) = Store::load(&data, None, "default", None);
+    let host = host_ids(&[("a", "a1", 13)]);
+    assert_eq!(store.lend(&host, &order(&["a", "b"])), Ok(1));
+    assert_eq!(
+        store.lent_moved(),
+        ["entrants.vehicles.vehicle/b1 of b (stat id 13)"]
+    );
+    let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"]), ("b", &[])], store);
+    assert_eq!(lent.ids["a1"], 13);
+    assert_eq!(lent.store.lent_missed(), None);
+    lent.store.save(&data).unwrap();
+    assert_eq!(
+        std::fs::read(path(&data)).unwrap(),
+        before,
+        "row-ids.json keeps b1 at 13"
+    );
+    std::fs::remove_dir_all(&data).ok();
+}
+
+#[test]
+fn a_row_the_build_adds_with_a_hosts_id_is_refused_and_one_of_an_addon_left_out_is_not() {
     let (data, _) = players_store("lend-collide");
     let (mut store, _) = Store::load(&data, None, "default", None);
     let host = host_ids(&[("a", "a1", 13)]);
-    let err = store.lend(&host, &order(&["a", "b"])).unwrap_err();
+    assert_eq!(store.lend(&host, &order(&["a", "b"])), Ok(1));
+    let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"]), ("b", &["b1"])], store);
+    let err = lent.store.lent_missed().unwrap();
     assert!(
         err.contains("stat id 13") && err.contains("a1") && err.contains("b1 of b"),
         "{err}"
     );
     let (mut store, _) = Store::load(&data, None, "default", None);
     assert_eq!(store.lend(&host, &order(&["a"])), Ok(1));
+    assert!(
+        store.lent_moved().is_empty(),
+        "a row of an addon left out is not reported"
+    );
     let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"])], store);
     assert_eq!(lent.ids["a1"], 13);
     assert_eq!(lent.store.lent_missed(), None);

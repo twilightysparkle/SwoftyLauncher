@@ -35,6 +35,7 @@ pub struct Ban {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SignInError {
     Banned(Ban),
+    RateLimited { message: String, retry_after: u64 },
     Failed(String),
 }
 
@@ -42,6 +43,13 @@ impl std::fmt::Display for SignInError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Banned(b) => write!(f, "this account is banned: {}", b.reason),
+            Self::RateLimited { message, retry_after } => {
+                if message.is_empty() {
+                    write!(f, "too many attempts; try again in {retry_after}s")
+                } else {
+                    f.write_str(message)
+                }
+            }
             Self::Failed(e) => f.write_str(e),
         }
     }
@@ -343,6 +351,140 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
     Refreshed::Session(fresh)
 }
 
+/// Sign in with an email address and password, persisting and returning the session.
+pub fn sign_in_with_email(data_dir: &Path, email: &str, password: &str) -> Result<Session, SignInError> {
+    sign_in_with_email_at(&base_url(), data_dir, email, password)
+}
+
+/// Create an email account and sign in, persisting and returning the session.
+pub fn register_with_email(
+    data_dir: &Path,
+    email: &str,
+    password: &str,
+    name: &str,
+) -> Result<Session, SignInError> {
+    register_with_email_at(&base_url(), data_dir, email, password, name)
+}
+
+fn sign_in_with_email_at(
+    base: &str,
+    data_dir: &Path,
+    email: &str,
+    password: &str,
+) -> Result<Session, SignInError> {
+    let url = format!("{base}/v1/auth/launcher/email/login");
+    let payload = serde_json::json!({
+        "email": email,
+        "password": password,
+    });
+    email_auth_at(&url, data_dir, &payload)
+}
+
+fn register_with_email_at(
+    base: &str,
+    data_dir: &Path,
+    email: &str,
+    password: &str,
+    name: &str,
+) -> Result<Session, SignInError> {
+    let url = format!("{base}/v1/auth/launcher/email/register");
+    let payload = serde_json::json!({
+        "email": email,
+        "password": password,
+        "name": name,
+    });
+    email_auth_at(&url, data_dir, &payload)
+}
+
+fn email_auth_at(url: &str, data_dir: &Path, payload: &serde_json::Value) -> Result<Session, SignInError> {
+    let body = serde_json::to_vec(payload)
+        .map_err(|e| SignInError::Failed(format!("failed to encode request: {e}")))?;
+    let mut response = ureq::post(url)
+        .header("User-Agent", "swofty-launcher")
+        .header("Content-Type", "application/json")
+        .config()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .http_status_as_error(false)
+        .build()
+        .send(body.as_slice())
+        .map_err(|e| SignInError::Failed(format!("couldn't reach the server: {e}")))?;
+
+    let status = response.status().as_u16();
+    let header_retry = response
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    let text = response.body_mut().read_to_string().unwrap_or_default();
+
+    match status {
+        200 => {
+            let parsed: EmailAuthResponse = serde_json::from_str(&text)
+                .map_err(|_| SignInError::Failed("the server sent an unreadable response".into()))?;
+            if parsed.token.is_empty() {
+                return Err(SignInError::Failed("the server sent no session token".into()));
+            }
+            let session = Session {
+                token: parsed.token,
+                name: parsed.user.name,
+                allowed: parsed.multiplayer_allowed,
+                avatar: avatar_link(parsed.user.id.as_deref(), parsed.user.avatar.as_deref()),
+                admin: parsed.admin,
+            };
+            let _ = save(data_dir, &session);
+            Ok(session)
+        }
+        403 => {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) {
+                if val.get("error").and_then(serde_json::Value::as_str) == Some("banned")
+                    && let Ok(ban) = serde_json::from_value::<Ban>(val.clone())
+                {
+                    return Err(SignInError::Banned(ban));
+                }
+                if let Some(msg) = val
+                    .get("error")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    return Err(SignInError::Failed(msg.to_owned()));
+                }
+            }
+            Err(SignInError::Failed("access denied".into()))
+        }
+        429 => {
+            let val = serde_json::from_str::<serde_json::Value>(&text).ok();
+            let retry_after = val
+                .as_ref()
+                .and_then(|v| v.get("retry_after").and_then(serde_json::Value::as_u64))
+                .or(header_retry)
+                .unwrap_or(60);
+            let message = val
+                .as_ref()
+                .and_then(|v| v.get("error").and_then(serde_json::Value::as_str))
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("Too many attempts. Try again in {retry_after}s."));
+            Err(SignInError::RateLimited { message, retry_after })
+        }
+        _ => {
+            let msg = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|v| {
+                    v.get("error")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                })
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| match status {
+                    401 => "Invalid email or password.".into(),
+                    409 => "An account with that email already exists.".into(),
+                    _ => format!("Sign-in failed (HTTP {status})."),
+                });
+            Err(SignInError::Failed(msg))
+        }
+    }
+}
+
 /// End the session on the server and locally.
 pub fn sign_out(data_dir: &Path, session: &Session) {
     let url = format!("{}/v1/auth/launcher/logout", base_url());
@@ -354,6 +496,16 @@ pub fn sign_out(data_dir: &Path, session: &Session) {
         .build()
         .send_empty();
     forget(data_dir);
+}
+
+#[derive(Deserialize)]
+struct EmailAuthResponse {
+    token: String,
+    user: MeUser,
+    #[serde(default)]
+    multiplayer_allowed: bool,
+    #[serde(default)]
+    admin: bool,
 }
 
 #[derive(Deserialize)]
@@ -434,6 +586,13 @@ mod tests {
                 let mut request = [0u8; 4096];
                 let _ = stream.read(&mut request);
                 let _ = stream.write_all(reply.as_bytes());
+                let _ = stream.flush();
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                while let Ok(n) = stream.read(&mut request) {
+                    if n == 0 {
+                        break;
+                    }
+                }
             }
         });
         format!("http://{addr}")
@@ -540,6 +699,143 @@ mod tests {
         assert!(!load(&dir).unwrap().allowed);
 
         assert!(refresh_at(&serve("401 Unauthorized", "not signed in"), &dir, &session).is_none());
+        assert!(load(&dir).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn serve_with_headers(status: &str, extra_headers: &str, body: &str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let reply = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{extra_headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut request = [0u8; 4096];
+                let _ = stream.read(&mut request);
+                let _ = stream.write_all(reply.as_bytes());
+                let _ = stream.flush();
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                while let Ok(n) = stream.read(&mut request) {
+                    if n == 0 {
+                        break;
+                    }
+                }
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn email_login_and_register_parse_200_and_persist_session() {
+        let dir = std::env::temp_dir().join(format!("swofty-email-200-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+
+        let body = r#"{"token":"tok_1","user":{"id":"email:abc","name":"Domi","avatar":null},"multiplayer_allowed":true,"admin":false}"#;
+        let session = sign_in_with_email_at(&serve("200 OK", body), &dir, "domi@example.com", "secret123")
+            .expect("login should succeed");
+        assert_eq!(session.token, "tok_1");
+        assert_eq!(session.name, "Domi");
+        assert!(session.allowed);
+        assert!(session.avatar.is_none());
+        assert!(!session.admin);
+        assert_eq!(load(&dir).unwrap().token, "tok_1");
+
+        let reg_body = r#"{"token":"tok_2","user":{"id":"email:def","name":"Racer","avatar":null},"multiplayer_allowed":false,"admin":true}"#;
+        let reg = register_with_email_at(
+            &serve("200 OK", reg_body),
+            &dir,
+            "racer@example.com",
+            "secret123",
+            "Racer",
+        )
+        .expect("register should succeed");
+        assert_eq!(reg.token, "tok_2");
+        assert_eq!(reg.name, "Racer");
+        assert!(!reg.allowed);
+        assert!(reg.admin);
+        assert_eq!(load(&dir).unwrap().token, "tok_2");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn email_auth_handles_401_403_banned_409_and_429() {
+        let dir = std::env::temp_dir().join(format!("swofty-email-err-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+
+        let err_401 = sign_in_with_email_at(
+            &serve("401 Unauthorized", r#"{"error":"Invalid email or password."}"#),
+            &dir,
+            "a@b.com",
+            "wrong",
+        )
+        .unwrap_err();
+        assert_eq!(err_401, SignInError::Failed("Invalid email or password.".into()));
+
+        let err_403 = sign_in_with_email_at(
+            &serve(
+                "403 Forbidden",
+                r#"{"error":"banned","reason":"griefing","by":"mod","at":12345}"#,
+            ),
+            &dir,
+            "a@b.com",
+            "pass",
+        )
+        .unwrap_err();
+        assert_eq!(
+            err_403,
+            SignInError::Banned(Ban {
+                reason: "griefing".into(),
+                by: Some("mod".into()),
+                at: Some(12345),
+            })
+        );
+
+        let err_409 = register_with_email_at(
+            &serve("409 Conflict", r#"{"error":"Email already registered."}"#),
+            &dir,
+            "a@b.com",
+            "pass1234",
+            "Domi",
+        )
+        .unwrap_err();
+        assert_eq!(err_409, SignInError::Failed("Email already registered.".into()));
+
+        let err_429 = sign_in_with_email_at(
+            &serve(
+                "429 Too Many Requests",
+                r#"{"error":"Too many login attempts.","retry_after":45}"#,
+            ),
+            &dir,
+            "a@b.com",
+            "pass",
+        )
+        .unwrap_err();
+        assert_eq!(
+            err_429,
+            SignInError::RateLimited {
+                message: "Too many login attempts.".into(),
+                retry_after: 45,
+            }
+        );
+
+        let err_429_header = sign_in_with_email_at(
+            &serve_with_headers("429 Too Many Requests", "Retry-After: 90\r\n", "{}"),
+            &dir,
+            "a@b.com",
+            "pass",
+        )
+        .unwrap_err();
+        assert_eq!(
+            err_429_header,
+            SignInError::RateLimited {
+                message: "Too many attempts. Try again in 90s.".into(),
+                retry_after: 90,
+            }
+        );
+
         assert!(load(&dir).is_none());
         std::fs::remove_dir_all(&dir).ok();
     }

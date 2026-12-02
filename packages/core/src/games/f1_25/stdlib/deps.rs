@@ -54,6 +54,7 @@ pub const CORE_REGISTRIES: &[(&str, &str)] = &[
     ("helmet", "1.0"),
     ("hub.tab", "1.0"),
     ("hud.element", "1.7"),
+    ("hud.slot", "1.1"),
     ("hud.widget", "1.0"),
     ("lang.string", "1.0"),
     ("livery", "1.0"),

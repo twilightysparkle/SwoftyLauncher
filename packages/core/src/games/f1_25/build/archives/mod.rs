@@ -16,7 +16,6 @@ use self::merges::{contested_in, keep_menus, record_merge, ui_merge_notes};
 use self::puts::{ArchivePut, after_puts, archive_puts};
 use self::warnings::{duplicate_entry, missing_resource};
 use super::inputs::Inputs;
-use super::run::Run;
 use super::{Built, Pipeline, source_dir};
 use crate::activation::ers::{self, ErsMap};
 use crate::activation::ui::Kept;
@@ -42,20 +41,22 @@ pub(super) struct Archives {
 type Puts = BTreeMap<String, ArchivePut>;
 
 /// Where the archive build reads each archive from: the copy an earlier stage staged, else the one an
-/// addon puts whole, else the game's own.
-struct Bases<'s> {
-    staged: BTreeMap<String, PathBuf>,
-    puts: &'s Puts,
-    run: Run<'s>,
+/// addon puts whole, else the one an added track places, else the game's own.
+pub(in crate::games::f1_25::build) struct Bases<'s> {
+    pub staged: BTreeMap<String, PathBuf>,
+    pub puts: &'s Puts,
+    pub added: BTreeMap<String, PathBuf>,
+    pub original: &'s dyn Fn(&str) -> PathBuf,
 }
 
 impl Bases<'_> {
-    fn path(&self, rel: &str) -> PathBuf {
+    pub(in crate::games::f1_25::build) fn path(&self, rel: &str) -> PathBuf {
         self.staged
             .get(rel)
             .or_else(|| self.puts.get(rel).map(|p| &p.path))
+            .or_else(|| self.added.get(rel))
             .cloned()
-            .unwrap_or_else(|| self.run.original(rel))
+            .unwrap_or_else(|| (self.original)(rel))
     }
 }
 
@@ -83,10 +84,12 @@ impl Pipeline<'_, '_> {
                 .warnings
                 .push(stray_asset_group_line(&run.origin_name(&id), &folder, n));
         }
+        let original = |rel: &str| run.original(rel);
         let bases = Bases {
             staged: self.built.plan.data.clone(),
             puts: &puts,
-            run,
+            added: self.built.plan.added.clone(),
+            original: &original,
         };
         if !inputs.hud_slots.is_empty() {
             let base = |rel: &str| bases.path(rel);
@@ -222,7 +225,8 @@ impl Pipeline<'_, '_> {
         Ok(composed.ops)
     }
 
-    /// Drops the ERP ops that read an archive the game folder lacks, with a warning for each addon.
+    /// Drops the ERP ops that read an archive neither the game folder, an addon's put nor an added track has,
+    /// with a warning for each addon.
     fn drop_unreadable(&mut self, erp_ops: &mut Vec<Op>, bases: &Bases) {
         let run = self.run;
         let mut absent: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -590,9 +594,19 @@ fn by_origin(list: &[(String, String)]) -> Vec<(String, Vec<String>)> {
     out
 }
 
-fn stage_erps(built: &mut Built, staged: &BTreeMap<String, PathBuf>, rels: Vec<String>) -> Result<()> {
+/// Puts the written archives in the plan: over the archive an added track places, else as the game file
+/// they replace.
+pub(in crate::games::f1_25::build) fn stage_erps(
+    built: &mut Built,
+    staged: &BTreeMap<String, PathBuf>,
+    rels: Vec<String>,
+) -> Result<()> {
     for rel in rels {
         let src = built.overlay.join(&rel);
+        if let Some(placed) = built.plan.added.get_mut(&rel) {
+            *placed = src;
+            continue;
+        }
         if built.plan.data.insert(rel.clone(), src).is_some() && !staged.contains_key(&rel) {
             return Err(Error::Other(format!("{rel} is replaced twice")));
         }

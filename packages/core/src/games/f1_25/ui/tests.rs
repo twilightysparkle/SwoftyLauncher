@@ -2418,7 +2418,18 @@ fn a_tile_with_an_image_gets_the_era_tile_templates_and_their_component() {
     }
     let before = resource_names(&src);
     let after = resource_names(&dst);
-    let added: Vec<&String> = after.iter().filter(|n| !before.contains(n)).collect();
+    let track_rows = [
+        track_select::TT_STACK,
+        track_select::TT_PILL,
+        track_select::TT_HEADER,
+        track_select_gp::SCENE,
+        track_select_gp::STACK,
+        track_select_gp::PILL,
+    ];
+    let added: Vec<&String> = after
+        .iter()
+        .filter(|n| !before.contains(n) && !track_rows.contains(&n.as_str()))
+        .collect();
     assert!(
         added.iter().any(|n| n.as_str() == tile_image::COMPONENT),
         "{added:?}"
@@ -2459,7 +2470,19 @@ fn no_image_leaves_the_frontend_archive_as_it_was() {
         "{names:?}"
     );
     let before = resource_names(&src);
-    assert!(resource_names(&none).iter().all(|n| before.contains(n)));
+    let track_rows = [
+        track_select::TT_STACK,
+        track_select::TT_PILL,
+        track_select::TT_HEADER,
+        track_select_gp::SCENE,
+        track_select_gp::STACK,
+        track_select_gp::PILL,
+    ];
+    assert!(
+        resource_names(&none)
+            .iter()
+            .all(|n| before.contains(n) || track_rows.contains(&n.as_str()))
+    );
     assert!(
         !resource_names(&none)
             .iter()
@@ -2503,4 +2526,379 @@ fn an_addons_own_home_templates_keep_the_image_templates_off() {
             .any(|n| n.starts_with("addon_tile_image"))
     );
     std::fs::remove_dir_all(dst.parent().unwrap().ancestors().nth(2).unwrap()).ok();
+}
+
+fn prop_of(n: &Node, key: &str) -> String {
+    use node::NodeExt;
+    n.props()
+        .ok()
+        .and_then(|p| p.get(key))
+        .and_then(Node::as_obj)
+        .and_then(|o| o.get("value"))
+        .map(node::canonical)
+        .unwrap_or_default()
+}
+
+#[test]
+#[ignore = "needs SWOFTY_STOCK_GAME, a stock F1 25 folder"]
+fn the_time_trial_track_select_becomes_a_tabbed_list_within_the_loader_rules() {
+    let on = node::canonical(&Node::Val(swofty_formats::pkg::Val::bool(true)));
+    let stock = std::path::PathBuf::from(std::env::var_os("SWOFTY_STOCK_GAME").expect("set"));
+    let out = std::env::temp_dir().join(format!("swofty-track-select-{}", std::process::id()));
+    std::fs::remove_dir_all(&out).ok();
+    let input = |rel: &str| stock.join(rel);
+    let none = |_: &str, _: &str| None;
+    let packer = Packer::default();
+    let writer = ArchiveWriter::new(&packer);
+    let (mut lines, mut warnings) = (Vec::new(), Vec::new());
+    let front = track_select::ARCHIVES[0];
+    let mut edit = track_select::edit(&input, &none, front, &mut lines, &mut warnings)
+        .unwrap()
+        .expect("the stock screen takes the tabs");
+    let rows = std::mem::take(&mut edit.rows);
+    write_archive(
+        &input(&ui_file(front)),
+        &out.join(ui_file(front)),
+        edit.patches(),
+        rows,
+        &writer,
+    )
+    .unwrap();
+    let written =
+        track_select::write_screen(&input, &none, &out, true, &mut lines, &mut warnings, &writer).unwrap();
+    assert_eq!(written, [track_select::ARCHIVES[1]], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(lines.last().unwrap().contains("in 2 archive(s)"), "{lines:?}");
+    for rel in track_select::ARCHIVES {
+        let dst = out.join(ui_file(rel));
+        let ui = read_frag(&dst, track_select::UI, 0).unwrap();
+        let scene = read_frag(&dst, track_select::SCENE, 0).unwrap();
+        assert!(track_select::taken(&ui, &scene).unwrap(), "{rel}");
+        let text = String::from_utf8_lossy(&ui).into_owned();
+        for want in [
+            track_select::ROWS,
+            track_select::TABS,
+            track_select::TAB_SELECTION,
+            track_select::EMPTY,
+            track_select::REFRESH,
+            track_select::BASE_PRESSED,
+            track_select::ADDON_PRESSED,
+            track_select::EMPTY_TEXT,
+            "Menu Trigger Left",
+            "left_page_secondary_big_icon",
+        ] {
+            assert!(text.contains(want), "{rel}: {want}");
+        }
+        let mut screen = node::first_screen_of(&ui).unwrap();
+        let list = node::NodeExt::find_mut(&mut screen, "carousel.carousel").unwrap();
+        assert_eq!(
+            node::NodeExt::type_code(list),
+            "UILT",
+            "{rel}: the carousel is a list"
+        );
+        for key in ["handleInput", "canPressSelect", "canPressBack"] {
+            assert_eq!(prop_of(list, key), on, "{rel}: the list's {key}");
+        }
+        let row = node::NodeExt::find_mut(list, "entry_0.content").unwrap().clone();
+        let row_text = node::canonical(&row);
+        for want in [track_select::LENGTH, "circuit_empty"] {
+            assert!(row_text.contains(want), "{rel}: the row has {want}");
+        }
+        assert!(
+            !row_text.contains("circuit_title"),
+            "{rel}: the row names the track's own circuit"
+        );
+        for tip in ["tooltip_left", "tooltip_right"] {
+            let at = format!("track_tab_bar.weather_selector.{tip}");
+            assert_eq!(
+                prop_of(node::NodeExt::find_mut(&mut screen, &at).unwrap(), "visible"),
+                on,
+                "{rel}: {at}"
+            );
+        }
+        let choice =
+            node::NodeExt::find_mut(&mut screen, "weather.weather_selector.pages.entry_2.is_visible")
+                .unwrap();
+        let choice_text = node::canonical(choice);
+        assert!(
+            choice_text.contains("weather_selector.tooltip_left"),
+            "{rel}: the weather prompts follow the wet choice"
+        );
+        let scene_text = String::from_utf8_lossy(&scene).into_owned();
+        assert!(scene_text.contains(track_select::TT_STACK), "{rel}");
+        let file = ErpFile::open(&dst).unwrap();
+        for name in [
+            track_select::TT_STACK,
+            track_select::TT_PILL,
+            track_select::TT_HEADER,
+        ] {
+            assert!(file.erp.find(name).is_ok(), "{rel} has {name}");
+        }
+        let names_of = |erp: &str, at: &Path| -> BTreeSet<String> {
+            let mut names: BTreeSet<String> = ErpFile::open(at)
+                .unwrap()
+                .erp
+                .resources
+                .iter()
+                .map(|r| r.name.clone())
+                .collect();
+            for shared in track_select::SHARED.iter().filter(|s| **s != erp) {
+                let f = ErpFile::open(&input(&ui_file(shared))).unwrap();
+                names.extend(f.erp.resources.iter().map(|r| r.name.clone()));
+            }
+            names
+        };
+        let names = names_of(rel, &dst);
+        let gp_src = input(&ui_file(track_select::GP_ARCHIVE));
+        let gp_names = names_of(track_select::GP_ARCHIVE, &gp_src);
+        let gp_scene = "eaid://ui_package/art/screens/lobby/lobby_custom_track_select.idf";
+        let mut absent_in_stock = BTreeSet::new();
+        for (at, name, have) in [
+            (
+                input(&ui_file(rel)),
+                track_select::SCENE,
+                names_of(rel, &input(&ui_file(rel))),
+            ),
+            (gp_src.clone(), gp_scene, gp_names.clone()),
+            (gp_src.clone(), track_select::STACK, gp_names.clone()),
+            (gp_src.clone(), track_select::PILL, gp_names.clone()),
+            (gp_src.clone(), track_select::HEADER, gp_names.clone()),
+        ] {
+            let refs = hub::references(&read_frag(&at, name, 0).unwrap());
+            absent_in_stock.extend(refs.into_iter().filter(|r| !hub::resolves(&have, r)));
+        }
+        for name in [
+            track_select::SCENE,
+            track_select::TT_STACK,
+            track_select::TT_PILL,
+            track_select::TT_HEADER,
+        ] {
+            for r in hub::references(&read_frag(&dst, name, 0).unwrap()) {
+                assert!(
+                    absent_in_stock.contains(&r) || hub::resolves(&names, &r),
+                    "{rel}: {name} uses {r}, which isn't there"
+                );
+            }
+        }
+        let pill = read_frag(&dst, track_select::TT_PILL, 0).unwrap();
+        let pill = Pkg::parse(&pill).unwrap();
+        let root = era::first_root(&pill).unwrap();
+        let x = |name: &str| idf::position(idf::expect(root, name).unwrap()).unwrap_or_default()[0];
+        let origin = track_select::row_origin(root).unwrap();
+        let stock_round = 0.10;
+        assert!(
+            (origin + x("track_flag") - stock_round).abs() < 0.02,
+            "{rel}: the flag starts at the row's edge"
+        );
+        assert!(
+            (origin + x("round_stacker") - 5.68).abs() < 0.02,
+            "{rel}: the length sits at the right"
+        );
+    }
+    let mut again = Vec::new();
+    for rel in track_select::ARCHIVES {
+        let edit = track_select::edit(&|r: &str| out.join(r), &none, rel, &mut again, &mut warnings).unwrap();
+        assert!(edit.is_none(), "{rel}: the tabs are added once");
+    }
+    std::fs::remove_dir_all(&out).ok();
+}
+
+#[test]
+#[ignore = "needs SWOFTY_STOCK_GAME, a stock F1 25 folder"]
+fn the_grand_prix_track_select_takes_tabs_within_the_loader_rules() {
+    use node::NodeExt;
+    let off = node::canonical(&Node::Val(swofty_formats::pkg::Val::bool(false)));
+    let stock = std::path::PathBuf::from(std::env::var_os("SWOFTY_STOCK_GAME").expect("set"));
+    let out = std::env::temp_dir().join(format!("swofty-gp-track-select-{}", std::process::id()));
+    std::fs::remove_dir_all(&out).ok();
+    let input = |rel: &str| stock.join(rel);
+    let none = |_: &str, _: &str| None;
+    let packer = Packer::default();
+    let writer = ArchiveWriter::new(&packer);
+    let (mut lines, mut warnings) = (Vec::new(), Vec::new());
+    let front = track_select_gp::ARCHIVES[0];
+    let edit = track_select_gp::edit(&input, &none, front, &mut lines, &mut warnings)
+        .unwrap()
+        .expect("the stock screen takes the tabs");
+    write_archive(
+        &input(&ui_file(front)),
+        &out.join(ui_file(front)),
+        vec![track_select_gp::Edit::patch(edit.ui)],
+        edit.added,
+        &writer,
+    )
+    .unwrap();
+    let written =
+        track_select_gp::write_container(&input, &none, &out, true, &mut lines, &mut warnings, &writer)
+            .unwrap();
+    assert_eq!(written, [track_select_gp::ARCHIVES[1]], "{warnings:?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(lines.last().unwrap().contains("in 2 archive(s)"), "{lines:?}");
+    for rel in track_select_gp::ARCHIVES {
+        let dst = out.join(ui_file(rel));
+        let ui = read_frag(&dst, track_select_gp::UI, track_select_gp::FRAGMENT).unwrap();
+        assert!(track_select_gp::has_tabs(&ui).unwrap(), "{rel}");
+        let mut doc = Pkg::parse(&ui).unwrap();
+        let tpl = era::template_mut(doc.root.o_mut().unwrap(), track_select_gp::TEMPLATE).unwrap();
+        let text = node::canonical(tpl);
+        for want in [
+            track_select::TABS,
+            track_select::TAB_SELECTION,
+            track_select::EMPTY,
+            track_select::READY,
+            track_select::BASE_PRESSED,
+            track_select::ADDON_PRESSED,
+            track_select_gp::EMPTY_TEXT,
+            track_select_gp::ROUND_LIST,
+            track_select_gp::SCENE.trim_end_matches(".idf"),
+            "Menu Trigger Left",
+            "Menu Trigger Right",
+            "left_page_secondary_big_icon",
+        ] {
+            assert!(text.contains(want), "{rel}: {want}");
+        }
+        let pages = tpl.find_mut("track_tab_bar.weather_selector.pages").unwrap();
+        assert_eq!(prop_of(pages, "handleInput"), off, "{rel}: LT/RT drive the tabs");
+        let rows = tpl.find_mut("content.track_list.rounds_list").unwrap().clone();
+        let mut rounds = 0;
+        for entry in rows.slot(node::CHILDREN).unwrap() {
+            if !entry.is_node() || entry.type_code() != "UILE" {
+                continue;
+            }
+            rounds += 1;
+            let content = entry.child("content").unwrap();
+            let row_text = node::canonical(content);
+            for want in [
+                format!("{}{}", track_select_gp::CONTEXTUAL, track_select::LENGTH),
+                format!("{}{}\"", track_select_gp::CONTEXTUAL, track_select::CIRCUIT),
+                "circuit_empty".to_owned(),
+                track_select::LENGTH_TEXT.to_owned(),
+            ] {
+                assert!(row_text.contains(&want), "{rel}: {} has {want}", entry.name());
+            }
+            for gone in [
+                "circuit_title",
+                "selected_track.circuit",
+                "selected_track.base_track",
+            ] {
+                assert!(
+                    !row_text.contains(gone),
+                    "{rel}: {} reads no {gone}",
+                    entry.name()
+                );
+            }
+            let toggle = content.child("track_toggle").unwrap();
+            assert!(
+                node::canonical(toggle).contains("\"track_list\""),
+                "{rel}: the toggle keeps track_list"
+            );
+            assert!(
+                content.child(track_select_gp::LENGTH).is_ok(),
+                "{rel}: {}",
+                entry.name()
+            );
+        }
+        assert!(rounds >= 16, "{rel}: {rounds} rows");
+        let flags = tpl.find_mut("content.flags_list.list").unwrap();
+        assert!(
+            node::canonical(flags).contains(track_select_gp::ROUND_LIST),
+            "{rel}: the flags follow the round's list"
+        );
+        let file = ErpFile::open(&dst).unwrap();
+        for name in [
+            track_select_gp::SCENE,
+            track_select_gp::STACK,
+            track_select_gp::PILL,
+        ] {
+            assert!(file.erp.find(name).is_ok(), "{rel} has {name}");
+        }
+        let names = track_select::names_with_shared(
+            &|r: &str| if r == ui_file(rel) { dst.clone() } else { input(r) },
+            rel,
+        )
+        .unwrap();
+        let src = input(&ui_file(rel));
+        let stock_names = track_select::names_with_shared(&input, rel).unwrap();
+        let mut absent_in_stock = BTreeSet::new();
+        for name in [
+            track_select_gp::STOCK_SCENE,
+            track_select::STACK,
+            track_select::PILL,
+            track_select::HEADER,
+        ] {
+            let refs = hub::references(&read_frag(&src, name, 0).unwrap());
+            absent_in_stock.extend(refs.into_iter().filter(|r| !hub::resolves(&stock_names, r)));
+        }
+        let tt_src = input(&ui_file(track_select::ARCHIVES[0]));
+        let tt_names = track_select::names_with_shared(&input, track_select::ARCHIVES[0]).unwrap();
+        let tt_refs = hub::references(&read_frag(&tt_src, track_select::SCENE, 0).unwrap());
+        absent_in_stock.extend(tt_refs.into_iter().filter(|r| !hub::resolves(&tt_names, r)));
+        for name in [
+            track_select_gp::SCENE,
+            track_select_gp::STACK,
+            track_select_gp::PILL,
+        ] {
+            for r in hub::references(&read_frag(&dst, name, 0).unwrap()) {
+                assert!(
+                    absent_in_stock.contains(&r) || hub::resolves(&names, &r),
+                    "{rel}: {name} uses {r}, which isn't there"
+                );
+            }
+        }
+        let scene = Pkg::parse(&read_frag(&dst, track_select_gp::SCENE, 0).unwrap()).unwrap();
+        let root = era::first_root(&scene).unwrap();
+        let panel = track_select::local(
+            root,
+            &[
+                "transition_holder",
+                "transition_holder_content_left_right",
+                "transition_holder_tab",
+                "button_bg_scaler",
+            ],
+        )
+        .unwrap();
+        let right = panel.0 + idf::position(idf::expect(root, "point_tr").unwrap()).unwrap()[0];
+        for name in [track_select::TAB_SCENE, "track_tab_empty_label"] {
+            let e = idf::expect(root, name).unwrap();
+            let (x, y) = (idf::position(e).unwrap()[0], idf::position(e).unwrap()[1]);
+            assert!(
+                x > panel.0 + 2.0 && x < right - 2.0,
+                "{rel}: {name} at x {x:.2} is right of ROUND and TRACK"
+            );
+            assert!(
+                y < panel.1 && y > panel.1 - 0.4,
+                "{rel}: {name} at y {y:.2} is in the panel's header row"
+            );
+        }
+        let stack = idf::expect(root, "custom_track_select_stack").unwrap();
+        assert_eq!(
+            idf::param_str(stack, "fileRef"),
+            Some(track_select_gp::STACK),
+            "{rel}"
+        );
+        let pill = Pkg::parse(&read_frag(&dst, track_select_gp::PILL, 0).unwrap()).unwrap();
+        let root = era::first_root(&pill).unwrap();
+        let x = |name: &str| idf::position(idf::expect(root, name).unwrap()).unwrap_or_default()[0];
+        let origin = track_select::row_origin(root).unwrap();
+        let length = origin + x(track_select::LENGTH_TEXT);
+        assert!(
+            (length - 6.3).abs() < 0.02,
+            "{rel}: the length sits at {length:.2}"
+        );
+        assert!(
+            length + 1.3 < origin + x("toggles"),
+            "{rel}: the length ends before the arrows"
+        );
+        assert!(
+            (origin + x("round_stacker") - 0.10).abs() < 0.02,
+            "{rel}: the round column stays"
+        );
+    }
+    let mut again = Vec::new();
+    for rel in track_select_gp::ARCHIVES {
+        let edit =
+            track_select_gp::edit(&|r: &str| out.join(r), &none, rel, &mut again, &mut warnings).unwrap();
+        assert!(edit.is_none(), "{rel}: the tabs are added once");
+    }
+    std::fs::remove_dir_all(&out).ok();
 }

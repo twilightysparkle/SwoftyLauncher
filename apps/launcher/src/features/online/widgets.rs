@@ -542,24 +542,41 @@ impl Shell {
                     .px(px(28.))
                     .pb(px(8.))
                     .child(
-                        Callout::info(tr("Log in with Discord to see your own place on the boards."))
+                        Callout::info(tr("Log in to see your own place on the boards."))
                             .icon(IconName::User)
                             .actions(
-                                h_flex().child(
-                                    Button::new("online-login")
-                                        .outline()
-                                        .tap_sm()
-                                        .label(tr("Log in with Discord"))
-                                        .disabled(self.game_busy())
-                                        .tooltip(if self.game_busy() {
-                                            tr("Close the game to sign in or out")
-                                        } else {
-                                            tr("Log in with Discord")
-                                        })
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            crate::shell::account::Account::sign_in(this, cx)
-                                        })),
-                                ),
+                                h_flex()
+                                    .gap(px(8.))
+                                    .child(
+                                        Button::new("online-login")
+                                            .primary()
+                                            .tap_sm()
+                                            .label(tr("Log in with Discord"))
+                                            .disabled(self.game_busy())
+                                            .tooltip(if self.game_busy() {
+                                                tr("Close the game to sign in or out")
+                                            } else {
+                                                tr("Log in with Discord")
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                crate::shell::account::Account::sign_in(this, cx)
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("online-email-login")
+                                            .outline()
+                                            .tap_sm()
+                                            .label(tr("Log in with Email"))
+                                            .disabled(self.game_busy())
+                                            .tooltip(if self.game_busy() {
+                                                tr("Close the game to sign in or out")
+                                            } else {
+                                                tr("Log in with Email")
+                                            })
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_email_login(window, cx)
+                                            })),
+                                    ),
                             ),
                     )
                     .into_any_element()

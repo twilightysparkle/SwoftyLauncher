@@ -448,6 +448,41 @@ fn a_screen_record_composes_the_three_screens_and_the_banner() {
         .find(|c| c.as_obj().unwrap().str_at("commandName").unwrap() == "enable")
         .unwrap();
     assert!(format!("{enable:?}").contains("test_tower_ctl"));
+    for (file, ui, parent, open, close) in [
+        (
+            "hud_spectator.erp",
+            screens::SPECT_UI,
+            screens::SPECT_PARENT,
+            screens::SPECT_OPEN,
+            screens::SPECT_CLOSE,
+        ),
+        (
+            "hud_replay.erp",
+            screens::REPLAY_UI,
+            screens::REPLAY_ROOT,
+            screens::REPLAY_OPEN,
+            screens::REPLAY_CLOSE,
+        ),
+    ] {
+        let erp = Erp::parse(&out.archives.iter().find(|a| a.file == file).unwrap().bytes).unwrap();
+        let t = pkg_in(&erp, ui);
+        let at = crate::ui::node::find_path(&t.root, parent).unwrap();
+        let commands = crate::ui::node::node_at(&t.root, &at)
+            .unwrap()
+            .slot(crate::ui::node::COMMANDS)
+            .unwrap();
+        for (cmd, pin) in [(open, "trigger"), (close, "untrigger")] {
+            let c = commands
+                .iter()
+                .find(|c| c.as_obj().unwrap().str_at("commandName").unwrap() == cmd)
+                .unwrap();
+            let wired = format!("{c:?}");
+            assert!(
+                wired.contains(&format!("{parent}.test_tower_ctl")) && wired.contains(pin),
+                "{file}: {cmd} starts the record's group"
+            );
+        }
+    }
     let lapc =
         crate::ui::node::find_path(&t.root, &format!("{}.test_tower_sn0", screens::LAPC_PARENT)).unwrap();
     let grp = crate::ui::node::node_at(&t.root, &lapc).unwrap();

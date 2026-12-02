@@ -32,6 +32,7 @@ fn db((table, row): (&str, &str), stock: i64) -> Gvdb {
 pub(super) struct Built {
     pub(super) ids: BTreeMap<String, i64>,
     pub(super) store: Store,
+    pub(super) db: Gvdb,
     pub(super) lines: Vec<String>,
     pub(super) left_out: BTreeMap<String, usize>,
 }
@@ -97,6 +98,7 @@ pub(super) fn try_build_on(
     Ok(Built {
         ids,
         store: p.take_row_ids().unwrap(),
+        db: gvdb,
         lines: report.lines,
         left_out,
     })

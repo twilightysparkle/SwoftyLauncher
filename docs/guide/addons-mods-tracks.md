@@ -44,6 +44,10 @@ Import it on the **Mods** page, then choose its place in the list and turn it on
 
 A community track, such as Sepang or Okayama, comes as a track package, a zip made for the EGO GameDatabases Editor, or as a data addon that adds a track. Import either on the **Tracks** page without unpacking it, turn it on, and you'll find it in Grand Prix track selection.
 
+The Time Trial track select lists the game's tracks on a **Base** tab and added tracks on an **Addon** tab. Each row shows the flag, country, circuit and circuit length. Up and down move through the list, A or Enter picks the track and B or Esc goes back. LB and RB switch tabs, LT and RT change the weather when the game offers a second weather.
+
+The Grand Prix track select has the same two tabs, on LT and RT (LB and RB move between the Solo tabs). On a calendar you build, each round's left and right step through the tracks of the tab, and a round keeps its own track when that is on the other tab. Each round shows the circuit and its length.
+
 An addon that only adds tracks and their names is listed on the **Addons** page under the **Tracks** category. An addon whose own **Tracks** page shows in the sidebar lists track addons there instead of on the **Addons** page.
 
 ## Profiles and in-game settings

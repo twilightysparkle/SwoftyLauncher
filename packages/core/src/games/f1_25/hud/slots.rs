@@ -1,9 +1,10 @@
 //! `hud.slot` records: an addon's own entry in the game's HUD editor, with its own selection box.
 //!
 //! The editor lists the components of the `default` layout in `hud_layouts.uidl` and boxes each one by
-//! its scene's `tl_customisation` and `br_customisation` points. A slot is one more component there,
-//! a scene that holds only those points and the `boundless_customisation` the move and resize apply
-//! to, and a template that instances the scene. The game lists it, moves and resizes it and keeps its
+//! its scene's `tl_customisation` and `br_customisation` points, and each session layout adds its own
+//! components on top. A slot is one more component, in `default` when it shows in every session and
+//! otherwise in the session layouts it names, with a scene that holds only those points and the
+//! `boundless_customisation` the move and resize apply to, and a template that instances the scene. The game lists it, moves and resizes it and keeps its
 //! placement in its own `hud_customisation.xml`. The core reads that placement for the addon's native
 //! drawing (`docs/reference/std/hud-slots.md`).
 
@@ -96,6 +97,9 @@ pub struct Slot {
     pub rect: [f64; 4],
     #[serde(default)]
     pub anchor: Anchor,
+    /// The session layouts the slot is in (`SESSION_LAYOUTS`); every one when absent (since 1.1).
+    #[serde(default)]
+    pub sessions: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -153,7 +157,41 @@ impl Slot {
         if self.name.trim().is_empty() {
             return Err(err("name is empty"));
         }
+        if let Some(list) = &self.sessions {
+            if list.is_empty() {
+                return Err(err("sessions is empty; leave it out for every session"));
+            }
+            for (i, s) in list.iter().enumerate() {
+                if !SESSION_LAYOUTS.contains(&s.as_str()) {
+                    return Err(err(format!(
+                        "sessions: {s:?} is not one of {}",
+                        SESSION_LAYOUTS.join(", ")
+                    )));
+                }
+                if list[..i].contains(s) {
+                    return Err(err(format!("sessions names {s:?} twice")));
+                }
+            }
+        }
         Ok(())
+    }
+
+    /// The session layouts the slot is in, in `SESSION_LAYOUTS` order.
+    pub fn session_layouts(&self) -> Vec<&'static str> {
+        SESSION_LAYOUTS
+            .iter()
+            .copied()
+            .filter(|l| {
+                self.sessions
+                    .as_ref()
+                    .is_none_or(|list| list.iter().any(|s| s == l))
+            })
+            .collect()
+    }
+
+    /// Whether the slot is in every session layout, so its component goes in `default`.
+    pub fn every_session(&self) -> bool {
+        self.session_layouts().len() == SESSION_LAYOUTS.len()
     }
 
     /// The box's half size in HUD units; the scene's origin is the box centre.
@@ -263,27 +301,46 @@ fn str_of<'a>(o: &'a swofty_formats::pkg::Obj, k: &str) -> Option<&'a str> {
     o.get(k)?.as_val()?.as_str()
 }
 
-/// `hud_layouts.uidl` with a component per slot in the `default` layout.
+fn layout_components<'a>(layouts: &'a mut [Node], id: &str) -> Result<&'a mut Vec<Node>> {
+    layouts
+        .iter_mut()
+        .find(|l| l.as_obj().and_then(|o| str_of(o, "id")) == Some(id))
+        .ok_or_else(|| err(format!("hud_layouts has no {id} layout")))?
+        .o_mut()?
+        .at_mut("components")?
+        .a_mut()
+}
+
+fn has_component(comps: &[Node], key: &str) -> bool {
+    comps
+        .iter()
+        .any(|c| c.as_obj().and_then(|o| str_of(o, "nameId")) == Some(key))
+}
+
+/// `hud_layouts.uidl` with a component per slot: in the `default` layout for a slot of every session,
+/// else in each session layout the slot names.
 pub fn layouts(data: &[u8], slots: &[SlotInput]) -> Result<Vec<u8>> {
     let mut p = Pkg::parse(data)?;
     let layouts = p.root.o_mut()?.at_mut("layouts")?.a_mut()?;
-    let default = layouts
-        .iter_mut()
-        .find(|l| l.as_obj().and_then(|o| str_of(o, "id")) == Some(LAYOUT))
-        .ok_or_else(|| err(format!("hud_layouts has no {LAYOUT} layout")))?;
-    let comps = default.o_mut()?.at_mut("components")?.a_mut()?;
-    let donor = comps
+    let donor = layout_components(layouts, LAYOUT)?
         .iter()
         .find(|c| c.as_obj().and_then(|o| str_of(o, "nameId")) == Some(DONOR_COMPONENT))
         .cloned()
         .ok_or_else(|| err(format!("the {LAYOUT} layout has no {DONOR_COMPONENT}")))?;
     for s in slots {
         let key = key(&s.addon, &s.id);
-        if comps
-            .iter()
-            .any(|c| c.as_obj().and_then(|o| str_of(o, "nameId")) == Some(key.as_str()))
-        {
+        let targets = if s.slot.every_session() {
+            vec![LAYOUT]
+        } else {
+            s.slot.session_layouts()
+        };
+        if has_component(layout_components(layouts, LAYOUT)?, &key) {
             return Err(err(format!("the {LAYOUT} layout already has {key}")));
+        }
+        for t in &targets {
+            if has_component(layout_components(layouts, t)?, &key) {
+                return Err(err(format!("the {t} layout already has {key}")));
+            }
         }
         let path = scene_path(&key);
         let base = path.strip_suffix(".idf").unwrap_or(&path).to_owned();
@@ -300,7 +357,9 @@ pub fn layouts(data: &[u8], slots: &[SlotInput]) -> Result<Vec<u8>> {
         }
         o.set("xref", ui64(node::component_id(&base)));
         o.set("position", vec3(x, y));
-        comps.push(c);
+        for t in &targets {
+            layout_components(layouts, t)?.push(c.clone());
+        }
     }
     Ok(p.to_bytes()?)
 }
@@ -373,7 +432,8 @@ pub fn ops(
             s.slot.name,
             s.slot.rect,
             s.slot.anchor.node(),
-            SESSION_LAYOUTS
+            s.slot
+                .session_layouts()
                 .iter()
                 .map(|l| format!("{l} {}", element_key(l, &key)))
                 .collect::<Vec<_>>()
@@ -423,6 +483,7 @@ mod tests {
             name: "Team radio".into(),
             rect,
             anchor,
+            sessions: None,
         }
     }
 
@@ -478,6 +539,22 @@ mod tests {
                             ("components", arr(vec![comp("race_objective")])),
                         ]),
                         obj(vec![
+                            ("id", s("qualifying")),
+                            ("components", arr(vec![comp("timing_pill_stack_qualifying")])),
+                        ]),
+                        obj(vec![
+                            ("id", s("practice")),
+                            ("components", arr(vec![comp("speed_trap")])),
+                        ]),
+                        obj(vec![
+                            ("id", s("time_trial")),
+                            ("components", arr(vec![comp("timing_pill_stack_time_trial")])),
+                        ]),
+                        obj(vec![
+                            ("id", s("elimination")),
+                            ("components", arr(vec![comp("event_status")])),
+                        ]),
+                        obj(vec![
                             ("id", s(LAYOUT)),
                             ("components", arr(names.into_iter().map(comp).collect())),
                         ]),
@@ -490,13 +567,17 @@ mod tests {
     }
 
     fn default_names(p: &Pkg) -> Vec<String> {
+        names_in(p, LAYOUT)
+    }
+
+    fn names_in(p: &Pkg, id: &str) -> Vec<String> {
         let layouts = p.root.as_obj().unwrap().get("layouts").unwrap().as_arr().unwrap();
-        let default = layouts
+        let layout = layouts
             .items
             .iter()
-            .find(|l| l.as_obj().and_then(|o| str_of(o, "id")) == Some(LAYOUT))
+            .find(|l| l.as_obj().and_then(|o| str_of(o, "id")) == Some(id))
             .unwrap();
-        default
+        layout
             .as_obj()
             .unwrap()
             .get("components")
@@ -524,5 +605,92 @@ mod tests {
         let names = default_names(&merged.pkg);
         assert!(names.contains(&"swofty_acme_radio_card".to_owned()), "{names:?}");
         assert!(names.contains(&"spool_gauge".to_owned()), "{names:?}");
+    }
+
+    fn input(id: &str, sessions: Option<&[&str]>) -> SlotInput {
+        let mut sl = slot([0.1, 0.1, 0.2, 0.1], Anchor::Top);
+        sl.sessions = sessions.map(|l| l.iter().map(|s| s.to_string()).collect());
+        SlotInput {
+            addon: "acme.radio".into(),
+            id: id.into(),
+            slot: sl,
+        }
+    }
+
+    #[test]
+    fn sessions_name_session_layouts_once_each() {
+        let v = serde_json::json!({ "name": "x", "rect": [0.1, 0.1, 0.2, 0.1], "sessions": ["race", "elimination"] });
+        let s = Slot::parse(&v).unwrap();
+        assert_eq!(s.session_layouts(), vec!["race", "elimination"]);
+        assert!(!s.every_session());
+        let v = serde_json::json!({ "name": "x", "rect": [0.1, 0.1, 0.2, 0.1], "sessions": ["practice", "race"] });
+        assert_eq!(
+            Slot::parse(&v).unwrap().session_layouts(),
+            vec!["race", "practice"]
+        );
+        let v = serde_json::json!({ "name": "x", "rect": [0.1, 0.1, 0.2, 0.1] });
+        let s = Slot::parse(&v).unwrap();
+        assert_eq!(s.session_layouts(), SESSION_LAYOUTS.to_vec());
+        assert!(s.every_session());
+        for bad in [
+            serde_json::json!([]),
+            serde_json::json!(["sprint"]),
+            serde_json::json!(["race", "race"]),
+            serde_json::json!("race"),
+        ] {
+            let v = serde_json::json!({ "name": "x", "rect": [0.1, 0.1, 0.2, 0.1], "sessions": bad });
+            assert!(Slot::parse(&v).is_err(), "{bad} is refused");
+        }
+    }
+
+    #[test]
+    fn a_slot_goes_in_default_or_in_its_session_layouts() {
+        let base = layouts_pkg(&[]).to_bytes().unwrap();
+        let all = SESSION_LAYOUTS.to_vec();
+        let slots = [
+            input("tower", None),
+            input("everywhere", Some(&all)),
+            input("winner", Some(&["race", "elimination"])),
+            input("quali_tag", Some(&["qualifying"])),
+        ];
+        let p = Pkg::parse(&layouts(&base, &slots).unwrap()).unwrap();
+        let default = default_names(&p);
+        assert!(default.contains(&key("acme.radio", "tower")), "{default:?}");
+        assert!(default.contains(&key("acme.radio", "everywhere")), "{default:?}");
+        assert!(!default.contains(&key("acme.radio", "winner")), "{default:?}");
+        assert!(!default.contains(&key("acme.radio", "quali_tag")), "{default:?}");
+        for (layout, winner, quali) in [
+            ("race", true, false),
+            ("qualifying", false, true),
+            ("practice", false, false),
+            ("time_trial", false, false),
+            ("elimination", true, false),
+        ] {
+            let names = names_in(&p, layout);
+            assert_eq!(
+                names.contains(&key("acme.radio", "winner")),
+                winner,
+                "{layout}: {names:?}"
+            );
+            assert_eq!(
+                names.contains(&key("acme.radio", "quali_tag")),
+                quali,
+                "{layout}: {names:?}"
+            );
+            assert!(
+                !names.contains(&key("acme.radio", "tower")),
+                "{layout}: {names:?}"
+            );
+        }
+        let race = names_in(&p, "race");
+        assert_eq!(race[0], "race_objective", "the stock components keep their place");
+    }
+
+    #[test]
+    fn a_session_slot_twice_in_a_layout_is_refused() {
+        let base = layouts_pkg(&[]).to_bytes().unwrap();
+        let slots = [input("winner", Some(&["race"])), input("winner", Some(&["race"]))];
+        let e = layouts(&base, &slots).unwrap_err().to_string();
+        assert!(e.contains("the race layout already has"), "{e}");
     }
 }

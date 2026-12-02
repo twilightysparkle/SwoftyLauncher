@@ -11,6 +11,8 @@
 #include <string>
 
 #include "core/apply/tracks/box.hpp"
+#include "core/frontend/track_tabs.hpp"
+#include "core/frontend/track_tabs_logic.hpp"
 #include "core/guards/tracks/track_data_lookup_logic.hpp"
 #include "core/guards/tracks/track_select_logic.hpp"
 
@@ -38,6 +40,13 @@
 // picks from the matched set (melbourne, else the set's first track), so the lookup returns that track's data where it
 // faulted, and the weekend track guard moves the weekend itself to melbourne when the mode starts.
 // SWOFTY_TRACK_LOOKUP_GUARD=0 or off turns it off.
+//
+// The track tabs (frontend/track_tabs.cpp) wrap the Time Trial handler above the guard, in their own mixin set: the
+// Base / Addon tab commands the track select build adds to the screen never reach the game, and a select on an empty
+// tab is dropped. The Grand Prix tabs are a second set: they wrap the Grand Prix handler the same way and refill the
+// rounds' lists after it adds or removes a round, and wrap the rounds refresh
+// (Trk_GrandPrixTrackSelectVm_RefreshTrackList 0x141c05600) to refill them after the game rebuilds the rounds.
+// SWOFTY_TRACK_TABS=0 or off turns both off.
 
 namespace {
 
@@ -52,13 +61,19 @@ constexpr const char *TT = "Trk_TimeTrialTrackSelectVm_OnCommandRaised";
 constexpr const char *SITE = "site_Trk_TrackData_SetMatched";
 constexpr const char *LOOKUP_MIXIN = "swofty_core.dll (track data lookup guard)";
 constexpr const char *LOOKUP_ENV = "SWOFTY_TRACK_LOOKUP_GUARD";
+constexpr const char *TABS_MIXIN = "swofty_core.dll (track tabs)";
+constexpr const char *GP_TABS_MIXIN = "swofty_core.dll (grand prix track tabs)";
+constexpr const char *GP_REFRESH = "Trk_GrandPrixTrackSelectVm_RefreshTrackList";
+constexpr const char *TABS_ENV = "SWOFTY_TRACK_TABS";
 constexpr uintptr_t RECORD_STAT_ID = 0x01, RECORD_NAME = 0xd0;
 constexpr uint32_t LOG_FIRST = 8;
 constexpr int LOOKUP_LOG_FIRST = 8;
 
 using Handler = void *(void *vm, uint32_t **cmd);
+using Refresh = void(void *vm);
 
-Handler *gp_orig, *tt_orig;
+Handler *gp_orig, *tt_orig, *tabs_orig, *gp_tabs_orig;
+Refresh *gp_refresh_orig;
 std::atomic<uintptr_t> last_record{0};
 std::atomic<uint64_t> counter{0}, record_seq{0}, select_seq{0};
 std::atomic<bool> live, lookup_live;
@@ -138,6 +153,40 @@ void *gp_entry(void *vm, uint32_t **cmd) { return handle(gp_orig, vm, cmd, ts::A
 
 void *tt_entry(void *vm, uint32_t **cmd) { return handle(tt_orig, vm, cmd, ts::SELECT_PRESSED, true); }
 
+bool command_hash(uint32_t **cmd, uint32_t &hash)
+{
+    uintptr_t p = 0;
+    return cmd && mem::read(reinterpret_cast<uintptr_t>(cmd), p) && p && mem::read(p, hash);
+}
+
+void *tabs_entry(void *vm, uint32_t **cmd)
+{
+    uint32_t hash = 0;
+    if (command_hash(cmd, hash) && frontend::track_tabs::handled(vm, hash))
+        return nullptr;
+    return tabs_orig(vm, cmd);
+}
+
+void *gp_tabs_entry(void *vm, uint32_t **cmd)
+{
+    namespace tabs = frontend::track_tabs;
+    uint32_t hash = 0;
+    bool known = command_hash(cmd, hash);
+    if (known && tabs::handled_grand_prix(vm, hash))
+        return nullptr;
+    uint64_t fills = tabs::grand_prix_fills();
+    void *r = gp_tabs_orig(vm, cmd);
+    if (known && tabs::changes_rounds(hash) && tabs::grand_prix_fills() == fills)
+        tabs::refreshed_grand_prix(vm);
+    return r;
+}
+
+void gp_refresh_entry(void *vm)
+{
+    gp_refresh_orig(vm);
+    frontend::track_tabs::refreshed_grand_prix(vm);
+}
+
 class TrackSelectGuard final : public guards::Guard {
 public:
     TrackSelectGuard() : Guard(guards::CoreSetId::track_select) {}
@@ -152,6 +201,25 @@ private:
             swofty::log("[tracks] track select guard off (SWOFTY_TRACK_GUARD=%s)", v);
         if (!lookup)
             swofty::log("[tracks] track data lookup guard off (SWOFTY_TRACK_LOOKUP_GUARD=%s)", lv);
+        char tv[16] = {};
+        std::string missing, gp_missing;
+        if (guards::env_off(TABS_ENV, tv)) {
+            swofty::log("[tracks] track tabs off (%s=%s)", TABS_ENV, tv);
+        } else {
+            if (!swofty::api->resolve(TT) || !frontend::track_tabs::resolve(missing))
+                swofty::log("[tracks] track tabs off: needs %s, which this build does not resolve",
+                            missing.empty() ? TT : missing.c_str());
+            else
+                out.push_back({TABS_MIXIN, {{TT, SWOFTY_MIXIN_WRAP, 110, (void *)&tabs_entry, (void **)&tabs_orig}}});
+            const char *gp_need = !swofty::api->resolve(GP) ? GP : !swofty::api->resolve(GP_REFRESH) ? GP_REFRESH : nullptr;
+            if (gp_need || !frontend::track_tabs::resolve_grand_prix(gp_missing))
+                swofty::log("[tracks] grand prix track tabs off: needs %s, which this build does not resolve",
+                            gp_need ? gp_need : gp_missing.c_str());
+            else
+                out.push_back({GP_TABS_MIXIN,
+                               {{GP, SWOFTY_MIXIN_WRAP, 110, (void *)&gp_tabs_entry, (void **)&gp_tabs_orig},
+                                {GP_REFRESH, SWOFTY_MIXIN_WRAP, 110, (void *)&gp_refresh_entry, (void **)&gp_refresh_orig}}});
+        }
         if (!swofty::api->resolve(SITE)) {
             if (select)
                 swofty::log("[tracks] track select guard off: needs %s, which this build does not resolve", SITE);
@@ -182,6 +250,16 @@ private:
                         guards::install_state(site, "armed: a track data lookup for a track with no record reads melbourne's "
                                                     "track data (else the first track's) instead of faulting"));
         }
+        if (offered_set(TABS_MIXIN))
+            swofty::log("[tracks] track tabs %s",
+                        guards::install_state(runtime::core_mixins_active(TABS_MIXIN),
+                                              "armed: the Time Trial track select lists its Base and Addon tracks on "
+                                              "two tabs"));
+        if (offered_set(GP_TABS_MIXIN))
+            swofty::log("[tracks] grand prix track tabs %s",
+                        guards::install_state(runtime::core_mixins_active(GP_TABS_MIXIN),
+                                              "armed: each Grand Prix round steps through the Base or Addon tracks of "
+                                              "the tab on LT/RT"));
         if (!offered_set(MIXIN))
             return;
         live = site && runtime::core_mixins_active(MIXIN);
@@ -204,6 +282,15 @@ std::string track_select_time_trial()
 {
     std::lock_guard<std::mutex> lk(confirmed_lock);
     return confirmed_time_trial;
+}
+
+std::string track_select_looked_up()
+{
+    uintptr_t rec = last_record.load(std::memory_order_relaxed), at = 0;
+    std::string name;
+    if (!rec || !mem::read(rec + RECORD_NAME, at) || !mem::c_string(at, name, 64))
+        name.clear();
+    return name;
 }
 
 }

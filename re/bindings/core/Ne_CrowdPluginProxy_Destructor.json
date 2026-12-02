@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "decomp:re/decomp/143e9e350.c;xref:0x1458e6b00",
-  "notes": "~NeCrowdPluginProxy (vtable 0x1458e6af8, slot 0x1458e6b00): logs ~NeCrowdPluginProxy and PROXY_MESSAGE_ID_CLOSE, sends message 1 (close) on connection g 0x1464d2520 (sm_connectionID) via 0x146c621e0 vcall +0x20, clears it, frees when param_2 set. Addon: crowd proxy connection id lives at 0x1464d2520 (0 = no crowd plugin)."
+  "notes": "~NeCrowdPluginProxy (vtable 0x1458e6af8, slot 0x1458e6b00): logs ~NeCrowdPluginProxy and PROXY_MESSAGE_ID_CLOSE, sends message 1 (close) on connection g 0x1464d2520 (sm_connectionID) via 0x146c621e0 vcall +0x20, clears it, frees when param_2 set. Addon: crowd proxy connection id lives at 0x1464d2520 (0 = no crowd plugin). Class check 2026-12-01 (mechanical): writes vtable 0x1458e6af8; slot0 0x143e9e340 returns type record 0x1464d2528; name \"CrowdPluginProxy\" stored at 0x143f143c2."
  },
  "signature": {
   "id": "core.crowd_plugin_proxy_destructor",

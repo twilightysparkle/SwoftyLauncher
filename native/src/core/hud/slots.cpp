@@ -1,4 +1,6 @@
 #include "core/frontend/ui_vm.hpp"
+#include "core/hud/osd_editor.hpp"
+#include "core/hud/slots.hpp"
 #include "core/hud/slots_logic.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/runtime/settings.hpp"
@@ -124,6 +126,13 @@ void note_fallback(const std::string &slot_key, const Pick &p)
 }
 
 }
+
+uintptr_t flow_data()
+{
+    flow_tid.store(GetCurrentThreadId(), std::memory_order_relaxed);
+    return data();
+}
+
 }
 
 extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, const void *caller, SwoftyHudSlotState *out)
@@ -154,7 +163,15 @@ extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, con
     if (k.empty())
         return 1;
     uintptr_t ctrl = r.any_controller(d);
-    s::Pick pk = s::pick(r, d, ctrl, k, def, !editor);
+    s::Pick pk = s::pick(r, d, ctrl, k, def, editor != 0);
+    if (pk.absent) {
+        out->found = 1;
+        out->enabled = 0;
+        out->editor_open = 0;
+        out->x = def.x;
+        out->y = def.y;
+        return 0;
+    }
     uint32_t ek = pk.key;
     if (!ek)
         return 1;
@@ -163,6 +180,7 @@ extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, con
     s::Entry e = r.entry(d, ek);
     if (!e.found)
         return 1;
+    e = s::shown_in_editor(e, editor != 0, editor && hud::osd::slot_hidden(ek));
     out->found = 1;
     out->element_key = ek;
     out->x = e.x;

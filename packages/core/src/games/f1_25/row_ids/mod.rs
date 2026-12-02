@@ -173,6 +173,7 @@ pub struct Store {
     read_only: bool,
     lent: BTreeMap<String, i64>,
     lent_build: HashSet<String>,
+    lent_moved: Vec<(String, i64, String)>,
 }
 
 fn addon_of(key: &str) -> &str {

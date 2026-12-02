@@ -500,7 +500,7 @@ Each template of the file keeps its own name. A name the HUD templates already h
 
 ## An editor entry of your own
 
-A `hud.slot` record in the same files adds an entry to the HUD editor with its own selection box, which the player moves, resizes and switches off. Native code reads the placement with `swofty/hud_slot.hpp` and draws there with the overlay: [HUD slots](/reference/std/hud-slots).
+A `hud.slot` record in the same files adds an entry to the HUD editor with its own selection box, which the player moves, resizes and switches off. Native code reads the placement with `swofty/hud_slot.hpp` and draws there with the overlay: [HUD slots](/reference/std/hud-slots). With `sessions` (launcher 1.10.99) the entry is only in the sessions it names, such as a race-only card in `["race", "elimination"]`.
 
 ```jsonc [registry/hud.json]
 {

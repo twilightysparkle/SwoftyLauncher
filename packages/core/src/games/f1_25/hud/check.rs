@@ -484,6 +484,34 @@ fn xref_facts(
     r.pass(format!("{scene}: {name} references {}", short(file_ref)));
 }
 
+/// Passes when the node at `path` has one of each command a screen's control group is wired to.
+fn commands_fact(root: &swofty_formats::pkg::Node, path: &str, (on, off): (&str, &str), r: &mut Report) {
+    let n = match node::find_path(root, path).and_then(|at| node::node_at(root, &at).cloned()) {
+        Ok(n) => n,
+        Err(e) => return r.fail(format!("{path}: {e}")),
+    };
+    let count = |cmd: &str| {
+        n.slot(node::COMMANDS)
+            .map(|c| {
+                c.iter()
+                    .filter(|c| {
+                        c.as_obj()
+                            .and_then(|o| o.get("commandName"))
+                            .and_then(swofty_formats::pkg::Node::as_val)
+                            .and_then(swofty_formats::pkg::Val::as_str)
+                            == Some(cmd)
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    };
+    if count(on) == 1 && count(off) == 1 {
+        r.pass(format!("{path}: one {on} and one {off} command"));
+    } else {
+        r.fail(format!("{path}: {on}/{off} commands are not one each"));
+    }
+}
+
 fn near_tag(root: &swofty_formats::pkg::Node, scope: &str, db: &str) -> Option<BTreeSet<[u8; 4]>> {
     let at = node::find_path(root, scope).ok()?;
     let mut all = Vec::new();
@@ -569,31 +597,7 @@ pub fn screen_facts(stock: &dyn Stock, r: &mut Report) {
     let template = race(dials::TEMPLATE).ok().and_then(|b| Pkg::parse(&b).ok());
     if let Some(p) = &template {
         let parent = screens::STANDINGS_PARENT;
-        match node::find_path(&p.root, parent).and_then(|at| node::node_at(&p.root, &at).cloned()) {
-            Ok(n) => {
-                let count = |cmd: &str| {
-                    n.slot(node::COMMANDS)
-                        .map(|c| {
-                            c.iter()
-                                .filter(|c| {
-                                    c.as_obj()
-                                        .and_then(|o| o.get("commandName"))
-                                        .and_then(swofty_formats::pkg::Node::as_val)
-                                        .and_then(swofty_formats::pkg::Val::as_str)
-                                        == Some(cmd)
-                                })
-                                .count()
-                        })
-                        .unwrap_or(0)
-                };
-                if count("enable") == 1 && count("disable") == 1 {
-                    r.pass(format!("{parent}: one enable and one disable command"));
-                } else {
-                    r.fail(format!("{parent}: enable/disable commands are not one each"));
-                }
-            }
-            Err(e) => r.fail(format!("{parent}: {e}")),
-        }
+        commands_fact(&p.root, parent, ("enable", "disable"), r);
         match node::find_path(&p.root, screens::STANDINGS_CAP_NODE)
             .and_then(|at| node::node_at(&p.root, &at).cloned())
         {
@@ -742,6 +746,12 @@ pub fn screen_facts(stock: &dyn Stock, r: &mut Report) {
             )),
             Err(e) => r.fail(format!("{}: {e}", screens::REPLAY_ROOT)),
         }
+        commands_fact(
+            &p.root,
+            screens::REPLAY_ROOT,
+            (screens::REPLAY_OPEN, screens::REPLAY_CLOSE),
+            r,
+        );
         for leaf in ["show_drivers_list", "is_video_sting_enabled"] {
             match near_tag(&p.root, screens::REPLAY_ROOT, leaf) {
                 Some(t) if t == BTreeSet::from([*b"bool"]) => {
@@ -803,6 +813,12 @@ pub fn screen_facts(stock: &dyn Stock, r: &mut Report) {
             )),
             Err(e) => r.fail(format!("{}: {e}", screens::SPECT_PARENT)),
         }
+        commands_fact(
+            &p.root,
+            screens::SPECT_PARENT,
+            (screens::SPECT_OPEN, screens::SPECT_CLOSE),
+            r,
+        );
         match near_tag(&p.root, screens::SPECT_PARENT, screens::SPECT_SHOW) {
             Some(t) if t == BTreeSet::from([*b"bool"]) => r.pass(format!(
                 "{}: binds {} as bool",

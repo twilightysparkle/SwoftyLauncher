@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "pat:log-message-cxx;decomp:re/decomp/143f93b40.c;xref:0x143f958eb,0x143f959a2",
-  "notes": "cxx=NeVideoResource::~NeVideoResource; log channel NeVideoResource: 'NeVideoResource::~NeVideoResource %s'"
+  "notes": "cxx=NeVideoResource::~NeVideoResource; log channel NeVideoResource: 'NeVideoResource::~NeVideoResource %s' Class check 2026-12-01 (mechanical): writes vtable 0x145a42370; slot0 0x143f958d0 returns type record 0x146c62b88; name \"NeVideoRes\" stored at 0x143f97a27."
  },
  "signature": {
   "id": "core.video_resource_destroy",

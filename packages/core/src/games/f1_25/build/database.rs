@@ -174,6 +174,13 @@ impl Pipeline<'_, '_> {
             built.lines.push(format!(
                 "database: {n} added-row id(s) are the room host's, for this session only; row-ids.json keeps yours"
             ));
+            if !row_ids.lent_moved().is_empty() {
+                built.lines.push(format!(
+                    "database: {} of your added-row id(s) give way to the host's for this session: {}",
+                    row_ids.lent_moved().len(),
+                    row_ids.lent_moved().join(", ")
+                ));
+            }
         }
         // A full track id pool lends the id of a track whose addon this build leaves out (Store::track_stat_id).
         row_ids.building(run.order.iter().cloned());
@@ -271,6 +278,7 @@ impl Pipeline<'_, '_> {
                 return Err(Error::Resolve(missed));
             }
             applied.id_aliases = ids.id_aliases();
+            applied.id_aliases.drop_live_ids(&db.db);
             built.lines.extend(ids.summary());
             if run.checking {
                 applied.row_ids_unsaved = ids.unsaved();

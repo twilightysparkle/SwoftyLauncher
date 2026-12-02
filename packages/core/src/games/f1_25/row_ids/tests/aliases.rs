@@ -109,3 +109,58 @@ fn two_rows_moved_from_one_old_id_to_different_ids_give_no_alias() {
     store.aliases.entry(b).or_default().insert(502);
     assert!(store.id_aliases().is_empty());
 }
+
+#[test]
+fn an_old_id_held_by_an_explicit_stat_id_row_in_the_db_gives_no_alias() {
+    const DRIVERS: (&str, &str) = ("entrants.drivers", "driver");
+    let first = build(
+        DRIVERS,
+        207,
+        &[("bydanix.f1-2012-season", &["alonso", "massa", "schumacher"])],
+        Store::default(),
+    );
+    assert_eq!(first.ids["alonso"], 208);
+    assert_eq!(first.ids["massa"], 209);
+    assert_eq!(first.ids["schumacher"], 210);
+
+    let mut second = build(
+        DRIVERS,
+        207,
+        &[
+            ("bydanix.f1-2012-season", &["alonso", "massa", "schumacher"]),
+            (
+                "swofty.driver-manager",
+                &["dm_208@208", "dm_209@209", "dm_210@210"],
+            ),
+        ],
+        first.store,
+    );
+    assert_eq!(second.ids["dm_208"], 208);
+    assert_eq!(second.ids["dm_209"], 209);
+    assert_eq!(second.ids["dm_210"], 210);
+    assert_eq!(second.ids["alonso"], 211);
+    assert_eq!(second.ids["massa"], 212);
+    assert_eq!(second.ids["schumacher"], 213);
+
+    let mut aliases = second.store.id_aliases();
+    assert_eq!(aliases.tables["drivers"].len(), 3);
+    aliases.drop_live_ids(&second.db);
+    assert!(
+        aliases.is_empty(),
+        "live explicit stat_ids must not be aliased to moved rows: {aliases:?}"
+    );
+
+    // An old id that is NOT held by any live row in the db still produces an alias.
+    second
+        .store
+        .aliases
+        .entry(key("bydanix.f1-2012-season", DRIVERS, "alonso"))
+        .or_default()
+        .insert(250);
+    let mut mixed = second.store.id_aliases();
+    mixed.drop_live_ids(&second.db);
+    assert_eq!(mixed.tables["drivers"].get(&208), None);
+    assert_eq!(mixed.tables["drivers"].get(&209), None);
+    assert_eq!(mixed.tables["drivers"].get(&210), None);
+    assert_eq!(mixed.tables["drivers"].get(&250), Some(&211));
+}

@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "pat:log-message-cxx;decomp:re/decomp/143e9d300.c;xref:0x1458c5e58",
-  "notes": "cxx=NeCloudGenerator::~NeCloudGenerator; log channel CLOUD_GEN: 'NeCloudGenerator::~NeCloudGenerator'"
+  "notes": "cxx=NeCloudGenerator::~NeCloudGenerator; log channel CLOUD_GEN: 'NeCloudGenerator::~NeCloudGenerator' Class check 2026-12-01 (mechanical): writes vtable 0x1458c5e50; slot0 0x1424ce6a0 returns type record 0x146c621b8; name \"DirectGfxGen\" stored at 0x143f13449. The class differs from the name: this code is the DirectGfxGen destructor (shared base-class code, or the name is too specific)."
  },
  "signature": {
   "id": "core.cloud_generator_destroy",

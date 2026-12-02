@@ -92,7 +92,7 @@ the replay and spectator screens too:
 
 ```text
 hud_track_position.osd_visibility_option.track_position
-  <prefix>_ctl                      (UIGP; trigger/untrigger wired to the parent's enable/disable)
+  <prefix>_ctl                      (UIGP; trigger/untrigger wired to the parent's enable/disable, or its open commands)
     mask_0        mask              visible <- NOT show, default true   (the stock board)
     host_n        <prefix>_host     visible <- show, default false
       v_cap       pill_rotation_anim   visible = false  (the cap's own graphics)
@@ -211,6 +211,7 @@ board and tree; the standings line also gives the HUD editor tree.
 | template, parent | `templates/hud_dynamic_templates.ui`, `hud_track_position.osd_visibility_option.track_position` | `screens/replays_and_highlights.ui`, `replays_and_highlights` | `screens/hud_spectator_2.ui`, `hud_spectator_2.content` |
 | instance | clone of `driver_position_bottom_cap` in `driver_position_table_stacked.idf`, at (0, 0), scale 1 | clone of `driver_table` in `theatre/replay_highlights.idf`, retargeted to the cap, at `session_timer`'s position, scale 0.78 | clone of `bottom_cap` in `spectator_mode/spec_driver_position_table.idf`, retargeted to the cap, offset header minus table from `spectator_mode_2.idf`, scale 0.78 |
 | root follows | — | `#replay_flow.replays_and_highlights.show_drivers_list` | `show_left_side` |
+| group started by | `wire`: `enable`, `disable` | `open`: `open`, `close` | `open`: `on_screen_opened`, `on_screen_closed` |
 | stock read from | flow_race.erp | flow_replay.erp | flow_race.erp |
 
 `spectator_mode_2.idf` itself is left stock while one record is on the spectator screen: another
@@ -244,7 +245,11 @@ For a screen the core does not know, `screen` takes the same struct the presets 
 
 `at` is `{ "point": [x, y] }` in scene units, `{ "of": "element" }` for another element's position,
 or `{ "offset": { "scene": "…idf", "a": "header", "b": "table" } }` for `a` minus `b` read from
-another stock scene. `wire` is `["enable", "disable"]` when the parent has those commands.
+another stock scene. `wire` is `["enable", "disable"]` when the parent has those commands. `open`
+names the parent's commands that start and stop the group on a screen without them, as the spectator
+screen starts its own drivers panel from `on_screen_opened`: the group's bindings, static hides and
+session clock then follow the screen, and its decisions stay off. A group that nothing starts shows
+every element of the record at once with empty texts.
 
 ## `stock_nodes`: hide the game's own parts
 
@@ -319,9 +324,10 @@ scope, as the dial records do.
 A screen record's `decisions` run `on` a path or leaf (never a dial `game` value): an `mvcd` lists
 its states (`0` and `1` for a bool, as the stock pills' `active` decisions do), an `svcd` its `ty`
 and `equals`. The elements a decision lists get a `v_<id>` switch node (hidden until the decision
-shows them), and the decision node is registered and queried from the group's `trigger`, so it
-runs on screens whose parent wires `trigger` (the standings' `enable`); on the replay and spectator
-screens the listed elements stay hidden, and `also.<screen>.hide` says so in the record.
+shows them), and the decision node is registered and queried from the group's `trigger` on screens
+with `wire` (the standings' `enable`). The replay and spectator screens start the group with `open`
+and have no decisions, so the listed elements stay hidden there, and `also.<screen>.hide` says so in
+the record.
 
 ```jsonc
 "decisions": [

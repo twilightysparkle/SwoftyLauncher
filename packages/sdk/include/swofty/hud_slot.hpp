@@ -14,7 +14,10 @@
 // An addon's own entry in the game's HUD editor. A `hud.slot` record in one of the addon's
 // operations.hud files makes the entry, its selection box and its saved placement; this header
 // reads the placement the game applies, live while the player edits it, so a native overlay
-// draws at the slot's rect. Describe the slot here with the same id, rect and anchor as the record.
+// draws at the slot's rect. Describe the slot here with the same id, rect and anchor as the record. While the editor is
+// open the read answers for the layout on the editor's tab; a slot that layout lacks reads switched off and not in the
+// editor, so draw nothing for it. A slot the player hides on the editor's canvas reads switched off while the editor
+// is open, so draw no preview for it; in a session it reads as placed.
 
 extern "C" {
 

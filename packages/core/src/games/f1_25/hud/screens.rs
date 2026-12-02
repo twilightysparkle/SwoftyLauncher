@@ -81,6 +81,8 @@ pub const REPLAY_VM: &str = "#replay_flow.replays_and_highlights.";
 pub const REPLAY_SHOW: &str = "#replay_flow.replays_and_highlights.show_drivers_list";
 pub const REPLAY_STING: &str = "#replay_flow.replays_and_highlights.is_video_sting_enabled";
 pub const REPLAY_SERIES_LOGO: &str = "#replay_flow.replays_and_highlights.logo_texture";
+pub const REPLAY_OPEN: &str = "open";
+pub const REPLAY_CLOSE: &str = "close";
 
 pub const SPECT_UI: &str = "eaid://ui_package/screens/hud_spectator_2.ui";
 pub const SPECT_SCREEN: &str = "eaid://ui_package/art/osd/screens/spectator_mode_2.idf";
@@ -95,6 +97,8 @@ pub const SPECT_HEADER_EL: &str = "session_timer";
 pub const SPECT_GROUP: &str = "transition";
 pub const SPECT_CAP_SRC: &str = "bottom_cap";
 pub const SPECT_SHOW: &str = "show_left_side";
+pub const SPECT_OPEN: &str = "on_screen_opened";
+pub const SPECT_CLOSE: &str = "on_screen_closed";
 pub const SPECT_SERIES_LOGO: &str = "logo_texture";
 pub const SCENE_ROOT: &str = "Scene Root";
 
@@ -147,6 +151,10 @@ pub struct ScreenFacts {
     pub parent_ui: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire: Option<(String, String)>,
+    /// The parent's commands that start and stop the control group on a screen without `wire`: the group's
+    /// bindings, static hides and session clock follow the screen, and its decisions stay off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<(String, String)>,
     pub host: Host,
     pub instance: Instance,
     #[serde(default)]
@@ -205,6 +213,7 @@ pub fn standings() -> ScreenFacts {
         template: s(super::dials::TEMPLATE),
         parent_ui: s(STANDINGS_PARENT),
         wire: Some((s("enable"), s("disable"))),
+        open: None,
         host: cap_host(),
         instance: Instance {
             scene: s(STACKED),
@@ -236,6 +245,7 @@ pub fn replay() -> ScreenFacts {
         template: s(REPLAY_UI),
         parent_ui: s(REPLAY_ROOT),
         wire: None,
+        open: Some((s(REPLAY_OPEN), s(REPLAY_CLOSE))),
         host: cap_host(),
         instance: Instance {
             scene: s(REPLAY_SCENE),
@@ -275,6 +285,7 @@ pub fn spectator() -> ScreenFacts {
         template: s(SPECT_UI),
         parent_ui: s(SPECT_PARENT),
         wire: None,
+        open: Some((s(SPECT_OPEN), s(SPECT_CLOSE))),
         host: cap_host(),
         instance: Instance {
             scene: s(SPECT_TABLE),
@@ -515,6 +526,7 @@ mod tests {
         let st = standings();
         assert_eq!(st.parent_ui, STANDINGS_PARENT);
         assert_eq!(st.wire.as_ref().map(|w| w.0.as_str()), Some("enable"));
+        assert_eq!(st.open, None);
         assert_eq!(st.masks, vec![vec!["mask".to_owned()]]);
         assert_eq!(st.instance.at, At::Point([0.0, 0.0]));
         let rp = replay();
@@ -529,6 +541,17 @@ mod tests {
             ["spectator_mode_2", "driver_position_table", "transition"]
         );
         assert_eq!(sp.root_switch.as_deref(), Some("show_left_side"));
+        assert_eq!(
+            (sp.wire.clone(), sp.open.clone()),
+            (
+                None,
+                Some(("on_screen_opened".to_owned(), "on_screen_closed".to_owned()))
+            )
+        );
+        assert_eq!(
+            (rp.wire.clone(), rp.open.clone()),
+            (None, Some(("open".to_owned(), "close".to_owned())))
+        );
         let w = |k: usize, el: &str, sc: &str| (k, el.to_owned(), sc.to_owned());
         assert_eq!(st.mask_wraps(), [w(0, STACKED_MASK, STACKED)]);
         assert_eq!(

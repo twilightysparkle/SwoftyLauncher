@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/apply/tracks/box.hpp"
+#include "core/hud/osd_editor.hpp"
 #include "core/runtime/car_layout.hpp"
 #include "core/testing/title_skip.hpp"
 #include "core/testing/virtual_pad.hpp"
@@ -829,6 +830,12 @@ struct InGame : ta::Game {
 
     ta::Outcome read(const std::string &path) override
     {
+        if (path.rfind("osd.", 0) == 0) {
+            std::string out, why;
+            if (!hud::osd::test_read(path, out, why))
+                return ta::Outcome::unavailable(why);
+            return ta::Outcome::ok(out);
+        }
         if (path == "agent.ticks")
             return ta::Outcome::ok("{\"value\":" + std::to_string(ticks.load()) + ",\"type\":\"u64\"}");
         if (path == "agent.run")
@@ -852,6 +859,12 @@ struct InGame : ta::Game {
 
     ta::Outcome set(const std::string &path, const json::Value &value) override
     {
+        if (path.rfind("osd.", 0) == 0) {
+            std::string out, why;
+            if (!hud::osd::test_set(path, value, out, why))
+                return ta::Outcome::unavailable(why);
+            return ta::Outcome::ok(out.empty() ? "null" : out);
+        }
         if (path.rfind("car[", 0) != 0)
             return ta::Outcome::unavailable("only car fields can be set (car[<index>|player].<system>.<field>)");
         if (value.type != json::Value::Num)

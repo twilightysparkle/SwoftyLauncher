@@ -153,6 +153,8 @@ inline bool game_in_front()
 void mfd_setup();
 void mfd_tick();
 void mfd_rows_setup();
+void osd_editor_setup();
+void osd_editor_start();
 void mfd_rows_tick();
 int popup_show(const std::string &title, const std::string &body, const std::string &by);
 int popup_confirm(const std::string &title, const std::string &body, void *fn, void *ctx, void (*failed)(void *),
@@ -263,6 +265,8 @@ void garage_placement_reset();
 bool garage_placement_listening();
 bool save_heap_raised(uint64_t &bytes);
 std::string track_select_time_trial();
+// The track code of the track record the game last looked up (the track select's selected track), or empty.
+std::string track_select_looked_up();
 uint8_t *team_record_of(uint16_t stat);
 void team_record_inserted(std::function<void(uint16_t, uint8_t *)> fn);
 void quali_tyres_box(uint8_t mask, const std::string &line);

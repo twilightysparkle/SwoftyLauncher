@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14443c1c0.c;xref:0x140826c8f,0x14082953b,0x14082b030",
-  "notes": "Dtor of the response record: frees the buffer object at +0xa0 (data, then object via its allocator vcall +0x38) and nulls it, sets vtable 0x145660038, and if byte +0x88 is set destroys the string objects at +0x60, +0x38 and +0x10. Callers include 0x140826b70, 0x1408294b0, 0x140b19c00 (OnResult_GetCalendar). (lane owner review requested)"
+  "notes": "Dtor of the response record: frees the buffer object at +0xa0 (data, then object via its allocator vcall +0x38) and nulls it, sets vtable 0x145660038, and if byte +0x88 is set destroys the string objects at +0x60, +0x38 and +0x10. Callers include 0x140826b70, 0x1408294b0, 0x140b19c00 (OnResult_GetCalendar). (lane owner review requested) Class check 2026-12-01 (mechanical): writes vtable 0x145660038; slot0 0x14082c030 returns type record 0x146cb81f8; name \"NeOSOperationResult\" stored at 0x1444fe4dc. The class differs from the name: this code is the NeOSOperationResult destructor (shared base-class code, or the name is too specific)."
  },
  "signature": {
   "id": "game.f1os_result_record_destruct",
