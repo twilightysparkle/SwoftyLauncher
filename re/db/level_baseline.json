@@ -1189,7 +1189,6 @@
   "func:Career_MyTeamLeftWithoutResearch_Check": "V9862",
   "func:Career_MyTeamManagement_Events": "V10178",
   "func:Career_MyTeamOffice_BuildCards": "V9859",
-  "func:Career_MyTeamOwnerBackgroundVM_OnAction": "V2683",
   "func:Career_MyTeamRenownReward_Describe": "V8986",
   "func:Career_MyTeamResearchProjectStarted_Event": "V9004",
   "func:Career_MyTeamRewards_GetRewardName": "V9614",

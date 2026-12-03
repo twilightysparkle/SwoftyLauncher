@@ -4275,6 +4275,10 @@ pub type Career_MyTeamDriverComms_BuildScreen_t = unsafe extern "C" fn(screen: *
 pub type Career_MyTeamDriverComms_UpdateDriverCard_t =
     unsafe extern "C" fn(screen: *mut c_void, driver_slot: *mut c_void, item: *mut c_void);
 pub type Career_MyTeamDriverDetails_BuildScreen_t = unsafe extern "C" fn(screen: *mut c_void) -> u64;
+pub type Career_MyTeamEntryPoint_ChosenText_t =
+    unsafe extern "C" fn(wizard: *mut c_void, option: u8, label: *mut *mut NeStr, value: *mut *mut NeStr);
+pub type Career_MyTeam_ApplyLiveryDriverCustomisations_t =
+    unsafe extern "C" fn(self_: *mut c_void, packed_id: u32);
 pub type Career_Needs_DriverContract_t = unsafe extern "C" fn(contracts: *mut c_void) -> bool;
 pub type Career_OnlineNegotiations_CheckPlayerTurnGate_t = unsafe extern "C" fn(neg: *mut c_void) -> u64;
 pub type Career_OnlineNegotiations_RegisterMessageHandlers_Alloc_t = unsafe extern "C" fn(neg: *mut c_void);
@@ -4537,6 +4541,7 @@ pub type Game_CareerOnlineDocumentComponent_Initialise_t =
     unsafe extern "C" fn(self_: *mut c_void, ctx: *mut c_void, components: *mut c_void) -> u32;
 pub type Game_CareerSetup_ResetEntrants_t = unsafe extern "C" fn(setup: *mut c_void);
 pub type Game_CareerWizardAddonDrivers_HandleChoice_t = unsafe extern "C" fn(vm: *mut c_void, cmdHash: u32);
+pub type Game_CareerWizard_AddOption_t = unsafe extern "C" fn(wizard: *mut c_void, option: u8);
 pub type Game_CareerWizard_PushNextStep_t = unsafe extern "C" fn(wizard: *mut c_void);
 pub type Game_CareerWizard_StartsInF1_t = unsafe extern "C" fn(
     entrants: *mut c_void,
@@ -5266,6 +5271,7 @@ pub type Vm_TeamHqMyTeam_UpdateStopTime_t = unsafe extern "C" fn(vm: *mut c_void
 pub type Vm_TeamHqTimeline_AnyDayBoolB_t = unsafe extern "C" fn(vm: *mut c_void, key: u32) -> bool;
 pub type Vm_TeamHqTimeline_GetCurrentDayIndex_t = unsafe extern "C" fn(vm: *mut c_void) -> u64;
 pub type Vm_TitleSponsorsLoyalty_RefreshFlags_t = unsafe extern "C" fn(vm: *mut c_void);
+pub type Vm_Unk_141a22240_t = unsafe extern "C" fn(vm: *mut c_void, item: *const c_void);
 pub type Vm_WizardTitleSlice_DestroyRange_t = unsafe extern "C" fn(begin: *mut c_void, end: *mut c_void);
 pub type Voice_Build_CommandList_t = unsafe extern "C" fn(commands: *mut c_void);
 pub type Voice_Create_Recogniser_Thunk_t =
@@ -7418,6 +7424,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Career_MyTeamEntryPoint_ChosenText: Binding = Binding {
+        id: "Career_MyTeamEntryPoint_ChosenText",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Career_MyTeamF1Length_ChoiceTable: Binding = Binding {
         id: "Career_MyTeamF1Length_ChoiceTable",
         kind: "func",
@@ -7513,6 +7524,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Career_MyTeamSetup_CreateTeamAndVehicle: Binding = Binding {
+        id: "Career_MyTeamSetup_CreateTeamAndVehicle",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Career_MyTeamSetup_IsSelectionComplete: Binding = Binding {
         id: "Career_MyTeamSetup_IsSelectionComplete",
         kind: "func",
@@ -7555,6 +7571,11 @@ pub mod bindings {
     };
     pub const Career_MyTeamYoungDriverProgramme_SelectDriver: Binding = Binding {
         id: "Career_MyTeamYoungDriverProgramme_SelectDriver",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Career_MyTeam_ApplyLiveryDriverCustomisations: Binding = Binding {
+        id: "Career_MyTeam_ApplyLiveryDriverCustomisations",
         kind: "func",
         status: Status::Experimental,
     };
@@ -8798,6 +8819,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ent_EntrantsSystem_AddTeam: Binding = Binding {
+        id: "Ent_EntrantsSystem_AddTeam",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ent_EntrantsSystem_ReplaceVehicle: Binding = Binding {
         id: "Ent_EntrantsSystem_ReplaceVehicle",
         kind: "func",
@@ -9290,6 +9316,11 @@ pub mod bindings {
     };
     pub const Game_CareerWizardAddonDrivers_HandleChoice: Binding = Binding {
         id: "Game_CareerWizardAddonDrivers_HandleChoice",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CareerWizard_AddOption: Binding = Binding {
+        id: "Game_CareerWizard_AddOption",
         kind: "func",
         status: Status::Experimental,
     };
@@ -12800,6 +12831,16 @@ pub mod bindings {
     };
     pub const Game_Refresh_PerformanceComparison: Binding = Binding {
         id: "Game_Refresh_PerformanceComparison",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_RenderBadgeViewModel_LoadTexture: Binding = Binding {
+        id: "Game_RenderBadgeViewModel_LoadTexture",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_RenderBadgeViewModel_SetupBadgeData: Binding = Binding {
+        id: "Game_RenderBadgeViewModel_SetupBadgeData",
         kind: "func",
         status: Status::Experimental,
     };
@@ -21253,6 +21294,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Vm_Holder_SetCStr: Binding = Binding {
+        id: "Vm_Holder_SetCStr",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Vm_Init_UpgradeLoadoutSlot: Binding = Binding {
         id: "Vm_Init_UpgradeLoadoutSlot",
         kind: "func",
@@ -21598,6 +21644,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Vm_Unk_141a22240: Binding = Binding {
+        id: "Vm_Unk_141a22240",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Vm_WizardTitleSlice_DestroyRange: Binding = Binding {
         id: "Vm_WizardTitleSlice_DestroyRange",
         kind: "func",
@@ -21653,8 +21704,18 @@ pub mod bindings {
         kind: "data",
         status: Status::Experimental,
     };
+    pub const g_Game_CareerWizard_StepRoutes: Binding = Binding {
+        id: "g_Game_CareerWizard_StepRoutes",
+        kind: "data",
+        status: Status::Experimental,
+    };
     pub const g_Game_CutscenePlacements: Binding = Binding {
         id: "g_Game_CutscenePlacements",
+        kind: "data",
+        status: Status::Experimental,
+    };
+    pub const g_Game_DriverCareerUi_State: Binding = Binding {
+        id: "g_Game_DriverCareerUi_State",
         kind: "data",
         status: Status::Experimental,
     };
@@ -23100,6 +23161,11 @@ pub mod bindings {
     };
     pub const site_Game_CareerWizardConfirm_NextRoute: Binding = Binding {
         id: "site_Game_CareerWizardConfirm_NextRoute",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_CareerWizardTeamIcons_Command: Binding = Binding {
+        id: "site_Game_CareerWizardTeamIcons_Command",
         kind: "site",
         status: Status::Experimental,
     };

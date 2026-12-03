@@ -175,6 +175,96 @@ STANDINGS_ROW
 #undef X
 static_assert(offsetof(SwoftyStandings, constructors) == 4 * sizeof(void *) && SWOFTY_STANDINGS_VERSION == 1);
 
+// SwoftyMyTeamInfo and SwoftyMyTeam (SwoftyCoreMyTeam, table version 1).
+#define MY_TEAM_INFO                                                                                                             \
+    X(size, 0)                                                                                                                   \
+    X(team_stat, 4)                                                                                                              \
+    X(team_kind, 8)                                                                                                              \
+    X(vehicle_stat, 12)                                                                                                          \
+    X(vehicle_kind, 16)                                                                                                          \
+    X(flags, 20)                                                                                                                 \
+    X(data_group, 24)                                                                                                            \
+    X(team_label, 88)                                                                                                            \
+    X(team_name, 152)
+static_assert(sizeof(SwoftyMyTeamInfo) == 216 && alignof(SwoftyMyTeamInfo) == 4);
+#define X(f, at) static_assert(offsetof(SwoftyMyTeamInfo, f) == (at), #f);
+MY_TEAM_INFO
+#undef X
+#define MY_TEAM_TABLE                                                                                                            \
+    X(version, 0)                                                                                                                \
+    X(available, 8)                                                                                                              \
+    X(team, 16)                                                                                                                  \
+    X(grid_teams, 24)                                                                                                            \
+    X(adopt, 32)                                                                                                                 \
+    X(adoption, 40)                                                                                                              \
+    X(clear_adoption, 48)                                                                                                        \
+    X(pick_team, 56)                                                                                                             \
+    X(hide_setup_tile, 64)                                                                                                       \
+    X(cash, 72)                                                                                                                  \
+    X(add_cash, 80)                                                                                                              \
+    X(resource_points, 88)                                                                                                       \
+    X(add_resource_points, 96)                                                                                                   \
+    X(facilities, 104)                                                                                                           \
+    X(set_facility, 112)                                                                                                         \
+    X(renown, 120)                                                                                                               \
+    X(add_renown, 128)                                                                                                           \
+    X(add_sponsor_loyalty, 136)                                                                                                  \
+    X(snapshot, 144)                                                                                                             \
+    X(skip_setup_question, 152)                                                                                                  \
+    X(setup_text, 160)
+static_assert(sizeof(SwoftyMyTeam) == 168 && alignof(SwoftyMyTeam) == 8 && SWOFTY_MY_TEAM_VERSION == 1 &&
+              SWOFTY_MY_TEAM_EXISTING == 1);
+#define X(f, at) static_assert(offsetof(SwoftyMyTeam, f) == (at), #f);
+MY_TEAM_TABLE
+#undef X
+
+// SwoftyWizardChoice and SwoftyCareerWizardChoices (SwoftyCoreCareerWizardChoices, table version 1).
+#define WIZARD_CHOICE                                                                                                            \
+    X(size, 0)                                                                                                                   \
+    X(step, 4)                                                                                                                   \
+    X(option, 8)                                                                                                                 \
+    X(next_step, 12)                                                                                                             \
+    X(group, 16)                                                                                                                 \
+    X(id, 24)                                                                                                                    \
+    X(title, 32)                                                                                                                 \
+    X(description, 40)                                                                                                           \
+    X(chosen, 48)                                                                                                                \
+    X(route, 56)                                                                                                                 \
+    X(needs_option, 64)
+static_assert(sizeof(SwoftyWizardChoice) == 72 && alignof(SwoftyWizardChoice) == 8);
+#define X(f, at) static_assert(offsetof(SwoftyWizardChoice, f) == (at), #f);
+WIZARD_CHOICE
+#undef X
+#define WIZARD_CHOICES_TABLE                                                                                                     \
+    X(version, 0)                                                                                                                \
+    X(available, 8)                                                                                                              \
+    X(add, 16)                                                                                                                   \
+    X(remove, 24)                                                                                                                \
+    X(picked, 32)                                                                                                                \
+    X(chosen_text, 40)                                                                                                           \
+    X(step_route, 48)
+static_assert(sizeof(SwoftyCareerWizardChoices) == 56 && alignof(SwoftyCareerWizardChoices) == 8 &&
+              SWOFTY_CAREER_WIZARD_CHOICES_VERSION == 1);
+#define X(f, at) static_assert(offsetof(SwoftyCareerWizardChoices, f) == (at), #f);
+WIZARD_CHOICES_TABLE
+// SwoftyCareerRnd (SwoftyCoreCareerRnd, table version 1).
+#define CAREER_RND_TABLE                                                                                                         \
+    X(size, 0)                                                                                                                   \
+    X(version, 4)                                                                                                                \
+    X(teams, 8)                                                                                                                  \
+    X(upgrades, 16)                                                                                                              \
+    X(research, 24)                                                                                                              \
+    X(develop, 32)                                                                                                               \
+    X(fit, 40)                                                                                                                   \
+    X(unfit, 48)                                                                                                                 \
+    X(cancel, 56)                                                                                                                \
+    X(reset, 64)                                                                                                                 \
+    X(last, 72)
+static_assert(sizeof(SwoftyCareerRnd) == 80 && alignof(SwoftyCareerRnd) == 8 && SWOFTY_CAREER_RND_VERSION == 1);
+#define X(f, at) static_assert(offsetof(SwoftyCareerRnd, f) == (at), #f);
+CAREER_RND_TABLE
+#undef X
+
 int main()
 {
     expect(sizeof(SwoftyLiveCar) == 208, "SwoftyLiveCar is 208 bytes, as in every earlier release");

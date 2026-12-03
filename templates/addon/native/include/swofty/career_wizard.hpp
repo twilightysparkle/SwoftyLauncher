@@ -4,12 +4,22 @@
 #include <string>
 #include <string_view>
 #include <swofty/mixin.hpp>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 // Career wizard control for one career data group (the data group of the career content tile the
 // wizard opens from): start in F1, open another route from the tile, replace wizard steps, force
-// an option, change the confirm step's route and hide Choose Driver tabs. The core owns the hooks,
-// so several addons can register for different data groups. Needs a core with the wizard table;
-// older cores report unavailable.
+// an option, change the confirm step's route, hide Choose Driver tabs and add choices (tiles) to a
+// stock step. The core owns the hooks, so several addons can register for different data groups.
+// Needs a core with the wizard table (choices: a core with SwoftyCoreCareerWizardChoices); older
+// cores report unavailable.
 
 namespace swofty::career::wizard {
 
@@ -32,12 +42,59 @@ inline constexpr uint32_t driver = 2, my_team = 3, skip_to_f1 = 6, start_in_f2 =
 inline constexpr char route_season_length[] = "career_wizard_driver_career_to_f1";
 inline constexpr char route_driver_type[] = "driver_career_driver_type_select";
 inline constexpr char route_driver_select[] = "driver_career_driver_select";
+inline constexpr char route_team_icons[] = "career_wizard_team_icons_select";
+inline constexpr char route_confirm[] = "career_wizard_confirm";
+
+// A tile added to a stock wizard step (version 1: step::team_icons). Its press pushes option (0x20..0xff), fires
+// career.wizard.choice, then opens route, a link of the step's route group ("" for the route of next_step). next_step
+// is the step the wizard pushes after option (0: the step the game pushes after Create a Team). The tile shows only
+// in wizards whose options hold needs_option (0: every wizard of the group; option::my_team: My Team only). title,
+// description and chosen (the breadcrumb row on the confirm step) are lng keys.
+struct Choice {
+    std::string id;
+    uint32_t step = step::team_icons;
+    uint32_t option = 0x20;
+    uint32_t next_step = 0;
+    uint32_t needs_option = 0;
+    std::string title, description, chosen, route;
+};
+
+namespace events {
+
+// career.wizard.choice (notify): the player pressed a choice's tile; the option is pushed, its route not yet opened.
+struct Choice {
+    static constexpr const char *point = "career.wizard.choice";
+    static constexpr uint32_t version = 1;
+    uint32_t size, payload_version;
+    const char *group;
+    const char *id;
+    uint32_t option;
+};
+
+}
 
 namespace detail {
 
 inline const SwoftyCareerWizard *table()
 {
     return api && api->version >= 8 ? api->career_wizard : nullptr;
+}
+
+inline const SwoftyCareerWizardChoices *choices()
+{
+#if defined(_WIN32)
+    static const SwoftyCareerWizardChoices *t = [] {
+        HMODULE core = GetModuleHandleW(L"swofty_core.dll");
+        auto get = core ? reinterpret_cast<SwoftyCoreCareerWizardChoicesFn>(
+                              reinterpret_cast<void *>(GetProcAddress(core, "SwoftyCoreCareerWizardChoices")))
+                        : nullptr;
+        const SwoftyCareerWizardChoices *c = get ? get() : nullptr;
+        return c && c->version >= 1 ? c : nullptr;
+    }();
+    return t;
+#else
+    return nullptr;
+#endif
 }
 
 inline Result result(int r)
@@ -159,6 +216,61 @@ inline Result clear(std::string_view group)
     if (!t)
         return Result::unavailable;
     return detail::result(t->clear(detail::z(group).c_str()));
+}
+
+// Adds choice to step choice.step of group's wizard (or replaces this addon's choice with the same id or option).
+inline Result add_choice(std::string_view group, const Choice &choice)
+{
+    auto t = detail::choices();
+    if (!t)
+        return Result::unavailable;
+    std::string g(group);
+    SwoftyWizardChoice d{};
+    d.size = sizeof d;
+    d.step = choice.step;
+    d.option = choice.option;
+    d.next_step = choice.next_step;
+    d.group = g.c_str();
+    d.id = choice.id.c_str();
+    d.title = choice.title.c_str();
+    d.description = choice.description.c_str();
+    d.chosen = choice.chosen.c_str();
+    d.route = choice.route.c_str();
+    d.needs_option = choice.needs_option;
+    return detail::result(t->add(&d));
+}
+
+inline Result remove_choice(std::string_view group, std::string_view id)
+{
+    auto t = detail::choices();
+    if (!t)
+        return Result::unavailable;
+    return detail::result(t->remove(detail::z(group).c_str(), detail::z(id).c_str()));
+}
+
+// The running wizard's options hold option (a choice's, or any of the game's).
+inline bool picked(uint32_t option)
+{
+    auto t = detail::choices();
+    return t && t->picked(option) == 1;
+}
+
+// The breadcrumb row of option reads text in the running wizard ("" for the choice's chosen key).
+inline Result chosen_text(uint32_t option, std::string_view text)
+{
+    auto t = detail::choices();
+    if (!t)
+        return Result::unavailable;
+    return detail::result(t->chosen_text(option, detail::z(text).c_str()));
+}
+
+// Opens the route of the running wizard's last step from the screen whose view model is vm.
+inline Result step_route(void *vm)
+{
+    auto t = detail::choices();
+    if (!t)
+        return Result::unavailable;
+    return detail::result(t->step_route(vm));
 }
 
 inline const char *name(Result r)

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "swofty.core",
   "name": "SwoftyMod",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "author": "Swofty",
   "description": "Adds core functionality for addon loading and customisation in Swofty Launcher",
   "license": "PolyForm-Noncommercial-1.0.0",

@@ -33,7 +33,10 @@
     "how": "static"
    }
   ],
-  "used_by": []
+  "used_by": [
+   "native/src/core/career/career_wizard.cpp",
+   "native/src/core/career/my_team/picker.cpp"
+  ]
  },
  "verify": [
   {
@@ -47,5 +50,44 @@
    "notes": "V10034 Strings/callees/offsets in the decompile match the claimed role."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "myteam-wizard",
+   "date": "2026-12-03",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1420576b0",
+    "target": "0x1420576b0"
+   },
+   "sigcheck": "passed",
+   "digest": "e40b7c0ea46bc2ff4cf5d801bdc6d53e05104ad8681313afddbca230a03ba146"
+  },
+  {
+   "by": "myteam-wizard",
+   "date": "2026-12-03",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1420592b0",
+    "target": "0x1420592b0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "126ded6d53f61b0fab7d6ab91809ea57ab32ad4293c09806d5ef3e2908d2dd57"
+  }
+ ]
 }

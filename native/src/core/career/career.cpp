@@ -1,6 +1,7 @@
 #include "core/runtime/runtime.hpp"
 
 #include "core/career/career_entity.hpp"
+#include "core/career/my_team/my_team.hpp"
 
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
@@ -117,6 +118,7 @@ void publish(const career::state::Edges &e, const SwoftyCareerState &s)
         fire(SWOFTY_EVENT_CAREER_UNLOADED, e.old_mode, 0, &s);
         swofty_core::apply::moments::career_unloaded();
         runtime::era_career_unloaded();
+        career::my_team::career_unloaded();
     }
     if (e.loaded) {
         perf::mark("career", "loaded");
@@ -128,6 +130,7 @@ void publish(const career::state::Edges &e, const SwoftyCareerState &s)
                     mode_name(s.component_mode), mode_name(s.team_hq_mode));
         if (s.mode == SWOFTY_CAREER_MY_TEAM)
             career::game::heal_my_team();
+        career::my_team::career_loaded();
         std::string id = runtime::snapshots_career_loaded(s.key, s.mode);
         swofty_core::apply::moments::career_loaded(id.c_str(), s.mode);
         fire(SWOFTY_EVENT_CAREER_LOADED, s.mode, 0, &s);
@@ -136,6 +139,7 @@ void publish(const career::state::Edges &e, const SwoftyCareerState &s)
         perf::mark("career", "hub entered");
         swofty::log("[career] career.hub entered (mode %s)", mode_name(s.mode));
         runtime::hub_calendar_team_hq();
+        career::my_team::hub_entered();
         fire(SWOFTY_EVENT_CAREER_HUB, 1, s.mode, &s);
     }
 }

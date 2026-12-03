@@ -1109,6 +1109,44 @@ typedef struct SwoftyCareerWizard {
     int (*clear)(const char *group);
 } SwoftyCareerWizard;
 
+/* Wizard choices (swofty/career_wizard.hpp, standard library 1.11, experimental), from the core export
+   SwoftyCoreCareerWizardChoices; not a SwoftyApi field. Table version 1. A choice is a tile added to a stock step of
+   one data group's career wizard. Its press pushes option (0x20..0xff, bytes the game's own options never use), fires
+   career.wizard.choice, then opens route (a link of the step's route group; NULL or "" for the route of the step the
+   wizard pushed). The wizard pushes next_step after option (0: the step the game pushes after its own Create a Team
+   option). id is the tile id ([a-z0-9_]); title and description are the tile's lng keys; chosen is the lng key of
+   its breadcrumb row on the confirm step (NULL or "": none). The tile shows only in wizards whose options hold
+   needs_option (0: every wizard of the group; 3: My Team). Version 1 takes choices on step 16 (team icons) only;
+   while a group has one there that shows, the wizard shows step 16 even where the game would skip it.
+   remove drops the calling addon's choice. picked: 1 when the running wizard's options hold option, 0 when not.
+   chosen_text: the breadcrumb row of option reads text (UTF-8) for the running wizard; NULL or "" goes back to the
+   choice's chosen key. step_route fires the route of the running wizard's last step from the screen whose view
+   model is vm (a wizard step or a screen a choice opened). */
+#define SWOFTY_CAREER_WIZARD_CHOICES_VERSION 1
+typedef struct SwoftyWizardChoice {
+    uint32_t size;
+    uint32_t step;
+    uint32_t option;
+    uint32_t next_step;
+    const char *group;
+    const char *id;
+    const char *title;
+    const char *description;
+    const char *chosen;
+    const char *route;
+    uint32_t needs_option;
+} SwoftyWizardChoice;
+
+typedef struct SwoftyCareerWizardChoices {
+    uint32_t version;
+    int (*available)(void);
+    int (*add)(const SwoftyWizardChoice *choice);
+    int (*remove)(const char *group, const char *id);
+    int (*picked)(uint32_t option);
+    int (*chosen_text)(uint32_t option, const char *text);
+    int (*step_route)(void *vm);
+} SwoftyCareerWizardChoices;
+
 /* Era picker boxes (swofty/era.hpp). Present on cores that have them, NULL otherwise; the table is read
    only when the core exports SwoftyCoreEra, and SWOFTY_API_ERA marks a header that declares it. A box
    is a box in the Addons row of the Grand Prix / Time Trial era picker that selects entrant_list, which
@@ -1492,6 +1530,131 @@ typedef struct SwoftyStandings {
     int (*drivers)(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count);
     int (*constructors)(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count);
 } SwoftyStandings;
+
+/* My Team (standard library 1.11, experimental), from the core export SwoftyCoreMyTeam; not a SwoftyApi field.
+   Table version 1. Every call returns SWOFTY_ASSET_OK, SWOFTY_ASSET_LATE (no My Team career loaded or being created),
+   SWOFTY_ASSET_UNAVAILABLE (a game function it needs does not resolve on the running build) or SWOFTY_ASSET_INVALID.
+   The json calls write UTF-8 JSON into json (cap bytes) and its length into *len; a cap too small (or json NULL)
+   returns SWOFTY_TOO_SMALL with *len set.
+   team: the loaded My Team career's team. team_kind 0 is a game database team (an adopted team or an icon team), 1 a
+   created team; flags has SWOFTY_MY_TEAM_EXISTING when the career runs an adopted existing team.
+   grid_teams: the real teams of a career data group (f1_career_2025, f1_career_2026):
+   [{"team": stat, "label": "...", "name": "...", "drivers": [{"driver": stat, "label": "...", "name": "..."}]}].
+   adopt: makes a real team the team of the My Team career being created in this wizard run:
+   {"team": stat or label, "teammate": stat or label}; the teammate is the real driver who stays.
+   adoption: the pending adoption (wizard) or the loaded career's, as {"team", "teammate", "data_group", "state"}.
+   clear_adoption: drops a pending adoption.
+   The economy calls (cash .. snapshot) act on the loaded career's player team (its one human entrant) and run on the
+   game's flow thread (SWOFTY_ASSET_LATE from another thread or with no career loaded); a write the game did not apply
+   as asked returns SWOFTY_REFUSED. Writes go the game's way: cash as a My Team reward bank transaction, resource points
+   through the game's wallet adjust, renown and sponsor loyalty as the game's award messages, facilities by completing
+   upgrade nodes as a finished build does. Cash, facilities, renown and sponsors are My Team only
+   (SWOFTY_ASSET_UNAVAILABLE in Driver Career); resource points work in both modes (the driver's wallet in Driver
+   Career). cash: the bank balance Team HQ shows. add_cash: a non-zero 32-bit amount, the balance clamped to
+   0..INT32_MAX. resource_points / add_resource_points: the spendable RP wallet, clamped to 0..999999 (SWOFTY_REFUSED
+   for a wallet the game marks unlimited). facilities: {"team", "team_kind", "facilities": [{"facility":
+   "engineering" | "personnel" | "corporate", "phase", "workforce": {"used", "cap"}, "next_phase_at", "level",
+   "highest_phase_seen", "workforce_cap_override", "nodes_total", "nodes_built", "nodes_available", "building":
+   [{"node", "name", "days", "days_left"}], "nodes": [{"node", "name", "status": "locked" | "available" | "building" |
+   "built", "phase", "workforce", "cost", "days", "days_left"}]}], "teams": [{"team", "team_kind", "player", "phases":
+   {"engineering": n, ...}, "levels": {"engineering": n, ...}}]}; "phase" and "workforce" are the Phase and workforce
+   used / cap Team HQ shows, "level" the highest node phase built. set_facility: {"facility": name or 0..2, "phase":
+   n} builds that facility's upgrades, lowest phase first, until Team HQ shows Phase n; {"facility", "level": 1..4}
+   builds every upgrade up to that node phase; {"complete": true} (with an optional "facility" and "node") finishes
+   the builds in progress. renown: the team's renown points and level (the renown
+   tiers they reach). add_renown: points to add (clamped to 0..100000). add_sponsor_loyalty: loyalty for the primary
+   sponsor, 1..100000, reason 0..5 (race weekend primary, race weekend secondary, seasonal goal, facility request,
+   department event, activity). snapshot: {"mode", "team", "team_kind", "driver", "cash": {"balance", "accounts":
+   [{"category", "balance", "minimum"}], "history": [{"type", "amount", "day"}]}, "resource_points": {"points", "per":
+   "team" | "driver", "unlimited"}, "renown": {"points", "level", "tiers"}, "facilities": {"engineering": phase, ...},
+   "facility_levels": {"engineering": level, ...},
+   "sponsors": {"primary", "list": [{"sponsor", "name", "active", "slot", "loyalty", "level", "max_loyalty"}]},
+   "cost_cap": {"season", "seasons": [{"season", "expenses", "cost_cap", "modifier"}]}}, null for a part the mode
+   does not have.
+   The setup calls (hide_setup_tile, skip_setup_question, setup_text) shape the My Team setup after a wizard choice's
+   pick and hold while the running wizard holds that choice's option (SWOFTY_ASSET_LATE when it holds none);
+   the core drops them once it no longer does. skip_setup_question: "facilities" or "car_development", the Background
+   tile's middle questions (SWOFTY_ASSET_INVALID for another name); a skipped question takes its first card as the
+   answer. setup_text: a lng_* key the game shows with text while the hold lasts; NULL or "" text drops it. */
+#define SWOFTY_MY_TEAM_VERSION 1
+enum { SWOFTY_MY_TEAM_EXISTING = 1 };
+
+typedef struct SwoftyMyTeamInfo {
+    uint32_t size;
+    uint32_t team_stat;
+    uint32_t team_kind;
+    uint32_t vehicle_stat;
+    uint32_t vehicle_kind;
+    uint32_t flags;
+    char data_group[64];
+    char team_label[64];
+    char team_name[64];
+} SwoftyMyTeamInfo;
+
+typedef struct SwoftyMyTeam {
+    uint32_t version;
+    int (*available)(void);
+    int (*team)(SwoftyMyTeamInfo *out);
+    int (*grid_teams)(const char *data_group, char *json, size_t cap, size_t *len);
+    int (*adopt)(SwoftyText request_json);
+    int (*adoption)(char *json, size_t cap, size_t *len);
+    int (*clear_adoption)(void);
+    int (*pick_team)(SwoftyText request_json);
+    int (*hide_setup_tile)(const char *tile, int on);
+    int (*cash)(int64_t *balance);
+    int (*add_cash)(int64_t amount);
+    int (*resource_points)(int64_t *points);
+    int (*add_resource_points)(int64_t amount);
+    int (*facilities)(char *json, size_t cap, size_t *len);
+    int (*set_facility)(SwoftyText request_json);
+    int (*renown)(double *points, int32_t *level);
+    int (*add_renown)(double delta);
+    int (*add_sponsor_loyalty)(int32_t amount, uint32_t reason);
+    int (*snapshot)(char *json, size_t cap, size_t *len);
+    int (*skip_setup_question)(const char *question, int on);
+    int (*setup_text)(const char *key, const char *text);
+} SwoftyMyTeam;
+
+/* Career R&D (standard library 1.11, experimental), from the core export SwoftyCoreCareerRnd; not a SwoftyApi field.
+   Every team's upgrades in both career modes (Driver Career too), and the game's own R&D transitions. Call them on
+   the game's flow thread (SWOFTY_ASSET_LATE from another thread or with no career loaded); SWOFTY_ASSET_UNAVAILABLE
+   on a build the calls are not proven on. JSON calls return SWOFTY_TOO_SMALL with *len set (the size without the
+   NUL) when cap is too small or json is NULL. teams: {"day", "lifecycle": "research_develop_fit" | "research_only",
+   "player_team", "teams": [{"team" (packed key), "team_stat", "player", "mode", "owner", "counts": {"total",
+   "unavailable", "available", "in_progress", "pending_development", "in_development", "pending_fitting",
+   "completed", "failed", "facility_locked"}}]}. upgrades: team -1 for the player's team or a packed team key;
+   {"team", "team_stat", "player", "mode", "owner", "day", "lifecycle", "upgrades": [{"upgrade" (node hash), "car" (0 or
+   1: in My Team each of the team's two cars has its own tree, so an upgrade is listed once per car; Driver Career
+   has one tree, car 0), "name",
+   "department": "aerodynamics" | "chassis" | "durability" | "powertrain" | "tyres", "department_id", "state":
+   "unavailable" | "available" | "in_progress" | "completed" | "failed" | "invalid" | "pending_development" |
+   "in_development" | "pending_fitting", "state_id", "fitted", "start_day", "end_day", "progress" (0..1, while in
+   progress or in development), "cost", "days", "develop_cost", "develop_days", "adaptation", "facility_locked",
+   "facility_level", "shared", "reason"}]}. A request is JSON: {"team": "player" | key, "upgrade": hash | "name":
+   upgrade name | "all": true with an optional "department", "car": 0 | 1 (both cars when missing), "days": 0..365}. research and develop run the
+   game's start (instant when days is 0 or missing, else ending that many days on) and, for an upgrade already in
+   progress, its cancel first; RP is not charged. fit, unfit and cancel (with the game's refund) go through the R&D
+   screen's purchase request handler, one upgrade on one car each (SWOFTY_ASSET_INVALID without "car" when the
+   upgrade is on both cars). reset puts upgrades back to their unresearched state, as the
+   game's reset does. A write returns SWOFTY_ASSET_OK when every named upgrade reached the stage, SWOFTY_REFUSED when
+   one did not (the game refused, or prerequisites, a facility lock, adaptation, Tyres without the Tyres addon), and
+   SWOFTY_ASSET_INVALID for a bad request; last answers the touched upgrades after the latest write on this thread,
+   each with its "reason". */
+#define SWOFTY_CAREER_RND_VERSION 1
+
+typedef struct SwoftyCareerRnd {
+    uint32_t size;
+    uint32_t version;
+    int (*teams)(char *json, size_t cap, size_t *len);
+    int (*upgrades)(int64_t team, char *json, size_t cap, size_t *len);
+    int (*research)(SwoftyText request_json);
+    int (*develop)(SwoftyText request_json);
+    int (*fit)(SwoftyText request_json);
+    int (*unfit)(SwoftyText request_json);
+    int (*cancel)(SwoftyText request_json);
+    int (*reset)(SwoftyText request_json);
+    int (*last)(char *json, size_t cap, size_t *len);
+} SwoftyCareerRnd;
 
 /* Session operations (standard library 1.6), from the core export SwoftyCoreSessionOps; not a SwoftyApi
    field. Table version 1. Every call runs on the game's flow thread and reports SWOFTY_ASSET_UNAVAILABLE
@@ -2519,6 +2682,9 @@ typedef const SwoftyAddons *(*SwoftyCoreAddonsFn)(void);
 typedef const SwoftySpeech *(*SwoftyCoreSpeechFn)(void);
 typedef const SwoftyMfd *(*SwoftyCoreMfdFn)(void);
 typedef const SwoftyVoice *(*SwoftyCoreVoiceFn)(void);
+typedef const SwoftyMyTeam *(*SwoftyCoreMyTeamFn)(void);
+typedef const SwoftyCareerWizardChoices *(*SwoftyCoreCareerWizardChoicesFn)(void);
+typedef const SwoftyCareerRnd *(*SwoftyCoreCareerRndFn)(void);
 
 #define SWOFTY_STAGE_WINDOW 1
 
@@ -2552,6 +2718,9 @@ SWOFTY_EXPORT const SwoftyRadio *SwoftyCoreRadio(void);
 SWOFTY_EXPORT const SwoftyAddons *SwoftyCoreAddons(void);
 SWOFTY_EXPORT const SwoftySpeech *SwoftyCoreSpeech(void);
 SWOFTY_EXPORT const SwoftyMfd *SwoftyCoreMfd(void);
+SWOFTY_EXPORT const SwoftyMyTeam *SwoftyCoreMyTeam(void);
+SWOFTY_EXPORT const SwoftyCareerWizardChoices *SwoftyCoreCareerWizardChoices(void);
+SWOFTY_EXPORT const SwoftyCareerRnd *SwoftyCoreCareerRnd(void);
 
 #ifdef __cplusplus
 }

@@ -69,6 +69,7 @@ const GAME_ROUTES: &str = "eaid://ui_package/routes/routes.uir";
 const F1_WORLD_ROUTES: &str = "eaid://ui_package/routes/routes_f1_world.uir";
 const CUSTOMISATION_ROUTES: &str = "eaid://ui_package/routes/routes_customisation_and_store.uir";
 const WIZARD_ROUTES: &str = "eaid://ui_package/routes/routes_career_wizard.uir";
+const CAREER_CUSTOMISATION_ROUTES: &str = "eaid://ui_package/routes/routes_career_customisation.uir";
 const SETUP_FLOW_ERP: &str = "flow_career_season_setup";
 const SETUP_BACK_ERP: &str = "flow_frontend";
 const FLOWS: &str = "eaid://ui_package/flows.ui";

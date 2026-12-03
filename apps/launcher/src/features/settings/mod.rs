@@ -3,6 +3,7 @@
 //! folder's size by part, the room left on its drive and on the drive F1 25
 //! needs, and clearing old game session logs.
 
+mod account;
 mod sections;
 mod usage;
 
@@ -27,6 +28,7 @@ const CONTENT_WIDTH: f32 = 760.;
 pub enum Category {
     #[default]
     General,
+    Account,
     Display,
     Storage,
     Advanced,
@@ -34,8 +36,9 @@ pub enum Category {
 }
 
 impl Category {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::General,
+        Self::Account,
         Self::Display,
         Self::Storage,
         Self::Advanced,
@@ -45,6 +48,7 @@ impl Category {
     fn label(self) -> &'static str {
         match self {
             Self::General => tr("General"),
+            Self::Account => tr("Account"),
             Self::Display => tr("Display"),
             Self::Storage => tr("Storage"),
             Self::Advanced => tr("Advanced"),
@@ -55,6 +59,7 @@ impl Category {
     fn icon(self) -> IconName {
         match self {
             Self::General => IconName::Settings,
+            Self::Account => IconName::UserRound,
             Self::Display => IconName::Monitor,
             Self::Storage => IconName::HardDrive,
             Self::Advanced => IconName::Wrench,
@@ -145,6 +150,7 @@ impl Shell {
     fn settings_category(&mut self, category: Category, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         match category {
             Category::General => self.settings_general(cx),
+            Category::Account => self.settings_account(p, cx),
             Category::Display => self.settings_display(p, cx),
             Category::Storage => self.settings_storage(p, cx),
             Category::Advanced => self.settings_advanced(cx),

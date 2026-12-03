@@ -1892,3 +1892,50 @@ fn an_earlier_builds_ui_data_is_written_again_in_place() {
     assert_ne!(once, stock);
     assert_eq!(ui_data(&once, state()).unwrap(), once);
 }
+
+#[test]
+fn the_team_picker_links_the_team_icons_step_and_the_driver_career_selects() {
+    let mut select = route_group(TEAM_SELECT, screen_routes(TEAM_SELECT));
+    for n in [3, 4, 5] {
+        let back = subpage_route(&format!("back_{n}"), TEAM_SELECT, "elsewhere", 2);
+        select
+            .o_mut()
+            .unwrap()
+            .at_mut("Routes")
+            .unwrap()
+            .a_mut()
+            .unwrap()
+            .push(back);
+    }
+    let selects = file(vec![
+        select,
+        route_group(TEAM_MATE_SELECT, screen_routes(TEAM_MATE_SELECT)),
+    ]);
+    let wizard = file(vec![route_group(TEAM_ICONS, screen_routes(TEAM_ICONS))]);
+    let mut placed = Placed::default();
+    let wizard = team_picker_wizard_routes(&wizard, &mut placed).unwrap();
+    let selects = team_picker_select_routes(&selects, &mut placed).unwrap();
+    assert!(has_route(&wizard, TEAM_ICONS, TEAM_SELECT));
+    assert!(has_route(&selects, TEAM_SELECT, "back_6"));
+    for next in NEXT_STEPS {
+        assert!(has_route(&selects, TEAM_SELECT, next));
+        assert!(has_route(&selects, TEAM_MATE_SELECT, next));
+    }
+    assert_eq!(placed.picker.len(), 6);
+    assert!(placed.screens.iter().any(|s| s == TEAM_MATE_SELECT));
+    assert!(placed.routes.is_empty());
+    let mut again = Placed::default();
+    assert!(team_picker_wizard_routes(&wizard, &mut again).is_err());
+}
+
+#[test]
+fn the_team_picker_leaves_route_files_without_its_groups_alone() {
+    let other = file(vec![route_group(
+        "career_wizard_confirm",
+        screen_routes("career_wizard_confirm"),
+    )]);
+    let mut placed = Placed::default();
+    assert_eq!(team_picker_wizard_routes(&other, &mut placed).unwrap(), other);
+    assert_eq!(team_picker_select_routes(&other, &mut placed).unwrap(), other);
+    assert!(placed.picker.is_empty());
+}

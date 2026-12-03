@@ -144,6 +144,7 @@ impl Shell {
                 toasts: Vec::new(),
                 avatar: crate::services::avatar::load(&root),
                 avatar_link: None,
+                picture_busy: false,
             },
             prefs,
             addon_views: crate::features::sections::AddonViews::default(),
@@ -193,6 +194,10 @@ impl Shell {
             Ok("browser") => shell.open_page(Page::Browser, cx),
             Ok("levels") => shell.open_page(Page::Levels, cx),
             Ok("settings") => shell.open_page(Page::Settings, cx),
+            Ok("account") => {
+                shell.settings.category = crate::features::settings::Category::Account;
+                shell.open_page(Page::Settings, cx);
+            }
             Ok("donate" | "store" | "support") => shell.open_page(Page::Store, cx),
             Ok("moderation") => shell.open_page(Page::Moderation, cx),
             Ok(page) if page.starts_with("section:") => {

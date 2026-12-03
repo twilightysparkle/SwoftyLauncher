@@ -126,6 +126,10 @@ void tile_route_want();
 TileRoute tile_route_state();
 void wizard_tile_routed(const std::string &group, void *out);
 bool wizard_route_running(const std::string &route, void *name);
+// Routes Vm_Run_Route has run on this thread (career_start.cpp; 0 while its hook is off). A route whose first step
+// closes or opens a screen runs that sub-route inside the same call, so a fire that leaves the count exactly one
+// higher found no route of that name.
+uint64_t route_runs();
 void career_setup();
 void career_tick();
 int career_block(const void *from, uint32_t mode, const char *title, const char *body);

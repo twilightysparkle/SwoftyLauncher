@@ -47,6 +47,20 @@ impl Shell {
 
     pub(super) fn account_panel(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let name = self.account.display_name().unwrap_or_default();
+        let face = match &self.account.avatar {
+            Some(image) if self.account.session.as_ref().is_some_and(|s| s.avatar.is_some()) => div()
+                .size(px(28.))
+                .flex_shrink_0()
+                .rounded_full()
+                .overflow_hidden()
+                .child(
+                    img(image.clone())
+                        .size_full()
+                        .rounded_full()
+                        .object_fit(ObjectFit::Cover),
+                ),
+            _ => avatar(&name, 28., p).rounded_full(),
+        };
         self.panel(p)
             .w(px(220.))
             .child(
@@ -54,8 +68,19 @@ impl Shell {
                     .gap(px(10.))
                     .p(px(12.))
                     .items_center()
-                    .child(avatar(&name, 28., p).rounded_full())
+                    .child(face)
                     .child(div().truncate().font_weight(FontWeight::MEDIUM).child(name)),
+            )
+            .child(
+                Button::new("account-settings")
+                    .ghost()
+                    .icon(IconName::UserRound)
+                    .label(tr("Account settings"))
+                    .on_click(cx.listener(|this, _, _window, cx| {
+                        this.navigation.popover = None;
+                        this.settings.category = crate::features::settings::Category::Account;
+                        this.open_page(crate::shell::Page::Settings, cx);
+                    })),
             )
             .child(
                 Button::new("mp-logout")

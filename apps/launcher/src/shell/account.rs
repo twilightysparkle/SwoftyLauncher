@@ -17,6 +17,7 @@ pub(crate) struct Account {
     pub(crate) toasts: Vec<Notification>,
     pub(crate) avatar: Option<Arc<Image>>,
     pub(crate) avatar_link: Option<String>,
+    pub(crate) picture_busy: bool,
 }
 
 impl Account {
@@ -256,9 +257,62 @@ impl Account {
         })
     }
 
+    /// Sets the picture of an email account to a picture file's bytes, or removes it with `None`.
+    pub(crate) fn set_picture<H: Host<Self>>(host: &mut H, picture: Option<Vec<u8>>, cx: &mut Context<H>) {
+        let (account, needs) = host.split();
+        if account.picture_busy {
+            return;
+        }
+        let Some(session) = account.session.clone().filter(Session::is_email) else {
+            return;
+        };
+        account.picture_busy = true;
+        let dir = needs.data.to_path_buf();
+        let removing = picture.is_none();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { sign_in::set_avatar(&dir, &session, picture.as_deref()) })
+                .await;
+            this.update(cx, |host, cx| {
+                let account = host.split().0;
+                account.picture_busy = false;
+                match result {
+                    Ok(fresh) if account.session.as_ref().is_some_and(|s| s.token == fresh.token) => {
+                        account.session = Some(fresh);
+                        account.toasts.push(Notification::success(if removing {
+                            tr("Removed your profile picture")
+                        } else {
+                            tr("Changed your profile picture")
+                        }));
+                        Self::sync_avatar(host, cx);
+                    }
+                    Ok(_) => {}
+                    Err(e) => account.toasts.push(Notification::error(trf!(
+                        "Couldn't change your profile picture: {e}",
+                        e = e
+                    ))),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn sync_avatar<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
         let (account, needs) = host.split();
-        let Some(link) = account.session.as_ref().and_then(|s| s.avatar.clone()) else {
+        let Some(session) = account.session.as_ref() else {
+            return;
+        };
+        let Some(link) = session.avatar.clone() else {
+            if account.avatar.is_some() || account.avatar_link.is_some() {
+                account.avatar = None;
+                account.avatar_link = None;
+                crate::services::avatar::forget(needs.data);
+                cx.notify();
+            }
             return;
         };
         if account.avatar_link.as_ref() == Some(&link) {

@@ -61,7 +61,7 @@ const SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "career.wizard",
-        include_str!("../../../../../sdk/std/registries/career.wizard/1.0.json"),
+        include_str!("../../../../../sdk/std/registries/career.wizard/1.1.json"),
     ),
     (
         "content.box_assets",

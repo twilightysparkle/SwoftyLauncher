@@ -38,6 +38,7 @@ inline constexpr address<"Vm_Format_LoyaltyRewardIncomeText"> Vm_Format_LoyaltyR
 using Vm_GetOrCreate_ListChild_t = void **(void *registry, void *parent, const uint32_t *hash);
 inline constexpr fn<"Vm_GetOrCreate_ListChild", Vm_GetOrCreate_ListChild_t> Vm_GetOrCreate_ListChild{}; // L2 experimental
 inline constexpr address<"Vm_Get_VirtualHelpPromptVisible"> Vm_Get_VirtualHelpPromptVisible{}; // L2 experimental
+inline constexpr address<"Vm_Holder_SetCStr"> Vm_Holder_SetCStr{}; // L2 experimental
 using Vm_Init_UpgradeLoadoutSlot_t = void *(void *self);
 inline constexpr fn<"Vm_Init_UpgradeLoadoutSlot", Vm_Init_UpgradeLoadoutSlot_t> Vm_Init_UpgradeLoadoutSlot{}; // L2 experimental
 using Vm_List_AppendChild_t = void **(void *list);
@@ -136,6 +137,8 @@ inline constexpr address<"Vm_TeamHq_BuildTabs"> Vm_TeamHq_BuildTabs{}; // L2 exp
 inline constexpr address<"Vm_TitleSponsorsItem_SetIcon"> Vm_TitleSponsorsItem_SetIcon{}; // L2 experimental
 using Vm_TitleSponsorsLoyalty_RefreshFlags_t = void(void *vm);
 inline constexpr fn<"Vm_TitleSponsorsLoyalty_RefreshFlags", Vm_TitleSponsorsLoyalty_RefreshFlags_t> Vm_TitleSponsorsLoyalty_RefreshFlags{}; // L2 experimental
+using Vm_Unk_141a22240_t = void(void *vm, const void *item);
+inline constexpr fn<"Vm_Unk_141a22240", Vm_Unk_141a22240_t> Vm_Unk_141a22240{}; // L2 experimental
 using Vm_WizardTitleSlice_DestroyRange_t = void(void *begin, void *end);
 inline constexpr fn<"Vm_WizardTitleSlice_DestroyRange", Vm_WizardTitleSlice_DestroyRange_t> Vm_WizardTitleSlice_DestroyRange{}; // L2 experimental
 inline constexpr data<"g_Vm_Registry", void *> g_Vm_Registry{}; // L3 stable

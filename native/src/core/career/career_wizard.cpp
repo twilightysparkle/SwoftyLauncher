@@ -1,4 +1,5 @@
 #include "core/career/career_ui.hpp"
+#include "core/career/my_team/my_team.hpp"
 #include "core/career/wizard_state.hpp"
 #include "core/guards/skips.hpp"
 #include "core/registry/older.hpp"
@@ -8,6 +9,7 @@
 #include <swofty/game.hpp>
 
 #include <atomic>
+#include <cstddef>
 #include <mutex>
 #include <set>
 #include <string>
@@ -38,6 +40,9 @@ SetTabState *orig_tab_state;
 
 std::mutex lock;
 std::vector<Entry> entries, effective;
+std::vector<ChoiceEntry> choice_entries, effective_choices;
+TeamIconsBuild *orig_team_icons;
+ChosenText *orig_chosen;
 
 namespace {
 
@@ -52,7 +57,7 @@ std::atomic<bool> any{false};
 
 namespace {
 
-constinit swofty_core::guards::LogFirst<6> note_lines[8];
+constinit swofty_core::guards::LogFirst<6> note_lines[10];
 
 }
 
@@ -62,11 +67,26 @@ void rebuild_effective()
 {
     auto &st = runtime::older_store();
     std::vector<Entry> out;
-    for (auto &id : older::in_load_order(st, older::WIZARD))
-        for (auto &e : older::wizard_entries(older::effective(st, older::WIZARD, id)))
+    std::vector<ChoiceEntry> choices;
+    for (auto &id : older::in_load_order(st, older::WIZARD)) {
+        auto rec = older::effective(st, older::WIZARD, id);
+        for (auto &e : older::wizard_entries(rec))
             out.push_back({Kind(e.kind), e.group, e.from, e.to, e.a, e.b, nullptr, older::addon_of(id)});
+        std::string group(rec["data_group"].as_string());
+        for (auto &c : older::wizard_choices(rec))
+            choices.push_back({{group, c.id, c.step, c.option, c.next_step, c.needs_option},
+                               c.title,
+                               c.description,
+                               c.chosen,
+                               c.route,
+                               nullptr,
+                               older::addon_of(id)});
+    }
     effective = std::move(out);
+    effective_choices = std::move(choices);
 }
+
+bool any_effective() { return !effective.empty() || !effective_choices.empty(); }
 
 const char *intern(const std::string &s) { return interned.insert(s).first->c_str(); }
 
@@ -105,6 +125,7 @@ constexpr const char *START_MIXIN = "swofty_core.dll (wizard start in F1)";
 constexpr const char *STEP_MIXIN = "swofty_core.dll (wizard steps)";
 constexpr const char *CONFIRM_MIXIN = "swofty_core.dll (wizard confirm route)";
 constexpr const char *TABS_MIXIN = "swofty_core.dll (wizard driver tabs)";
+constexpr const char *CHOICES_MIXIN = "swofty_core.dll (wizard choices)";
 
 void store_record(const std::string &addon, const std::string &group)
 {
@@ -112,20 +133,23 @@ void store_record(const std::string &addon, const std::string &group)
     for (auto &e : entries)
         if (e.addon == addon && e.group == group)
             given.push_back({older::WizardKind(e.kind), e.group, e.from, e.to, e.a, e.b});
+    std::vector<older::WizardChoice> choices;
+    for (auto &e : choice_entries)
+        if (e.addon == addon && e.c.group == group)
+            choices.push_back(
+                {e.c.id, e.title, e.description, e.chosen, e.route, e.c.step, e.c.option, e.c.next_step, e.c.needs_option});
     auto &st = runtime::older_store();
-    if (given.empty())
+    if (given.empty() && choices.empty())
         older::drop(st, addon, older::WIZARD, group);
     else
-        older::put(st, addon, older::WIZARD, group, older::wizard_record(group, given), "career::wizard");
+        older::put(st, addon, older::WIZARD, group, older::wizard_record(group, given, choices), "career::wizard");
     rebuild_effective();
 }
 
-constexpr int ROUTE = 1, TABS = 4;
-runtime::loader::MixinPart parts[5] = {{START_MIXIN, "start in F1"},
-                                       {nullptr, "tile route"},
-                                       {STEP_MIXIN, "steps and options"},
-                                       {CONFIRM_MIXIN, "confirm route"},
-                                       {TABS_MIXIN, "driver tabs"}};
+constexpr int ROUTE = 1, STEPS = 2, TABS = 4, CHOICES = 5, PARTS = 6;
+runtime::loader::MixinPart parts[PARTS] = {{START_MIXIN, "start in F1"},      {nullptr, "tile route"},
+                                           {STEP_MIXIN, "steps and options"}, {CONFIRM_MIXIN, "confirm route"},
+                                           {TABS_MIXIN, "driver tabs"},       {CHOICES_MIXIN, "choices"}};
 
 bool part_live(int i) { return i == ROUTE ? runtime::tile_route_state() == runtime::TileRoute::live : parts[i].live.load(); }
 
@@ -167,7 +191,7 @@ int put(Kind kind, const char *group, std::string from, const char *to, uint32_t
         if (on)
             entries.push_back({kind, group, std::move(from), to ? to : "", a, b, owner, addon});
         store_record(addon, group);
-        any = !effective.empty();
+        any = any_effective();
     }
     return need(part, on);
 }
@@ -177,7 +201,7 @@ int api_available()
     if (!runtime::enabled("career", nullptr))
         return 0;
     bool tried = false;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < PARTS; i++) {
         if (part_live(i))
             return 1;
         tried |= i == ROUTE ? runtime::tile_route_state() == runtime::TileRoute::off : parts[i].gate.settled();
@@ -241,15 +265,83 @@ int api_clear(const char *group)
     std::string addon = runtime::older_addon(__builtin_return_address(0));
     std::lock_guard<std::mutex> g(lock);
     std::erase_if(entries, [&](const Entry &e) { return e.group == group && e.owner == owner; });
+    std::erase_if(choice_entries, [&](const ChoiceEntry &e) { return e.c.group == group && e.owner == owner; });
     store_record(addon, group);
-    any = !effective.empty();
+    any = any_effective();
     return SWOFTY_ASSET_OK;
 }
 
 const SwoftyCareerWizard table = {api_available,    api_group,         api_starts_in_f1,    api_tile_route, api_replace_step,
                                   api_force_option, api_confirm_route, api_hide_driver_tab, api_clear};
 
+bool lang_key(const char *s) { return s && cu::valid_name(s); }
+
+int api_choice_add(const SwoftyWizardChoice *d)
+{
+    if (!d || d->size < offsetof(SwoftyWizardChoice, needs_option) || !cu::valid_name(d->group) || !cu::valid_name(d->id) ||
+        d->step != choice_logic::STEP_TEAM_ICONS || d->option < choice_logic::FIRST_CHOICE_OPTION || d->option > 0xff ||
+        d->next_step > 0xff || !lang_key(d->title) || (d->description && *d->description && !lang_key(d->description)) ||
+        (d->chosen && *d->chosen && !lang_key(d->chosen)) || (d->route && *d->route && !cu::valid_name(d->route)))
+        return SWOFTY_ASSET_INVALID;
+    uint32_t needs = d->size > offsetof(SwoftyWizardChoice, needs_option) ? d->needs_option : 0;
+    if (needs > 0xff)
+        return SWOFTY_ASSET_INVALID;
+    HMODULE owner = cu::caller(__builtin_return_address(0));
+    std::string addon = runtime::older_addon(__builtin_return_address(0));
+    {
+        std::lock_guard<std::mutex> g(lock);
+        std::erase_if(choice_entries, [&](const ChoiceEntry &e) {
+            return e.c.group == d->group && (e.c.id == d->id || e.c.option == d->option) && e.owner == owner;
+        });
+        choice_entries.push_back({{d->group, d->id, d->step, d->option, d->next_step, needs},
+                                  d->title,
+                                  d->description ? d->description : "",
+                                  d->chosen ? d->chosen : "",
+                                  d->route ? d->route : "",
+                                  owner,
+                                  addon});
+        store_record(addon, d->group);
+        any = any_effective();
+    }
+    int a = need(STEPS, true), b = need(CHOICES, true);
+    return a != SWOFTY_ASSET_OK ? a : b;
 }
+
+int api_choice_remove(const char *group, const char *id)
+{
+    if (!cu::valid_name(group) || !cu::valid_name(id))
+        return SWOFTY_ASSET_INVALID;
+    HMODULE owner = cu::caller(__builtin_return_address(0));
+    std::string addon = runtime::older_addon(__builtin_return_address(0));
+    std::lock_guard<std::mutex> g(lock);
+    std::erase_if(choice_entries, [&](const ChoiceEntry &e) { return e.c.group == group && e.c.id == id && e.owner == owner; });
+    store_record(addon, group);
+    any = any_effective();
+    return SWOFTY_ASSET_OK;
+}
+
+int api_choices_available()
+{
+    if (!runtime::enabled("career", nullptr))
+        return 0;
+    if (parts[CHOICES].live.load())
+        return 1;
+    return !parts[CHOICES].gate.settled();
+}
+
+const SwoftyCareerWizardChoices choices_table = {SWOFTY_CAREER_WIZARD_CHOICES_VERSION,
+                                                 api_choices_available,
+                                                 api_choice_add,
+                                                 api_choice_remove,
+                                                 choice_picked,
+                                                 choice_chosen_text,
+                                                 choice_step_route};
+
+}
+
+bool career::wizard::choices_live() { return parts[CHOICES].live.load(); }
+
+extern "C" __declspec(dllexport) const SwoftyCareerWizardChoices *SwoftyCoreCareerWizardChoices(void) { return &choices_table; }
 
 namespace runtime {
 
@@ -269,6 +361,18 @@ static std::vector<CoreMixins> wizard_mixins()
     if (parts[3].offer())
         out.push_back({CONFIRM_MIXIN,
                        {{"site_Game_CareerWizardConfirm_NextRoute", SWOFTY_MIXIN_SITE, 100, (void *)&confirm_route, nullptr}}});
+    if (parts[CHOICES].offer())
+        out.push_back(
+            {CHOICES_MIXIN,
+             {{"Ui_MyTeamTeamIcons_Select", SWOFTY_MIXIN_WRAP, 100, (void *)&team_icons_build, (void **)&orig_team_icons},
+              {"site_Game_CareerWizardTeamIcons_Command", SWOFTY_MIXIN_SITE, 100, (void *)&team_icons_command, nullptr},
+              {"Career_MyTeamEntryPoint_ChosenText", SWOFTY_MIXIN_WRAP, 100, (void *)&chosen_text, (void **)&orig_chosen},
+              {"Career_Build_MyTeamSetupSummaryPage", SWOFTY_MIXIN_WRAP, 100, (void *)&career::my_team::overview_tile,
+               (void **)&career::my_team::orig_overview_tile},
+              {"Career_MyTeamSetupRecord_InitDefault", SWOFTY_MIXIN_WRAP, 100, (void *)&career::my_team::setup_init,
+               (void **)&career::my_team::orig_setup_init},
+              {"Career_MyTeamOwnerBackgroundVM_OnAction", SWOFTY_MIXIN_WRAP, 100, (void *)&career::my_team::background_action,
+               (void **)&career::my_team::orig_background_action}}});
     if (parts[4].offer())
         out.push_back(
             {TABS_MIXIN,
@@ -281,13 +385,17 @@ static std::vector<CoreMixins> wizard_mixins()
 static void wizard_commit()
 {
     bool any = false;
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < PARTS; i++)
         if (i != ROUTE || tile_route_state() != TileRoute::pending)
             any |= parts[i].settle(
                 [i] { return i == ROUTE ? tile_route_state() == TileRoute::live : core_mixins_active(parts[i].name); });
+    if (parts[CHOICES].live.load())
+        prefetch_picker_routes();
     if (any)
-        swofty::log("[wizard] setup: start in F1 %s, tile route %s, steps and options %s, confirm route %s, driver tabs %s",
-                    parts[0].state(), parts[1].state(), parts[2].state(), parts[3].state(), parts[4].state());
+        swofty::log("[wizard] setup: start in F1 %s, tile route %s, steps and options %s, confirm route %s, driver tabs %s, "
+                    "choices %s",
+                    parts[0].state(), parts[1].state(), parts[2].state(), parts[3].state(), parts[4].state(),
+                    parts[CHOICES].state());
 }
 
 static loader::FunctionSet wizard_core_set{loader::CoreSetId::wizard, wizard_mixins, wizard_commit};
@@ -300,6 +408,8 @@ static loader::FunctionSet wizard_core_set{loader::CoreSetId::wizard, wizard_mix
 // which wizard_tile_routed has renamed before it runs, so they never apply here.
 bool wizard_route_running(const std::string &route, void *name)
 {
+    if (career::my_team::picker_route(route, name))
+        return true;
     std::string g;
     {
         std::lock_guard<std::mutex> lk(lock);

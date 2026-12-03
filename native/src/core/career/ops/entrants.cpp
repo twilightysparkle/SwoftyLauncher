@@ -1,3 +1,4 @@
+#include "core/runtime/flow_thread.hpp"
 #include "core/career/ops/entrants.hpp"
 #include "core/career/ops/finalise_chunks.hpp"
 
@@ -40,13 +41,7 @@ bool lineup_bound(std::string &missing)
     return missing.empty();
 }
 
-bool on_flow_thread()
-{
-    uint32_t t = flow_tid.load();
-    return !t || t == GetCurrentThreadId();
-}
-
-void frame(double, void *) { flow_tid = GetCurrentThreadId(); }
+bool on_flow_thread() { return runtime::on_flow_thread(); }
 
 bool writable(uintptr_t p, size_t n) { return runtime::pages::writable_in_region(p, n); }
 

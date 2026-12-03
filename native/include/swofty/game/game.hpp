@@ -363,6 +363,8 @@ using Game_CareerSetup_ResetEntrants_t = void(void *setup);
 inline constexpr fn<"Game_CareerSetup_ResetEntrants", Game_CareerSetup_ResetEntrants_t> Game_CareerSetup_ResetEntrants{}; // L2 experimental
 using Game_CareerWizardAddonDrivers_HandleChoice_t = void(void *vm, uint32_t cmdHash);
 inline constexpr fn<"Game_CareerWizardAddonDrivers_HandleChoice", Game_CareerWizardAddonDrivers_HandleChoice_t> Game_CareerWizardAddonDrivers_HandleChoice{}; // L2 experimental
+using Game_CareerWizard_AddOption_t = void(void *wizard, uint8_t option);
+inline constexpr fn<"Game_CareerWizard_AddOption", Game_CareerWizard_AddOption_t> Game_CareerWizard_AddOption{}; // L2 experimental
 using Game_CareerWizard_PushNextStep_t = void(void *wizard);
 inline constexpr fn<"Game_CareerWizard_PushNextStep", Game_CareerWizard_PushNextStep_t> Game_CareerWizard_PushNextStep{}; // L2 experimental
 inline constexpr address<"Game_CareerWizard_ResolveOrExit"> Game_CareerWizard_ResolveOrExit{}; // L2 experimental
@@ -1167,6 +1169,8 @@ using Game_Read_UIMovieBuildSetting_t = uint64_t(void *self);
 inline constexpr fn<"Game_Read_UIMovieBuildSetting", Game_Read_UIMovieBuildSetting_t> Game_Read_UIMovieBuildSetting{}; // L2 experimental
 using Game_Refresh_PerformanceComparison_t = void(void *comparison);
 inline constexpr fn<"Game_Refresh_PerformanceComparison", Game_Refresh_PerformanceComparison_t> Game_Refresh_PerformanceComparison{}; // L2 experimental
+inline constexpr address<"Game_RenderBadgeViewModel_LoadTexture"> Game_RenderBadgeViewModel_LoadTexture{}; // L2 experimental
+inline constexpr address<"Game_RenderBadgeViewModel_SetupBadgeData"> Game_RenderBadgeViewModel_SetupBadgeData{}; // L2 experimental
 using Game_RendererModule_Initialise_t = int(void *module);
 inline constexpr fn<"Game_RendererModule_Initialise", Game_RendererModule_Initialise_t> Game_RendererModule_Initialise{}; // L2 experimental
 inline constexpr address<"Game_Renderer_CreateRenderPasses"> Game_Renderer_CreateRenderPasses{}; // L2 experimental
@@ -1442,7 +1446,9 @@ inline constexpr address<"Game_WonDriverChampionship_Initialise_2"> Game_WonDriv
 inline constexpr address<"Game_WrinkleModifierMorphRig_Parse"> Game_WrinkleModifierMorphRig_Parse{}; // L2 experimental
 using Game_Write_AnalyticsJsonObject_t = void *(void *out, void *ctx, int64_t rec, int64_t writer);
 inline constexpr fn<"Game_Write_AnalyticsJsonObject", Game_Write_AnalyticsJsonObject_t> Game_Write_AnalyticsJsonObject{}; // L2 experimental
+inline constexpr data<"g_Game_CareerWizard_StepRoutes", const char *[17]> g_Game_CareerWizard_StepRoutes{}; // L2 experimental
 inline constexpr data<"g_Game_CutscenePlacements", CutscenePlacementRegistry *> g_Game_CutscenePlacements{}; // L2 experimental
+inline constexpr data<"g_Game_DriverCareerUi_State", uint8_t [29]> g_Game_DriverCareerUi_State{}; // L2 experimental
 inline constexpr data<"g_Game_F1WorldEntryPoint", uint32_t> g_Game_F1WorldEntryPoint{}; // L2 experimental
 inline constexpr data<"g_Game_FlowLinkStay", uint32_t> g_Game_FlowLinkStay{}; // L2 experimental
 inline constexpr data<"g_Game_Manager", void *> g_Game_Manager{}; // L2 experimental
@@ -1468,6 +1474,7 @@ inline constexpr site<"site_Game_CareerEventsSequencerRecordsJoin"> site_Game_Ca
 inline constexpr site<"site_Game_CareerEventsSequencerTeamMateDriver"> site_Game_CareerEventsSequencerTeamMateDriver{}; // L2 experimental
 inline constexpr site<"site_Game_CareerEventsSequencerTeamMateDriverJoin"> site_Game_CareerEventsSequencerTeamMateDriverJoin{}; // L2 experimental
 inline constexpr site<"site_Game_CareerWizardConfirm_NextRoute"> site_Game_CareerWizardConfirm_NextRoute{}; // L2 experimental
+inline constexpr site<"site_Game_CareerWizardTeamIcons_Command"> site_Game_CareerWizardTeamIcons_Command{}; // L2 experimental
 inline constexpr site<"site_Game_CareerWizard_BackRoute"> site_Game_CareerWizard_BackRoute{}; // L2 experimental
 inline constexpr site<"site_Game_CrewWorkingOnCar_TeamRecord"> site_Game_CrewWorkingOnCar_TeamRecord{}; // L2 experimental
 inline constexpr site<"site_Game_CutsceneAt354530_TeamRecord"> site_Game_CutsceneAt354530_TeamRecord{}; // L2 experimental

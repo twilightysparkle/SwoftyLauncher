@@ -1,3 +1,4 @@
+#include "core/runtime/flow_thread.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <swofty/mem.hpp>
@@ -24,19 +25,9 @@ namespace mem = swofty::mem;
 struct CoreTag {};
 using Points = session_points::Set<CoreTag>;
 
-std::atomic<uint32_t> g_flow_tid{0};
+bool on_flow_thread() { return runtime::on_flow_thread(); }
 
-bool on_flow_thread()
-{
-    uint32_t t = g_flow_tid.load();
-    return !t || t == GetCurrentThreadId();
-}
-
-void frame(double, void *)
-{
-    g_flow_tid = GetCurrentThreadId();
-    Points::drain();
-}
+void frame(double, void *) { Points::drain(); }
 
 int ops_available() { return runtime::enabled("events", nullptr) ? 1 : 0; }
 

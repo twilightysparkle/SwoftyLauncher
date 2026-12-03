@@ -34,7 +34,8 @@
    }
   ],
   "used_by": [
-   "addons/f1-1990/native/src/career_wizard.cpp"
+   "addons/f1-1990/native/src/career_wizard.cpp",
+   "native/src/core/career/career_wizard.cpp"
   ]
  },
  "verify": [
@@ -69,5 +70,44 @@
    "notes": "V0925 the revised row now matches the code in full. Everything in V0918/V0923 still holds. The 0x1e wording is right: 0x14386e590 has no case 0x1e (it falls to default), and in 0x141a23810, when wizard+0x182 == 0, the scan of options +0x100..+0x108 for 0x1e (cmp byte [rax],0x1e at 0x141a23e80) jumps to 0x141a23f99, which loads driver_career_driver_select and goes to the site 0x141a23c91; without 0x1e it takes driver_career_driver_type_select. sigcheck: one hit"
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "myteam-wizard",
+   "date": "2026-12-03",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14386d890",
+    "target": "0x14386d890"
+   },
+   "sigcheck": "passed",
+   "digest": "c28c6b020b550e10d58f68f9e5d613a59d3addd5b7f9093fb2872dce428377bc"
+  },
+  {
+   "by": "myteam-wizard",
+   "date": "2026-12-03",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14386fe20",
+    "target": "0x14386fe20"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "8e85cac122626cd248aa3ac367b7f762d5b3f8801f57d433da29e55ae6572c1e"
+  }
+ ]
 }

@@ -132,6 +132,7 @@ src/core/career/characters.cpp
 src/core/career/characters_hooks.cpp
 src/core/career/career_wizard.cpp
 src/core/career/wizard_hooks.cpp
+src/core/career/wizard_choices.cpp
 src/core/boxes/era_picker.cpp
 src/core/boxes/picker/time_trial.cpp
 src/core/boxes/car_category.cpp
@@ -166,6 +167,8 @@ src/core/guards/frontend/fe_tile_guard.cpp
 src/core/guards/career/myteam_vehicle_guard.cpp
 src/core/guards/career/myteam_vehicle_heal.cpp
 src/core/guards/career/myteam_vehicle_keep.cpp
+src/core/career/my_team/adopt.cpp
+src/core/career/my_team/identity.cpp
 src/core/guards/engine/watchdog_grace.cpp
 src/core/diagnostics/load_stall.cpp
 src/core/guards/cars/tyre_slots.cpp

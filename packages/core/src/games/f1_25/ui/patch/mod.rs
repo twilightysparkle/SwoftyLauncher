@@ -7,6 +7,7 @@ mod resume;
 mod routes;
 mod screens;
 mod setup;
+mod team_picker;
 mod tooltips;
 
 pub use f1_world::{
@@ -25,6 +26,10 @@ pub use routes::{
 };
 pub use screens::{flow_entries, regions, ui_data};
 pub use setup::{DRIVER_CAREER, Placed, SETUP_ENTRY_SOURCE, SetupRoutes, setup_route_groups, setup_routes};
+pub use team_picker::{
+    NEXT_STEPS, TEAM_ICONS, TEAM_MATE_SELECT, TEAM_SELECT, team_picker_select_routes,
+    team_picker_wizard_routes,
+};
 pub use tooltips::{PROMPT_LABEL, tooltips};
 
 pub const ACTION: &str = "Menu Right Stick Click";

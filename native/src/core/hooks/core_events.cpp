@@ -1,4 +1,6 @@
+#include <swofty/career_wizard.hpp>
 #include <swofty/mfd.hpp>
+#include <swofty/my_team.hpp>
 #include <swofty/systems/career.hpp>
 #include <swofty/systems/ai.hpp>
 #include <swofty/systems/cars.hpp>
@@ -98,6 +100,7 @@ static_assert(declared<swofty::voice::events::Command>(SWOFTY_POINT_CANCEL));
 static_assert(declared<swofty::laps::events::Sealing>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::weather::events::Setup>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::laps::events::Recorded>(SWOFTY_POINT_NOTIFY));
+static_assert(declared<swofty::career::my_team::events::Adopted>(SWOFTY_POINT_NOTIFY));
 static_assert(declared<swofty::spectator::events::HudVisible>(SWOFTY_POINT_MODIFY));
 static_assert(declared<so::BundleResolve>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::ui::events::EraTiles>(SWOFTY_POINT_MODIFY));
@@ -110,6 +113,8 @@ static_assert(declared<swofty::ui::events::RouteOpen>(SWOFTY_POINT_CANCEL));
 static_assert(declared<swofty::ui::events::VmResolve>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::ui::events::LangLookup>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::ui::events::MfdPages>(SWOFTY_POINT_MODIFY));
+static_assert(declared<swofty::career::wizard::events::Choice>(SWOFTY_POINT_NOTIFY));
+static_assert(declared<swofty::career::my_team::events::TeamPicked>(SWOFTY_POINT_NOTIFY));
 static_assert(sizeof(ce::Loaded) == sizeof(Shell) && sizeof(ce::Created) == sizeof(Shell));
 
 constexpr auto fire_core = [](auto &e) { return fire(e); };
@@ -128,6 +133,25 @@ bool career_season_break() { return shell<ce::SeasonBreak>(); }
 bool career_saving() { return shell<ce::Saving>(); }
 bool career_saved() { return shell<ce::Saved>(); }
 bool career_missing() { return shell<ce::Missing>(); }
+
+bool career_wizard_choice(const char *group, const char *id, uint32_t option)
+{
+    swofty::career::wizard::events::Choice e{};
+    e.group = group;
+    e.id = id;
+    e.option = option;
+    return fire(e);
+}
+
+bool my_team_team_picked(uint32_t team, uint32_t teammate, const char *team_label, const char *team_name)
+{
+    swofty::career::my_team::events::TeamPicked e{};
+    e.team = team;
+    e.teammate = teammate;
+    e.team_label = team_label;
+    e.team_name = team_name;
+    return fire(e);
+}
 
 bool career_season_start(int year, int season_index)
 {
@@ -224,6 +248,14 @@ bool voice_command(swofty::voice::events::Command &payload) { return fire(payloa
 
 bool laps_sealing(swofty::laps::events::Sealing &payload) { return fire(payload); }
 bool weather_setup(swofty::weather::events::Setup &payload) { return fire(payload); }
+
+bool my_team_adopted(uint32_t team, const char *data_group)
+{
+    swofty::career::my_team::events::Adopted e{};
+    e.team = team;
+    e.data_group = data_group;
+    return fire(e);
+}
 
 bool laps_recorded(const char *path, int32_t time_ms, int32_t valid)
 {

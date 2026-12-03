@@ -74,8 +74,14 @@ struct WizardEntry {
     std::string group, from, to;
     uint32_t a = 0, b = 0;
 };
-Value wizard_record(const std::string &group, const std::vector<WizardEntry> &given);
+struct WizardChoice {
+    std::string id, title, description, chosen, route;
+    uint32_t step = 0, option = 0, next_step = 0, needs_option = 0;
+};
+Value wizard_record(const std::string &group, const std::vector<WizardEntry> &given,
+                    const std::vector<WizardChoice> &choices = {});
 std::vector<WizardEntry> wizard_entries(const Value &rec);
+std::vector<WizardChoice> wizard_choices(const Value &rec);
 
 struct CharacterState {
     std::string group;

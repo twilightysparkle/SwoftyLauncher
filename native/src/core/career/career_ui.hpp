@@ -58,15 +58,20 @@ inline bool valid_name(const char *s)
     return true;
 }
 
-inline std::string group_of_championship(uintptr_t champ, uintptr_t desc)
+inline uintptr_t setup_component(uintptr_t champ, uintptr_t desc)
 {
     using Get = void *(void *list, const void *desc, uint32_t search_parents);
-    using Index = uint8_t(void *component);
     uintptr_t list = champ + CHAMPIONSHIP_COMPONENTS, vt = 0, get = 0;
     if (!mem::read(list, vt) || !mem::in_image(vt) || !mem::read(vt + COMPONENT_GET_SLOT, get) || !mem::in_image(get))
-        return {};
-    auto comp = reinterpret_cast<uintptr_t>(
+        return 0;
+    return reinterpret_cast<uintptr_t>(
         reinterpret_cast<Get *>(get)(reinterpret_cast<void *>(list), reinterpret_cast<const void *>(desc), 1));
+}
+
+inline std::string group_of_championship(uintptr_t champ, uintptr_t desc)
+{
+    using Index = uint8_t(void *component);
+    uintptr_t comp = setup_component(champ, desc);
     uintptr_t cvt = 0, fn = 0, src = 0, lb = 0, le = 0, group = 0, named = 0, text = 0;
     if (!mem::object_like(comp) || !mem::read(comp, cvt) || !mem::read(cvt + GROUP_INDEX_SLOT, fn) || !mem::in_image(fn) ||
         !mem::read(comp + GROUP_SOURCE, src) || !src || !mem::read(src + GROUP_LIST, lb) ||
@@ -79,6 +84,24 @@ inline std::string group_of_championship(uintptr_t champ, uintptr_t desc)
     std::string out;
     mem::c_string(text, out, 128);
     return out;
+}
+
+// The loaded career's first CareerSetupComponent (0 when there is none).
+inline uintptr_t loaded_setup_component()
+{
+    const SwoftyCareer *c = runtime::career_table();
+    void *e = c && c->entity ? c->entity() : nullptr;
+    uintptr_t desc = swofty::api->resolve("k_Career_CareerSetupComponentDesc"), b = 0, end = 0;
+    if (!e || !desc || !mem::read(reinterpret_cast<uintptr_t>(e) + CHAMPIONSHIPS, b) ||
+        !mem::read(reinterpret_cast<uintptr_t>(e) + CHAMPIONSHIPS_END, end) || !b || end < b ||
+        (end - b) / 0x10 > MAX_CHAMPIONSHIPS)
+        return 0;
+    for (; b < end; b += 0x10) {
+        uintptr_t champ = 0, comp = 0;
+        if (mem::read(b + 8, champ) && mem::object_like(champ) && (comp = setup_component(champ, desc)) && mem::object_like(comp))
+            return comp;
+    }
+    return 0;
 }
 
 inline std::string loaded_group()

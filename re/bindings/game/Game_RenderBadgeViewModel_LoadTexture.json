@@ -45,7 +45,75 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/141d76d70.c;xref:0x141d2d535",
    "notes": "V5201 name/cxx or log string and body match; body size consistent with name"
+  },
+  {
+   "date": "2026-12-03",
+   "verifier": "myteam-wizard-verify",
+   "kind": "func",
+   "item": "Game_RenderBadgeViewModel_LoadTexture",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:/mnt/work/F1/myteam-existing/wizard/decomp/141d76d70.c;decomp:/mnt/work/F1/myteam-existing/wizard/decomp/141d77e70.c;xref:0x141d77e6a",
+   "notes": "gh:myteam-wizard-verify Re-derived: (view model, NeVector<ModificationData>& mods, BadgeTexturePath *p) with p+0 atlas NeStr*, p+8 slice NeStr*, p+0x10 type, p+0x18 out path (released first). A cached request (list sentinel vm+0x3b0) copies node+0x28 to the out path and returns true; a miss emplaces the request, pushes a modification whose callback 0x141d77bd0 writes the path into the layer holder later, and returns false."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "myteam-wizard",
+   "date": "2026-12-03",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141d78970",
+    "target": "0x141d78970"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "e4f2b2da057af21b600c9bcadb8a4a3d287396d5639f7d1511b9cea5118dec81"
+  },
+  {
+   "by": "myteam-wizard",
+   "date": "2026-12-03",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141d76d70",
+    "target": "0x141d76d70"
+   },
+   "sigcheck": "passed",
+   "digest": "a743cd1c772b8baec8f6a08a4e5e382a35058ebe70963f7de908baa4b718d953"
+  },
+  {
+   "by": "myteam-wizard-verify",
+   "date": "2026-12-03",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141d76d70",
+    "target": "0x141d76d70"
+   },
+   "sigcheck": "passed",
+   "digest": "a743cd1c772b8baec8f6a08a4e5e382a35058ebe70963f7de908baa4b718d953"
+  }
+ ]
 }

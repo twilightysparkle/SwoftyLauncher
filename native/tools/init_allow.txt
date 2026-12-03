@@ -82,6 +82,8 @@ src/core/guards/ai/ai_marker_cap_guard.cpp: guards::SiteGuard guard{guards::Core
 src/core/guards/career/myteam_vehicle_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::myteam_vehicle_guard,
 src/core/guards/career/myteam_vehicle_heal.cpp: HealGuard guard;
 src/core/guards/career/myteam_vehicle_keep.cpp: KeepGuard guard;
+src/core/career/my_team/adopt.cpp: AdoptGuard guard;
+src/core/career/my_team/identity.cpp: BadgeGuard guard;
 src/core/guards/career/standings_guard.cpp: StandingsGuard guard;
 src/core/guards/cars/chassis_registry.cpp: guards::SiteGuard guard{guards::CoreSetId::chassis_registry,
 src/core/guards/cars/ers_mode.cpp: guards::SiteGuard guard{guards::CoreSetId::ers_mode,

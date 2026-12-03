@@ -36,6 +36,8 @@ fn layout_matches_header() {
     assert_eq!(std::mem::offset_of!(SwoftyApi, career_wizard), 160);
     assert_eq!(std::mem::size_of::<SwoftyCharacters>(), 64);
     assert_eq!(std::mem::size_of::<SwoftyCareerWizard>(), 72);
+    assert_eq!(std::mem::size_of::<SwoftyWizardChoice>(), 72);
+    assert_eq!(std::mem::size_of::<SwoftyCareerWizardChoices>(), 56);
     assert_eq!(std::mem::offset_of!(SwoftyApi, career), 120);
     assert_eq!(std::mem::offset_of!(SwoftyApi, popup), 128);
     assert_eq!(std::mem::offset_of!(SwoftyApi, lang), 136);
@@ -124,6 +126,17 @@ fn layout_matches_header() {
         "#define SWOFTY_MFD_VERSION 1",
         "} SwoftyMfd;",
         "SwoftyCoreMfd(void);",
+        "#define SWOFTY_MY_TEAM_VERSION 1",
+        "} SwoftyMyTeamInfo;",
+        "} SwoftyMyTeam;",
+        "SwoftyCoreMyTeam(void);",
+        "#define SWOFTY_CAREER_WIZARD_CHOICES_VERSION 1",
+        "} SwoftyWizardChoice;",
+        "} SwoftyCareerWizardChoices;",
+        "SwoftyCoreCareerWizardChoices(void);",
+        "#define SWOFTY_CAREER_RND_VERSION 1",
+        "} SwoftyCareerRnd;",
+        "SwoftyCoreCareerRnd(void);",
         "#define SWOFTY_EVENT_CAREER_STARTING \"career.starting\"",
         "SWOFTY_CAREER_START_CONTINUE = 2",
         "} SwoftyCareerStart;",
@@ -611,4 +624,19 @@ fn voice_constants_match_header() {
         assert!(HEADER.contains(name), "{name}");
         assert_eq!(name.rsplit("= ").next().unwrap().parse::<i32>().unwrap(), value);
     }
+}
+
+#[test]
+fn career_rnd_table_matches_header() {
+    assert!(HEADER.contains(&format!(
+        "#define SWOFTY_CAREER_RND_VERSION {CAREER_RND_VERSION}\n"
+    )));
+}
+
+#[test]
+fn my_team_constants_match_header() {
+    assert!(HEADER.contains(&format!("#define SWOFTY_MY_TEAM_VERSION {MY_TEAM_VERSION}\n")));
+    assert!(HEADER.contains(&format!(
+        "enum {{ SWOFTY_MY_TEAM_EXISTING = {MY_TEAM_EXISTING} }};"
+    )));
 }

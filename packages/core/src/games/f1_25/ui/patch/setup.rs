@@ -219,6 +219,8 @@ pub struct Placed {
     pub routes: Vec<String>,
     /// The game screens the added routes name: the slices of each `next` screen's group.
     pub screens: Vec<String>,
+    /// Each team picker route added, as `<group>.<route>` (team_picker.rs).
+    pub picker: Vec<String>,
 }
 
 /// Adds each career setup's entry route to the content select's route group and its back route to the group of

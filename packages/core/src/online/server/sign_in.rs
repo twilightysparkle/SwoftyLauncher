@@ -86,12 +86,22 @@ pub struct Session {
     pub avatar: Option<String>,
     #[serde(default)]
     pub admin: bool,
+    /// The address of an email account; Discord sign-ins have none.
+    #[serde(default)]
+    pub email: Option<String>,
+}
+
+impl Session {
+    /// Whether this is an email account, whose picture the player sets in the launcher.
+    pub fn is_email(&self) -> bool {
+        self.email.is_some()
+    }
 }
 
 /// The CDN link for a user's avatar, from the server's `avatar` value: a full link, or a Discord avatar hash.
 pub fn avatar_link(id: Option<&str>, avatar: Option<&str>) -> Option<String> {
     let avatar = avatar.filter(|a| !a.is_empty())?;
-    if avatar.starts_with("https://") {
+    if avatar.starts_with("https://") || avatar.starts_with("http://127.0.0.1:") {
         return Some(avatar.to_owned());
     }
     let id = id.filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))?;
@@ -254,6 +264,7 @@ impl Pending {
                         allowed: get("allowed").as_deref() == Some("1"),
                         avatar: avatar_link(get("id").as_deref(), get("avatar").as_deref()),
                         admin: false,
+                        email: None,
                     };
                     let _ = save(data_dir, &session);
                     return Ok(session);
@@ -343,9 +354,13 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
             Some(false) => session.allowed,
             _ => body.multiplayer_allowed,
         },
-        avatar: avatar_link(body.user.id.as_deref(), body.user.avatar.as_deref())
-            .or_else(|| session.avatar.clone()),
+        avatar: match body.user.email {
+            Some(_) => avatar_link(body.user.id.as_deref(), body.user.avatar.as_deref()),
+            None => avatar_link(body.user.id.as_deref(), body.user.avatar.as_deref())
+                .or_else(|| session.avatar.clone()),
+        },
         admin: body.admin,
+        email: body.user.email.or_else(|| session.email.clone()),
     };
     let _ = save(data_dir, &fresh);
     Refreshed::Session(fresh)
@@ -424,12 +439,17 @@ fn email_auth_at(url: &str, data_dir: &Path, payload: &serde_json::Value) -> Res
             if parsed.token.is_empty() {
                 return Err(SignInError::Failed("the server sent no session token".into()));
             }
+            let typed = payload
+                .get("email")
+                .and_then(serde_json::Value::as_str)
+                .map(|e| e.trim().to_lowercase());
             let session = Session {
                 token: parsed.token,
                 name: parsed.user.name,
                 allowed: parsed.multiplayer_allowed,
                 avatar: avatar_link(parsed.user.id.as_deref(), parsed.user.avatar.as_deref()),
                 admin: parsed.admin,
+                email: parsed.user.email.or(typed),
             };
             let _ = save(data_dir, &session);
             Ok(session)
@@ -485,6 +505,71 @@ fn email_auth_at(url: &str, data_dir: &Path, payload: &serde_json::Value) -> Res
     }
 }
 
+/// Set the picture of an email account, or remove it with `None`, and persist the session with its new link.
+pub fn set_avatar(data_dir: &Path, session: &Session, picture: Option<&[u8]>) -> Result<Session, String> {
+    set_avatar_at(&base_url(), data_dir, session, picture)
+}
+
+fn set_avatar_at(
+    base: &str,
+    data_dir: &Path,
+    session: &Session,
+    picture: Option<&[u8]>,
+) -> Result<Session, String> {
+    let url = format!("{base}/v1/auth/launcher/avatar");
+    let auth = format!("Bearer {}", session.token);
+    let sent = match picture {
+        Some(bytes) => ureq::put(&url)
+            .header("Authorization", &auth)
+            .header("User-Agent", "swofty-launcher")
+            .header("Content-Type", "application/octet-stream")
+            .config()
+            .timeout_global(Some(Duration::from_secs(60)))
+            .http_status_as_error(false)
+            .build()
+            .send(bytes),
+        None => ureq::delete(&url)
+            .header("Authorization", &auth)
+            .header("User-Agent", "swofty-launcher")
+            .config()
+            .timeout_global(Some(Duration::from_secs(20)))
+            .http_status_as_error(false)
+            .build()
+            .call(),
+    };
+    let mut response = sent.map_err(|e| format!("couldn't reach the server: {e}"))?;
+    let status = response.status().as_u16();
+    let text = response.body_mut().read_to_string().unwrap_or_default();
+    let body = serde_json::from_str::<serde_json::Value>(&text).ok();
+    if status != 200 {
+        let said = body
+            .as_ref()
+            .and_then(|v| v.get("error"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|s| !s.is_empty() && *s != "banned")
+            .map(str::to_owned);
+        return Err(said.unwrap_or_else(|| match status {
+            401 => "You're signed out. Sign in again.".into(),
+            403 => "The server refused the picture.".into(),
+            _ => format!("The server answered HTTP {status}."),
+        }));
+    }
+    let avatar = body
+        .as_ref()
+        .and_then(|v| v.get("avatar"))
+        .and_then(serde_json::Value::as_str)
+        .and_then(|a| avatar_link(None, Some(a)));
+    if picture.is_some() && avatar.is_none() {
+        return Err("the server sent no picture link".into());
+    }
+    let fresh = Session {
+        avatar,
+        ..session.clone()
+    };
+    let _ = save(data_dir, &fresh);
+    Ok(fresh)
+}
+
 /// End the session on the server and locally.
 pub fn sign_out(data_dir: &Path, session: &Session) {
     let url = format!("{}/v1/auth/launcher/logout", base_url());
@@ -527,6 +612,8 @@ struct MeUser {
     name: String,
     #[serde(default)]
     avatar: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
 }
 
 fn base64url(bytes: &[u8]) -> String {
@@ -659,6 +746,7 @@ mod tests {
             allowed: true,
             avatar: None,
             admin: false,
+            email: None,
         };
         save(&dir, &session).unwrap();
         let closed = {
@@ -837,6 +925,102 @@ mod tests {
         );
 
         assert!(load(&dir).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn email_session() -> Session {
+        Session {
+            token: "t".into(),
+            name: "Domi".into(),
+            allowed: false,
+            avatar: Some("https://api.f1.swofty.net/v1/avatars/0123456789abcdef01234567.png".into()),
+            admin: false,
+            email: Some("domi@example.com".into()),
+        }
+    }
+
+    #[test]
+    fn an_email_session_keeps_its_address_and_follows_the_servers_picture() {
+        let dir = std::env::temp_dir().join(format!("swofty-email-me-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let session = email_session();
+
+        let link = "https://api.f1.swofty.net/v1/avatars/fedcba9876543210fedcba98.png";
+        let body = format!(
+            r#"{{"user":{{"id":"email:abc","name":"Domi","avatar":"{link}","email":"domi@example.com"}},"multiplayer_allowed":false}}"#
+        );
+        let fresh = refresh_at(&serve("200 OK", &body), &dir, &session).unwrap();
+        assert_eq!(fresh.avatar.as_deref(), Some(link));
+        assert_eq!(fresh.email.as_deref(), Some("domi@example.com"));
+        assert!(fresh.is_email());
+
+        let removed = r#"{"user":{"id":"email:abc","name":"Domi","avatar":null,"email":"domi@example.com"},"multiplayer_allowed":false}"#;
+        let fresh = refresh_at(&serve("200 OK", removed), &dir, &fresh).unwrap();
+        assert_eq!(fresh.avatar, None);
+
+        let discord = refresh_at(
+            &serve("200 OK", &me(false, None)),
+            &dir,
+            &Session {
+                email: None,
+                ..session.clone()
+            },
+        )
+        .unwrap();
+        assert!(!discord.is_email());
+        assert_eq!(discord.avatar, session.avatar);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_email_login_remembers_the_address_typed_when_the_server_sends_none() {
+        let dir = std::env::temp_dir().join(format!("swofty-email-typed-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let body = r#"{"token":"tok","user":{"id":"email:abc","name":"Domi","avatar":null},"multiplayer_allowed":false}"#;
+        let session =
+            sign_in_with_email_at(&serve("200 OK", body), &dir, " Domi@Example.com ", "secret123").unwrap();
+        assert_eq!(session.email.as_deref(), Some("domi@example.com"));
+        assert_eq!(load(&dir).unwrap().email.as_deref(), Some("domi@example.com"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn setting_a_picture_saves_the_new_link_and_names_a_refusal() {
+        let dir = std::env::temp_dir().join(format!("swofty-email-avatar-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let session = email_session();
+
+        let link = "https://api.f1.swofty.net/v1/avatars/aaaaaaaaaaaaaaaaaaaaaaaa.png";
+        let set = set_avatar_at(
+            &serve("200 OK", &format!(r#"{{"avatar":"{link}"}}"#)),
+            &dir,
+            &session,
+            Some(&b"\x89PNG"[..]),
+        )
+        .unwrap();
+        assert_eq!(set.avatar.as_deref(), Some(link));
+        assert_eq!(set.token, session.token);
+        assert_eq!(load(&dir).unwrap().avatar.as_deref(), Some(link));
+
+        let refused = set_avatar_at(
+            &serve(
+                "400 Bad Request",
+                r#"{"error":"Send a PNG, JPEG, WebP or GIF picture."}"#,
+            ),
+            &dir,
+            &set,
+            Some(&b"nope"[..]),
+        )
+        .unwrap_err();
+        assert_eq!(refused, "Send a PNG, JPEG, WebP or GIF picture.");
+        assert_eq!(load(&dir).unwrap().avatar.as_deref(), Some(link));
+
+        let gone = set_avatar_at(&serve("401 Unauthorized", ""), &dir, &set, None).unwrap_err();
+        assert_eq!(gone, "You're signed out. Sign in again.");
+
+        let removed = set_avatar_at(&serve("200 OK", r#"{"avatar":null}"#), &dir, &set, None).unwrap();
+        assert_eq!(removed.avatar, None);
+        assert_eq!(load(&dir).unwrap().avatar, None);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

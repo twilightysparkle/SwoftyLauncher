@@ -14,9 +14,11 @@ mod hud;
 mod lang;
 mod mfd;
 mod mixin;
+mod my_team;
 mod overlay;
 mod popup;
 mod radio;
+mod rnd;
 mod settings;
 mod speech;
 mod storage;
@@ -38,7 +40,9 @@ pub use career_content::{
     EVENT_CAREER_CONTENT_PRESSED, SwoftyCareerContent, SwoftyCareerContentDesc, SwoftyCareerContentInfo,
 };
 pub use career_saves::{CAREER_SAVES_VERSION, SwoftyCareerSaves, SwoftyText};
-pub use career_wizard::SwoftyCareerWizard;
+pub use career_wizard::{
+    CAREER_WIZARD_CHOICES_VERSION, SwoftyCareerWizard, SwoftyCareerWizardChoices, SwoftyWizardChoice,
+};
 pub use characters::SwoftyCharacters;
 pub use db::{DB_BOOL, DB_ENUM, DB_FLOAT, DB_ID, DB_INT, DB_STRING, SwoftyDb, SwoftyDbCursor, SwoftyDbValue};
 pub use era::{SwoftyEra, SwoftyEraBox};
@@ -61,6 +65,7 @@ pub use mixin::{
     MIXIN_ON_LOAD, MIXIN_OVERWRITE, MIXIN_PATCH, MIXIN_REDIRECT, MIXIN_SITE, MIXIN_VTABLE, MIXIN_WRAP,
     RegisterMixinsFn, SwoftyMixin,
 };
+pub use my_team::{MY_TEAM_EXISTING, MY_TEAM_VERSION, SwoftyMyTeam, SwoftyMyTeamInfo};
 pub use overlay::{SwoftyOverlay, SwoftyPaint, SwoftyPaintFn};
 pub use popup::SwoftyPopup;
 pub use radio::{
@@ -71,6 +76,7 @@ pub use radio::{
     RADIO_STRATEGY, RADIO_TEXT_BYTES, RADIO_TOO_LONG, RADIO_TRANSCRIPT, RADIO_UNKNOWN, RADIO_VERSION,
     RADIO_WAIT_MS, SwoftyRadio, SwoftyRadioLine,
 };
+pub use rnd::{CAREER_RND_VERSION, SwoftyCareerRnd};
 pub use settings::{
     SETTING_CHOICE, SETTING_SLIDER, SETTING_TOGGLE, SettingChangedFn, SettingFn, SwoftySettingValue,
     WatchSettingFn,

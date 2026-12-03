@@ -23,6 +23,7 @@
 #include <swofty/hud_slot.hpp>
 #include <swofty/log_csv.hpp>
 #include <swofty/mem.hpp>
+#include <swofty/my_team.hpp>
 #include <swofty/overlay_path.hpp>
 #include <swofty/settings_struct.hpp>
 #include <swofty/timing.hpp>
@@ -39,6 +40,7 @@
 #include <swofty/systems/pitlane.hpp>
 #include <swofty/systems/race_control.hpp>
 #include <swofty/systems/radio.hpp>
+#include <swofty/systems/rnd.hpp>
 #include <swofty/systems/voice.hpp>
 #include <swofty/systems/sessions.hpp>
 #include <swofty/systems/sounds.hpp>
@@ -136,6 +138,9 @@ SWOFTY_REGISTER
 static void unavailable_without_core()
 {
     CHECK(!detail::registry_table());
+    CHECK(!career::rnd::teams() && !career::rnd::upgrades() && !career::rnd::last());
+    CHECK(career::rnd::research(career::rnd::player, 0x1234u) == SWOFTY_ASSET_UNAVAILABLE);
+    CHECK(career::rnd::fit("{\"upgrade\":1}") == SWOFTY_ASSET_UNAVAILABLE);
     CHECK(!d3d12::available());
     CHECK(d3d12::on_srv_created([](void *, const d3d12::SrvCreated *) {}) == d3d12::Result::unavailable);
     CHECK(d3d12::on_srv_created(nullptr) == d3d12::Result::invalid);

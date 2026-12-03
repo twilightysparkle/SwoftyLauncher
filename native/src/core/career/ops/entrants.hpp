@@ -52,8 +52,6 @@ struct Bindings {
 };
 
 extern Bindings bindings;
-// The thread that last ran the frame callback; an operation runs on it or before the first frame.
-extern std::atomic<uint32_t> flow_tid;
 
 uintptr_t bind(const char *id);
 
@@ -125,8 +123,8 @@ private:
 };
 
 bool lineup_bound(std::string &missing);
+// On the claimed flow tick's thread (runtime/flow_thread.hpp), or before the first tick.
 bool on_flow_thread();
-void frame(double, void *);
 bool writable(uintptr_t p, size_t n);
 int post(void *msg);
 uintptr_t component(const char *desc_id);

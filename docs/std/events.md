@@ -117,6 +117,8 @@ game
 │
 ├─ career
 │  ├─ career.starting              cancel    a career route; replace = career::block
+│  ├─ career.wizard.choice         notify    a wizard choice's tile was pressed (career_wizard.hpp); its option is pushed
+│  ├─ my_team.team_picked          notify    the player picked a team in the team select my_team::pick_team opened (team none: withdrawn)
 │  ├─ career.created               notify    a new career exists; the core gives it an id and records each season's box
 │  ├─ career.loaded                notify
 │  ├─ career.hub                   notify    Team HQ is idle
@@ -192,6 +194,7 @@ career.calendar.add_activity     swofty/systems/career.hpp   career::events::Add
 career.contract.decide           swofty/systems/career.hpp   career::events::ContractDecide
 career.contract.sign             swofty/systems/career.hpp   career::events::ContractSign
 career.standings.rebuild         swofty/systems/career.hpp   career::events::StandingsRebuild
+my_team.adopted                  swofty/my_team.hpp          career::my_team::events::Adopted
 session.fuel.load                swofty/systems/tracks.hpp   tracks::events::FuelLoad
 session.player.control           swofty/systems/sessions.hpp sessions::events::PlayerControl
 session.lap                      swofty/systems/sessions.hpp sessions::events::Lap

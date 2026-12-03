@@ -1,3 +1,4 @@
+#include "core/runtime/flow_thread.hpp"
 #include "core/runtime/loader/core_sets.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -54,13 +55,7 @@ namespace mem = swofty::mem;
 struct CoreTag {};
 using Ops = car_live::Ops<CoreTag>;
 
-std::atomic<uint32_t> g_flow_tid{0};
-
-bool on_flow_thread()
-{
-    uint32_t t = g_flow_tid.load();
-    return !t || t == GetCurrentThreadId();
-}
+bool on_flow_thread() { return runtime::on_flow_thread(); }
 
 std::unique_ptr<session_points::MidPoint> g_built, g_setup;
 std::unique_ptr<GamePoint> g_reset, g_replay, g_wing, g_hit, g_pit, g_pit_tyres, g_apply;
@@ -770,7 +765,6 @@ void frame(double, void *)
     static const uint32_t unlock_probe = perf::probe("core", "car_live unlock_tick");
     static const uint32_t apply_probe = perf::probe("core", "car_live apply_car");
     static const uint32_t flush_probe = perf::probe("core", "car_live flush");
-    g_flow_tid = GetCurrentThreadId();
     sync_players();
     auto facts = core().current();
     bool changed = facts && facts->epoch != g_epoch;

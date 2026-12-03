@@ -68,7 +68,10 @@ inline constexpr Event EVENTS[] = {
     {"career.saved", N, "swofty::career::events::Saved", 1, false, Fired::yes, nullptr},
     {"career.missing", N, "swofty::career::events::Missing", 1, false, Fired::yes, nullptr},
     {"career.unloaded", N, "swofty::career::events::Unloaded", 1, false, Fired::yes, SWOFTY_EVENT_CAREER_UNLOADED},
+    {"career.wizard.choice", N, "swofty::career::wizard::events::Choice", 1, false, Fired::yes, nullptr},
+    {"my_team.team_picked", N, "swofty::career::my_team::events::TeamPicked", 1, false, Fired::yes, nullptr},
     {"career.standings.rebuild", M, "swofty::career::events::StandingsRebuild", 1, false, Fired::no, nullptr},
+    {"my_team.adopted", N, "swofty::career::my_team::events::Adopted", 1, false, Fired::yes, nullptr},
 
     {"weekend.start", N, SHELL, 1, false, Fired::no, nullptr},
     {"weekend.end", N, SHELL, 1, false, Fired::no, nullptr},

@@ -16,6 +16,7 @@
 #include "core/events/events_dispatch.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/diagnostics/steps.hpp"
+#include "core/runtime/flow_thread.hpp"
 #include "core/events/session_lifecycle_logic.hpp"
 
 #include <cstring>
@@ -160,6 +161,7 @@ void flow_mid(safetyhook::Context &)
     perf::flow_tick();
     if (!perf::frame_claim())
         return;
+    runtime::flow_thread_claimed();
     double dt;
     {
         perf::Scope p(probe);

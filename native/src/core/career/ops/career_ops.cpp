@@ -39,7 +39,6 @@
 namespace career::ops::live {
 
 Bindings bindings;
-constinit std::atomic<uint32_t> flow_tid{0};
 Tables tables;
 
 }
@@ -277,9 +276,8 @@ void run_queued_reports()
 
 void refresh_standings();
 
-void flow_frame(double dt, void *user)
+void flow_frame(double, void *)
 {
-    frame(dt, user);
     run_queued_reports();
     refresh_standings();
 }

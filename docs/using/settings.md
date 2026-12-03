@@ -1,6 +1,6 @@
 ---
 title: Settings
-description: Settings holds the launcher's own options in five categories, shows where Swofty keeps its files and how much room they take, and clears old session logs.
+description: Settings holds the launcher's own options and your account in six categories, shows where Swofty keeps its files and how much room they take, and clears old session logs.
 ---
 
 # Settings
@@ -10,6 +10,7 @@ description: Settings holds the launcher's own options in five categories, shows
 | Category | What it holds |
 |---|---|
 | **General** | Language, starting your game's store, profiles and addon updates |
+| **Account** | Who you're logged in as, logging out, and an email account's profile picture |
 | **Display** | PC or TV mode and the interface scale |
 | **Storage** | Where your addons and saves are, finding them again, their size, and cleanup |
 | **Advanced** | Developer mode and clearing old logs automatically |
@@ -34,6 +35,12 @@ description: Settings holds the launcher's own options in five categories, shows
 **Home screen video** shows the latest Swofty video in the bottom right of the F1 25 home screen, with **RB** (**V** on a keyboard) to watch it. It is on by default. Turned off, the home screen has no video card from the next time you press **Play**, and the launcher no longer fetches the latest video.
 
 **Ad privacy choices** opens the ad privacy form again, to change how ads in the launcher may use your data. It shows only to players who see ads.
+
+## Account
+
+Logged out, **Account** has **Log in with Discord** and **Log in with Email**, as the top bar does. Logged in, it shows your name, your picture, how you logged in, and **Log out**. **Account settings** in the top bar's account menu opens it.
+
+An email account sets its own **Profile picture**: **Upload** (or **Change**) takes a PNG, JPEG, WebP or GIF of up to 8 MB, cropped to a square, and **Remove** goes back to your initial. Players see it next to your name. A Discord account's name and picture come from Discord; after a new Discord picture, log out and in again.
 
 ## Display
 

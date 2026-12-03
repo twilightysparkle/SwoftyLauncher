@@ -11,6 +11,8 @@
 //   player's option byte on wizard +0x100..+0x108 and pushes the next step byte on +0xe0..+0xe8.
 //   Before it runs, a forced option rewrites that last option byte; after it, a replaced step
 //   rewrites the step it pushed.
+//   Wizard choices (wizard_choices.cpp) push their own option's next step here and send a My Team wizard through
+//   the team icons step.
 // - site_Game_CareerWizardConfirm_NextRoute: rdx is the route the confirm step picked, rsi the view
 //   model (+0x270 the wizard state); a registered route swap changes rdx.
 // - site_Game_DriverSelectHeader_BuildTabs: the call to the shared tab builder for the Choose
@@ -104,7 +106,11 @@ void push_step(void *wizard)
 {
     if (!any.load() || !wizard)
         return orig_push(wizard);
+    note_wizard(wizard);
+    choice_sweep(wizard);
     std::string g = wizard_group(wizard);
+    if (choice_push(wizard, g))
+        return;
     uintptr_t at = 0;
     size_t before = 0;
     uint32_t with = 0;
@@ -118,10 +124,12 @@ void push_step(void *wizard)
         }
     }
     last_byte(wizard, STEPS, at, before);
+    std::vector<uint8_t> steps_before = bytes(wizard, STEPS);
     orig_push(wizard);
     size_t after = 0;
     if (!last_byte(wizard, STEPS, at, after) || after != before + 1)
         return;
+    choice_after_push(wizard, g, reinterpret_cast<uint8_t *>(at), steps_before);
     uint8_t step = *reinterpret_cast<uint8_t *>(at);
     if (find(STEP, g, [&](const Entry &e) { return e.a == step && (with = e.b, true); }) && with != step) {
         *reinterpret_cast<uint8_t *>(at) = uint8_t(with);

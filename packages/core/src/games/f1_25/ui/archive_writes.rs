@@ -11,11 +11,12 @@ use super::archives::{ArchiveWriter, read_frag, write_archive, write_archive_cop
 use super::menu_rows::{career_row, customisation_built, main_menu_rows};
 use super::pages::{ADJUST_TOOLTIP, Screens};
 use super::{
-    ANCHOR, CUSTOMISATION_ROUTES, ERPS, F1_WORLD_ROUTES, FE_HOME, FLOW, FLOWS, FRONTEND_TRANSITION,
-    GAME_ROUTES, HUD_MESSAGES, LEADERBOARD_UI, MESSAGES, MenuBuild, MfdRow, OPTIONS_FLOW, OVERRIDES,
-    PERSISTENT_UI, PageRow, Patch, REGIONS, ROUTES, TOOLTIPS, UI_DATA, WIZARD_ROUTES, Writer, car_category,
-    career_row, career_select, check, era, home_rows, icons, mfd, mfd_page_rows, mfd_templates, patch,
-    pit_info, rows, stock_rows, tile_image, track_select, track_select_gp, ui_file,
+    ANCHOR, CAREER_CUSTOMISATION_ROUTES, CUSTOMISATION_ROUTES, ERPS, F1_WORLD_ROUTES, FE_HOME, FLOW, FLOWS,
+    FRONTEND_TRANSITION, GAME_ROUTES, HUD_MESSAGES, LEADERBOARD_UI, MESSAGES, MenuBuild, MfdRow,
+    OPTIONS_FLOW, OVERRIDES, PERSISTENT_UI, PageRow, Patch, REGIONS, ROUTES, TOOLTIPS, UI_DATA,
+    WIZARD_ROUTES, Writer, car_category, career_row, career_select, check, era, home_rows, icons, mfd,
+    mfd_page_rows, mfd_templates, patch, pit_info, rows, stock_rows, tile_image, track_select,
+    track_select_gp, ui_file,
 };
 use crate::addons::settings::{SessionScreen, UI_DIR, screen_file};
 use crate::{Error, Result, io_err};
@@ -28,6 +29,7 @@ pub(super) struct Persistent {
     pub(super) routes: Vec<u8>,
     pub(super) game_routes: Vec<u8>,
     pub(super) wizard_routes: Vec<u8>,
+    pub(super) picker_routes: Vec<u8>,
     pub(super) flows: Vec<u8>,
     pub(super) customisation: Vec<u8>,
     pub(super) customisation_error: Option<String>,
@@ -53,6 +55,7 @@ pub(super) fn write_persistent(
     let routes_out = std::cell::RefCell::new(Vec::new());
     let game_routes_out = std::cell::RefCell::new(Vec::new());
     let wizard_routes_out = std::cell::RefCell::new(Vec::new());
+    let picker_routes_out = std::cell::RefCell::new(Vec::new());
     let flows_out = std::cell::RefCell::new(Vec::new());
     let customisation_out = std::cell::RefCell::new(Vec::new());
     let customisation_error = std::cell::RefCell::new(None);
@@ -116,16 +119,23 @@ pub(super) fn write_persistent(
             Ok(b)
         }),
     ));
-    if !setups.is_empty() {
-        persistent.push((
-            WIZARD_ROUTES,
-            Box::new(|d| {
-                let b = patch::setup_routes(d, setups, &mut placed.borrow_mut())?;
-                *wizard_routes_out.borrow_mut() = b.clone();
-                Ok(b)
-            }),
-        ));
-    }
+    persistent.push((
+        WIZARD_ROUTES,
+        Box::new(|d| {
+            let b = patch::setup_routes(d, setups, &mut placed.borrow_mut())?;
+            let b = patch::team_picker_wizard_routes(&b, &mut placed.borrow_mut())?;
+            *wizard_routes_out.borrow_mut() = b.clone();
+            Ok(b)
+        }),
+    ));
+    persistent.push((
+        CAREER_CUSTOMISATION_ROUTES,
+        Box::new(|d| {
+            let b = patch::team_picker_select_routes(d, &mut placed.borrow_mut())?;
+            *picker_routes_out.borrow_mut() = b.clone();
+            Ok(b)
+        }),
+    ));
     if !mfd.is_empty() {
         persistent.push((mfd::METADATA, Box::new(|d| mfd::metadata_panels(d, mfd))));
     }
@@ -164,6 +174,7 @@ pub(super) fn write_persistent(
         routes: routes_out.into_inner(),
         game_routes: game_routes_out.into_inner(),
         wizard_routes: wizard_routes_out.into_inner(),
+        picker_routes: picker_routes_out.into_inner(),
         flows: flows_out.into_inner(),
         customisation: customisation_out.into_inner(),
         customisation_error: customisation_error.into_inner(),
@@ -236,6 +247,9 @@ pub(super) fn route_problems(
     if !p.wizard_routes.is_empty() {
         route_files.push(&p.wizard_routes);
     }
+    if !p.picker_routes.is_empty() {
+        route_files.push(&p.picker_routes);
+    }
     check::route_files(
         &route_files,
         &p.flows,
@@ -243,6 +257,7 @@ pub(super) fn route_problems(
             .groups()
             .into_iter()
             .chain(routing.clones.iter().map(|c| c.id.as_str()))
+            .chain(p.placed.picker.iter().map(String::as_str))
             .collect::<Vec<_>>(),
         &registered,
         &stock_screens,
