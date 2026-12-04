@@ -127,6 +127,8 @@ fn fetch_reports_an_unreachable_host() {
 #[test]
 fn a_reply_that_is_not_tls_reads_as_a_blocked_download() {
     use std::io::{Read, Write};
+    // Each binary installs the TLS provider in main; a test that opens a TLS connection does it itself.
+    crate::tls::install();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!(
         "https://{}/v9.9.9/{}",

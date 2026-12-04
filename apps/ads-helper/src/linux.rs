@@ -11,18 +11,27 @@ use swofty_ads::{Command, Consent, Event};
 use wry::raw_window_handle as rwh;
 use wry::{Rect, WebContext, WebView, WebViewExtUnix};
 
-/// Sizes a slot exactly. Its GTK window otherwise keeps GTK's default height
-/// of 200 pixels, which leaves a banner too tall and blank.
-fn fit(view: &WebView, bounds: Rect, width: u32, height: u32) {
+/// Sizes a slot exactly, and zooms its page so a CSS pixel is one of the
+/// launcher's logical pixels. Its GTK window otherwise keeps GTK's default
+/// height of 200 pixels, which leaves a banner too tall and blank.
+fn fit(view: &WebView, bounds: Rect, width: u32, height: u32, scale: f64) {
     let _ = view.set_bounds(bounds);
     let webview = view.webview();
+    let gtk_scale = webview.scale_factor().max(1);
+    let _ = view.zoom(page_zoom(scale, gtk_scale));
     let Some(window) = webview.toplevel().and_then(|w| w.downcast::<gtk::Window>().ok()) else {
         return;
     };
-    let scale = webview.scale_factor().max(1);
-    let (width, height) = (width as i32 / scale, height as i32 / scale);
+    let (width, height) = (width as i32 / gtk_scale, height as i32 / gtk_scale);
     window.set_default_size(width, height);
     window.resize(width, height);
+}
+
+/// The page zoom for a launcher at `scale` when GTK already draws at
+/// `gtk_scale`, as it does on a desktop scaled to 200%: only what the
+/// launcher's scale adds, or the page shows at twice its size.
+fn page_zoom(scale: f64, gtk_scale: i32) -> f64 {
+    scale / f64::from(gtk_scale.max(1))
 }
 
 /// The launcher's X11 window, which every slot is a child of.
@@ -65,8 +74,7 @@ impl Host {
                         let _ = s.view.load_url(&url);
                         s.home = url;
                     }
-                    fit(&s.view, bounds, width, height);
-                    let _ = s.view.zoom(scale);
+                    fit(&s.view, bounds, width, height, scale);
                     let _ = s.view.set_visible(true);
                     return;
                 }
@@ -84,8 +92,7 @@ impl Host {
                 .build_as_child(&self.parent);
                 match built {
                     Ok(view) => {
-                        fit(&view, bounds, width, height);
-                        let _ = view.zoom(scale);
+                        fit(&view, bounds, width, height, scale);
                         self.slots.insert(
                             slot,
                             Slot {
@@ -198,6 +205,15 @@ pub fn run() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_zooms_by_what_the_launcher_adds_to_gtk() {
+        assert_eq!(page_zoom(1.0, 1), 1.0);
+        assert_eq!(page_zoom(1.5, 1), 1.5);
+        assert_eq!(page_zoom(2.0, 2), 1.0);
+        assert_eq!(page_zoom(2.5, 2), 1.25);
+        assert_eq!(page_zoom(1.0, 0), 1.0);
+    }
 
     #[test]
     fn a_window_id_reads_in_hex_or_decimal() {

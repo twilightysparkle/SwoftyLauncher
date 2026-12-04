@@ -4,7 +4,7 @@ members = ["addons/builtins", "apps/ads-helper", "apps/cli", "apps/launcher", "i
 default-members = ["addons/builtins", "apps/cli", "packages/addon-api", "packages/ads", "packages/core", "packages/formats", "packages/i18n", "packages/sdk", "packages/shaders", "templates/launcher-addon", "templates/std/whatif/launcher"]
 
 [workspace.package]
-version = "1.10.102"
+version = "1.10.107"
 edition = "2024"
 rust-version = "1.95"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -22,6 +22,7 @@ swofty-sdk = { path = "packages/sdk" }
 swofty-shaders = { path = "packages/shaders" }
 aes = "0.9"
 anyhow = "1"
+aws-lc-rs = { version = "1", features = ["prebuilt-nasm"] }
 base64 = "0.23"
 bcdec_rs = "0.2"
 clap = { version = "4", features = ["derive", "env", "string"] }
@@ -30,8 +31,7 @@ md-5 = "0.11"
 png = "0.18"
 rars = { version = "=0.13.0", default-features = false }
 regex = "1"
-ring = "0.17"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
@@ -39,7 +39,7 @@ sha1 = "0.11"
 sha2 = "0.11"
 tar = { version = "0.4", default-features = false }
 thiserror = "2"
-ureq = "3"
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 zstd = { version = "0.14", features = ["zstdmt"] }
 

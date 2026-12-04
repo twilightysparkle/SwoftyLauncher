@@ -35,6 +35,7 @@ namespace career::wizard {
 
 StartsInF1 *orig_starts;
 PushStep *orig_push;
+PushStep *orig_push_after_settings;
 BuildTabs *orig_tabs;
 SetTabState *orig_tab_state;
 
@@ -356,8 +357,10 @@ static std::vector<CoreMixins> wizard_mixins()
         out.push_back({START_MIXIN,
                        {{"Game_CareerWizard_StartsInF1", SWOFTY_MIXIN_WRAP, 100, (void *)&starts_in_f1, (void **)&orig_starts}}});
     if (parts[2].offer())
-        out.push_back(
-            {STEP_MIXIN, {{"Game_CareerWizard_PushNextStep", SWOFTY_MIXIN_WRAP, 100, (void *)&push_step, (void **)&orig_push}}});
+        out.push_back({STEP_MIXIN,
+                       {{"Game_CareerWizard_PushNextStep", SWOFTY_MIXIN_WRAP, 100, (void *)&push_step, (void **)&orig_push},
+                        {"Game_CareerWizard_PushAfterSettings", SWOFTY_MIXIN_WRAP, 100, (void *)&push_after_settings,
+                         (void **)&orig_push_after_settings}}});
     if (parts[3].offer())
         out.push_back({CONFIRM_MIXIN,
                        {{"site_Game_CareerWizardConfirm_NextRoute", SWOFTY_MIXIN_SITE, 100, (void *)&confirm_route, nullptr}}});

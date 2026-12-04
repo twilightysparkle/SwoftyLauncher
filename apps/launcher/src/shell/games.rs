@@ -31,6 +31,7 @@ const REDISCOVER: Duration = Duration::from_secs(20);
 /// A game the launcher started and follows until it closes.
 pub(crate) struct Run {
     pub(crate) started: Started,
+    pub(crate) at: u64,
     pub(crate) stopping: bool,
     /// The session's usage report, ended when the game closes.
     pub(crate) usage: Option<usage::Session>,
@@ -431,14 +432,19 @@ impl Shell {
                     if this.games.sides.iter().any(|s| s.starting) {
                         cx.notify();
                     }
+                    let mut ended = false;
                     for side in &mut this.games.sides {
                         if let Some(status) = side.reap() {
+                            ended = true;
                             crate::app::app_log::note(&format!(
                                 "games: {} closed ({status})",
                                 side.def.info.name
                             ));
                             cx.notify();
                         }
+                    }
+                    if ended {
+                        this.update_discord_presence();
                     }
                     if this.games.side().is_some_and(|s| s.def.caps().levels) {
                         this.take_level_events(cx);
@@ -566,9 +572,11 @@ impl Shell {
                         }
                         side.run = Some(Run {
                             started,
+                            at: crate::services::game::now_secs() as u64,
                             stopping: false,
                             usage: report,
                         });
+                        this.update_discord_presence();
                     }
                     Ok(Begun::Ask(setup)) => this.ask_setup(asked, setup, name, window, cx),
                     Err(e) => {

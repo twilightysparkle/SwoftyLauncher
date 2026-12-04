@@ -72,6 +72,7 @@ jobs:
           SWOFTY_LOGS_URL: https://api.f1.swofty.net/v1/logs
           SWOFTY_USAGE_URL: https://api.f1.swofty.net
           SWOFTY_ADS_URL: https://ads.swofty.net
+          SWOFTY_DISCORD_APP_ID: ${{ vars.SWOFTY_DISCORD_APP_ID }}
 
       - uses: actions/setup-python@v7
         if: matrix.part == 'cli'

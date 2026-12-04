@@ -48,7 +48,7 @@ pub(crate) enum Unit {
     Addon,
     Online,
     Video,
-    /// RevIQ's consent form, which onboarding shows full size.
+    /// RevIQ's consent form, which onboarding shows full size, or as much of it as is in view.
     Consent,
 }
 
@@ -84,7 +84,19 @@ impl Unit {
             Self::Consent => size(px(680.), px(420.)),
         }
     }
+
+    /// Whether the slot may show over just the part of its box that is in view. The consent page lays its form out
+    /// in whatever size it gets, while an ad has a fixed size and hides when cut off.
+    fn fits_view(self) -> bool {
+        self == Self::Consent
+    }
 }
+
+/// The least of the consent form worth showing: room for RevIQ's banner. Less than that hides it, as a cut-off ad does.
+const SMALLEST_PART: Size<Pixels> = Size {
+    width: px(280.),
+    height: px(160.),
+};
 
 /// Why a backend shows no slots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,7 +175,8 @@ impl Host {
     /// Shows `unit` over `bounds`. A slot that isn't open yet comes back as an
     /// [`Opener`] to run once this borrow is over: WebView2 pumps the window's
     /// messages while it starts, and the window may paint in between.
-    /// A slot cut off by its container hides, since the webview can't be clipped.
+    /// A slot cut off by its container hides, since the webview can't be clipped, unless it
+    /// [fits the view](Unit::fits_view).
     fn place(
         &mut self,
         unit: Unit,
@@ -172,9 +185,10 @@ impl Host {
         clip: Bounds<Pixels>,
         scale: f32,
     ) -> Option<Opener> {
-        let area = Area::of(bounds, scale);
+        let part = (!self.covered).then(|| shown_part(unit, bounds, clip)).flatten();
+        let area = Area::of(part.unwrap_or(bounds), scale);
         let frame = self.frame;
-        let covered = self.covered || !inside(bounds, clip);
+        let covered = part.is_none();
         let slot = self.slots.entry(unit).or_insert_with(|| Placed {
             url: String::new(),
             area,
@@ -527,6 +541,17 @@ fn writable(dir: &Path) -> std::io::Result<()> {
     std::fs::remove_file(&probe)
 }
 
+/// Where a slot shows inside `clip`: all of `bounds`, the part in view for a slot that [fits the view](Unit::fits_view),
+/// or nowhere.
+fn shown_part(unit: Unit, bounds: Bounds<Pixels>, clip: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
+    if inside(bounds, clip) {
+        return Some(bounds);
+    }
+    let part = bounds.intersect(&clip);
+    (unit.fits_view() && part.size.width >= SMALLEST_PART.width && part.size.height >= SMALLEST_PART.height)
+        .then_some(part)
+}
+
 fn inside(bounds: Bounds<Pixels>, clip: Bounds<Pixels>) -> bool {
     let slack = px(0.5);
     bounds.left() + slack >= clip.left()
@@ -543,7 +568,7 @@ fn rgb_of(colour: Hsla) -> [u8; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ads, Area, Skip, inside, notice, rgb_of, writable};
+    use super::{Ads, Area, Skip, Unit, inside, notice, rgb_of, shown_part, writable};
     use crate::shell::notices::Kind;
     use gpui_kit::{Bounds, Rgba, point, px, size};
 
@@ -568,6 +593,23 @@ mod tests {
         assert!(inside(slot(350.), clip));
         assert!(!inside(slot(351.), clip));
         assert!(!inside(slot(-10.), clip));
+    }
+
+    #[test]
+    fn the_consent_form_shows_over_the_part_in_view_and_an_ad_hides() {
+        let clip = Bounds::new(point(px(0.), px(34.)), size(px(960.), px(426.)));
+        let form = Bounds::new(point(px(140.), px(210.)), size(px(680.), px(420.)));
+        let part = shown_part(Unit::Consent, form, clip);
+        assert_eq!(
+            part,
+            Some(Bounds::new(point(px(140.), px(210.)), size(px(680.), px(250.))))
+        );
+        assert_eq!(shown_part(Unit::Home, form, clip), None);
+        let whole = Bounds::new(point(px(140.), px(40.)), size(px(680.), px(400.)));
+        assert_eq!(shown_part(Unit::Consent, whole, clip), Some(whole));
+        assert_eq!(shown_part(Unit::Home, whole, clip), Some(whole));
+        let sliver = Bounds::new(point(px(140.), px(400.)), size(px(680.), px(420.)));
+        assert_eq!(shown_part(Unit::Consent, sliver, clip), None);
     }
 
     #[test]

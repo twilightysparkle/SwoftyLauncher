@@ -274,6 +274,7 @@ impl<'a> ProfileOrder<'a> {
         for (slot, &o) in slots.iter().zip(&permutation) {
             candidate[*slot] = ids[o].clone();
         }
+        let candidate = packs_at_their_last(candidate, place);
         let edges: Vec<(&str, &str)> = before
             .iter()
             .enumerate()
@@ -297,7 +298,7 @@ impl<'a> ProfileOrder<'a> {
                 .collect();
             let mut offenders: BTreeSet<&str> = BTreeSet::new();
             for (a, d) in &edges {
-                if at[a] < at[d] && !pinned(a) && placed(a).is_some_and(|k| k != Key::BuiltIn) {
+                if at[a] < at[d] && !pinned(a) && placed(a).is_some_and(|k| !k.is_fixed()) {
                     offenders.insert(a);
                 }
             }
@@ -367,6 +368,30 @@ impl<'a> ProfileOrder<'a> {
         found.extend(self.clashes(is_track));
         Diagnosis { problems: found, fix }
     }
+}
+
+fn packs_at_their_last(order: Vec<String>, place: &dyn Fn(&str) -> Option<Key>) -> Vec<String> {
+    let pack = |id: &str| place(id).filter(Key::is_pack);
+    let mut last: BTreeMap<Key, usize> = BTreeMap::new();
+    for (i, id) in order.iter().enumerate() {
+        if let Some(k) = pack(id) {
+            last.insert(k, i);
+        }
+    }
+    let mut held: BTreeMap<Key, Vec<String>> = BTreeMap::new();
+    let mut out = Vec::with_capacity(order.len());
+    for (i, id) in order.into_iter().enumerate() {
+        let Some(k) = pack(&id) else {
+            out.push(id);
+            continue;
+        };
+        let members = held.entry(k.clone()).or_default();
+        members.push(id);
+        if last.get(&k) == Some(&i) {
+            out.append(members);
+        }
+    }
+    out
 }
 
 fn glob_match(pattern: &str, id: &str) -> bool {
@@ -846,6 +871,31 @@ mod tests {
 
     fn folder_of(members: &'static [&'static str]) -> impl Fn(&str) -> Option<Key> {
         move |id| members.contains(&id).then(|| Key::Own("f".into()))
+    }
+
+    #[test]
+    fn fix_moves_a_pack_folder_below_what_its_addons_load_after() {
+        let all = BTreeMap::from([
+            m(CORE_ID, ""),
+            m("e.a", ""),
+            m("e.last", r#","load_after":["*"]"#),
+            m("r.a", ""),
+            m("x.loose", ""),
+        ]);
+        let mut p = profile(&["e.a", "e.last", "r.a", "x.loose"]);
+        let place = |id: &str| match id {
+            "e.a" | "e.last" => Some(Key::Pack("e".into())),
+            "r.a" => Some(Key::Pack("r".into())),
+            _ => None,
+        };
+        let d = ProfileOrder::new(&p, &all, &is_pinned).diagnose(None, &[], &|_| false, &place);
+        let FixState::Ready(plan, _) = d.fix else {
+            panic!("no fix: {:?}", d.fix);
+        };
+        assert!(plan.ejected.is_empty());
+        apply(&mut p, &plan);
+        assert_eq!(ids(&p), [CORE_ID, "r.a", "x.loose", "e.a", "e.last"]);
+        assert!(ProfileOrder::new(&p, &all, &is_pinned).problems().is_empty());
     }
 
     #[test]

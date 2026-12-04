@@ -161,6 +161,7 @@ impl Shell {
         self.finish_launch(&probe);
         Crashes::watch(self, probe.session.as_ref(), cx);
         self.game.session = probe.session;
+        self.update_discord_presence();
         self.db_poll(cx);
         let live = was_live || self.launching.launch.is_some();
         if live

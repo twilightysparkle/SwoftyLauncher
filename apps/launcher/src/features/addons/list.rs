@@ -155,6 +155,7 @@ impl Shell {
         let matched = listed.keys().filter(|id| passes(id)).count();
         let mut children = vec![AddonListItem::Heading];
         let mut scroll_to = None;
+        let mut detailed = false;
         let mut push =
             |children: &mut Vec<AddonListItem>, id: &str, at: usize, nested: Option<(Key, usize)>| {
                 let Some(&index) = indices.get(id) else {
@@ -170,7 +171,8 @@ impl Shell {
                     at,
                     nested,
                 });
-                if !split && self.navigation.open_addon.as_deref() == Some(id) {
+                if !split && !detailed && self.navigation.open_addon.as_deref() == Some(id) {
+                    detailed = true;
                     children.push(AddonListItem::Detail(id.to_owned()));
                 }
             };
@@ -426,7 +428,14 @@ impl Shell {
                     .as_ref()
                     .filter(|(id, _)| *id == m.manifest.id)
                     .map(|(_, k)| *k);
-                this.list_row(m, position, nested.is_some(), fade, p, cx)
+                let row = this.list_row(m, position, nested.is_some(), fade, p, cx);
+                match nested {
+                    Some((key @ Key::Pack(_), _)) => div()
+                        .id(SharedString::from(format!("in-{}", key.text())))
+                        .child(row)
+                        .into_any_element(),
+                    _ => row,
+                }
             }
             Some(AddonListItem::Detail(id)) => this.addon_detail(&id, true, p, cx),
             Some(AddonListItem::End) => div()

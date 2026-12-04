@@ -83,7 +83,7 @@ impl Browser {
     }
 
     /// True when a job was queued or an existing pending job will handle it.
-    pub(super) fn enqueue<H: Host<Self>>(host: &mut H, id: &str, cx: &mut Context<H>) -> bool {
+    pub(crate) fn enqueue<H: Host<Self>>(host: &mut H, id: &str, cx: &mut Context<H>) -> bool {
         let (b, needs) = host.split();
         if needs.locked {
             return false;

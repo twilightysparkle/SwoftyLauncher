@@ -129,6 +129,8 @@ pub struct Config {
     pub vr_profiles: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discord_username: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub discord_rich_presence: bool,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub news_seen: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]

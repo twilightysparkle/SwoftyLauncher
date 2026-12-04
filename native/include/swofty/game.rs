@@ -4213,6 +4213,7 @@ pub type Career_DeptEvent_LookupOrAllocate_t =
     unsafe extern "C" fn(mgr: *mut c_void, key: *mut u8, create: c_char) -> *mut c_void;
 pub type Career_DeptEvent_SimulateOutcomeInsert_t =
     unsafe extern "C" fn(mgr: *mut c_void, key: *mut u32, count: c_int) -> i64;
+pub type Career_DeptEvents_DayTick_t = unsafe extern "C" fn(events: *mut c_void, flag: c_char);
 pub type Career_Deserialise_ClaimedFlag_t =
     unsafe extern "C" fn(obj: *mut c_void, json_value: *mut c_void) -> u32;
 pub type Career_Despawn_UpgradeList_A_t = unsafe extern "C" fn(self_: *mut c_void);
@@ -4542,6 +4543,7 @@ pub type Game_CareerOnlineDocumentComponent_Initialise_t =
 pub type Game_CareerSetup_ResetEntrants_t = unsafe extern "C" fn(setup: *mut c_void);
 pub type Game_CareerWizardAddonDrivers_HandleChoice_t = unsafe extern "C" fn(vm: *mut c_void, cmdHash: u32);
 pub type Game_CareerWizard_AddOption_t = unsafe extern "C" fn(wizard: *mut c_void, option: u8);
+pub type Game_CareerWizard_PushAfterSettings_t = unsafe extern "C" fn(wizard: *mut c_void);
 pub type Game_CareerWizard_PushNextStep_t = unsafe extern "C" fn(wizard: *mut c_void);
 pub type Game_CareerWizard_StartsInF1_t = unsafe extern "C" fn(
     entrants: *mut c_void,
@@ -6859,6 +6861,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Career_DeptEvents_DayTick: Binding = Binding {
+        id: "Career_DeptEvents_DayTick",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Career_Deserialise_ClaimedFlag: Binding = Binding {
         id: "Career_Deserialise_ClaimedFlag",
         kind: "func",
@@ -8309,6 +8316,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Career_Sponsors_Discover: Binding = Binding {
+        id: "Career_Sponsors_Discover",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Career_Sponsors_SerialiseGoalDriverIds: Binding = Binding {
         id: "Career_Sponsors_SerialiseGoalDriverIds",
         kind: "func",
@@ -9321,6 +9333,11 @@ pub mod bindings {
     };
     pub const Game_CareerWizard_AddOption: Binding = Binding {
         id: "Game_CareerWizard_AddOption",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CareerWizard_PushAfterSettings: Binding = Binding {
+        id: "Game_CareerWizard_PushAfterSettings",
         kind: "func",
         status: Status::Experimental,
     };

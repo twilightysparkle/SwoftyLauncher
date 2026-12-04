@@ -4,7 +4,7 @@
 //!
 //! 1. ask for the offer; with no cached copy to fall back on, again after a short wait while the server can't
 //!    be reached or is busy ([`Retry`]);
-//! 2. check the offer's fields and its Ed25519 signature against the pinned key;
+//! 2. check the offer's fields and both its signatures, Ed25519 and ML-DSA-65, against the pinned [`Keys`];
 //! 3. use the cached copy when it has the offered size and sha256;
 //! 4. else download it from the offer's `cdn_url`, when it has one the launcher follows and the bytes there
 //!    verify, else from the server;
@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use ring::signature::{ED25519, UnparsedPublicKey};
+use aws_lc_rs::signature::{ED25519, ML_DSA_65, UnparsedPublicKey};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -24,12 +24,31 @@ use serde_json::Value;
 use super::Unavailable;
 use crate::game_folder::baseline::sha256_bytes;
 use crate::online::server::api::{Api, ApiError};
-use crate::online::server::integrity::{decode, valid_version};
+use crate::online::server::integrity::{ML_DSA_PUBLIC_KEY, PUBLIC_KEY, decode, valid_version};
 
 pub(crate) const OFFER_FILE: &str = "offer.json";
 const CDN_TIMEOUT: Duration = Duration::from_secs(60);
 const CDN_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEP: usize = 2;
+
+/// The public keys every signed server file is checked against. The server signs each file with both, and an
+/// offer is taken only when both signatures verify: a break of Ed25519, by a quantum computer or a weakness in
+/// elliptic curves, does not forge ML-DSA-65, and a flaw in ML-DSA-65 does not forge Ed25519.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Keys {
+    pub ed25519: Vec<u8>,
+    pub ml_dsa: Vec<u8>,
+}
+
+impl Keys {
+    /// The keys pinned in this launcher.
+    pub(crate) fn pinned() -> Result<Self, Unavailable> {
+        Ok(Self {
+            ed25519: decode(PUBLIC_KEY).ok_or("the pinned Ed25519 key is not valid base64")?,
+            ml_dsa: decode(ML_DSA_PUBLIC_KEY.trim()).ok_or("the pinned ML-DSA key is not valid base64")?,
+        })
+    }
+}
 
 /// The fields of an offer the fetch itself needs.
 pub(crate) trait Signed: Serialize + DeserializeOwned + Clone {
@@ -56,7 +75,7 @@ pub(crate) trait Source {
     }
     /// Everything about an offer that can be judged without the file, the signature included. It is also
     /// what a stored offer must pass for its cached copy to be used offline.
-    fn check(&self, key: &[u8], offer: &Self::Offer) -> Result<(), Unavailable>;
+    fn check(&self, keys: &Keys, offer: &Self::Offer) -> Result<(), Unavailable>;
     fn download(&self, api: &Api, offer: &Self::Offer, timeout: Duration) -> Result<Vec<u8>, ApiError>;
     fn download_timeout(&self) -> Duration;
     /// How long after the server last offered a version its cached copy may still stand in for the server's.
@@ -165,14 +184,14 @@ pub(crate) fn ensure<S: Source>(
     data: &Path,
     api: &Api,
     source: &S,
-    key: &[u8],
+    keys: &Keys,
     retry: &Retry,
     what: &str,
     out: &dyn Fn(&str),
 ) -> Result<Fetched, Unavailable> {
     let started = Instant::now();
     let base = source.base(data);
-    let kept = cached(source, &base, key);
+    let kept = cached(source, &base, keys);
     let none = Retry::none();
     let retry = if kept.is_some() { &none } else { retry };
     let offline = |e: ApiError| match kept.clone() {
@@ -195,7 +214,7 @@ pub(crate) fn ensure<S: Source>(
         Err(e) => return Err(source.refused(e)),
     };
     let offer = source.pick(answer)?;
-    source.check(key, &offer)?;
+    source.check(keys, &offer)?;
     let folder = base.join(offer.version());
     let path = folder.join(offer.file());
     let mut origin = Origin::Cache;
@@ -254,7 +273,7 @@ const CALL: Duration = Duration::from_secs(4);
 /// The newest cached version under `base` whose stored offer passes `source`'s checks, was offered within
 /// `source`'s [`Source::max_age`], and whose file has the offered size and sha256. The stored offer is written
 /// again each time the server offers that version, so its modified time is when it was last offered.
-pub(crate) fn cached<S: Source>(source: &S, base: &Path, key: &[u8]) -> Option<Fetched> {
+pub(crate) fn cached<S: Source>(source: &S, base: &Path, keys: &Keys) -> Option<Fetched> {
     let fresh = |kept: &Path| {
         source.max_age().is_none_or(|max| {
             std::fs::metadata(kept)
@@ -270,7 +289,7 @@ pub(crate) fn cached<S: Source>(source: &S, base: &Path, key: &[u8]) -> Option<F
             let kept = folder.join(OFFER_FILE);
             let offer: S::Offer = serde_json::from_slice(&std::fs::read(&kept).ok()?).ok()?;
             if entry.file_name().to_str() != Some(offer.version())
-                || source.check(key, &offer).is_err()
+                || source.check(keys, &offer).is_err()
                 || !fresh(&kept)
             {
                 return None;
@@ -294,12 +313,25 @@ pub(crate) fn cached<S: Source>(source: &S, base: &Path, key: &[u8]) -> Option<F
     found.pop().map(|(_, m)| m)
 }
 
-/// Whether `signature` (base64) is the pinned `key`'s over `message`.
-pub(crate) fn signed_by(key: &[u8], message: &[u8], signature: &str) -> Result<(), Unavailable> {
-    let signature = decode(signature).ok_or("the signature is not valid base64")?;
-    UnparsedPublicKey::new(&ED25519, key)
+/// Whether `signature` and `ml_dsa_signature` (base64) over `message` are the Ed25519 and ML-DSA-65 signatures
+/// of `keys`.
+pub(crate) fn signed_by(
+    keys: &Keys,
+    message: &[u8],
+    signature: &str,
+    ml_dsa_signature: &str,
+) -> Result<(), Unavailable> {
+    if ml_dsa_signature.is_empty() {
+        return Err("the offer has no ML-DSA signature".into());
+    }
+    let signature = decode(signature).ok_or("the Ed25519 signature is not valid base64")?;
+    let ml_dsa_signature = decode(ml_dsa_signature).ok_or("the ML-DSA signature is not valid base64")?;
+    UnparsedPublicKey::new(&ED25519, &keys.ed25519)
         .verify(message, &signature)
-        .map_err(|_| "the signature does not match the pinned key".into())
+        .map_err(|_| "the Ed25519 signature does not match the pinned key")?;
+    UnparsedPublicKey::new(&ML_DSA_65, &keys.ml_dsa)
+        .verify(message, &ml_dsa_signature)
+        .map_err(|_| "the ML-DSA signature does not match the pinned key".into())
 }
 
 /// The checks every offer's own fields get: a plain version, a lowercase sha256 and a size within `max`.

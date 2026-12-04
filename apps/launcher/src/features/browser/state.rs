@@ -244,6 +244,23 @@ impl Browser {
         self.addons.iter().find(|a| a.id == id)
     }
 
+    /// Whether `id` is downloading or waiting in the queue.
+    pub(crate) fn pending(&self, id: &str) -> bool {
+        self.working.contains_key(id)
+            || self.queue.jobs().iter().any(|job| {
+                job.id == id
+                    && matches!(
+                        job.state,
+                        crate::services::download_queue::State::Queued
+                            | crate::services::download_queue::State::Active
+                    )
+            })
+    }
+
+    pub(crate) fn failure(&self, id: &str) -> Option<&String> {
+        self.failed.get(id)
+    }
+
     pub(super) fn stars_of(&self, a: &Addon) -> u64 {
         self.stars.count(&a.id, a.stars)
     }
@@ -362,7 +379,10 @@ impl Host<Browser> for Shell {
     fn changed(&mut self, change: BrowserChange, cx: &mut Context<Self>) {
         match change {
             BrowserChange::Installed if self.games.side().is_some() => self.reload_side(cx),
-            BrowserChange::Installed => self.reload(cx),
+            BrowserChange::Installed => {
+                self.reload(cx);
+                self.turn_on_arrived_pack_addons(cx);
+            }
             BrowserChange::TurnOn { .. } if self.games.side().is_some() => {}
             BrowserChange::TurnOn { id, note } => {
                 let shell = cx.entity().downgrade();

@@ -1,7 +1,8 @@
 //! The My Team team picker's routes: the wizard's team icons step opens the Driver Career team select, the team
 //! select's Back returns to the team icons step, and the team and teammate selects go on to the wizard's next step
 //! (classic drivers or confirm). The links are inert until the core's team picker (my_team::pick_team) fires the
-//! first one and renames the selects' `open_confirm_selections` to the wizard's next step while it runs.
+//! first one and renames the team select's `open_team_mate_select` and `open_confirm_selections` to the wizard's next
+//! step while it runs, so the teammate select is not opened from the picker.
 
 use swofty_formats::pkg::Node;
 

@@ -6,7 +6,7 @@
 //! of reach or busy; the cached copy under `<data>/timetrial/integrity/<version>/` when it has the offered
 //! hash; else the offer's `cdn_url`, else the server's file; and when the server can't be reached, the newest
 //! cached copy whose kept offer and bytes still verify and that the server offered within [`CACHE_MAX_AGE`].
-//! Nothing is placed in the game folder unless the signature checks out against the key pinned here. Every
+//! Nothing is placed in the game folder unless both signatures check out against the keys pinned here. Every
 //! failure is an [`Unavailable`] with one line of text for the log; the session then hands the core
 //! [`BLOCKED_KEY`] ([`write_session`]) and the core blocks Time Trial in game.
 
@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::api::{Api, ApiError};
 use crate::game_folder::baseline::sha256_bytes;
-use crate::online::modules::fetch::{self, Retry};
+use crate::online::modules::fetch::{self, Keys, Retry};
 pub use crate::online::modules::{Kind, Unavailable};
 
 /// The addon id the module loads under. It is not a user addon: no profile, addon list or fingerprint has it.
@@ -26,6 +26,9 @@ pub const PLUGIN_ID: &str = "swofty.integrity";
 pub const DLL: &str = "swofty_integrity.dll";
 /// Base64 of the Ed25519 public key whose private half signs published modules.
 pub(crate) const PUBLIC_KEY: &str = "Y79gick8AdEJDzKoMDuiVdEV5UYuc2xgxJ+V7VGgZxg=";
+/// Base64 of the ML-DSA-65 public key whose private half also signs them. The server derives it from the Ed25519
+/// seed.
+pub(crate) const ML_DSA_PUBLIC_KEY: &str = include_str!("ml_dsa_65.pub");
 const SIGNED_PREFIX: &str = "swofty-tt-integrity-v1";
 const MAX_SIZE: u64 = 16 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
@@ -53,7 +56,10 @@ struct Offer {
     sha256: String,
     size: u64,
     signature: String,
-    /// Where the same bytes are served without the sign-in; the size, sha256 and signature are checked the same.
+    /// Empty from a server that signs with Ed25519 only, which [`fetch::signed_by`] refuses.
+    #[serde(default)]
+    ml_dsa_signature: String,
+    /// Where the same bytes are served without the sign-in; the size, sha256 and signatures are checked the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cdn_url: Option<String>,
 }
@@ -86,28 +92,27 @@ fn local_at(path: &Path) -> Result<Module, String> {
 /// The verified module for this session, by the steps in the module documentation. `out` gets a line for
 /// each try again and for a cached copy used in place of the server's.
 pub fn ensure(data: &Path, api: &Api, out: &dyn Fn(&str)) -> Result<Module, Unavailable> {
-    let key = decode(PUBLIC_KEY).ok_or("the pinned integrity key is not valid base64")?;
-    ensure_retrying(data, api, &key, &Retry::default(), out)
+    ensure_retrying(data, api, &Keys::pinned()?, &Retry::default(), out)
 }
 
 #[cfg(test)]
-pub(crate) fn ensure_with(data: &Path, api: &Api, key: &[u8]) -> Result<Module, Unavailable> {
+pub(crate) fn ensure_with(data: &Path, api: &Api, keys: &Keys) -> Result<Module, Unavailable> {
     let quick = Retry {
         backoff: vec![Duration::from_millis(20), Duration::from_millis(20)],
         budget: Duration::from_secs(6),
         min_try: Duration::from_millis(500),
     };
-    ensure_retrying(data, api, key, &quick, &|_| {})
+    ensure_retrying(data, api, keys, &quick, &|_| {})
 }
 
 fn ensure_retrying(
     data: &Path,
     api: &Api,
-    key: &[u8],
+    keys: &Keys,
     retry: &Retry,
     out: &dyn Fn(&str),
 ) -> Result<Module, Unavailable> {
-    let f = fetch::ensure(data, api, &Integrity, key, retry, "integrity module", out)?;
+    let f = fetch::ensure(data, api, &Integrity, keys, retry, "integrity module", out)?;
     if let Some(why) = &f.fallback {
         out(&format!(
             "integrity module: the server's copy could not be had ({why}); using the cached copy {}, verified offline",
@@ -163,9 +168,14 @@ impl fetch::Source for Integrity {
         serde_json::from_value(answer).map_err(|e| format!("the offer is not valid: {e}").into())
     }
 
-    fn check(&self, key: &[u8], offer: &Offer) -> Result<(), Unavailable> {
+    fn check(&self, keys: &Keys, offer: &Offer) -> Result<(), Unavailable> {
         fetch::plain(&offer.version, &offer.sha256, offer.size, MAX_SIZE)?;
-        fetch::signed_by(key, &signed_message(offer), &offer.signature)
+        fetch::signed_by(
+            keys,
+            &signed_message(offer),
+            &offer.signature,
+            &offer.ml_dsa_signature,
+        )
     }
 
     fn download(&self, api: &Api, offer: &Offer, timeout: Duration) -> Result<Vec<u8>, ApiError> {
@@ -211,7 +221,7 @@ pub enum Status {
     NoOffer,
     /// The offer or the file could not be had, and no cached copy still verified.
     FetchFailed,
-    /// The offer's signature, or the file's size or sha256, did not verify.
+    /// The offer's signatures, or the file's size or sha256, did not verify.
     BadOffer,
     /// The server did not take the launcher's sign-in.
     SignedOut,
@@ -388,16 +398,41 @@ pub fn place(
 pub(crate) mod tests {
     use super::*;
     use crate::online::modules::fetch::Source as _;
-    use ring::rand::SystemRandom;
-    use ring::signature::{Ed25519KeyPair, KeyPair};
+    use aws_lc_rs::rand::SystemRandom;
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair, ML_DSA_65_SIGNING, PqdsaKeyPair};
     use std::io::{Read, Write};
     use std::sync::{Arc, Mutex};
 
     const BYTES: &[u8] = b"MZ not really a dll";
 
-    pub(crate) fn pair() -> Ed25519KeyPair {
+    /// A signing key of the test's own: an Ed25519 and an ML-DSA-65 pair, as the server signs with.
+    pub(crate) struct Pair {
+        ed25519: Ed25519KeyPair,
+        ml_dsa: PqdsaKeyPair,
+    }
+
+    impl Pair {
+        pub(crate) fn keys(&self) -> Keys {
+            Keys {
+                ed25519: self.ed25519.public_key().as_ref().to_vec(),
+                ml_dsa: self.ml_dsa.public_key().as_ref().to_vec(),
+            }
+        }
+
+        /// The Ed25519 and the ML-DSA-65 signature over `message`, base64.
+        pub(crate) fn sign(&self, message: &[u8]) -> (String, String) {
+            let mut ml_dsa = vec![0; ML_DSA_65_SIGNING.signature_len()];
+            let n = self.ml_dsa.sign(message, &mut ml_dsa).unwrap();
+            (b64(self.ed25519.sign(message).as_ref()), b64(&ml_dsa[..n]))
+        }
+    }
+
+    pub(crate) fn pair() -> Pair {
         let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
-        Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap()
+        Pair {
+            ed25519: Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap(),
+            ml_dsa: PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).unwrap(),
+        }
     }
 
     pub(crate) fn b64(bytes: &[u8]) -> String {
@@ -416,16 +451,12 @@ pub(crate) mod tests {
         out
     }
 
-    fn sign(key: &Ed25519KeyPair, version: &str, sha: &str) -> String {
-        let msg = format!("{SIGNED_PREFIX}\0{version}\0{sha}");
-        b64(key.sign(msg.as_bytes()).as_ref())
-    }
-
-    pub(crate) fn offer(key: &Ed25519KeyPair, version: &str, bytes: &[u8]) -> serde_json::Value {
+    pub(crate) fn offer(key: &Pair, version: &str, bytes: &[u8]) -> serde_json::Value {
         let sha = sha256_bytes(bytes);
+        let (signature, ml_dsa_signature) = key.sign(format!("{SIGNED_PREFIX}\0{version}\0{sha}").as_bytes());
         serde_json::json!({
             "version": version, "sha256": sha, "size": bytes.len(),
-            "signature": sign(key, version, &sha),
+            "signature": signature, "ml_dsa_signature": ml_dsa_signature,
             "url": format!("/v1/tt/integrity/file?version={version}"),
         })
     }
@@ -486,28 +517,37 @@ pub(crate) mod tests {
 
     fn run(
         name: &str,
-        key: &Ed25519KeyPair,
+        key: &Pair,
         routes: Vec<Route>,
         requests: usize,
     ) -> (Result<Module, Unavailable>, PathBuf, Vec<String>) {
         let d = data(name);
         let (url, seen, t) = serve(routes, requests);
-        let got = ensure_with(&d, &Api::with_server(&url, "tok"), key.public_key().as_ref());
+        let got = ensure_with(&d, &Api::with_server(&url, "tok"), &key.keys());
         t.join().unwrap();
         let seen = seen.lock().unwrap().clone();
         (got, d, seen)
     }
 
     #[test]
-    fn the_pinned_key_is_an_ed25519_public_key() {
-        assert_eq!(decode(PUBLIC_KEY).unwrap().len(), 32);
+    fn the_pinned_keys_are_an_ed25519_and_an_ml_dsa_65_public_key() {
+        let keys = Keys::pinned().unwrap();
+        assert_eq!(keys.ed25519.len(), 32);
+        assert_eq!(keys.ml_dsa.len(), ML_DSA_65_SIGNING.public_key_len());
+        assert_eq!(
+            sha256_bytes(&keys.ml_dsa),
+            "88b2b9fdb0ba681dea13cc212fc32a4b24e6826da285183a01c36749ac2c9e57"
+        );
         assert_eq!(decode("aGk=").unwrap(), b"hi");
         assert_eq!(decode("aGk").unwrap(), b"hi");
         assert!(decode("a$k=").is_none());
     }
 
     #[test]
-    fn the_pinned_key_accepts_the_servers_signature_format() {
+    fn the_pinned_keys_accept_the_servers_signature_format() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/ml-dsa-kat.json")).unwrap();
+        let kat = &fixture["pinned_integrity"];
         let offer = Offer {
             version: "kat".to_owned(),
             sha256: "0".repeat(64),
@@ -515,9 +555,79 @@ pub(crate) mod tests {
             signature:
                 "zZcTrXukQHWeNKBjlHN+WEge6rdUdGhnGofCPjCQVXy4FyEs2Fs7H0Vugik9LDAeaHmV09oJP3/zQGEYwO2vBw=="
                     .to_owned(),
+            ml_dsa_signature: kat["ml_dsa_signature"].as_str().unwrap().to_owned(),
             cdn_url: None,
         };
-        Integrity.check(&decode(PUBLIC_KEY).unwrap(), &offer).unwrap();
+        assert_eq!(kat["signature"], offer.signature);
+        assert_eq!(kat["version"], offer.version);
+        Integrity.check(&Keys::pinned().unwrap(), &offer).unwrap();
+        let tampered = Offer {
+            version: "kat2".to_owned(),
+            ..offer.clone()
+        };
+        assert!(Integrity.check(&Keys::pinned().unwrap(), &tampered).is_err());
+    }
+
+    #[test]
+    fn an_offer_needs_both_signatures_of_the_pinned_pair() {
+        let key = pair();
+        let other = pair();
+        let good: Offer = serde_json::from_value(offer(&key, "v1", BYTES)).unwrap();
+        Integrity.check(&key.keys(), &good).unwrap();
+        let theirs: Offer = serde_json::from_value(offer(&other, "v1", BYTES)).unwrap();
+        let cases = [
+            (
+                "ML-DSA",
+                Offer {
+                    ml_dsa_signature: String::new(),
+                    ..good.clone()
+                },
+                "has no ML-DSA signature",
+            ),
+            (
+                "ML-DSA",
+                Offer {
+                    ml_dsa_signature: theirs.ml_dsa_signature.clone(),
+                    ..good.clone()
+                },
+                "ML-DSA signature does not match",
+            ),
+            (
+                "Ed25519",
+                Offer {
+                    signature: theirs.signature.clone(),
+                    ..good.clone()
+                },
+                "Ed25519 signature does not match",
+            ),
+            (
+                "ML-DSA",
+                Offer {
+                    ml_dsa_signature: good.signature.clone(),
+                    ..good.clone()
+                },
+                "ML-DSA signature does not match",
+            ),
+            (
+                "base64",
+                Offer {
+                    ml_dsa_signature: "not base64!".into(),
+                    ..good.clone()
+                },
+                "ML-DSA signature is not valid base64",
+            ),
+        ];
+        for (what, bad, why) in cases {
+            let e = Integrity.check(&key.keys(), &bad).unwrap_err();
+            assert!(e.why.contains(why), "{what}: {}", e.why);
+        }
+        let old_server = serde_json::json!({
+            "version": "v1", "sha256": good.sha256, "size": good.size, "signature": good.signature,
+        });
+        let e = Integrity
+            .check(&key.keys(), &serde_json::from_value(old_server).unwrap())
+            .unwrap_err();
+        assert_eq!(e.why, "the offer has no ML-DSA signature");
     }
 
     #[test]
@@ -565,7 +675,7 @@ pub(crate) mod tests {
             vec![("/v1/tt/integrity", "200 OK", json(&offer(&key, "v1", BYTES)))],
             1,
         );
-        let m = ensure_with(&d, &Api::with_server(&url, "tok"), key.public_key().as_ref()).unwrap();
+        let m = ensure_with(&d, &Api::with_server(&url, "tok"), &key.keys()).unwrap();
         t.join().unwrap();
         assert_eq!(std::fs::read(m.dll).unwrap(), BYTES);
         assert_eq!(*seen.lock().unwrap(), ["/v1/tt/integrity"]);
@@ -584,7 +694,7 @@ pub(crate) mod tests {
             ("/v1/tt/integrity", "200 OK", json(&offer(&key, "v1", BYTES))),
         ];
         let (url, _, t) = serve(routes, 2);
-        let m = ensure_with(&d, &Api::with_server(&url, "tok"), key.public_key().as_ref()).unwrap();
+        let m = ensure_with(&d, &Api::with_server(&url, "tok"), &key.keys()).unwrap();
         t.join().unwrap();
         assert_eq!(std::fs::read(m.dll).unwrap(), BYTES);
         std::fs::remove_dir_all(d).ok();
@@ -717,7 +827,7 @@ pub(crate) mod tests {
             ("/v1/tt/integrity", "200 OK", json(&offer(&key, "b1", BYTES))),
         ];
         let (url, _, t) = serve(routes, 2);
-        ensure_with(&d, &Api::with_server(&url, "tok"), key.public_key().as_ref()).unwrap();
+        ensure_with(&d, &Api::with_server(&url, "tok"), &key.keys()).unwrap();
         t.join().unwrap();
         let mut left: Vec<String> = std::fs::read_dir(dir(&d))
             .unwrap()
@@ -773,7 +883,7 @@ pub(crate) mod tests {
         );
     }
 
-    fn keep_copy(d: &Path, key: &Ed25519KeyPair, version: &str, bytes: &[u8], offered: u64) {
+    fn keep_copy(d: &Path, key: &Pair, version: &str, bytes: &[u8], offered: u64) {
         let folder = dir(d).join(version);
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(DLL), bytes).unwrap();
@@ -806,12 +916,7 @@ pub(crate) mod tests {
         let d = data("timeout-cached");
         let now = crate::online::timetrial::queue::unix_now();
         keep_copy(&d, &key, "v1", BYTES, now - 60);
-        let m = ensure_with(
-            &d,
-            &Api::with_server(&never_answers(), "tok"),
-            key.public_key().as_ref(),
-        )
-        .unwrap();
+        let m = ensure_with(&d, &Api::with_server(&never_answers(), "tok"), &key.keys()).unwrap();
         assert_eq!(
             (m.version.as_str(), m.dll.clone()),
             ("v1", dir(&d).join("v1").join(DLL))
@@ -830,12 +935,8 @@ pub(crate) mod tests {
         url
     }
 
-    fn offline(d: &Path, key: &Ed25519KeyPair) -> Result<Module, Unavailable> {
-        ensure_with(
-            d,
-            &Api::with_server(&hangs_up(), "tok"),
-            key.public_key().as_ref(),
-        )
+    fn offline(d: &Path, key: &Pair) -> Result<Module, Unavailable> {
+        ensure_with(d, &Api::with_server(&hangs_up(), "tok"), &key.keys())
     }
 
     #[test]
@@ -878,7 +979,7 @@ pub(crate) mod tests {
             }
             paths
         });
-        let m = ensure_with(&d, &Api::with_server(&flaky, "tok"), key.public_key().as_ref()).unwrap();
+        let m = ensure_with(&d, &Api::with_server(&flaky, "tok"), &key.keys()).unwrap();
         assert_eq!(m.version, "v1");
         assert_eq!(std::fs::read(&m.dll).unwrap(), BYTES);
         assert_eq!(
@@ -1033,11 +1134,7 @@ pub(crate) mod tests {
     fn an_offer_that_times_out_with_nothing_cached_leaves_the_note_for_the_launcher() {
         let key = pair();
         let d = data("timeout-empty");
-        let found = ensure_with(
-            &d,
-            &Api::with_server(&never_answers(), "tok"),
-            key.public_key().as_ref(),
-        );
+        let found = ensure_with(&d, &Api::with_server(&never_answers(), "tok"), &key.keys());
         let Err(missing) = &found else {
             panic!("{found:?}");
         };
@@ -1078,7 +1175,7 @@ pub(crate) mod tests {
             vec![("/v1/tt/integrity", "200 OK", json(&offer(&key, "v1", BYTES)))],
             1,
         );
-        let again = ensure_with(&d, &Api::with_server(&url, "tok"), key.public_key().as_ref());
+        let again = ensure_with(&d, &Api::with_server(&url, "tok"), &key.keys());
         t.join().unwrap();
         assert_eq!(
             wire(&again, false),

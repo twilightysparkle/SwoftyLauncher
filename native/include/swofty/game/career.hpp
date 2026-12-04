@@ -1249,6 +1249,8 @@ inline constexpr address<"Career_DeptEvent_ReadRandomParameters"> Career_DeptEve
 inline constexpr address<"Career_DeptEvent_RegisterMessageHandlersA"> Career_DeptEvent_RegisterMessageHandlersA{}; // L2 experimental
 using Career_DeptEvent_SimulateOutcomeInsert_t = int64_t(void *mgr, uint32_t *key, int count);
 inline constexpr fn<"Career_DeptEvent_SimulateOutcomeInsert", Career_DeptEvent_SimulateOutcomeInsert_t> Career_DeptEvent_SimulateOutcomeInsert{}; // L2 experimental
+using Career_DeptEvents_DayTick_t = void(void *events, char flag);
+inline constexpr fn<"Career_DeptEvents_DayTick", Career_DeptEvents_DayTick_t> Career_DeptEvents_DayTick{}; // L2 experimental
 using Career_Deserialise_ClaimedFlag_t = uint32_t(void *obj, void *json_value);
 inline constexpr fn<"Career_Deserialise_ClaimedFlag", Career_Deserialise_ClaimedFlag_t> Career_Deserialise_ClaimedFlag{}; // L2 experimental
 using Career_Despawn_UpgradeList_A_t = void(void *self);
@@ -1631,6 +1633,7 @@ inline constexpr address<"Career_SponsorsVM_Refresh"> Career_SponsorsVM_Refresh{
 using Career_Sponsors_AppendRecordField_t = void(void **vec, void *rec);
 inline constexpr fn<"Career_Sponsors_AppendRecordField", Career_Sponsors_AppendRecordField_t> Career_Sponsors_AppendRecordField{}; // L2 experimental
 inline constexpr address<"Career_Sponsors_DeserialiseGoals"> Career_Sponsors_DeserialiseGoals{}; // L2 experimental
+inline constexpr address<"Career_Sponsors_Discover"> Career_Sponsors_Discover{}; // L2 experimental
 inline constexpr address<"Career_Sponsors_SerialiseGoalDriverIds"> Career_Sponsors_SerialiseGoalDriverIds{}; // L2 experimental
 inline constexpr address<"Career_Sponsors_SerialiseLoyaltyTrack"> Career_Sponsors_SerialiseLoyaltyTrack{}; // L2 experimental
 inline constexpr address<"Career_Sponsors_SumGoalRewardsForTeam"> Career_Sponsors_SumGoalRewardsForTeam{}; // L2 experimental

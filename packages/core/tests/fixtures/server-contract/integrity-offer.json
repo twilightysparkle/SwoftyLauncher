@@ -2,6 +2,7 @@
   "about": "The integrity module offer, asked for before each signed-in session.",
   "answer": {
     "body": {
+      "ml_dsa_signature": "<signature>",
       "sha256": "dc847b665f00cbfa25a6847aad0374fefa81c75930bb55cebf98ede540d1621b",
       "signature": "<signature>",
       "size": 18,

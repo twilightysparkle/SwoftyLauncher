@@ -79,6 +79,11 @@ impl Shell {
                 links.extend(self.addon_page_links());
                 (links, 3)
             }
+            Some(Tab::Discover) if own_store => return None,
+            Some(Tab::Discover) => (
+                vec![Link::new(Page::Browser, None), Link::new(Page::Modpacks, None)],
+                2,
+            ),
             Some(Tab::Online) => {
                 let links: Vec<Link> = online_pages(self.nav_mp(), self.tt_admin())
                     .into_iter()

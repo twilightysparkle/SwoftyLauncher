@@ -7,6 +7,7 @@ use swofty_core::store::Store;
 
 pub(crate) mod account;
 mod console_window;
+mod discord_presence;
 pub(crate) mod download_dock;
 pub(crate) mod games;
 pub(crate) mod host;
@@ -69,6 +70,7 @@ pub struct Shell {
     pub(crate) news_scroll: crate::features::news::NewsScroll,
     pub(crate) browser: crate::features::browser::Browser,
     pub(crate) levels: crate::features::levels::Levels,
+    pub(crate) modpacks: crate::features::modpacks::Modpacks,
     pub(crate) shaders: Entity<crate::features::shaders::ShadersView>,
     pub(crate) tools: crate::features::tools::Carousel,
     pub(crate) settings: crate::features::settings::Settings,
@@ -77,6 +79,7 @@ pub struct Shell {
     pub(crate) launching: crate::shell::play::Launching,
     pub(crate) account: crate::shell::account::Account,
     pub(crate) prefs: crate::shell::prefs::Prefs,
+    pub(crate) discord_presence: crate::services::discord_presence::Presence,
     pub(crate) addon_views: crate::features::sections::AddonViews,
     pub(crate) scaling: crate::shell::ui_mode::Scaling,
     pub(crate) crashes: crate::dialogs::crash::Crashes,

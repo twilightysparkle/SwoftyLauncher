@@ -37,6 +37,20 @@ cargo fmt --all --check
 cargo build -p swofty-launcher
 ```
 
+## Discord Rich Presence
+
+Create an application named **Swofty Launcher** in the [Discord Developer Portal](https://discord.com/developers/applications). Copy the **Application ID** from **General Information**. In **Rich Presence → Art Assets**, upload square images, ideally 1024 × 1024 pixels, with these keys:
+
+| Key | Image |
+| --- | --- |
+| `launcher` | Swofty Launcher logo |
+| `f1_25` | F1 25 artwork |
+| `overcooked_2` | Overcooked 2 artwork |
+
+Set `SWOFTY_DISCORD_APP_ID` in the launcher's environment for local testing, or set it when running `cargo build -p swofty-launcher` to include the ID in the binary. A runtime value overrides the one included at build time. For release builds, add the ID as a GitHub Actions repository variable named `SWOFTY_DISCORD_APP_ID`.
+
+Open the Discord desktop app and enable **Discord Rich Presence** under **Settings → General** in Swofty. Press **Play**, close the game, restart Discord with the launcher still open, then turn the switch off or quit the launcher to check each activity change.
+
 ## Release downloads
 
 `.github/workflows/release.yml` publishes the GitHub release, then runs `tools/release/cdn-publish.sh`, which needs the repository secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT` and `R2_BUCKET` and skips with a warning when they are missing. It uploads the archives and `SHA256SUMS` to `launcher/<tag>/` in the `swoftylauncher` bucket, downloads each back from cdn.swofty.net to check its SHA-256, copies the installers to `launcher/latest/`, and writes `launcher/latest.json` last:

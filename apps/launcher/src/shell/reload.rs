@@ -41,6 +41,8 @@ impl Shell {
         self.library = library;
         let config = self.store.config();
         self.prefs.developer_mode = config.developer;
+        self.prefs.discord_rich_presence = config.discord_rich_presence;
+        self.update_discord_presence();
         self.prefs.clear_old_session_logs = config.clear_old_session_logs;
         self.prefs.time_trial_boards = config.time_trial_boards;
         self.prefs.use_profiles = config.use_profiles;

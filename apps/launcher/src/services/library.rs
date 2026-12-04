@@ -376,7 +376,8 @@ impl Library {
                 .cloned()
                 .unwrap_or_else(|| folders.place(id, false, None))
         };
-        let unsaved_order = swofty_core::profile::folders::arrange(&mut profile, place_of);
+        let unsaved_order =
+            swofty_core::profile::folders::arrange_packs(&mut profile, place_of, &folders.packs);
         let listed: std::collections::HashSet<&str> = profile.addons.iter().map(|a| a.id.as_str()).collect();
         let order = profile.addons.iter().map(|a| a.id.clone()).chain(
             addons
@@ -384,7 +385,7 @@ impl Library {
                 .filter(|a| !listed.contains(a.manifest.id.as_str()))
                 .map(|a| a.manifest.id.clone()),
         );
-        let mut entries = swofty_core::profile::folders::group(order, place_of);
+        let mut entries = swofty_core::profile::folders::group_packs(order, place_of, &folders.packs);
         for f in &folders.folders {
             let key = Key::Own(f.id.clone());
             if !entries.iter().any(|e| e.folder() == Some(&key)) {
@@ -462,8 +463,9 @@ impl Library {
             return;
         }
         let place_of = |id: &str| self.place(id);
+        let packs = self.folders.packs.clone();
         match store.update_profile(&self.profile.name, |p| {
-            swofty_core::profile::folders::arrange(p, place_of);
+            swofty_core::profile::folders::arrange_packs(p, place_of, &packs);
             Ok(p.clone())
         }) {
             Ok(p) => self.profile = p,

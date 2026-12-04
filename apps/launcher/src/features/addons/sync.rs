@@ -83,7 +83,7 @@ impl Shell {
             };
             for id in ids.iter().filter(|id| on.contains(id.as_str())) {
                 let n = out.len() + 1;
-                out.insert(id.as_str(), n);
+                out.entry(id.as_str()).or_insert(n);
             }
         }
         let n = out.len();

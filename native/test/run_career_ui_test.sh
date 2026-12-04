@@ -28,6 +28,7 @@ data = lambda i, t: {'id': i, 'kind': 'data', 'status': 'experimental', 'section
 mine = [func('Game_EntrantsUi_BuildCharacterRef', 'CREF'), func('Game_EntrantsUi_OnCharacterListLoaded', 'CLST'),
         func('Game_SpeechSystem_PostLine', 'SPCH'), func('Game_CareerWizard_StartsInF1', 'STF1'),
         func('FeTile_Route_CareerItem', 'ROUT'), func('Game_CareerWizard_PushNextStep', 'PUSH'),
+        func('Game_CareerWizard_PushAfterSettings', 'PSET'),
         func('Game_DriverSelectHeader_SetTabState', 'TSTA'), func('Ne_Make_StrFromCStr', 'NSTR'),
         {'id': 'site_Game_CareerWizardConfirm_NextRoute', 'kind': 'site', 'status': 'experimental', 'section': '.xtls',
          'pattern': tag('CONF'), 'anchor': 0, 'resolve': {'kind': 'addr'}},

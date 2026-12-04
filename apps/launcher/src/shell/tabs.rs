@@ -87,7 +87,7 @@ impl Page {
     pub fn tab(self) -> Option<Tab> {
         match self {
             Self::News => Some(Tab::Home),
-            Self::Browser => Some(Tab::Discover),
+            Self::Browser | Self::Modpacks => Some(Tab::Discover),
             Self::Levels => Some(Tab::Levels),
             Self::Online | Self::Multiplayer | Self::Moderation => Some(Tab::Online),
             Self::Store => Some(Tab::Store),
@@ -105,6 +105,7 @@ impl Page {
     pub fn sub_label(self) -> &'static str {
         match self {
             Self::Addons => tr("Addons"),
+            Self::Browser => tr("Browser"),
             Self::Online => tr("Time Trial"),
             _ => self.nav_label(),
         }

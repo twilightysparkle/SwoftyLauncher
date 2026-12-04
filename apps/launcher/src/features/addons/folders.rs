@@ -14,7 +14,7 @@ use swofty_core::profile::folders::{Entry, Key};
 use swofty_i18n::{tr, trf, trn};
 
 impl Shell {
-    pub(super) fn toggle_folder(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_folder(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
         let mut f = self.library.folders.clone();
         f.set_collapsed(key, !f.is_collapsed(key));
         match self.store.save_folders(&f) {
@@ -121,7 +121,10 @@ impl Shell {
             ),
         };
         let tag = key.text();
-        let actions = own.map(|id| self.folder_actions(id, &tag, cx));
+        let actions = match key {
+            Key::Pack(id) if !vanilla => Some(self.pack_actions(id.clone(), &tag, cx)),
+            _ => own.map(|id| self.folder_actions(id, &tag, cx)),
+        };
         let toggle = key.clone();
         let tickable = !vanilla && !members.is_empty();
         let ticking = tickable && self.addons.ticking();
@@ -174,19 +177,7 @@ impl Shell {
                 .size(px(14.))
                 .text_color(p.text_placeholder),
             )
-            .child(
-                Icon::new(if open {
-                    IconName::FolderOpen
-                } else {
-                    IconName::Folder
-                })
-                .size(px(16.))
-                .text_color(if *key == Key::BuiltIn {
-                    p.accent
-                } else {
-                    p.text_muted
-                }),
-            )
+            .child(self.folder_icon(key, open, p))
             .child(
                 h_flex()
                     .flex_1()
@@ -233,6 +224,57 @@ impl Shell {
 }
 
 impl Shell {
+    fn folder_icon(&self, key: &Key, open: bool, p: Palette) -> AnyElement {
+        if let Key::Pack(id) = key {
+            let icon = self
+                .library
+                .folders
+                .pack(id)
+                .and_then(|pack| self.pack_icon(pack.icon.as_deref()));
+            return match icon {
+                Some(image) => div()
+                    .size(px(18.))
+                    .flex_shrink_0()
+                    .rounded(px(4.))
+                    .overflow_hidden()
+                    .child(img(image).size_full())
+                    .into_any_element(),
+                None => Icon::new(IconName::Layers)
+                    .size(px(16.))
+                    .text_color(p.accent)
+                    .into_any_element(),
+            };
+        }
+        Icon::new(if open {
+            IconName::FolderOpen
+        } else {
+            IconName::Folder
+        })
+        .size(px(16.))
+        .text_color(if *key == Key::BuiltIn {
+            p.accent
+        } else {
+            p.text_muted
+        })
+        .into_any_element()
+    }
+
+    fn pack_actions(&self, id: String, tag: &str, cx: &mut Context<Self>) -> Div {
+        h_flex().gap(px(2.)).child(
+            Button::new(SharedString::from(format!("pack-remove-{tag}")))
+                .ghost()
+                .tap_xs()
+                .icon(IconName::Trash)
+                .tooltip(tr(
+                    "Remove the modpack folder. Its addons stay installed and go back to their own folders.",
+                ))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.remove_modpack(&id, cx)
+                })),
+        )
+    }
+
     fn folder_actions(&self, id: String, tag: &str, cx: &mut Context<Self>) -> Div {
         let (rename, remove) = (id.clone(), id);
         h_flex()

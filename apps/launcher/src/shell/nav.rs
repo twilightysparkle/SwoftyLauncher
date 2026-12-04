@@ -84,6 +84,12 @@ impl Shell {
         if matches!(page, Page::Addons | Page::Browser) {
             self.read_local_levels();
         }
+        if page == Page::Modpacks {
+            self.enter_modpacks(cx);
+        }
+        if page == Page::Addons {
+            self.load_pack_icons(cx);
+        }
         if let Some(i) = self.open_section().filter(|i| !self.section_loaded(*i)) {
             crate::features::sections::AddonViews::fetch(self, Some(i), cx);
         }

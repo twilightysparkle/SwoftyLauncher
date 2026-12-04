@@ -158,6 +158,22 @@ int main()
           "another team's driver signing bonus is not waived");
     CHECK(!waived(16, 0x2000, 0, 0) && !waived(16, 0, 0, 0), "with no adopted start open nothing is waived");
 
+    CHECK(!started({21, 26, 3, 9, 27}) && !started({}),
+          "a ledger with only the start's entries (initial cash, entry bonus, sponsor signing, engine deal) is a start");
+    CHECK(started({21, 26, 3, 4, 2, 11, 17}) && started({3, 17}),
+          "a ledger with a week's payments (sponsor, corporate income, running costs, salaries) is past the start");
+    std::vector<Threshold> tiers = {{500.0f, 1.0f}, {1500.0f, 2.0f}, {2500.0f, 3.0f}, {4000.0f, 4.0f}};
+    CHECK(reached(tiers, 3500.0f, {}) == std::vector<size_t>({0, 1, 2}),
+          "a renown of 3500 has reached every threshold up to 2500");
+    CHECK(reached(tiers, 3500.0f, {500.0f, 2500.0f}) == std::vector<size_t>({1}), "a passed threshold is not reached again");
+    CHECK(reached(tiers, 400.0f, {}).empty() && reached({}, 3500.0f, {}).empty(),
+          "below the first threshold, or with no map, nothing is reached");
+    std::vector<Sponsor> sponsors = {{0, 0, 0.0f}, {31, 0, 2.0f}, {58, 0, 2.0f}, {6, 0, 2.0f}, {41, 1, 2.0f}, {22, 0, 3.0f}};
+    CHECK(discoverable(sponsors, 2.0f, {0, 58}) == std::vector<int16_t>({31, 6}),
+          "a tier's title sponsors the team has no record of can be discovered");
+    CHECK(discoverable(sponsors, 3.0f, {22}).empty() && discoverable(sponsors, 4.0f, {}).empty(),
+          "a tier the team has all of, or one with no sponsor, has none to discover");
+
     if (failures)
         printf("%d failure(s)\n", failures);
     else

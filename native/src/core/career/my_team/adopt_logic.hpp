@@ -211,6 +211,55 @@ inline bool waived(uint8_t type, uintptr_t account, uintptr_t from, uintptr_t to
     return type == DRIVER_SIGNING_BONUS && from && account >= from && account < to;
 }
 
+constexpr uint32_t CATCH_UP_TRIES = 7;
+constexpr uint8_t TITLE_SLOT = 0;
+constexpr uint8_t CORPORATE_INCOME = 2, SPONSOR_PAYMENT = 4, RUNNING_COST = 11, DRIVER_SALARY = 17;
+
+inline bool started(const std::vector<uint8_t> &types)
+{
+    for (uint8_t t : types)
+        if (t == CORPORATE_INCOME || t == SPONSOR_PAYMENT || t == RUNNING_COST || t == DRIVER_SALARY)
+            return true;
+    return false;
+}
+
+struct Threshold {
+    float renown = 0.0f;
+    float tier = 0.0f;
+};
+
+inline std::vector<size_t> reached(const std::vector<Threshold> &all, float renown, const std::vector<float> &passed)
+{
+    std::vector<size_t> out;
+    for (size_t i = 0; i < all.size(); ++i) {
+        bool seen = false;
+        for (float p : passed)
+            seen = seen || p == all[i].renown;
+        if (!seen && all[i].renown <= renown)
+            out.push_back(i);
+    }
+    return out;
+}
+
+struct Sponsor {
+    int16_t id = -1;
+    uint8_t slot = TITLE_SLOT;
+    float tier = 0.0f;
+};
+
+inline std::vector<int16_t> discoverable(const std::vector<Sponsor> &all, float tier, const std::vector<int16_t> &owned)
+{
+    std::vector<int16_t> out;
+    for (const Sponsor &s : all) {
+        bool has = false;
+        for (int16_t o : owned)
+            has = has || o == s.id;
+        if (s.id >= 0 && s.slot == TITLE_SLOT && s.tier == tier && !has)
+            out.push_back(s.id);
+    }
+    return out;
+}
+
 inline std::string adoption_json(uint32_t team, const std::string &team_label, uint32_t teammate,
                                  const std::string &teammate_label, const std::string &group, const std::string &state)
 {

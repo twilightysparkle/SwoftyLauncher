@@ -1,6 +1,8 @@
-//! Folders on the Addons page: Built In, one for each category and the
-//! player's own. A folder's addons sit together in the load order, so moving
-//! a folder moves every addon in it.
+//! Folders on the Addons page: Built In, one for each category, one for each
+//! modpack and the player's own. A folder's addons sit together in the load
+//! order, so moving a folder moves every addon in it. A modpack's folder holds
+//! exactly the modpack's addons in the modpack's order; an addon two modpacks
+//! share shows in both and loads where the first of them is.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -19,6 +21,7 @@ pub enum Key {
     BuiltIn,
     Category(Category),
     Own(String),
+    Pack(String),
 }
 
 impl Key {
@@ -28,6 +31,9 @@ impl Key {
         }
         if let Some(id) = s.strip_prefix("folder:") {
             return Some(Self::Own(id.to_owned()));
+        }
+        if let Some(id) = s.strip_prefix("pack:") {
+            return Some(Self::Pack(id.to_owned()));
         }
         let name = s.strip_prefix("category:")?;
         serde_json::from_value(serde_json::Value::String(name.to_owned()))
@@ -43,7 +49,17 @@ impl Key {
                 _ => format!("category:{c:?}"),
             },
             Self::Own(id) => format!("folder:{id}"),
+            Self::Pack(id) => format!("pack:{id}"),
         }
+    }
+
+    pub fn is_pack(&self) -> bool {
+        matches!(self, Self::Pack(_))
+    }
+
+    /// Built In and modpack folders hold a fixed set of addons: nothing is dragged in or out.
+    pub fn is_fixed(&self) -> bool {
+        matches!(self, Self::BuiltIn | Self::Pack(_))
     }
 }
 
@@ -55,12 +71,28 @@ pub struct Folder {
     pub unknown: BTreeMap<String, serde_json::Value>,
 }
 
+/// A modpack the player installed: its addons in load order.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Pack {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub addons: Vec<String>,
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unknown: BTreeMap<String, serde_json::Value>,
+}
+
 /// The player's folders, where they put addons and which folders are closed.
-/// An addon they never moved is in its category's folder, or in none.
+/// An addon they never moved is in its category's folder, or in none. An
+/// addon of a modpack is in the folder of the first modpack that has it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Folders {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<Folder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub packs: Vec<Pack>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub placed: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -82,6 +114,9 @@ impl Folders {
         let default = default_place(builtin, category);
         if builtin || id == CORE_ID {
             return Some(Key::BuiltIn);
+        }
+        if let Some(pack) = self.pack_of(id) {
+            return Some(Key::Pack(pack.id.clone()));
         }
         match self.placed.get(id).map(String::as_str) {
             Some(NONE) => None,
@@ -108,11 +143,54 @@ impl Folders {
         self.folders.iter().find(|f| f.id == id)
     }
 
+    pub fn pack(&self, id: &str) -> Option<&Pack> {
+        self.packs.iter().find(|p| p.id == id)
+    }
+
+    /// The first modpack with the addon `id`, whose folder it loads in.
+    pub fn pack_of(&self, id: &str) -> Option<&Pack> {
+        self.packs.iter().find(|p| p.addons.iter().any(|a| a == id))
+    }
+
+    /// Adds the modpack `pack`, or brings an installed one up to date where it is.
+    pub fn put_pack(&mut self, pack: Pack) {
+        match self.packs.iter_mut().find(|p| p.id == pack.id) {
+            Some(p) => {
+                p.name = pack.name;
+                p.icon = pack.icon;
+                p.addons = pack.addons;
+            }
+            None => self.packs.push(pack),
+        }
+    }
+
+    /// Removes the modpack `id`'s folder; its addons go back to their own folders.
+    pub fn remove_pack(&mut self, id: &str) {
+        self.packs.retain(|p| p.id != id);
+        self.collapsed.remove(&Key::Pack(id.to_owned()).text());
+    }
+
+    /// Puts the modpacks in the order their folders have in `entries`; true when that changed it.
+    pub fn follow_packs(&mut self, entries: &[Entry]) -> bool {
+        let order: Vec<&str> = entries
+            .iter()
+            .filter_map(|e| match e.folder() {
+                Some(Key::Pack(id)) => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        let before: Vec<String> = self.packs.iter().map(|p| p.id.clone()).collect();
+        self.packs
+            .sort_by_key(|p| order.iter().position(|o| *o == p.id).unwrap_or(usize::MAX));
+        self.packs.iter().map(|p| &p.id).ne(before.iter())
+    }
+
     pub fn name(&self, key: &Key) -> String {
         match key {
             Key::BuiltIn => "Built In".to_owned(),
             Key::Category(c) => c.label().to_owned(),
             Key::Own(id) => self.folder(id).map_or_else(|| id.clone(), |f| f.name.clone()),
+            Key::Pack(id) => self.pack(id).map_or_else(|| id.clone(), |p| p.name.clone()),
         }
     }
 
@@ -241,13 +319,73 @@ pub fn group(order: impl IntoIterator<Item = String>, place: impl Fn(&str) -> Op
     entries
 }
 
+/// [`group`] with the modpacks `packs`: each modpack's folder holds every one
+/// of its addons in `order`, in the modpack's order, and the modpack folders
+/// keep the order of `packs`. An addon in several modpacks shows in each, and
+/// [`flatten`] loads it in the first.
+pub fn group_packs(
+    order: impl IntoIterator<Item = String>,
+    place: impl Fn(&str) -> Option<Key>,
+    packs: &[Pack],
+) -> Vec<Entry> {
+    let order: Vec<String> = order.into_iter().collect();
+    let mut entries = group(order.iter().cloned(), &place);
+    if packs.is_empty() {
+        return entries;
+    }
+    let present: HashSet<&str> = order
+        .iter()
+        .map(String::as_str)
+        .filter(|id| place(id).is_some_and(|k| k.is_pack()))
+        .collect();
+    let slots: Vec<usize> = (0..entries.len())
+        .filter(|&i| entries[i].folder().is_some_and(Key::is_pack))
+        .collect();
+    let mut held: Vec<Entry> = slots.iter().map(|&i| entries[i].clone()).collect();
+    let rank = |e: &Entry| match e.folder() {
+        Some(Key::Pack(id)) => packs.iter().position(|p| p.id == *id).unwrap_or(usize::MAX),
+        _ => usize::MAX,
+    };
+    held.sort_by_key(rank);
+    for (&i, e) in slots.iter().zip(held) {
+        entries[i] = e;
+    }
+    let mut last: Option<usize> = None;
+    for pack in packs {
+        let key = Key::Pack(pack.id.clone());
+        let mut seen = HashSet::new();
+        let members: Vec<String> = pack
+            .addons
+            .iter()
+            .filter(|a| present.contains(a.as_str()) && seen.insert(a.as_str()))
+            .cloned()
+            .collect();
+        match entries.iter().position(|e| e.folder() == Some(&key)) {
+            Some(i) => {
+                entries[i] = Entry::Folder(key, members);
+                last = Some(i);
+            }
+            None if members.is_empty() => {}
+            None => {
+                let at = last.map_or(entries.len(), |i| i + 1);
+                entries.insert(at, Entry::Folder(key, members));
+                last = Some(at);
+            }
+        }
+    }
+    entries
+}
+
+/// The load order of `entries`: an addon listed twice loads the first time.
 pub fn flatten(entries: &[Entry]) -> Vec<String> {
+    let mut seen = HashSet::new();
     entries
         .iter()
         .flat_map(|e| match e {
             Entry::Addon(id) => std::slice::from_ref(id),
             Entry::Folder(_, members) => members.as_slice(),
         })
+        .filter(|id| seen.insert(id.as_str()))
         .cloned()
         .collect()
 }
@@ -276,15 +414,18 @@ pub fn move_addon(entries: &mut Vec<Entry>, id: &str, spot: &Spot) -> Option<Opt
 
 /// Moves the addons `ids` to `spot` together, in their load order, and
 /// returns each one that moved with the folder it is now in. Addons in Built
-/// In don't move, nothing moves into Built In or above it, and a spot between
-/// two of the moving addons moves nothing.
+/// In or a modpack don't move, nothing moves into Built In, a modpack or above
+/// Built In, and a spot between two of the moving addons moves nothing.
 pub fn move_addons(entries: &mut Vec<Entry>, ids: &[String], spot: &Spot) -> Vec<(String, Option<Key>)> {
+    if matches!(spot, Spot::In(Key::Pack(_), _)) {
+        return Vec::new();
+    }
     let picked: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let moving: Vec<String> = entries
         .iter()
         .flat_map(|e| match e {
             Entry::Addon(id) => std::slice::from_ref(id),
-            Entry::Folder(Key::BuiltIn, _) => &[],
+            Entry::Folder(k, _) if k.is_fixed() => &[],
             Entry::Folder(_, members) => members.as_slice(),
         })
         .filter(|id| picked.contains(id.as_str()))
@@ -330,7 +471,7 @@ pub fn move_addons(entries: &mut Vec<Entry>, ids: &[String], spot: &Spot) -> Vec
     entries.retain(|e| !loose(e));
     for e in entries.iter_mut() {
         if let Entry::Folder(k, members) = e
-            && *k != Key::BuiltIn
+            && !k.is_fixed()
         {
             members.retain(|id| !moves(id));
         }
@@ -377,7 +518,7 @@ pub fn move_folder(entries: &mut Vec<Entry>, key: &Key, to: usize) -> bool {
 pub fn step(entries: &[Entry], id: &str, up: bool) -> Option<Spot> {
     let (folder, j) = locate(entries, id)?;
     match folder {
-        Some(Key::BuiltIn) => None,
+        Some(Key::BuiltIn | Key::Pack(_)) => None,
         Some(k) => {
             let len = entries
                 .iter()
@@ -424,10 +565,15 @@ pub fn reorder(p: &mut Profile, order: &[String], add: &dyn Fn(&str) -> bool) {
 
 /// Puts the profile's addons in folder order; true when that moved any.
 pub fn arrange(p: &mut Profile, place: impl Fn(&str) -> Option<Key>) -> bool {
+    arrange_packs(p, place, &[])
+}
+
+/// [`arrange`] with the modpacks `packs`, whose addons load in the modpack's order.
+pub fn arrange_packs(p: &mut Profile, place: impl Fn(&str) -> Option<Key>, packs: &[Pack]) -> bool {
     if p.is_vanilla() {
         return false;
     }
-    let order = flatten(&group(p.addons.iter().map(|a| a.id.clone()), place));
+    let order = flatten(&group_packs(p.addons.iter().map(|a| a.id.clone()), place, packs));
     if p.addons.iter().map(|a| &a.id).eq(order.iter()) {
         return false;
     }
@@ -900,5 +1046,190 @@ mod tests {
         assert!(f.check_name("  ", None).is_err());
         assert!(f.check_name(&"x".repeat(41), None).is_err());
         assert!(f.check_name("2026 grid", None).is_ok());
+    }
+
+    fn pack(id: &str, addons: &[&str]) -> Pack {
+        Pack {
+            id: id.into(),
+            name: id.to_uppercase(),
+            icon: None,
+            addons: ids(addons),
+            unknown: BTreeMap::new(),
+        }
+    }
+
+    fn with_packs(packs: Vec<Pack>) -> Folders {
+        Folders {
+            packs,
+            ..Folders::default()
+        }
+    }
+
+    fn packed(f: &Folders) -> impl Fn(&str) -> Option<Key> + '_ {
+        move |id| match id {
+            "swofty.core" => Some(Key::BuiltIn),
+            _ => f.place(
+                id,
+                false,
+                place(id).and_then(|k| match k {
+                    Key::Category(c) => Some(c),
+                    _ => None,
+                }),
+            ),
+        }
+    }
+
+    #[test]
+    fn a_modpack_folder_holds_its_addons_in_its_own_order() {
+        let f = with_packs(vec![pack("seasons", &["s.one", "s.one-real", "s.two", "x.prog"])]);
+        let order = ids(&[
+            "swofty.core",
+            "x.a",
+            "s.two",
+            "x.prog",
+            "s.one-real",
+            "s.one",
+            "ai.one",
+        ]);
+        let entries = group_packs(order, packed(&f), &f.packs);
+        assert_eq!(
+            entries,
+            vec![
+                Entry::Folder(Key::BuiltIn, ids(&["swofty.core"])),
+                Entry::Addon("x.a".into()),
+                Entry::Folder(
+                    Key::Pack("seasons".into()),
+                    ids(&["s.one", "s.one-real", "s.two", "x.prog"])
+                ),
+                Entry::Folder(Key::Category(Category::Ai), ids(&["ai.one"])),
+            ],
+            "the addons a player already had moved in"
+        );
+    }
+
+    #[test]
+    fn a_shared_addon_shows_in_both_modpacks_and_loads_in_the_first() {
+        let mut f = with_packs(vec![
+            pack("a", &["x.one", "x.shared"]),
+            pack("b", &["x.shared", "x.two"]),
+        ]);
+        let order = ids(&["swofty.core", "x.two", "x.loose", "x.one", "x.shared"]);
+        let entries = group_packs(order.clone(), packed(&f), &f.packs);
+        assert_eq!(
+            entries,
+            vec![
+                Entry::Folder(Key::BuiltIn, ids(&["swofty.core"])),
+                Entry::Folder(Key::Pack("a".into()), ids(&["x.one", "x.shared"])),
+                Entry::Addon("x.loose".into()),
+                Entry::Folder(Key::Pack("b".into()), ids(&["x.shared", "x.two"])),
+            ]
+        );
+        assert_eq!(
+            flatten(&entries),
+            ids(&["swofty.core", "x.one", "x.shared", "x.loose", "x.two"])
+        );
+        let mut moved = entries.clone();
+        assert!(move_folder(&mut moved, &Key::Pack("b".into()), 1));
+        assert!(f.follow_packs(&moved));
+        assert_eq!(f.packs[0].id, "b");
+        let again = group_packs(flatten(&moved), packed(&f), &f.packs);
+        assert_eq!(
+            flatten(&again),
+            ids(&["swofty.core", "x.shared", "x.two", "x.one", "x.loose"]),
+            "moving b above a loads the shared addon in b"
+        );
+        assert_eq!(group_packs(flatten(&again), packed(&f), &f.packs), again);
+    }
+
+    #[test]
+    fn a_modpack_whose_addons_all_load_elsewhere_still_shows() {
+        let f = with_packs(vec![pack("a", &["x.one", "x.two"]), pack("b", &["x.two"])]);
+        let entries = group_packs(
+            ids(&["swofty.core", "x.one", "x.two", "x.c"]),
+            packed(&f),
+            &f.packs,
+        );
+        assert_eq!(
+            entries,
+            vec![
+                Entry::Folder(Key::BuiltIn, ids(&["swofty.core"])),
+                Entry::Folder(Key::Pack("a".into()), ids(&["x.one", "x.two"])),
+                Entry::Folder(Key::Pack("b".into()), ids(&["x.two"])),
+                Entry::Addon("x.c".into()),
+            ]
+        );
+        assert_eq!(flatten(&entries), ids(&["swofty.core", "x.one", "x.two", "x.c"]));
+    }
+
+    #[test]
+    fn nothing_moves_in_or_out_of_a_modpack() {
+        let f = with_packs(vec![pack("a", &["x.one", "x.two"])]);
+        let mut entries = group_packs(
+            ids(&["swofty.core", "x.one", "x.two", "x.c"]),
+            packed(&f),
+            &f.packs,
+        );
+        let before = entries.clone();
+        assert!(move_addons(&mut entries, &ids(&["x.one"]), &Spot::Top(3)).is_empty());
+        assert!(move_addons(&mut entries, &ids(&["x.c"]), &Spot::In(Key::Pack("a".into()), 0)).is_empty());
+        assert_eq!(step(&entries, "x.two", true), None);
+        assert_eq!(entries, before);
+        assert_eq!(
+            move_addons(&mut entries, &ids(&["x.c", "x.one"]), &Spot::Top(1)),
+            moved(&["x.c"], None),
+            "a ticked modpack addon stays while the others move"
+        );
+    }
+
+    #[test]
+    fn arranging_a_profile_follows_the_modpack_and_keeps_switches() {
+        let f = with_packs(vec![pack("p", &["s.one", "s.one-real", "x.prog"])]);
+        let mut p = Profile::new("t");
+        for (id, on) in [
+            ("x.prog", true),
+            ("x.a", true),
+            ("s.one-real", false),
+            ("s.one", true),
+        ] {
+            p.set_enabled(id, on).unwrap();
+        }
+        assert!(arrange_packs(&mut p, packed(&f), &f.packs));
+        let order: Vec<(&str, bool)> = p.addons.iter().map(|a| (a.id.as_str(), a.enabled)).collect();
+        assert_eq!(
+            order,
+            [
+                ("swofty.core", true),
+                ("s.one", true),
+                ("s.one-real", false),
+                ("x.prog", true),
+                ("x.a", true)
+            ]
+        );
+        assert!(!arrange_packs(&mut p, packed(&f), &f.packs));
+    }
+
+    #[test]
+    fn modpacks_are_kept_put_and_removed() {
+        let mut f = Folders::default();
+        f.put_pack(pack("a", &["x.one"]));
+        f.put_pack(pack("b", &["x.two"]));
+        f.put_pack(pack("a", &["x.one", "x.three"]));
+        assert_eq!(
+            f.packs.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b"]
+        );
+        assert_eq!(f.place("x.three", false, None), Some(Key::Pack("a".into())));
+        f.placed.insert("x.two".into(), "none".into());
+        assert_eq!(f.place("x.two", false, None), Some(Key::Pack("b".into())));
+        assert_eq!(f.name(&Key::Pack("a".into())), "A");
+        assert_eq!(Key::parse("pack:a"), Some(Key::Pack("a".into())));
+        f.set_collapsed(&Key::Pack("b".into()), true);
+        f.remove_pack("b");
+        assert_eq!(f.place("x.two", false, None), None);
+        assert!(f.collapsed.is_empty());
+        let json = serde_json::to_string(&f).unwrap();
+        assert_eq!(serde_json::from_str::<Folders>(&json).unwrap(), f);
+        let old: Folders = serde_json::from_str(r#"{"collapsed":["category:ai"]}"#).unwrap();
+        assert!(old.packs.is_empty());
     }
 }

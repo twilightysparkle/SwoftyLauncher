@@ -260,6 +260,25 @@ fn old_session_logs_are_kept_unless_clearing_is_turned_on() {
 }
 
 #[test]
+fn discord_rich_presence_is_opt_in_and_remembered() {
+    let mut config: Config = serde_json::from_str(r#"{ "discord_username": "player" }"#).unwrap();
+    assert!(!config.discord_rich_presence);
+    assert!(
+        serde_json::to_value(&config)
+            .unwrap()
+            .get("discord_rich_presence")
+            .is_none()
+    );
+    config.discord_rich_presence = true;
+    let json = serde_json::to_string(&config).unwrap();
+    assert!(
+        serde_json::from_str::<Config>(&json)
+            .unwrap()
+            .discord_rich_presence
+    );
+}
+
+#[test]
 fn starting_the_store_is_on_unless_turned_off() {
     assert!(Config::default().launch.start_store);
     let old: Config = serde_json::from_str(r#"{ "launch": { "winedebug": "-all" } }"#).unwrap();

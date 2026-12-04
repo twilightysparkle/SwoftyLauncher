@@ -9,12 +9,14 @@ mod shell;
 mod ui;
 
 use app::{app_log, chart_demo, dialog_keys, fonts};
+use services::discord_presence::Presence;
 use ui::theme;
 
 use gpui_kit::component::{TitleBar, v_flex};
 use gpui_kit::*;
 
 fn main() {
+    swofty_core::tls::install();
     if std::env::args().any(|a| a == "--selection-demo") {
         app::selection_demo::run();
         return;
@@ -31,6 +33,8 @@ fn main() {
     app_log::step("starting the app runtime");
     let app = gpui_kit::application().with_assets(gpui_kit::assets::AllAssets);
     let prepared = app.background_executor().spawn(async { shell::Prepared::load() });
+    let (presence, discord_worker) = Presence::start();
+    let discord_presence = presence.clone();
     app_log::step("app runtime ready, entering the event loop");
     app.run(move |cx| {
         app_log::step("event loop running");
@@ -58,7 +62,7 @@ fn main() {
             ..TitleBar::window_options()
         };
         let (main, _) = gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| Launcher::new(prepared, window, cx))
+            cx.new(|cx| Launcher::new(prepared, discord_presence, window, cx))
         })
         .expect("failed to open window");
         app_log::step("window opened");
@@ -70,6 +74,7 @@ fn main() {
         .detach();
         cx.activate(true);
     });
+    presence.shutdown(discord_worker);
 }
 
 struct Launcher {
@@ -77,12 +82,17 @@ struct Launcher {
 }
 
 impl Launcher {
-    fn new(prepared: Task<shell::Prepared>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        prepared: Task<shell::Prepared>,
+        discord_presence: Presence,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.spawn_in(window, async move |this, cx| {
             let prepared = prepared.await;
             app_log::step("store and library loaded");
             this.update_in(cx, |this, window, cx| {
-                let shell = cx.new(|cx| shell::Shell::new(prepared, window, cx));
+                let shell = cx.new(|cx| shell::Shell::new(prepared, discord_presence, window, cx));
                 shell.update(cx, |s, cx| {
                     s.restore_console(cx);
                     s.run_startup(window, cx);

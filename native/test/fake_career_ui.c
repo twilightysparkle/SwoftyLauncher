@@ -133,6 +133,8 @@ void push_impl(Wizard *w)
     *w->steps_e++ = last == 9 || last == 10 ? 5 : last == 0xb ? 14 : 6;
 }
 
+void push_after_settings_impl(Wizard *w) { *w->steps_e++ = 14; }
+
 static char confirm_seen[64];
 void record_confirm(const char *route) { snprintf(confirm_seen, sizeof confirm_seen, "%s", route); }
 
@@ -170,6 +172,7 @@ uint8_t setup_desc[0x20];
 _Bool fake_starts(void *, void *, const char *);
 Action *fake_route(uint8_t *item, Action *out);
 void fake_push(Wizard *w);
+void fake_push_after_settings(Wizard *w);
 void fake_confirm(const char *route, void *vm);
 int64_t fake_header_build(void *tabs, void *alloc, void *node, const void *group);
 void fake_tab_state(void *header, uint64_t tab, uint8_t visible, uint8_t enabled);
@@ -179,29 +182,25 @@ void fake_manager_ref(void);
 void fake_desc_ref(void);
 
 #define TAG(a) ".byte 0x48,0xB8,0x53,0x57,0x46,0x54," a "\n"
+// clang-format off
 __asm__(".section .xtls,\"xr\"\n"
-        ".globl fake_build_ref\nfake_build_ref:\n" TAG(
-            "0x43,0x52,0x45,0x46") "jmp build_ref_impl\n"
-                                   ".globl fake_list_loaded\nfake_list_loaded:\n" TAG(
-                                       "0x43,0x4C,0x53,0x54") "jmp list_loaded_impl\n"
-                                                              ".globl fake_post_line\nfake_post_line:\n" TAG(
-                                                                  "0x53,0x50,0x43,0x48") "jmp post_line_impl\n"
-                                                                                         ".globl fake_starts\nfake_starts:\n" TAG("0x53,0x54,0x46,0x31") "jmp starts_impl\n"
-                                                                                                                                                         ".globl fake_route\nfake_route:\n" TAG(
-                                                                                                                                                             "0x52,0x4F,0x55,0x54") "jmp route_impl\n"
-                                                                                                                                                                                    ".globl fake_push\nfake_push:\n" TAG(
-                                                                                                                                                                                        "0x50,0x55,0x53,0x48") "jmp push_impl\n"
-                                                                                                                                                                                                               ".globl fake_tab_state\nfake_tab_state:\n" TAG(
-                                                                                                                                                                                                                   "0x54,0x53,0x54,0x41") "jmp tab_state_impl\n"
-                                                                                                                                                                                                                                          ".globl fake_nestr\nfake_nestr:\n" TAG("0x4E,0x53,0x54,0x52") "jmp nestr_impl\n"
-                                                                                                                                                                                                                                                                                                        ".globl fake_confirm\nfake_confirm:\n"
-                                                                                                                                                                                                                                                                                                        "push %rsi\nsub $0x20, %rsp\nmov %rdx, %rsi\nmov %rcx, %rdx\n" TAG("0x43,0x4F,0x4E,0x46") "mov %rdx, %rcx\ncall record_confirm\nadd $0x20, %rsp\npop %rsi\nret\n"
-                                                                                                                                                                                                                                                                                                                                                                                                  ".globl fake_header_build\nfake_header_build:\n"
-                                                                                                                                                                                                                                                                                                                                                                                                  "sub $0x28, %rsp\n" TAG("0x54,0x41,0x42,0x53") "call build_tabs_impl\nadd $0x28, %rsp\nret\n"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                 ".globl fake_manager_ref\nfake_manager_ref:\n" TAG("0x47,0x4D,0x47,0x52") "lea game_manager_slot(%rip), %rax\nret\n"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           ".globl fake_desc_ref\nfake_desc_ref:\n" TAG(
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               "0x44,0x45,0x53,0x43") "lea setup_desc(%rip), %rax\nret\n"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      ".text\n");
+        ".globl fake_build_ref\nfake_build_ref:\n" TAG("0x43,0x52,0x45,0x46") "jmp build_ref_impl\n"
+        ".globl fake_list_loaded\nfake_list_loaded:\n" TAG("0x43,0x4C,0x53,0x54") "jmp list_loaded_impl\n"
+        ".globl fake_post_line\nfake_post_line:\n" TAG("0x53,0x50,0x43,0x48") "jmp post_line_impl\n"
+        ".globl fake_starts\nfake_starts:\n" TAG("0x53,0x54,0x46,0x31") "jmp starts_impl\n"
+        ".globl fake_route\nfake_route:\n" TAG("0x52,0x4F,0x55,0x54") "jmp route_impl\n"
+        ".globl fake_push\nfake_push:\n" TAG("0x50,0x55,0x53,0x48") "jmp push_impl\n"
+        ".globl fake_push_after_settings\nfake_push_after_settings:\n" TAG("0x50,0x53,0x45,0x54") "jmp push_after_settings_impl\n"
+        ".globl fake_tab_state\nfake_tab_state:\n" TAG("0x54,0x53,0x54,0x41") "jmp tab_state_impl\n"
+        ".globl fake_nestr\nfake_nestr:\n" TAG("0x4E,0x53,0x54,0x52") "jmp nestr_impl\n"
+        ".globl fake_confirm\nfake_confirm:\n"
+        "push %rsi\nsub $0x20, %rsp\nmov %rdx, %rsi\nmov %rcx, %rdx\n" TAG("0x43,0x4F,0x4E,0x46") "mov %rdx, %rcx\ncall record_confirm\nadd $0x20, %rsp\npop %rsi\nret\n"
+        ".globl fake_header_build\nfake_header_build:\n"
+        "sub $0x28, %rsp\n" TAG("0x54,0x41,0x42,0x53") "call build_tabs_impl\nadd $0x28, %rsp\nret\n"
+        ".globl fake_manager_ref\nfake_manager_ref:\n" TAG("0x47,0x4D,0x47,0x52") "lea game_manager_slot(%rip), %rax\nret\n"
+        ".globl fake_desc_ref\nfake_desc_ref:\n" TAG("0x44,0x45,0x53,0x43") "lea setup_desc(%rip), %rax\nret\n"
+        ".text\n");
+// clang-format on
 
 static void *vt_any[0x80];
 static void *vt_list[8], *vt_comp[0x60], *vt_emitter[16];

@@ -13,6 +13,10 @@
 //   rewrites the step it pushed.
 //   Wizard choices (wizard_choices.cpp) push their own option's next step here and send a My Team wizard through
 //   the team icons step.
+// - Game_CareerWizard_PushAfterSettings(wizard): runs when leaving Custom Settings (steps 7, 8,
+//   or 17) and pushes the next step byte directly onto +0xe0..+0xe8 without calling PushNextStep.
+//   Runs the same post-push choice and step-replacement pass so My Team Custom Settings also
+//   enters the team icons step.
 // - site_Game_CareerWizardConfirm_NextRoute: rdx is the route the confirm step picked, rsi the view
 //   model (+0x270 the wizard state); a registered route swap changes rdx.
 // - site_Game_DriverSelectHeader_BuildTabs: the call to the shared tab builder for the Choose
@@ -102,6 +106,23 @@ bool starts_in_f1(void *entrants, void *wizard_data, const char *group)
     return stock;
 }
 
+void after_step_pushed(void *wizard, const std::string &g, size_t before, const std::vector<uint8_t> &steps_before)
+{
+    uintptr_t at = 0;
+    size_t after = 0;
+    if (!last_byte(wizard, STEPS, at, after) || after != before + 1)
+        return;
+    choice_after_push(wizard, g, reinterpret_cast<uint8_t *>(at), steps_before);
+    uint8_t step = *reinterpret_cast<uint8_t *>(at);
+    uint32_t with = 0;
+    if (find(STEP, g, [&](const Entry &e) { return e.a == step && (with = e.b, true); }) && with != step) {
+        *reinterpret_cast<uint8_t *>(at) = uint8_t(with);
+        char a[8], b[8];
+        snprintf(a, sizeof a, "%u", step), snprintf(b, sizeof b, "%u", with);
+        note(3, "[wizard] %s: step %s replaced by step %s", g.c_str(), a, b);
+    }
+}
+
 void push_step(void *wizard)
 {
     if (!any.load() || !wizard)
@@ -126,17 +147,20 @@ void push_step(void *wizard)
     last_byte(wizard, STEPS, at, before);
     std::vector<uint8_t> steps_before = bytes(wizard, STEPS);
     orig_push(wizard);
-    size_t after = 0;
-    if (!last_byte(wizard, STEPS, at, after) || after != before + 1)
-        return;
-    choice_after_push(wizard, g, reinterpret_cast<uint8_t *>(at), steps_before);
-    uint8_t step = *reinterpret_cast<uint8_t *>(at);
-    if (find(STEP, g, [&](const Entry &e) { return e.a == step && (with = e.b, true); }) && with != step) {
-        *reinterpret_cast<uint8_t *>(at) = uint8_t(with);
-        char a[8], b[8];
-        snprintf(a, sizeof a, "%u", step), snprintf(b, sizeof b, "%u", with);
-        note(3, "[wizard] %s: step %s replaced by step %s", g.c_str(), a, b);
-    }
+    after_step_pushed(wizard, g, before, steps_before);
+}
+
+void push_after_settings(void *wizard)
+{
+    if (!any.load() || !wizard)
+        return orig_push_after_settings(wizard);
+    note_wizard(wizard);
+    choice_sweep(wizard);
+    std::string g = wizard_group(wizard);
+    std::vector<uint8_t> steps_before = bytes(wizard, STEPS);
+    size_t before = steps_before.size();
+    orig_push_after_settings(wizard);
+    after_step_pushed(wizard, g, before, steps_before);
 }
 
 void confirm_route(SwoftyContext *c)

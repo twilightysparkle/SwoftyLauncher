@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -99,6 +100,20 @@
 // balance nor the ledger the Finances screen lists carries them. Signings after that (the Driver Market, renewals) and
 // the weekly salaries are charged as usual. Without that binding the adopted team pays them.
 //
+// The title sponsor approaches: the department events' day pass (Career_DeptEvents_DayTick) gives a player team one
+// "Title Sponsor Signing Opportunity" for each threshold of the renown -> sponsor tier map (events +0x370, entries {f32
+// renown, f32 tier} at +0x388 up to the metadata bytes at +0x390) that its renown has reached and its team state's
+// passed list (+0xa78..+0xa80, f32) lacks: a random title sponsor of that tier (+0xd8 0, +0x110 the tier) the team has
+// no record of, scheduled for the next day, and the threshold goes on the list. An adopted team starts with its real
+// renown and an empty list, so it had one every five days through February and March (y11, y12). From the create call,
+// and from the load of an adopted career whose bank ledger holds no weekly entry yet (corporate income, sponsor
+// payment, running costs, salaries: types 2, 4, 11, 17), the wrap catches the team up on the first day pass that can
+// read it, before the pass runs: while its list is empty it discovers that random sponsor of each reached threshold
+// with Career_Sponsors_Discover, the end state of the event's MyTeamSponsorUnlockReward, and appends the threshold with
+// the list's allocator (+0xa70), so the pass finds them passed and schedules nothing. A pass that comes before the
+// sponsors hold the team gets the reached thresholds on the list for that pass only. Thresholds the team reaches later
+// raise their events as usual. Without those bindings the events come as before.
+//
 // The economy log, for any My Team career this wrap sees created and any My Team career that loads: the starting cash
 // inputs the bank reads in the call (Career_Unk_140c63160: the setup cash row [[setup +0x430] +0x2f0] +0x4b0 in the rows
 // at +0x498, else the background values at +0x4c0, posted as type 26), the team's bank ledger (type:amount per account,
@@ -149,19 +164,39 @@ constexpr uint8_t NO_ENGINE = 0xff;
 constexpr size_t MAX_STOCK_CARS = 64;
 constexpr uintptr_t ICON_BEGIN = 0x298, ICON_END = 0x2a0, ICON_CAP = 0x2a8, ICON_PICKED = 0x2b0;
 constexpr size_t ICON_ENTRY = 0x30, MAX_ICONS = 16;
+constexpr const char *DAY_TICK = "Career_DeptEvents_DayTick", *TEAM_STATE = "Career_DeptEvent_LookupOrAllocate",
+                     *RENOWN_DATA = "Career_Get_TeamRenownData", *DISCOVER = "Career_Sponsors_Discover";
+constexpr uintptr_t EVENTS_TIME = 0x318, EVENTS_SPONSORS = 0x320, EVENTS_RENOWN = 0x350, EVENTS_TIERS = 0x388,
+                    EVENTS_TIER_META = 0x390, TIME_MINUTES = 0x2b0, RENOWN_POINTS = 4;
+constexpr uintptr_t STATE_ALLOC = 0xa70, STATE_PASSED = 0xa78, STATE_PASSED_END = 0xa80, STATE_PASSED_CAP = 0xa88;
+constexpr uintptr_t SPONSOR_TEAMS = 0x298, SPONSOR_TEAM_KEY = 8, SPONSOR_RECORDS = 0x18, RECORD_SPONSOR_ID = 0x28,
+                    DEF_SLOT = 0xd8, DEF_TIER = 0x110;
+constexpr uintptr_t CTRL_WEAK = 0xc, CTRL_FREE = 8, ALLOC_GET = 0x18, ALLOC_FREE = 0x38;
+constexpr size_t SPONSOR_TEAM = 0x88, SPONSOR_RECORD = 0x160, MAX_SPONSOR_TEAMS = 64, MAX_RECORDS = 512;
+constexpr size_t TIER_ENTRY = 8, MAX_TIERS = 256, MAX_PASSED = 256;
+constexpr uint32_t MINUTES_PER_DAY = 0x5a0;
 
 using Create = void(void *setup, void *data);
 using AddTeam = void *(void *entrants, void *record, uint32_t *result);
 using DriverKit = void(void *self, uint32_t team);
 using ApplyTxn = void(void *account, void *txn);
+using DayTick = void(void *events, char flag);
+using TeamState = void *(void *events, uint8_t *key, char create);
+using RenownData = void *(void *rf, void *out, uint32_t team);
+using Discover = void(void *sponsors, int16_t id, uint32_t team);
+using AllocGet = void *(void *alloc, size_t bytes, size_t align);
+using AllocFree = void(void *alloc, void *block);
+using CtrlFree = void(void *ctrl);
 
 Create *orig_create = nullptr;
 AddTeam *orig_add_team = nullptr;
 DriverKit *orig_driver_kit = nullptr;
 ApplyTxn *orig_apply_txn = nullptr;
+DayTick *orig_day_tick = nullptr;
 std::atomic<uintptr_t> waive_from{0}, waive_to{0};
 std::atomic<uint32_t> waive_team{0}, waived_count{0};
 std::atomic<int64_t> waived_sum{0};
+std::atomic<uint32_t> catch_up_team{0}, catch_up_tries{0};
 std::atomic<uint32_t> building{0};
 std::atomic<bool> armed{false};
 std::atomic<uint32_t> substitute{0};
@@ -758,6 +793,291 @@ void close_waiver(const char *when)
                 team_tag(waive_team.load()).c_str(), waived_count.load(), (long long)waived_sum.load(), when);
 }
 
+std::vector<al::Threshold> sponsor_tiers(uintptr_t events)
+{
+    std::vector<al::Threshold> out;
+    uintptr_t b = 0, meta = 0;
+    if (!mem::read(events + EVENTS_TIERS, b) || !mem::read(events + EVENTS_TIER_META, meta) || !b || meta < b ||
+        (meta - b) % TIER_ENTRY || (meta - b) / TIER_ENTRY > MAX_TIERS || !mem::readable(meta, (meta - b) / TIER_ENTRY) ||
+        (meta != b && !mem::readable(b, meta - b)))
+        return out;
+    for (size_t i = 0; i < (meta - b) / TIER_ENTRY; ++i) {
+        uint8_t used = 0;
+        al::Threshold t;
+        if (mem::read(meta + i, used) && used && mem::read(b + i * TIER_ENTRY, t.renown) &&
+            mem::read(b + i * TIER_ENTRY + sizeof(float), t.tier))
+            out.push_back(t);
+    }
+    return out;
+}
+
+bool passed_list(uintptr_t st, std::vector<float> &out)
+{
+    uintptr_t b = 0, e = 0;
+    if (!mem::read(st + STATE_PASSED, b) || !mem::read(st + STATE_PASSED_END, e) || e < b || (e - b) % sizeof(float) ||
+        (e - b) / sizeof(float) > MAX_PASSED || (b != e && !mem::readable(b, e - b)))
+        return false;
+    for (uintptr_t p = b; p < e; p += sizeof(float)) {
+        float f = 0.0f;
+        mem::read(p, f);
+        out.push_back(f);
+    }
+    return true;
+}
+
+bool pass_threshold(uintptr_t st, float renown)
+{
+    uintptr_t alloc = 0, vt = 0, get = 0, release = 0, b = 0, e = 0;
+    uint64_t cap = 0;
+    if (!mem::read(st + STATE_ALLOC, alloc) || !mem::object_like(alloc) || !mem::read(alloc, vt) ||
+        !mem::read(vt + ALLOC_GET, get) || !mem::read(vt + ALLOC_FREE, release) || !mem::in_image(get) ||
+        !mem::in_image(release) || !mem::read(st + STATE_PASSED, b) || !mem::read(st + STATE_PASSED_END, e) ||
+        !mem::read(st + STATE_PASSED_CAP, cap) || e < b)
+        return false;
+    uint64_t n = (e - b) / sizeof(float);
+    if (n < cap) {
+        *reinterpret_cast<float *>(e) = renown;
+        *reinterpret_cast<uintptr_t *>(st + STATE_PASSED_END) = e + sizeof(float);
+        return true;
+    }
+    uint64_t grown = std::max(n + n / 2, n + 1);
+    auto block = reinterpret_cast<uintptr_t>(
+        reinterpret_cast<AllocGet *>(get)(reinterpret_cast<void *>(alloc), grown * sizeof(float), alignof(float)));
+    if (!block)
+        return false;
+    if (n)
+        std::memcpy(reinterpret_cast<void *>(block), reinterpret_cast<const void *>(b), n * sizeof(float));
+    *reinterpret_cast<float *>(block + n * sizeof(float)) = renown;
+    if (b)
+        reinterpret_cast<AllocFree *>(release)(reinterpret_cast<void *>(alloc), reinterpret_cast<void *>(b));
+    *reinterpret_cast<uintptr_t *>(st + STATE_PASSED) = block;
+    *reinterpret_cast<uintptr_t *>(st + STATE_PASSED_END) = block + (n + 1) * sizeof(float);
+    *reinterpret_cast<uint64_t *>(st + STATE_PASSED_CAP) = grown;
+    return true;
+}
+
+void release_weak(uintptr_t ctrl)
+{
+    uintptr_t vt = 0, fn = 0;
+    if (!ctrl || !mem::read(ctrl, vt))
+        return;
+    if (__atomic_sub_fetch(reinterpret_cast<volatile int32_t *>(ctrl + CTRL_WEAK), 1, __ATOMIC_ACQ_REL) != 0)
+        return;
+    if (mem::in_image(vt) && mem::read(vt + CTRL_FREE, fn) && mem::in_image(fn))
+        reinterpret_cast<CtrlFree *>(fn)(reinterpret_cast<void *>(ctrl));
+}
+
+bool team_renown(uintptr_t events, uint32_t team, float &points)
+{
+    auto fn = reinterpret_cast<RenownData *>(swofty::api->resolve(RENOWN_DATA));
+    uintptr_t rf = 0;
+    if (!fn || !mem::read(events + EVENTS_RENOWN, rf) || !rf)
+        return false;
+    uintptr_t weak[2] = {0, 0};
+    fn(reinterpret_cast<void *>(rf), weak, team);
+    int32_t strong = 0;
+    bool ok = weak[0] && weak[1] && mem::read(weak[1] + sizeof(void *), strong) && strong > 0 &&
+              mem::read(weak[0] + RENOWN_POINTS, points);
+    release_weak(weak[1]);
+    return ok;
+}
+
+bool team_records(uintptr_t sponsors, uint32_t team, std::vector<int16_t> &owned)
+{
+    uintptr_t b = 0, e = 0;
+    if (!span(sponsors + SPONSOR_TEAMS, SPONSOR_TEAM, MAX_SPONSOR_TEAMS, b, e))
+        return false;
+    for (uintptr_t t = b; t < e; t += SPONSOR_TEAM) {
+        uint32_t key = 0;
+        uintptr_t rb = 0, re = 0;
+        if (!mem::read(t + SPONSOR_TEAM_KEY, key) || !al::same_team(key, team))
+            continue;
+        if (!span(t + SPONSOR_RECORDS, SPONSOR_RECORD, MAX_RECORDS, rb, re))
+            return false;
+        for (uintptr_t r = rb; r < re; r += SPONSOR_RECORD) {
+            int16_t id = NO_SPONSOR;
+            if (mem::read(r + RECORD_SPONSOR_ID, id))
+                owned.push_back(id);
+        }
+        return true;
+    }
+    return false;
+}
+
+std::vector<al::Sponsor> title_sponsors(uintptr_t sponsors)
+{
+    std::vector<al::Sponsor> out;
+    for (uintptr_t def : sponsor_defs(sponsors, SPONSOR_DEFS)) {
+        al::Sponsor s;
+        if (mem::read(def + DEF_ID, s.id) && mem::read(def + DEF_SLOT, s.slot) && mem::read(def + DEF_TIER, s.tier))
+            out.push_back(s);
+    }
+    return out;
+}
+
+std::string sponsor_code(uintptr_t sponsors, int16_t id)
+{
+    for (uintptr_t def : sponsor_defs(sponsors, SPONSOR_DEFS)) {
+        int16_t at = NO_SPONSOR;
+        uintptr_t text = 0;
+        std::string code;
+        if (mem::read(def + DEF_ID, at) && at == id && mem::read(def + DEF_NAME, text) && mem::c_string(text, code))
+            return code;
+    }
+    return std::to_string(id);
+}
+
+enum class Step { done, wait };
+
+struct Hold {
+    uintptr_t state = 0;
+    size_t keep = 0;
+};
+
+Step catch_up(uintptr_t events, uint32_t team, bool first, bool last, Hold &hold)
+{
+    auto state_of = reinterpret_cast<TeamState *>(swofty::api->resolve(TEAM_STATE));
+    auto discover = reinterpret_cast<Discover *>(swofty::api->resolve(DISCOVER));
+    std::string name = team_tag(team);
+    uint32_t key = team, minutes = 0;
+    uintptr_t sponsors = 0, time = 0, st = 0;
+    std::vector<float> passed;
+    float renown = 0.0f;
+    if (!state_of || !discover || !mem::read(events + EVENTS_SPONSORS, sponsors) || !mem::object_like(sponsors) ||
+        !mem::read(events + EVENTS_TIME, time) || !time || !mem::read(time + TIME_MINUTES, minutes) ||
+        !team_renown(events, team, renown) ||
+        !(st = reinterpret_cast<uintptr_t>(state_of(reinterpret_cast<void *>(events), reinterpret_cast<uint8_t *>(&key), 1))) ||
+        !passed_list(st, passed)) {
+        if (first || last)
+            swofty::log("[myteam] adopt: the day pass has no department events state, renown or calendar to read for %s%s",
+                        name.c_str(), last ? "; its title sponsor approaches come as events" : " yet");
+        return Step::wait;
+    }
+    uint32_t today = uint16_t(minutes / MINUTES_PER_DAY);
+    if (!passed.empty()) {
+        swofty::log("[myteam] adopt: %s already has %zu title sponsor thresholds passed on day %u, so the day pass raises "
+                    "only the ones it reaches later",
+                    name.c_str(), passed.size(), today);
+        return Step::done;
+    }
+    std::vector<al::Threshold> tiers = sponsor_tiers(events);
+    std::vector<size_t> due = al::reached(tiers, renown, passed);
+    std::vector<int16_t> owned;
+    if (!team_records(sponsors, team, owned)) {
+        if (first || last)
+            swofty::log("[myteam] adopt: %s has no sponsor records on day %u%s", name.c_str(), today,
+                        last ? "; its title sponsor approaches come as events"
+                             : " yet; its reached thresholds are held passed for each day pass until it has");
+        if (last)
+            return Step::wait;
+        hold.state = st;
+        hold.keep = passed.size();
+        for (size_t i : due)
+            pass_threshold(st, tiers[i].renown);
+        return Step::wait;
+    }
+    std::vector<al::Sponsor> all = title_sponsors(sponsors);
+    std::mt19937 roll(team ^ today);
+    std::vector<int16_t> found;
+    std::string list;
+    size_t done = 0;
+    for (size_t i : due) {
+        std::vector<int16_t> ids = al::discoverable(all, tiers[i].tier, owned);
+        if (!ids.empty()) {
+            int16_t id = ids[roll() % ids.size()];
+            discover(reinterpret_cast<void *>(sponsors), id, team);
+            owned.push_back(id);
+            found.push_back(id);
+            char part[96];
+            snprintf(part, sizeof part, "%s%s (tier %.0f, renown %.0f)", list.empty() ? "" : ", ",
+                     sponsor_code(sponsors, id).c_str(), tiers[i].tier, tiers[i].renown);
+            list += part;
+        }
+        if (!pass_threshold(st, tiers[i].renown)) {
+            swofty::log("[myteam] adopt: %s: threshold %.0f could not go on its passed list; the day pass raises its "
+                        "event",
+                        name.c_str(), tiers[i].renown);
+            break;
+        }
+        ++done;
+    }
+    std::vector<int16_t> now;
+    team_records(sponsors, team, now);
+    size_t kept = 0;
+    for (int16_t id : found)
+        kept += std::count(now.begin(), now.end(), id) ? 1 : 0;
+    swofty::log("[myteam] adopt: %s starts at renown %.0f on day %u: %zu of the %zu title sponsor thresholds passed with "
+                "no approach event; discovered %s (%zu of %zu on its records); thresholds it reaches later raise their "
+                "events",
+                name.c_str(), renown, today, done, tiers.size(), list.empty() ? "none" : list.c_str(), kept, found.size());
+    return Step::done;
+}
+
+void day_tick(void *events, char flag)
+{
+    uint32_t team = catch_up_team.load();
+    Hold hold;
+    if (team && events) {
+        uint32_t tries = catch_up_tries.fetch_add(1);
+        bool last = tries >= al::CATCH_UP_TRIES;
+        if (catch_up(reinterpret_cast<uintptr_t>(events), team, tries == 0, last, hold) == Step::done || last)
+            catch_up_team.compare_exchange_strong(team, 0);
+    }
+    orig_day_tick(events, flag);
+    uintptr_t b = 0;
+    if (hold.state && mem::read(hold.state + STATE_PASSED, b))
+        *reinterpret_cast<uintptr_t *>(hold.state + STATE_PASSED_END) = b + hold.keep * sizeof(float);
+}
+
+void open_catch_up(uint32_t team)
+{
+    catch_up_tries = 0;
+    catch_up_team = team;
+}
+
+bool ledger_types(uintptr_t bank, uint32_t team, std::vector<uint8_t> &out)
+{
+    uintptr_t b = 0, e = 0;
+    if (!mem::object_like(bank) || !span(bank + BANK_TEAMS, BANK_TEAM, MAX_BANK_TEAMS, b, e))
+        return false;
+    for (uintptr_t t = b; t < e; t += BANK_TEAM) {
+        uint32_t key = 0;
+        uintptr_t ab = 0, ae = 0;
+        if (!mem::read(t + BANK_TEAM_KEY, key) || !al::same_team(key, team))
+            continue;
+        if (!span(t + BANK_ACCOUNTS, BANK_ACCOUNT, MAX_ACCOUNTS, ab, ae))
+            return false;
+        for (uintptr_t a = ab; a < ae; a += BANK_ACCOUNT) {
+            uintptr_t lb = 0, le = 0;
+            if (!span(a + ACCOUNT_LEDGER, LEDGER_ENTRY, MAX_LEDGER, lb, le))
+                return false;
+            for (uintptr_t x = lb; x < le; x += LEDGER_ENTRY) {
+                uint8_t type = 0;
+                if (mem::read(x, type))
+                    out.push_back(type);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+void catch_up_at_load(uintptr_t e, uint32_t team)
+{
+    std::vector<uint8_t> types;
+    bool read = ledger_types(e ? career::game::component(e, BANK) : 0, team, types);
+    if (!read || al::started(types)) {
+        swofty::log("[myteam] adopt: %s is past its first week (its bank ledger %s), so its title sponsor thresholds "
+                    "raise their events as usual",
+                    team_tag(team).c_str(), read ? "holds weekly entries" : "does not read");
+        return;
+    }
+    swofty::log("[myteam] adopt: %s loads in its first week (%zu bank ledger entries, none weekly); the first day pass "
+                "that reads it catches up its title sponsor thresholds",
+                team_tag(team).c_str(), types.size());
+    open_catch_up(team);
+}
+
 void apply_txn(void *account, void *txn)
 {
     uintptr_t from = waive_from.load(), t = reinterpret_cast<uintptr_t>(txn);
@@ -860,6 +1180,7 @@ void create(void *setup, void *data)
     bool sponsor = set_sponsor(s, d, key);
     log_cash(s, d);
     building = key;
+    open_catch_up(key);
     orig_create(setup, data);
     building = 0;
     substitute = 0;
@@ -938,6 +1259,13 @@ private:
             swofty::log("[myteam] adopt: %s does not resolve; an adopted team pays its own drivers' signing bonuses at its "
                         "start",
                         APPLY_TXN);
+        if (swofty::api->resolve(DAY_TICK) && swofty::api->resolve(TEAM_STATE) && swofty::api->resolve(RENOWN_DATA) &&
+            swofty::api->resolve(DISCOVER))
+            set.mixins.push_back({DAY_TICK, SWOFTY_MIXIN_WRAP, 100, (void *)&day_tick, (void **)&orig_day_tick});
+        else
+            swofty::log("[myteam] adopt: %s, %s, %s or %s does not resolve; an adopted team gets an approach event for "
+                        "each title sponsor threshold its renown already passed",
+                        DAY_TICK, TEAM_STATE, RENOWN_DATA, DISCOVER);
         out.push_back(set);
     }
 
@@ -998,8 +1326,10 @@ void career_loaded()
     info.size = sizeof info;
     if (!armed.load() || team(&info) != SWOFTY_ASSET_OK)
         return;
-    if (info.flags & SWOFTY_MY_TEAM_EXISTING)
+    if (info.flags & SWOFTY_MY_TEAM_EXISTING) {
         trim_world(career::ui::loaded_setup_component(), info.team_label);
+        catch_up_at_load(live::entity(), al::team_key(info.team_stat) | info.team_kind);
+    }
     log_economy(live::entity(), al::team_key(info.team_stat) | info.team_kind, "at load");
 }
 
@@ -1026,6 +1356,7 @@ void hub_entered() { close_waiver("Team HQ opened"); }
 void career_unloaded()
 {
     close_waiver("the career unloaded");
+    catch_up_team = 0;
     std::lock_guard<std::mutex> g(lock);
     if (state.pending && !state.path.empty()) {
         swofty::log("[myteam] adopt: the career built with %s unloaded; the adoption is done", label(state.team, true).c_str());

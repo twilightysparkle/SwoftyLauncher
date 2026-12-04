@@ -48,6 +48,7 @@ struct ChoiceEntry {
 
 extern StartsInF1 *orig_starts;
 extern PushStep *orig_push;
+extern PushStep *orig_push_after_settings;
 extern BuildTabs *orig_tabs;
 extern SetTabState *orig_tab_state;
 
@@ -89,6 +90,7 @@ template <class F> bool find(Kind kind, const std::string &group, F &&match)
 // The wraps and the site the wizard's mixin sets install (wizard_hooks.cpp).
 bool starts_in_f1(void *entrants, void *wizard_data, const char *group);
 void push_step(void *wizard);
+void push_after_settings(void *wizard);
 void confirm_route(SwoftyContext *c);
 int64_t build_tabs(void *tabs, void *alloc, void *node, const void *group);
 void tab_state(void *header, uint64_t tab, uint8_t content_visible, uint8_t enabled);

@@ -8,6 +8,7 @@ use swofty_i18n::trf;
 
 pub(crate) struct Prefs {
     pub(crate) developer_mode: bool,
+    pub(crate) discord_rich_presence: bool,
     /// `clear_old_session_logs` from config.json: opt-in, old session logs are cleared at start.
     pub(crate) clear_old_session_logs: bool,
     /// `time_trial_boards` from config.json: on unless turned off, uploads completed Time Trial laps.
@@ -31,6 +32,7 @@ impl Prefs {
     pub(crate) fn from_config(config: &Config) -> Self {
         Self {
             developer_mode: config.developer,
+            discord_rich_presence: config.discord_rich_presence,
             clear_old_session_logs: config.clear_old_session_logs,
             time_trial_boards: config.time_trial_boards,
             use_profiles: config.use_profiles,
@@ -98,6 +100,25 @@ impl Shell {
             window.notify(Notification::error(e.to_string()), cx);
         }
         self.prefs.start_store = config.launch.start_store;
+        cx.notify();
+    }
+
+    pub(crate) fn set_discord_rich_presence(
+        &mut self,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut config = self.store.config();
+        config.discord_rich_presence = on;
+        match self.store.save_config(&config) {
+            Ok(()) => self.prefs.discord_rich_presence = on,
+            Err(e) => {
+                crate::app::app_log::action("save settings").failed(&e);
+                window.notify(Notification::error(e.to_string()), cx);
+            }
+        }
+        self.update_discord_presence();
         cx.notify();
     }
 

@@ -2,8 +2,8 @@
 //!
 //! `GET /v1/modules` lists, per module name, the newest version that speaks the abi the launcher asks for.
 //! [`ensure`] keeps a verified copy under `<data>/modules/<name>/<platform>/<version>/` and hands out a
-//! [`Module`] only after the file's size, sha256 and Ed25519 signature check out against the key pinned in
-//! [`crate::online::server::integrity`]. The file comes from the offer's `cdn_url` when it has one and that
+//! [`Module`] only after the file's size, sha256 and Ed25519 and ML-DSA-65 signatures check out against the
+//! keys pinned in [`crate::online::server::integrity`] ([`fetch::Keys`]). The file comes from the offer's `cdn_url` when it has one and that
 //! copy verifies, else from the server. Every failure is an [`Unavailable`] with one sentence for the log or
 //! the page; the launcher goes on without the module.
 
@@ -17,13 +17,13 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use self::fetch::OFFER_FILE;
 pub use self::fetch::Retry;
 #[cfg(test)]
 use self::fetch::cdn_link;
+use self::fetch::{Keys, OFFER_FILE};
 use crate::game_folder::baseline::sha256_bytes;
 use crate::online::server::api::{Api, ApiError};
-use crate::online::server::integrity::{PUBLIC_KEY, decode, valid_version};
+use crate::online::server::integrity::valid_version;
 
 const SIGNED_PREFIX: &str = "swofty-module-v1";
 const MAX_SIZE: u64 = 64 * 1024 * 1024;
@@ -168,8 +168,11 @@ struct Offer {
     sha256: String,
     size: u64,
     signature: String,
+    /// Empty from a server that signs with Ed25519 only, which [`fetch::signed_by`] refuses.
+    #[serde(default)]
+    ml_dsa_signature: String,
     file: String,
-    /// Where the same bytes are served without the sign-in; the size, sha256 and signature are checked the same.
+    /// Where the same bytes are served without the sign-in; the size, sha256 and signatures are checked the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cdn_url: Option<String>,
 }
@@ -239,8 +242,16 @@ pub fn ensure(
     if let Some(found) = local(name) {
         return found;
     }
-    let key = decode(PUBLIC_KEY).ok_or("the pinned module key is not valid base64")?;
-    ensure_retrying(data, api, name, platform, abi, &key, &Retry::default(), out)
+    ensure_retrying(
+        data,
+        api,
+        name,
+        platform,
+        abi,
+        &Keys::pinned()?,
+        &Retry::default(),
+        out,
+    )
 }
 
 #[cfg(test)]
@@ -250,9 +261,9 @@ pub(crate) fn ensure_with(
     name: &str,
     platform: &str,
     abi: u32,
-    key: &[u8],
+    keys: &Keys,
 ) -> Result<Module, Unavailable> {
-    ensure_retrying(data, api, name, platform, abi, key, &Retry::none(), &|_| {})
+    ensure_retrying(data, api, name, platform, abi, keys, &Retry::none(), &|_| {})
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -262,7 +273,7 @@ fn ensure_retrying(
     name: &str,
     platform: &str,
     abi: u32,
-    key: &[u8],
+    keys: &Keys,
     retry: &Retry,
     out: &dyn Fn(&str),
 ) -> Result<Module, Unavailable> {
@@ -270,7 +281,7 @@ fn ensure_retrying(
         return Err("the module name is not a plain name".into());
     }
     let source = Server { name, platform, abi };
-    let f = fetch::ensure(data, api, &source, key, retry, &format!("module {name}"), out)?;
+    let f = fetch::ensure(data, api, &source, keys, retry, &format!("module {name}"), out)?;
     if let Some(why) = &f.fallback {
         out(&format!(
             "module {name}: the server's copy could not be had ({why}); using the cached copy {}, verified offline",
@@ -350,11 +361,11 @@ impl fetch::Source for Server<'_> {
         Unavailable::answered(e)
     }
 
-    fn check(&self, key: &[u8], offer: &Offer) -> Result<(), Unavailable> {
+    fn check(&self, keys: &Keys, offer: &Offer) -> Result<(), Unavailable> {
         if offer.name != self.name || offer.platform != self.platform || offer.abi != self.abi {
             return Err("the offer is for another module, platform or abi".into());
         }
-        check(key, offer)
+        check(keys, offer)
     }
 
     fn download(&self, api: &Api, offer: &Offer, timeout: Duration) -> Result<Vec<u8>, ApiError> {
@@ -366,9 +377,9 @@ impl fetch::Source for Server<'_> {
     }
 }
 
-/// Everything about an offer that can be judged without the file: its fields are plain and its signature
-/// is the pinned key's.
-fn check(key: &[u8], offer: &Offer) -> Result<(), Unavailable> {
+/// Everything about an offer that can be judged without the file: its fields are plain and its signatures
+/// are the pinned keys'.
+fn check(keys: &Keys, offer: &Offer) -> Result<(), Unavailable> {
     if !valid_name(&offer.name) || !valid_name(&offer.platform) {
         return Err("the offered name is not a plain name".into());
     }
@@ -379,7 +390,12 @@ fn check(key: &[u8], offer: &Offer) -> Result<(), Unavailable> {
         return Err("the offered file name is not a plain file name".into());
     }
     fetch::plain(&offer.version, &offer.sha256, offer.size, MAX_SIZE)?;
-    fetch::signed_by(key, &signed_message(offer), &offer.signature)
+    fetch::signed_by(
+        keys,
+        &signed_message(offer),
+        &offer.signature,
+        &offer.ml_dsa_signature,
+    )
 }
 
 fn signed_message(offer: &Offer) -> Vec<u8> {

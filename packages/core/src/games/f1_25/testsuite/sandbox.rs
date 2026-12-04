@@ -135,9 +135,9 @@ impl Status {
 }
 
 fn token() -> std::io::Result<String> {
-    use ring::rand::SecureRandom;
+    use aws_lc_rs::rand::SecureRandom;
     let mut b = [0u8; 16];
-    ring::rand::SystemRandom::new()
+    aws_lc_rs::rand::SystemRandom::new()
         .fill(&mut b)
         .map_err(|_| std::io::Error::other("no system randomness for the run token"))?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())

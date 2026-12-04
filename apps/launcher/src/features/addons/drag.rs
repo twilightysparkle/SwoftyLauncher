@@ -137,6 +137,7 @@ impl Shell {
             && m.source != Source::Builtin
             && !m.manifest.is_builtin()
             && !PINNED.contains(&m.manifest.id.as_str())
+            && self.library.folders.pack_of(&m.manifest.id).is_none()
     }
 
     /// What dragging the row `id` moves: every ticked addon that can move when
@@ -210,8 +211,11 @@ impl Shell {
             } => None,
             AddonListItem::Folder { key, .. } if *dragging == Dragging::Folder(key.clone()) => None,
             AddonListItem::Addon { id, .. } if dragging.carries(id) => None,
-            AddonListItem::Folder { key, at, open, .. } => Some(match folder_drag {
+            AddonListItem::Folder { key, at, open, .. } => Some(match folder_drag || key.is_pack() {
                 true if frac < 0.5 => mark(Spot::Top(*at), ix, Edge::Above, false),
+                true if key.is_pack() && !folder_drag && !open => {
+                    mark(Spot::Top(at + 1), ix, Edge::Below, false)
+                }
                 true => after(key, *at, ix),
                 false if frac < 0.3 => mark(Spot::Top(*at), ix, Edge::Above, false),
                 false if !open && frac > 0.7 => mark(Spot::Top(at + 1), ix, Edge::Below, false),
@@ -236,7 +240,7 @@ impl Shell {
                 nested: Some((key, j)),
                 ..
             } => {
-                if !folder_drag {
+                if !folder_drag && !key.is_pack() {
                     return Some(match frac < 0.5 {
                         true => mark(Spot::In(key.clone(), *j), ix, Edge::Above, true),
                         false => mark(Spot::In(key.clone(), j + 1), ix, Edge::Below, true),
@@ -288,6 +292,18 @@ impl Shell {
                 if let Spot::Top(to) = drop.spot
                     && folders::move_folder(&mut entries, key, to)
                 {
+                    let mut f = self.library.folders.clone();
+                    if key.is_pack() && f.follow_packs(&entries) {
+                        if let Err(e) = self.store.save_folders(&f) {
+                            crate::app::app_log::action("save folders").failed(&e);
+                            window.notify(Notification::error(e.to_string()), cx);
+                            return;
+                        }
+                        if folders::flatten(&entries) == folders::flatten(&self.library.entries) {
+                            self.reload(cx);
+                            return;
+                        }
+                    }
                     self.save_order(entries, Vec::new(), window, cx);
                 }
             }

@@ -53,6 +53,38 @@ fn apply_fix_writes_the_order_and_the_folders_together() {
 }
 
 #[test]
+fn apply_fix_keeps_the_modpacks_in_their_new_order() {
+    use crate::profile::folders::{Folders, Pack};
+    let root = tmp("apply-fix-packs");
+    let store = Store::new(&root);
+    let mut p = store.profile(DEFAULT_PROFILE).unwrap();
+    for id in ["e.a", "e.last", "r.a"] {
+        p.set_enabled(id, true).unwrap();
+    }
+    store.save_profile(&p).unwrap();
+    let pack = |id: &str, addons: &[&str]| Pack {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        icon: None,
+        addons: addons.iter().map(|a| (*a).to_owned()).collect(),
+        unknown: Default::default(),
+    };
+    let mut f = Folders::default();
+    f.put_pack(pack("e", &["e.a", "e.last"]));
+    f.put_pack(pack("r", &["r.a"]));
+    store.save_folders(&f).unwrap();
+    let plan = crate::profile::order::FixPlan {
+        order: [CORE_ID, "r.a", "e.a", "e.last"].map(str::to_owned).to_vec(),
+        ejected: Vec::new(),
+        moved: 3,
+    };
+    store.apply_fix(DEFAULT_PROFILE, &plan, &|_| None).unwrap();
+    let packs: Vec<String> = store.folders().packs.into_iter().map(|p| p.id).collect();
+    assert_eq!(packs, ["r", "e"]);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn installs_template_addon_and_keeps_core() {
     let root = tmp("addons");
     let store = Store::new(&root);

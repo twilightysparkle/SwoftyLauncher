@@ -1,6 +1,6 @@
 use super::*;
-use crate::online::server::integrity::tests::{Route, b64, json, pair, serve};
-use ring::signature::{Ed25519KeyPair, KeyPair};
+use crate::online::server::integrity::decode;
+use crate::online::server::integrity::tests::{Pair, Route, json, pair, serve};
 
 const BYTES: &[u8] = b"MZ not really a dll";
 const NAME: &str = "tt-game";
@@ -8,12 +8,13 @@ const FILE: &str = "swofty_tt.dll";
 const LIST: &str = "/v1/modules?";
 const DOWNLOAD: &str = "/v1/modules/file?";
 
-pub(crate) fn offer_of(key: &Ed25519KeyPair, version: &str, abi: u32, bytes: &[u8]) -> serde_json::Value {
+pub(crate) fn offer_of(key: &Pair, version: &str, abi: u32, bytes: &[u8]) -> serde_json::Value {
     let sha = sha256_bytes(bytes);
     let msg = format!("swofty-module-v1\0{NAME}\0{WINDOWS}\0{version}\0{abi}\0{sha}");
+    let (signature, ml_dsa_signature) = key.sign(msg.as_bytes());
     serde_json::json!({
         "name": NAME, "platform": WINDOWS, "version": version, "abi": abi, "sha256": sha,
-        "size": bytes.len(), "signature": b64(key.sign(msg.as_bytes()).as_ref()), "file": FILE,
+        "size": bytes.len(), "signature": signature, "ml_dsa_signature": ml_dsa_signature, "file": FILE,
         "url": format!("/v1/modules/file?name={NAME}&platform={WINDOWS}&version={version}"),
     })
 }
@@ -38,19 +39,12 @@ fn base(d: &Path) -> PathBuf {
 
 fn ask(
     d: &Path,
-    key: &Ed25519KeyPair,
+    key: &Pair,
     routes: Vec<Route>,
     requests: usize,
 ) -> (Result<Module, Unavailable>, Vec<String>) {
     let (url, seen, t) = serve(routes, requests);
-    let got = ensure_with(
-        d,
-        &Api::with_server(&url, "tok"),
-        NAME,
-        WINDOWS,
-        1,
-        key.public_key().as_ref(),
-    );
+    let got = ensure_with(d, &Api::with_server(&url, "tok"), NAME, WINDOWS, 1, &key.keys());
     t.join().unwrap();
     let seen = seen.lock().unwrap().clone();
     (got, seen)
@@ -58,7 +52,7 @@ fn ask(
 
 fn run(
     name: &str,
-    key: &Ed25519KeyPair,
+    key: &Pair,
     routes: Vec<Route>,
     requests: usize,
 ) -> (Result<Module, Unavailable>, PathBuf, Vec<String>) {
@@ -82,22 +76,22 @@ fn hangs_up() -> String {
     url
 }
 
-fn offline(d: &Path, key: &Ed25519KeyPair, abi: u32) -> Result<Module, Unavailable> {
+fn offline(d: &Path, key: &Pair, abi: u32) -> Result<Module, Unavailable> {
     offline_at(d, key, abi, &hangs_up())
 }
 
-fn offline_at(d: &Path, key: &Ed25519KeyPair, abi: u32, server: &str) -> Result<Module, Unavailable> {
+fn offline_at(d: &Path, key: &Pair, abi: u32, server: &str) -> Result<Module, Unavailable> {
     ensure_with(
         d,
         &Api::with_server(server, "tok"),
         NAME,
         WINDOWS,
         abi,
-        key.public_key().as_ref(),
+        &key.keys(),
     )
 }
 
-fn fetch(d: &Path, key: &Ed25519KeyPair, version: &str, abi: u32, bytes: &[u8]) -> Module {
+fn fetch(d: &Path, key: &Pair, version: &str, abi: u32, bytes: &[u8]) -> Module {
     let (url, _, t) = serve(
         vec![
             (DOWNLOAD, "200 OK", bytes.to_vec()),
@@ -105,14 +99,7 @@ fn fetch(d: &Path, key: &Ed25519KeyPair, version: &str, abi: u32, bytes: &[u8]) 
         ],
         2,
     );
-    let got = ensure_with(
-        d,
-        &Api::with_server(&url, "tok"),
-        NAME,
-        WINDOWS,
-        abi,
-        key.public_key().as_ref(),
-    );
+    let got = ensure_with(d, &Api::with_server(&url, "tok"), NAME, WINDOWS, abi, &key.keys());
     t.join().unwrap();
     got.unwrap()
 }
@@ -124,12 +111,29 @@ fn the_platform_is_one_the_server_knows() {
     assert_eq!(GAME_PLATFORM, "windows-x86_64");
 }
 
-/// The public key of the seed `00 01 .. 1f` and the signature the server's signing code makes with it.
+/// The Ed25519 public key of the seed `00 01 .. 1f` and the signatures the server's signing code makes with it.
 const KAT_KEY: &str = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=";
 const KAT: &str = "T+TYC+DN9BXybTH6n671PBYVXJkF4+9K7IACspP5Zhy4QWkU2yiuCdxwFJmpgrcujuRPHN1JUZ+3KKSQge3mBw==";
 
+/// The ML-DSA-65 key the server derives from an Ed25519 seed: HKDF-SHA256, no salt, info `swofty-ml-dsa-65-v1`.
+fn ml_dsa_of(seed: &[u8]) -> aws_lc_rs::signature::PqdsaKeyPair {
+    use aws_lc_rs::hkdf::{HKDF_SHA256, Salt};
+    let mut derived = [0u8; 32];
+    Salt::new(HKDF_SHA256, &[])
+        .extract(seed)
+        .expand(&[b"swofty-ml-dsa-65-v1"], HKDF_SHA256)
+        .unwrap()
+        .fill(&mut derived)
+        .unwrap();
+    aws_lc_rs::signature::PqdsaKeyPair::from_seed(&aws_lc_rs::signature::ML_DSA_65_SIGNING, &derived).unwrap()
+}
+
 #[test]
 fn the_servers_signature_format_is_accepted() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/ml-dsa-kat.json")).unwrap();
+    let kat = &fixture["seed_00_to_1f_module"];
+    assert_eq!(kat["signature"], KAT);
     let offer = Offer {
         name: "tt-game".into(),
         platform: "windows-x86_64".into(),
@@ -138,6 +142,7 @@ fn the_servers_signature_format_is_accepted() {
         sha256: "0".repeat(64),
         size: 1,
         signature: KAT.into(),
+        ml_dsa_signature: kat["ml_dsa_signature"].as_str().unwrap().into(),
         file: FILE.into(),
         cdn_url: Some("https://cdn.example/not-signed".into()),
     };
@@ -149,9 +154,19 @@ fn the_servers_signature_format_is_accepted() {
         )
         .into_bytes()
     );
-    check(&decode(KAT_KEY).unwrap(), &offer).unwrap();
-    assert!(check(&decode(PUBLIC_KEY).unwrap(), &offer).is_err());
-    assert!(check(&decode(KAT_KEY).unwrap(), &Offer { abi: 2, ..offer }).is_err());
+    use aws_lc_rs::signature::KeyPair;
+    let seed: Vec<u8> = (0..32).collect();
+    let keys = Keys {
+        ed25519: decode(KAT_KEY).unwrap(),
+        ml_dsa: ml_dsa_of(&seed).public_key().as_ref().to_vec(),
+    };
+    assert_eq!(
+        sha256_bytes(&keys.ml_dsa),
+        kat["ml_dsa_public_sha256"].as_str().unwrap()
+    );
+    check(&keys, &offer).unwrap();
+    assert!(check(&Keys::pinned().unwrap(), &offer).is_err());
+    assert!(check(&keys, &Offer { abi: 2, ..offer }).is_err());
 }
 
 #[test]
@@ -498,7 +513,9 @@ fn a_signature_covers_every_signed_field() {
     for (name, platform, abi) in [("other-game", WINDOWS, 1), (NAME, LINUX, 1), (NAME, WINDOWS, 2)] {
         let msg = format!("swofty-module-v1\0{name}\0{platform}\x001.0\0{abi}\0{sha}");
         let mut o = offer_of(&key, "1.0", 1, BYTES);
-        o["signature"] = b64(key.sign(msg.as_bytes()).as_ref()).into();
+        let (signature, ml_dsa_signature) = key.sign(msg.as_bytes());
+        o["signature"] = signature.into();
+        o["ml_dsa_signature"] = ml_dsa_signature.into();
         let (got, ..) = run("moved", &key, vec![(LIST, "200 OK", listing(&[o]))], 1);
         assert!(
             got.unwrap_err().why.contains("signature"),
@@ -560,7 +577,7 @@ fn an_offer_that_is_not_plain_is_refused_unfetched() {
     let d = data("name");
     for name in ["../x", "TT", "", "a b", "a&b=1"] {
         let api = Api::with_server("http://127.0.0.1:1", "tok");
-        let e = ensure_with(&d, &api, name, WINDOWS, 1, key.public_key().as_ref()).unwrap_err();
+        let e = ensure_with(&d, &api, name, WINDOWS, 1, &key.keys()).unwrap_err();
         assert!(e.why.contains("plain name"), "{name}");
     }
 }

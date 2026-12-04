@@ -355,10 +355,16 @@ impl Store {
         let mut fixed = saved.clone();
         crate::profile::folders::reorder(&mut fixed, &plan.order, &|_| false);
         self.save_profile(&fixed)?;
-        if plan.ejected.is_empty() {
+        let mut folders = self.folders();
+        let entries = crate::profile::folders::group(plan.order.iter().cloned(), |id| {
+            folders
+                .pack_of(id)
+                .map(|p| crate::profile::folders::Key::Pack(p.id.clone()))
+        });
+        let packs_moved = folders.follow_packs(&entries);
+        if plan.ejected.is_empty() && !packs_moved {
             return Ok(());
         }
-        let mut folders = self.folders();
         for (id, _) in &plan.ejected {
             folders.set_place(id, None, default_place(id).as_ref());
         }

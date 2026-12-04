@@ -64,6 +64,11 @@ int main()
     CHECK(!cl::force_team_icons(choices, "f1_career_unknown", cl::STEP_CONFIRM, {1, 4, 5}, my_team));
     CHECK(!cl::force_team_icons({}, "f1_career_2025", cl::STEP_CONFIRM, {1, 4, 5}, my_team));
     CHECK(cl::force_team_icons(choices, "f1_career_2025", cl::STEP_CONFIRM, {1, 4, 5, 7}, my_team));
+    CHECK(cl::force_team_icons(choices, "f1_career_2025", cl::STEP_CLASSIC_DRIVERS, {1, 4, 5, 7}, my_team));
+    CHECK(cl::force_team_icons(choices, "f1_career_2025", cl::STEP_CLASSIC_DRIVERS, {1, 4, 5, cl::STEP_SETTINGS_B}, my_team));
+    CHECK(cl::force_team_icons(choices, "f1_career_2025", cl::STEP_CONFIRM, {1, 4, 5, cl::STEP_SETTINGS_B}, my_team));
+    CHECK(!cl::force_team_icons(choices, "f1_career_2025", cl::STEP_CONFIRM, {1, 4, 5, 17}, my_team));
+    CHECK(!cl::force_team_icons(choices, "f1_career_2025", cl::STEP_CLASSIC_DRIVERS, {1, 4, 5, 17}, my_team));
     CHECK(!cl::force_team_icons(choices, "f1_career_2025", cl::STEP_CONFIRM, {1, 15}, my_team));
     CHECK(!cl::force_team_icons(choices, "f1_career_2025", cl::STEP_CONFIRM, {}, my_team));
     std::vector<uint8_t> created{0, cl::OPT_MY_TEAM, 0x05, cl::OPT_CREATE_TEAM};

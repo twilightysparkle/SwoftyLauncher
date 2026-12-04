@@ -110,6 +110,7 @@ impl Render for Shell {
             },
             Page::Addons => self.addons_page(p, cx),
             Page::Browser => self.browser_page(p, cx),
+            Page::Modpacks => self.modpacks_page(p, cx),
             Page::Levels => self.levels_page(p, cx),
             Page::Downloads => self.downloads_page(p, cx),
             Page::Shaders => self.shaders.clone().into_any_element(),

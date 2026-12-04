@@ -365,6 +365,8 @@ using Game_CareerWizardAddonDrivers_HandleChoice_t = void(void *vm, uint32_t cmd
 inline constexpr fn<"Game_CareerWizardAddonDrivers_HandleChoice", Game_CareerWizardAddonDrivers_HandleChoice_t> Game_CareerWizardAddonDrivers_HandleChoice{}; // L2 experimental
 using Game_CareerWizard_AddOption_t = void(void *wizard, uint8_t option);
 inline constexpr fn<"Game_CareerWizard_AddOption", Game_CareerWizard_AddOption_t> Game_CareerWizard_AddOption{}; // L2 experimental
+using Game_CareerWizard_PushAfterSettings_t = void(void *wizard);
+inline constexpr fn<"Game_CareerWizard_PushAfterSettings", Game_CareerWizard_PushAfterSettings_t> Game_CareerWizard_PushAfterSettings{}; // L2 experimental
 using Game_CareerWizard_PushNextStep_t = void(void *wizard);
 inline constexpr fn<"Game_CareerWizard_PushNextStep", Game_CareerWizard_PushNextStep_t> Game_CareerWizard_PushNextStep{}; // L2 experimental
 inline constexpr address<"Game_CareerWizard_ResolveOrExit"> Game_CareerWizard_ResolveOrExit{}; // L2 experimental

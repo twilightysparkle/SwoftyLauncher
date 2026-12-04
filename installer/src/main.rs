@@ -34,6 +34,7 @@ fn resolve(folder: &str) -> Result<PathBuf, String> {
 }
 
 fn main() -> eframe::Result {
+    swofty_core::tls::install();
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../apps/launcher/assets/icon-256.png"))
         .expect("the bundled icon is a png");
     let options = eframe::NativeOptions {

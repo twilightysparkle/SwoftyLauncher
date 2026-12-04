@@ -9,7 +9,7 @@ description: Settings holds the launcher's own options and your account in six c
 
 | Category | What it holds |
 |---|---|
-| **General** | Language, starting your game's store, profiles and addon updates |
+| **General** | Language, starting your game's store, profiles, addon updates and Discord Rich Presence |
 | **Account** | Who you're logged in as, logging out, and an email account's profile picture |
 | **Display** | PC or TV mode and the interface scale |
 | **Storage** | Where your addons and saves are, finding them again, their size, and cleanup |
@@ -31,6 +31,8 @@ description: Settings holds the launcher's own options and your account in six c
   "update_off_addons": true
 }
 ```
+
+**Discord Rich Presence** shares what you're doing in Swofty on your Discord profile. Turn it on to show the launcher or the game you started from it, along with elapsed time and a link to the Swofty Discord server. The activity goes back to the launcher when the game closes and clears when you turn the setting off or quit the launcher. It uses the Discord desktop app and is off by default.
 
 **Home screen video** shows the latest Swofty video in the bottom right of the F1 25 home screen, with **RB** (**V** on a keyboard) to watch it. It is on by default. Turned off, the home screen has no video card from the next time you press **Play**, and the launcher no longer fetches the latest video.
 

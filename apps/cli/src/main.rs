@@ -18,6 +18,7 @@ use crate::commands::cli::{Cli, Command, data_dir_arg};
 use crate::commands::{Execute, Invocation, doctor, registry};
 
 fn main() -> ExitCode {
+    swofty_core::tls::install();
     let args: Vec<OsString> = std::env::args_os().collect();
     let store = data_dir_arg(&args)
         .map(Store::new)

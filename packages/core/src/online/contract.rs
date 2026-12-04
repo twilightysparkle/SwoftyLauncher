@@ -233,7 +233,7 @@ fn unsigned(value: &mut Value) {
     match value {
         Value::Object(map) => {
             for (key, v) in map.iter_mut() {
-                if key == "signature" {
+                if matches!(key.as_str(), "signature" | "ml_dsa_signature") {
                     *v = "<signature>".into();
                 } else {
                     unsigned(v);
@@ -542,8 +542,7 @@ fn offers(out: &mut Recorded) {
     );
     let s = stub(vec![offer.clone(), file.clone()]);
     let (data, _) = temp("integrity");
-    use ring::signature::KeyPair;
-    integrity::ensure_with(&data, &Api::with_server(&s.url, TOKEN), key.public_key().as_ref()).unwrap();
+    integrity::ensure_with(&data, &Api::with_server(&s.url, TOKEN), &key.keys()).unwrap();
     let seen = s.requests();
     out.add(
         "integrity-offer",
@@ -577,7 +576,7 @@ fn offers(out: &mut Recorded) {
         modules::TT_GAME.name,
         modules::GAME_PLATFORM,
         modules::TT_GAME.abi,
-        key.public_key().as_ref(),
+        &key.keys(),
     )
     .unwrap();
     let seen = s.requests();

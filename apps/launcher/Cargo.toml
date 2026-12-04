@@ -15,6 +15,7 @@ path = "src/main.rs"
 gpui-kit = "=0.11.0"
 anyhow.workspace = true
 base64.workspace = true
+presenceforge = { version = "0.3", features = ["tokio-runtime"] }
 lsp-types = { version = "0.97", features = ["proposed"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 png.workspace = true
@@ -28,6 +29,7 @@ swofty-core.workspace = true
 swofty-i18n.workspace = true
 swofty-preview.workspace = true
 swofty-shaders.workspace = true
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 ureq.workspace = true
 
 [target.'cfg(windows)'.dependencies]
@@ -37,6 +39,9 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gd
 [build-dependencies]
 serde_json.workspace = true
 winresource = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 
 [lints]
 workspace = true

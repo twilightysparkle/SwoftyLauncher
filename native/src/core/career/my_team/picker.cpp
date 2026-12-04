@@ -24,12 +24,12 @@
 //   opened. The team select lists the career world's teams (Game_TeamSelect_RebuildTeamList).
 // - Pick: on team_selected the team select's handler (Game_DriverCareerTeamSelect_OnMessage) writes the team key to
 //   g_Game_DriverCareerUi_State +0x14 and routes open_team_mate_select (teammate screen) or open_confirm_selections.
-//   The teammate screen (Game_DriverCareer_TeamMateSelectSpawn) writes the picked driver's keys to +0x0c (teammate),
-//   +0x10 and +0x14 (its team) before it routes open_confirm_selections. Keys are (stat << 16) | series; the picker
-//   sets +0x0c to the game's empty key when it opens, so a career that skips the teammate screen reports none.
-//   While the picker runs, open_confirm_selections (from the team select or the teammate screen) runs as the route
-//   of the wizard's last step (career_wizard_classic_drivers or career_wizard_confirm), a link the routes patch adds
-//   to both groups; my_team.team_picked fires with the picked keys first.
+//   Keys are (stat << 16) | series. A My Team owner keeps both of the team's drivers and picks who to drive as before
+//   each session, so the teammate screen is not shown: while the picker runs, either route runs as the route of the
+//   wizard's last step (career_wizard_classic_drivers or career_wizard_confirm), a link the routes patch adds to the
+//   team select's group, and my_team.team_picked fires with the picked team first. The picker sets +0x0c (teammate)
+//   to the game's empty key when it opens, so the pick reports no teammate and the player takes the team's first
+//   race seat (adopt.cpp).
 // - Back: the team select's added back_N link returns to the team icons step, which takes the choice's option off
 //   (wizard_choices.cpp team_icons_build) and ends the picker.
 // - Overview (hide_setup_tile): Game_CustomisationMyTeamOverviewVM_Init builds one tile per call of
@@ -56,6 +56,7 @@ namespace wz = career::wizard;
 
 constexpr const char *TEAM_SELECT = "driver_career_team_select";
 constexpr const char *CONFIRM_SELECTIONS = "open_confirm_selections";
+constexpr const char *TEAM_MATE_SELECT = "open_team_mate_select";
 constexpr const char *FALLBACK_NEXT = "career_wizard_confirm";
 constexpr uintptr_t STATE_TEAMMATE = 0x0c, STATE_TEAM = 0x14, STATE_SIZE = 0x1d;
 constexpr uint32_t NO_STAT = 0x3fff, NO_KEY = NO_STAT << 16;
@@ -176,7 +177,7 @@ int pick_team(SwoftyText request)
 
 bool picker_route(const std::string &route, void *name)
 {
-    if (!armed.load() || route != CONFIRM_SELECTIONS || !name)
+    if (!armed.load() || (route != CONFIRM_SELECTIONS && route != TEAM_MATE_SELECT) || !name)
         return false;
     void *wizard = reinterpret_cast<void *>(armed_wizard.load());
     if (wz::running_wizard() != wizard || !wz::choice_logic::has(wz::bytes(wizard, wz::OPTIONS), armed_option.load())) {
