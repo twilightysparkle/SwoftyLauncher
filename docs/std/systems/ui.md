@@ -16,7 +16,7 @@ A **texture array** is one of the game's image sheets, made of named **slices**.
 `swofty/systems/ui.hpp` has eight registries:
 
 - `ui::texture_slices`: one named slice of a texture array (`ui.texture_slice`);
-- `ui::tiles`: a home, career, F1 World or car-category tile (`ui.tile`);
+- `ui::tiles`: a home, career, F1 World, car-category or Showroom tile (`ui.tile`);
 - `ui::screens`: an addon screen (`ui.screen`);
 - `ui::routes`: a front-end route group, cloned from a stock one (`ui.route`);
 - `ui::options`: a game option and its restriction tags (`ui.option`);
@@ -61,7 +61,7 @@ struct Route {
 };
 inline Registry<Route> routes{"ui.route", {.applies = Applies::boot}};
 
-enum class Place { home, career, f1_world, car_category };
+enum class Place { home, career, f1_world, car_category, showroom };
 
 struct Tile {
     Place place = Place::home;
@@ -69,6 +69,10 @@ struct Tile {
     LooseRef<TextureSlice> image;              // a ui.texture_slice record id, or "#array[name]"
     LooseRef<Route> route;                     // what a press runs: a ui.route id or key, or a stock route name
     json::Value gate;                          // a selector object or a list of them; empty: always
+    Text description;                          // showroom: the line under the title (1.1)
+    std::string entrant_list;                  // showroom: the entrant list whose cars it shows (1.1)
+    std::string game_setup_mode;               // showroom: the game setup mode it opens under (1.1)
+    std::string scene;                         // showroom: the scene message; empty: "f1" (1.1)
 };
 inline Registry<Tile> tiles{"ui.tile", {.applies = Applies::read}};
 
@@ -344,7 +348,7 @@ A build log line `ui screen <key> joins flow_options at settings_container` conf
 
 ### Tiles
 
-A `ui.tile` record adds a tile to one of four screens, after the stock tiles:
+A `ui.tile` record adds a tile to one of five screens, after the stock tiles:
 
 | `place` | Screen | Room | Image |
 |---|---|---|---|
@@ -352,14 +356,16 @@ A `ui.tile` record adds a tile to one of four screens, after the stock tiles:
 | `f1_world` | the F1 World menu | 255 minus the stock tiles | no |
 | `career` | the career content picker (the Addons row) | 8 minus the career content tiles | yes |
 | `car_category` | the LAN Car Category tab | 4 minus the era boxes on it | yes |
+| `showroom` | the Showroom (`ui.tile` 1.1, launcher 1.10.109) | 255 minus the stock series tiles | no |
 
-- Every place needs a `route`; a record with no route, no title, or an unknown `place` is refused and logged. `title` is a lang key, or `{ "literal": "text" }` in a data file.
+- Every place but `showroom` needs a `route`; a record with no route, no title, or an unknown `place` is refused and logged. `title` is a lang key, or `{ "literal": "text" }` in a data file.
 - Records apply in load order, one per id: a repeated id keeps the first position and the later record's content. Records over the room are not shown and the log counts them.
 - `gate` is a selector over mode, career and content, the same as `lang.string` `within`. It is read at build time; a gated tile does not show where the facts are not known yet.
 - `route` names a `ui.route` record or a stock route; see Route names below for how it reaches the game. In code `route`, `image` and a route's `opens` take a `Ref` (`open`, `ui::texture_slices["..."]`) or a plain name through `LooseRef<T>("mod_menu")`; neither field is resolved when the record is checked, so a name that nothing provides is a log line, not a refused record.
 - Images: `image` is a `ui.texture_slice` record id or a `#array[name]` string. A `#array[name]` that no enabled record provides logs `[ui.tile] <place>: <tile id>: image slice <name> of <array> is not provided by any enabled ui.texture_slice record (a slice the game ships in that array still shows)` once, and the tile is kept; a record id that no enabled `ui.texture_slice` provides logs `[ui.tile] <place>: <tile id>: image slice <id> is not provided by any enabled ui.texture_slice record; the tile shows without an image`, and the tile is kept without an image. Neither drops the tile. Home and career tiles take it through an image template that the launcher's UI build adds only when an enabled record names an image; without it the log says so and the tile shows no image. The car category tab sets it through the tab's own tile fill, and a tile without a usable image shows the F1 2026 tile's image. F1 World tiles have no image.
-- Home, career and car category tiles fire their list event before they are added; F1 World tiles have no event.
-- The stock tiles the game builds itself (Career, Grand Prix, the settings row, F1 2025 and F1 2026 on the car category tab, the content tiles) are not records and cannot be changed through `ui.tile`.
+- A `showroom` tile is a copy of the F1 2025 series tile that shows the cars of `entrant_list` under `game_setup_mode`, with `title` and `description` (each a lang key or `{ "literal" }`) on the tile. Both fields are required; `route` and `image` are not used, and the Showroom's team row shows each team's logo from the game's team logo arrays, as Team Select does. The core adds a tile only when the list has an `entrant_lists` row, the mode a `game_setup_modes` row and a `showroom.scene_data` row (the Showroom screen reads that table with no end check); otherwise it logs `[ui.tile] showroom: <tile id> not added: <reason>`. The core adds the `swofty_f1` scene row, so a box list on `swofty_f1` needs nothing more. A press checks that the mode lists the entrant list before the game reads it, and logs and does nothing otherwise. With no `showroom` record the Showroom is the game's own.
+- Home, career and car category tiles fire their list event before they are added; F1 World and Showroom tiles have no event.
+- The stock tiles the game builds itself (Career, Grand Prix, the settings row, F1 2025 and F1 2026 on the car category tab, the content tiles, the Showroom's series tiles) are not records and cannot be changed through `ui.tile`.
 
 ### Editing the tile lists (payload version 2)
 

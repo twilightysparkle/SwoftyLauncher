@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/141d592c0.c;xref:0x141d592c0",
    "notes": "V2678 fade/hide bit ids, offsets, states and curves checked against decomp; role as claimed"
+  },
+  {
+   "date": "2026-12-05",
+   "verifier": "rf-v1",
+   "kind": "func",
+   "item": "Game_InGameMenuVM_OnReturnToGarage",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141d592c0.c;decomp:re/decomp/141d59e90.c;xref:0x145749240,0x141d59c65,0x141d59ed3",
+   "notes": "V190012 slot-10 action handler (cell 0x145749240). Command 0x2602185c: returns unless vm+0x268 == 1; clears a VM bool node, sets vm+0x268 = 3 and queues a fade-out (bit 0x10) with callback 0x141d59e90, which posts MessageRequestVehicleExitGarage {player vehicle, 1}. All of it is inside the branch, so returning before orig refuses it with no state change. Command 0x13794e6d return_to_garage: mode gates, Game_Check_ReturnToGarageTimeLimit, refuses pit status 0 and 9..12, then writes GarageSystem (vm+0x380) +0x220/+0x221 and fades with reason 4. Caveat for a refusal: a fade queued before the exit closed still posts the request from 0x141d59e90 / 0x141bc5fb0. Port 0x141d5aec0 703/703 equal."
   }
  ],
  "proofs": []

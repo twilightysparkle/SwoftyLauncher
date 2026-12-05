@@ -2009,6 +2009,319 @@
    "made_on_match": "0x140c1ce20",
    "made_on_target": "0x140c1ce20",
    "twin": "made on steam-26566308; target 0x140c1ce20 is KB 0x140c1c360: Game_CarSetupVm_ShowParcFerme (0xc1c9c0) and Game_CarSetupVm_UpdateFuelRange (0xc1d9f0) on either side both sit 0xac0 above their KB addresses; match 0x140c1ce20 is KB 0x140c1c360: Game_CarSetupVm_ShowParcFerme (0xc1c9c0) and Game_CarSetupVm_UpdateFuelRange (0xc1d9f0) on either side both sit 0xac0 above their KB addresses"
+  },
+  {
+   "id": "session.red_flag_status_changed_message",
+   "section": ".xtls",
+   "pattern": "C6 46 40 01 48 8B 05 ?? ?? ?? ?? 48 C7 44 24 28 00 00 00 00 48 8D 0D",
+   "match": "0x143583bf7",
+   "anchor": "0x17",
+   "resolve": {
+    "kind": "riprel",
+    "insn": "0x14",
+    "len": 7
+   },
+   "target": "0x14584ec98",
+   "kind": "data",
+   "names": [
+    "vt_Sess_RedFlagStatusChangedMessage"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-r1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "session.red_flag_waved_message",
+   "section": ".xtls",
+   "pattern": "0F B6 89 08 01 00 00 48 C7 44 24 38 00 00 00 00 48 8D 15",
+   "match": "0x14364747a",
+   "anchor": "0x13",
+   "resolve": {
+    "kind": "riprel",
+    "insn": "0x10",
+    "len": 7
+   },
+   "target": "0x145857e28",
+   "kind": "data",
+   "names": [
+    "vt_Sess_RedFlagWavedMessage"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-r1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "session.session_time_system_add_pause_reason",
+   "section": ".xtls",
+   "pattern": "E8 ?? ?? ?? ?? 49 8B 8C 24 88 00 00 00 B8 0E 00 00 00",
+   "match": "0x14080e24f",
+   "anchor": "0x1",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 0
+   },
+   "target": "0x142ceb070",
+   "kind": "func_start",
+   "names": [
+    "Sess_SessionTimeSystem_AddPauseReason"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    },
+    {
+     "build": "46009bd31f49d93a",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "session.session_time_system_remove_pause_reason",
+   "section": ".xtls",
+   "pattern": "E8 ?? ?? ?? ?? 49 8B 8C 24 88 00 00 00 B8 0D 00 00 00",
+   "match": "0x14080e29b",
+   "anchor": "0x1",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 0
+   },
+   "target": "0x142ceb310",
+   "kind": "func_start",
+   "names": [
+    "Sess_SessionTimeSystem_RemovePauseReason"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    },
+    {
+     "build": "46009bd31f49d93a",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "game.garage_system_return_vehicle_to_garage_thunk",
+   "section": ".xtls",
+   "pattern": "E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 83 C4 40",
+   "match": "0x141322cdf",
+   "anchor": "0x1",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 0
+   },
+   "target": "0x142a3f330",
+   "kind": "func_start",
+   "names": [
+    "Game_GarageSystem_ReturnVehicleToGarage_Thunk"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    },
+    {
+     "build": "46009bd31f49d93a",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "game.garage_cockpit_view_model_on_command_raised",
+   "section": ".xtls",
+   "pattern": "41 57 41 56 41 54 56 57 55 53 48 81 EC 50 02 00 00 C5 F8 29 B4 24 40 02 00 00",
+   "match": "0x141bc5130",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x141bc5130",
+   "kind": "func_start",
+   "names": [
+    "Game_GarageCockpitViewModel_OnCommandRaised"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-r2",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "session.pit_decision_next_garage_release_time",
+   "section": ".xtls",
+   "pattern": "72 4B C5 F8 2E 35 ?? ?? ?? ?? 72 41",
+   "match": "0x1436926ca",
+   "anchor": "0x6",
+   "resolve": {
+    "kind": "riprel",
+    "insn": "0x2",
+    "len": 8
+   },
+   "target": "0x146101358",
+   "kind": "data",
+   "names": [
+    "g_Sess_PitDecision_NextGarageReleaseTime"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-r2",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "live.garage_system_key",
+   "section": ".xtls",
+   "pattern": "49 89 47 48 48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 05",
+   "match": "0x142a3e487",
+   "anchor": "0x10",
+   "resolve": {
+    "kind": "riprel",
+    "insn": "0xd",
+    "len": 7
+   },
+   "target": "0x146079b08",
+   "kind": "data",
+   "names": [
+    "k_Live_GarageSystemKey"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-b1",
+     "how": "static"
+    }
+   ],
+   "used_by": [
+    "native/src/core/hooks/session_flags.cpp"
+   ]
+  },
+  {
+   "id": "game.ui_message_close_thunk",
+   "section": ".xtls",
+   "pattern": "E8 ?? ?? ?? ?? 31 DB 4C 8B 35 ?? ?? ?? ?? 4C 8B 3D",
+   "match": "0x14079c6e9",
+   "anchor": "0x1",
+   "resolve": {
+    "kind": "rel32",
+    "insn": "0x0",
+    "len": 5
+   },
+   "target": "0x1442aad70",
+   "kind": "func_start",
+   "names": [
+    "Game_UiMessage_Close_Thunk"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    },
+    {
+     "build": "46009bd31f49d93a",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "note": "call-site rel32: the protector thunk filler after the jmp differs per build, so the old func_start pattern matched only the KB build"
+  },
+  {
+   "id": "game.hud_messages_display_thunk",
+   "section": ".xtls",
+   "pattern": "4C 8D 44 24 28 48 89 FA 45 31 C9 E8 ?? ?? ?? ?? 48 89 F9",
+   "match": "0x142517c96",
+   "anchor": "0xc",
+   "resolve": {
+    "kind": "rel32",
+    "insn": "0xb",
+    "len": 5
+   },
+   "target": "0x142a4bdb0",
+   "kind": "func_start",
+   "names": [
+    "Game_HudMessages_Display_Thunk"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    },
+    {
+     "build": "46009bd31f49d93a",
+     "date": "2026-12-05",
+     "by": "rf-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "note": "call-site rel32: the protector thunk filler after the jmp differs per build, so the old func_start pattern matched only the KB build"
+  },
+  {
+   "id": "game.marshal_post_set_flag_colour_thunk",
+   "section": ".xtls",
+   "pattern": "E9 ?? ?? ?? ?? A9 3E E9 77 5E CC FB",
+   "match": "0x1403c2f50",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1403c2f50",
+   "kind": "func_start",
+   "names": [
+    "Game_MarshalPost_SetFlagColour_Thunk"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-05",
+     "by": "rf-r3",
+     "how": "static"
+    }
+   ],
+   "used_by": []
   }
  ]
 }

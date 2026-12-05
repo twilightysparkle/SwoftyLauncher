@@ -6,6 +6,7 @@
 #include <swofty/systems/cars.hpp>
 #include <swofty/systems/content.hpp>
 #include <swofty/systems/laps.hpp>
+#include <swofty/systems/pitlane.hpp>
 #include <swofty/systems/race_control.hpp>
 #include <swofty/systems/sessions.hpp>
 #include <swofty/systems/sounds.hpp>
@@ -103,6 +104,7 @@ static_assert(declared<swofty::laps::events::Recorded>(SWOFTY_POINT_NOTIFY));
 static_assert(declared<swofty::career::my_team::events::Adopted>(SWOFTY_POINT_NOTIFY));
 static_assert(declared<swofty::spectator::events::HudVisible>(SWOFTY_POINT_MODIFY));
 static_assert(declared<so::BundleResolve>(SWOFTY_POINT_MODIFY));
+static_assert(declared<swofty::pitlane::events::GarageLeave>(SWOFTY_POINT_CANCEL));
 static_assert(declared<swofty::ui::events::EraTiles>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::ui::events::HomeTiles>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::ui::events::CareerContentTiles>(SWOFTY_POINT_MODIFY));
@@ -213,6 +215,8 @@ bool session_pit(uint32_t car, uint32_t previous, uint32_t status) { return payl
 bool session_pit_stop(uint32_t car, uint32_t stops) { return payloads::pit_stop(fire_core, car, stops); }
 
 bool session_pit_stop_tyres(uint32_t car, bool kept) { return payloads::pit_stop_tyres(fire_core, car, kept); }
+
+bool session_garage_leave(swofty::pitlane::events::GarageLeave &payload) { return fire(payload); }
 
 bool session_lap(uint32_t car)
 {

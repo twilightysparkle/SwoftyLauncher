@@ -1672,8 +1672,29 @@ typedef struct SwoftyCareerRnd {
    car on the session's rules object, which the core captures when the game initialises its rule manager; the
    car goes to the AI with the DISQUALIFIED reason. SWOFTY_ASSET_LATE before the session has a rule manager or
    while the car has no controller set, SWOFTY_ASSET_UNAVAILABLE when the binding does not resolve; queued to the
-   next frame like set_control. Version 1 is the members before it and keeps its layout. */
-#define SWOFTY_SESSION_OPS_VERSION 2
+   next frame like set_control. Version 1 is the members before it and keeps its layout.
+   Version 3 adds the red flag, the garages and the session clock. red_flag_show shows the game's red flag in a
+   practice or qualifying session (RedFlagSystem state 1 with its countdown held, RedFlagStatusChangedMessage {1} and
+   RedFlagWaved {0} posted on the game's bus, the HUD message flags_red opened, and the zone
+   yellow messages flags_yellow* refused while it is out); SWOFTY_REFUSED in a race session or while a red flag is
+   out, SWOFTY_ASSET_LATE with no live session. red_flag_withdraw closes the HUD messages the game still shows and resets the red flag
+   this library showed (RedFlagSystem vtable slot 11); SWOFTY_ASSET_LATE when none is shown. red_flag_held answers 1 while one it showed is out.
+   red_flag_frequency reads the session option red_flag_frequency (0 off, 1 reduced, 2 standard, 3 increased).
+   garage_send puts the car with that vehicle id in its garage (Game_Garage_ReturnVehicleToGarage without the
+   time skip, fuel or wear the pause menu's Return to Garage adds); SWOFTY_REFUSED, with no game call, for a car
+   that Return to Garage refuses (pit lane record state 0 or 9..12, a return already pending at GarageSystem +0x220,
+   or a record that does not read). garage_send_all does it for every car (the same call for every car of every
+   garage entry), skips those cars and answers SWOFTY_REFUSED when it skipped every car. garage_exit_hold holds (1) or releases (0) the garage exit: the
+   AI's garage release waits while held (the core re-asserts it every frame), and on release the next AI car leaves
+   at once and the rest follow at the game's spacing; the player's garage cockpit leave commands fire
+   session.garage.leave and are refused while held, and a leave already under way when the hold began is sent back
+   to the garage once the car is out. garage_exit_held answers 1 while held. clock_pause and clock_resume add and
+   remove the session clock's red flag pause reason (Sess_SessionTimeSystem_AddPauseReason / RemovePauseReason,
+   reason 4); SWOFTY_ASSET_UNAVAILABLE for a remote clock (a network client's), where the game ignores them.
+   clock_paused answers 1 while the core holds that reason. The core undoes a held red flag, garage exit and clock pause when the
+   session ends. Every call that changes the game runs on the flow thread; a call from another thread is queued to
+   the next frame. */
+#define SWOFTY_SESSION_OPS_VERSION 3
 
 typedef struct SwoftySessionOps {
     uint32_t version;
@@ -1685,6 +1706,17 @@ typedef struct SwoftySessionOps {
     int (*spectator_set_camera)(int32_t camera);
     int (*spectator_current)(int32_t *car, int32_t *camera);
     int (*disqualify)(uint32_t car);
+    int (*red_flag_show)(void);
+    int (*red_flag_withdraw)(void);
+    int (*red_flag_held)(void);
+    int (*red_flag_frequency)(int32_t *value);
+    int (*garage_send)(uint32_t car);
+    int (*garage_send_all)(void);
+    int (*garage_exit_hold)(int held);
+    int (*garage_exit_held)(void);
+    int (*clock_pause)(void);
+    int (*clock_resume)(void);
+    int (*clock_paused)(void);
 } SwoftySessionOps;
 
 /* Content ownership (standard library 1.8, experimental), from the core export SwoftyCoreContentOps; not a

@@ -213,7 +213,7 @@ const SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "ui.tile",
-        include_str!("../../../../../sdk/std/registries/ui.tile/1.0.json"),
+        include_str!("../../../../../sdk/std/registries/ui.tile/1.1.json"),
     ),
     (
         "vehicle",

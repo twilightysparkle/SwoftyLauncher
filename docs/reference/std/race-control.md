@@ -312,6 +312,39 @@ The messages come from the game's UDP Event packet (see [Live state: from the ga
 [race-control] fastest lap vehicle 2 91234 ms (was vehicle 255 0 ms), lap 7
 ```
 
+## Show and withdraw the red flag
+
+```cpp
+namespace rc = swofty::race_control;
+
+if (rc::red_flag_frequency().value_or(rc::Frequency::standard) != rc::Frequency::off && !rc::red_flag_held())
+    rc::show_red_flag();          // practice or qualifying: the game's red flag, without the race suspension
+// later
+rc::withdraw_red_flag();
+```
+
+```cpp
+namespace swofty::race_control {
+enum class Frequency : uint8_t { off, reduced, standard, increased };
+using Result = sessions::Result;              // ok, late, unavailable, invalid, blocked
+
+Result show_red_flag();                       // blocked in a race session or while a red flag is out
+Result withdraw_red_flag();                   // late when this library shows none
+bool red_flag_held();
+std::optional<Frequency> red_flag_frequency(); // the weekend's Red Flags option
+}
+```
+
+- **Show** sets the session's `RedFlagSystem` to state 1 with its countdown held at 1e9 s, then posts the game's `RedFlagStatusChangedMessage {1}` and `RedFlagWaved {0}` on its message bus (`Ne_Post_BusMessage`). The marshal zones turn red, the live state and `session.red_flag` read deployed, and the game's own listeners (the HUD split box, the timing boards, the engineer's `RedFlag_Deploy` line) get the messages. The core keeps the countdown held every frame, so the state never reaches 2, the race suspension. It does not use `Sess_RedFlagSystem_Deploy`, which hands every car to the safety car controller.
+- **The HUD:** with the marshal zones at red, the game's flag HUD shows its zone yellow message (`flags_yellow*`, CAUTION / SECTOR n). In a race, RED FLAG in the top-left panel is the UI message `flags_red`, which the engineer's safety car handler opens after `red_flag_deployed`. Show opens `flags_red` through the core's UI message system (`Game_UiMessage_DisplayMessage`), and while the flag is held the core refuses every `flags_yellow*` message the game constructs. The core keeps a registered copy (`Ne_ListenerHandle_Assign`) of each `flags_yellow*` message the game builds, so a yellow already open at show is closed then. `SWOFTY_RED_FLAG_YELLOW_HOLD=0` lets the yellow messages through. `swofty/loader.log` has `[race-control] red flag hud: flags_red open|not built, red_flag_deployed open|not built|off, open yellow messages closed: n`. Both are "not built" with the popup feature off or on a build where the message system does not resolve.
+- **The banner:** `red_flag_deployed` (the top-centre banner, `hud_messages.uimsg`) is defined with an empty, unlocalised `message` and a `msg_duration` of 5 s, and the race opens it with that plain id and no attributes. Built from the core it shows only its flag and FIA icons, so the core leaves it out unless `SWOFTY_RED_FLAG_BANNER=1`.
+- **Held messages:** the core builds each HUD message it keeps into a fixed handle, which the game registers on the message (`+0x90`). When the game destroys a message (the garage screen, the message's own duration, the session end) it zeroes every registered handle, so a held message counts as live only while its handle is set and the message still lists it. While the flag is out and the game has removed `flags_red`, the core opens it again once the player is out of the garage, at most once every 60 frames: `[race-control] the game removed flags_red (the HUD changed)` and `[race-control] flags_red opened again while the red flag is out`, each once per flag.
+- **Withdraw** closes and releases the HUD messages that are still live (`Game_UiMessage_Close_Thunk`, `Ui_Message_ReleaseHandle`) and forgets the rest, then calls the system's own reset (vtable slot 11, `Sess_RedFlagSystem_Reset`): state 0, countdown 0, `RedFlagStatusChangedMessage {0}`. The zones and the cars' flags read red until their next update, so the yellow hold ends 10 frames after the reset. The same runs when the game resets the flag itself; at the session end the hold ends at once. `swofty/loader.log` has `[race-control] red flag hud closed: flags_red closed|already gone, red_flag_deployed closed|already gone|off`. A second withdraw answers late and touches nothing.
+- **Race sessions** (types 15 to 17) are refused: the game owns that red flag.
+- **The session end** forgets a held red flag; the next session's system starts at state 0.
+- **The option** is `red_flag_frequency` in the game's options store, the Red Flags rule of the weekend.
+- **Thread:** a call from the flow thread applies at once; from any other thread it is queued and applies on the next frame. Session operations version 3; a core without it answers unavailable, and so does a build where `vt_Sess_RedFlagStatusChangedMessage`, `vt_Sess_RedFlagWavedMessage` or `vt_Sess_RedFlagSystem` is not exported.
+
 ## Scope and selectors
 
 The events carry the session's context like every other event: `in()` and `when()` narrow a handler to a box, a track or a career mode.

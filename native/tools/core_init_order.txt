@@ -11,6 +11,7 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/frontend/showroom_tiles.cpp
   src/core/audio/radio.cpp
   src/core/guards/tracks/collision_pool_guard.cpp
   src/core/guards/ai/ai_marker_cap_guard.cpp
@@ -49,6 +50,7 @@ init
   src/core/apply/content/logos.cpp
   src/core/hooks/setup_layout_hooks.cpp
   src/core/hooks/car_live.cpp
+  src/core/hooks/session_flags.cpp
   src/core/hooks/session_points.cpp
   src/core/hooks/track_select_point.cpp
   src/core/hooks/mfd_pages_point.cpp
@@ -361,6 +363,7 @@ exit
   src/core/hooks/mfd_pages_point.cpp
   src/core/hooks/track_select_point.cpp
   src/core/hooks/session_points.cpp
+  src/core/hooks/session_flags.cpp
   src/core/hooks/car_live.cpp
   src/core/hooks/setup_layout_hooks.cpp
   src/core/apply/content/logos.cpp
@@ -397,6 +400,7 @@ exit
   src/core/guards/ai/ai_marker_cap_guard.cpp
   src/core/guards/tracks/collision_pool_guard.cpp
   src/core/audio/radio.cpp
+  src/core/frontend/showroom_tiles.cpp
 mixins
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort)
   src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates)

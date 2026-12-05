@@ -478,6 +478,7 @@ inline constexpr data<"g_Live_SectorEnds", float[22]> g_Live_SectorEnds{}; // L2
 inline constexpr data<"k_Live_EntrantsSystemKey", uint8_t> k_Live_EntrantsSystemKey{}; // L2 experimental
 inline constexpr data<"k_Live_GameModeSystemKey", uint8_t> k_Live_GameModeSystemKey{}; // L2 experimental
 inline constexpr data<"k_Live_GameVehicleProgressSystemKey", uint8_t> k_Live_GameVehicleProgressSystemKey{}; // L2 experimental
+inline constexpr data<"k_Live_GarageSystemKey", uint8_t> k_Live_GarageSystemKey{}; // L2 experimental
 inline constexpr data<"k_Live_MarshalZoneMonitorKey", uint8_t> k_Live_MarshalZoneMonitorKey{}; // L2 experimental
 inline constexpr data<"k_Live_PenaltyLogKey", uint8_t> k_Live_PenaltyLogKey{}; // L2 experimental
 inline constexpr data<"k_Live_PitLaneSystemKey", uint8_t> k_Live_PitLaneSystemKey{}; // L2 experimental

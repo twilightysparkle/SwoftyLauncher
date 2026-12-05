@@ -72,6 +72,8 @@ using FeTile_ItemBase_Populate_t = void(HomeItem *item, void *node, uint32_t a7)
 inline constexpr fn<"FeTile_ItemBase_Populate", FeTile_ItemBase_Populate_t> FeTile_ItemBase_Populate{}; // L3 stable
 inline constexpr address<"FeTile_ItemBase_Slot78_Thunk"> FeTile_ItemBase_Slot78_Thunk{}; // L2 experimental
 inline constexpr address<"FeTile_ItemGeneric_Populate"> FeTile_ItemGeneric_Populate{}; // L2 experimental
+using FeTile_ItemWithFiveStrings_Ctor_t = void *(void *self, void *alloc, const char *id);
+inline constexpr fn<"FeTile_ItemWithFiveStrings_Ctor", FeTile_ItemWithFiveStrings_Ctor_t> FeTile_ItemWithFiveStrings_Ctor{}; // L2 experimental
 using FeTile_Press_EraTile_t = char *(void *view_model, void *command);
 inline constexpr fn<"FeTile_Press_EraTile", FeTile_Press_EraTile_t> FeTile_Press_EraTile{}; // L2 experimental
 using FeTile_Route_CareerItem_t = Action *(HomeItem *item, Action *out);

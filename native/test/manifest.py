@@ -448,6 +448,8 @@ SCRIPTS = [
            programs=[hook_test('ui_points')]),
     Script('session_points', 'Session control, AI controller and spectator points host test', ['{out}/session_points_test'],
            cwd='test', programs=[hook_test('session_points')]),
+    Script('session_flags', 'Red flag, garage and session clock operations host test', ['{out}/session_flags_test'],
+           cwd='test', programs=[hook_test('session_flags')]),
     Script('car_live', 'Live car operations host test', each('car_live_test', 'car_profile_test', 'car_identity_test', 'ai_racecraft_test', 'setup_layout_registry_test'), cwd='test',
            programs=CAR_LIVE),
     Script('w5_review', 'Hook points review test', ['{out}/w5_review_test'], cwd='test',

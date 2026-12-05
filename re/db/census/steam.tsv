@@ -12,10 +12,6 @@ rva	calls	callers	sections	thunks	thunk_calls	thunk_callers	jumps	lea	pointers
 0xc01c30	6	4	.xtls:6	0	0	0	0	0	0
 0xc71e80	0	0	-	0	0	0	0	0	1
 0x1600d80	807	188	.data1:286,.xtls:521	3	3	2	0	0	0
-0x17888e0	1	1	.xtls:1	0	0	0	0	0	0
-0x1788d40	1	1	.xtls:1	0	0	0	0	0	0
-0x17891f0	2	2	.xtls:2	0	0	0	0	0	0
-0x1789520	4	1	.xtls:4	0	0	0	0	0	0
 0x197a5b0	3	3	.xtls:3	0	0	0	0	0	0
 0x1a1db90	0	0	-	0	0	0	0	0	3
 0x1a79ee0	0	0	-	0	0	0	0	1	0
@@ -31,7 +27,13 @@ rva	calls	callers	sections	thunks	thunk_calls	thunk_callers	jumps	lea	pointers
 0x24a8830	2	1	.xtls:2	0	0	0	0	0	0
 0x2507810	4	4	.xtls:4	0	0	0	0	0	0
 0x29d0b90	20	19	.data1:2,.xtls:18	0	0	0	1	0	0
+0x2a3c0f0	3	2	.data1:1,.xtls:2	0	0	0	0	0	0
+0x2a3f330	12	11	.data1:1,.xtls:11	0	0	0	0	0	0
+0x2a40800	0	0	-	0	0	0	0	0	1
+0x2a4bdb0	26	18	.data1:1,.xtls:25	0	0	0	0	0	0
 0x2b5dfd0	423	235	.data1:60,.xtls:363	8	4	4	0	0	0
+0x2ceb070	8	8	.data1:1,.xtls:7	0	0	0	1	0	0
+0x2ceb310	8	8	.data1:2,.xtls:6	0	0	0	0	0	0
 0x2d48b70	2	2	.xtls:2	0	0	0	0	0	0
 0x2d4d040	2	2	.xtls:2	0	0	0	0	0	0
 0x2d61d70	2	2	.xtls:2	0	0	0	0	0	1
@@ -62,6 +64,7 @@ rva	calls	callers	sections	thunks	thunk_calls	thunk_callers	jumps	lea	pointers
 0x4121bc0	386	253	.data1:12,.xtls:374	1	0	0	5	0	0
 0x4141c00	0	0	-	0	0	0	0	0	1
 0x4145650	2	2	.xtls:2	0	0	0	0	0	0
+0x42aad70	100	52	.data1:6,.xtls:94	0	0	0	4	0	0
 0x42b3d70	31254	5031	.data1:605,.xtls:30649	86	24	10	0	1	0
 0x42c0e20	275	231	.data1:13,.xtls:262	2	1	1	4	0	0
 0x45a0350	2	2	.data1:2	0	0	0	0	0	0
@@ -69,5 +72,4 @@ rva	calls	callers	sections	thunks	thunk_calls	thunk_callers	jumps	lea	pointers
 0x465fdc0	0	0	-	0	0	0	0	1	0
 0x4676d40	0	0	-	0	0	0	0	0	1
 0x46a4c20	0	0	-	0	0	0	0	0	1
-0x470bd80	1	1	.xtls:1	0	0	0	0	0	0
 0x4742c70	1	1	.data1:1	0	0	0	1	0	0

@@ -107,6 +107,18 @@ inline const std::string &list_for(const Box &box, bool time_trial)
     return time_trial && !box.time_trial.empty() ? box.time_trial : box.entrant_list;
 }
 
+// The content a Time Trial on an addon's own box files its laps under when no content package names the box's lists:
+// the box's addon and the list the session loads (swofty.f1-1990/f1_1990_tt). Empty when no box names the list.
+inline std::string box_content(const std::vector<Box> &boxes, std::string_view list)
+{
+    if (list.empty())
+        return {};
+    for (const auto &b : boxes)
+        if (!b.owner.empty() && (b.entrant_list == list || b.time_trial == list))
+            return b.owner + "/" + std::string(list);
+    return {};
+}
+
 inline std::vector<Box> ordered(std::vector<Box> boxes)
 {
     std::stable_sort(boxes.begin(), boxes.end(),

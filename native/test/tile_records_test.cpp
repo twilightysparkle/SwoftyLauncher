@@ -1,8 +1,10 @@
 // Host-native unit test for the ui.tile record logic (native/src/core/frontend/tile_records.hpp): parsing, place filter, dedupe
-// by id, gate over the facts, the cap, title and image resolution, and a walk of the records in test/content/tiles/tiles.json
-// in load order. Built and run by native/test/run_tests.sh tile_records.
+// by id, gate over the facts, the cap, title and image resolution, the showroom place and what decides whether a showroom
+// tile is added (showroom_tiles_logic.hpp), and a walk of the records in test/content/tiles/tiles.json in load order. Built
+// and run by native/test/run_tests.sh tile_records.
 
 #include "core/frontend/chosen_tiles.hpp"
+#include "core/frontend/showroom_tiles_logic.hpp"
 #include "core/frontend/tile_records.hpp"
 
 #include <cstdio>
@@ -114,6 +116,59 @@ int main(int argc, char **argv)
            "every selector of a list matching shows the tile");
     auto nf = tr::effective(gated.inputs(), tr::Place::home, nullptr);
     expect(ids(nf) == "g/all,g/null,g/empty" && nf.gated_out == 2, "with no facts a gated tile does not show");
+
+    {
+        namespace sr = frontend::showroom;
+        Set show;
+        show.add("f/1990", R"({"place":"showroom","title":"lng_f1990_box","description":{"literal":"All the cars"},)"
+                           R"("entrant_list":"f1_1990_tt","game_setup_mode":"swofty_f1"})");
+        show.add("f/no_list", R"({"place":"showroom","title":"lng_x","game_setup_mode":"swofty_f1"})");
+        show.add("f/no_mode", R"({"place":"showroom","title":"lng_x","entrant_list":"f1_1990_tt"})");
+        show.add("f/scene", R"({"place":"showroom","title":"lng_s","description":"lng_s_d","entrant_list":"l",)"
+                            R"("game_setup_mode":"m","scene":"f1_26"})");
+        show.add("f/home", R"({"place":"home","title":"lng_h","route":"r"})");
+        auto room = tr::effective(show.inputs(), tr::Place::showroom, &none);
+        expect(ids(room) == "f/1990,f/scene" && room.refused == 2 && room.other_place == 1 &&
+                   has_line(room, "f/no_list: not used: a showroom tile needs an entrant_list") &&
+                   has_line(room, "f/no_mode: not used: a showroom tile needs a game_setup_mode"),
+               "a showroom tile needs an entrant list and a game setup mode, and no route");
+        auto &t = room.tiles[0];
+        expect(t.entrant_list == "f1_1990_tt" && t.game_setup_mode == "swofty_f1" && sr::scene_of(t) == "f1" &&
+                   !tr::description_text(t).localised && std::string(tr::description_text(t).text) == "All the cars" &&
+                   tr::title_text(t).localised,
+               "a showroom tile reads its list, mode and literal description; the scene defaults to f1");
+        expect(sr::scene_of(room.tiles[1]) == "f1_26" && tr::description_text(room.tiles[1]).localised,
+               "a showroom tile keeps the scene it names and a lang key description");
+        expect(ids(tr::effective(show.inputs(), tr::Place::home, &none)) == "f/home",
+               "showroom records stay off the other places");
+
+        expect(sr::model_index({"showroom_f1_DLC", "showroom_f1", "f2"}) == std::optional<size_t>(1) &&
+                   !sr::model_index({"career_default_content", nullptr, "career_dlc_content"}),
+               "the Showroom list is the one holding the F1 2025 tile");
+        expect(sr::room_for(7) == tr::TILE_CAP - 7 && sr::room_for(tr::TILE_CAP) == 0, "the room is what button ids leave");
+        expect(sr::scene_mode_key(3) == "showroom.scene_data.game_setup_mode_scene_data_3.game_setup_mode",
+               "the scene data row key names the row's game setup mode");
+
+        std::set<std::string> lists{"f1_1990_tt"}, modes{"swofty_f1", "f1"};
+        sr::Db db;
+        db.list_row = [&](const std::string &l) { return lists.count(l) > 0; };
+        db.mode_row = [&](const std::string &m) { return modes.count(m) > 0; };
+        db.scene_modes = std::vector<std::string>{"f1", "f2", "classic", "f1_26", "swofty_f1"};
+        expect(sr::refusal(t, db).empty(), "a tile whose list, mode and scene row exist is added");
+        tr::Tile other = t;
+        other.entrant_list = "f1_1991";
+        expect(sr::refusal(other, db) == "entrant list f1_1991 has no row in entrants.entrant_lists",
+               "a list with no row is refused");
+        other = t;
+        other.game_setup_mode = "nope";
+        expect(sr::refusal(other, db) == "game setup mode nope has no row in game_setup.game_setup_modes",
+               "a mode with no row is refused");
+        db.scene_modes = std::vector<std::string>{"f1", "f2", "classic", "f1_26"};
+        expect(sr::refusal(t, db).find("has no showroom.scene_data row") != std::string::npos,
+               "a mode without a scene data row is refused, since the Showroom screen would read past the table");
+        db.scene_modes.reset();
+        expect(sr::refusal(t, db) == "the game database cannot be read", "with no database nothing is added");
+    }
 
     Set bad;
     bad.add("b/place", R"({"place":"nowhere","title":"lng"})");
@@ -299,6 +354,10 @@ int main(int argc, char **argv)
         room.cap = 0;
         auto none = walk(tr::Place::car_category, &menu, room);
         expect(none.tiles.empty() && none.capped == 3, "fixture: no slot left shows no car category tile");
+        auto showroom = walk(tr::Place::showroom, &menu, {});
+        expect(ids(showroom) == "mod.b/showroom" && showroom.tiles[0].entrant_list == "mod_b_tt" &&
+                   showroom.tiles[0].description_literal,
+               "fixture: the showroom gets its own record, which needs no route");
     }
 
     return failed ? 1 : 0;

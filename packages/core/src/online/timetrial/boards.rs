@@ -307,13 +307,17 @@ impl<T> Rows<T> {
     }
 }
 
+/// Addons besides the SWOFTY seasons whose boxes are listed and ranked.
+const LISTED_ADDONS: &[&str] = &["swofty.f1-1990"];
+
 /// Whether the launcher shows Time Trial content and the rankings count it: the stock game's boxes
-/// (`game/...`) and the SWOFTY seasons (`swofty.swofty-seasons-<year>/...`). Every other addon's box,
-/// such as Classic Seasons' `swofty.classic-seasons-2020/f1_2020`, is hidden. The boards server ranks by
-/// the same rule.
+/// (`game/...`), the SWOFTY seasons (`swofty.swofty-seasons-<year>/...`) and [`LISTED_ADDONS`]. Every
+/// other addon's box, such as Classic Seasons' `swofty.classic-seasons-2020/f1_2020`, is hidden. The
+/// boards server ranks by the same rule.
 pub fn content_listed(content: &str) -> bool {
     let addon = content.split('/').next().unwrap_or_default().to_lowercase();
     addon == "game"
+        || LISTED_ADDONS.contains(&addon.as_str())
         || addon
             .strip_prefix("swofty.swofty-seasons-")
             .is_some_and(|year| year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()))
@@ -450,12 +454,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_stock_game_and_the_swofty_seasons_are_listed() {
+    fn only_the_stock_game_the_swofty_seasons_and_f1_1990_are_listed() {
         for listed in [
             "game/f1_2025",
             "GAME/f1_2025",
             "swofty.swofty-seasons-2015/sw_2015",
             "swofty.swofty-seasons-2024/sw_2024",
+            "swofty.f1-1990/f1_1990_tt",
+            "Swofty.F1-1990/f1_1990_gp",
         ] {
             assert!(content_listed(listed), "{listed}");
         }
@@ -467,6 +473,8 @@ mod tests {
             "swofty.swofty-seasons-progressive/x",
             "swofty.swofty-seasons-20211/sw_2021",
             "swofty.swofty-seasons-/sw",
+            "mod.f1-1990/fe_1990_tt",
+            "swofty.f1-1990-physics-test/f1_1990_tt",
             "games/f1_2025",
             "mod.game/f1_2025",
             "",

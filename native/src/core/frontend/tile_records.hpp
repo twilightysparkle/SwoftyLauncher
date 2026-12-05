@@ -16,9 +16,9 @@
 #include "core/hooks/context.hpp"
 
 // The ui.tile records a screen builds its extra tiles from. Pure logic, shared by every place (home, f1_world, career,
-// car_category): parse a record, drop the ones of another place, dedupe by id, test the gate against the current facts, cap
-// the count. The gate is a selector over mode, career and content, compiled by lang_scope::compile_within (the lang.string
-// within), so there is one selector language. Records come in load order (registry::older::in_load_order).
+// car_category, showroom): parse a record, drop the ones of another place, dedupe by id, test the gate against the current
+// facts, cap the count. The gate is a selector over mode, career and content, compiled by lang_scope::compile_within (the
+// lang.string within), so there is one selector language. Records come in load order (registry::older::in_load_order).
 
 namespace frontend::tile_records {
 
@@ -29,7 +29,7 @@ using swofty::json::Value;
 inline constexpr const char *REGISTRY = "ui.tile";
 inline constexpr size_t TILE_CAP = 255;
 
-enum class Place { home, career, f1_world, car_category };
+enum class Place { home, career, f1_world, car_category, showroom };
 
 inline const char *place_name(Place p)
 {
@@ -42,13 +42,15 @@ inline const char *place_name(Place p)
         return "f1_world";
     case Place::car_category:
         return "car_category";
+    case Place::showroom:
+        return "showroom";
     }
     return "";
 }
 
 inline std::optional<Place> place_of(std::string_view name)
 {
-    for (Place p : {Place::home, Place::career, Place::f1_world, Place::car_category})
+    for (Place p : {Place::home, Place::career, Place::f1_world, Place::car_category, Place::showroom})
         if (name == place_name(p))
             return p;
     return std::nullopt;
@@ -59,7 +61,10 @@ struct Tile {
     Place place = Place::home;
     std::string title;
     bool literal = false;
+    std::string description;
+    bool description_literal = false;
     std::string image, route;
+    std::string entrant_list, game_setup_mode, scene;
     bool route_told = false;
     std::shared_ptr<const hooks::Selectors> gate;
 };
@@ -109,29 +114,45 @@ struct Result {
 
 inline std::string text_of(const Value &v) { return v.is_string() ? std::string(v.as_string()) : std::string(); }
 
+inline void text_or_literal(const Value &v, std::string &text, bool &literal)
+{
+    if (v.is_string()) {
+        text = std::string(v.as_string());
+    } else if (v.is_object() && v["literal"].is_string()) {
+        text = std::string(v["literal"].as_string());
+        literal = true;
+    }
+}
+
 inline bool parse(const std::string &id, const Value &rec, Tile &out, std::string &why)
 {
     out = Tile{};
     out.id = id;
     auto place = place_of(text_of(rec["place"]));
     if (!place) {
-        why = "place \"" + text_of(rec["place"]) + "\" is not home, career, f1_world or car_category";
+        why = "place \"" + text_of(rec["place"]) + "\" is not home, career, f1_world, car_category or showroom";
         return false;
     }
     out.place = *place;
-    const Value &title = rec["title"];
-    if (title.is_string()) {
-        out.title = std::string(title.as_string());
-    } else if (title.is_object() && title["literal"].is_string()) {
-        out.title = std::string(title["literal"].as_string());
-        out.literal = true;
-    }
+    text_or_literal(rec["title"], out.title, out.literal);
     if (out.title.empty()) {
         why = "title is missing: a lang key or { \"literal\" }";
         return false;
     }
+    text_or_literal(rec["description"], out.description, out.description_literal);
     out.image = text_of(rec["image"]);
     out.route = text_of(rec["route"]);
+    out.entrant_list = text_of(rec["entrant_list"]);
+    out.game_setup_mode = text_of(rec["game_setup_mode"]);
+    out.scene = text_of(rec["scene"]);
+    if (out.place == Place::showroom && out.entrant_list.empty()) {
+        why = "a showroom tile needs an entrant_list";
+        return false;
+    }
+    if (out.place == Place::showroom && out.game_setup_mode.empty()) {
+        why = "a showroom tile needs a game_setup_mode";
+        return false;
+    }
     if (!lang_scope::compile_within(rec["gate"], out.gate, &why)) {
         why = "gate does not compile: " + why;
         return false;
@@ -211,6 +232,8 @@ struct TitleText {
 };
 
 inline TitleText title_text(const Tile &t) { return {t.title.c_str(), !t.literal}; }
+
+inline TitleText description_text(const Tile &t) { return {t.description.c_str(), !t.description_literal}; }
 
 struct Image {
     enum class Kind { none, slice, unresolved } kind = Kind::none;

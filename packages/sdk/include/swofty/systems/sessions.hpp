@@ -91,6 +91,39 @@ inline Result disqualify(cars::live::Car car)
     return swofty::detail::session_result(t->disqualify(car.index()));
 }
 
+// The session clock (standard library 1.10, session operations version 3). pause() stops it with the game's red flag
+// pause reason (Sess_SessionTimeSystem_AddPauseReason, reason 4), the same one the race red flag adds: the HUD timer,
+// the time left, the AI garage queue and the session end all stop with it, and the game's own pause cannot restart
+// it. resume() removes the reason. paused() is true while the core holds it; the core removes it when the session
+// ends. ok once done (or queued to the next frame from another thread); late with no live session; unavailable on a
+// core without session operations version 3, a build where the clock calls do not resolve, or a remote clock (a
+// network client's), which the game does not pause.
+namespace clock {
+
+inline Result pause()
+{
+    auto t = swofty::detail::live_session_ops();
+    if (!t || t->version < 3 || !t->clock_pause)
+        return Result::unavailable;
+    return swofty::detail::session_result(t->clock_pause());
+}
+
+inline Result resume()
+{
+    auto t = swofty::detail::live_session_ops();
+    if (!t || t->version < 3 || !t->clock_resume)
+        return Result::unavailable;
+    return swofty::detail::session_result(t->clock_resume());
+}
+
+inline bool paused()
+{
+    auto t = swofty::detail::live_session_ops();
+    return t && t->version >= 3 && t->clock_paused && t->clock_paused() == 1;
+}
+
+}
+
 namespace events {
 
 struct PlayerControl {

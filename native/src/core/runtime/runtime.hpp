@@ -165,6 +165,20 @@ int popup_confirm(const std::string &title, const std::string &body, void *fn, v
                   const std::string &by);
 int hud_toast(const std::string &text, const std::string &detail, float seconds, const std::string &by,
               const std::string &icon = {});
+// A game UI message (one of the game's own ids) opened through the core's message system and held in a fixed slot
+// until hud_message_close: a token, 0 when no slot or no message system. hud_message_live answers whether the game
+// still has the message (it zeroes the held handle when it destroys it). hud_message_close closes a live message
+// (Game_UiMessage_Close_Thunk) and unregisters the slot; true when it closed one. Flow thread.
+uint32_t hud_message_open(const char *id);
+bool hud_message_live(uint32_t token);
+bool hud_message_close(uint32_t token);
+// Whether the core refuses the game's construction of this UI message id (session_flags.cpp: the zone yellow messages
+// while a red flag shown by the core is held), and whether it keeps a registered copy (Ne_ListenerHandle_Assign) of
+// each one the game builds, so hud_message_close_watched can close the ones still open. Any thread.
+bool hud_message_refused(const char *id);
+bool hud_message_watched(const char *id);
+// Closes and releases every watched message still open; the count closed. Flow thread.
+int hud_message_close_watched();
 const SwoftyCareerContent *career_content_table();
 void career_content_tick();
 void entitlements_tick();

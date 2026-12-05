@@ -78,7 +78,7 @@ pub const CORE_REGISTRIES: &[(&str, &str)] = &[
     ("ui.route", "1.0"),
     ("ui.screen", "1.0"),
     ("ui.texture_slice", "1.0"),
-    ("ui.tile", "1.0"),
+    ("ui.tile", "1.1"),
     ("vehicle", "1.1"),
     ("vehicle.handling", "1.1"),
     ("vehicle.package", "1.0"),

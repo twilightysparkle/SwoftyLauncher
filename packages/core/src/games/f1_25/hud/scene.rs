@@ -1249,6 +1249,7 @@ impl Builder {
     /// y_bottom]`), the ids and the lookup, after checking no stock id moved and no name repeats.
     pub fn finish(mut self, footprint: Option<[f64; 4]>) -> Result<Vec<u8>> {
         if let Some(f) = footprint {
+            let f = clamp_box(f, self.bottom()?);
             let root = scene_root_mut(&mut self.pkg)?;
             idf::set_box(root, [f[0], f[1], -0.0], [f[2], f[3], -0.0])?;
         }
@@ -1406,9 +1407,40 @@ pub fn union_box(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     [a[0].min(b[0]), a[1].max(b[1]), a[2].max(b[2]), a[3].min(b[3])]
 }
 
+/// Keeps a dial's customisation box inside the HUD editor's on-screen bounds at its default
+/// position: `updateBoundingBoxes` flags any element extending past `±10.08` X or `±5.67` Y and
+/// blocks saving (`hud_customisation_invalid_elements`). Dials anchor on `anchor_bottom` (`-5.4`)
+/// at `y = 0.63` (F1) / `0.41` (F2), so pushing `br_customisation.y` below the stock bottom
+/// (`-0.288365`) via an explicit `root_y` puts the dial off-screen before the player touches it.
+pub fn clamp_box(f: [f64; 4], stock_bottom: f64) -> [f64; 4] {
+    let x0 = f[0].clamp(-9.6, 9.5);
+    let x1 = f[2].clamp(x0 + 0.1, 9.6);
+    let y_bottom = f[3].clamp(stock_bottom, 9.9);
+    let y_top = f[1].clamp(y_bottom + 0.1, 10.0);
+    [x0, y_top, x1, y_bottom]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dial_box_never_drops_below_stock_bottom() {
+        // s10_onboard / s11_onboard: root_y = 0, box = [-58, -58, 73.667, 58] -> y_bottom = -1.044.
+        // At dial_f1's default y = -4.77 that puts min_y at -5.814, past the game's -5.67 limit.
+        let stock_bottom = -0.288365;
+        let clamped = clamp_box([-1.044, 1.044, 1.326, -1.044], stock_bottom);
+        assert_eq!(clamped[0], -1.044);
+        assert_eq!(clamped[1], 1.044);
+        assert_eq!(clamped[2], 1.326);
+        assert_eq!(clamped[3], stock_bottom);
+        assert!(-4.77 + clamped[3] > -5.67);
+        assert!(-4.99 + clamped[3] > -5.67);
+
+        // An already-valid box above stock_bottom stays untouched.
+        let valid = [-2.0, 2.0, 2.0, -0.1];
+        assert_eq!(clamp_box(valid, stock_bottom), valid);
+    }
 
     #[test]
     fn switched_elements_start_shown_by_their_decisions_initial_state() {

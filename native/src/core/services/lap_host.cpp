@@ -141,10 +141,16 @@ int mode_kind()
 
 const char *session_mode() { return keep(swofty_core::apply::moments::session_mode_track().first); }
 
+// A box an addon registers with era::add_box and no content package (F1 1990) leaves the active content empty, so its
+// Time Trial laps took the stock board and the board bridge treated it as stock: the box's own content names it.
 const char *session_content()
 {
     auto facts = swofty_core::hooks::core().current();
-    return keep(facts ? facts->content : std::string());
+    if (!facts)
+        return keep({});
+    if (!facts->content.empty() || facts->career || facts->mode != "time_trial")
+        return keep(facts->content);
+    return keep(era::box_content(era_boxes(), facts->entrant_list));
 }
 
 const char *content_title(const char *content)

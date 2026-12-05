@@ -90,19 +90,23 @@ SWOFTY_RECORD(Route, file, clone_of, opens)
 SWOFTY_RECORD_REGISTRY(Route, "ui.route")
 inline Registry<Route> routes{"ui.route", {.applies = Applies::boot}};
 
-enum class Place { home, career, f1_world, car_category };
-SWOFTY_ENUM(Place, home, career, f1_world, car_category)
+enum class Place { home, career, f1_world, car_category, showroom };
+SWOFTY_ENUM(Place, home, career, f1_world, car_category, showroom)
 
 struct Tile {
-    static constexpr Version version{1, 0};
+    static constexpr Version version{1, 1};
     Place place = Place::home;
     Text title;
     LooseRef<TextureSlice> image;
     LooseRef<Route> route;
     json::Value gate;
+    Text description;
+    std::string entrant_list;
+    std::string game_setup_mode;
+    std::string scene;
     json::Value extra;
 };
-SWOFTY_RECORD(Tile, place, title, image, route, gate)
+SWOFTY_RECORD(Tile, place, title, image, route, gate, description, entrant_list, game_setup_mode, scene)
 SWOFTY_RECORD_REGISTRY(Tile, "ui.tile")
 inline Registry<Tile> tiles{"ui.tile", {.applies = Applies::read}};
 

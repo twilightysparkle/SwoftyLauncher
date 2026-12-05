@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/hooks/hooks.hpp"
+#include "core/hooks/session_flags.hpp"
 #include "core/hooks/session_points.hpp"
 #include "core/runtime/loader/core_rank.hpp"
 
@@ -41,6 +42,17 @@ const SwoftySessionOps g_ops = {
     Points::op_spectator_set_camera,
     Points::op_spectator_current,
     Points::op_disqualify,
+    session_flags::op_red_flag_show,
+    session_flags::op_red_flag_withdraw,
+    session_flags::op_red_flag_held,
+    session_flags::op_red_flag_frequency,
+    session_flags::op_garage_send,
+    session_flags::op_garage_send_all,
+    session_flags::op_garage_exit_hold,
+    session_flags::op_garage_exit_held,
+    session_flags::op_clock_pause,
+    session_flags::op_clock_resume,
+    session_flags::op_clock_paused,
 };
 
 session_points::Env make_env()
@@ -87,6 +99,7 @@ VtableOps make_vops()
 
 void setup()
 {
+    session_flags::setup();
     const SwoftyEvents *ev = runtime::events_table();
     uint32_t token = 0;
     if (ev && ev->on_frame) {

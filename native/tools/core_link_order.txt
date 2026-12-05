@@ -215,6 +215,7 @@ src/core/hooks/ui_hot_points.cpp
 src/core/hooks/mfd_pages_point.cpp
 src/core/hooks/track_select_point.cpp
 src/core/hooks/session_points.cpp
+src/core/hooks/session_flags.cpp
 src/core/hooks/car_live.cpp
 src/core/hooks/setup_layout_hooks.cpp
 src/core/registry/older.cpp
@@ -257,3 +258,4 @@ src/core/frontend/tt_blocked.cpp
 src/core/guards/ai/ai_marker_cap_guard.cpp
 src/core/guards/tracks/collision_pool_guard.cpp
 src/core/audio/radio.cpp
+src/core/frontend/showroom_tiles.cpp

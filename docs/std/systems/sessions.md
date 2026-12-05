@@ -538,6 +538,22 @@ events::on<cars::events::ControllersRebuilt>().after([](const cars::events::Cont
 - **`reason`** is the flag index the game passes as the fourth argument of `Game_Set_VehicleController`: the switch sets bit `reason` when `to` is `ai` and clears it when `to` is `human`. A `before` handler may change `to` and `reason`.
 - **`car.controllers.rebuilt`** fires after a flashback or a Return to Garage has rebuilt a car's controllers (see [Cars](./cars)).
 
+## The session clock
+
+```cpp
+namespace swofty::sessions::clock {
+Result pause();    // Sess_SessionTimeSystem_AddPauseReason(clock, 4)
+Result resume();   // Sess_SessionTimeSystem_RemovePauseReason(clock, 4)
+bool paused();     // the core holds the pause
+}
+```
+
+- **The clock** is the session's `SessionTimeSystem`, at `RedFlagSystem +0x160`. Reason 4 is the game's `RedFlag` pause reason, the one the race red flag adds and removes. The reasons are separate bits, so the game's own pause (reason 1) neither starts nor stops it.
+- **What stops with it:** the HUD timer, the time left, the AI garage release queue, track evolution and the session end all read this clock.
+- **Remote clocks:** the game ignores pause reasons on a clock in mode 2 (a network client's, following the host) or 3 (discarded), `SessionTimeSystem +0x28`, so `pause` and `resume` answer `unavailable` there. Offline (0) and local (1) clocks pause.
+- **The session end** forgets the pause; the clock goes with the session.
+- **Thread:** the flow thread; calls from another thread are queued to the next frame. Session operations version 3.
+
 ## A car's lap
 
 `session.lap` fires when a car crosses the line and its lap counter changes, once per crossing for each car of the session. The 1.x name `lap` fires at the same moment, with the car's index in `a`.
@@ -592,7 +608,7 @@ sessions::issue_penalty(car, sessions::PenaltyKind::grid, 3.0f);
 - **Partial:** points and penalties. The data is ready, and the runtime code is L1. A box's points apply through the standings lookup, which still needs reverse engineering; until then they come from the setup mode.
 - **A box's grid rule (`rules.grid`): offline only.** Scoring and the 107 % rule re-rank the Qualifying group result (L2 bindings, the path F1 1990's best-of grid used); not yet run in game in this form. Row patterns move the grid slots through the placement pair below (L2 experimental bindings); not yet run in game.
 - **A box's DRS rule (`rules.drs`) applies from 1.6.4:** the box press points `swofty_f1`'s DRS group at the rule's group. See [DRS per box](./power-units#drs-per-box).
-- **Flags, the safety car and the red flag: read-only.** [Race control](/reference/std/race-control) fires `session.flag`, `session.safety_car.deploy`, `session.red_flag`, `session.sector` and `session.car.status` from the live state. Changing a flag or deploying a safety car has no operation.
+- **Flags, the safety car and the red flag.** [Race control](/reference/std/race-control) fires `session.flag`, `session.safety_car.deploy`, `session.red_flag`, `session.sector` and `session.car.status` from the live state. `race_control::show_red_flag` and `withdraw_red_flag` show the game's red flag outside races; deploying a safety car has no operation.
 - **Unknown:** writing flags and red flags, the knockout cut writer, red-flag restarts, penalty decision thresholds at run time, the difficulty preset selector.
 - **Who drives a car: implemented, waiting on verification.** `Game_Set_VehicleController` (the fourth argument is a flag index, not a free reason code) and the controller set (human controller at +0x20, AI controller at +0x28, flags at +0x30, mode = dword[+0x10] ^ dword[+0x18]) are L2. The core binds them after the independent verify, and until then `set_control` and `car.control()` report unavailable. Whether a flashback or Return to Garage rebuilds the sets is test T144; `car.controllers.rebuilt` fires after every build of the sets (`Sess_ControllerSystem_BuildSets`, L2), and needs the T144 in-game run.
 - **Grid:** 32 vehicle slots, a 27-car clamp at session enter, an AI table of 30, a wheel map that rehashes at the 26th car, replay holders sized for 22 to 24 cars. `sessions::grids` refuses a size the game can't hold, naming the limit.

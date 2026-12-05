@@ -326,6 +326,16 @@
    "selection_domain",
    "selection_order",
    "stat_id"
+  ],
+  "showroom.scene_data.game_setup_mode_scene_data": [
+   "_metadata_",
+   "game_setup_mode",
+   "more_detail_audio_supported",
+   "more_detail_supported",
+   "scene_name",
+   "should_play_video_wall",
+   "show_helmet",
+   "show_individual_drivers"
   ]
  },
  "ops": [
@@ -347,6 +357,17 @@
     "_metadata_": "swofty_f1",
     "stat_id": "20",
     "entrant_setup_modes": "swofty_f1"
+   }
+  },
+  {
+   "op": "add-row",
+   "table": "showroom.scene_data",
+   "from": "showroom.scene_data.game_setup_mode_scene_data[_metadata_=f1_scene_data]",
+   "set": {
+    "_metadata_": "swofty_f1_scene_data",
+    "game_setup_mode": "swofty_f1",
+    "more_detail_audio_supported": "False",
+    "more_detail_supported": "False"
    }
   },
   {

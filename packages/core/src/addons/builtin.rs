@@ -147,13 +147,14 @@ mod tests {
             [
                 ("entrants.entrant_setup_modes", CORE_MODE, None),
                 ("game_setup.game_setup_modes", CORE_MODE, Some("20")),
+                ("showroom.scene_data", "swofty_f1_scene_data", None),
             ]
         );
         let lists = ops
             .iter()
             .filter(|op| matches!(op, DbOp::ListAppend { value, .. } if value == CORE_MODE))
             .count();
-        assert_eq!((lists, ops.len()), (50, 52));
+        assert_eq!((lists, ops.len()), (50, 53));
     }
 
     #[test]

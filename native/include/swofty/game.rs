@@ -183,11 +183,6 @@ pub struct RnDDepartmentConfig {
 }
 
 #[repr(C)]
-pub struct SessionClock {
-    _opaque: [u8; 0],
-}
-
-#[repr(C)]
 pub struct SessionRuleset {
     _opaque: [u8; 0],
 }
@@ -2195,6 +2190,27 @@ const _: () = assert!(core::mem::offset_of!(GameWeatherSystem, weekend) == 0x1f1
 const _: () = assert!(core::mem::offset_of!(GameWeatherSystem, dataset_dynamic) == 0x2f3a);
 
 #[repr(C)]
+pub struct GarageEntry {
+    _pad_0x0: [u8; 0x58],
+    pub car_a: *mut *mut CarLive,
+    _pad_0x60: [u8; 0x8],
+    pub car_b: *mut *mut CarLive,
+}
+const _: () = assert!(core::mem::offset_of!(GarageEntry, car_a) == 0x58);
+const _: () = assert!(core::mem::offset_of!(GarageEntry, car_b) == 0x68);
+
+#[repr(C)]
+pub struct GarageSystem {
+    pub vtable: *mut *mut c_void,
+    _pad_0x8: [u8; 0x1f0],
+    pub entries: *mut *mut GarageEntry,
+    pub entries_end: *mut *mut GarageEntry,
+}
+const _: () = assert!(core::mem::offset_of!(GarageSystem, vtable) == 0x0);
+const _: () = assert!(core::mem::offset_of!(GarageSystem, entries) == 0x1f8);
+const _: () = assert!(core::mem::offset_of!(GarageSystem, entries_end) == 0x200);
+
+#[repr(C)]
 pub struct GdbDatabase {
     _pad_0x0: [u8; 0xf0],
     pub loaded: u8,
@@ -2603,8 +2619,14 @@ const _: () = assert!(core::mem::offset_of!(RacingVehicles, owner) == 0xd0);
 pub struct RedFlagSystem {
     _pad_0x0: [u8; 0x40],
     pub state: u8,
+    _pad_0x41: [u8; 0x7],
+    pub countdown: f32,
+    _pad_0x4c: [u8; 0x114],
+    pub session_clock: *mut SessionClock,
 }
 const _: () = assert!(core::mem::offset_of!(RedFlagSystem, state) == 0x40);
+const _: () = assert!(core::mem::offset_of!(RedFlagSystem, countdown) == 0x48);
+const _: () = assert!(core::mem::offset_of!(RedFlagSystem, session_clock) == 0x160);
 
 #[repr(C)]
 pub struct RelativeGapEntry {
@@ -2844,6 +2866,16 @@ const _: () = assert!(core::mem::offset_of!(Session, participants_begin) == 0x20
 const _: () = assert!(core::mem::offset_of!(Session, participants_end) == 0x28);
 const _: () = assert!(core::mem::offset_of!(Session, participants_capacity) == 0x30);
 const _: () = assert!(core::mem::size_of::<Session>() == 0xa0);
+
+#[repr(C)]
+pub struct SessionClock {
+    _pad_0x0: [u8; 0x28],
+    pub mode: i32,
+    _pad_0x2c: [u8; 0x70],
+    pub pause_reasons: u32,
+}
+const _: () = assert!(core::mem::offset_of!(SessionClock, mode) == 0x28);
+const _: () = assert!(core::mem::offset_of!(SessionClock, pause_reasons) == 0x9c);
 
 #[repr(C)]
 pub struct SessionEntrantView {
@@ -4501,6 +4533,8 @@ pub type FeTile_Get_ListFirstEntrantId_t =
 pub type FeTile_Is_EraScenarioAvailable_Thunk_t =
     unsafe extern "C" fn(mode: *mut c_void, setup_mode: *const c_char, entrant_list: *const c_char) -> u8;
 pub type FeTile_ItemBase_Populate_t = unsafe extern "C" fn(item: *mut HomeItem, node: *mut c_void, a7: u32);
+pub type FeTile_ItemWithFiveStrings_Ctor_t =
+    unsafe extern "C" fn(self_: *mut c_void, alloc: *mut c_void, id: *const c_char) -> *mut c_void;
 pub type FeTile_Press_EraTile_t =
     unsafe extern "C" fn(view_model: *mut c_void, command: *mut c_void) -> *mut c_char;
 pub type FeTile_Route_CareerItem_t =
@@ -4651,8 +4685,14 @@ pub type Game_GameModes_FindByPredicate_t =
 pub type Game_Game_HandleInterruptEvent_t =
     unsafe extern "C" fn(game: *mut c_void, event: *const c_void) -> u64;
 pub type Game_Game_SetCurrentGameMode_t = unsafe extern "C" fn(mode_context: *mut c_void, mode: *mut c_void);
+pub type Game_GarageCockpitViewModel_OnCommandRaised_t =
+    unsafe extern "C" fn(vm: *mut c_void, cmd: *mut *mut NeStr, data: *mut c_void) -> *mut c_char;
 pub type Game_GarageCrewInstance_Hide_t =
     unsafe extern "C" fn(crew_inst: *mut c_void, hide_car: bool, keep_flag: bool);
+pub type Game_GarageSystem_ReturnVehicleToGarage_Thunk_t =
+    unsafe extern "C" fn(garage_system: *mut c_void, vehicle: u8);
+pub type Game_Garage_ReturnVehicleToGarage_t =
+    unsafe extern "C" fn(entry: *mut c_void, vehicle: u8, virtualise: u8) -> u8;
 pub type Game_Get_ModelNodeId_t = unsafe extern "C" fn(name: *const c_char) -> u32;
 pub type Game_GridRundown_ShouldPlay_t = unsafe extern "C" fn(
     variant: u8,
@@ -5085,6 +5125,8 @@ pub type Sess_Rules_IsPracticeQualifying_t =
 pub type Sess_SafetyCarTether_UpdateProgress_t = unsafe extern "C" fn(tether_entry: *mut c_void);
 pub type Sess_SafetyCarTether_UpdateTarget_t = unsafe extern "C" fn(tether_entry: *mut c_void, gap: f32);
 pub type Sess_ScDebrisAccumulator_Update_t = unsafe extern "C" fn(acc: *mut c_void);
+pub type Sess_SessionTimeSystem_AddPauseReason_t = unsafe extern "C" fn(clock: *mut c_void, reason: u8);
+pub type Sess_SessionTimeSystem_RemovePauseReason_t = unsafe extern "C" fn(clock: *mut c_void, reason: u8);
 pub type Sess_SessionTransition_OnStateUpdate_t =
     unsafe extern "C" fn(state: *mut c_void, out_link: *mut u32) -> *mut u32;
 pub type Sess_Set_SafetyCarDeploymentType_t =
@@ -8926,6 +8968,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const FeTile_ItemWithFiveStrings_Ctor: Binding = Binding {
+        id: "FeTile_ItemWithFiveStrings_Ctor",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const FeTile_Press_EraTile: Binding = Binding {
         id: "FeTile_Press_EraTile",
         kind: "func",
@@ -11311,6 +11358,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_GarageCockpitViewModel_OnCommandRaised: Binding = Binding {
+        id: "Game_GarageCockpitViewModel_OnCommandRaised",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_GarageCrewInstanceLogic_StateSendCarToTrack_P3: Binding = Binding {
         id: "Game_GarageCrewInstanceLogic_StateSendCarToTrack_P3",
         kind: "func",
@@ -11351,6 +11403,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_GarageSystem_ReturnVehicleToGarage_Thunk: Binding = Binding {
+        id: "Game_GarageSystem_ReturnVehicleToGarage_Thunk",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_Garage_FadeInAfterReturn: Binding = Binding {
         id: "Game_Garage_FadeInAfterReturn",
         kind: "func",
@@ -11368,6 +11425,11 @@ pub mod bindings {
     };
     pub const Game_Garage_OnFadedOutInRace: Binding = Binding {
         id: "Game_Garage_OnFadedOutInRace",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_Garage_ReturnVehicleToGarage: Binding = Binding {
+        id: "Game_Garage_ReturnVehicleToGarage",
         kind: "func",
         status: Status::Experimental,
     };
@@ -11578,6 +11640,11 @@ pub mod bindings {
     };
     pub const Game_HudFeaturedDriverVM_OnUnbound: Binding = Binding {
         id: "Game_HudFeaturedDriverVM_OnUnbound",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_HudMessages_Display_Thunk: Binding = Binding {
+        id: "Game_HudMessages_Display_Thunk",
         kind: "func",
         status: Status::Experimental,
     };
@@ -13798,6 +13865,11 @@ pub mod bindings {
     };
     pub const Game_UiMessageScreen_Destructor: Binding = Binding {
         id: "Game_UiMessageScreen_Destructor",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_UiMessage_Close_Thunk: Binding = Binding {
+        id: "Game_UiMessage_Close_Thunk",
         kind: "func",
         status: Status::Experimental,
     };
@@ -20056,6 +20128,16 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Sess_SessionTimeSystem_AddPauseReason: Binding = Binding {
+        id: "Sess_SessionTimeSystem_AddPauseReason",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Sess_SessionTimeSystem_RemovePauseReason: Binding = Binding {
+        id: "Sess_SessionTimeSystem_RemovePauseReason",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Sess_SessionTransition_OnStateUpdate: Binding = Binding {
         id: "Sess_SessionTransition_OnStateUpdate",
         kind: "func",
@@ -21856,6 +21938,11 @@ pub mod bindings {
         kind: "data",
         status: Status::Experimental,
     };
+    pub const g_Sess_PitDecision_NextGarageReleaseTime: Binding = Binding {
+        id: "g_Sess_PitDecision_NextGarageReleaseTime",
+        kind: "data",
+        status: Status::Experimental,
+    };
     pub const g_Sess_RedFlagCarStatusNames: Binding = Binding {
         id: "g_Sess_RedFlagCarStatusNames",
         kind: "data",
@@ -22108,6 +22195,11 @@ pub mod bindings {
     };
     pub const k_Live_GameVehicleProgressSystemKey: Binding = Binding {
         id: "k_Live_GameVehicleProgressSystemKey",
+        kind: "data",
+        status: Status::Experimental,
+    };
+    pub const k_Live_GarageSystemKey: Binding = Binding {
+        id: "k_Live_GarageSystemKey",
         kind: "data",
         status: Status::Experimental,
     };
@@ -24326,8 +24418,18 @@ pub mod bindings {
         kind: "vtable",
         status: Status::Experimental,
     };
+    pub const vt_Sess_RedFlagStatusChangedMessage: Binding = Binding {
+        id: "vt_Sess_RedFlagStatusChangedMessage",
+        kind: "vtable",
+        status: Status::Experimental,
+    };
     pub const vt_Sess_RedFlagSystem: Binding = Binding {
         id: "vt_Sess_RedFlagSystem",
+        kind: "vtable",
+        status: Status::Experimental,
+    };
+    pub const vt_Sess_RedFlagWavedMessage: Binding = Binding {
+        id: "vt_Sess_RedFlagWavedMessage",
         kind: "vtable",
         status: Status::Experimental,
     };

@@ -16,6 +16,7 @@
     "mod.a/cat_one": { "place": "car_category", "title": "lng_cat1", "route": "mod.a/cat", "image": "#overrides.home_screen.tiles_multiplayer_6x12[cat_one]" },
     "mod.b/cat_two": { "place": "car_category", "title": { "literal": "Two" }, "route": "mod.b/cat" },
     "mod.c/cat_three": { "place": "car_category", "title": "lng_cat3", "route": "mod.c/cat" },
-    "mod.c/hash_image": { "place": "home", "title": "lng_h", "route": "mod.c/h", "image": "#overrides.home_screen.tiles_solo_6x6[cs_x]" }
+    "mod.c/hash_image": { "place": "home", "title": "lng_h", "route": "mod.c/h", "image": "#overrides.home_screen.tiles_solo_6x6[cs_x]" },
+    "mod.b/showroom": { "place": "showroom", "title": "lng_box", "description": { "literal": "All the cars" }, "entrant_list": "mod_b_tt", "game_setup_mode": "swofty_f1" }
   }
 }

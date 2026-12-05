@@ -136,8 +136,23 @@ static_assert(sizeof(LapTimeRecord) == 0xc8);
 struct RedFlagSystem {
     uint8_t _pad_0x0[0x40];
     uint8_t state; // L2 experimental
+    uint8_t _pad_0x41[0x7];
+    float countdown; // L2 experimental
+    uint8_t _pad_0x4c[0x114];
+    SessionClock *session_clock; // L2 experimental
 };
 static_assert(offsetof(RedFlagSystem, state) == 0x40);
+static_assert(offsetof(RedFlagSystem, countdown) == 0x48);
+static_assert(offsetof(RedFlagSystem, session_clock) == 0x160);
+
+struct SessionClock {
+    uint8_t _pad_0x0[0x28];
+    int32_t mode; // L2 experimental
+    uint8_t _pad_0x2c[0x70];
+    uint32_t pause_reasons; // L2 experimental
+};
+static_assert(offsetof(SessionClock, mode) == 0x28);
+static_assert(offsetof(SessionClock, pause_reasons) == 0x9c);
 
 struct SpectatorDirector {
     uint8_t _pad_0x0[0xd0];
@@ -797,6 +812,10 @@ inline constexpr address<"Sess_SessionClock_SetTime"> Sess_SessionClock_SetTime{
 inline constexpr address<"Sess_SessionExit_OnStateEnter"> Sess_SessionExit_OnStateEnter{}; // L2 experimental
 inline constexpr address<"Sess_SessionStateIntroCameras_OnEnter"> Sess_SessionStateIntroCameras_OnEnter{}; // L2 experimental
 inline constexpr address<"Sess_SessionStateMidSessionSaveCutscene_OnEnter"> Sess_SessionStateMidSessionSaveCutscene_OnEnter{}; // L2 experimental
+using Sess_SessionTimeSystem_AddPauseReason_t = void(void *clock, uint8_t reason);
+inline constexpr fn<"Sess_SessionTimeSystem_AddPauseReason", Sess_SessionTimeSystem_AddPauseReason_t> Sess_SessionTimeSystem_AddPauseReason{}; // L2 experimental
+using Sess_SessionTimeSystem_RemovePauseReason_t = void(void *clock, uint8_t reason);
+inline constexpr fn<"Sess_SessionTimeSystem_RemovePauseReason", Sess_SessionTimeSystem_RemovePauseReason_t> Sess_SessionTimeSystem_RemovePauseReason{}; // L2 experimental
 using Sess_SessionTransition_OnStateUpdate_t = uint32_t *(void *state, uint32_t *out_link);
 inline constexpr fn<"Sess_SessionTransition_OnStateUpdate", Sess_SessionTransition_OnStateUpdate_t> Sess_SessionTransition_OnStateUpdate{}; // L2 experimental, StateSessionTransition::onStateUpdate
 inline constexpr address<"Sess_Session_ResetForRestart"> Sess_Session_ResetForRestart{}; // L2 experimental
@@ -897,6 +916,7 @@ inline constexpr address<"Sess_WinnerSequence_IsPlayerWinner"> Sess_WinnerSequen
 using Sess_WinnerSequence_Update_t = uint32_t *(void *state, uint32_t *route, double dt);
 inline constexpr fn<"Sess_WinnerSequence_Update", Sess_WinnerSequence_Update_t> Sess_WinnerSequence_Update{}; // L2 experimental
 inline constexpr data<"g_Sess_InfringementTypeNames", const char*[6]> g_Sess_InfringementTypeNames{}; // L2 experimental
+inline constexpr data<"g_Sess_PitDecision_NextGarageReleaseTime", float> g_Sess_PitDecision_NextGarageReleaseTime{}; // L2 experimental
 inline constexpr data<"g_Sess_RedFlagCarStatusNames", const char*[5]> g_Sess_RedFlagCarStatusNames{}; // L2 experimental
 inline constexpr data<"g_Sess_ResultStatusNames", const char*[8]> g_Sess_ResultStatusNames{}; // L2 experimental
 inline constexpr data<"g_Sess_TyreRulesActive", uint8_t> g_Sess_TyreRulesActive{}; // L2 experimental
@@ -980,7 +1000,9 @@ inline constexpr vtable<"vt_Sess_PuPanel", 28> vt_Sess_PuPanel{}; // L2 experime
 inline constexpr vtable<"vt_Sess_QualifyingSyncReady", 16> vt_Sess_QualifyingSyncReady{}; // L2 experimental, StateQualifyingSyncReady
 inline constexpr vtable<"vt_Sess_RaceRuleset", 60> vt_Sess_RaceRuleset{}; // L2 experimental
 inline constexpr vtable<"vt_Sess_ReadyMonitor", 16> vt_Sess_ReadyMonitor{}; // L2 experimental, StateReadyMonitor
+inline constexpr vtable<"vt_Sess_RedFlagStatusChangedMessage", 3> vt_Sess_RedFlagStatusChangedMessage{}; // L2 experimental, RedFlagStatusChangedMessage
 inline constexpr vtable<"vt_Sess_RedFlagSystem", 30> vt_Sess_RedFlagSystem{}; // L2 experimental, RedFlagSystem
+inline constexpr vtable<"vt_Sess_RedFlagWavedMessage", 3> vt_Sess_RedFlagWavedMessage{}; // L2 experimental, RedFlagWaved
 inline constexpr vtable<"vt_Sess_ReplaySessionLoaded", 20> vt_Sess_ReplaySessionLoaded{}; // L2 experimental, SessionStateReplaySessionLoaded
 inline constexpr vtable<"vt_Sess_ScAheadOfLead", 11> vt_Sess_ScAheadOfLead{}; // L2 experimental
 inline constexpr vtable<"vt_Sess_ScCanReturn", 10> vt_Sess_ScCanReturn{}; // L2 experimental

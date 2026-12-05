@@ -76,6 +76,7 @@ src/core/career/save_splice.cpp: static loader::FunctionSet save_splice_core_set
 src/core/diagnostics/tyre_models.cpp: static loader::FunctionSet tyre_models_core_set{loader::CoreSetId::tyre_models, tyre_models_mixins, tyre_models_commit};
 src/core/garage/garage_placement.cpp: static loader::FunctionSet garage_placement_core_set{loader::CoreSetId::garage_placement, garage_placement_mixins};
 src/core/frontend/home_tiles.cpp: swofty_core::guards::SiteGuard world_guard{runtime::loader::CoreSetId::f1_world_tiles,
+src/core/frontend/showroom_tiles.cpp: ShowroomTiles guard;
 src/core/guards/ai/ai_corner_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_corner_guard,
 src/core/guards/ai/ai_line_set_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_line_set,
 src/core/guards/ai/ai_marker_cap_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_marker_cap,
@@ -151,6 +152,8 @@ src/core/guards/tracks/track_list_guard.cpp: tl::Load load;
 src/core/hooks/car_live.hpp: static inline Env env;
 src/core/hooks/game_points.hpp: static inline Probe probe;
 src/core/hooks/hooks.cpp: RecordFn records_fn;
+src/core/hooks/session_flags.hpp: static inline Env deps;
+src/core/hooks/session_flags.cpp: guards::SiteGuard guard{guards::CoreSetId::garage_exit,
 src/core/hooks/session_points.hpp: static inline Env env;
 src/core/hooks/session_points.hpp: static inline GameOps ops;
 src/core/hud/toast.cpp: LapToasts toasts;

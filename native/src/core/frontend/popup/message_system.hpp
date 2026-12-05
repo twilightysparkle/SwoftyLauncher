@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/frontend/game_message_log_logic.hpp"
+#include "core/frontend/popup/held_messages.hpp"
 
 namespace frontend::popup {
 
@@ -34,6 +35,8 @@ using Construct_t = Handle *(void *sys, Handle *out, FixedId *id, Callback *cb, 
 using SetAttr_t = bool(Handle *h, const char *name, void **value, uint32_t flags, const char *a5);
 using Release_t = void(Handle *h);
 using MakeStr_t = uint32_t(void **out, const char *s, uint32_t flags, uintptr_t len);
+using Close_t = bool(Handle *h);
+using Assign_t = void(Handle *dst, const Handle *src);
 
 struct Request {
     std::string title, body, by;
@@ -65,11 +68,19 @@ struct MessageSystem {
     void log_game_message(const char *name, bool built);
     bool make_id(FixedId &id, const char *name);
     bool set(Handle &h, const char *name, const std::string &text);
-    Handle open(void *s, const char *name, Callback *cb = nullptr);
+    bool open(void *s, Handle &out, const char *name, Callback *cb = nullptr);
+    void release(Handle &h);
+    void *system();
+    uint32_t hold(const char *name);
+    bool held_live(uint32_t token);
+    static bool registered(const Handle *h);
+    bool close(uint32_t token);
+    void watch(const Handle *built);
+    int close_watched();
     void show(void *s, const Request &r);
     void show_toast(void *s, const Toast &t);
 
-    uintptr_t a_construct = 0, a_set_attr = 0, a_release = 0, a_make_str = 0;
+    uintptr_t a_construct = 0, a_set_attr = 0, a_release = 0, a_make_str = 0, a_close = 0, a_assign = 0;
     const void *id_vt = nullptr;
     safetyhook::InlineHook h_construct;
     std::atomic<void *> sys{nullptr};
@@ -79,6 +90,14 @@ struct MessageSystem {
     std::atomic<size_t> pending{0}, toasts_pending{0};
     std::deque<Toast> toasts;
     std::atomic<bool> toast_missing{false};
+    static constexpr size_t MSG_HANDLES = 0x90;
+    static constexpr ptrdiff_t MAX_MSG_HANDLES = 4096;
+    std::mutex held_lock;
+    HeldMessages<Handle, 4> held;
+    static constexpr size_t MAX_WATCHED = 4;
+    std::mutex watched_lock;
+    Handle watched[MAX_WATCHED]{};
+    size_t watched_next = 0;
     std::mutex game_messages_lock;
     frontend::game_message_log::Seen game_messages;
     unsigned toast_test_every = 0;

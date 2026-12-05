@@ -4,6 +4,7 @@
 #include <optional>
 #include <swofty/events.hpp>
 #include <swofty/live.hpp>
+#include <swofty/systems/control.hpp>
 
 // Race control: the session's flag, the safety car, the red flag, each car's sector and result status. The core
 // reads them from its live state (swofty/live.hpp) once per frame and fires an event when one changes:
@@ -12,6 +13,10 @@
 // the group that reads it is on. The first read of a session sets the starting state and fires nothing; a value the
 // live state cannot read for a frame is forgotten, and the next read sets it again without an event. read() and
 // now() give the current state without waiting for an event.
+//
+// The red flag operations (standard library 1.10, session operations version 3) show the game's own red flag in a
+// practice or qualifying session and withdraw it again: show_red_flag(), withdraw_red_flag(), red_flag_held(), and
+// red_flag_frequency() reads the weekend's Red Flags option.
 
 namespace swofty::race_control {
 
@@ -394,6 +399,69 @@ inline const char *phase_name(uint8_t phase)
     default:
         return "none";
     }
+}
+
+
+// The weekend's Red Flags rule option (the session option red_flag_frequency).
+enum class Frequency : uint8_t { off = 0, reduced = 1, standard = 2, increased = 3 };
+
+inline const char *name(Frequency f)
+{
+    switch (f) {
+    case Frequency::off:
+        return "off";
+    case Frequency::reduced:
+        return "reduced";
+    case Frequency::standard:
+        return "standard";
+    default:
+        return "increased";
+    }
+}
+
+using Result = sessions::Result;
+
+// Shows the game's red flag in any session that is not a race: the RedFlagSystem goes to state 1 with its countdown
+// held, so the marshal zones show red, the live state and session.red_flag read deployed, and the game's red flag
+// messages reach the HUD, the timing boards and the engineer. The core opens the game's RED FLAG HUD message
+// (flags_red, opened again when the game removes it while the flag is out) and holds back the zone yellow messages (flags_yellow*) until withdraw_red_flag()
+// or the session end. The race suspension never starts. ok once shown (or
+// queued to the next frame from another thread); blocked in a race session, where the game owns the red flag, or
+// while a red flag is already out; late with no live session; unavailable on a core without session operations
+// version 3 or a build where a binding it needs does not resolve.
+inline Result show_red_flag()
+{
+    auto t = swofty::detail::live_session_ops();
+    if (!t || t->version < 3 || !t->red_flag_show)
+        return Result::unavailable;
+    return swofty::detail::session_result(t->red_flag_show());
+}
+
+// Withdraws the red flag show_red_flag() showed through the game's own reset (RedFlagSystem vtable slot 11): state
+// 0, the marshal zones clear and session.red_flag reads none. late when this library shows none.
+inline Result withdraw_red_flag()
+{
+    auto t = swofty::detail::live_session_ops();
+    if (!t || t->version < 3 || !t->red_flag_withdraw)
+        return Result::unavailable;
+    return swofty::detail::session_result(t->red_flag_withdraw());
+}
+
+// A red flag show_red_flag() showed is out. The core withdraws it when the session ends.
+inline bool red_flag_held()
+{
+    auto t = swofty::detail::live_session_ops();
+    return t && t->version >= 3 && t->red_flag_held && t->red_flag_held() == 1;
+}
+
+// The weekend's Red Flags option, empty when the options store is not read.
+inline std::optional<Frequency> red_flag_frequency()
+{
+    auto t = swofty::detail::live_session_ops();
+    int32_t v = -1;
+    if (!t || t->version < 3 || !t->red_flag_frequency || t->red_flag_frequency(&v) != SWOFTY_ASSET_OK || v < 0 || v > 3)
+        return std::nullopt;
+    return static_cast<Frequency>(v);
 }
 
 }

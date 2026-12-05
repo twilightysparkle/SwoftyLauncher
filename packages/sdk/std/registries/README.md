@@ -34,6 +34,8 @@ Launcher 1.10.54 adds `ui.texture_slice`, `ui.tile`, `ui.screen`, `ui.route`, `u
 
 Launcher 1.10.99 adds the schema of `hud.slot` (stable, no feature), the addon HUD editor entries of `operations.hud` files since 1.10.21, at 1.1: `sessions` names the session layouts a slot is in (docs/reference/std/hud-slots.md).
 
+Launcher 1.10.109 adds `ui.tile` 1.1 (still experimental): the `showroom` place, a series tile after the Showroom's stock tiles that shows an entrant list's cars under a game setup mode (`description`, `entrant_list`, `game_setup_mode`, `scene`; docs/std/systems/ui.md).
+
 ## A schema file
 
 A schema describes one record's value: the JSON form of the record struct, as data files write it and as the core's validation reads it. It uses a subset of JSON Schema:

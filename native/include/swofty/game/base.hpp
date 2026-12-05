@@ -126,6 +126,8 @@ struct GameModeSystem;
 struct GameSetupMode;
 struct GameVehicleProgressSystem;
 struct GameWeatherSystem;
+struct GarageEntry;
+struct GarageSystem;
 struct GdbDatabase;
 struct GdbStringRecord;
 struct GdbTableCursor;

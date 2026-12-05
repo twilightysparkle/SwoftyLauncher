@@ -1122,6 +1122,15 @@ int main()
         expect(era::check(tt, none).empty() && tt.time_trial == "bdx_2012_tt", "a box with a Time Trial list is accepted");
         expect(era::list_for(tt, true) == "bdx_2012_tt" && era::list_for(tt, false) == "bdx_2012",
                "the Time Trial picker uses the box's Time Trial list, the Grand Prix picker its own");
+        tt.owner = "bdx.f1-2012";
+        std::vector<era::Box> owned = {tt};
+        expect(era::box_content(owned, "bdx_2012_tt") == "bdx.f1-2012/bdx_2012_tt" &&
+                   era::box_content(owned, "bdx_2012") == "bdx.f1-2012/bdx_2012",
+               "a session on an addon box's list files under the box's addon and that list");
+        expect(era::box_content(owned, "f1_custom_team").empty() && era::box_content(owned, "").empty(),
+               "a list no box names, or none, has no box content");
+        tt.owner.clear();
+        expect(era::box_content({tt}, "bdx_2012_tt").empty(), "a box with no owner has no box content");
         era::Box plain = box("cs_f1_2016");
         expect(era::check(plain, none).empty() && era::list_for(plain, true) == "cs_f1_2016",
                "a box without a Time Trial list uses its own list in Time Trial");
