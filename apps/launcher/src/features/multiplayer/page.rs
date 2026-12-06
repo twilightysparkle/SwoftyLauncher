@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use crate::ui::scale::px;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -89,10 +87,6 @@ impl Shell {
                 let state = self.rooms.state.clone()?;
                 Some(self.room(&state, p, cx))
             }
-            RoomFocus::Viewing(_) => {
-                let room = self.room_viewed()?.clone();
-                Some(self.room_view(&room, p, cx))
-            }
             RoomFocus::List => None,
         }
     }
@@ -107,7 +101,6 @@ impl Shell {
                     .and_then(|s| s.room.as_ref())
                     .map_or_else(|| tr("Room").to_owned(), |r| r.name.clone()),
             ),
-            RoomFocus::Viewing(_) => self.room_viewed().map(|r| r.name.clone()),
             RoomFocus::List => None,
         }
     }
@@ -187,15 +180,5 @@ impl Shell {
         shows_ad(form_open)
             .then(|| self.ad_banner(Unit::Online, width, p))
             .flatten()
-    }
-
-    pub(super) fn room_enabled_addons(&self) -> HashSet<String> {
-        self.library
-            .profile
-            .addons
-            .iter()
-            .filter(|a| a.enabled)
-            .map(|a| a.id.clone())
-            .collect()
     }
 }

@@ -1813,6 +1813,7 @@ typedef struct SwoftyContentOps {
 #define SWOFTY_LIVE_HAVE_PIT_TIMING (1ull << 36)
 #define SWOFTY_LIVE_HAVE_SECTOR_BESTS (1ull << 37)
 #define SWOFTY_LIVE_HAVE_SC_DELTA (1ull << 38)
+#define SWOFTY_LIVE_HAVE_SURFACE (1ull << 39)
 
 #define SWOFTY_LIVE_CAR_PLAYER (1u << 0)
 #define SWOFTY_LIVE_CAR_AI_DRIVING (1u << 1)
@@ -1871,7 +1872,11 @@ typedef struct SwoftyLiveCar {
        what was reserved: the struct's size and every other offset are unchanged. */
     uint8_t tyre_damage[4];
     float tyre_deflation[4];
-    uint32_t reserved[1];
+    /* Each wheel's contact surface type (SWOFTY_LIVE_HAVE_SURFACE), RL, RR, FL, FR (matching tyre_damage and F1 UDP
+       m_surfaceType: 0 tarmac, 1 rumble strip/kerb, 2 concrete, 3 rock, 4 gravel, 5 mud, 6 sand, 7 grass, 8 water,
+       9 cobblestone, 10 metal, 11 ridged, 12 no contact/unknown). Takes the final reserved word: the struct's size
+       (208 bytes) and every other offset are unchanged. */
+    uint8_t surface[4];
 } SwoftyLiveCar;
 
 #define SWOFTY_LIVE_SHAVE_TYPE (1ull << 0)

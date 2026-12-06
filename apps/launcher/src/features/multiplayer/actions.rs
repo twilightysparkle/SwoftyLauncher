@@ -10,7 +10,7 @@ use gpui_kit::*;
 use swofty_core::catalog;
 use swofty_core::online::multiplayer::client::{self as diag, Session, Setup};
 use swofty_core::online::multiplayer::matching::{self, ROOM_PROFILE};
-use swofty_core::online::multiplayer::types::{RoomSettings, RoomSummary};
+use swofty_core::online::multiplayer::types::RoomSettings;
 use swofty_i18n::{tr, trf};
 
 use super::fix;
@@ -48,6 +48,11 @@ impl Shell {
     }
 
     pub(super) fn room_play(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rooms.demo && self.account.session.is_none() {
+            self.rooms.demo_start(&start);
+            cx.notify();
+            return;
+        }
         let dir = self.game.install.as_ref().map(|i| i.dir.clone());
         let running = dir
             .as_ref()
@@ -77,19 +82,6 @@ impl Shell {
         });
     }
 
-    pub(crate) fn room_view_play(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(code) = self.rooms.viewing.clone() else {
-            return;
-        };
-        self.go(Page::Multiplayer, cx);
-        self.room_play(Start::Join(code), window, cx);
-    }
-
-    pub(crate) fn room_viewed(&self) -> Option<&RoomSummary> {
-        let code = self.rooms.viewing.as_deref()?;
-        self.rooms.lobby.rooms.iter().find(|r| r.code == code)
-    }
-
     /// The play button while a shared session runs and F1 25 isn't building or running yet, so it can't be
     /// pressed as a second Play.
     pub(crate) fn room_play_word(&self) -> Option<PlayWord> {
@@ -99,15 +91,6 @@ impl Shell {
 
     pub(crate) fn room_starting_label(&self) -> Option<&'static str> {
         self.room_play_word().map(PlayWord::label)
-    }
-
-    pub(crate) fn room_can_play(&self) -> bool {
-        self.navigation.page == Page::Multiplayer
-            && self.account.allowed()
-            && !self.rooms.busy()
-            && self.room_viewed().is_some_and(|room| {
-                RoomStatus::of(room, &self.room_enabled_addons(), self.rooms.lobby.print.as_ref()).joinable()
-            })
     }
 
     pub(crate) fn face(&self, name: &str, url: Option<&str>, size: f32, p: Palette) -> Div {
@@ -136,6 +119,10 @@ impl Shell {
     }
 
     pub(super) fn room_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let unlisted = self.rooms.unlisted.as_ref().is_none_or(|u| !u.is_empty());
+        if self.rooms.public && unlisted {
+            return;
+        }
         let typed = self.rooms.name.read(cx).value().trim().to_owned();
         let name = if typed.is_empty() {
             self.room_default_name()
@@ -155,12 +142,72 @@ impl Shell {
         default_room_name(self.account.session.as_ref().map(|m| m.name.as_str()))
     }
 
-    pub(super) fn room_open_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.rooms.form = !self.rooms.form;
-        if self.rooms.form && self.rooms.name.read(cx).value().is_empty() {
+    pub(super) fn room_open_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rooms.busy() {
+            return;
+        }
+        self.rooms.dialog = Some(RoomDialog::Create);
+        self.rooms.error = None;
+        if self.rooms.name.read(cx).value().is_empty() {
             let name = self.room_default_name();
             self.rooms.name.update(cx, |s, cx| s.set_value(name, window, cx));
         }
+        window.focus(&self.rooms.name.focus_handle(cx), cx);
+        self.room_check_unlisted(cx);
+        cx.notify();
+    }
+
+    /// Reads which addons on in this profile aren't the Addon Browser's, off the UI thread, for the create popup.
+    fn room_check_unlisted(&mut self, cx: &mut Context<Self>) {
+        let previewed = std::env::var(super::preview::UNLISTED_ENV).ok();
+        if let Some(names) = super::preview::unlisted(cfg!(debug_assertions), previewed.as_deref()) {
+            self.rooms.unlisted = Some(names);
+            return;
+        }
+        self.rooms.unlisted = None;
+        let (store, profile) = (self.store.clone(), self.library.profile.name.clone());
+        cx.spawn(async move |this, cx| {
+            let names = cx
+                .background_executor()
+                .spawn(async move { matching::unlisted_on(&store, &profile) })
+                .await
+                .unwrap_or_else(|e| {
+                    eprintln!("swofty-launcher: couldn't check this profile's addons for a public room: {e}");
+                    Vec::new()
+                });
+            this.update(cx, |s, cx| {
+                s.rooms.unlisted = Some(names);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(super) fn room_open_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rooms.busy() {
+            return;
+        }
+        self.rooms.dialog = Some(RoomDialog::Code);
+        self.rooms.error = None;
+        window.focus(&self.rooms.code.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    pub(super) fn room_close_dialog(&mut self, cx: &mut Context<Self>) {
+        self.rooms.dialog = None;
+        self.rooms.error = None;
+        cx.notify();
+    }
+
+    /// Shows or hides a room's addons under its row in the list.
+    pub(super) fn room_toggle_addons(&mut self, code: String, cx: &mut Context<Self>) {
+        self.rooms.expanded = if self.rooms.expanded.as_deref() == Some(code.as_str()) {
+            None
+        } else {
+            Some(code)
+        };
+        self.rooms.addons_scroll = ScrollHandle::new();
         cx.notify();
     }
 
@@ -178,6 +225,11 @@ impl Shell {
     }
 
     pub(super) fn room_retry(&mut self, cx: &mut Context<Self>) {
+        if self.rooms.session.is_none() && self.rooms.demo && self.rooms.preview.is_some() {
+            self.rooms.demo_retry();
+            cx.notify();
+            return;
+        }
         if self.rooms.fix.retry() {
             cx.notify();
             return;
@@ -188,24 +240,20 @@ impl Shell {
         cx.notify();
     }
 
+    /// Opens the join popup for the open room with `code`.
     pub(super) fn room_open(&mut self, code: String, cx: &mut Context<Self>) {
-        self.rooms.viewing = Some(code);
+        self.rooms.dialog = Some(RoomDialog::Join(code));
+        self.rooms.error = None;
+        self.rooms.dialog_scroll = ScrollHandle::new();
         cx.notify();
     }
 
-    pub(super) fn room_close_view(&mut self, cx: &mut Context<Self>) {
-        self.rooms.viewing = None;
-        cx.notify();
-    }
-
-    /// Back to the list of rooms from the room page: a room looked at closes, and a room joined keeps running.
+    /// Back to the list of rooms from the room page: the room keeps running.
     pub(crate) fn room_step_out(&mut self, cx: &mut Context<Self>) {
-        match self.rooms.focus() {
-            RoomFocus::InRoom => self.rooms.away = true,
-            RoomFocus::Viewing(_) => self.rooms.viewing = None,
-            RoomFocus::List => return,
+        if self.rooms.focus() == RoomFocus::InRoom {
+            self.rooms.away = true;
+            cx.notify();
         }
-        cx.notify();
     }
 
     pub(crate) fn room_step_in(&mut self, cx: &mut Context<Self>) {
@@ -402,7 +450,7 @@ impl Multiplayer {
                     Ok(session) => {
                         m.state = Some(session.state());
                         m.session = Some(session);
-                        m.form = false;
+                        m.dialog = None;
                         m.away = false;
                     }
                     Err(e) => m.error = Some(e),

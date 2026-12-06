@@ -4,12 +4,12 @@ use std::time::{Duration, Instant};
 
 use swofty_core::catalog;
 use swofty_core::online::multiplayer::client::Local;
-use swofty_core::online::multiplayer::matching::{self, Own, Progress, ROOM_PROFILE};
+use swofty_core::online::multiplayer::matching::{self, Blocker, Own, Progress, ROOM_PROFILE, Unlisted};
 use swofty_core::online::multiplayer::types::{
     FixStep, HostPrint, Phase, SessionState, StepProblem, StepState,
 };
 use swofty_core::store::Store;
-use swofty_i18n::{tr, trf};
+use swofty_i18n::{tr, trf, trn};
 
 use super::model::{blocker_line, repeats, replace_lines};
 use super::state::read_local;
@@ -20,7 +20,7 @@ use super::state::read_local;
 pub(crate) struct RoomFix {
     pub(super) for_digest: Option<String>,
     pub(super) running: Option<Arc<Mutex<Progress>>>,
-    pub(super) failed: Option<String>,
+    pub(super) failed: Option<FixFailure>,
     pub(super) done: bool,
     pub(super) finished_at: Option<Instant>,
 }
@@ -29,11 +29,56 @@ pub(crate) struct RoomFix {
 /// its launch ask lends the host's ids for the addons just installed.
 pub(crate) const SETTLE: Duration = Duration::from_secs(1);
 
+/// The problem code of an addons step that waits for addons the player has to add to the Library.
+pub(crate) const ADDONS_MISSING: &str = "addons_missing";
+
+/// Why matching the host's addons stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FixFailure {
+    /// The host's addons the Addon Browser doesn't have and this player's Library lacks, as "name version":
+    /// a private room's own addons, which the player gets from the host.
+    Missing(Vec<String>),
+    Other(String),
+}
+
+impl From<String> for FixFailure {
+    fn from(why: String) -> Self {
+        Self::Other(why)
+    }
+}
+
+impl std::fmt::Display for FixFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing(names) => write!(f, "not in the Library: {}", names.join(", ")),
+            Self::Other(why) => f.write_str(why),
+        }
+    }
+}
+
+/// The host's addons this player has to add to the Library, from the blockers of a match: the ones the Addon
+/// Browser doesn't have, or has only as another copy. Anything else that blocks the match is the error, as one
+/// sentence.
+pub(crate) fn missing_addons(blockers: &[Blocker]) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    for b in blockers {
+        match b {
+            Blocker::Addon {
+                name,
+                version,
+                why: Unlisted::NotListed | Unlisted::OtherCopy,
+            } => names.push(format!("{name} {version}")),
+            other => return Err(blocker_line(other)),
+        }
+    }
+    Ok(names)
+}
+
 /// What the addons step shows while the launcher matches the host's addons.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FixView {
     Running(Progress),
-    Failed(String),
+    Failed(FixFailure),
 }
 
 impl RoomFix {
@@ -67,7 +112,7 @@ impl RoomFix {
         progress
     }
 
-    pub(crate) fn finish(&mut self, result: Result<(), String>, now: Instant) {
+    pub(crate) fn finish(&mut self, result: Result<(), FixFailure>, now: Instant) {
         self.running = None;
         self.finished_at = Some(now);
         match result {
@@ -119,8 +164,8 @@ pub(crate) fn progress_line(p: &Progress) -> String {
     )
 }
 
-/// The session's addons step as the launcher's match makes it: active with its progress, or failed with
-/// Retry.
+/// The session's addons step as the launcher's match makes it: active with its progress, failed with the addons
+/// to add to the Library, or failed with Retry.
 pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
     let Some(step) = state.steps.iter_mut().find(|s| s.id == "addons") else {
         return;
@@ -132,7 +177,29 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
             step.problem = None;
             step.detail = Some(progress_line(p));
         }
-        FixView::Failed(why) => {
+        FixView::Failed(FixFailure::Missing(names)) => {
+            step.state = StepState::Failed;
+            step.detail = None;
+            step.problem = Some(StepProblem {
+                code: ADDONS_MISSING.into(),
+                text: trn(
+                    names.len(),
+                    "Add this addon to your Library to join",
+                    "Add these {count} addons to your Library to join",
+                ),
+                detail: Some(
+                    tr("They aren't on the Addon Browser, so get them from the host. The rest of the host's addons are already on in this room's profile.")
+                        .to_owned(),
+                ),
+                retry: Some(true),
+                fix_plan: names
+                    .iter()
+                    .map(|line| FixStep::Manual { line: line.clone() })
+                    .collect(),
+                warning: false,
+            });
+        }
+        FixView::Failed(FixFailure::Other(why)) => {
             step.state = StepState::Failed;
             step.detail = None;
             step.problem = Some(StepProblem {
@@ -180,10 +247,15 @@ pub(crate) fn hide_unbuilt_mismatch(state: &mut SessionState) {
 }
 
 /// Whether the room's game has been built and started, so its profile now prints from that build: the session
-/// has reached the lobby or the race, or a step after the addons step has finished.
+/// has reached the lobby or the race, or the step that starts F1 25 has finished. The build step finishes when
+/// F1 25 is asked to start, before the game is built, so it doesn't count. A module without a game step counts
+/// any finished step after the addons step.
 fn built_for_room(state: &SessionState) -> bool {
     if matches!(state.phase, Phase::InLobby | Phase::Racing) {
         return true;
+    }
+    if let Some(game) = state.steps.iter().find(|s| s.id == "game") {
+        return game.state == StepState::Done;
     }
     match state.steps.iter().position(|s| s.id == "addons") {
         Some(i) => state.steps[i + 1..].iter().any(|s| s.state == StepState::Done),
@@ -205,7 +277,7 @@ pub(crate) fn run(
     dir: &Path,
     host: &HostPrint,
     progress: &Mutex<Progress>,
-) -> Result<(Local, Vec<String>), String> {
+) -> Result<(Local, Vec<String>), FixFailure> {
     let latest = catalog::fetch(&store.root)
         .ok()
         .or_else(|| catalog::cached(&store.root))
@@ -215,8 +287,9 @@ pub(crate) fn run(
     let mut own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
     own.catalog = latest.clone();
     let plan = matching::plan_for(host, &own);
-    if let Some(blocker) = plan.blockers.first() {
-        return Err(blocker_line(blocker));
+    let missing = missing_addons(&plan.blockers)?;
+    if !missing.is_empty() {
+        return Err(FixFailure::Missing(missing));
     }
     let launcher = swofty_core::updates::release::current_version();
     matching::install_all(

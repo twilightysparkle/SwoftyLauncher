@@ -114,7 +114,7 @@ inline const Layout *layout(const uint8_t *p, size_t len)
 }
 
 struct Car {
-    uint64_t lap_at = 0, status_at = 0, who_at = 0;
+    uint64_t lap_at = 0, status_at = 0, who_at = 0, telem_at = 0;
     uint8_t driver_status = 0, pit_timer = 0;
     uint32_t pit_lane_ms = 0, pit_stop_ms = 0;
     float sc_delta = 0;
@@ -128,6 +128,7 @@ struct Car {
     bool who_full = false;
     uint64_t history_at = 0;
     uint32_t sector_best[3] = {};
+    uint8_t surface[4] = {12, 12, 12, 12};
 };
 
 struct Moments {
@@ -193,8 +194,7 @@ public:
             participants(p, *l, now_ms);
             break;
         case 6:
-            mfd_ = p[l->first + l->cars * l->stride];
-            mfd_at_ = now_ms;
+            car_telemetry(p, *l, now_ms);
             break;
         case 7:
             car_status(p, *l, now_ms);
@@ -270,6 +270,18 @@ private:
                 c.pit_stop_ms = stop;
             }
             c.sc_delta = f32(e + base - 4);
+        }
+    }
+
+    void car_telemetry(const uint8_t *p, const Layout &l, uint64_t now)
+    {
+        mfd_ = p[l.first + l.cars * l.stride];
+        mfd_at_ = now;
+        for (size_t i = 0; i < l.cars; i++) {
+            const uint8_t *e = p + l.first + i * l.stride;
+            Car &c = cars_[i];
+            c.telem_at = now;
+            std::memcpy(c.surface, e + l.stride - 4, 4);
         }
     }
 
@@ -458,6 +470,10 @@ private:
                 d.safety_car_delta_s = u.sc_delta;
                 mark(c, d, SWOFTY_LIVE_HAVE_SC_DELTA);
             }
+        }
+        if (u.telem_at && now - u.telem_at <= STALE_MS && !(c.have & SWOFTY_LIVE_HAVE_SURFACE)) {
+            std::memcpy(c.surface, u.surface, sizeof c.surface);
+            mark(c, d, SWOFTY_LIVE_HAVE_SURFACE);
         }
         if (u.status_at && now - u.status_at <= STALE_MS) {
             if (!(d.have & SWOFTY_LIVE_HAVE_DRS_ALLOWED)) {

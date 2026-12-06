@@ -46,6 +46,9 @@ using RtvFn = void (*)(ID3D12Resource *res, D3D12_CPU_DESCRIPTOR_HANDLE at);
 // Asked once, the first time a swapchain whose present queue cannot be read reaches Present while
 // ExecuteCommandLists is not hooked; true when it armed the device hooks, so the queue is learned from them.
 using UnreadQueueFn = bool (*)(IDXGISwapChain3 *sc, void *caller);
+// Called at the end of swapchain creation (before CreateSwapChain* returns to the game and before it names its
+// back buffers), with no swapchain lock held.
+using SwapchainCreatedFn = void (*)(const Swapchain &c);
 
 void on_present(PresentFn fn);
 void on_presented(PresentedFn fn);
@@ -59,6 +62,7 @@ void on_reset(ResetFn fn);
 void on_render_targets(RenderTargetsFn fn);
 void on_create_rtv(RtvFn fn);
 void on_unread_queue(UnreadQueueFn fn);
+void on_swapchain_created(SwapchainCreatedFn fn);
 void list_observer_setup();
 
 // Whether a swapchain whose present queue cannot be read waits for a direct queue to execute command lists.

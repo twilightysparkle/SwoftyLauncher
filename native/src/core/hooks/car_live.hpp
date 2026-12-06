@@ -928,6 +928,53 @@ template <class Tag> struct Ops {
             dirty = true;
     }
 
+    // Applies one field of one car under slot_lock.
+    static void apply_field(uint32_t index, uintptr_t car, size_t i, const std::vector<LayerRec> &mine, uintptr_t &fuel_sys)
+    {
+        const Field &f = FIELDS[i];
+        if (f.kind == Kind::virt || f.kind == Kind::group)
+            return;
+        bool want = std::any_of(mine.begin(), mine.end(), [&](const LayerRec &l) { return layer_reaches(l.field, f); });
+        if (f.kind == Kind::cell) {
+            apply_cell(index, f, want, mine);
+            return;
+        }
+        Slot &s = slots[index][i];
+        if (!want && !s.valid)
+            return;
+        if (!ready(f))
+            return;
+        uintptr_t sys = 0, at = 0;
+        float current = 0;
+        if (locate(car, f, sys, at) != SWOFTY_ASSET_OK || !load(at, f.kind, current)) {
+            s = Slot{};
+            return;
+        }
+        float base = s.valid && bitwise_equal(current, s.written) ? s.base : current;
+        bool deferred = f.rederive == Rederive::fuel;
+        if (!want) {
+            if (s.valid && bitwise_equal(current, s.written) && !bitwise_equal(base, current) &&
+                write_value(car, index, f, sys, at, base, !deferred) == SWOFTY_ASSET_OK && deferred)
+                fuel_sys = sys;
+            s = Slot{};
+            return;
+        }
+        float target = f.relative ? base + clamp(f, composed_of(mine, f, 0)) : clamp(f, composed_of(mine, f, base));
+        if (s.valid && bitwise_equal(current, s.written) && bitwise_equal(target, current)) {
+            s.base = base;
+            return;
+        }
+        if (!std::isfinite(target) || write_value(car, index, f, sys, at, target, !deferred) != SWOFTY_ASSET_OK) {
+            s = Slot{};
+            return;
+        }
+        if (deferred)
+            fuel_sys = sys;
+        float written = target;
+        load(at, f.kind, written);
+        s = Slot{true, base, written};
+    }
+
     // Applies every layer that matches one car now. A memory field's base is the value the game last wrote: the
     // value read is the game's when it differs from what this wrote, so a reset (which restores the game's value)
     // is picked up as the new base, and a layer applied twice does not compound.
@@ -939,53 +986,47 @@ template <class Tag> struct Ops {
         uintptr_t fuel_sys = 0;
         const std::vector<LayerRec> mine = layers_of(index);
         std::unique_lock<std::mutex> g(slot_lock);
+        for (size_t i = 0; i < FIELD_COUNT; i++)
+            apply_field(index, car, i, mine, fuel_sys);
+        g.unlock();
+        if (fuel_sys)
+            rerun_fuel(fuel_sys);
+    }
+
+    static void apply_car_field(uint32_t index, uint32_t field_id)
+    {
+        uintptr_t car = 0;
+        if (car_at(index, nullptr, car) != SWOFTY_ASSET_OK)
+            return;
+        uintptr_t fuel_sys = 0;
+        const std::vector<LayerRec> mine = layers_of(index);
+        std::unique_lock<std::mutex> g(slot_lock);
         for (size_t i = 0; i < FIELD_COUNT; i++) {
             const Field &f = FIELDS[i];
-            if (f.kind == Kind::virt || f.kind == Kind::group)
-                continue;
-            bool want = std::any_of(mine.begin(), mine.end(), [&](const LayerRec &l) { return layer_reaches(l.field, f); });
-            if (f.kind == Kind::cell) {
-                apply_cell(index, f, want, mine);
-                continue;
-            }
-            Slot &s = slots[index][i];
-            if (!want && !s.valid)
-                continue;
-            if (!ready(f))
-                continue;
-            uintptr_t sys = 0, at = 0;
-            float current = 0;
-            if (locate(car, f, sys, at) != SWOFTY_ASSET_OK || !load(at, f.kind, current)) {
-                s = Slot{};
-                continue;
-            }
-            float base = s.valid && bitwise_equal(current, s.written) ? s.base : current;
-            bool deferred = f.rederive == Rederive::fuel;
-            if (!want) {
-                if (s.valid && bitwise_equal(current, s.written) && !bitwise_equal(base, current) &&
-                    write_value(car, index, f, sys, at, base, !deferred) == SWOFTY_ASSET_OK && deferred)
-                    fuel_sys = sys;
-                s = Slot{};
-                continue;
-            }
-            float target = f.relative ? base + clamp(f, composed_of(mine, f, 0)) : clamp(f, composed_of(mine, f, base));
-            if (s.valid && bitwise_equal(current, s.written) && bitwise_equal(target, current)) {
-                s.base = base;
-                continue;
-            }
-            if (!std::isfinite(target) || write_value(car, index, f, sys, at, target, !deferred) != SWOFTY_ASSET_OK) {
-                s = Slot{};
-                continue;
-            }
-            if (deferred)
-                fuel_sys = sys;
-            float written = target;
-            load(at, f.kind, written);
-            s = Slot{true, base, written};
+            if (f.kind != Kind::virt && f.kind != Kind::group && layer_reaches(field_id, f))
+                apply_field(index, car, i, mine, fuel_sys);
         }
         g.unlock();
         if (fuel_sys)
             rerun_fuel(fuel_sys);
+    }
+
+    // Targeted apply for a single layer add/remove on the flow thread: avoids O(cars * fields) full-grid flushes
+    // when addons add or remove hundreds of per-car layers in one frame (e.g. lights out / end of Lap 1).
+    static void apply_one(uint32_t target_index, uint32_t field_id)
+    {
+        const Field *f = field(field_id);
+        if (!f || f->kind == Kind::virt)
+            return;
+        if (target_index != SWOFTY_CAR_ALL) {
+            apply_car_field(target_index, field_id);
+            return;
+        }
+        uint32_t n = 0;
+        if (cars(n) != SWOFTY_ASSET_OK)
+            return;
+        for (uint32_t i = 0; i < n; i++)
+            apply_car_field(i, field_id);
     }
 
     static void apply_all()
@@ -1007,7 +1048,7 @@ template <class Tag> struct Ops {
     }
 
     static int add_layer(const std::string &owner, uint32_t index, uint32_t id, uint32_t op, float value, int32_t priority,
-                         uint32_t *token)
+                         uint32_t *token, bool mark_dirty = true)
     {
         const Field *f = field(id);
         if (!f || op > SWOFTY_CAR_OP_ADD || !std::isfinite(value) || (index != SWOFTY_CAR_ALL && index >= MAX_CARS) ||
@@ -1023,33 +1064,42 @@ template <class Tag> struct Ops {
         }
         if (token)
             *token = t;
-        refresh_virtuals();
-        dirty = true;
+        if (f->kind == Kind::virt || f->kind == Kind::group)
+            refresh_virtuals();
+        if (mark_dirty)
+            dirty = true;
         return SWOFTY_ASSET_OK;
     }
 
     static int op_layer(const char *owner, uint32_t index, uint32_t id, uint32_t op, float value, int32_t priority,
                         uint32_t *token)
     {
-        int r = add_layer(owner ? owner : "", index, id, op, value, priority, token);
-        if (r == SWOFTY_ASSET_OK && (!env.flow_thread || env.flow_thread()))
-            flush();
+        const bool on_flow = !env.flow_thread || env.flow_thread();
+        int r = add_layer(owner ? owner : "", index, id, op, value, priority, token, !on_flow);
+        if (r == SWOFTY_ASSET_OK && on_flow)
+            apply_one(index, id);
         return r;
     }
 
     static int op_unlayer(uint32_t token)
     {
+        uint32_t index = SWOFTY_CAR_ALL, id = 0;
         {
             std::lock_guard<std::mutex> g(lay_lock);
             auto it = std::find_if(layers.begin(), layers.end(), [&](const LayerRec &l) { return l.token == token; });
             if (it == layers.end())
                 return SWOFTY_ASSET_INVALID;
+            index = it->index;
+            id = it->field;
             layers.erase(it);
         }
-        refresh_virtuals();
-        dirty = true;
+        const Field *f = field(id);
+        if (!f || f->kind == Kind::virt || f->kind == Kind::group)
+            refresh_virtuals();
         if (!env.flow_thread || env.flow_thread())
-            flush();
+            apply_one(index, id);
+        else
+            dirty = true;
         return SWOFTY_ASSET_OK;
     }
 

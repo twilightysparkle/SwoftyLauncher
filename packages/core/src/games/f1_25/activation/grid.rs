@@ -127,9 +127,107 @@ fn room(spots: &Spots) -> Room {
     }
 }
 
+fn override_id(entry: &Node, group: &str, field: &str) -> Option<u32> {
+    let val = entry
+        .as_obj()?
+        .get("overrides")?
+        .as_obj()?
+        .get(group)?
+        .as_obj()?
+        .get(field)?
+        .as_val()?;
+    let Value::Raw(b) = &val.value else {
+        return None;
+    };
+    let raw: [u8; 4] = b.as_slice().try_into().ok()?;
+    let n = i32::from_le_bytes(raw);
+    (n > 0 && n <= 64).then_some(n as u32)
+}
+
+fn kind_hint(text: &str) -> Option<&'static str> {
+    let lower = text.to_ascii_lowercase();
+    KINDS
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .find(|kind| lower.contains(&kind.to_ascii_lowercase()))
+}
+
+fn kind_of_loose(name: &str) -> Option<(&'static str, u32)> {
+    if let Some(k) = kind_of(name) {
+        return Some(k);
+    }
+    let tail = name.rsplit('$').next().unwrap_or(name);
+    let lower = tail.to_ascii_lowercase();
+    for (kind, _) in KINDS {
+        let needle = kind.to_ascii_lowercase();
+        if let Some(at) = lower.rfind(&needle) {
+            let rest = tail[at + needle.len()..].trim_start_matches(['_', ' ', '-']);
+            if !rest.is_empty()
+                && rest.bytes().all(|b| b.is_ascii_digit())
+                && let Ok(n) = rest.parse::<u32>()
+                && n > 0
+            {
+                return Some((kind, n));
+            }
+        }
+    }
+    None
+}
+
+/// Identifies a placement entry for counting a world's room: accepts stock `$GridSlot1` names,
+/// case/separator variants (`GridSlot_1`, `gridslot1`), and custom-named entries that carry
+/// `overrides.F1Garage.id` or `overrides.VehPlacement.Id` (as custom Pajko tracks can emit).
+fn room_entry(entry: &Node) -> Option<(&'static str, u32)> {
+    let name = value_text(entry, "name").ok();
+    if let Some(ref n) = name
+        && let Some(k) = kind_of_loose(n)
+    {
+        return Some(k);
+    }
+    if let Some(id) = override_id(entry, "F1Garage", "id") {
+        return Some(("F1Garage", id));
+    }
+    if let Some(id) = override_id(entry, "VehPlacement", "Id") {
+        let hint = name
+            .as_deref()
+            .and_then(kind_hint)
+            .or_else(|| {
+                value_text(entry, "overrides.VehPlacement.Type")
+                    .ok()
+                    .as_deref()
+                    .and_then(kind_hint)
+            })
+            .or_else(|| value_text(entry, "asset").ok().as_deref().and_then(kind_hint))
+            .or_else(|| value_text(entry, "template").ok().as_deref().and_then(kind_hint))
+            .or_else(|| value_text(entry, "entity").ok().as_deref().and_then(kind_hint));
+        if let Some(kind) = hint {
+            return Some((kind, id));
+        }
+    }
+    None
+}
+
 /// The grid slots, garages and pit boxes the world layers `layers` hold.
 pub fn room_of(layers: &[Node]) -> Room {
-    room(&spots(layers))
+    let mut out = Room::default();
+    for root in layers {
+        let entries = root
+            .as_obj()
+            .and_then(|o| o.get("instances"))
+            .and_then(Node::as_arr);
+        for entry in entries.into_iter().flat_map(|a| &a.items) {
+            let Some((kind, n)) = room_entry(entry) else {
+                continue;
+            };
+            match kind {
+                "GridSlot" => out.grid_slots = out.grid_slots.max(n),
+                "F1Garage" => out.garages = out.garages.max(n),
+                "PitBox" => out.pit_boxes = out.pit_boxes.max(n),
+                _ => {}
+            }
+        }
+    }
+    out
 }
 
 fn uid(code: &str, name: &str) -> String {
@@ -505,5 +603,44 @@ pub(crate) mod tests {
     fn refuses_a_world_it_cannot_space() {
         let mut layers = vec![layer(vec![placement("v", "GridSlot", 1, [0.0; 3])])];
         assert!(extend("map", &mut layers, 4).is_err());
+    }
+
+    #[test]
+    fn room_of_counts_loose_names_and_override_ids_without_transform() {
+        let bare = |name: &str, group: &str, key: &str, id: u32, asset: Option<&str>| {
+            let mut fields = vec![
+                (Val::str("name"), Node::Val(Val::str(name))),
+                (
+                    Val::str("overrides"),
+                    Node::Obj(Obj::new(vec![(
+                        Val::str(group),
+                        Node::Obj(Obj::new(vec![(Val::str(key), Node::Val(Val::u32(id)))])),
+                    )])),
+                ),
+            ];
+            if let Some(a) = asset {
+                fields.push((Val::str("asset"), Node::Val(Val::str(a))));
+            }
+            Node::Obj(Obj::new(fields))
+        };
+        let entries = vec![
+            bare("valencia_gridslot_20", "VehPlacement", "Id", 20, None),
+            bare("custom_garage_a", "F1Garage", "id", 10, None),
+            bare(
+                "custom_box_a",
+                "VehPlacement",
+                "Id",
+                10,
+                Some("eaid://common/PitBox.entity"),
+            ),
+        ];
+        assert_eq!(
+            room_of(&[layer(entries)]),
+            Room {
+                grid_slots: 20,
+                garages: 10,
+                pit_boxes: 10,
+            }
+        );
     }
 }

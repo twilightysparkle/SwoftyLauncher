@@ -7,7 +7,8 @@
 #include "core/boxes/era_logic.hpp"
 
 // Pure logic of the LAN Car Category addon boxes (car_category.cpp): the press commands, the option value
-// name decoding, the value match and the handle release. No game calls, so the unit test runs on the host.
+// name decoding, the value match, the handle release and the scenario a Game_Network_SetScenario call plays. No
+// game calls, so the unit test runs on the host.
 
 namespace runtime::car_category {
 
@@ -77,9 +78,12 @@ inline int value_of(const std::vector<Value> &values, const std::string &entrant
     return -1;
 }
 
+// A g_Game_Scenarios row: its stat id (+0), name, game setup mode stat id (+0x18) and entrant list (+0x20).
 struct Scenario {
     uint8_t stat_id;
     std::string name;
+    uint8_t setup_mode = 0;
+    uintptr_t entrant_list = 0;
 };
 
 // The scenario a category value plays: the one with the value's game name, as setupFromUnranked looks it up.
@@ -95,6 +99,52 @@ inline int scenario_of(const std::vector<Scenario> &scenarios, const std::string
 // Whether this game decides the session's scenario: setupFromUnranked and Game_Network_SetScenario act on a
 // session role below 2 (offline or host); a client (2) takes the host's.
 inline bool decides_scenario(int role) { return role >= 0 && role < 2; }
+
+// The row with this stat id, -1 when none has it.
+inline int row_of(const std::vector<Scenario> &rows, int stat_id)
+{
+    for (size_t i = 0; i < rows.size(); ++i)
+        if (rows[i].stat_id == stat_id)
+            return int(i);
+    return -1;
+}
+
+enum class Pick : uint8_t { as_asked, same_setup, kept };
+
+// What a Game_Network_SetScenario call plays: the stat id, how it was found and its row (-1 as asked).
+struct ScenarioChoice {
+    Pick how;
+    uint8_t stat_id;
+    int row;
+};
+
+// The scenario a Game_Network_SetScenario call asking for `asked` plays (car_category.cpp says why). An id with a
+// row plays as asked, so stock sessions are untouched. An id with no row plays the one scenario whose game setup
+// mode and entrant list are the game mode's current ones (`setup_mode` -1 or `entrant_list` 0 when they are not
+// readable), else the session's current scenario `current` when it has a row, else as asked.
+inline ScenarioChoice scenario_for(const std::vector<Scenario> &rows, uint8_t asked, int current, int setup_mode,
+                                   uintptr_t entrant_list)
+{
+    if (row_of(rows, asked) >= 0)
+        return {Pick::as_asked, asked, -1};
+    if (setup_mode >= 0 && entrant_list) {
+        int match = -1;
+        bool several = false;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i].setup_mode != setup_mode || rows[i].entrant_list != entrant_list)
+                continue;
+            if (match >= 0 && rows[size_t(match)].stat_id != rows[i].stat_id)
+                several = true;
+            if (match < 0)
+                match = int(i);
+        }
+        if (match >= 0 && !several)
+            return {Pick::same_setup, rows[size_t(match)].stat_id, match};
+    }
+    if (int row = current >= 0 ? row_of(rows, current) : -1; row >= 0)
+        return {Pick::kept, uint8_t(current), row};
+    return {Pick::as_asked, asked, -1};
+}
 
 using era::unlink;
 

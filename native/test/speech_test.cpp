@@ -75,7 +75,10 @@ static void test_line_timed_end()
            "speech.line carries the id, speaker and stem, with no duration yet");
     t.tick(10.1, 1, lines, emit);
     expect(sink.got.size() == 1, "nothing fires while the duration is 0 and the line plays");
-    lines.set(0x1000, 41, 2100);
+    lines.set(0x1000, 41, 2100, 5);
+    t.tick(10.15, 1, lines, emit);
+    expect(sink.count(sl::Kind::timed) == 0, "queued line (state < 6) with duration does not fire speech.line.timed yet");
+    lines.set(0x1000, 41, 2100, 6);
     t.tick(10.2, 1, lines, emit);
     expect(sink.count(sl::Kind::timed) == 1 && sink.got.back().payload.duration_ms == 2100 &&
                sink.got.back().payload.played_ms >= 199 && sink.got.back().payload.played_ms <= 201,

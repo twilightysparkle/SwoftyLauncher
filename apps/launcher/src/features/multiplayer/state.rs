@@ -16,10 +16,13 @@ use swofty_core::online::multiplayer::types::{
 };
 use swofty_core::platform::process::GameProcess;
 use swofty_core::store::Store;
-use swofty_i18n::tr;
+use swofty_i18n::{tr, trf};
 
 use super::fix::RoomFix;
-use super::model::{OwnPrint, RoomFocus, exit_notice, leaves_on_exit, room_focus};
+use super::model::{
+    Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, leaves_on_exit, room_fit, room_focus,
+    room_tiles,
+};
 use super::preview::{self, RoomPreview};
 use super::room_game::RoomGame;
 use super::steward::{self, Steward};
@@ -95,10 +98,21 @@ pub(crate) struct RoomLaunch {
     pub(crate) direct_start: String,
 }
 
+/// The popup the Multiplayer page has open over the list of rooms.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RoomDialog {
+    Create,
+    Code,
+    /// The open room with this code: its host, its addons and what joining it does.
+    Join(String),
+}
+
 pub(crate) struct Multiplayer {
     pub(super) visible: bool,
     pub(super) refused: Option<String>,
-    pub(super) form: bool,
+    pub(super) dialog: Option<RoomDialog>,
+    /// The room whose addons the list shows under its row.
+    pub(super) expanded: Option<String>,
     pub(super) name: Entity<InputState>,
     pub(super) code: Entity<InputState>,
     pub(super) public: bool,
@@ -107,7 +121,6 @@ pub(crate) struct Multiplayer {
     pub(super) session: Option<Session>,
     pub(super) state: Option<SessionState>,
     pub(super) leaving: bool,
-    pub(super) viewing: Option<String>,
     pub(super) away: bool,
     pub(super) notice: Option<String>,
     pub(super) error: Option<String>,
@@ -127,31 +140,58 @@ pub(crate) struct Multiplayer {
     pub(super) steward: Steward,
     pub(super) preview: Option<RoomPreview>,
     pub(super) steps_scroll: ScrollHandle,
+    pub(super) addons_scroll: ScrollHandle,
+    pub(super) dialog_scroll: ScrollHandle,
+    /// The addons on in this profile that aren't the Addon Browser's, which a public room can't have; None
+    /// while the create popup still reads them.
+    pub(super) unlisted: Option<Vec<String>>,
+    /// The room list is a debug build's preview: joining or opening a room previews its steps instead.
+    pub(super) demo: bool,
+    /// The marks the previewed room list gives its addons ([`preview::marks`]).
+    pub(super) demo_marks: HashMap<(String, String), Mark>,
 }
 
 impl Multiplayer {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Shell>) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx).placeholder(tr("Room name")));
         let code = cx.new(|cx| InputState::new(window, cx).placeholder(tr("Invite code")));
-        let changed = |cx: &mut Context<Shell>, input: &Entity<InputState>| {
-            cx.subscribe(input, |_, _, e: &InputEvent, cx| {
-                if matches!(e, InputEvent::Change) {
-                    cx.notify();
-                }
-            })
-        };
-        let inputs = [changed(cx, &name), changed(cx, &code)];
+        let inputs = [
+            cx.subscribe_in(
+                &name,
+                window,
+                |this: &mut Shell, _, e: &InputEvent, window, cx| match e {
+                    InputEvent::Change => cx.notify(),
+                    InputEvent::PressEnter { .. } if this.rooms.dialog == Some(RoomDialog::Create) => {
+                        this.room_create(window, cx);
+                    }
+                    _ => {}
+                },
+            ),
+            cx.subscribe_in(
+                &code,
+                window,
+                |this: &mut Shell, _, e: &InputEvent, window, cx| match e {
+                    InputEvent::Change => cx.notify(),
+                    InputEvent::PressEnter { .. } => this.room_join_code(window, cx),
+                    _ => {}
+                },
+            ),
+        ];
         let debug = cfg!(debug_assertions);
         let (state, preview) = preview::room(debug, std::env::var_os(preview::ROOM_ENV).as_deref()).unzip();
         let mut lobby = Lobby::default();
+        let mut demo = false;
+        let demo_marks = preview::marks(debug, std::env::var_os(preview::ROOMS_ENV).as_deref());
         if let Some(rooms) = preview::rooms(debug, std::env::var_os(preview::ROOMS_ENV).as_deref()) {
             lobby.rooms = rooms;
             lobby.rooms_loaded = true;
+            demo = true;
         }
         Self {
             visible: false,
             refused: None,
-            form: false,
+            dialog: None,
+            expanded: None,
             name,
             code,
             public: true,
@@ -160,7 +200,6 @@ impl Multiplayer {
             session: None,
             state,
             leaving: false,
-            viewing: None,
             away: false,
             notice: None,
             error: None,
@@ -177,6 +216,11 @@ impl Multiplayer {
             steward: Steward::default(),
             preview,
             steps_scroll: ScrollHandle::new(),
+            addons_scroll: ScrollHandle::new(),
+            dialog_scroll: ScrollHandle::new(),
+            unlisted: None,
+            demo,
+            demo_marks,
         }
     }
 
@@ -186,7 +230,7 @@ impl Multiplayer {
     }
 
     pub(crate) fn form_open(&self) -> bool {
-        self.form
+        self.dialog.is_some()
     }
 
     /// Ends a step out of the room, so the Multiplayer page shows the room again.
@@ -195,7 +239,7 @@ impl Multiplayer {
     }
 
     pub(crate) fn focus(&self) -> RoomFocus {
-        room_focus(self.in_room(), self.away, self.viewing.as_deref())
+        room_focus(self.in_room(), self.away)
     }
 
     /// League Stewarding's page, when the room page offers it.
@@ -215,8 +259,115 @@ impl Multiplayer {
         )
     }
 
+    /// The host's addons `room`'s strip shows, with the previewed list's marks where nothing else marks them.
+    pub(super) fn tiles(&self, room: &RoomSummary) -> Vec<Tile> {
+        let mut tiles = room_tiles(room, self.lobby.print.as_ref());
+        for tile in tiles.iter_mut().filter(|t| t.mark.is_none()) {
+            tile.mark = self
+                .demo_marks
+                .get(&(room.code.clone(), tile.id.clone()))
+                .copied();
+        }
+        tiles
+    }
+
+    /// What joining `room` takes, or what the previewed list's marks say it takes.
+    pub(super) fn fit(&self, room: &RoomSummary) -> Fit {
+        match room_fit(room, self.lobby.print.as_ref()) {
+            Fit::Unknown if self.demo => {
+                let tiles = self.tiles(room);
+                match tiles.iter().find(|t| t.mark == Some(Mark::Lacks)) {
+                    Some(t) => Fit::Blocked(trf!("{name} isn't on the Addon Browser", name = t.name)),
+                    None => Fit::Joins {
+                        installs: tiles.iter().filter(|t| t.mark == Some(Mark::Installs)).count(),
+                        replaces: Vec::new(),
+                    },
+                }
+            }
+            fit => fit,
+        }
+    }
+
     pub(super) fn busy(&self) -> bool {
         self.starting.is_some() || self.session.is_some()
+    }
+
+    /// A debug build's preview of the room list has no room server: a join or a create previews the room page
+    /// it would open, a listed room's in its own names.
+    pub(super) fn demo_start(&mut self, start: &Start) {
+        let listed = match start {
+            Start::Join(code) => self.lobby.rooms.iter().find(|r| r.code == *code).cloned(),
+            Start::Create(_) => None,
+        };
+        let fixture = match (start, &listed) {
+            (Start::Create(_), _) => "lobby-host",
+            (Start::Join(_), Some(_)) => "addons-installing",
+            (Start::Join(_), None) => "addons-missing",
+        };
+        let Some((mut state, preview)) = preview::room(true, Some(std::ffi::OsStr::new(fixture))) else {
+            return;
+        };
+        if let Some(room) = state.room.as_mut() {
+            match (start, &listed) {
+                (Start::Join(_), Some(r)) => {
+                    room.code = r.code.clone();
+                    room.name = r.name.clone();
+                }
+                (Start::Join(code), None) => room.code = code.clone(),
+                (Start::Create(settings), _) => {
+                    room.name = settings.name.clone().unwrap_or_default();
+                    room.public = settings.public;
+                }
+            }
+        }
+        if let Some(r) = &listed {
+            if let Some(host) = state.members.iter_mut().find(|m| m.host) {
+                host.name = r.host.name.clone();
+            }
+            let installs: Vec<Tile> = self
+                .tiles(r)
+                .into_iter()
+                .filter(|t| t.mark == Some(Mark::Installs))
+                .collect();
+            if let (Some(first), Some(step)) = (
+                installs.first(),
+                state.steps.iter_mut().find(|s| s.id == "addons"),
+            ) {
+                step.detail = Some(super::fix::progress_line(&matching::Progress {
+                    name: first.name.clone(),
+                    version: first.version.clone().unwrap_or_default(),
+                    done: 0,
+                    total: installs.len(),
+                    bytes: 120 << 20,
+                    total_bytes: 450 << 20,
+                    ..Default::default()
+                }));
+            }
+        }
+        self.state = Some(state);
+        self.preview = Some(preview);
+        self.dialog = None;
+        self.away = false;
+    }
+
+    /// Check again on a previewed room whose addons step waits for the Library: the preview moves on to the game.
+    pub(super) fn demo_retry(&mut self) {
+        let waits = self.state.as_ref().is_some_and(|s| {
+            s.steps.iter().any(|st| {
+                st.problem
+                    .as_ref()
+                    .is_some_and(|p| p.code == super::fix::ADDONS_MISSING)
+            })
+        });
+        if !waits {
+            return;
+        }
+        let Some((mut state, preview)) = preview::room(true, Some(std::ffi::OsStr::new("launching"))) else {
+            return;
+        };
+        state.room = self.state.as_ref().and_then(|s| s.room.clone());
+        self.state = Some(state);
+        self.preview = Some(preview);
     }
 
     pub(super) fn finish_leaving(&mut self) {
@@ -227,7 +378,7 @@ impl Multiplayer {
         self.host_print = None;
         self.state = None;
         self.leaving = false;
-        self.viewing = None;
+        self.dialog = None;
         self.away = false;
         self.lobby.refresh();
     }

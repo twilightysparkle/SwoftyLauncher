@@ -4,6 +4,7 @@ mod model;
 mod page;
 mod preview;
 mod room;
+mod room_dialog;
 mod room_game;
 mod room_steps;
 mod rooms;

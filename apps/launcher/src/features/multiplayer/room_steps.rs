@@ -225,6 +225,18 @@ impl Shell {
                 .icon(IconName::LogOut)
                 .label(tr("Leave"))
                 .on_click(cx.listener(|this, _, _, cx| this.room_leave(cx))),
+            Act::OpenLibrary => Button::new("mp-open-library")
+                .primary()
+                .tap_sm()
+                .icon(IconName::Library)
+                .label(tr("Open Library"))
+                .on_click(cx.listener(|this, _, _, cx| this.open_page(crate::shell::Page::Addons, cx))),
+            Act::CheckAgain => Button::new("mp-check-again")
+                .outline()
+                .tap_sm()
+                .icon(IconName::RefreshCw)
+                .label(tr("Check again"))
+                .on_click(cx.listener(|this, _, _, cx| this.room_retry(cx))),
         }
     }
 }

@@ -68,6 +68,12 @@ inline std::string present_layer_in(const std::vector<std::string> &modules)
 
 inline bool device_hooks_wanted_for(const std::vector<std::string> &modules) { return !present_layer_in(modules).empty(); }
 
+// Whether a newly created swapchain owned by a frame generation module (e.g. AMD FidelityFX's
+// amd_fidelityfx_framegeneration_dx12.dll, XeSS FG, or a non-direct queue) should arm the core's D3D12 device
+// hooks immediately before CreateSwapChain* returns and before the game names its back buffers, even when
+// hardware settings had frame_gen=0 at startup. Respects an explicit SWOFTY_OVERLAY_FG=0 / "overlay_fg": false.
+inline bool arm_on_fg_swapchain(std::string_view fg, int forced) { return forced != 0 && !fg.empty() && !ffx_loader(fg); }
+
 // NVIDIA's modules that present the game's frames on a swapchain the creation hooks can miss: the NVIDIA app's
 // present layer, DLSS Frame Generation and Streamline, in the order the log names them.
 inline constexpr std::string_view NVIDIA_FG_SOURCES[] = {"NvPresent64.dll", "nvngx_dlssg.dll", "sl.dlss_g.dll",

@@ -5,14 +5,13 @@ use crate::ui::scale::px;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex};
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_i18n::{tr, trf};
 
 use crate::services::game::{self};
 
 pub(crate) const HEIGHT: f32 = 72.;
-use crate::shell::{PlayState, Shell};
+use crate::shell::Shell;
 use crate::ui::theme::Palette;
 use swofty_core::install::Source;
 
@@ -117,10 +116,6 @@ impl Shell {
             return self.side_play_bar(side, p, wide, cx);
         }
         let state = self.play_state();
-        // With a room open on the Online page and the game ready, the room's button replaces Play.
-        let ready = matches!(state, PlayState::Ready | PlayState::Crashed(_));
-        let room = self.room_button(&state, ready, p, cx);
-        let lobby_only = ready && room.is_some();
         h_flex()
             .h(px(HEIGHT))
             .flex_shrink_0()
@@ -140,9 +135,8 @@ impl Shell {
                     .child(self.game_info(p, wide, cx))
                     .child(self.status(&state, p, cx))
                     .children(self.save_area(&state, p))
-                    .children(room)
                     .child(self.footer_links(p, cx))
-                    .when(!lobby_only, |d| d.child(self.big_button(&state, p, cx))),
+                    .child(self.big_button(&state, p, cx)),
             )
             .into_any_element()
     }

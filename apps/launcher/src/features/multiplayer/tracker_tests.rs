@@ -190,6 +190,16 @@ fn each_state_renders_one_story() {
             players: true,
         },
         Row {
+            name: "addons-missing",
+            current: Some("addons"),
+            title: Some("Add these 2 addons to your Library to join"),
+            warned: false,
+            closed: false,
+            acts: &[Act::OpenLibrary, Act::CheckAgain],
+            play: Some(PlayWord::Needed),
+            players: true,
+        },
+        Row {
             name: "game-crashed",
             current: Some("game"),
             title: Some("F1 25 crashed."),

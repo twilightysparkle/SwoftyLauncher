@@ -2,12 +2,14 @@
 //! only, like the local module overrides: a release build never reads either variable.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::ffi::OsStr;
 
 use serde_json::{Value, json};
 use swofty_core::online::multiplayer::client::state_of;
 use swofty_core::online::multiplayer::types::{RoomSummary, SessionState};
 
+use super::model::Mark;
 use super::tracker::Here;
 
 /// Names a saved `session.state` answer, or one of [`FIXTURES`] by name. A `steward_url` beside its state stands
@@ -15,6 +17,23 @@ use super::tracker::Here;
 pub(super) const ROOM_ENV: &str = "SWOFTY_ROOM_PREVIEW";
 /// Names a saved room list, as the room server lists rooms, for the room browser.
 pub(super) const ROOMS_ENV: &str = "SWOFTY_ROOMS_PREVIEW";
+/// Names, comma separated, that the create popup takes as this profile's addons the Addon Browser doesn't have.
+pub(super) const UNLISTED_ENV: &str = "SWOFTY_UNLISTED_PREVIEW";
+
+/// The addons [`UNLISTED_ENV`] names, in a `debug` build.
+pub(super) fn unlisted(debug: bool, value: Option<&str>) -> Option<Vec<String>> {
+    if !debug {
+        return None;
+    }
+    Some(
+        value?
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    )
+}
 
 /// What a previewed room shows beyond its state.
 pub(crate) struct RoomPreview {
@@ -76,6 +95,7 @@ pub(super) const FIXTURES: &[&str] = &[
     "racing",
     "addons-fixable",
     "addons-installing",
+    "addons-missing",
     "game-crashed",
     "host-closed",
     "relay-lost",
@@ -229,6 +249,24 @@ pub(super) fn fixture(name: &str) -> Option<Value> {
             ),
             "starting",
         ),
+        "addons-missing" => {
+            let mut d = answer(
+                "waiting_for_game",
+                Some("waiting for the host's addons"),
+                false,
+                steps("addons", "failed", None),
+                "starting",
+            );
+            d["state"]["room"]["public"] = json!(false);
+            d["state"]["room"]["name"] = json!("Private room");
+            d["steps"][at("addons")]["problem"] = json!({
+                "code": "addons_missing", "text": "Add these 2 addons to your Library to join", "retry": true,
+                "detail": "They aren't on the Addon Browser, so get them from the host. The rest of the host's addons are already on in this room's profile.",
+                "fix_plan": [{"action": "manual", "line": "League Stewarding 1.1.0"},
+                             {"action": "manual", "line": "Private Liveries 0.4.2"}],
+            });
+            d
+        }
         "game-crashed" => {
             let mut d = answer(
                 "waiting_for_game",
@@ -290,6 +328,34 @@ pub(super) fn fixture(name: &str) -> Option<Value> {
         doc["launcher"] = json!({});
     }
     Some(doc)
+}
+
+/// The marks a saved room list gives its addons, by room code and addon id, as a `"mark"` of `"have"`,
+/// `"installs"` or `"lacks"` beside an addon: the preview has no game or Addon Browser to judge them by.
+pub(super) fn marks(debug: bool, file: Option<&OsStr>) -> HashMap<(String, String), Mark> {
+    let Some(doc) = debug
+        .then(|| std::fs::read_to_string(file?).ok())
+        .flatten()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    else {
+        return HashMap::new();
+    };
+    let mut out = HashMap::new();
+    for room in doc.as_array().into_iter().flatten() {
+        let code = room.get("code").and_then(Value::as_str).unwrap_or_default();
+        let list = room.pointer("/addons/list").and_then(Value::as_array);
+        for addon in list.into_iter().flatten() {
+            let mark = match addon.get("mark").and_then(Value::as_str) {
+                Some("have") => Mark::Have,
+                Some("installs") => Mark::Installs,
+                Some("lacks") => Mark::Lacks,
+                _ => continue,
+            };
+            let id = addon.get("id").and_then(Value::as_str).unwrap_or_default();
+            out.insert((code.to_owned(), id.to_owned()), mark);
+        }
+    }
+    out
 }
 
 /// The rooms the list in `file` holds, in a `debug` build.

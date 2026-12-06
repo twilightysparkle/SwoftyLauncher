@@ -431,6 +431,8 @@ private:
         float wear[4] = {};
         bool age_ok = false;
         uint8_t age = 0, stint = 0;
+        bool surface_ok = false;
+        uint8_t surface[4] = {12, 12, 12, 12};
     };
     struct Laps {
         bool have = false, best = false;
@@ -1120,6 +1122,19 @@ private:
         t.damage = true;
     }
 
+    void read_wheel_surface(const uintptr_t (&wheels)[4], Tyre &t)
+    {
+        namespace S = L::wheel_surface;
+        for (unsigned w = 0; w < 4; w++) {
+            t.surface[w] = 12;
+            uintptr_t rec = 0;
+            uint32_t wide = 0;
+            if (m_.get(wheels[w] + S::surface, rec) && rec && !(rec & 7) && m_.get(rec + S::id, wide))
+                t.surface[w] = uint8_t(wide > 12 ? 12 : wide);
+        }
+        t.surface_ok = true;
+    }
+
     // The UDP car status count of laps on the fitted set (0x142d00060): over the stint records in fitting order, each
     // starting the lap after the previous one ended, add the laps up to the current lap of every record with the
     // fitted record's compound and set index.
@@ -1155,13 +1170,16 @@ private:
     void read_tyre(uintptr_t V, Tyre &t)
     {
         uintptr_t wheels[4] = {};
-        bool damage = L::HAS_TYRE_DAMAGE && s_.tyre_damage, wear = g_[G_TYRE_WEAR] && s_.wheel_chain;
-        bool chain = (damage || wear) && read_wheels(V, wheels);
+        bool damage = L::HAS_TYRE_DAMAGE && s_.tyre_damage, wear = g_[G_TYRE_WEAR] && s_.wheel_chain,
+             surface = s_.wheel_surface && s_.wheel_chain;
+        bool chain = (damage || wear || surface) && read_wheels(V, wheels);
         if constexpr (L::HAS_TYRE_DAMAGE)
             if (chain && damage)
                 read_tyre_damage(wheels, t);
         if (chain && wear)
             read_tyre_wear(wheels, t);
+        if (chain && surface)
+            read_wheel_surface(wheels, t);
         if (!g_[G_TYRES])
             return;
         uint8_t b[L::tyres::hi - L::tyres::lo];
@@ -1938,6 +1956,10 @@ private:
                     c.tyre_damage[w] = t.state[w];
                     c.tyre_deflation[w] = t.deflation[w];
                 }
+            }
+            if (t.surface_ok) {
+                c.have |= SWOFTY_LIVE_HAVE_SURFACE;
+                std::memcpy(c.surface, t.surface, sizeof c.surface);
             }
             SwoftyLiveCarDetail &d = details[id];
             d.version = SWOFTY_LIVE_VERSION;

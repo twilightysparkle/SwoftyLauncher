@@ -440,6 +440,35 @@ pub fn room_profile(
     p
 }
 
+/// Whether `m`, installed from the Addon Browser download `from`, is the version `catalog` lists with that
+/// download: the copy anyone in a room can install to match it.
+pub fn is_listed(catalog: &[Addon], m: &AddonManifest, from: Option<&str>) -> bool {
+    let Some(sha) = from else {
+        return false;
+    };
+    catalog.iter().find(|a| a.id == m.id).is_some_and(|a| {
+        a.listed()
+            .into_iter()
+            .any(|v| v.version == m.version && v.sha256.trim().eq_ignore_ascii_case(sha.trim()))
+    })
+}
+
+/// The names of the addons `profile` has on that the Addon Browser doesn't list as installed here: not built
+/// in, and not installed from the Addon Browser download of the installed version. A public room can't use
+/// them, as the players who join couldn't install them.
+pub fn unlisted_on(store: &Store, profile: &str) -> crate::Result<Vec<String>> {
+    let installed = store.addons()?;
+    let profile = store.profile(profile)?;
+    let catalog = catalog::cached(&store.root).unwrap_or_default();
+    Ok(profile
+        .enabled()
+        .filter_map(|id| installed.get(id))
+        .filter(|m| m.id != CORE_ID && !m.is_builtin() && m.id != crate::updates::managed::ID)
+        .filter(|m| !is_listed(&catalog, m, catalog::installed_from(store, m).as_deref()))
+        .map(|m| m.name.clone())
+        .collect())
+}
+
 /// Writes the room profile for the host's addons ([`room_profile`]) with this player's cosmetic addons from
 /// `own_profile` when that profile reads, and returns it as the store reads it back.
 pub fn write_room_profile(

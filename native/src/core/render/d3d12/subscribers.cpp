@@ -30,6 +30,8 @@ void on_reset(ResetFn fn) { subscribers.resets.add(fn); }
 
 void on_unread_queue(UnreadQueueFn fn) { subscribers.unread_queues.add(fn); }
 
+void on_swapchain_created(SwapchainCreatedFn fn) { subscribers.swapchains_created.add(fn); }
+
 namespace {
 
 constinit SRWLOCK observer_lock = SRWLOCK_INIT;

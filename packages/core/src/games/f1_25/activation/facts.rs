@@ -304,24 +304,44 @@ fn world_templates(rows: &[(Layer, String)]) -> BTreeMap<String, String> {
     out
 }
 
+/// Compares two EAID resource names the way EGO does: case-insensitively and ignoring `\` vs `/`.
+fn same_eaid(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes().zip(b.bytes()).all(|(x, y)| {
+            let norm = |c: u8| match c {
+                b'\\' => b'/',
+                c => c.to_ascii_lowercase(),
+            };
+            norm(x) == norm(y)
+        })
+}
+
+fn parse_pkg(file: &ErpFile, res: &swofty_formats::erp::Resource) -> Option<Pkg> {
+    let loaded = file.load(res).ok()?;
+    loaded
+        .fragments
+        .iter()
+        .find_map(|f| f.data().ok().and_then(|d| Pkg::parse(&d).ok()))
+}
+
 /// The world's room: the instances of the layers its `.wep` (`world`, the resource the layer's
 /// `worldEri` names at this track) and the common `.wep` list, found in any of `files`. `None`
 /// when no file holds the world.
 fn room(files: &[&ErpFile], code: &str, world: &str) -> Option<grid::Room> {
     let find = |name: &str| {
-        files
-            .iter()
-            .find_map(|f| f.erp.resources.iter().find(|r| r.name == name).map(|r| (*f, r)))
+        files.iter().find_map(|f| {
+            f.erp
+                .resources
+                .iter()
+                .find(|r| same_eaid(&r.name, name))
+                .map(|r| (*f, r))
+        })
     };
     let names = |eaid: &str| -> Vec<String> {
         let Some((file, res)) = find(eaid) else {
             return Vec::new();
         };
-        let Ok(pkg) = file
-            .load(res)
-            .and_then(|r| r.fragments[0].data())
-            .and_then(|d| Pkg::parse(&d))
-        else {
+        let Some(pkg) = parse_pkg(file, res) else {
             return Vec::new();
         };
         pkg.root
@@ -339,7 +359,7 @@ fn room(files: &[&ErpFile], code: &str, world: &str) -> Option<grid::Room> {
     find(world)?;
     let mut wanted = names(&wep(code, "common"));
     for n in names(world) {
-        if !wanted.contains(&n) {
+        if !wanted.iter().any(|w| same_eaid(w, &n)) {
             wanted.push(n);
         }
     }
@@ -348,11 +368,7 @@ fn room(files: &[&ErpFile], code: &str, world: &str) -> Option<grid::Room> {
         let Some((file, res)) = find(name) else {
             continue;
         };
-        if let Ok(pkg) = file
-            .load(res)
-            .and_then(|r| r.fragments[0].data())
-            .and_then(|d| Pkg::parse(&d))
-        {
+        if let Some(pkg) = parse_pkg(file, res) {
             roots.push(pkg.root);
         }
     }
@@ -451,9 +467,13 @@ struct Job {
     key: String,
 }
 
+/// Bumped when world-scanning logic changes so stale cached zero-room entries are rescanned,
+/// without changing `track-facts.json`'s schema `VERSION`.
+const SCAN_REV: u32 = 2;
+
 fn job_key(code: &str, files: &[PathBuf], worlds: &BTreeMap<String, String>) -> String {
     let mut h = Sha256::new();
-    h.update(format!("{VERSION}|{code}|{worlds:?};"));
+    h.update(format!("{VERSION}|{SCAN_REV}|{code}|{worlds:?};"));
     for f in files {
         stamp(&mut h, f);
     }
@@ -1103,5 +1123,65 @@ mod tests {
             data_off: 0,
         };
         assert_eq!(room(&[&file], "t", &wep_name("t", "f1")), None);
+    }
+
+    #[test]
+    fn scans_custom_pajko_world_with_mixed_case_layer_refs_and_custom_placement_names() {
+        let dir = std::env::temp_dir().join(format!("swofty-pajko-facts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = |name: &str, group: &str, id_key: &str, id: u32, asset: Option<&str>| {
+            let mut fields = vec![
+                (Val::str("name"), Node::Val(Val::str(name))),
+                (
+                    Val::str("overrides"),
+                    Node::Obj(Obj::new(vec![(
+                        Val::str(group),
+                        Node::Obj(Obj::new(vec![(Val::str(id_key), Node::Val(Val::u32(id)))])),
+                    )])),
+                ),
+            ];
+            if let Some(a) = asset {
+                fields.push((Val::str("asset"), Node::Val(Val::str(a))));
+            }
+            Node::Obj(Obj::new(fields))
+        };
+        let mut instances = Vec::new();
+        for n in 1..=22 {
+            instances.push(entry(
+                &format!("valencia_GridSlot_{n}"),
+                "VehPlacement",
+                "Id",
+                n,
+                None,
+            ));
+        }
+        for g in 1..=11 {
+            instances.push(entry(&format!("valencia_garage_{g}"), "F1Garage", "id", g, None));
+            instances.push(entry(
+                &format!("valencia_box_{g}"),
+                "VehPlacement",
+                "Id",
+                g,
+                Some("eaid://environment_package/common/pitbox.entity"),
+            ));
+        }
+        let layer_root = Node::Obj(Obj::new(vec![(
+            Val::str("instances"),
+            Node::Arr(Arr::new(instances)),
+        )]));
+        // Resource stored lowercase with forward slashes; .wep references it with mixed case & backslashes.
+        let layer_stored = format!("{EAID}valencia/layers/common.layer");
+        let layer_ref = format!("{EAID}Valencia\\Layers\\Common.layer");
+        let resources = vec![
+            (wep_name("valencia", "common"), wep(&[&layer_ref])),
+            (wep_name("valencia", "f1_26"), wep(&[])),
+            (layer_stored, pkg_bytes(b"INST", layer_root)),
+        ];
+        let at = dir.join("valencia.erp");
+        std::fs::write(&at, archive(resources)).unwrap();
+        let file = ErpFile::open(&at).unwrap();
+        let found = room(&[&file], "valencia", &wep_name("valencia", "f1_26")).unwrap();
+        assert_eq!((found.grid_slots, found.garages, found.pit_boxes), (22, 11, 11));
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

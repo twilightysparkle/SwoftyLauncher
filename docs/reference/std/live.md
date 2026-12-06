@@ -131,7 +131,7 @@ typedef struct SwoftyLiveCar {
     uint8_t pit_box;               // garage / 2, 12 for the safety car (SWOFTY_LIVE_HAVE_GARAGE)
     uint8_t tyre_damage[4];        // RL RR FL FR: 0 none, 2 punctured, 3 burst (SWOFTY_LIVE_HAVE_TYRE_DAMAGE)
     float tyre_deflation[4];       // RL RR FL FR: 0, 1 when a puncture starts, 2 when the tyre bursts
-    uint32_t reserved[1];
+    uint8_t surface[4];            // RL RR FL FR: F1 surface type 0..11, 12 none (SWOFTY_LIVE_HAVE_SURFACE)
 } SwoftyLiveCar;
 ```
 

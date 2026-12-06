@@ -77,7 +77,7 @@ static void expect(bool ok, const std::string &what)
     X(pad4, 178)                                                                                                                 \
     X(tyre_damage, 180)                                                                                                          \
     X(tyre_deflation, 184)                                                                                                       \
-    X(reserved, 200)
+    X(surface, 200)
 
 static_assert(sizeof(SwoftyLiveCar) == 208 && alignof(SwoftyLiveCar) == 8);
 #define X(f, at) static_assert(offsetof(SwoftyLiveCar, f) == (at), #f);
@@ -277,8 +277,10 @@ int main()
            "garage and pit_box take the first word of the old reserved[7]");
     expect(offsetof(SwoftyLiveCar, tyre_damage) == 180 && offsetof(SwoftyLiveCar, tyre_deflation) == 184,
            "tyre_damage and tyre_deflation take the next five words of the old reserved[7]");
-    expect(offsetof(SwoftyLiveCar, reserved) + sizeof(((SwoftyLiveCar *)nullptr)->reserved) == 204,
-           "reserved[1] ends where reserved[7] ended");
+    expect(offsetof(SwoftyLiveCar, surface) == 200 && sizeof(((SwoftyLiveCar *)nullptr)->surface) == 4,
+           "surface[4] takes the final reserved word and ends at 204");
+    expect(SWOFTY_LIVE_HAVE_SURFACE == (1ull << 39) && !(SWOFTY_LIVE_HAVE_SURFACE & SWOFTY_LIVE_HAVE_SC_DELTA),
+           "the wheel surface have bit is a new bit");
     expect(SWOFTY_LIVE_HAVE_TYRE_DAMAGE == (1ull << 28) && !(SWOFTY_LIVE_HAVE_TYRE_DAMAGE & SWOFTY_LIVE_HAVE_GARAGE),
            "the tyre damage have bit is a new bit");
     expect(SWOFTY_LIVE_HAVE_GRID == (1ull << 29) && SWOFTY_LIVE_HAVE_LAP_TIMES == (1ull << 30) &&

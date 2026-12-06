@@ -32,6 +32,7 @@ struct Subscribers {
     Subs<RenderTargetsFn> render_targets;
     Subs<RtvFn> rtvs;
     Subs<UnreadQueueFn> unread_queues;
+    Subs<SwapchainCreatedFn> swapchains_created;
 };
 
 extern Subscribers subscribers;

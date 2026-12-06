@@ -38,6 +38,8 @@ void presented_hook(IDXGISwapChain3 *sc, HRESULT hr) { overlay.presented(sc, hr)
 
 bool unread_queue_hook(IDXGISwapChain3 *sc, void *caller) { return overlay.arm_for_unread_queue(sc, caller); }
 
+void swapchain_created_hook(const render::d3d12::Swapchain &c) { overlay.arm_for_fg_swapchain(c); }
+
 }
 
 void Overlay::device_lost(HRESULT present_hr)
@@ -333,6 +335,19 @@ bool Overlay::arm_for_unread_queue(IDXGISwapChain3 *sc, void *caller)
     return device_hooked;
 }
 
+void Overlay::arm_for_fg_swapchain(const render::d3d12::Swapchain &c)
+{
+    if (device_hooked || before_fg_tried)
+        return;
+    if (!hud::arm_policy::arm_on_fg_swapchain(c.fg, settings().before_fg_forced))
+        return;
+    swofty::log("[overlay] swapchain %p was created through %s while drawing before frame generation was off; arming "
+                "the core's D3D12 device hooks now so the overlay can draw before Present",
+                c.sc, c.fg.c_str());
+    std::string why = "swapchain created through " + c.fg;
+    arm_before_fg(why.c_str());
+}
+
 bool Overlay::arm()
 {
     perf::Stopwatch steps;
@@ -343,6 +358,7 @@ bool Overlay::arm()
     render::d3d12::on_present(present_hook);
     render::d3d12::on_presented(presented_hook);
     render::d3d12::on_unread_queue(unread_queue_hook);
+    render::d3d12::on_swapchain_created(swapchain_created_hook);
     std::optional<render::d3d12::ProbeScope> probe(std::in_place);
     bool swapchain = render::d3d12::arm_swapchain();
     swofty::log(perf::STEP_LINE, steps.lap_ms(), "overlay arm swapchain (probe device made)");

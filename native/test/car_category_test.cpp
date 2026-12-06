@@ -1,5 +1,6 @@
 // Host unit test for the LAN Car Category addon boxes (car_category_logic.hpp): the press commands, the
-// option value name decoding, the value match and the handle release. native/test/run_tests.sh car_category builds and runs it.
+// option value name decoding, the value match, the handle release and the scenario a Game_Network_SetScenario call
+// plays. native/test/run_tests.sh car_category builds and runs it.
 #include "core/boxes/car_category_logic.hpp"
 
 #include <cstdio>
@@ -60,6 +61,43 @@ int main()
     expect(cc::scenario_of(scenarios, "cs_f1_2017") == -1, "a value without a scenario finds none");
     expect(cc::decides_scenario(0) && cc::decides_scenario(1), "offline and the host decide the scenario");
     expect(!cc::decides_scenario(2) && !cc::decides_scenario(-1), "a client takes the host's scenario");
+
+    constexpr uintptr_t L2025 = 0x1000, L2026 = 0x2000, L1990 = 0x3000, L1990_TT = 0x4000, LOTHER = 0x5000;
+    constexpr int F1 = 1, F1_26 = 0, CLASSIC = 2, SWOFTY_F1 = 20;
+    std::vector<cc::Scenario> rows = {{0, "f1", F1, L2025},
+                                      {2, "classic_class_1", CLASSIC, 0},
+                                      {13, "f1_2026", F1_26, L2026},
+                                      {90, "f1_1990_gp", SWOFTY_F1, L1990},
+                                      {91, "f1_1990_tt", SWOFTY_F1, L1990_TT}};
+    auto pick = [&](uint8_t asked, int current, int setup_mode, uintptr_t list) {
+        return cc::scenario_for(rows, asked, current, setup_mode, list);
+    };
+    auto is = [](cc::ScenarioChoice c, cc::Pick how, int stat, int row) {
+        return c.how == how && c.stat_id == stat && c.row == row;
+    };
+    expect(cc::row_of(rows, 90) == 3 && cc::row_of(rows, 31) == -1, "a stat id finds its row, a missing one none");
+    expect(is(pick(0, 90, SWOFTY_F1, L1990), cc::Pick::as_asked, 0, -1), "a stock id with a row plays as asked");
+    expect(is(pick(13, 0, F1, L2025), cc::Pick::as_asked, 13, -1), "a stock room's scenario change is untouched");
+    expect(is(pick(90, 0, F1, L2025), cc::Pick::as_asked, 90, -1), "the core's own box scenario plays as asked");
+    expect(is(pick(31, 0, SWOFTY_F1, L1990), cc::Pick::same_setup, 90, 3),
+           "an id with no row plays the box scenario of the game mode's setup, even from stock scenario 0");
+    expect(is(pick(31, 90, SWOFTY_F1, L1990_TT), cc::Pick::same_setup, 91, 4),
+           "the match follows the game mode's entrant list, not the session's scenario");
+    expect(is(pick(31, 90, -1, 0), cc::Pick::kept, 90, 3), "an unreadable game mode keeps the session's scenario");
+    expect(is(pick(31, 0, SWOFTY_F1, LOTHER), cc::Pick::kept, 0, 0), "no scenario of the setup and list keeps the current one");
+    expect(is(pick(31, 0xff, -1, 0), cc::Pick::as_asked, 31, -1),
+           "a forced scenario (0xff) with nothing to match plays as asked");
+    expect(is(pick(31, 90, CLASSIC, 0), cc::Pick::kept, 90, 3), "no entrant list never matches a list-less scenario");
+    expect(is(pick(31, 90, SWOFTY_F1, 0), cc::Pick::kept, 90, 3), "a setup mode without a list does not match");
+    expect(is(cc::scenario_for({}, 31, 90, SWOFTY_F1, L1990), cc::Pick::as_asked, 31, -1),
+           "no readable scenarios plays as asked");
+    std::vector<cc::Scenario> twins = rows;
+    twins.push_back({92, "f1_1990_gp_b", SWOFTY_F1, L1990});
+    expect(is(cc::scenario_for(twins, 31, 0, SWOFTY_F1, L1990), cc::Pick::kept, 0, 0),
+           "two scenarios of one setup and list are not guessed between");
+    twins.back().stat_id = 90;
+    expect(is(cc::scenario_for(twins, 31, 0, SWOFTY_F1, L1990), cc::Pick::same_setup, 90, 3),
+           "rows of one setup and list with one stat id still match");
 
     Node node;
     era::Handle a{}, b{}, c{};

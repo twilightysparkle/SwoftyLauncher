@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use swofty_core::online::multiplayer::client::Local;
 use swofty_core::online::multiplayer::matching::{self, Blocker, Need, Own, Plan, Unlisted};
 use swofty_core::online::multiplayer::types::FixStep;
@@ -7,7 +5,7 @@ use swofty_core::online::multiplayer::types::{
     GameStatus, MemberStage, MemberState, Phase, Problem, Progress, RoomAddon, RoomContent, RoomSettings,
     RoomSummary, Screen, SessionState, SessionStep, Step, StepState,
 };
-use swofty_i18n::{fill, tr, trf, trn};
+use swofty_i18n::{tr, trf, trn};
 
 /// Where the game is, in the page header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,224 +176,113 @@ pub(crate) fn replace_lines(plan: &Plan) -> Vec<String> {
         .collect()
 }
 
-/// What a room's one status line says, and whether it needs the player's attention.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RoomStatus {
-    Full,
-    Differ,
-    Match,
-    /// Joining installs or turns on what differs.
-    Fixable,
-    /// Something the launcher can't change stops the join.
-    Blocked,
-    Unknown,
+/// One of the host's addons as a room's addon strip shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Tile {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) version: Option<String>,
+    /// What joining does about it, when the listing names the host's versions and this player's side reads.
+    pub(crate) mark: Option<Mark>,
 }
 
-impl RoomStatus {
-    /// `on` is the addons this player has on. A listing that names the host's versions decides by
-    /// [`room_fit`]; without one, a room differs when one of the host's addons is off here or the host lacks
-    /// one of this player's gameplay addons, as the room's View shows. A room whose host lists no addons
-    /// differs when the digests do.
-    pub(crate) fn of(room: &RoomSummary, on: &HashSet<String>, mine: Option<&OwnPrint>) -> Self {
-        if room.members >= room.max_members {
-            return Self::Full;
-        }
-        let same = room
-            .digest
-            .as_deref()
-            .zip(mine.and_then(|m| m.digest.as_deref()))
-            .is_some_and(|(h, m)| h.eq_ignore_ascii_case(m));
-        if same {
-            return Self::Match;
-        }
-        match room_fit(room, mine) {
-            Fit::Blocked(_) => return Self::Blocked,
-            Fit::Joins { .. } => return Self::Fixable,
-            Fit::Unknown => {}
-        }
-        let (Some(_), Some(mine)) = (room.digest.as_deref(), mine.filter(|m| m.digest.is_some())) else {
-            return Self::Unknown;
-        };
-        let Some(listed) = room.addons.as_ref().filter(|a| !a.list.is_empty()) else {
-            return Self::Differ;
-        };
-        if missing(&addon_checks(&listed.list, on)) > 0 || !extra_addons(room, mine).is_empty() {
-            Self::Differ
-        } else {
-            Self::Match
-        }
+/// The host's addons a room's strip shows, built-in ones left out, each marked by what joining does about it
+/// as [`room_fit`] judges it. A listing from a server that names no addons gives its tracks, unmarked.
+pub(crate) fn room_tiles(room: &RoomSummary, mine: Option<&OwnPrint>) -> Vec<Tile> {
+    let Some(listing) = room.addons.as_ref() else {
+        return Vec::new();
+    };
+    if listing.list.is_empty() {
+        return listing
+            .tracks
+            .iter()
+            .map(|name| Tile {
+                id: name.clone(),
+                name: name.clone(),
+                version: None,
+                mark: None,
+            })
+            .collect();
     }
-
-    pub(crate) fn text(self) -> &'static str {
-        match self {
-            Self::Full => "Full",
-            Self::Differ => "Your addons differ",
-            Self::Match => "Your addons match",
-            Self::Fixable => "Joining matches the host's addons",
-            Self::Blocked => "Can't join",
-            Self::Unknown => "",
-        }
-    }
-
-    /// Whether a join can start: not for a full room or one something blocks.
-    pub(crate) fn joinable(self) -> bool {
-        !matches!(self, Self::Full | Self::Blocked)
-    }
+    let marks: Option<Vec<Mark>> = mine.and_then(|m| m.matching.as_ref()).and_then(|own| {
+        let addons = matching::listed_addons(listing)?;
+        let needs = matching::needs(&addons, listing.launcher.as_deref(), own);
+        Some(
+            needs
+                .iter()
+                .map(|need| match need {
+                    Need::Have => Mark::Have,
+                    Need::Install(_) => Mark::Installs,
+                    Need::Blocked(_) => Mark::Lacks,
+                })
+                .collect(),
+        )
+    });
+    listing
+        .list
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| !a.builtin)
+        .map(|(i, a)| Tile {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            version: a.version.clone(),
+            mark: marks.as_ref().and_then(|m| m.get(i).copied()),
+        })
+        .collect()
 }
 
-/// The room's status line: what joining installs, or what stops it, when the listing says.
-pub(crate) fn room_line(room: &RoomSummary, status: RoomStatus, mine: Option<&OwnPrint>) -> String {
-    match (status, room_fit(room, mine)) {
-        (RoomStatus::Blocked, Fit::Blocked(why)) => trf!("Can't join: {why}", why = why),
-        (RoomStatus::Fixable, Fit::Joins { installs, .. }) if installs > 0 => trn(
-            installs,
-            "Joining installs {count} addon from the Addon Browser",
-            "Joining installs {count} addons from the Addon Browser",
+/// One thing joining a room does, as the join popup lists it before the player joins.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct JoinStep {
+    pub(crate) title: String,
+    pub(crate) detail: String,
+}
+
+/// What joining `room` does, as [`room_fit`] judges it: download what the host's addons need, play them in a
+/// profile of the room's own, and start F1 25 in the host's lobby, restarting it when it is `running`.
+pub(crate) fn join_steps(room: &RoomSummary, fit: &Fit, running: bool) -> Vec<JoinStep> {
+    let plain = room.addons.as_ref().is_some_and(|a| a.count == 0);
+    let download = match fit {
+        _ if plain => tr("The host plays F1 25 without addons, so there's nothing to download.").to_owned(),
+        Fit::Joins { installs: 0, .. } => tr("You already have every addon the host uses.").to_owned(),
+        Fit::Joins { installs, .. } => trn(
+            *installs,
+            "{count} addon comes from the Addon Browser.",
+            "{count} addons come from the Addon Browser.",
         ),
-        (status, _) => tr(status.text()).to_owned(),
-    }
+        Fit::Blocked(why) => why.clone(),
+        Fit::Unknown => tr("Anything you're missing comes from the Addon Browser.").to_owned(),
+    };
+    vec![
+        JoinStep {
+            title: step_title("addons", false),
+            detail: download,
+        },
+        JoinStep {
+            title: tr("Making a profile for this room").to_owned(),
+            detail: tr("Only the host's addons, in the host's order. Your own profiles stay as they are.")
+                .to_owned(),
+        },
+        JoinStep {
+            title: trf!("Starting F1 25 in {host}'s lobby", host = room.host.name),
+            detail: if running {
+                tr("F1 25 is open, so it restarts for the room.")
+            } else {
+                tr("F1 25 opens straight into the room's LAN lobby.")
+            }
+            .to_owned(),
+        },
+    ]
 }
 
-/// How a row of a room's View marks an addon.
+/// How a room's addon strip marks an addon: what joining does about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mark {
     Have,
     /// Joining installs it from the Addon Browser.
     Installs,
     Lacks,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ViewRow {
-    pub(crate) name: String,
-    pub(crate) mark: Mark,
-    pub(crate) note: String,
-}
-
-/// A room's View: one sentence on the addons, and a row per addon.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ViewAddons {
-    pub(crate) summary: String,
-    pub(crate) rows: Vec<ViewRow>,
-}
-
-/// The View's addons. A listing that names the host's versions shows what joining does about each of the
-/// host's addons, as [`room_fit`] judges them; without one, each addon is checked against the ones `on` in
-/// the player's profile, with the player's addons the host lacks after them.
-pub(crate) fn view_addons(room: &RoomSummary, on: &HashSet<String>, mine: Option<&OwnPrint>) -> ViewAddons {
-    if let Some(view) = fit_view(room, mine) {
-        return view;
-    }
-    let listed = room.addons.as_ref().filter(|a| !a.list.is_empty());
-    let checks = listed.map(|a| addon_checks(&a.list, on)).unwrap_or_default();
-    let lacking = missing(&checks);
-    let extra = mine.map(|m| extra_addons(room, m)).unwrap_or_default();
-    let summary = if checks.is_empty() {
-        tr("The host's launcher hasn't listed its addons.").to_owned()
-    } else if lacking == 0 && extra.is_empty() {
-        tr("You have every addon the host has on.").to_owned()
-    } else if lacking == 0 {
-        trn(
-            extra.len(),
-            "You have {count} addon on that the host doesn't have.",
-            "You have {count} addons on that the host doesn't have.",
-        )
-    } else {
-        fill(
-            &trn(
-                checks.len(),
-                "You are missing or have off {lacking} of {count} addon.",
-                "You are missing or have off {lacking} of {count} addons.",
-            ),
-            &[("lacking", lacking.to_string())],
-        )
-    };
-    let rows = checks
-        .into_iter()
-        .map(|c| ViewRow {
-            note: if c.have {
-                tr("You have it")
-            } else {
-                tr("You don't have it on")
-            }
-            .to_owned(),
-            mark: if c.have { Mark::Have } else { Mark::Lacks },
-            name: c.name,
-        })
-        .chain(extra.into_iter().map(|name| ViewRow {
-            name,
-            mark: Mark::Lacks,
-            note: tr("The host doesn't have it").to_owned(),
-        }))
-        .collect();
-    ViewAddons { summary, rows }
-}
-
-fn fit_view(room: &RoomSummary, mine: Option<&OwnPrint>) -> Option<ViewAddons> {
-    let listing = room.addons.as_ref()?;
-    let own = mine?.matching.as_ref()?;
-    let addons = matching::listed_addons(listing)?;
-    let needs = matching::needs(&addons, listing.launcher.as_deref(), own);
-    let rows: Vec<ViewRow> = addons
-        .iter()
-        .zip(&needs)
-        .map(|(h, need)| {
-            let (mark, note) = match need {
-                Need::Have => (Mark::Have, tr("You have it").to_owned()),
-                Need::Install(i) => (
-                    Mark::Installs,
-                    match &i.replaces {
-                        Some(mine) => trf!(
-                            "Joining installs {version}, replacing your {mine}",
-                            version = i.version.version,
-                            mine = mine
-                        ),
-                        None => trf!(
-                            "Joining installs {version} from the Addon Browser",
-                            version = i.version.version
-                        ),
-                    },
-                ),
-                Need::Blocked(b) => (Mark::Lacks, addon_blocker(b)),
-            };
-            ViewRow {
-                name: h.name.clone(),
-                mark,
-                note,
-            }
-        })
-        .collect();
-    let installs = rows.iter().filter(|r| r.mark == Mark::Installs).count();
-    let summary = match room_fit(room, mine) {
-        Fit::Blocked(why) => trf!("Can't join: {why}", why = why),
-        _ if installs > 0 => trn(
-            installs,
-            "Joining installs {count} addon from the Addon Browser.",
-            "Joining installs {count} addons from the Addon Browser.",
-        ),
-        _ => tr("You have every addon the host has.").to_owned(),
-    };
-    Some(ViewAddons { summary, rows })
-}
-
-/// What stops one addon, as its row in the View says it.
-fn addon_blocker(b: &Blocker) -> String {
-    match b {
-        Blocker::Addon {
-            version,
-            why: Unlisted::NotListed,
-            ..
-        } => trf!("{version} isn't on the Addon Browser", version = version),
-        Blocker::Addon {
-            why: Unlisted::OtherCopy,
-            ..
-        } => tr("The Addon Browser's copy isn't the host's").to_owned(),
-        Blocker::Addon {
-            why: Unlisted::NeedsLauncher,
-            ..
-        } => tr("Needs another Swofty Launcher").to_owned(),
-        other => blocker_line(other),
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -483,7 +370,7 @@ pub(crate) fn step_title(id: &str, host: bool) -> String {
         ("room", true) => tr("Open the room"),
         ("room", false) => tr("Join the room"),
         ("addons", true) => tr("Check your addons"),
-        ("addons", false) => tr("Match the host's addons"),
+        ("addons", false) => tr("Downloading to match host"),
         ("build", _) => tr("Build the game"),
         ("game", _) => tr("Start F1 25"),
         ("network", _) => tr("Connect to the players"),
@@ -514,6 +401,8 @@ pub(crate) struct StepRow {
     pub(crate) fixes: Vec<String>,
     /// What the player does next, under the race step once everyone is in the lobby.
     pub(crate) hint: Option<&'static str>,
+    /// The step failed on addons the player adds to the Library ([`super::fix::ADDONS_MISSING`]).
+    pub(crate) missing: bool,
 }
 
 /// The steps of a module that reports them. The room page draws them as one row ([`super::tracker::Tracker`]).
@@ -590,6 +479,11 @@ impl StepRow {
             problem,
             fixes,
             hint: hint.filter(|_| step.id == "race"),
+            missing: shown == StepState::Failed
+                && step
+                    .problem
+                    .as_ref()
+                    .is_some_and(|p| p.code == super::fix::ADDONS_MISSING),
         }
     }
 }
@@ -767,76 +661,26 @@ pub(crate) fn joined(state: &SessionState) -> usize {
         .count()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AddonCheck {
-    pub(crate) name: String,
-    pub(crate) have: bool,
-}
-
-/// The room's addons, each with whether this player has it on.
-pub(crate) fn addon_checks(addons: &[RoomAddon], on: &HashSet<String>) -> Vec<AddonCheck> {
-    addons
-        .iter()
-        .map(|a| AddonCheck {
-            name: a.name.clone(),
-            have: on.contains(&a.id),
-        })
-        .collect()
-}
-
-pub(crate) fn missing(checks: &[AddonCheck]) -> usize {
-    checks.iter().filter(|c| !c.have).count()
-}
-
-/// The names of this player's gameplay addons the host doesn't have, once the server lists every addon the
-/// host has on.
-pub(crate) fn extra_addons(room: &RoomSummary, mine: &OwnPrint) -> Vec<String> {
-    let Some(listed) = room
-        .addons
-        .as_ref()
-        .filter(|a| !a.list.is_empty() && a.list.len() == a.count as usize)
-    else {
-        return Vec::new();
-    };
-    mine.addons
-        .iter()
-        .filter(|a| !listed.list.iter().any(|h| h.id == a.id))
-        .map(|a| a.name.clone())
-        .collect()
-}
-
-/// The names a room card shows: every addon the host has on when the server lists them, else its tracks.
-pub(crate) fn card_addons(room: &RoomSummary) -> Vec<String> {
-    match &room.addons {
-        Some(a) if !a.list.is_empty() => a.list.iter().map(|x| x.name.clone()).collect(),
-        Some(a) => a.tracks.clone(),
-        None => Vec::new(),
-    }
-}
-
-/// Whether a page of the online rooms shows its ad, a banner in the page's content: not while the create form is
-/// open, whose players menu would open under the ad's webview. The header has no place for it, as the Online
+/// Whether a page of the online rooms shows its ad, a banner in the page's content: not while one of the room
+/// popups is open, as the ad's webview would draw over it. The header has no place for it, as the Online
 /// tab's links sit over the middle of the header.
 pub(crate) fn shows_ad(form_open: bool) -> bool {
     !form_open
 }
 
-/// What the Multiplayer page shows: the room this launcher is in, a room looked at before joining it, or the list
-/// of open rooms.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What the Multiplayer page shows: the room this launcher is in, or the list of open rooms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RoomFocus {
     InRoom,
-    Viewing(String),
     List,
 }
 
 /// `away` is a player in a room who stepped out to the list; the room keeps running and the list links back to it.
-pub(crate) fn room_focus(in_room: bool, away: bool, viewing: Option<&str>) -> RoomFocus {
-    match (in_room, viewing) {
-        (true, _) if away => RoomFocus::List,
-        (true, _) => RoomFocus::InRoom,
-        (false, Some(code)) => RoomFocus::Viewing(code.to_owned()),
-        (false, None) => RoomFocus::List,
+pub(crate) fn room_focus(in_room: bool, away: bool) -> RoomFocus {
+    if in_room && !away {
+        RoomFocus::InRoom
+    } else {
+        RoomFocus::List
     }
 }
 

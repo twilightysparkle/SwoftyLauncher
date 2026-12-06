@@ -38,6 +38,18 @@ pub(crate) fn side_scroll<T: 'static>(
     p: Palette,
     cx: &Context<T>,
 ) -> Div {
+    side_scroll_on(id, row, handle, p.background, p, cx)
+}
+
+/// [`side_scroll`] on a panel filled with `solid`, which its clipped ends fade into.
+pub(crate) fn side_scroll_on<T: 'static>(
+    id: &'static str,
+    row: Stateful<Div>,
+    handle: &ScrollHandle,
+    solid: Hsla,
+    p: Palette,
+    cx: &Context<T>,
+) -> Div {
     let drawn = ends(handle);
     let watch = {
         let handle = handle.clone();
@@ -61,8 +73,8 @@ pub(crate) fn side_scroll<T: 'static>(
         .relative()
         .w_full()
         .child(row.track_scroll(handle))
-        .when(drawn.0, |d| d.child(edge(id, false, handle, p, cx)))
-        .when(drawn.1, |d| d.child(edge(id, true, handle, p, cx)))
+        .when(drawn.0, |d| d.child(edge(id, false, handle, solid, p, cx)))
+        .when(drawn.1, |d| d.child(edge(id, true, handle, solid, p, cx)))
         .child(watch)
 }
 
@@ -70,11 +82,11 @@ fn edge<T: 'static>(
     id: &'static str,
     forward: bool,
     handle: &ScrollHandle,
+    solid: Hsla,
     p: Palette,
     cx: &Context<T>,
 ) -> Div {
     let handle = handle.clone();
-    let solid = p.background;
     let clear = solid.opacity(0.);
     let fade = if forward {
         linear_gradient(90., linear_color_stop(clear, 0.), linear_color_stop(solid, 0.55))

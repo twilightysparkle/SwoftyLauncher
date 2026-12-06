@@ -162,20 +162,43 @@ static void test_mfd()
     lv::Snapshot s = snapshot();
     merge(u, s);
     expect(swofty::live::mfd_panel(s.ses) == uint8_t(5) && swofty::live::mfd_open(s.ses), "the player's MFD shows panel 5");
+    t[29 + 2 * 60 + 56] = 0;
+    t[29 + 2 * 60 + 57] = 1;
+    t[29 + 2 * 60 + 58] = 7;
+    t[29 + 2 * 60 + 59] = 4;
     t[29 + 22 * 60] = SWOFTY_LIVE_MFD_CLOSED;
     feed(u, t, 1100);
     s = snapshot();
     merge(u, s, 1100);
     expect(swofty::live::mfd_panel(s.ses) == uint8_t(SWOFTY_LIVE_MFD_CLOSED) && !swofty::live::mfd_open(s.ses), "then closed");
+    expect((s.cars[2].have & SWOFTY_LIVE_HAVE_SURFACE) && (s.details[2].have & SWOFTY_LIVE_HAVE_SURFACE) &&
+               s.cars[2].surface[0] == 0 && s.cars[2].surface[1] == 1 && s.cars[2].surface[2] == 7 && s.cars[2].surface[3] == 4,
+           "Car Telemetry fills each car's wheel surface[4] (RL RR FL FR) and sets SWOFTY_LIVE_HAVE_SURFACE");
+    s = snapshot();
+    s.cars[2].have = SWOFTY_LIVE_HAVE_SURFACE;
+    s.cars[2].surface[0] = 2;
+    s.cars[2].surface[1] = 2;
+    s.cars[2].surface[2] = 2;
+    s.cars[2].surface[3] = 2;
+    merge(u, s, 1100);
+    expect(s.cars[2].surface[0] == 2 && s.cars[2].surface[2] == 2, "memory wheel surface is never overwritten by UDP");
     s = snapshot();
     merge(u, s, 1100 + udp::STALE_MS + 1);
-    expect(!(s.ses.have & SWOFTY_LIVE_SHAVE_MFD), "a Car Telemetry packet older than five seconds leaves the bit clear");
+    expect(!(s.ses.have & SWOFTY_LIVE_SHAVE_MFD) && !(s.cars[2].have & SWOFTY_LIVE_HAVE_SURFACE),
+           "a Car Telemetry packet older than five seconds leaves the bit clear");
     Bytes t26 = packet(2026, 6, 1448);
+    t26[29 + 3 * 59 + 55] = 7;
+    t26[29 + 3 * 59 + 56] = 7;
+    t26[29 + 3 * 59 + 57] = 1;
+    t26[29 + 3 * 59 + 58] = 0;
     t26[29 + 24 * 59] = 0;
     expect(feed(u, t26, 2000), "a 2026 Car Telemetry packet is read");
     s = snapshot();
     merge(u, s, 2000);
     expect(swofty::live::mfd_panel(s.ses) == uint8_t(0) && swofty::live::mfd_open(s.ses), "2026: the car setup page");
+    expect((s.cars[3].have & SWOFTY_LIVE_HAVE_SURFACE) && s.cars[3].surface[0] == 7 && s.cars[3].surface[1] == 7 &&
+               s.cars[3].surface[2] == 1 && s.cars[3].surface[3] == 0,
+           "2026 Car Telemetry fills wheel surface[4] at entry+55..58");
     expect(!feed(u, packet(2025, 6, 1349)), "a Car Telemetry packet of another size is not read");
 }
 

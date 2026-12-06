@@ -86,6 +86,10 @@ pub(crate) enum Act {
     RestartGame,
     Retry,
     Leave,
+    /// The Library, to add the host's addons the Addon Browser doesn't have.
+    OpenLibrary,
+    /// The addons step again, once the player added them.
+    CheckAgain,
 }
 
 /// Something the session warns of beside the step it is on, with its own Retry when trying again helps.
@@ -231,7 +235,9 @@ fn focus(
                 if here.restart_due(state) {
                     acts.push(Act::RestartGame);
                 }
-                if problem.retry {
+                if row.missing {
+                    acts.extend([Act::OpenLibrary, Act::CheckAgain]);
+                } else if problem.retry {
                     push_new(
                         &mut lines,
                         game_gone(state, &row.id).then(|| retry_starts().to_owned()),

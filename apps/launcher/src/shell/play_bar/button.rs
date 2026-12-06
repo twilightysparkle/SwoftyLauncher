@@ -8,7 +8,7 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Icon, Side, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_i18n::{tr, trf};
+use swofty_i18n::tr;
 
 use crate::features::multiplayer::PlayWord;
 use crate::shell::{Page, PlayState, Shell};
@@ -265,58 +265,5 @@ impl Shell {
             .child(button)
             .when(ready, |d| d.child(self.play_caret(cx)))
             .into_any_element()
-    }
-
-    /// "Play <host>'s Lobby" while a room is open on the Online page. `primary` gives it the Play button's
-    /// filled look, for when it stands in for Play.
-    pub(super) fn room_button(
-        &self,
-        state: &PlayState,
-        primary: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let ready = matches!(
-            state,
-            PlayState::Ready | PlayState::Running | PlayState::Crashed(_)
-        );
-        if !ready || !self.room_can_play() {
-            return None;
-        }
-        let host = self.room_viewed()?.host.name.clone();
-        Some(
-            div()
-                .id("play-room")
-                .h(px(52.))
-                .px(px(18.))
-                .flex_shrink_0()
-                .rounded(px(9.))
-                .when(primary, |d| {
-                    d.min_w(px(170.))
-                        .bg(p.accent)
-                        .text_color(p.on_accent)
-                        .hover(move |s| s.bg(p.accent_hover))
-                })
-                .when(!primary, |d| {
-                    d.border_1()
-                        .border_color(p.accent)
-                        .text_color(p.accent)
-                        .hover(move |s| s.bg(p.selected))
-                })
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(8.))
-                .cursor_pointer()
-                .child(Icon::new(IconName::Users).size(px(18.)))
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(trf!("Play {host}'s Lobby", host = host)),
-                )
-                .on_click(cx.listener(|this, _, window, cx| this.room_view_play(window, cx)))
-                .into_any_element(),
-        )
     }
 }

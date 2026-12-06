@@ -26,7 +26,7 @@ inline constexpr uintptr_t SPEAKERS = 0x728, SPEAKER_RECORDS = 0x60, SPEAKER_STR
                            SPEAKER_COUNT = 0x7cc;
 inline constexpr uintptr_t LINE_SPEAKER = 0x80, LINE_DURATION = 0x88, LINE_ID = 0x8c, LINE_STEM = 0x138, LINE_CATEGORY = 0x140,
                            LINE_STATE = 0x144;
-inline constexpr uint32_t STATE_ENDED_FIRST = 8, STATE_ENDED_LAST = 10;
+inline constexpr uint32_t STATE_PLAYING = 6, STATE_ENDED_FIRST = 8, STATE_ENDED_LAST = 10;
 inline constexpr size_t MAX_LINES = 32;
 inline constexpr double UNTIMED_SECONDS = 60.0, PAST_END_SECONDS = 30.0;
 
@@ -140,7 +140,7 @@ public:
                 finish(i, now, sp::End::recycled, emit);
                 continue;
             }
-            if (!e.timed && r.duration_ms) {
+            if (!e.timed && r.duration_ms && r.state >= STATE_PLAYING) {
                 e.timed = true;
                 e.duration_ms = r.duration_ms;
                 emit(Moment{Kind::timed, payload(e, now)});

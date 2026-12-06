@@ -191,6 +191,7 @@ impl Render for Shell {
             .children(ad_video)
             .children(self.task_dialog(p, window, cx))
             .children(self.crash_overlay(p, cx).filter(|_| !own_store))
+            .children(self.multiplayer_dialog(p, cx).filter(|_| !own_store))
             .children(self.multiplayer_outro(p, cx).filter(|_| !own_store))
             .children(self.ban_overlay(p, cx))
             .children(self.email_login_overlay(p, cx))

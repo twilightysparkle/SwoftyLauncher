@@ -445,12 +445,17 @@ pub(crate) fn age_out(request: &mut LaunchRequest, fresh: bool) {
     }
 }
 
+/// Whether `path` was written less than `max` ago. A time up to `max` ahead of the clock counts as just
+/// written: a FAT or network drive can round a file's time up or keep its own clock, and the wrapper reads the
+/// launch request a moment after the run command wrote it.
 pub(crate) fn written_within(path: &Path, max: Duration) -> bool {
     std::fs::metadata(path)
         .and_then(|m| m.modified())
         .ok()
-        .and_then(|t| t.elapsed().ok())
-        .is_some_and(|age| age <= max)
+        .is_some_and(|t| match t.elapsed() {
+            Ok(age) => age <= max,
+            Err(ahead) => ahead.duration() <= max,
+        })
 }
 
 pub(crate) struct Round<'a> {
@@ -498,6 +503,15 @@ mod tests {
         assert!(written_within(&path, NETPLAY_REQUEST_LIFE));
         let file = std::fs::File::options().write(true).open(&path).unwrap();
         file.set_modified(SystemTime::now() - Duration::from_secs(3600))
+            .unwrap();
+        assert!(!written_within(&path, NETPLAY_REQUEST_LIFE));
+        file.set_modified(SystemTime::now() + Duration::from_secs(2))
+            .unwrap();
+        assert!(
+            written_within(&path, NETPLAY_REQUEST_LIFE),
+            "a drive that rounds the time up or runs ahead"
+        );
+        file.set_modified(SystemTime::now() + Duration::from_secs(3600))
             .unwrap();
         assert!(!written_within(&path, NETPLAY_REQUEST_LIFE));
         assert!(!written_within(

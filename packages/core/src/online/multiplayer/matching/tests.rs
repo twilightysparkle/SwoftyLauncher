@@ -440,3 +440,27 @@ fn each_host_addon_gets_its_need_in_the_hosts_order() {
         })
     ));
 }
+
+#[test]
+fn only_the_addon_browsers_listed_download_of_the_installed_version_counts_as_listed() {
+    let catalog = vec![listed(
+        "t.hud",
+        "Timing HUD",
+        vec![version("1.2.0", &sha('a'), 10)],
+    )];
+    let m = manifest("t.hud", "1.2.0", &[], false);
+    assert!(is_listed(&catalog, &m, Some(&sha('a'))));
+    assert!(is_listed(&catalog, &m, Some(&sha('A'))), "case doesn't matter");
+    assert!(!is_listed(&catalog, &m, None), "installed from a file");
+    assert!(!is_listed(&catalog, &m, Some(&sha('b'))), "another download");
+    let older = manifest("t.hud", "1.1.0", &[], false);
+    assert!(
+        !is_listed(&catalog, &older, Some(&sha('a'))),
+        "a version the Addon Browser doesn't list"
+    );
+    let other = manifest("league.steward", "1.0.0", &[], false);
+    assert!(
+        !is_listed(&catalog, &other, Some(&sha('a'))),
+        "an addon the Addon Browser doesn't list"
+    );
+}

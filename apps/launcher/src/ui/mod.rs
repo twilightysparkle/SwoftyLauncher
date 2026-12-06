@@ -43,5 +43,5 @@ pub(crate) use progress::ProgressBar;
 pub(crate) use row::{Toggle, row, row_head, selectable_row};
 pub(crate) use section::{Field, SectionHead};
 pub(crate) use segmented::Segmented;
-pub(crate) use side_scroll::side_scroll;
+pub(crate) use side_scroll::{side_scroll, side_scroll_on};
 pub(crate) use step::numbered_step;

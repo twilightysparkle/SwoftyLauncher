@@ -7,9 +7,8 @@ use swofty_core::online::multiplayer::types::{
 };
 
 use super::model::{
-    GameState, OwnPrint, RoomStatus, Start, Tone, addon_checks, card_addons, content_check, content_word,
-    exit_leaves, exit_notice, extra_addons, joined, member_word, missing, refusal, refusal_text,
-    restart_ok_text, room_meta, round_trip_ms,
+    GameState, OwnPrint, Start, Tile, Tone, content_check, content_word, exit_leaves, exit_notice, joined,
+    member_word, refusal, refusal_text, restart_ok_text, room_meta, room_tiles, round_trip_ms,
 };
 use super::model::{
     RoomFocus, StepCard, StepRow, closed_subtitle, default_room_name, fix_lines, game_after_room,
@@ -192,132 +191,39 @@ fn own(digest: &str, addons: &[(&str, &str)]) -> OwnPrint {
     }
 }
 
-fn ids(addons: &[(&str, &str)]) -> HashSet<String> {
-    addons.iter().map(|(id, _)| (*id).to_owned()).collect()
-}
-
 #[test]
-fn gives_each_room_one_status() {
-    let all = [
-        ("a.tracks", "Okayama"),
-        ("b.cars", "2026 Cars"),
-        ("c.hud", "Timing HUD"),
-    ];
-    let on = ids(&all);
-    let of = |room: &RoomSummary, mine: &str| RoomStatus::of(room, &on, Some(&own(mine, &all)));
-    assert_eq!(of(&room(8, 8, Some("sha256:a")), "sha256:a"), RoomStatus::Full);
-    assert_eq!(
-        of(&room(3, 8, Some("sha256:ABC")), "sha256:abc"),
-        RoomStatus::Match
-    );
-    assert_eq!(
-        of(&room(3, 8, Some("sha256:a")), "sha256:b"),
-        RoomStatus::Match,
-        "every listed addon on, the rest a room launch takes from the host"
-    );
-    let without_cars = ids(&[("a.tracks", "Okayama"), ("c.hud", "Timing HUD")]);
-    assert_eq!(
-        RoomStatus::of(
-            &room(3, 8, Some("sha256:a")),
-            &without_cars,
-            Some(&own("sha256:b", &all))
-        ),
-        RoomStatus::Differ
-    );
-    assert_eq!(of(&room(3, 8, None), "sha256:b"), RoomStatus::Unknown);
-    assert_eq!(
-        RoomStatus::of(&room(3, 8, Some("sha256:a")), &on, None),
-        RoomStatus::Unknown
-    );
-    let mut unlisted = room(3, 8, Some("sha256:a"));
-    unlisted.addons = None;
-    assert_eq!(of(&unlisted, "sha256:b"), RoomStatus::Differ);
-    assert_eq!(of(&unlisted, "sha256:a"), RoomStatus::Match);
-}
-
-#[test]
-fn a_room_differs_in_its_list_only_where_its_view_shows_a_difference() {
-    let hosts = [
-        ("kizi.ai-driver-behaviour", "AI Driver Behaviour"),
-        ("swofty.core", "SwoftyMod"),
-        ("swofty.lap1-ai", "Lap 1 Realistic AI"),
-        ("swofty.swofty-seasons-2011", "SWOFTY 2011"),
-        ("swofty.swofty-seasons-2011-real", "SWOFTY 2011 Real Liveries"),
-        ("teamsimplified.mods", "Simplified for Swofty"),
-    ];
-    let mut room = room(1, 8, Some("sha256:dde0b6530ef0753d"));
-    room.addons = Some(RoomAddons {
-        count: hosts.len() as u32,
-        tracks: Vec::new(),
-        list: hosts.iter().map(|(id, name)| addon(id, name)).collect(),
-        ..RoomAddons::default()
-    });
-    let mine = own("sha256:b860077ab11537ec", &hosts);
-    assert_eq!(
-        RoomStatus::of(&room, &ids(&hosts), Some(&mine)),
-        RoomStatus::Match
-    );
-    assert!(extra_addons(&room, &mine).is_empty());
-
-    let mut with_hud = hosts.to_vec();
-    with_hud.push(("player.telemetry-hud", "Telemetry HUD"));
-    let mine = own("sha256:43f821ef51b134cf", &with_hud);
-    assert_eq!(
-        RoomStatus::of(&room, &ids(&with_hud), Some(&mine)),
-        RoomStatus::Differ
-    );
-    assert_eq!(extra_addons(&room, &mine), ["Telemetry HUD"]);
-
-    let mut capped = room.clone();
-    capped.addons.as_mut().unwrap().count += 1;
-    assert!(
-        extra_addons(&capped, &mine).is_empty(),
-        "a list the server cut short says nothing of extra addons"
-    );
-    assert_eq!(
-        RoomStatus::of(&capped, &ids(&with_hud), Some(&mine)),
-        RoomStatus::Match
-    );
-
-    let without_season = ids(&hosts[..3]);
-    let mine = own("sha256:43f821ef51b134cf", &hosts);
-    assert_eq!(
-        RoomStatus::of(&room, &without_season, Some(&mine)),
-        RoomStatus::Differ
-    );
-}
-
-#[test]
-fn describes_a_room_with_every_addon() {
+fn describes_a_room_and_strips_its_addons_without_the_built_in_ones() {
     assert_eq!(room_meta(&room(3, 8, None)), "swofty \u{00b7} 3/8 players");
-    assert_eq!(
-        card_addons(&room(3, 8, None)),
-        ["Okayama", "2026 Cars", "Timing HUD"]
+    let names = |r: &RoomSummary| {
+        room_tiles(r, None)
+            .into_iter()
+            .map(|t| t.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&room(3, 8, None)), ["Okayama", "2026 Cars", "Timing HUD"]);
+    assert!(
+        room_tiles(&room(3, 8, None), None)
+            .iter()
+            .all(|t| t.mark.is_none()),
+        "nothing marks an addon without this player's side"
     );
+    let mut core = room(3, 8, None);
+    core.addons.as_mut().unwrap().list[0].builtin = true;
+    assert_eq!(names(&core), ["2026 Cars", "Timing HUD"]);
     let mut old = room(3, 8, None);
     old.addons.as_mut().unwrap().list.clear();
     assert_eq!(
-        card_addons(&old),
-        ["Okayama"],
+        room_tiles(&old, None),
+        [Tile {
+            id: "Okayama".into(),
+            name: "Okayama".into(),
+            version: None,
+            mark: None,
+        }],
         "a server that lists no addons shows the tracks"
     );
     old.addons = None;
-    assert!(card_addons(&old).is_empty());
-}
-
-#[test]
-fn marks_each_room_addon_with_whether_the_player_has_it_on() {
-    let listed = room(3, 8, None).addons.unwrap().list;
-    let on: HashSet<String> = ["a.tracks".to_owned(), "c.hud".to_owned()].into();
-    let checks = addon_checks(&listed, &on);
-    assert_eq!(
-        checks
-            .iter()
-            .map(|c| (c.name.as_str(), c.have))
-            .collect::<Vec<_>>(),
-        [("Okayama", true), ("2026 Cars", false), ("Timing HUD", true)]
-    );
-    assert_eq!(missing(&checks), 1);
+    assert!(room_tiles(&old, None).is_empty());
 }
 
 #[test]
@@ -627,7 +533,7 @@ fn each_step_is_titled_by_its_id_for_the_host_or_a_player() {
     assert_eq!(step_title("account", false), "Log in");
     assert_eq!(step_title("room", true), "Open the room");
     assert_eq!(step_title("room", false), "Join the room");
-    assert_eq!(step_title("addons", false), "Match the host's addons");
+    assert_eq!(step_title("addons", false), "Downloading to match host");
     assert_eq!(step_title("game", true), "Start F1 25");
     assert_eq!(step_title("lobby", false), "Join the host's LAN lobby");
     assert_eq!(step_title("race", false), "Race");
@@ -976,6 +882,32 @@ fn the_not_built_mismatch_is_hidden_before_a_build_and_the_build_step_still_guid
 }
 
 #[test]
+fn the_not_built_mismatch_stays_hidden_while_f1_25_starts_after_the_build_step() {
+    use super::fix::hide_unbuilt_mismatch;
+
+    let mut starting = stepped(
+        Phase::WaitingForGame("game".into()),
+        false,
+        vec![
+            step("room", "done"),
+            unbuilt_addons_step(),
+            step("build", "done"),
+            step("game", "active"),
+            step("network", "pending"),
+        ],
+    );
+    starting.problem = Some(mismatch_problem("SwoftyMod and 1 more don't match the host's."));
+    hide_unbuilt_mismatch(&mut starting);
+
+    let addons = starting.steps.iter().find(|s| s.id == "addons").unwrap();
+    assert!(
+        !addons.warns(),
+        "the build step finishing only asks F1 25 to start; the game isn't built yet"
+    );
+    assert!(starting.problem.is_none());
+}
+
+#[test]
 fn a_version_mismatch_has_a_fix_so_it_shows_even_before_a_build() {
     use super::fix::hide_unbuilt_mismatch;
 
@@ -1074,22 +1006,13 @@ fn a_fix_plan_reads_as_one_sentence_per_change() {
 
 #[test]
 fn the_multiplayer_page_shows_the_room_until_its_player_steps_out_to_the_list() {
-    assert_eq!(room_focus(true, false, None), RoomFocus::InRoom);
-    assert_eq!(room_focus(true, false, Some("KX7P2Q")), RoomFocus::InRoom);
-    assert_eq!(room_focus(true, true, None), RoomFocus::List);
-    assert_eq!(
-        room_focus(false, false, Some("KX7P2Q")),
-        RoomFocus::Viewing("KX7P2Q".into())
-    );
-    assert_eq!(
-        room_focus(false, true, Some("KX7P2Q")),
-        RoomFocus::Viewing("KX7P2Q".into())
-    );
-    assert_eq!(room_focus(false, false, None), RoomFocus::List);
+    assert_eq!(room_focus(true, false), RoomFocus::InRoom);
+    assert_eq!(room_focus(true, true), RoomFocus::List);
+    assert_eq!(room_focus(false, false), RoomFocus::List);
+    assert_eq!(room_focus(false, true), RoomFocus::List);
 }
 
 mod room_fit {
-    use std::collections::HashSet;
     use std::time::{Duration, Instant};
 
     use swofty_core::catalog::{Addon, Version};
@@ -1098,8 +1021,10 @@ mod room_fit {
         HostPrint, Phase, RoomAddon, RoomAddons, SessionStep, StepState,
     };
 
-    use super::super::fix::{FixView, RoomFix, SETTLE, patch};
-    use super::super::model::{Fit, Mark, OwnPrint, RoomStatus, StepCard, room_fit, room_line, view_addons};
+    use swofty_core::online::multiplayer::matching::{Blocker, Unlisted};
+
+    use super::super::fix::{ADDONS_MISSING, FixFailure, FixView, RoomFix, SETTLE, missing_addons, patch};
+    use super::super::model::{Fit, Mark, OwnPrint, StepCard, join_steps, room_fit, room_tiles};
     use super::{room, stepped};
 
     fn sha(c: char) -> String {
@@ -1167,20 +1092,34 @@ mod room_fit {
         }
     }
 
-    fn status(room: &swofty_core::online::multiplayer::types::RoomSummary, me: &OwnPrint) -> RoomStatus {
-        RoomStatus::of(room, &HashSet::new(), Some(me))
+    fn marks(r: &swofty_core::online::multiplayer::types::RoomSummary, me: &OwnPrint) -> Vec<Option<Mark>> {
+        room_tiles(r, Some(me)).into_iter().map(|t| t.mark).collect()
+    }
+
+    fn download_line(r: &swofty_core::online::multiplayer::types::RoomSummary, me: &OwnPrint) -> String {
+        join_steps(r, &room_fit(r, Some(me)), false).remove(0).detail
     }
 
     #[test]
-    fn the_same_digest_matches_and_joins() {
+    fn the_host_addons_the_player_has_need_no_download() {
         let r = hosting(vec![entry("x.a", "A", "1.0.0", Some('a'))]);
         let me = mine(Some("sha256:host"), &[("x.a", "1.0.0", Some('a'))], Vec::new());
-        assert_eq!(status(&r, &me), RoomStatus::Match);
-        assert!(status(&r, &me).joinable());
+        assert_eq!(
+            room_fit(&r, Some(&me)),
+            Fit::Joins {
+                installs: 0,
+                replaces: Vec::new()
+            }
+        );
+        assert_eq!(marks(&r, &me), [Some(Mark::Have)]);
+        assert_eq!(
+            download_line(&r, &me),
+            "You already have every addon the host uses."
+        );
     }
 
     #[test]
-    fn a_profile_that_fails_its_own_dependency_check_still_gets_a_status_and_can_join() {
+    fn a_profile_that_fails_its_own_dependency_check_can_still_join() {
         let seasons = listed("x.s12", "SWOFTY 2012", vec![version("1.0.6", &sha('b'))]);
         let r = hosting(vec![
             entry("x.pc", "Progressive Career", "1.0.0", Some('a')),
@@ -1191,16 +1130,11 @@ mod room_fit {
             &[("x.pc", "1.0.0", Some('a')), ("x.s12", "1.0.6", Some('b'))],
             vec![seasons],
         );
-        assert_eq!(status(&r, &me), RoomStatus::Fixable);
-        assert_eq!(
-            room_line(&r, RoomStatus::Fixable, Some(&me)),
-            "Joining matches the host's addons"
-        );
-        assert!(status(&r, &me).joinable());
+        assert!(matches!(room_fit(&r, Some(&me)), Fit::Joins { .. }));
     }
 
     #[test]
-    fn differences_the_addon_browser_fixes_say_how_many_addons_joining_installs() {
+    fn differences_the_addon_browser_fixes_say_how_many_addons_joining_downloads() {
         let catalog = vec![
             listed("x.a", "A", vec![version("1.0.0", &sha('a'))]),
             listed("x.b", "B", vec![version("2.0.0", &sha('b'))]),
@@ -1220,56 +1154,61 @@ mod room_fit {
             &[("x.dm", "0.1.4", Some('d')), ("x.extra", "1.0.0", None)],
             catalog,
         );
-        assert_eq!(status(&r, &me), RoomStatus::Fixable);
-        assert_eq!(
-            room_line(&r, RoomStatus::Fixable, Some(&me)),
-            "Joining installs 3 addons from the Addon Browser"
-        );
         let Fit::Joins { installs, replaces } = room_fit(&r, Some(&me)) else {
             panic!("joins");
         };
         assert_eq!(installs, 3);
         assert_eq!(replaces, ["Installs Driver Manager 0.1.3, replacing your 0.1.4"]);
+        assert_eq!(marks(&r, &me), [Some(Mark::Installs); 3]);
+        assert_eq!(download_line(&r, &me), "3 addons come from the Addon Browser.");
     }
 
     #[test]
     fn something_the_launcher_cannot_fix_blocks_the_join_and_names_it() {
         let r = hosting(vec![entry("x.private", "Private Pack", "1.0.0", None)]);
         let me = mine(Some("sha256:mine"), &[], Vec::new());
-        assert_eq!(status(&r, &me), RoomStatus::Blocked);
-        assert!(!status(&r, &me).joinable());
         assert_eq!(
-            room_line(&r, RoomStatus::Blocked, Some(&me)),
-            "Can't join: Private Pack 1.0.0 isn't on the Addon Browser"
+            room_fit(&r, Some(&me)),
+            Fit::Blocked("Private Pack 1.0.0 isn't on the Addon Browser".into())
         );
+        assert_eq!(marks(&r, &me), [Some(Mark::Lacks)]);
         let mut other_game = hosting(Vec::new());
         other_game.addons.as_mut().unwrap().game = Some(sha('f'));
         other_game.addons.as_mut().unwrap().count = 0;
         other_game.addons.as_mut().unwrap().list = vec![entry("x.a", "A", "1.0.0", Some('a'))];
         let me = mine(Some("sha256:mine"), &[("x.a", "1.0.0", Some('a'))], Vec::new());
         assert_eq!(
-            room_line(&other_game, RoomStatus::Blocked, Some(&me)),
-            "Can't join: Your F1 25 is another version than the host's"
+            room_fit(&other_game, Some(&me)),
+            Fit::Blocked("Your F1 25 is another version than the host's".into())
         );
         let mut other_launcher = hosting(vec![entry("x.a", "A", "1.0.0", Some('a'))]);
         other_launcher.addons.as_mut().unwrap().launcher = Some("1.10.12".into());
-        assert_eq!(status(&other_launcher, &me), RoomStatus::Blocked);
+        assert!(matches!(room_fit(&other_launcher, Some(&me)), Fit::Blocked(_)));
     }
 
     #[test]
-    fn a_listing_without_versions_keeps_the_old_status_and_a_full_room_cannot_be_joined() {
-        let mut old = hosting(vec![RoomAddon {
+    fn a_listing_without_versions_marks_nothing_and_says_what_joining_downloads_in_general() {
+        let old = hosting(vec![RoomAddon {
             id: "x.a".into(),
             name: "A".into(),
             ..RoomAddon::default()
         }]);
         let me = mine(None, &[], Vec::new());
         assert_eq!(room_fit(&old, Some(&me)), Fit::Unknown);
-        assert_eq!(status(&old, &me), RoomStatus::Unknown);
-        assert!(status(&old, &me).joinable(), "as before, Join stays");
-        old.members = 8;
-        assert_eq!(status(&old, &me), RoomStatus::Full);
-        assert!(!RoomStatus::Full.joinable());
+        assert_eq!(marks(&old, &me), [None]);
+        assert_eq!(
+            download_line(&old, &me),
+            "Anything you're missing comes from the Addon Browser."
+        );
+        let mut plain = hosting(Vec::new());
+        plain.addons.as_mut().unwrap().count = 0;
+        assert_eq!(
+            download_line(&plain, &me),
+            "The host plays F1 25 without addons, so there's nothing to download."
+        );
+        let steps = join_steps(&plain, &Fit::Unknown, true);
+        assert_eq!(steps[2].title, "Starting F1 25 in swofty's lobby");
+        assert_eq!(steps[2].detail, "F1 25 is open, so it restarts for the room.");
     }
 
     fn print(digest: &str) -> HostPrint {
@@ -1304,14 +1243,19 @@ mod room_fit {
             panic!("running");
         };
         assert_eq!(p.done, 1);
-        fix.finish(Err("the download's SHA-256 is not the listed one".into()), t0);
+        fix.finish(
+            Err(FixFailure::Other(
+                "the download's SHA-256 is not the listed one".into(),
+            )),
+            t0,
+        );
         assert!(fix.holds(Some(&host), t0 + SETTLE));
         assert!(!fix.due(Some(&host), false), "a failure waits for Retry");
         assert_eq!(
             fix.view(),
-            Some(FixView::Failed(
+            Some(FixView::Failed(FixFailure::Other(
                 "the download's SHA-256 is not the listed one".into()
-            ))
+            )))
         );
         assert!(fix.retry());
         assert!(!fix.retry());
@@ -1380,7 +1324,7 @@ mod room_fit {
         let mut failed = state;
         patch(
             &mut failed,
-            &FixView::Failed("SWOFTY 2012 1.0.6: no space left".into()),
+            &FixView::Failed(FixFailure::Other("SWOFTY 2012 1.0.6: no space left".into())),
         );
         let card = StepCard::of(&failed, false).unwrap();
         let row = card.rows.iter().find(|r| r.id == "addons").unwrap();
@@ -1395,89 +1339,50 @@ mod room_fit {
     }
 
     #[test]
-    fn the_view_marks_each_host_addon_by_what_joining_does_about_it() {
-        let catalog = vec![
-            listed("x.s12", "SWOFTY 2012", vec![version("1.0.6", &sha('b'))]),
-            listed(
-                "x.dm",
-                "Driver Manager",
-                vec![version("0.1.4", &sha('d')), version("0.1.3", &sha('c'))],
-            ),
+    fn a_private_room_lists_every_addon_to_add_to_the_library_and_offers_to_check_again() {
+        let blockers = vec![
+            Blocker::Addon {
+                name: "League Stewarding".into(),
+                version: semver::Version::new(1, 1, 0),
+                why: Unlisted::NotListed,
+            },
+            Blocker::Addon {
+                name: "Private Liveries".into(),
+                version: semver::Version::new(0, 4, 2),
+                why: Unlisted::OtherCopy,
+            },
         ];
-        let r = hosting(vec![
-            entry("x.pc", "Progressive Career", "1.0.0", Some('a')),
-            entry("x.s12", "SWOFTY 2012", "1.0.6", Some('b')),
-            entry("x.dm", "Driver Manager", "0.1.3", Some('c')),
-        ]);
-        let me = mine(
-            None,
-            &[("x.pc", "1.0.0", Some('a')), ("x.dm", "0.1.4", Some('d'))],
-            catalog,
-        );
-        let view = view_addons(&r, &HashSet::new(), Some(&me));
-        assert_eq!(view.summary, "Joining installs 2 addons from the Addon Browser.");
-        let rows: Vec<(&str, Mark, &str)> = view
-            .rows
-            .iter()
-            .map(|r| (r.name.as_str(), r.mark, r.note.as_str()))
-            .collect();
+        let names = missing_addons(&blockers).unwrap();
+        assert_eq!(names, ["League Stewarding 1.1.0", "Private Liveries 0.4.2"]);
+        let mut other = blockers.clone();
+        other.push(Blocker::Game);
         assert_eq!(
-            rows,
-            [
-                ("Progressive Career", Mark::Have, "You have it"),
-                (
-                    "SWOFTY 2012",
-                    Mark::Installs,
-                    "Joining installs 1.0.6 from the Addon Browser"
-                ),
-                (
-                    "Driver Manager",
-                    Mark::Installs,
-                    "Joining installs 0.1.3, replacing your 0.1.4"
-                ),
-            ]
+            missing_addons(&other),
+            Err("Your F1 25 is another version than the host's".to_owned()),
+            "something the Library can't fix is the error"
         );
 
-        let blocked = hosting(vec![
-            entry("x.pc", "Progressive Career", "1.0.0", Some('a')),
-            entry("x.private", "Private Pack", "1.0.0", None),
-        ]);
-        let view = view_addons(&blocked, &HashSet::new(), Some(&me));
+        let steps = vec![
+            serde_json::from_value::<SessionStep>(serde_json::json!({"id": "room", "state": "done"}))
+                .unwrap(),
+            serde_json::from_value::<SessionStep>(serde_json::json!({"id": "addons", "state": "active"}))
+                .unwrap(),
+        ];
+        let mut state = stepped(Phase::Connecting("joining".into()), false, steps);
+        patch(&mut state, &FixView::Failed(FixFailure::Missing(names)));
         assert_eq!(
-            view.summary,
-            "Can't join: Private Pack 1.0.0 isn't on the Addon Browser"
+            state.steps[1].problem.as_ref().map(|p| p.code.as_str()),
+            Some(ADDONS_MISSING)
         );
+        let card = StepCard::of(&state, false).unwrap();
+        let row = card.rows.iter().find(|r| r.id == "addons").unwrap();
+        assert_eq!(row.state, StepState::Failed);
+        assert!(row.missing);
         assert_eq!(
-            view.rows[0].mark,
-            Mark::Have,
-            "off in the own profile, on in the room's"
+            row.problem.as_ref().unwrap().text,
+            "Add these 2 addons to your Library to join"
         );
-        assert_eq!(view.rows[1].mark, Mark::Lacks);
-        assert_eq!(view.rows[1].note, "1.0.0 isn't on the Addon Browser");
-
-        let all = hosting(vec![entry("x.pc", "Progressive Career", "1.0.0", Some('a'))]);
-        let view = view_addons(&all, &HashSet::new(), Some(&me));
-        assert_eq!(view.summary, "You have every addon the host has.");
-    }
-
-    #[test]
-    fn a_view_without_versions_checks_the_addons_on_in_the_profile_as_before() {
-        let old = hosting(vec![
-            RoomAddon {
-                id: "x.a".into(),
-                name: "A".into(),
-                ..RoomAddon::default()
-            },
-            RoomAddon {
-                id: "x.b".into(),
-                name: "B".into(),
-                ..RoomAddon::default()
-            },
-        ]);
-        let on: HashSet<String> = ["x.a".to_owned()].into();
-        let view = view_addons(&old, &on, None);
-        assert_eq!(view.summary, "You are missing or have off 1 of 2 addons.");
-        let marks: Vec<Mark> = view.rows.iter().map(|r| r.mark).collect();
-        assert_eq!(marks, [Mark::Have, Mark::Lacks]);
+        assert_eq!(row.fixes, ["League Stewarding 1.1.0", "Private Liveries 0.4.2"]);
+        assert!(!card.rows.iter().find(|r| r.id == "room").unwrap().missing);
     }
 }

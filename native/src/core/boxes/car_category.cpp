@@ -54,6 +54,14 @@
 // previous index comes back at the next build of the screen or a press on a stock box, if the option still
 // holds ours.
 //
+// Game_Network_SetScenario (wrapped, a mixin of its own): the season document's header carries the scenario byte
+// (document +0x1cc) in a field its field table bounds at 31 (0x1460be390, entry 0x1460be5b0: type 4, bound 0x1f),
+// so a client unpacking it gets 31 for a box scenario such as F1 1990's 90. The game stores an id with no scenario
+// row, leaves the game mode's setup mode and entrant list alone, and the entry list rebuild that follows drops
+// every entrant, so the client cannot take a seat in the lobby. An id with no row here plays the one scenario whose
+// setup mode and entrant list are the game mode's current ones, else the session's current scenario when it has a
+// row (logic::scenario_for); an id with a row, and every call while one is being played, goes to the game unchanged.
+//
 // Every hook falls back to the stock behaviour when a shape is not what it expects.
 
 namespace {
@@ -72,7 +80,9 @@ using swofty::game::Vm_List_AppendChild_t;
 using swofty::game::Vm_Release_Node_t;
 
 constexpr const char *MIXIN = "swofty_core.dll (car category)";
+constexpr const char *SCENARIO_MIXIN = "swofty_core.dll (car category scenario)";
 constexpr uint32_t LOG_FIRST = 8;
+constexpr size_t LOG_SCENARIOS = 8;
 
 constexpr size_t VM_TILE_SET = 0x630;
 constexpr size_t VM_LIST_NODE = 0x638;
@@ -93,11 +103,21 @@ constexpr size_t SESSION_ROLE = 8;
 constexpr size_t SESSION_SPEC = 0x18;
 constexpr size_t SESSION_SPEC_SET = 0x1c;
 constexpr size_t SESSION_SCENARIO = 0x410;
+constexpr size_t SESSION_NETWORK = 0x420;
 constexpr size_t SESSION_SPAN = 0x770;
+constexpr size_t NETWORK_MODE = 0x4f8;
+constexpr size_t MODE_SETUP = 0x2b0;
+constexpr size_t MODE_LIST = 0xe18;
+constexpr size_t MODE_SPAN = MODE_LIST + 8;
+constexpr size_t SETUP_STAT = 0x80;
+constexpr size_t SETUP_NAME_HOLDER = 0xd8;
+constexpr size_t LIST_NAME_HOLDER = 0x28;
 constexpr size_t SCENARIOS_BEGIN = 0x68;
 constexpr size_t SCENARIOS_END = 0x70;
 constexpr size_t SCENARIO_BYTES = 0x50;
 constexpr size_t SCENARIO_NAME_HOLDER = 8;
+constexpr size_t SCENARIO_SETUP_MODE = 0x18;
+constexpr size_t SCENARIO_LIST = 0x20;
 constexpr size_t HOLDER_NAME = 0x10;
 constexpr size_t MAX_SCENARIOS = 512;
 constexpr uint32_t DEFAULT_SPEC = 0x3fff0000;
@@ -117,11 +137,13 @@ struct Forced {
     int prior = -1, ours = -1;
 };
 
-// The Car Category set: the tile build, the button press and the category setup from the unranked lobby.
+// The Car Category set: the tile build, the button press and the category setup from the unranked lobby, and the
+// scenario a session plays.
 struct CategoryHooks : runtime::loader::HookSet<std::recursive_mutex> {
     runtime::loader::Original<Game_CreateSessionDlcSelectTab_BuildTiles_t> build_tiles;
     runtime::loader::Original<Game_CreateSessionDlcSelectTab_HandleCommand_t> handle_command;
     runtime::loader::Original<Game_Network_CategoryOptionUsing_t> option_using;
+    runtime::loader::Original<Game_Network_SetScenario_t> set_scenario;
 };
 
 CategoryHooks hooks;
@@ -134,8 +156,9 @@ Forced forced;
 constinit swofty_core::guards::LogFirst<LOG_FIRST> build_lines, value_lines, refused_lines, setup_lines, scenario_lines;
 constinit swofty_core::guards::LogFirst<16> unknown_lines;
 constinit swofty_core::guards::LogFirst<LOG_FIRST> record_lines, image_lines, route_lines;
+swofty_core::guards::FirstKeys<uint32_t, LOG_SCENARIOS> picked_lines{"scenario picks"};
 std::set<std::string> told_slices;
-thread_local bool applying;
+thread_local bool applying, picking;
 
 template <class T> T at(const void *base, size_t off)
 {
@@ -425,7 +448,15 @@ char *press_entry(void *vm, void *command)
     return hooks.handle_command(vm, fake);
 }
 
-std::vector<logic::Scenario> scenarios()
+// The text of the name holder at object+off (the holder's +0x10), empty when it is not readable.
+std::string held_name(const uint8_t *object, size_t off)
+{
+    auto *holder = mem::readable(object, off + 8) ? at<const uint8_t *>(object, off) : nullptr;
+    return mem::readable(holder, HOLDER_NAME + 8) ? text_at(at<const char *>(holder, HOLDER_NAME)) : "";
+}
+
+// The g_Game_Scenarios rows; without `names`, their names are left empty.
+std::vector<logic::Scenario> scenarios(bool names = true)
 {
     std::vector<logic::Scenario> out;
     void *registry = *reinterpret_cast<void **>(b.scenarios);
@@ -435,12 +466,82 @@ std::vector<logic::Scenario> scenarios()
     if (!e || end < e || size_t(end - e) % SCENARIO_BYTES || size_t(end - e) / SCENARIO_BYTES > MAX_SCENARIOS ||
         !mem::readable(e, size_t(end - e)))
         return out;
-    for (; e < end; e += SCENARIO_BYTES) {
-        auto *holder = at<uint8_t *>(e, SCENARIO_NAME_HOLDER);
-        std::string name = mem::readable(holder, HOLDER_NAME + 8) ? text_at(at<const char *>(holder, HOLDER_NAME)) : "";
-        out.push_back({e[0], name});
-    }
+    for (; e < end; e += SCENARIO_BYTES)
+        out.push_back({e[0], names ? held_name(e, SCENARIO_NAME_HOLDER) : std::string(), e[SCENARIO_SETUP_MODE],
+                       at<uintptr_t>(e, SCENARIO_LIST)});
     return out;
+}
+
+// The game mode's setup mode and entrant list ([[session+0x420]+0x4f8] +0x2b0 and +0xe18), which
+// Game_Network_SetScenario sets from a scenario row's +0x18 and +0x20. The stat id is the setup mode's +0x80
+// byte; -1 and a null list when they are not readable.
+struct ModeSetup {
+    const uint8_t *setup = nullptr;
+    int stat_id = -1;
+    uintptr_t list = 0;
+};
+
+ModeSetup mode_setup(const uint8_t *session)
+{
+    ModeSetup out;
+    auto *network = at<const uint8_t *>(session, SESSION_NETWORK);
+    auto *mode = mem::readable(network, NETWORK_MODE + 8) ? at<const uint8_t *>(network, NETWORK_MODE) : nullptr;
+    if (!mem::readable(mode, MODE_SPAN))
+        return out;
+    out.setup = at<const uint8_t *>(mode, MODE_SETUP);
+    out.list = at<uintptr_t>(mode, MODE_LIST);
+    if (mem::readable(out.setup, SETUP_STAT + 1))
+        out.stat_id = out.setup[SETUP_STAT];
+    return out;
+}
+
+void log_pick(uint8_t asked, const logic::ScenarioChoice &pick, const ModeSetup &mode, int current, int role)
+{
+    auto line = picked_lines.note(uint32_t(asked) << 16 | uint32_t(pick.how) << 8 | pick.stat_id);
+    if (!line)
+        return;
+    std::vector<logic::Scenario> named = scenarios();
+    int row = logic::row_of(named, pick.stat_id);
+    std::string setup = held_name(mode.setup, SETUP_NAME_HOLDER);
+    std::string list = held_name(reinterpret_cast<const uint8_t *>(mode.list), LIST_NAME_HOLDER);
+    const char *setup_name = setup.empty() ? "?" : setup.c_str(), *list_name = list.empty() ? "?" : list.c_str();
+    const char *row_name = row >= 0 ? named[size_t(row)].name.c_str() : "?";
+    switch (pick.how) {
+    case logic::Pick::same_setup:
+        swofty::log("[car-category] scenario %u has no row here; using %u (%s, %s), session role %d%s", asked, pick.stat_id,
+                    row_name, setup_name, role, line.tail);
+        break;
+    case logic::Pick::kept:
+        swofty::log("[car-category] scenario %u has no row here and no single scenario has the game mode's setup mode %s "
+                    "(%d) and entrant list %s; keeping %u (%s), session role %d%s",
+                    asked, setup_name, mode.stat_id, list_name, pick.stat_id, row_name, role, line.tail);
+        break;
+    case logic::Pick::as_asked:
+        swofty::log("[car-category] scenario %u has no row here, no single scenario has the game mode's setup mode %s (%d) "
+                    "and entrant list %s, and the current scenario %d has no row either; passed to the game as it is, "
+                    "session role %d%s",
+                    asked, setup_name, mode.stat_id, list_name, current, role, line.tail);
+        break;
+    }
+}
+
+void scenario_entry(void *session, uint8_t stat_id, const void *spec)
+{
+    auto *s = static_cast<const uint8_t *>(session);
+    std::vector<logic::Scenario> rows;
+    if (!picking && mem::readable(s, SESSION_SPAN))
+        rows = scenarios(false);
+    if (rows.empty() || logic::row_of(rows, stat_id) >= 0) {
+        hooks.set_scenario(session, stat_id, spec);
+        return;
+    }
+    ModeSetup mode = mode_setup(s);
+    int current = s[SESSION_SCENARIO];
+    logic::ScenarioChoice pick = logic::scenario_for(rows, stat_id, current, mode.stat_id, mode.list);
+    log_pick(stat_id, pick, mode, current, at<int>(s, SESSION_ROLE));
+    picking = true;
+    hooks.set_scenario(session, pick.stat_id, spec);
+    picking = false;
 }
 
 // Puts the category option on the remembered value after setupFromUnranked forced its own. True when the
@@ -606,6 +707,8 @@ static std::vector<CoreMixins> car_category_mixins()
           {"Game_CreateSessionDlcSelectTab_HandleCommand", SWOFTY_MIXIN_WRAP, 100, (void *)&press_entry,
            hooks.handle_command.slot()},
           {"Game_Network_CategoryOptionUsing", SWOFTY_MIXIN_WRAP, 100, (void *)&setup_entry, hooks.option_using.slot()}}});
+    out.push_back({SCENARIO_MIXIN,
+                   {{"Game_Network_SetScenario", SWOFTY_MIXIN_WRAP, 100, (void *)&scenario_entry, hooks.set_scenario.slot()}}});
     swofty::log("[car-category] %zu era box(es) registered; offering the Car Category hooks", era_boxes().size());
     return out;
 }
@@ -614,6 +717,10 @@ static void car_category_commit()
 {
     if (hooks.off() || !hooks.gate.settle())
         return;
+    swofty::log("[car-category] scenario guard %s",
+                loader::install_state(core_mixins_active(SCENARIO_MIXIN),
+                                      "armed: a scenario id with no row here plays the scenario of the game mode's setup "
+                                      "mode and entrant list"));
     if (core_mixins_active(MIXIN)) {
         hooks.set_live();
         swofty::log("[car-category] Car Category hooks installed; addon boxes show from the next build of the screen");

@@ -377,6 +377,10 @@ inline constexpr bool HAS_TYRE_DAMAGE = LIVE_HAS(CarWheel, tyre_flags) && LIVE_H
 namespace tyre_wear {
 constexpr uintptr_t wear = 0x88;
 }
+// Each wheel's contact surface record (CarWheel +0x200 -> +0x78 u32 surface id, 0..11, 12 none).
+namespace wheel_surface {
+constexpr uintptr_t surface = 0x200, id = 0x78;
+}
 LIVE_TIE(CarWheel, wear, tyre_wear::wear);
 LIVE_TIE(VehicleTyreComponent, physics, tyre_damage::physics);
 LIVE_TIE(SessionVehicleEntry, grid_position_a, grid::pos_a);

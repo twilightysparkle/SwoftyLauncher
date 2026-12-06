@@ -1202,6 +1202,14 @@ static void test_fg_gate()
               "the fidelityfx loader with frame generation on is gated");
         CHECK(gate("amd_fidelityfx_framegeneration_dx12.dll", false, true) == Gate::FrameGenNamed,
               "a fidelityfx frame generation provider stays a named module");
+        CHECK(hud::arm_policy::arm_on_fg_swapchain("amd_fidelityfx_framegeneration_dx12.dll", -1) &&
+                  hud::arm_policy::arm_on_fg_swapchain("libxess_fg.dll", -1) &&
+                  hud::arm_policy::arm_on_fg_swapchain("a non-direct present queue", 1),
+              "named FG swapchains arm device hooks on creation even when hardware settings had frame_gen=0");
+        CHECK(!hud::arm_policy::arm_on_fg_swapchain("amd_fidelityfx_framegeneration_dx12.dll", 0) &&
+                  !hud::arm_policy::arm_on_fg_swapchain("amd_fidelityfx_dx12.dll", -1) &&
+                  !hud::arm_policy::arm_on_fg_swapchain("", -1),
+              "explicit overlay_fg=0, the passthrough FFX loader, and plain swapchains do not arm on creation");
     }
     CHECK(hud::arm_policy::draws_at_present(Gate::Direct) && !hud::arm_policy::draws_at_present(Gate::FrameGenNamed) &&
               !hud::arm_policy::draws_at_present(Gate::FrameGenStreamline),

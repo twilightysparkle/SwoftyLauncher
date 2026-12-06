@@ -68,6 +68,7 @@ struct Overlay {
     void draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *known, void *);
     void presented(IDXGISwapChain3 *, HRESULT hr);
     bool arm_for_unread_queue(IDXGISwapChain3 *sc, void *caller);
+    void arm_for_fg_swapchain(const render::d3d12::Swapchain &c);
 
 private:
     void flush_stats(ULONGLONG now);

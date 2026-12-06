@@ -5,9 +5,7 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_core::online::multiplayer::types::{
-    MemberState, Phase, Problem, RoomContent, RoomSummary, SessionState,
-};
+use swofty_core::online::multiplayer::types::{MemberState, Phase, Problem, RoomContent, SessionState};
 use swofty_i18n::{tr, trf};
 
 use super::model::*;
@@ -17,80 +15,6 @@ use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 
 impl Shell {
-    pub(super) fn room_view(&mut self, room: &RoomSummary, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let on = self.room_enabled_addons();
-        let view = view_addons(room, &on, self.rooms.lobby.print.as_ref());
-        let subtitle = room_meta(room);
-        let actions = h_flex().gap(px(8.)).items_center().child(
-            Button::new("mp-view-back")
-                .outline()
-                .icon(IconName::ArrowLeft)
-                .label(tr("Back to rooms"))
-                .on_click(cx.listener(|this, _, _, cx| this.room_close_view(cx))),
-        );
-        let summary = view.summary;
-        let rows: Vec<AnyElement> = view
-            .rows
-            .into_iter()
-            .enumerate()
-            .map(|(i, row)| {
-                let (icon, tone) = match row.mark {
-                    Mark::Have => (IconName::Check, p.success),
-                    Mark::Installs => (IconName::Download, p.text_muted),
-                    Mark::Lacks => (IconName::X, p.error),
-                };
-                h_flex()
-                    .px(px(16.))
-                    .py(px(10.))
-                    .gap(px(12.))
-                    .items_center()
-                    .when(i > 0, |d| d.border_t_1().border_color(p.border_variant))
-                    .child(Icon::new(icon).size(px(16.)).text_color(tone))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(14.))
-                            .child(row.name),
-                    )
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(row.note))
-                    .into_any_element()
-            })
-            .collect();
-        let ad = self.page_ad(false, self.layout.content_width - 2. * GUTTER, p);
-        v_flex()
-            .size_full()
-            .child(self.header(room.name.clone(), subtitle, actions, p))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .scroll_y("mp-room-view")
-                    .px(px(GUTTER))
-                    .pt(px(4.))
-                    .pb(px(24.))
-                    .gap(px(16.))
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(summary))
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(trf!(
-                        "Press Play {host}'s Lobby in the bar below to start F1 25 in this room.",
-                        host = room.host.name
-                    )))
-                    .when(!rows.is_empty(), |d| {
-                        d.child(
-                            v_flex()
-                                .rounded(px(6.))
-                                .border_1()
-                                .border_color(p.border)
-                                .overflow_hidden()
-                                .children(rows),
-                        )
-                    })
-                    .children(ad),
-            )
-            .into_any_element()
-    }
-
     pub(super) fn status_card(
         &self,
         st: &Status,

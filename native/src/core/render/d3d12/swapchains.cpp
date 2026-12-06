@@ -77,6 +77,8 @@ void Swapchains::created(const char *how, IUnknown *device, void *sc, UINT w, UI
                 sc, how, static_cast<void *>(q), int(qd.Type), w, h, int(fmt), buffers, by.c_str(),
                 c.fg.empty() ? (c.streamline ? "; through Streamline's frame generation hook" : "") : "; frame generation: ",
                 c.fg.c_str());
+    for (int i = 0, k = subscribers.swapchains_created.n.load(); i < k; i++)
+        subscribers.swapchains_created.fns[i](c);
 }
 
 bool Swapchains::learn(IDXGISwapChain3 *sc, void *caller, const std::string &pfg, Swapchain &out)

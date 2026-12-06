@@ -1,5 +1,6 @@
 #include "core/live/entrant_ids.hpp"
 #include "core/live/live_bus.hpp"
+#include "core/live/live_car_logic.hpp"
 #include "core/live/live_rows.hpp"
 #include "core/live/live_snapshot.hpp"
 #include "core/live/live_state.hpp"
@@ -218,6 +219,7 @@ void decide_gates(const lv::BuildProof &build)
     g_sites.ers_mode = build.ers_mode;
     g_sites.wheel_chain = g_forced || runtime::build_proof::proven_on(runtime::car_layout::PUNCTURES, runtime::running_build());
     g_sites.tyre_damage = lv::layout::HAS_TYRE_DAMAGE && g_sites.wheel_chain;
+    g_sites.wheel_surface = g_forced || runtime::build_proof::proven_on(live_car::SURFACE_FIELDS, runtime::running_build());
     lv::Decision d = lv::decide(g_sites, build, g_forced);
     g_gates = d.gates;
     for (unsigned i = 0; i < lv::G_COUNT; i++) {
