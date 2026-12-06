@@ -53,7 +53,7 @@ pub(crate) struct Browser {
     pub(super) batch: Option<Batch>,
     pub(super) held: BTreeMap<String, (semver::Version, String)>,
     /// The version of each addon the play bar doesn't offer ([`catalog::source::skipped`]).
-    pub(super) skipped: BTreeMap<String, semver::Version>,
+    pub(crate) skipped: BTreeMap<String, semver::Version>,
     pub(super) ticking: bool,
     pub(super) stars: Stars,
     pub(super) sort: Sort,
@@ -351,6 +351,8 @@ pub(crate) enum BrowserChange {
     Installed,
     /// An addon installed outside an update batch: its notice offers to turn it on.
     TurnOn { id: String, note: Notification },
+    /// A catalog fetch finished (successfully or with an error) and updates were synced.
+    CatalogFetched,
 }
 
 impl Hosted for Browser {
@@ -393,6 +395,7 @@ impl Host<Browser> for Shell {
                 });
                 self.browser.toasts.push(note);
             }
+            BrowserChange::CatalogFetched => self.finish_addon_update_recheck(),
         }
     }
 }

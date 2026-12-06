@@ -120,6 +120,7 @@ impl Shell {
                 let names = names.join(", ");
                 catalog::log(&self.store.root, &format!("skipped updates: {names}"));
                 self.browser.skipped = all;
+                self.settings.addon_recheck = crate::features::settings::AddonRecheck::Idle;
             }
             Err(e) => window.notify(
                 Notification::error(e.to_string()).title(tr("Could not skip the addon updates")),
@@ -127,6 +128,55 @@ impl Shell {
             ),
         }
         cx.notify();
+    }
+
+    /// Clears any skipped addon versions and failed update holds, then triggers a fresh catalog
+    /// fetch to recheck for addon updates from Settings.
+    pub(crate) fn recheck_addon_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.data_move_locked()
+            || self.updating_addons()
+            || matches!(
+                self.settings.addon_recheck,
+                crate::features::settings::AddonRecheck::Checking { .. }
+            )
+        {
+            return;
+        }
+        let cleared_skipped = match catalog::source::clear_skipped(&self.store.root) {
+            Ok(count) => {
+                if count > 0 {
+                    catalog::log(&self.store.root, &format!("cleared skipped updates: {count}"));
+                }
+                self.browser.skipped.clear();
+                count
+            }
+            Err(e) => {
+                window.notify(
+                    Notification::error(e.to_string()).title(tr("Could not clear skipped addon updates")),
+                    cx,
+                );
+                return;
+            }
+        };
+        self.browser.held.retain(|_, (_, err)| err.is_empty());
+        self.settings.addon_recheck = crate::features::settings::AddonRecheck::Checking { cleared_skipped };
+        Browser::fetch_catalog(self, cx);
+        cx.notify();
+    }
+
+    /// Completes an in-flight Settings addon update recheck once the catalog fetch finishes.
+    pub(crate) fn finish_addon_update_recheck(&mut self) {
+        if let crate::features::settings::AddonRecheck::Checking { cleared_skipped } =
+            self.settings.addon_recheck
+        {
+            let error = self.browser.feed.trouble.as_ref().map(ToString::to_string);
+            let available = self.addon_updates().len();
+            self.settings.addon_recheck = crate::features::settings::AddonRecheck::Done {
+                cleared_skipped,
+                available,
+                error,
+            };
+        }
     }
 
     pub(crate) fn updating_addons(&self) -> bool {

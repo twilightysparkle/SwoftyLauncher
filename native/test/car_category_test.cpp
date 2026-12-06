@@ -99,6 +99,45 @@ int main()
     expect(is(cc::scenario_for(twins, 31, 0, SWOFTY_F1, L1990), cc::Pick::same_setup, 90, 3),
            "rows of one setup and list with one stat id still match");
 
+    constexpr uintptr_t L2014 = 0x6000, L2011 = 0x7000, L2012 = 0x8000;
+    std::vector<cc::Scenario> pooled = {{0, "f1", F1, L2025},
+                                        {13, "f1_2026", F1_26, L2026},
+                                        {30, "swofty_2012_gp", SWOFTY_F1, L2012},
+                                        {31, "swofty_2014_gp", SWOFTY_F1, L2014},
+                                        {34, "swofty_2011_gp", SWOFTY_F1, L2011},
+                                        {90, "f1_1990_gp", SWOFTY_F1, L1990}};
+    auto host = [&](uint8_t asked, int setup_mode, uintptr_t list, bool from_host = true) {
+        return cc::scenario_for(pooled, asked, 31, setup_mode, list, from_host);
+    };
+    expect(cc::clamped(31, true) && !cc::clamped(31, false) && !cc::clamped(30, true) && !cc::clamped(34, true),
+           "only a 31 from the host's season document may stand for more");
+    expect(cc::single_match(pooled, SWOFTY_F1, L2011, cc::WIRE_SCENARIO_MAX) == 4 &&
+               cc::single_match(pooled, SWOFTY_F1, L2012, cc::WIRE_SCENARIO_MAX) == -1 &&
+               cc::single_match(pooled, SWOFTY_F1, L2012) == 2,
+           "a match from 31 up leaves the lower ids out");
+    expect(is(host(31, SWOFTY_F1, L2011), cc::Pick::clamped, 34, 4),
+           "a 31 from the host's document plays the scenario from 31 up of the game mode's setup, though 31 has a row");
+    expect(is(host(31, SWOFTY_F1, L1990), cc::Pick::clamped, 90, 5), "the box scenario above 31 is found the same way");
+    expect(is(host(31, SWOFTY_F1, L2014), cc::Pick::as_asked, 31, -1), "a room really on 31 stays on 31");
+    expect(is(host(31, SWOFTY_F1, L2011, false), cc::Pick::as_asked, 31, -1),
+           "a local switch to 31 is not matched by the game mode, which still holds the previous scenario");
+    expect(is(host(31, F1, L2025), cc::Pick::as_asked, 31, -1),
+           "a game mode on a scenario below 31 leaves the document's 31 as it is");
+    expect(is(host(31, SWOFTY_F1, L2012), cc::Pick::as_asked, 31, -1),
+           "a game mode on scenario 30 does not stand for 31 or more");
+    expect(is(host(31, -1, 0), cc::Pick::as_asked, 31, -1), "an unreadable game mode leaves the document's 31 as it is");
+    expect(is(host(34, SWOFTY_F1, L1990), cc::Pick::as_asked, 34, -1), "a document id other than 31 plays as asked");
+    std::vector<cc::Scenario> shared = pooled;
+    shared.push_back({35, "swofty_2011_gp_b", SWOFTY_F1, L2011});
+    expect(is(cc::scenario_for(shared, 31, 31, SWOFTY_F1, L2011, true), cc::Pick::as_asked, 31, -1),
+           "two scenarios from 31 up of one setup and list are not guessed between");
+    std::vector<cc::Scenario> no31 = pooled;
+    no31.erase(no31.begin() + 3);
+    expect(is(cc::scenario_for(no31, 31, 0, SWOFTY_F1, L2011, true), cc::Pick::clamped, 34, 3),
+           "without a row for 31 the document's 31 still finds the scenario from 31 up");
+    expect(is(cc::scenario_for(no31, 31, 0, SWOFTY_F1, L2012, true), cc::Pick::same_setup, 30, 2),
+           "and falls back to any scenario of the setup when none from 31 up has it");
+
     Node node;
     era::Handle a{}, b{}, c{};
     era::link(a, node.mem);

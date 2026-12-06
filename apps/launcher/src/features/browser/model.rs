@@ -17,6 +17,7 @@ pub(super) type QueuedJob = crate::services::download_queue::Job<Request>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Progress {
+    Checking,
     Downloading { done: u64, size: u64, rate: f64 },
     Verifying,
     Installing,
@@ -25,6 +26,7 @@ pub(super) enum Progress {
 impl Progress {
     pub(super) fn fraction(self) -> f32 {
         match self {
+            Self::Checking => 0.,
             Self::Downloading { done, size, .. } if size > 0 => (done as f32 / size as f32).min(1.),
             Self::Downloading { .. } => 0.,
             Self::Verifying | Self::Installing => 1.,
@@ -33,6 +35,7 @@ impl Progress {
 
     pub(super) fn short(self) -> String {
         match self {
+            Self::Checking => tr("Checking changes…").to_owned(),
             Self::Downloading { size: 0, .. } => tr("Downloading…").to_owned(),
             Self::Downloading { .. } => trf!(
                 "Downloading {percent}",
@@ -46,6 +49,10 @@ impl Progress {
     /// What it's doing, naming `item` when that's a requirement, not the addon itself.
     pub(super) fn long(self, item: Option<&str>) -> String {
         match self {
+            Self::Checking => match item {
+                Some(item) => trf!("Checking changes for {item}…", item = item),
+                None => tr("Checking what changed…").to_owned(),
+            },
             Self::Downloading { done, size, rate } => {
                 let amount = if size == 0 {
                     format::size(done)
@@ -115,6 +122,7 @@ impl Job {
     pub(super) fn progress(&self) -> Progress {
         let t = self.tally();
         match t.stage {
+            CHECKING => Progress::Checking,
             VERIFYING => Progress::Verifying,
             INSTALLING => Progress::Installing,
             _ => {
@@ -165,7 +173,15 @@ impl Job {
                 t.stage = 0;
                 t.item = (a.id != root).then(|| a.name.clone());
             }
-            Event::Stage(Stage::Downloading(n)) => t.current = n,
+            Event::Stage(Stage::Checking) => t.stage = CHECKING,
+            Event::Stage(Stage::Delta { download, full }) => {
+                t.size = t.size.saturating_sub(full).saturating_add(download);
+                t.stage = 0;
+            }
+            Event::Stage(Stage::Downloading(n)) => {
+                t.stage = 0;
+                t.current = n;
+            }
             Event::Stage(Stage::Verifying) => t.stage = VERIFYING,
             Event::Stage(Stage::Installing) => t.stage = INSTALLING,
             Event::Installed(m) if m.id != root => t.installed.push(format!("{} {}", m.name, m.version)),

@@ -54,6 +54,7 @@ const AUTHORS_SHOWN: usize = 8;
 const HELMET: &[u8] = include_bytes!("../../../assets/helmet.svg");
 const VERIFYING: u8 = 1;
 const INSTALLING: u8 = 2;
+const CHECKING: u8 = 3;
 
 fn day(iso: &str) -> String {
     format_date(iso.get(..10).unwrap_or(iso))

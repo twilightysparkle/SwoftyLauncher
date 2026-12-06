@@ -26,13 +26,21 @@ pub(super) enum InstallFrom<'a> {
 }
 
 pub(super) fn copy_dir(src: &Path, dest: &Path) -> Result<()> {
+    copy_dir_inner(src, dest, false)
+}
+
+fn link_or_copy_dir(src: &Path, dest: &Path) -> Result<()> {
+    copy_dir_inner(src, dest, true)
+}
+
+fn copy_dir_inner(src: &Path, dest: &Path, prefer_hardlink: bool) -> Result<()> {
     std::fs::create_dir_all(dest).map_err(io_err(dest))?;
     for entry in std::fs::read_dir(src).map_err(io_err(src))? {
         let entry = entry.map_err(io_err(src))?;
         let to = dest.join(entry.file_name());
         if entry.path().is_dir() {
-            copy_dir(&entry.path(), &to)?;
-        } else {
+            copy_dir_inner(&entry.path(), &to, prefer_hardlink)?;
+        } else if !prefer_hardlink || std::fs::hard_link(entry.path(), &to).is_err() {
             std::fs::copy(entry.path(), &to).map_err(io_err(&to))?;
         }
     }
@@ -206,9 +214,16 @@ impl Store {
             std::fs::remove_dir_all(&staging).map_err(io_err(&staging))?;
         }
         let moved = self.in_scratch(src) && std::fs::rename(src, &staging).is_ok();
-        if !moved && let Err(e) = copy_dir(src, &staging) {
-            std::fs::remove_dir_all(&staging).ok();
-            return Err(e);
+        if !moved {
+            let copied = if self.in_cache(src) {
+                link_or_copy_dir(src, &staging)
+            } else {
+                copy_dir(src, &staging)
+            };
+            if let Err(e) = copied {
+                std::fs::remove_dir_all(&staging).ok();
+                return Err(e);
+            }
         }
         if id != m.id {
             match crate::addons::imported::rename(&staging, &id) {
@@ -276,6 +291,10 @@ impl Store {
             .ok()
             .and_then(|rest| rest.components().next())
             .is_some_and(|c| c.as_os_str().to_string_lossy().starts_with(SCRATCH_PREFIX))
+    }
+
+    pub(super) fn in_cache(&self, path: &Path) -> bool {
+        path.starts_with(self.root.join(crate::catalog::CACHE_DIR))
     }
 
     pub(super) fn unpacked_addons(&self, archive: &Path, scratch: &Path) -> Result<Vec<PathBuf>> {

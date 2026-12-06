@@ -12,7 +12,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::data::space::Usage;
-use swofty_i18n::tr;
+use swofty_i18n::{tr, trf, trn};
 
 use crate::shell::{Page, Shell};
 use crate::ui::form::side_nav_item;
@@ -68,6 +68,101 @@ impl Category {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum AddonRecheck {
+    #[default]
+    Idle,
+    Checking {
+        cleared_skipped: usize,
+    },
+    Done {
+        cleared_skipped: usize,
+        available: usize,
+        error: Option<String>,
+    },
+}
+
+pub(super) fn addon_recheck_description(state: &AddonRecheck, skipped_count: usize) -> String {
+    match state {
+        AddonRecheck::Idle => {
+            if skipped_count == 0 {
+                tr("Check the Addon Browser catalog for addon updates and clear any versions you skipped.")
+                    .to_owned()
+            } else {
+                trf!(
+                    "{skipped} currently skipped. Rechecking clears skipped versions and checks the catalog for addon updates.",
+                    skipped = trn(skipped_count, "{count} addon update", "{count} addon updates")
+                )
+            }
+        }
+        AddonRecheck::Checking { cleared_skipped } => {
+            if *cleared_skipped > 0 {
+                trf!(
+                    "Cleared {skipped}. Rechecking addon updates…",
+                    skipped = trn(
+                        *cleared_skipped,
+                        "{count} skipped version",
+                        "{count} skipped versions"
+                    )
+                )
+            } else {
+                tr("Rechecking addon updates…").to_owned()
+            }
+        }
+        AddonRecheck::Done {
+            cleared_skipped,
+            available,
+            error,
+        } => {
+            if let Some(error) = error {
+                if *cleared_skipped > 0 {
+                    trf!(
+                        "Cleared {skipped}, but couldn't check the catalog: {error}",
+                        skipped = trn(
+                            *cleared_skipped,
+                            "{count} skipped version",
+                            "{count} skipped versions"
+                        ),
+                        error = error
+                    )
+                } else {
+                    trf!("Couldn't check for addon updates: {error}", error = error)
+                }
+            } else if *available > 0 {
+                let updates = trn(
+                    *available,
+                    "{count} addon update available",
+                    "{count} addon updates available",
+                );
+                if *cleared_skipped > 0 {
+                    trf!(
+                        "{updates} ({skipped} cleared).",
+                        updates = updates,
+                        skipped = trn(
+                            *cleared_skipped,
+                            "{count} skipped version",
+                            "{count} skipped versions"
+                        )
+                    )
+                } else {
+                    trf!("{updates}.", updates = updates)
+                }
+            } else if *cleared_skipped > 0 {
+                trf!(
+                    "All addons up to date ({skipped} cleared).",
+                    skipped = trn(
+                        *cleared_skipped,
+                        "{count} skipped version",
+                        "{count} skipped versions"
+                    )
+                )
+            } else {
+                tr("All addons up to date.").to_owned()
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Settings {
     pub category: Category,
@@ -76,6 +171,7 @@ pub struct Settings {
     pub measuring: bool,
     pub clearing: bool,
     pub cache: GameCopy,
+    pub addon_recheck: AddonRecheck,
 }
 
 impl Shell {
@@ -156,5 +252,85 @@ impl Shell {
             Category::Advanced => self.settings_advanced(cx),
             Category::About => self.settings_about(cx),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AddonRecheck, addon_recheck_description};
+
+    #[test]
+    fn addon_recheck_description_reports_idle_checking_and_done_states() {
+        assert_eq!(
+            addon_recheck_description(&AddonRecheck::Idle, 0),
+            "Check the Addon Browser catalog for addon updates and clear any versions you skipped."
+        );
+        assert_eq!(
+            addon_recheck_description(&AddonRecheck::Idle, 1),
+            "1 addon update currently skipped. Rechecking clears skipped versions and checks the catalog for addon updates."
+        );
+        assert_eq!(
+            addon_recheck_description(&AddonRecheck::Checking { cleared_skipped: 0 }, 0),
+            "Rechecking addon updates…"
+        );
+        assert_eq!(
+            addon_recheck_description(&AddonRecheck::Checking { cleared_skipped: 2 }, 0),
+            "Cleared 2 skipped versions. Rechecking addon updates…"
+        );
+        assert_eq!(
+            addon_recheck_description(
+                &AddonRecheck::Done {
+                    cleared_skipped: 1,
+                    available: 1,
+                    error: None,
+                },
+                0,
+            ),
+            "1 addon update available (1 skipped version cleared)."
+        );
+        assert_eq!(
+            addon_recheck_description(
+                &AddonRecheck::Done {
+                    cleared_skipped: 0,
+                    available: 2,
+                    error: None,
+                },
+                0,
+            ),
+            "2 addon updates available."
+        );
+        assert_eq!(
+            addon_recheck_description(
+                &AddonRecheck::Done {
+                    cleared_skipped: 1,
+                    available: 0,
+                    error: None,
+                },
+                0,
+            ),
+            "All addons up to date (1 skipped version cleared)."
+        );
+        assert_eq!(
+            addon_recheck_description(
+                &AddonRecheck::Done {
+                    cleared_skipped: 0,
+                    available: 0,
+                    error: None,
+                },
+                0,
+            ),
+            "All addons up to date."
+        );
+        assert_eq!(
+            addon_recheck_description(
+                &AddonRecheck::Done {
+                    cleared_skipped: 1,
+                    available: 0,
+                    error: Some("offline".to_owned()),
+                },
+                0,
+            ),
+            "Cleared 1 skipped version, but couldn't check the catalog: offline"
+        );
     }
 }

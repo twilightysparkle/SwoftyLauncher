@@ -170,6 +170,7 @@ UNITS = [
     Unit('arm_gate', 'D3D12 arm gate unit test'),
     Unit('asset_template', 'Asset group template archives unit test'),
     Unit('font_upload', 'Overlay font atlas upload unit test'),
+    Unit('texture_check', 'Overlay texture readback check unit test'),
     Unit('overlay_fonts', 'Overlay loaded fonts, glyph atlas and concave fill unit test',
          args=['../../apps/launcher/assets/fonts/DejaVuSans.ttf', 'fonts/swofty-test-cff.otf'],
          inputs=['../apps/launcher/assets/fonts/DejaVuSans.ttf', 'test/fonts/*.otf']),

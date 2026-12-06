@@ -2,6 +2,7 @@
 //! Swofty registry, fetched and saved so the last catalog shows offline, and
 //! downloads checked against the size and SHA-256 the registry lists.
 
+pub(crate) mod delta;
 pub mod media;
 pub mod modpacks;
 pub mod pending;
@@ -612,6 +613,13 @@ fn fetch_into(root: &Path, url: &str, path: &Path, waits: Waits) -> std::result:
 /// How far an install has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
+    /// Checking which files changed before an incremental update.
+    Checking,
+    /// An incremental update will download `download` bytes instead of `full` bytes.
+    Delta {
+        download: u64,
+        full: u64,
+    },
     Downloading(u64),
     Verifying,
     Installing,

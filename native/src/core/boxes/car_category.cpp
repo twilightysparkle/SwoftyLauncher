@@ -62,6 +62,15 @@
 // setup mode and entrant list are the game mode's current ones, else the session's current scenario when it has a
 // row (logic::scenario_for); an id with a row, and every call while one is being played, goes to the game unchanged.
 //
+// Game_SeasonDocument_UnpackChampionship (wrapped, a mixin of its own) marks the Game_Network_SetScenario call it
+// makes with the header's scenario byte. On a client (session role 2) a 31 from that call stands for any scenario
+// from 31 up: content-package scenarios take ids from a pool above the game's own, so a host with several seasons
+// can play 34 while 31 is a real scenario too. Such a 31 plays the one scenario from 31 up whose setup mode and
+// entrant list are the game mode's current ones (the host's message 0x52 carries the whole byte and sets them), when
+// that is not 31 itself, before the steps above. Other callers keep the steps above: a local switch to 31 (a box
+// press, a career, Time Trial) arrives while the game mode still holds the previous scenario, and the host's unpack
+// of its saved lobby options is not a client's.
+//
 // Every hook falls back to the stock behaviour when a shape is not what it expects.
 
 namespace {
@@ -78,9 +87,11 @@ using swofty::game::Game_Network_CategoryOptionUsing_t;
 using swofty::game::Game_Network_SetScenario_t;
 using swofty::game::Vm_List_AppendChild_t;
 using swofty::game::Vm_Release_Node_t;
+using SeasonDocumentUnpack_t = void(void *document);
 
 constexpr const char *MIXIN = "swofty_core.dll (car category)";
 constexpr const char *SCENARIO_MIXIN = "swofty_core.dll (car category scenario)";
+constexpr const char *DOCUMENT_MIXIN = "swofty_core.dll (car category season document)";
 constexpr uint32_t LOG_FIRST = 8;
 constexpr size_t LOG_SCENARIOS = 8;
 
@@ -144,6 +155,7 @@ struct CategoryHooks : runtime::loader::HookSet<std::recursive_mutex> {
     runtime::loader::Original<Game_CreateSessionDlcSelectTab_HandleCommand_t> handle_command;
     runtime::loader::Original<Game_Network_CategoryOptionUsing_t> option_using;
     runtime::loader::Original<Game_Network_SetScenario_t> set_scenario;
+    runtime::loader::Original<SeasonDocumentUnpack_t> unpack;
 };
 
 CategoryHooks hooks;
@@ -158,7 +170,7 @@ constinit swofty_core::guards::LogFirst<16> unknown_lines;
 constinit swofty_core::guards::LogFirst<LOG_FIRST> record_lines, image_lines, route_lines;
 swofty_core::guards::FirstKeys<uint32_t, LOG_SCENARIOS> picked_lines{"scenario picks"};
 std::set<std::string> told_slices;
-thread_local bool applying, picking;
+thread_local bool applying, picking, unpacking;
 
 template <class T> T at(const void *base, size_t off)
 {
@@ -507,6 +519,11 @@ void log_pick(uint8_t asked, const logic::ScenarioChoice &pick, const ModeSetup 
     const char *setup_name = setup.empty() ? "?" : setup.c_str(), *list_name = list.empty() ? "?" : list.c_str();
     const char *row_name = row >= 0 ? named[size_t(row)].name.c_str() : "?";
     switch (pick.how) {
+    case logic::Pick::clamped:
+        swofty::log("[car-category] scenario %u from the host's season document stands for %u or more; using %u (%s, %s), "
+                    "session role %d%s",
+                    asked, logic::WIRE_SCENARIO_MAX, pick.stat_id, row_name, setup_name, role, line.tail);
+        break;
     case logic::Pick::same_setup:
         swofty::log("[car-category] scenario %u has no row here; using %u (%s, %s), session role %d%s", asked, pick.stat_id,
                     row_name, setup_name, role, line.tail);
@@ -531,17 +548,28 @@ void scenario_entry(void *session, uint8_t stat_id, const void *spec)
     std::vector<logic::Scenario> rows;
     if (!picking && mem::readable(s, SESSION_SPAN))
         rows = scenarios(false);
-    if (rows.empty() || logic::row_of(rows, stat_id) >= 0) {
+    int role = rows.empty() ? -1 : at<int>(s, SESSION_ROLE);
+    bool from_host = unpacking && role == logic::CLIENT_ROLE, has_row = logic::row_of(rows, stat_id) >= 0;
+    if (rows.empty() || (has_row && !logic::clamped(stat_id, from_host))) {
         hooks.set_scenario(session, stat_id, spec);
         return;
     }
     ModeSetup mode = mode_setup(s);
     int current = s[SESSION_SCENARIO];
-    logic::ScenarioChoice pick = logic::scenario_for(rows, stat_id, current, mode.stat_id, mode.list);
-    log_pick(stat_id, pick, mode, current, at<int>(s, SESSION_ROLE));
+    logic::ScenarioChoice pick = logic::scenario_for(rows, stat_id, current, mode.stat_id, mode.list, from_host);
+    if (pick.how != logic::Pick::as_asked || !has_row)
+        log_pick(stat_id, pick, mode, current, role);
     picking = true;
     hooks.set_scenario(session, pick.stat_id, spec);
     picking = false;
+}
+
+void unpack_entry(void *document)
+{
+    bool was = unpacking;
+    unpacking = true;
+    hooks.unpack(document);
+    unpacking = was;
 }
 
 // Puts the category option on the remembered value after setupFromUnranked forced its own. True when the
@@ -709,6 +737,9 @@ static std::vector<CoreMixins> car_category_mixins()
           {"Game_Network_CategoryOptionUsing", SWOFTY_MIXIN_WRAP, 100, (void *)&setup_entry, hooks.option_using.slot()}}});
     out.push_back({SCENARIO_MIXIN,
                    {{"Game_Network_SetScenario", SWOFTY_MIXIN_WRAP, 100, (void *)&scenario_entry, hooks.set_scenario.slot()}}});
+    out.push_back(
+        {DOCUMENT_MIXIN,
+         {{"Game_SeasonDocument_UnpackChampionship", SWOFTY_MIXIN_WRAP, 100, (void *)&unpack_entry, hooks.unpack.slot()}}});
     swofty::log("[car-category] %zu era box(es) registered; offering the Car Category hooks", era_boxes().size());
     return out;
 }
@@ -721,6 +752,10 @@ static void car_category_commit()
                 loader::install_state(core_mixins_active(SCENARIO_MIXIN),
                                       "armed: a scenario id with no row here plays the scenario of the game mode's setup "
                                       "mode and entrant list"));
+    swofty::log("[car-category] season document scenario %s",
+                loader::install_state(core_mixins_active(DOCUMENT_MIXIN),
+                                      "armed: on a client, a 31 from the host's season document plays the one scenario "
+                                      "from 31 up of the game mode's setup mode and entrant list"));
     if (core_mixins_active(MIXIN)) {
         hooks.set_live();
         swofty::log("[car-category] Car Category hooks installed; addon boxes show from the next build of the screen");

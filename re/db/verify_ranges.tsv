@@ -9,3 +9,4 @@ first	last	owner	granted	notes
 180000	187999	mfd-overhaul	2026-11-30	the mfd overhaul lanes (mfd/*) and their blind verifiers
 188000	189999	mfdo-l3verify	2026-12-01	the blind verifier of the mfd overhaul voice command lane (mfd/voicecmd)
 190000	190999	rf-v1	2026-12-05	the red flags lanes (rf/*) and their blind verifier (rf-v1)
+200000	209999	car-category	2026-12-07	-

@@ -1258,6 +1258,7 @@ inline constexpr address<"Game_ScoreBreakdownVM_OnDeactivate"> Game_ScoreBreakdo
 inline constexpr address<"Game_SeasonDocument_CloseDocument"> Game_SeasonDocument_CloseDocument{}; // L2 experimental
 inline constexpr address<"Game_SeasonDocument_HandleRebuildSeason"> Game_SeasonDocument_HandleRebuildSeason{}; // L2 experimental
 inline constexpr address<"Game_SeasonDocument_SetTrackSetNameCustom"> Game_SeasonDocument_SetTrackSetNameCustom{}; // L2 experimental
+inline constexpr address<"Game_SeasonDocument_UnpackChampionship"> Game_SeasonDocument_UnpackChampionship{}; // L2 experimental
 using Game_SeasonLength_ApplyPreset_t = void(void *component, uint8_t preset);
 inline constexpr fn<"Game_SeasonLength_ApplyPreset", Game_SeasonLength_ApplyPreset_t> Game_SeasonLength_ApplyPreset{}; // L2 experimental
 using Game_SeasonLength_PushCalendarEntry_t = uint64_t(void *calendar, const void *entry);

@@ -13153,6 +13153,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_SeasonDocument_UnpackChampionship: Binding = Binding {
+        id: "Game_SeasonDocument_UnpackChampionship",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_SeasonLength_ApplyPreset: Binding = Binding {
         id: "Game_SeasonLength_ApplyPreset",
         kind: "func",

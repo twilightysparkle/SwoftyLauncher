@@ -156,6 +156,30 @@ fn tallies_every_download_of_an_install() {
 }
 
 #[test]
+fn tracks_delta_update_checking_and_reduced_size() {
+    let root = step("root", 5_000_000_000);
+    let job = Job::new(5_000_000_000);
+    job.track("root", Event::Addon(&root.addon, &root.version));
+    job.track("root", Event::Stage(Stage::Checking));
+    assert_eq!(job.progress(), Progress::Checking);
+    assert_eq!(job.progress().short(), "Checking changes…");
+
+    job.track(
+        "root",
+        Event::Stage(Stage::Delta {
+            download: 700_000,
+            full: 5_000_000_000,
+        }),
+    );
+    job.track("root", Event::Stage(Stage::Downloading(350_000)));
+    let Progress::Downloading { done, size, .. } = job.progress() else {
+        panic!("expected Downloading after Delta");
+    };
+    assert_eq!((done, size), (350_000, 700_000));
+    assert!((job.progress().fraction() - 0.5).abs() < 0.01);
+}
+
+#[test]
 fn names_sizes_counts_and_hosts() {
     assert_eq!(host("https://api.f1.swofty.net"), "api.f1.swofty.net");
     assert_eq!(host("http://localhost:8471"), "localhost:8471");

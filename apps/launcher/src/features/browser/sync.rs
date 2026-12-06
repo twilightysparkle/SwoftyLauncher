@@ -151,6 +151,7 @@ impl Browser {
                 let (b, needs) = host.split();
                 b.take_fetched(&needs.store.root, fetched, started.elapsed());
                 b.sync_updates(needs.library);
+                host.changed(state::BrowserChange::CatalogFetched, cx);
                 Self::sync_stars(host, cx);
                 cx.notify();
             })

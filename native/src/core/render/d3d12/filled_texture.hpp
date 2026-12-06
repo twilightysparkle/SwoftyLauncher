@@ -4,11 +4,12 @@
 namespace render::d3d12 {
 
 // A committed default-heap texture of one subresource that a copy fills completely before anything reads it.
-// It is created without zeroing. vkd3d-proton creates a zeroed committed texture in
-// VK_IMAGE_LAYOUT_ZERO_INITIALIZED_EXT; a copy of the whole subresource skips the queue's first transition, and in
-// some sessions the driver's deferred zero then lands after the copy, so the texture reads as zero for the whole
-// session (the overlay's text and images went blank). A texture of more than one subresource, or a runtime that
-// rejects D3D12_HEAP_FLAG_CREATE_NOT_ZEROED, gets a zeroed texture.
+// It is created with D3D12_HEAP_FLAG_CREATE_NOT_ZEROED, which vkd3d-proton honours only for the image's initial layout
+// (UNDEFINED instead of ZERO_INITIALIZED_EXT): it strips the flag before it allocates a committed texture's memory, so
+// the driver's zero-initialised allocation still happens. That did not stop overlay textures reading as zero for a whole
+// session, so the overlay reads a few rows of each texture back after the upload and uploads it again when they differ
+// (hud/overlay/textures.cpp). A texture of more than one subresource, or a runtime that rejects the flag, gets a zeroed
+// texture.
 inline HRESULT create_filled_texture(ID3D12Device *dev, const D3D12_RESOURCE_DESC &desc, D3D12_RESOURCE_STATES state,
                                      ID3D12Resource **out)
 {

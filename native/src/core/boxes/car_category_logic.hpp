@@ -96,9 +96,19 @@ inline int scenario_of(const std::vector<Scenario> &scenarios, const std::string
     return -1;
 }
 
+constexpr int CLIENT_ROLE = 2;
+
 // Whether this game decides the session's scenario: setupFromUnranked and Game_Network_SetScenario act on a
 // session role below 2 (offline or host); a client (2) takes the host's.
-inline bool decides_scenario(int role) { return role >= 0 && role < 2; }
+inline bool decides_scenario(int role) { return role >= 0 && role < CLIENT_ROLE; }
+
+// The most the season document header's scenario field holds on the wire: every scenario id from it up reaches a
+// client as this (car_category.cpp).
+constexpr uint8_t WIRE_SCENARIO_MAX = 31;
+
+// Whether `asked`, from the host's season document when `from_host`, may stand for any scenario from
+// WIRE_SCENARIO_MAX up.
+inline bool clamped(uint8_t asked, bool from_host) { return from_host && asked == WIRE_SCENARIO_MAX; }
 
 // The row with this stat id, -1 when none has it.
 inline int row_of(const std::vector<Scenario> &rows, int stat_id)
@@ -109,7 +119,25 @@ inline int row_of(const std::vector<Scenario> &rows, int stat_id)
     return -1;
 }
 
-enum class Pick : uint8_t { as_asked, same_setup, kept };
+// The row of the one scenario from stat id `min_stat` up whose game setup mode and entrant list are these: -1 when
+// none or several are, or when the setup mode (-1) or the list (0) is not known. Rows of one stat id count once.
+inline int single_match(const std::vector<Scenario> &rows, int setup_mode, uintptr_t entrant_list, int min_stat = 0)
+{
+    if (setup_mode < 0 || !entrant_list)
+        return -1;
+    int match = -1;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].stat_id < min_stat || rows[i].setup_mode != setup_mode || rows[i].entrant_list != entrant_list)
+            continue;
+        if (match >= 0 && rows[size_t(match)].stat_id != rows[i].stat_id)
+            return -1;
+        if (match < 0)
+            match = int(i);
+    }
+    return match;
+}
+
+enum class Pick : uint8_t { as_asked, same_setup, kept, clamped };
 
 // What a Game_Network_SetScenario call plays: the stat id, how it was found and its row (-1 as asked).
 struct ScenarioChoice {
@@ -118,29 +146,23 @@ struct ScenarioChoice {
     int row;
 };
 
-// The scenario a Game_Network_SetScenario call asking for `asked` plays (car_category.cpp says why). An id with a
-// row plays as asked, so stock sessions are untouched. An id with no row plays the one scenario whose game setup
-// mode and entrant list are the game mode's current ones (`setup_mode` -1 or `entrant_list` 0 when they are not
-// readable), else the session's current scenario `current` when it has a row, else as asked.
+// The scenario a Game_Network_SetScenario call asking for `asked` plays (car_category.cpp says why). A 31 from the
+// host's season document (`from_host`) first plays the one scenario from 31 up whose game setup mode and entrant
+// list are the game mode's current ones, when that is not 31 itself. Otherwise an id with a row plays as asked, so
+// stock sessions are untouched. An id with no row plays the one scenario of the game mode's setup mode and entrant
+// list (`setup_mode` -1 or `entrant_list` 0 when they are not readable), else the session's current scenario
+// `current` when it has a row, else as asked.
 inline ScenarioChoice scenario_for(const std::vector<Scenario> &rows, uint8_t asked, int current, int setup_mode,
-                                   uintptr_t entrant_list)
+                                   uintptr_t entrant_list, bool from_host = false)
 {
+    if (clamped(asked, from_host))
+        if (int match = single_match(rows, setup_mode, entrant_list, WIRE_SCENARIO_MAX);
+            match >= 0 && rows[size_t(match)].stat_id != asked)
+            return {Pick::clamped, rows[size_t(match)].stat_id, match};
     if (row_of(rows, asked) >= 0)
         return {Pick::as_asked, asked, -1};
-    if (setup_mode >= 0 && entrant_list) {
-        int match = -1;
-        bool several = false;
-        for (size_t i = 0; i < rows.size(); ++i) {
-            if (rows[i].setup_mode != setup_mode || rows[i].entrant_list != entrant_list)
-                continue;
-            if (match >= 0 && rows[size_t(match)].stat_id != rows[i].stat_id)
-                several = true;
-            if (match < 0)
-                match = int(i);
-        }
-        if (match >= 0 && !several)
-            return {Pick::same_setup, rows[size_t(match)].stat_id, match};
-    }
+    if (int match = single_match(rows, setup_mode, entrant_list); match >= 0)
+        return {Pick::same_setup, rows[size_t(match)].stat_id, match};
     if (int row = current >= 0 ? row_of(rows, current) : -1; row >= 0)
         return {Pick::kept, uint8_t(current), row};
     return {Pick::as_asked, asked, -1};

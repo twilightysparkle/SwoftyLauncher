@@ -38,6 +38,9 @@ pub(super) fn entry_key(name: &str) -> String {
 }
 
 pub(super) fn zip_manifest(path: &Path) -> Result<Head> {
+    if path.is_dir() {
+        return dir_manifest(path);
+    }
     let mut zip = zip::ZipArchive::new(std::fs::File::open(path).map_err(crate::io_err(path))?)?;
     let names: Vec<String> = zip
         .file_names()
@@ -82,6 +85,19 @@ pub(super) fn zip_manifest(path: &Path) -> Result<Head> {
         .read_to_string(&mut text)
         .map_err(crate::io_err(path))?;
     serde_json::from_str(&text).map_err(|e| Error::Manifest(format!("{name}: {e}")))
+}
+
+fn dir_manifest(dir: &Path) -> Result<Head> {
+    let root = crate::addons::import::addon_root(dir)
+        .ok_or_else(|| Error::Other(format!("{} has no {MANIFEST_FILE} at its root", dir.display())))?;
+    let manifest_path = root.join(MANIFEST_FILE);
+    let mut text = String::new();
+    std::fs::File::open(&manifest_path)
+        .map_err(crate::io_err(&manifest_path))?
+        .take(MANIFEST_LIMIT)
+        .read_to_string(&mut text)
+        .map_err(crate::io_err(&manifest_path))?;
+    serde_json::from_str(&text).map_err(|e| Error::Manifest(format!("{MANIFEST_FILE}: {e}")))
 }
 
 pub(super) fn requires_in(path: &Path, addon: &Addon, v: &Version) -> Result<Vec<Requirement>> {
