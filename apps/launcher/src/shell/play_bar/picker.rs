@@ -406,13 +406,13 @@ impl Shell {
     }
 
     /// `element` fading in, and sliding up `slide` pixels, after the game changes.
-    pub(crate) fn game_fade<E>(&self, id: &'static str, slide: f32, element: E) -> AnyElement
+    pub(crate) fn game_fade<E>(&self, id: &'static str, slide: f32, element: E, reduce: bool) -> AnyElement
     where
         E: IntoElement + Styled + 'static,
     {
         self.picker.note_game(self.games.active);
         let swaps = self.picker.swaps.get();
-        if swaps == 0 {
+        if swaps == 0 || reduce {
             return element.into_any_element();
         }
         element
@@ -456,6 +456,11 @@ impl Shell {
             .filter(|g| *g != active);
         self.draw_cards(cx);
         self.picker.note_game(active);
+        if cx.reduce_motion() {
+            let (width, height, _) = slot();
+            let centre = next.map_or(((width + NAME_PAD) / 2., height / 2.), |_| at);
+            return vec![self.posed(active, centre, (0., 0., 0.), p)];
+        }
         let now = Instant::now();
         if self.picker.moving(now) {
             self.tick_picker(cx);

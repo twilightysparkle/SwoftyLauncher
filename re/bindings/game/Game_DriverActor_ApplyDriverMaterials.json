@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1401a7e40.c;xref:0x1401a8974,0x1401a97e3,0x140245137,0x1402467b7",
-  "notes": "(actor, customisation owner): needs material slot actor[0x45] and [owner+0x228]; key = Ne_Hash_Md5Digest 0x143929a10(slot[0x1e], [[owner+0x228]+0xf0], 8). Returns early when it equals cached actor[0xb4]; else logs NeMultiSubMaterialResourceFactory with sub-materials 'skin,arm', posts the request record (key, names slot[0x1e]/[0x1f], +0xf0/+0xf8, 'skin,arm') via global 0x146c621e0, calls actor vfuncs +0x170/+0x180 around a 0x40-byte material record and releases the previous key actor[0xb4]/[0xb5]. Callers 0x1401a8570, 0x1401a9390, 0x140244660. (lane owner review requested)"
+  "notes": "reads customisation key actor+0x228 -> +0xf0 (8 bytes), resolves a material object via 0x143929a10(this+0x45 pool, key), skips when equal to cached this[0xb4]; else rebuilds the material request, stores new key in this[0xb4],[0x41] and calls vslots +0x170/+0x180. Not helmet-specific (whole actor material set)."
  },
  "signature": {
   "id": "game.driver_actor_apply_driver_materials",

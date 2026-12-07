@@ -2,7 +2,9 @@
 
 #include "core/apply/tracks/list.hpp"
 
+#include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,6 +25,9 @@ struct Active {
     Mode mode = Mode::grand_prix;
     BoxInfo box;
     Entries entries;
+    // The seeded track.data tyres of the stock tracks, "<data set>|<code>" -> softer, medium, harder: read at the box
+    // press only when an entry names a compound (fuel_plan.hpp compound_rows).
+    std::map<std::string, std::array<std::string, 3>> seeded_tyres;
 };
 
 const Facts &facts();

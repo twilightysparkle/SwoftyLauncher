@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140bce940.c;xref:0x140bcbbbb,0x140bce7ad",
-  "notes": "(alloc, preset): if bit 2 (mask 4) of [[this+0x2f8]+0x80]+0x180: reads tweakable 'Game.Tyres.WarmUpSetsPerCompound' (default 6) via 0x143a43240 on [this+0x2f8]+0x200; if any of the first min(preset+0xd8, 5) compound vectors (0x4c-byte sets, begin +0x20/+0x48/+0x70/+0x98/+0xc0) has another count, calls 0x142e8d300(preset, n) and preset+0xe8 = 1. Returns the bit. (lane owner review requested)"
+  "notes": "flag=bit2 of dword [[[this+0x2f8]+0x80]+0x180]. If set: reads config key 'Game.Tyres.WarmUpSetsPerCompound' (start value 6) via 0x143a43240 on [[this+0x2f8]+0x200]; for up to min(5,[param2+0xd8]) vectors at param2+0x20,+0x48,+0x70,+0x98,+0xc0 compares ((end-begin)>>2)*0x684bda13&0xff (=count of 108-byte elements) with it; any mismatch -> 0x142e8d300(param2) (not read) and byte param2+0xe8=1. Returns the flag bit."
  },
  "signature": {
   "id": "game.tyre_allocation_validate_warm_up_sets",

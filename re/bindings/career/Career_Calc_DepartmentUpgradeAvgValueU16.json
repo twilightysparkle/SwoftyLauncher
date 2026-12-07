@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "career",
   "proto": "uint64_t Career_Calc_DepartmentUpgradeAvgValueU16(void *mgr, uint16_t dept_key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435374b0 (RacingPC lab re_groups/_decomp);xref:0x142300030",
-  "notes": "Same item collection and department filter as 0x143537120 (blocks stride 0xc40 at mgr+0x110, item dept byte +0x72). Over history entries (+0xc0..+0xc8, stride 0x10) with flag +0xe set and status +8 in {3,4} it sums the u16 at entry+6 (16-bit wrap) and returns sum/count truncated to integer, 0 if none. Better context needed: what the u16 at entry+6 is (days or cost)."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435374b0 (RacingPC lab re_groups/_decomp);xref:0x1422fe7e0",
+  "notes": "Alloca-heavy; collects per-department object pointers (stride 0xc40 from +0x110), filters by byte +0x72 when param_2>=0x100, then averages the u16 at +6 of 0x10-byte records whose +0xe is set and type byte +8 is 3 or 4. Returns float average as u64."
  },
  "signature": {
   "id": "career.calc_department_upgrade_avg_value_u16",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446010d0.c;xref:0x142f0a298",
-  "notes": "Commits a pending network lap delta (+0x28) into the vehicle progress lap counter, raises the furthest lap if exceeded, clears the delta; logs BEFORE/AFTER (progressLap, lap, remoteLap, total, furthest). Called from Game_Network_VehicleRemoveCachedSector. Fields are stored encoded; read them via the game accessors. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2792)"
+  "notes": "Logs BEFORE/AFTER (progressLap, lap, remoteLap, netDelta, total, furthest). Adds netDelta short (+0x28) to XOR-obfuscated lap (+0x18^+0x20), re-stores it, copies lap pair to furthest (+8/+0x10) if greater, then clears +1, +0x28 and sets +0x30 pair to 0xfffd. Returns 1."
  },
  "signature": {
   "id": "game.vehicle_lap_progress_commit_net_lap_delta",

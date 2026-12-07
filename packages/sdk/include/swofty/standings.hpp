@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 #include <swofty_api.h>
 #if defined(_WIN32)
@@ -22,6 +23,10 @@
 // Every call answers empty on a core without the standings, with no career loaded (Grand Prix and the other modes
 // included) and on a build the read is not proven on.
 
+// The running session's championship points system (points_system): the points per finishing position of the race and
+// of the sprint, the fastest lap's point, and where the system came from. It answers in every mode that scores a race, a
+// Grand Prix included, so a projection can use the table the session scores by instead of a built-in one.
+
 namespace swofty::standings {
 
 using Row = SwoftyStandingsRow;
@@ -30,6 +35,17 @@ using Season = SwoftyStandingsSeason;
 constexpr uint32_t version = SWOFTY_STANDINGS_VERSION;
 constexpr uint32_t max_rounds = SWOFTY_STANDINGS_MAX_ROUNDS;
 constexpr uint32_t none = SWOFTY_STANDINGS_NONE;
+constexpr uint32_t points_from_game = SWOFTY_POINTS_FROM_GAME;
+constexpr uint32_t points_from_box = SWOFTY_POINTS_FROM_BOX;
+
+struct PointsSystem {
+    uint32_t source = 0;
+    int32_t preset = -1;
+    std::vector<int32_t> race, sprint;
+    int32_t fastest_lap_bonus = 0;
+    int32_t fastest_lap_limit = 0;
+    std::string box;
+};
 
 namespace detail {
 
@@ -104,6 +120,38 @@ inline std::vector<Row> constructors()
 {
     auto t = detail::table();
     return t ? detail::rows(t->constructors) : std::vector<Row>{};
+}
+
+// The running session's points system, or nothing while no session that scores a race runs and on a core older than
+// the standings table version 2.
+inline std::optional<PointsSystem> points_system()
+{
+    auto t = detail::table();
+    SwoftyPointsSystem c{};
+    if (!t || t->version < 2 || !t->points_system || t->points_system(&c) != SWOFTY_ASSET_OK)
+        return std::nullopt;
+    PointsSystem p;
+    p.source = c.source;
+    p.preset = c.preset;
+    p.race.assign(c.race, c.race + (c.race_count < SWOFTY_POINTS_MAX_PLACES ? c.race_count : SWOFTY_POINTS_MAX_PLACES));
+    p.sprint.assign(c.sprint, c.sprint + (c.sprint_count < SWOFTY_POINTS_MAX_PLACES ? c.sprint_count : SWOFTY_POINTS_MAX_PLACES));
+    p.fastest_lap_bonus = c.fastest_lap_bonus;
+    p.fastest_lap_limit = c.fastest_lap_limit;
+    c.box[SWOFTY_POINTS_BOX_MAX - 1] = 0;
+    p.box = c.box;
+    return p;
+}
+
+// The points a finishing position (1-based) scores in a race or sprint table; 0 outside the table.
+inline int32_t points_for(const std::vector<int32_t> &table, int position)
+{
+    return position >= 1 && static_cast<size_t>(position) <= table.size() ? table[static_cast<size_t>(position) - 1] : 0;
+}
+
+// The fastest lap's point for a driver who finished in `position` (1-based); 0 past the limit or with no fastest lap point.
+inline int32_t fastest_lap_points(const PointsSystem &p, int position)
+{
+    return position >= 1 && position <= p.fastest_lap_limit ? p.fastest_lap_bonus : 0;
 }
 
 inline bool is_player(const Row &r) { return (r.flags & SWOFTY_STANDINGS_PLAYER) != 0; }

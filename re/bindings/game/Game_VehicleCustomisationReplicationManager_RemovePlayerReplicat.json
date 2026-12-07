@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1431402a0.c;pat:log-message-cxx;xref:0x143141756",
-  "notes": "Read in full (this, desc): only when [this+0x10]+8 < 2; for every 0x60-byte player record of [this+0xd0]+0x230..+0x238 builds the key, hashes it (0x9e3779b9 mix, mask +0x80) into bucket list +0x68 and compares kind/ids; found -> posts VehicleCustomisationRemoveNetMessage 0x145824920 (0x7900000007) via 0x14402e500 (this+0x20, mode 1), logs 'Sent VehicleCustomisationRemoveNetMessage' and removePlayerVehicleCustomisationStatId 0x1431407d0(this, key, id node+0x70); not found -> 'Attempted to remove ... could not be found.'. Caller 0x143141710. (lane owner review requested)"
+  "notes": "removePlayerReplicatedData: gated on *(*(mgr+0x10)+8) < 2; for each local entry (0x60 stride at (mgr+0xd0)+0x230) builds key from PlayerDescription (param_2) + entry id, golden-ratio hash (0x9e3779b9) into map mgr+0x68 mask mgr+0x80; found -> msg type 7/id 0x79 posted via func_0x14402e500(mgr+0x20,1,..), logs 'Sent VehicleCustomisationRemoveNetMessage', FUN_1431407d0 erases; not found -> logs 'could not be found'."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_remove_player_replicat",

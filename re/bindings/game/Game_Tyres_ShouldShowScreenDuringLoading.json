@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140bcf610.c;pat:log-message-method;xref:0x1436e04a6",
-  "notes": "TyreAllocationComponent shouldShowScreenDuringLoading (log TYRES/V) -> bool. False with a logged reason: no weekend, tyre allocation locked, not multiplayer, online career, elimination ruleset ([this+0x2d0]+0x1a8 == 0xc), highlight session, not in weekly event, invalid race length / race too short (race length from 0x140bcff00), no local players. Else returns weekend+0x238 == 0 and logs 'Race Length %s, localPlayers %s, isFirstSession %s'. Caller 0x1436e04a6. (lane owner review requested) Better name: Game_TyreAllocation_ShouldShowScreenDuringLoading (bound record keeps its name)."
+  "notes": "Returns bool, logs on TYRES/V 'shouldShowScreenDuringLoading' and 'No. <reason>' lines (No weekend [vcall+0x98 of [p+0x270]], Tyre allocation locked [filtered 0x1f0-byte record of [[p+0x2e8]+0xf0..0xf8] lacks +8 set/+0x150 clear], Not multiplayer, Online career, Elimination ruleset [[[p+0x2d0]+0x1a8]==12], Hightlight session, Not in weekly event, race length enum bits 0x101c Race too short / 0x4003 Invalid, No local players). Else returns weekend+0x238==0 (logged as isFirstSession)."
  },
  "signature": {
   "id": "game.tyres_should_show_screen_during_loading",

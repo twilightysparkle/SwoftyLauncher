@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "game",
   "proto": "void *Game_CarCustomisation_Apply_PreviewAndCameraLink(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142004480 (RacingPC lab re_groups/_decomp);xref:0x1420043c0",
-  "notes": "Calls Game_SponsorLoadout_ApplyCustomisationPreview on +0xc10, switches main camera to the name picked from vector +0xca8 by a global index, then finds the scene object for id (+0x290)+0x290 in a U16-keyed map and, depending on object flags +0x6a22/+0x6a26, adds or removes the pair {obj+0x7268, its +0x10} in the camera's list (+0x2a0..+0x2b0) found by Game_CameraCollection_FindByName. Decompile is partly obfuscated (opaque constants), treat details as approximate."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142004480 (RacingPC lab re_groups/_decomp);xref:0x142002875,0x142005412,0x14200541a",
+  "notes": "Body read. Calls 0x1416c8280 (customisation preview) with flag from global, switches main camera via 0x1428be550 to entry [idx] of list +0xca8, hash lookup of u16 id, then adds/removes a (ptr,+0x10) pair in a vector of the camera found by name 'WritableCamera' (0x144538e90) depending on byte +0x6a26. Obfuscated offsets."
  },
  "signature": {
   "id": "game.car_customisation_apply_preview_and_camera_link",

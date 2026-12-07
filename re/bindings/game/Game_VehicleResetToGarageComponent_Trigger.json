@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f33d80.c;str:s_VehicleResetToGarageComponent_Trigger;xref:0x142f34f15,0x14f7a2424",
-  "notes": "Read in full (asm checked). Pretty-fn 0x1457f72b5, GARAGE/V. If car+0x32 bit 0x20 is CLEAR only stores pending +0x40..+0x43 and returns (input note inverted). Status 1: 'Hiding and returning vehicle to garage' -> 0x142f1be60(+0x30,3)/0x142f1c000; 2: reset, tail-jmp 0x142f1c000(+0x30,0x23); 5/7: hide, 0x142f343d0 or 0x142a3f330, post vt 0x1458016d0. (lane owner review requested)"
+  "notes": "Args (comp, byte oldStatus, byte newStatus, byte onJumpIn). Logs GARAGE/V 'eOldStatus, eNewStatus, onJumpIn' and the game::VehicleResetToGarageComponent::trigger line. If [comp+0x38]+0x32 bit5 clear: sets comp+0x40=1 and bytes +0x41/+0x42/+0x43 and returns. Otherwise switch on newStatus 1..7: case 1 (only if a vehicle-type test on the session slot holds; log 'Hiding and returning vehicle to garage') calls 0x142f1be60 or 0x142f1c000; case 2 (if [x+0x32]&4 clear) resets fields +0x18..+0x28/+0x40 and clears bit 35 of [comp+0x30]+0x518 (log UNGHOSTED REASON); cases 5/7 under conditions reset fields, call 0x142f1c000 and 0x143026eb0 with message 0x1458016d0; other values return."
  },
  "signature": {
   "id": "game.vehicle_reset_to_garage_component_trigger",

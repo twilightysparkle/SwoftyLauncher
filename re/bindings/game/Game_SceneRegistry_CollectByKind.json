@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_SceneRegistry_CollectByKind(void *registry, void *outVec, char kind)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14037f840 (RacingPC lab re_groups/_decomp);xref:0x1427ad4f0,0x142ab0d00",
-  "notes": "Under critical section +0x48 walks the pointer vector +0x8..+0x10, calls vfunc +0x80 on each object to get a kind byte and appends every object whose kind equals param_3 to the caller vector (allocator at [0], begin/end/cap at [1..3], 1.5x growth). No return value."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14037f840 (RacingPC lab re_groups/_decomp);xref:0x14254485d,0x14254c47c,0x1427abab8,0x142aaeca3",
+  "notes": "Whole body read: under the critical section at *(this+0x48) walks the pointer vector +8..+0x10, calls vtable +0x80(obj,&kind) on each and appends every obj whose kind byte equals arg3 to the out vector arg2 {allocator [0], begin [1], end [2], cap [3], growth 1.5x via 0x1453784c0}; leaves the section."
  },
  "signature": {
   "id": "game.scene_registry_collect_by_kind",

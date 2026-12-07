@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143614c80.c;pat:log-channel-NETWORK-TYRES;xref:0x14325a82c",
-  "notes": "Logs 'FORMATION: setFromNetwork() V%02d PARKING/NOT PARKING/PARKED/NOT PARKED' and posts the state change with Ne_Post_BusMessage 0x1439876c0. (lane owner review requested) Better name: Game_NetworkTyres_FormationSetFromNetwork (bound record keeps its name)."
+  "notes": "Args (this, parking, parked, 64-byte block). If +0x50 != parking: idx=byte [[+0x18]+0x58]+0xe8 (0 if null), logs NETWORK-TYRES 'FORMATION: setFromNetwork() V%02d PARKING / NOT PARKING', posts bus msg vtable 0x145857c30 via 0x1439876c0. Same for +0x51 vs parked ('PARKED'/'NOT PARKED', msg carries byte +0x52 when parked). Then stores both flags, copies the 64-byte block to +0x250, returns 1. Better name: Game_NetworkTyres_FormationSetFromNetwork (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_tyres_formation_set_from_network_parking",

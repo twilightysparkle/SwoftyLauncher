@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428e6c30.c;str:s_FrontendSceneComponentCar_SetCarPersonalSticker;xref:0x14200ed81,0x1420127f9,0x1428eb5ad",
-  "notes": "(mgr,car,sticker); inlined ComponentCar::setCarPersonalSticker (pretty-fn 0x1457ac86e). Ready car: log 'Changing Car [%u] Stickers', call 0x1428b22f0 on [comp+0x98]+0xe10 with sticker id (param_3+8), store optional id in desc +0x6880/+0x6888; not ready: update pending entry (map +0x70b8, +0x68a8) or insert via 0x1428e5d60. (lane owner review requested) Better name: Game_FrontendSceneComponentManager_SetCarPersonalSticker (bound record keeps its name)."
+  "notes": "Read in full (stack-adjusted frame). Own log string 'game::FrontendSceneComponentCar::setCarPersonalSticker(CustomPersonalStickerId)'. param_2 = car component, param_3 = sticker id (dword at +8). If vfunc +0x28 (car ready): logs 'Changing Car [%u] Stickers', calls 0x1428b22f0([param_2+0x98]+0xe10, param_2+0xc0, id) and stores the id in the component's pending-edit record; if not ready on re-check: 'Car Not Ready For Edits'. If not ready: finds car by ushort id (FNV-1a hash) in table param_1+0x70e0, stores id at entry +0x68a8 (flag +0x68b0), log 'not ready, but has pending changes'; else copies pending record into map 0x1428e5d60 (param_1+0x70b8)."
  },
  "signature": {
   "id": "game.frontend_scene_component_car_set_car_personal_sticker",

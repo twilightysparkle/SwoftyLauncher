@@ -104,7 +104,7 @@ For an example of each option type, follow the [settings tutorial](/reference/ad
   "label": "Starting season",    // shown to players; defaults to the id
   "description": "The real season a new Progressive career starts in.",
   "default": "2026",             // true/false, a number on the slider's steps, or one of the choice values
-  "values": ["2016", "2017", { "value": "2026", "label": "2026" }], // choice: 1 to 16 strings or { "value", "label" }
+  "values": ["2016", "2017", { "value": "2026", "label": "2026" }], // choice: 1 to 32 strings or { "value", "label" }
   "binds": "native"              // native: the plugin reads it while the game runs; db: built into the game files
 }
 ```

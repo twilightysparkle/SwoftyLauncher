@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f49000.c;xref:0x145801998",
-  "notes": "Vtable slot 61 of vt 0x1458017b0 (script/query node): reads champ position from [this+0x10], calls Game_RaceHelper_GetVehicleIndexByChampPos, returns the 16-byte vehicle identifier from [[veh]+8]+0x88 (default 0x146129b18) into *param_2; logs getVehicleByPositionInChampionship on failure. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3242)"
+  "evidence": "decomp:re/decomp/142f49000.c;xref:0x145801998,0x14babbc05",
+  "notes": "Vtable slot cell. Takes position u32 from *(this+0x10); FUN_1400fb180 maps it to a byte index; indexes pointer vector at (mgr+0x40)->+0x28; on hit copies 16 bytes from (entry+8)+0x88 (or static default) to out-param, else zero. Out-of-range logs HELPER 'getVehicleByPositionInChampionship' 'No vehicle could be found in position (%d)'. Returns 16-byte value, not an id. Better name: Game_RaceHelper_GetVehicleByPositionInChampionship (bound record keeps its name)."
  },
  "signature": {
   "id": "game.race_helper_get_vehicle_id_by_champ_pos",

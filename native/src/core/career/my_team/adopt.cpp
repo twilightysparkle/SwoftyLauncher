@@ -50,7 +50,9 @@
 // releases a driver (Career_Set_EntrantData_Thunk with no team, career/ops/entrants.cpp).
 //
 // The player's driver: the player races as the adopted team's race driver who is not the picked teammate (seat 0
-// when none was picked), so the team keeps its real line-up and no market driver is brought in. CreateTeamAndVehicle
+// when none was picked), so the team keeps its real line-up and no market driver is brought in. An adopter that asks
+// for a driver (adopt's "driver": a historic season's line-up the stock grid team does not hold) has the player race as
+// him; with a teamless teammate asked for too, line_up recruits the teammate and releases the stock drivers. CreateTeamAndVehicle
 // builds the player's record from the driver at [setup +0x298] +0x260, which the race gear tile copies from the setup
 // record's +0xe0 (Game_MyTeamSetup_FlowMain case 4); AdvanceFadeOut fills an empty +0xe0 from the driver market just
 // before the call. The wrap sets both to the team's driver before the call.
@@ -207,6 +209,7 @@ struct Adoption {
     bool applied = false;
     uint32_t team = 0;
     uint32_t teammate = al::NONE;
+    uint32_t driver = al::NONE;
     std::string group;
     std::string path;
     uintptr_t wizard = 0;
@@ -478,7 +481,7 @@ void set_player_driver(uintptr_t setup, uintptr_t data, uint32_t player)
     *reinterpret_cast<volatile uint32_t *>(data + RECORD_DRIVER) = player;
     if (mem::read(setup + SETUP_CUSTOMISATION, cs) && cs && mem::readable(cs + PLAYER_DRIVER, sizeof player))
         *reinterpret_cast<volatile uint32_t *>(cs + PLAYER_DRIVER) = player;
-    swofty::log("[myteam] adopt: the player's driver is %s (the team's other race driver; the setup record had %s)",
+    swofty::log("[myteam] adopt: the player's driver is %s (the setup record had %s)",
                 label(live::stat_of(player), false).c_str(), al::none(was) ? "none" : label(live::stat_of(was), false).c_str());
 }
 
@@ -1164,7 +1167,8 @@ void create(void *setup, void *data)
                 label(a.team, true).c_str(), path);
     auto d = reinterpret_cast<uintptr_t>(data);
     Seats seats = race_seats(s, key);
-    al::Drivers who = al::drivers(seats.seat0, seats.seat1, a.teammate == al::NONE ? al::NONE : al::driver_key(a.teammate));
+    al::Drivers who = al::drivers(seats.seat0, seats.seat1, a.teammate == al::NONE ? al::NONE : al::driver_key(a.teammate),
+                                  a.driver == al::NONE ? al::NONE : al::driver_key(a.driver));
     if (al::none(who.player))
         copy_market_driver(s, d);
     else
@@ -1312,6 +1316,19 @@ int team(SwoftyMyTeamInfo *out)
     return SWOFTY_ASSET_LATE;
 }
 
+bool created_team_present()
+{
+    std::vector<live::Row> rows;
+    uintptr_t e = live::entity();
+    if (!e || !live::entrant_rows(e, rows))
+        return false;
+    for (auto &r : rows)
+        if (!live::teamless(r.rec) && (r.rec.team_stat_id & 0xff) == 1 && live::has_car(r.rec) && live::position_of(r.rec) >= 0 &&
+            live::position_of(r.rec) <= 1)
+            return true;
+    return false;
+}
+
 void career_loaded()
 {
     {
@@ -1326,8 +1343,14 @@ void career_loaded()
     info.size = sizeof info;
     if (!armed.load() || team(&info) != SWOFTY_ASSET_OK)
         return;
+    bool created = (info.flags & SWOFTY_MY_TEAM_EXISTING) && created_team_present();
+    if (created)
+        swofty::log("[myteam] world: %s is a real team, but a created team still races in this career (a New Team career that "
+                    "moved to it), so the My Team world stays",
+                    info.team_label);
     if (info.flags & SWOFTY_MY_TEAM_EXISTING) {
-        trim_world(career::ui::loaded_setup_component(), info.team_label);
+        if (!created)
+            trim_world(career::ui::loaded_setup_component(), info.team_label);
         catch_up_at_load(live::entity(), al::team_key(info.team_stat) | info.team_kind);
     }
     log_economy(live::entity(), al::team_key(info.team_stat) | info.team_kind, "at load");
@@ -1377,9 +1400,9 @@ int adopt(SwoftyText request_json)
         return SWOFTY_ASSET_INVALID;
     auto ref = [](const json::Value &x) { return x.type == json::Value::Num ? std::to_string(x.num()) : x.str(); };
     int t = resolve(ref(v["team"]), true);
-    std::string mate = ref(v["teammate"]);
-    int m = mate.empty() ? -1 : resolve(mate, false);
-    if (t < 0 || (!mate.empty() && m < 0))
+    std::string mate = ref(v["teammate"]), own = ref(v["driver"]);
+    int m = mate.empty() ? -1 : resolve(mate, false), dr = own.empty() ? -1 : resolve(own, false);
+    if (t < 0 || (!mate.empty() && m < 0) || (!own.empty() && dr < 0))
         return SWOFTY_ASSET_INVALID;
     void *w = wz::running_wizard();
     uint32_t option = w ? wz::choice_logic::held_choice(wz::bytes(w, wz::OPTIONS)) : 0;
@@ -1393,12 +1416,13 @@ int adopt(SwoftyText request_json)
     state.pending = true;
     state.team = uint32_t(t);
     state.teammate = m < 0 ? al::NONE : uint32_t(m);
+    state.driver = dr < 0 ? al::NONE : uint32_t(dr);
     state.group = wizard_group();
     state.wizard = reinterpret_cast<uintptr_t>(w);
     state.option = option;
-    swofty::log("[myteam] adopt: %s (team %d) for the %s career being created (wizard option 0x%x), teammate %s",
+    swofty::log("[myteam] adopt: %s (team %d) for the %s career being created (wizard option 0x%x), teammate %s, driver %s",
                 label(uint32_t(t), true).c_str(), t, state.group.empty() ? "next" : state.group.c_str(), unsigned(option),
-                m < 0 ? "-" : label(uint32_t(m), false).c_str());
+                m < 0 ? "-" : label(uint32_t(m), false).c_str(), dr < 0 ? "-" : label(uint32_t(dr), false).c_str());
     return SWOFTY_ASSET_OK;
 }
 
@@ -1411,9 +1435,9 @@ int adoption(char *json, size_t cap, size_t *len)
     }
     std::string out;
     if (a.pending) {
-        out = al::adoption_json(a.team, label(a.team, true), a.teammate,
-                                a.teammate == al::NONE ? std::string() : label(a.teammate, false), a.group,
-                                a.applied ? "applied" : "pending");
+        out = al::adoption_json(
+            a.team, label(a.team, true), a.teammate, a.teammate == al::NONE ? std::string() : label(a.teammate, false), a.group,
+            a.applied ? "applied" : "pending", a.driver, a.driver == al::NONE ? std::string() : label(a.driver, false));
     } else {
         SwoftyMyTeamInfo info{};
         info.size = sizeof info;

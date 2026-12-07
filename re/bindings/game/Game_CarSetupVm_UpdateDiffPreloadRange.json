@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140c1def0.c;xref:0x140c1b940,0x140c1cbde,0x140c1edb7,0x140c1eecb",
-  "notes": "Formats the diff preload value ('%.1f' of [[[+0x268]+0x28]+0x590]+0x2a4) with min/max from the handling block (vt+0x38: +0x38/+0x3c) into 'lng_cs_diff_range_preload (... lng_unit_nm)' on node +0x1560, bool +0x1580. Twin of 0x140c1d750. (lane owner review requested)"
+  "notes": "Same body as 0x140c1d750 for the preload range: current value +0x2a4, min/max floats +0x38/+0x3c, texts lng_cs_diff_range_preload and lng_unit_nm, string VM node [p+0x1560], bool-false node [p+0x1580]. Diff against the twin shows only these constants differ."
  },
  "signature": {
   "id": "game.car_setup_vm_update_diff_preload_range",

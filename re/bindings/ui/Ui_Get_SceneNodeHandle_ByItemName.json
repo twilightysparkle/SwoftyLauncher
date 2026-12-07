@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void *Ui_Get_SceneNodeHandle_ByItemName(void *out_handle, void *item, void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141796100 (RacingPC lab re_groups/_decomp);xref:0x1421f8c60,0x1421f98f0,0x1421f9cd0",
-  "notes": "Needs item, ctx, ctx+0x88 and scene manager (ctx+0x88)+0x260; calls Game_SceneManager_ActivateSceneByName(mgr, *(item+0x78)); if a scene comes back it takes the Vm node handle at (*(scene+0x30))+8, links a temporary handle (intrusive list at node +0x28, refcount at node +0x24), copies it into the 24-byte out_handle and releases the temporary with Vm_Release_Node. Otherwise out_handle is zeroed. Returns out_handle. Callers: 0x1421f98f0 fills one info entry and writes the handle into entry node +0x48 with Ne_Property_SetUIDBRefIfChanged; 0x1421f8c60 does the same kind of entry fill with a track object as item; Ui_LobbySessionInfo_UpdateView uses it before updating view node +0x188. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141796100 (RacingPC lab re_groups/_decomp);xref:0x1421f723e,0x1421f8012,0x1421f94c5",
+  "notes": "(out, item, list): needs item, list and *(list+0x88); scene manager = *(*(list+0x88)+0x260); scene = Game_SceneManager_ActivateSceneByName(mgr, *(item+0x78)); handle source = scene+0x30 ptr+8 or null default 0x146ca0e90; copies the node pointer into an intrusive ref handle (list link at node+0x28, refcount short at node+0x24) written to *out, then Vm_Release_Node(0x146ca54f8). Returns zeroed handle when anything is missing. Callers in Ui_Track_PopulateTrackInfoNodes region."
  },
  "signature": {
   "id": "ui.get_scene_node_handle_by_item_name",

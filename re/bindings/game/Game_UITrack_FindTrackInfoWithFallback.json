@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_UITrack_FindTrackInfoWithFallback(void *contract, const char *track_name)",
-  "evidence": "decomp:re/decomp/143852230.c;xref:0x1407a65ba,0x1407b54ec,0x1407b816b,0x143852214,0x143853fb4,0x15186dccc;kb:subsystems/tracks.md#list",
-  "notes": "was Game_UITrack_TrackFoundGameModeTracklistWill (log fragment; renamed 2026-11-14 to the name signature game.ui_track_track_found_game_mode_tracklist_will already lists). Resolves track_name in <mode node>.track_info.track_list; not found -> logs UI_TRACK 'Track [%hs] is not found in game mode tracklist...' and tries seasons.current_season.track_list; list missing -> 'Tracklist [%hs] has not been found. Try the default tracklist' and uses track_data.track_list; not in that either -> 'Track [0] will be attempted instead' (item 0). The found node is assigned to the contract's VM node contract+0x30 (0x140977b20) when that node is live and of the expected type. Callers: game mode setup steps 0x1407b5330 (0x1407b54ec) and 0x1407b7b90 (0x1407b816b), 0x1407a65ba, 0x143852214, jmp 0x143853fb4, .data1 jmp 0x15186dccc. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/143852230.c;kb:subsystems/tracks.md#list;xref:0x1407a65ba,0x1407b54ec,0x1407b816b,0x143852214,0x143853fb4,0x15186dccc",
+  "notes": "param_2 = track id. Resolves the game-mode track_info.track_list property chain, scans it (up to 0x62 parent hops) for the id; if absent logs UI_TRACK 'is not found in game mode tracklist', falls back to seasons.current_season.track_list, then track_data.track_list ('Tracklist has not been found. Try the default tracklist'), then 'is not found in the global tracklist... Track [0] will be attempted' and takes element 0 via Ne_Ref_GetListElementOrEmpty. The result node is bound to this+0x30 with Ne_Property_SetUIDBRefIfChanged(...,0,1). It selects, not only finds. Better name: Game_UITrack_SelectTrackInfoWithFallback (bound record keeps its name)."
  },
  "signature": {
   "id": "game.ui_track_track_found_game_mode_tracklist_will",

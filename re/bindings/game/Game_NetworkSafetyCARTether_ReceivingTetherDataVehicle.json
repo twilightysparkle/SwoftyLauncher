@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14360d4d0.c;pat:log-channel-NETWORK_SAFETY_CAR_TETHER;xref:0x14360d088",
-  "notes": "Message handler (lea'd as callback in 0x14360cde0): logs 'Receiving Tether Data for Vehicle %d Deployment Time %f Message State %s' and uses VehicleProgressSystem lap progress (0x1446046a0) for the tethered vehicles. Casing of 'CAR' fixed. (lane owner review requested) Better name: Game_NetworkSafetyCarTether_ReceiveTetherData (bound record keeps its name)."
+  "notes": "Lea at 0x14360d088 in 0x14360cde0 (handler registration). Finds entry in vector param_1+0x48 whose car id (byte +0xe8 of obj+0x18+0x58) equals param_2+0x10, copies tether data into entry +0x30..0x68, computes a time/lap-delta float stored at +0x30 using the session clock. Fully read."
  },
  "signature": {
   "id": "game.network_safety_car_tether_receiving_tether_data_vehicle",

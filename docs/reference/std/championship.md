@@ -1,11 +1,11 @@
 ---
 title: Championship standings
-description: The loaded career's drivers' and constructors' championships, from any thread, with swofty/standings.hpp.
+description: The loaded career's drivers' and constructors' championships and the running session's points system, from any thread, with swofty/standings.hpp.
 ---
 
 # Championship standings
 
-The standings library gives the loaded career's current season: the drivers' and the constructors' championships in the game's order with the game's totals, each row's wins, podiums and points per round, and where the season is. The core reads them about once a second while a Driver Career or My Team career is loaded, and every call copies from that snapshot. The calls are cheap and work from any thread, a paint callback included. A title card, a points chart over the season or a "P3 in the championship" strap are a few lines.
+The standings library gives the loaded career's current season: the drivers' and the constructors' championships in the game's order with the game's totals, each row's wins, podiums and points per round, and where the season is. The core reads them about once a second while a Driver Career or My Team career is loaded, and every call copies from that snapshot. The calls are cheap and work from any thread, a paint callback included. A title card, a points chart over the season or a "P3 in the championship" strap are a few lines. `points_system()` gives the points table the running session scores by, so a projection of the live race uses the career's own points instead of 25-18-15.
 
 ```cpp [native/src/champion.cpp]
 #include <swofty/events.hpp>
@@ -43,7 +43,7 @@ SWOFTY_ON_LOAD
 ```
 
 - **Header:** `swofty/standings.hpp`, namespace `swofty::standings`; host test fake `swofty/fake_standings.hpp`
-- **Table:** the core export `SwoftyCoreStandings` (`SwoftyStandings`, table version 1); `SWOFTY_API_VERSION` is unchanged
+- **Table:** the core export `SwoftyCoreStandings` (`SwoftyStandings`, table version 2; `points_system` is new in 2); `SWOFTY_API_VERSION` is unchanged
 - **Feature:** `career`, stable
 - **Thread:** any thread; every call copies the core's snapshot
 
@@ -65,6 +65,19 @@ int32_t points_in(const Row &r, int round);   // round is 1-based
 int32_t points_after(const Row &r, int round);
 const Row *find_driver(const std::vector<Row> &rows, uint32_t driver);
 const Row *find_team(const std::vector<Row> &rows, uint32_t team);
+
+struct PointsSystem {
+    uint32_t source;                          // points_from_game or points_from_box
+    int32_t preset;                           // the game's preset index; -1 from a box or when not known
+    std::vector<int32_t> race, sprint;        // points per position, first place first; sprint empty with no sprint
+    int32_t fastest_lap_bonus;                // 0 with no fastest lap point
+    int32_t fastest_lap_limit;                // the lowest finishing position that earns it; 0 with none
+    std::string box;                          // the box's rules.points id when source is points_from_box
+};
+
+std::optional<PointsSystem> points_system();  // the running session's; nothing with no session, or a core below table version 2
+int32_t points_for(const std::vector<int32_t> &table, int position);          // 1-based; 0 outside the table
+int32_t fastest_lap_points(const PointsSystem &p, int position);
 
 }
 ```
@@ -116,6 +129,32 @@ The core logs each change in the number of raced rounds, with both tables:
 [standings] constructors: P1 t3 102 (2w 4p), P2 t5 77 (1w 3p), ...
 ```
 
+## The points system
+
+`points_system()` answers for the session that is running, in every mode that scores a race: a Grand Prix, a Driver Career or My Team session, a box's session. It needs no career. A projection reads the table once per session and adds each driver's points for his running position.
+
+```cpp
+#include <swofty/standings.hpp>
+
+namespace standings = swofty::standings;
+
+int projected(int total, int position, bool fastest_lap)
+{
+    std::optional<standings::PointsSystem> p = standings::points_system();
+    if (!p)
+        return total; // no session, or a core without the points system
+    total += standings::points_for(p->race, position);
+    return fastest_lap ? total + standings::fastest_lap_points(*p, position) : total;
+}
+```
+
+- **Race and sprint:** the points per finishing position, first place first, with the trailing zeros cut. `race.size()` is the positions that score; a sprint weekend's `sprint` is its sprint's table, empty with no sprint.
+- **Fastest lap:** `fastest_lap_bonus` is the point it adds and `fastest_lap_limit` the lowest finishing position that earns it (10 in the game's rule). Both are 0 when the system has none.
+- **Source:** `points_from_game` is one of the game's own presets, `preset` its index in the game's list. `points_from_box` is the preset a box's `rules.points` (a [`session.points`](/std/systems/sessions#rules-per-box) record) added, and `box` is the points rule's id. A career's season box and a pressed Grand Prix box both give it.
+- **Nothing:** before the session is running, after it unloads, in Time Trial, and when the game's setup does not read whole.
+
+The core reads the preset the session's setup mode holds when the session starts, after the box's rules are in, so it is the preset the game scores by. The main race is the last race session of a non-sprint weekend, else of a sprint weekend; the sprint is the first race session of a sprint weekend that lists two. A box's points apply to the non-sprint weekends only, so a sprint weekend scores by the mode's own.
+
 ## Test it on the host
 
 `swofty/fake_standings.hpp` installs a fake core table, so the code above runs without the game and an element's preview has a season to draw.
@@ -137,23 +176,29 @@ assert(swofty::standings::drivers().front().points == 43);
 assert(swofty::standings::points_after(swofty::standings::drivers()[1], 1) == 18);
 fake.set_loaded(false);                          // as with no career loaded
 assert(!swofty::standings::season());
+
+fake.set_points_system({10, 8, 6, 5, 4, 3, 2, 1}, {}, 1);   // race, sprint, fastest lap point
+assert(swofty::standings::points_for(swofty::standings::points_system()->race, 2) == 8);
+fake.clear_points_system();                      // as with no session
+assert(!swofty::standings::points_system());
 ```
 
 ## The C table
 
 ```c
 typedef struct SwoftyStandings {
-    uint32_t version;                                                     /* SWOFTY_STANDINGS_VERSION, 1 */
+    uint32_t version;                                                     /* SWOFTY_STANDINGS_VERSION, 2 */
     int (*available)(void);
     int (*season)(SwoftyStandingsSeason *out);
     int (*drivers)(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count);
     int (*constructors)(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count);
+    int (*points_system)(SwoftyPointsSystem *out);                        /* version 2 */
 } SwoftyStandings;
 
 const SwoftyStandings *SwoftyCoreStandings(void);   /* swofty_core.dll export */
 ```
 
-`drivers` and `constructors` copy up to `cap` rows into `out` and set `*count` to the row count; `out` may be NULL with `cap` 0 to ask for the count. Each call returns `SWOFTY_ASSET_LATE` with no career loaded and before the first read, and `SWOFTY_ASSET_UNAVAILABLE` on a build the read is not proven on.
+`drivers` and `constructors` copy up to `cap` rows into `out` and set `*count` to the row count; `out` may be NULL with `cap` 0 to ask for the count. `points_system` fills `*out` with `source`, `preset`, `race_count`, `sprint_count`, `fastest_lap_bonus`, `fastest_lap_limit`, `race` and `sprint` (up to `SWOFTY_POINTS_MAX_PLACES`, 32, each) and `box` (`SWOFTY_POINTS_BOX_MAX`, 64 bytes), and returns `SWOFTY_ASSET_LATE` while no session runs. A table whose `version` is below 2 ends at `constructors`. Every other call returns `SWOFTY_ASSET_LATE` with no career loaded and before the first read, and `SWOFTY_ASSET_UNAVAILABLE` on a build the read is not proven on.
 
 ## What it reads
 

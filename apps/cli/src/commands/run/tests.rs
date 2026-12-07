@@ -131,6 +131,7 @@ fn refuses_to_start_the_game_when_an_antivirus_took_a_placed_dll() {
         game: &m.game,
         request_id: "refused".into(),
         _lock: SessionLock::try_acquire(&m.store.root).unwrap().unwrap(),
+        retain: None,
     };
     let args = Cli::parse_from(["swofty"]).run;
     let request = LaunchRequest::default();
@@ -202,6 +203,7 @@ fn a_game_windows_starts_only_as_administrator_rolls_back_and_frees_the_lock_at_
         game: &m.game,
         request_id: "ea-740".into(),
         _lock: SessionLock::try_acquire(&m.store.root).unwrap().unwrap(),
+        retain: None,
     };
     let since = Instant::now();
     let result =

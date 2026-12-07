@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14024c460.c;xref:0x14024c69a,0x140361806",
-  "notes": "(this, entrant idx): car id = *[[0x14601f5c8+0xb0]+0x108][idx]; participant from manager vt+0xa0 list (stride 0x88, +0x82 == car id); type byte +0x58 (<3) and u16 +0x5a pick entry+8 of [[0x14604c2c8]+0x290]+0x2c8+type*0x10 (vector stride 0x10); fallback type 0 index idx; else 0. Callers Game_CutScene_SpawnCarForSlot 0x14024c670, Game_Pod2019First_RequestPodiumThumbnails 0x140361670. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/14024c460.c;xref:0x14024c69b,0x140361807",
+  "notes": "Entrant car index -> record in [[0x14601f5c8+0xb0]+0x108] -> entrant list via vtable+0xa0 (stride 0x88, car index byte at +0x82); reads u8 domain @+0x58 and u16 id @+0x5a, indexes [sys+0x2c8+domain*0x10] vector (16-byte elems, ptr at +8). NOT the look: the look id is at +0x54 (array sys+0x298). Name suspect: the +0x58 array object has name at +0x18 and index at +0x560 (HYPOTHESIS team/driver profile)."
  },
  "signature": {
   "id": "game.entrants_get_driver_customisation_by_entrant",

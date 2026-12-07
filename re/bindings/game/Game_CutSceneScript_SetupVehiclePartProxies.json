@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14024d440.c;pat:log-message-cxx;xref:0x14027d77d,0x14027fb19,0x1402810d7,0x14028d551,0x1403363ef,0x14033ba11,0x14034642c,0x14034ac8c,0x14034c5a5,0x14034d378,0x14034e088,0x14034ec45,0x14034fa18,0x140350728,0x1403549c0,0x140365b0d",
-  "notes": "(_, scene, bool, u8 side): for 12 slots (FL_Wheel, FR_Wheel, FL_OLD_TYRE, ...) with bones FrontTyre_AnimBone01 / BackTyre_AnimBone and targets wheel_fl/fr/bl/br (swapped when side != 0) finds proxy actors of the scene ([scene+0x78]) by name, logs 'setupVehiclePartProxies binding ...' (ACTOR), binds (0x1403b2c60), sets flags +0x62c..+0x647, vt+0x1b8/+0x98. Then binds 'prop' to steering_wheel_proxy/steer_master; none -> 'failed to find any actors'. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/14024d440.c;pat:log-message-cxx;xref:0x14027d779,0x14027fb15,0x1402810d3,0x14028d54d,0x1403363eb,0x14033ba0d,0x140346428,0x14034ac88,0x14034c5a1,0x14034d374,0x14034e084,0x14034ec41,0x14034fa14,0x140350724,0x1403549bc,0x140365b09",
+  "notes": "Own log 'CutSceneScript::setupVehiclePartProxies binding [%s] [%s] [%s] [%d]'. Loops 12 proxy names (FL/FR/RL/RR _Wheel, _OLD_TYRE, _NEW_TYRE) over scene actors (param_2+0x78, count at +0xa0+0x100), skipping actors of one class; on name match via FUN_14535d850 binds with FUN_1403b2c60 using wheel_fl/fr/bl/br, FrontTyre_AnimBone01/BackTyre_AnimBone, param_4 side swap, sets flags +0x62c..+0x647. Then Replacement_FW_Prop -> Front_Wing_Proxy/nosecone/F2FrontWing_AnimBone, prop -> steering_wheel_proxy/steer_master. If none bound logs 'failed to find any actors in scene'. Whole body read."
  },
  "signature": {
   "id": "game.cut_scene_script_setup_vehicle_part_proxies",

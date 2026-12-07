@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e97670.c;pat:log-message-cxx;xref:0x1403b8e6a,0x1403b8ebc",
-  "notes": "TyreSystem::getCompounds(vehIdx, *a, *cur, *next, out u16[8+1]): idx < (this+0x118 - this+0x110)/8, entry null -> TRACE warning. Else cur = *[e+0x9930] or 0xff, next = *[e+0x9948] or 0xff, a = e+0x9910; per tyre set (count e+0x98d0, stride 0xde0) ORs three 5-bit fields (+0x238, +0xb78<<5, +0x6d8<<10) into out[map[set]]. Callers 0x1403b8e6a, 0x1403b8ebc. (lane owner review requested)"
+  "notes": "(this, byte idx, out b, out b, out b, out u16[8]). Returns 0x22 if idx >= vector [this+0x110..0x118] or the entry is null (then TRACE log 'WARNING - TyreSystem::getCompounds failed, m_tyreList[%d] is null'). Else out3=byte [e+0x9910], out4/out5 = first byte of ptr [e+0x9930]/[e+0x9948] or 0xff; clears the 16-byte array and ORs three 5-bit fields per entry (values +0x238,+0xb78<<5,+0x6d8<<10, stride 0xde0) into u16 slot chosen by table lookup. Returns 0."
  },
  "signature": {
   "id": "game.tyre_system_get_compounds",

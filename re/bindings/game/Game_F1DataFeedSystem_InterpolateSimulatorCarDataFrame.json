@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142c31280.c;pat:log-message-cxx;xref:0x142c1b69f",
-  "notes": "Own log string. Mode 2 of FetchCarDataFrame 0x142c1b630. Finds two lines around time (0x142c36820), seeks each via SetStreamPosition 0x142c31e10, reads a text line into this+0x65a and parses it (0x142c34e50), then lerps position, rotation and velocities into the output frame param_3. (lane owner review requested)"
+  "notes": "Finds frame pair at time via 0x142c36820, reads two CSV lines from stream into 0x1000 buffer at sys+0x65a, parses each with ParseSimulatorCarDataCsv, lerps by fract: output +0x120/+0x128 = lerp of frame[0x24]/[0x25] (table offset + csv x,y), +0x20/+0x24/+0x28 pos, +0x40 quat (sign-flipped if dot<0), wheels +0xe0.. Frame zone qword (frame[0x23]) not copied out."
  },
  "signature": {
   "id": "game.f1_data_feed_system_interpolate_simulator_car_data_frame",

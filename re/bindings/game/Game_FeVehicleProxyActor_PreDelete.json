@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403c35d0.c;pat:log-message-method;xref:0x14561deb0",
-  "notes": "Vtable slot 4 of 0x14561de90. Logs 'preDelete %p', zeroes +0x568..+0x577, calls 0x1401cfe50 on itself and on every child actor in vector +0x550..+0x558. (lane owner review requested)"
+  "notes": "If the hashed debug table 0x14604b4f0 holds key 0x6df5f4b9 logs (tag FeVehicleProxyActor, 'preDelete %p', this) via 0x1406d4c80. Zeroes 16 bytes at +0x568, calls Game_SkinnedActor_PreDelete 0x1401cfe50 on this, then on every pointer of the vector [+0x550,+0x558). Slot cell 0x14561deb0 has code pointers 0x1401cfad0 before and 0x1403c3690 (RequestDelete) after."
  },
  "signature": {
   "id": "game.fe_vehicle_proxy_actor_pre_delete",

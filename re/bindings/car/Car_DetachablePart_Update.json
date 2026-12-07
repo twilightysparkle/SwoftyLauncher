@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "bool Car_DetachablePart_Update(void *part, float dt)",
-  "evidence": "decomp:re/decomp/1446686d0.c;xref:0x145bf94e8;kb:subsystems/car.md#parts",
-  "notes": "part vtable slot 3: calls fn(ctx, part+0x30) every frame (fn/ctx at part+0x18/+0x20); true or hit count +0x130 >= 100 detaches (slot 0xa0, +0x38 = 1). | car-re 2026-10-28 L2: slot 3 (+0x18, pointer at 0x145bf94e8) of the part vtable 0x145bf94d0, second arg dt. +0x130 byte >= 100 skips the predicate and detaches at once (who raises +0x130 is not read). An already detached part (+0x38 set and slot +0x30 false) accumulates dt at +0x1f0 and past 1.5 s calls 0x144668830(part, 1). Otherwise, when fn or ctx is set, calls fn(ctx, k = part+0x30); true sets +0x38 = 1 and calls slot +0xa0(part, 1); returns that result."
+  "evidence": "decomp:re/decomp/1446686d0.c;kb:subsystems/car.md#parts;xref:0x145bf94e8",
+  "notes": "Vtable cell 0x145bf94e8 = slot 3 of 0x145bf94d0, the vtable Car_Create_DetachablePart (0x144661440, line \"*puVar15 = 0x145bf94d0\") stores in new parts; k from param_5 lands at +0x30 as read here. If byte +0x130 < 100: with byte +0x38 set and vslot +0x30 false, float +0x1f0 += dt (zeroed when a linked-object check fails); > 1.5 -> 0x144668830(this,1), return 1. Else cb [this+0x18](ctx [+0x20], id [+0x30]) true -> byte +0x38 = 1, vslot +0xa0(1), return 1; else 0."
  },
  "signature": {
   "id": "car.detachable_part_update",

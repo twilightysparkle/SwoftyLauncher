@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143282d40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint8_t *Game_Make_MaskedUserId_FromPlatformString(uint8_t *out_id, uint32_t platform, const char *id_str, uint64_t extra)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1432852d0 (RacingPC lab re_groups/_decomp);xref:0x140fcf200,0x140fd13e0,0x140fdbd10,0x140fde2f0,0x141007cc0,0x1410098b0,0x1410bfc70,0x1423eb2e0",
-  "notes": "Maps a platform enum to an id type (1->1; 2-4,9-11,0x12-0x14->3; 5-7,0xc-0xe,0x15-0x17->4; 0xf-0x11->5; 0x1d-0x1f->6; default 8), converts id_str to a 64-bit number with 0x145350968 (strtoull-like, args 0,0) and calls Game_XorMaskedId3_Ctor(out, type, value, extra, c, 0) where c repeats the value only for type 6. Platform 0x19 instead fills out_id with Ne_Make_RandomIdBlock. Used by the online career manager to build player/career ids."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1432852d0 (RacingPC lab re_groups/_decomp);xref:0x140adc239,0x140adf9a4,0x140fce645,0x140fd084f,0x140fd713e,0x140fdb155,0x140fdd918,0x140fdda7e,0x140fde4c4,0x140fe73ec,0x140fe7bee,0x140febcfe,0x140fed28c,0x1410074a6,0x141007c46,0x141009291,0x14100a719,0x1410bf604,0x14172919d,0x141a09356,0x142217b8a,0x1423ead96,0x14253549a,0x1425988fe,0x142747bf5,0x1427494dc,0x1427497a5,0x142749c06,0x142fbc27c,0x142fbc771,0x142fbcf33,0x142fbe97f,0x142ff7799,0x143001109,0x143010e9d,0x143010f35,0x143011308,0x143011388,0x14301b37d,0x14301b415,0x14301b7e8,0x14301b868,0x1430703cc,0x14315929a,0x1432826a1,0x1432c9771,0x1432cdcde,0x1432cfc2b,0x1432d7121,0x1432d72a3,0x1432d7757,0x1432d78ca,0x143363995,0x1433641fa,0x14336898c,0x1438811b7,0x14a370b5e",
+  "notes": "Maps type param_2 to a kind: 1->1; {2,3,4,9,10,0xb,0x12,0x13,0x14}->3; {5,6,7,0xc,0xd,0xe,0x15,0x16,0x17}->4; {0xf,0x10,0x11}->5; {0x1d,0x1e,0x1f}->6; default->8; 0x19 builds a default record via 0x1441207d0. Otherwise converts param_3 with 0x14534dfa8(str,0,0) (for 6 also used as 5th arg) and fills the record with 0x1441211b0(param_1,kind,value,param_4,...). Returns param_1. Old name (MaskedUserId) not shown by body. Better name: Game_Make_IdRecord_FromPlatformType (bound record keeps its name)."
  },
  "signature": {
   "id": "game.make_masked_user_id_from_platform_string",

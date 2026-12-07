@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "void (void *data, void *node)",
   "evidence": "decomp:re/decomp/144685680.c;xref:0x145bfa1c0",
-  "notes": "Re-reads the Engine values by name through Game_Read_VtfFloat (upgrade / tuning overlay of the Engine section). Correction: this is the reader (component data vtable slot 2): it fetches each value by name with Game_Read_VtfFloat and stores it XOR-obfuscated (value ^ key 8 bytes later, e.g. Engine Mass -> +0x2f8 ^ +0x300); it runs for the base section and for every Upgrade block. | car-b: EngineData vtable 0x145bfa1b0 slot 2; param = Engine system+0x18 so field offsets in structs/CarEngine.h are reader offset + 0x18. Full key->offset map in CarEngine.h (RevsPowerSpline power W vs rad/s, ThrottleMap%d vectors, Mass, Inertia, friction/braking splines, idle/limiter rad/s, EngineLayout, temperature model, PU wear rates, KERS, TurboMode Off/LagSpoof/Full, idle fluctuation, RedLineThrottleCutTime). Proto filled per V1219 | #529 verifier carlive-verify (2026-10-29, partial on the PR's L1 notes): C4 TurboMode parser stores Engine-def +0x21f0 (powertrain sees +0x2208 via +0x18 shift)"
+  "notes": "Read in full. Vtable slot +0x10 of vt_Car_EngineData 0x145bfa1b0 (cell 0x145bfa1c0). Reader param_2: RevsPowerSpline +0x10; ThrottleMap%d list +0x2b8 and ThrottleMapClutchDisengaged%d list +0x2d8 (loop while spline 0x14466d250 found); Mass/Inertia/Idle/Limiter/Wear*/KERS*/Antistall floats as xor pairs (val^key, 8 bytes apart); EngineLayout enum +0x8b8 (Inline 2, RearInline 4, Transverse 1, RearTransverse 3); TurboMode +0x21f0 (Off 0, LagSpoof 1, Full 2)."
  },
  "signature": {
   "id": "car.override_engine",

@@ -9,7 +9,7 @@
   "subsystem": "session",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e985e0.c;xref:0x1413e4dc0",
-  "notes": "Loads GameDB 'tyres.visual_compounds' (VisualCompound: stat_id, display_name, colour, texture_name, icon_code, audio_id, material_context/material_anim, title/desc; names HyperSoft..SuperHard, Intermediate) plus UI templates 'entrants.ui.asset_templates.tyre_compounds.textures/icon_strings'. Caller Sess_Apply_ContentAvailability."
+  "notes": "VisualCompound row = 0x58 bytes in vector param_1[1..2]: +0x00 u8 stat_id, +0x08 _metadata_ label str, +0x10 material_context, +0x18 display_name, +0x20 title, +0x28 desc, +0x30 material_anim, +0x38 icon_code, +0x40 texture_name, +0x48 u32 colour, +0x4c is_slick, +0x4d is_full_wet, +0x50 audio_id (name->0..8, else -1). 2nd pass fills templates entrants.ui.asset_templates.tyre_compounds.textures with [COMPOUND]=+0x40 texture_name and .icon_strings with [COMPOUND]=+0x38 icon_code. Lines 400-610 and 1030-1250 (repeating string-copy blocks, cleanup) not read line by line."
  },
  "signature": {
   "id": "session.load_visual_tyre_compounds",

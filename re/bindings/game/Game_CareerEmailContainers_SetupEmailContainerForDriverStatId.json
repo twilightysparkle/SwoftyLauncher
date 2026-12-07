@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140dd9630.c;str:s_Championship_CareerEmailContainers_SetupEmailContainerForDriverStatId;xref:0x140dd64da,0x140dd95bb,0x140dd95da",
-  "notes": "Finds the container (ptr vector param_1[7..8]) whose driver id (+0x20) equals *param_2; else allocates a 0x70-byte container (driver id +0x20, team id +0x24 = 0x3fff0000 none, owner param_1[3] +0x1468/+0x1470, day param_1[10]), push_back, logs 'added new container for driver %s' (CAREER_EMAIL_COMPONENT). (lane owner review requested)"
+  "notes": "Find-or-create: scans vector self+0x38..0x40 of pointers for one whose u32 at +0x20 matches the id (byte0 and high 16 bits); else allocates 0x70 bytes via allocator *self vcall 0x18, sets +0x20=id, +0x24=0x3fff0000, copies refs from self+0x18 +0x1468/0x1470, appends with 1.5x growth. Logs added new container for driver (setupEmailContainerForDriverStatId). Returns the container."
  },
  "signature": {
   "id": "game.career_email_containers_setup_email_container_for_driver_stat_id",

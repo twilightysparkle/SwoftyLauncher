@@ -92,6 +92,26 @@ impl Shell {
         cx.notify();
     }
 
+    pub(crate) fn set_reduced_motion(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut config = self.store.config();
+        config.reduce_motion = on;
+        match self.store.save_config(&config) {
+            Ok(()) => apply_motion(on, cx),
+            Err(e) => window.notify(Notification::error(e.to_string()), cx),
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_keep_mods_applied(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut config = self.store.config();
+        config.launch.keep_mods_applied = on;
+        if let Err(e) = self.store.save_config(&config) {
+            crate::app::app_log::action("save settings").failed(&e);
+            window.notify(Notification::error(e.to_string()), cx);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn set_start_store(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         let mut config = self.store.config();
         config.launch.start_store = on;
@@ -220,6 +240,18 @@ impl Shell {
         self.prefs.vr_profiles = config.vr_profiles;
         cx.notify();
     }
+}
+
+pub(crate) fn apply_motion(reduce: bool, cx: &mut App) {
+    use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
+    set_reduce_motion_preference(
+        if reduce {
+            ReduceMotionPreference::Reduce
+        } else {
+            ReduceMotionPreference::System
+        },
+        cx,
+    );
 }
 
 #[cfg(test)]

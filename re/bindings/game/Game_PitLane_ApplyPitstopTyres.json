@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_PitLane_ApplyPitstopTyres(void *mgr, uint8_t car)",
-  "evidence": "decomp:re/decomp/1434bdd60.c;xref:0x1434ba0cb,0x1434ba6e5;doc:re/db/subsystems/game.md",
-  "notes": "Car_Tyre_ChangeToNextCompound(tyres, 1) then pitstopComplete when the box job completes (agent pitstop) L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x1434ba0cb, 0x1434ba6e5); the body itself references 'TRACE' / 'WARNING - TyreSystem::changeToNextCompound failed, m_tyreList[%d] is null' / 'WARNING - TyreSystem::pitstopComplete failed, m_tyreList[%d] is null'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1434bdd60.c;doc:re/db/subsystems/game.md;xref:0x1434ba0cb,0x1434ba6e5",
+  "notes": "param_2 low byte = vehicle index into the tyre list at [[this+0xb50]+0x110]. Calls 0x142e94040(tyre,1) (null entry logs TRACE \"TyreSystem::changeToNextCompound failed, m_tyreList[%d] is null\"), then 0x142e94780 (null logs \"TyreSystem::pitstopComplete failed\"). Then, depending on state fields of [this+0xae8], calls 0x1434bdf40(obj,idx) and posts a message (vtable 0x145623ff0, byte idx) with Ne_Post_BusMessage 0x1439876c0."
  },
  "signature": {
   "id": "game.pit_lane_apply_pitstop_tyres",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b8fc0.c;xref:0x1446b8e2d,0x1446b9317,0x1446b9954",
-  "notes": "(wheel, outQuat, axis*): angle = this+0x160 (HV<7) or [+0x140]+0x1654 + [+0x140]+0x1668 + curve [+0x140]+0x5a0 at travel (xmm3, -999 -> +0x168); a = (angle*sign 0x1455d8b30[side+0x2b4==2] + this+0x178)*0.5, wrapped; out = (axis*sin a, cos a). Callers ComputeWheelTransform, BuildWheelStaticRotation, ComputeWheelPose. (lane owner review requested)"
+  "notes": "Builds a quaternion into *param_2: axis vector *param_3 times sin(h), w=cos(h) with h half of (angle from fields +0x160/+0x168 chain, wrapped to +-pi). Which wheel angle (toe/camber/steer) is not proven. Better name: Car_Unk_1446b8fc0 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.suspension_compute_wheel_axis_quat",

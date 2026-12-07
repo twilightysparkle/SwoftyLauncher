@@ -29,11 +29,36 @@ pub(super) fn build_profile(
     integrity: Option<&Module>,
     plugins: &[(Plugin, modules::Module)],
 ) -> Result<swofty_core::build::Built> {
-    let addons = store.addons()?;
-    let mut p = store.profile(profile)?;
     let mut built = swofty_core::build::build(store, profile, g)?;
+    finish_profile(store, profile, g, integrity, plugins, &mut built)?;
+    Ok(built)
+}
+
+pub(super) fn cached_profile(
+    store: &Store,
+    profile: &str,
+    g: &Game,
+    integrity: Option<&Module>,
+    plugins: &[(Plugin, modules::Module)],
+) -> Result<Option<swofty_core::build::Built>> {
+    let Some(mut built) = swofty_core::build::build_cached(store, profile, g)? else {
+        return Ok(None);
+    };
+    finish_profile(store, profile, g, integrity, plugins, &mut built)?;
+    Ok(Some(built))
+}
+
+fn finish_profile(
+    store: &Store,
+    profile: &str,
+    g: &Game,
+    integrity: Option<&Module>,
+    plugins: &[(Plugin, modules::Module)],
+    built: &mut swofty_core::build::Built,
+) -> Result<()> {
+    let mut p = store.profile(profile)?;
     if p.is_vanilla() {
-        return Ok(built);
+        return Ok(());
     }
     let settings = built.overlay.join(SETTINGS_FILE);
     let dir = settings.parent().expect("has parent");
@@ -69,17 +94,25 @@ pub(super) fn build_profile(
             ));
         }
     }
-    std::fs::write(&settings, serde_json::to_vec_pretty(&session)?)
-        .with_context(|| format!("writing {}", settings.display()))?;
+    let mut bytes = serde_json::to_vec_pretty(&session)?;
+    bytes.push(b'\n');
+    if !std::fs::read(&settings).is_ok_and(|old| old == bytes) {
+        // Replace the file rather than writing through a link to an installed copy.
+        swofty_core::write_json(&settings, &session)
+            .with_context(|| format!("writing {}", settings.display()))?;
+    }
     if !built.plan.loader.is_empty() {
         built.plan.loader.insert(SETTINGS_FILE.into(), settings);
     }
-    p.mark_built(&addons);
-    store.update_profile(profile, |fresh| {
-        fresh.applied = p.applied;
-        Ok(())
-    })?;
-    Ok(built)
+    let previous = p.applied.clone();
+    p.mark_built(&store.addons()?);
+    if p.applied != previous {
+        store.update_profile(profile, |fresh| {
+            fresh.applied = p.applied;
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 static SESSION_ENV: AtomicBool = AtomicBool::new(false);

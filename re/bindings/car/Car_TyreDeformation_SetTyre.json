@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14465c950.c;pat:log-channel-DEFORMATION;xref:0x14465c7ca,0x14470face",
-  "notes": "(def,t): acts when wanted state +0x27c[t] != current +0x278[t]. 2 'burst': CreateTyreBody, particles 0x144109f80 (0x32), 0x14410c7d0, skinning id via 0x14465e480. 1 'puncture': CreateTyreBody. 0 'undamaged': body removed from physics world (0x1440cd3f0/0x1440cc840), skinning id -1. Posts msg 0x145c05180 {car idx,t,old,new} (inlined queue), current = wanted, logs 'Tyre %d set to %s.' Callers in 0x14465c610, 0x14470d760. (lane owner review requested)"
+  "notes": "Applies wheel param_2 state change when byte [p+0x27c+i] differs from [p+0x278+i] (guard global byte 0x145faa608): 0=undamaged, 1=puncture, 2=burst. 1 and 2 call Car_TyreDeformation_CreateTyreBody 0x14465d3a0 (2 also sets body fields +0x21c/+0x230 and flag [+0x1a8+i*8]+0xc); 0 vcall 0x1001 on [[p+8]+0x5b8], clears float [p+0x248+i*4], releases body [+0x1e8+i*8]+0x40, resets model key +0x2c to -1. Queues a 0x28-byte message (vtable 0x145c05180) if bus [0x14618b3b8+8]+0x68 set; stores new state; logs 'Tyre %d set to %s.' (DEFORMATION)."
  },
  "signature": {
   "id": "car.tyre_deformation_set_tyre",

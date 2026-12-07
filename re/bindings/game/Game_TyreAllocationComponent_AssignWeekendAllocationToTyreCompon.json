@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140bcd390.c;pat:log-message-cxx;xref:0x140bcc3c7,0x140bcda6f,0x140bd229a,0x1498deb16",
-  "notes": "TyreAllocationComponent::assignWeekendAllocationToTyreComponents() (entry log TYRES/V): for every allocation in this+0x2b0..+0x2b8 finds the driver in [this+0x278]+0x2e0 (stride 0x88, id +0x52/+0x50), vehicle index +0x82 into [this+0x2d8]+0x28, tyre component (0x143f9b3c0 type 0x146080cc8); sets comp+0x9c68 = allocation (logs duplicate when already set), logs 'V%02d assigned' / 'allocation type %s' or 'NO COMPONENT?' / 'NO VEHICLE?'. Callers 0x140bcc3c7, 0x140bcda6f, 0x140bd229a, 0x1498deb16. (lane owner review requested)"
+  "notes": "Logs 'TyreAllocationComponent::assignWeekendAllocationToTyreComponents()'. For each 16-byte pair in this+0x2b0..0x2b8 finds the driver record (this+0x278)->+0x2e0 (0x88 stride) with equal type/id, takes its vehicle index byte +0x82, gets the vehicle from (this+0x2d8)->+0x28, casts via Ne_Entity_FindComponent 0x143f9b3c0; if component +0x9c68 already set logs 'found a match but it was already assigned', else logs 'assigned' and stores the allocation ptr at +0x9c68. Missing component/vehicle log 'NO COMPONENT?'/'NO VEHICLE?'. Last xref is a jmp. Better name: Game_TyreAllocationComponent_AssignWeekendAllocToTyreComps (bound record keeps its name)."
  },
  "signature": {
   "id": "game.tyre_allocation_component_assign_weekend_allocation_to_tyre_compon",

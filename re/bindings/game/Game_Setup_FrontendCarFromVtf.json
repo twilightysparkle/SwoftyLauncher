@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428fe140.c;xref:0x1457af388",
-  "notes": "Vtable cell 0x1457af388. Sets node matrices (0x143d3d8e0) and render-flag masks (lowLODShadows off; alwaysLowLODShadows, LitPlanarReflectionsGeneratorHQ, custom_decals on). VTF [this+0x290]+0x28: Chassis COMY/COMZ -> +0x570, Front/RearVisualHeightOffset -> +0x564/+0x560; SuspensionSystem Tyre TyreRadius -> +0x2a0/+0x350, sibling -> +0x400/+0x4b0; Suspension Camber, LocalRestPositionX/Y(+RideHeightOffset)/Z -> +0x2a4..+0x2b8, X mirrored +0x354..+0x368, sibling +0x404../+0x4b4... (lane owner review requested)"
+  "notes": "FrontendVehicleComponent vtable method (0x1429e53d6 stores vtable 0x1457af350, 0x1429e5786 refs the class ctor string). Sets model node matrices (+0x40), edits render flags at model+0x70 (lowLODShadows cleared; alwaysLowLODShadows, LitPlanarReflectionsGeneratorHQ, custom_decals set), then reads VTF Chassis COMY/COMZ/Front/RearVisualHeightOffset and per axle TyreRadius, Camber, LocalRestPositionX/Y/Z, RideHeightOffset into +0x2a0..0x4c8 (mirrored side negated) Better name: Game_FrontendVehicleComponent_ApplyVtfGeometry (bound record keeps its name)."
  },
  "signature": {
   "id": "game.setup_frontend_car_from_vtf",

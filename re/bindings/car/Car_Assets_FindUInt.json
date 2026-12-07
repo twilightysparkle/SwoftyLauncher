@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446508d0.c;pat:log-channel-VEHICLE_ASSETS;xref:0x1446502a6,0x1446c8e91,0x1446c90a4",
-  "notes": "(root*, key, uint*): finds child key, parses its 'value' child as uint (0x1439a9dd0; parse error -> 5); optional 'op' child applies '*','+','-','/' to *out ('=' or no op stores the value); returns 0; key missing -> 5 and log 'UInt \"%s\" NOT found.' (VEHICLE_ASSETS). (lane owner review requested)"
+  "notes": "Looks up key param_2 in node tree (vtable+0x20), parses its child as uint (FUN_1439a9dd0 into uStack_64), optional operator char child: * + - / apply to *param_3, = or none -> assign; returns 0 ok, 5 on miss with log \"UInt \"%s\" NOT found.\" Callers 0x1446502a6 (Car_Read_F1BodyDamage), 0x1446c8e91 and 0x1446c90a4 (Car_Read_F1Aero)."
  },
  "signature": {
   "id": "car.assets_find_u_int",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "career",
   "proto": "float Career_Calc_DepartmentUpgradeStatus4Percent(void *mgr, uint16_t dept_key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143537120 (RacingPC lab re_groups/_decomp);xref:0x142300030",
-  "notes": "Collects upgrade item pointers from 1 or 2 blocks (2 when byte mgr+8 == 2; block stride 0xc40, pointer array at mgr+0x110, count at mgr+0xe0+0xc30) whose history vector (+0xc0..+0xc8, 16-byte entries) is non-empty with last entry flag set; if dept_key >= 0x100 keeps only items with byte +0x72 == low byte. Counts history entries with flag +0xe set and status byte +8 in {3,4}, returns 100 * count(status==4) / count(status 3 or 4), 0.0 if none. Likely success rate of finished upgrades; status enum meaning not proven."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143537120 (RacingPC lab re_groups/_decomp);xref:0x1422fe6c6",
+  "notes": "Collects entries whose vector (+0xc0..+0xc8, 0x10-byte elems) has a non-zero last flag from 1 or 2 groups (2 when this+8==2; group stride 0xc40 from this+0xe0/+0x110), filtered by param_2 (+0x72 equals low byte when param_2>=0x100). Over elems with +0xe!=0 counts status byte +8 in {3,4} as total and ==4 as hits; returns hits/total*100 (0 if none). Sole caller Career_Build_DepartmentUpgradeCounts uses 100-result for its upgrades_fitted_percent output."
  },
  "signature": {
   "id": "career.calc_department_upgrade_status4_percent",

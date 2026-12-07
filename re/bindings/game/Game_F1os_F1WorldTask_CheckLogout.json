@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14273d850.c;xref:0x14579df58,0x1432bb360",
-  "notes": "Virtual (slot ref 0x14579df58) of the F1 World online-service task: if logout pending (+0x2e8) cleanup 0x14273d680, posts message obj vtable 0x1457a1650 via 0x1439876c0, pushes onto the 'InterruptQueue' (0x140799d20, type 0xb), clears +0x71, logs 'void game::OnlineServer::triggerLogout()' on F1OS and calls OnlineServer::triggerLogout 0x1432bb360 with this+0xe8 and clears +0x2e8; else, while online (+0x68)->+0x39==1, sets busy flags 0x18/0x40 in +0x128 with QPC timer +0x100/+0x108. Addon: hook to veto/observe F1 World forced logout. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3272)"
+  "evidence": "decomp:re/decomp/14273d850.c;xref:0x14579df58",
+  "notes": "Slot 23 of the F1WOnlineServicesComponent vtable 0x14579dea0 (name string before it; slot 22 0x14273d830 clears +0x71). If +0x2e8 is set: 0x14273d680 cleanup, posts a bus message (type 0x1457a1650) via Ne_Post_BusMessage 0x1439876c0, gets service 'InterruptQueue', clears +0x71, logs 'void game::OnlineServer::triggerLogout()' (F1OS), calls 0x1432bb360(this+0xe8), clears +0x2e8. Else, with [this+0x68]+0x39==1, newly set bits 0x18/0x40 of +0x128 fold a QPC stopwatch (+0x100/+0x108). Renamed from F1WorldTask_CheckLogout (class is the component). Better name: Game_F1WOnlineServicesComponent_ProcessPendingLogout (bound record keeps its name)."
  },
  "signature": {
   "id": "game.f1os_f1_world_task_check_logout",

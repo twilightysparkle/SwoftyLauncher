@@ -102,7 +102,7 @@ struct TrackData {                                 // track.data: one TrackData 
 };
 
 struct PackageTrack {                              // track.per_package: one box's data for one track, id "<package id>/<key>"
-    static constexpr Version version{1, 0};
+    static constexpr Version version{1, 1};
     Ref<content::Package> package;                 // the box's package
     Ref<Track> track;                              // one track; with no venue either: the track whose code ends the id
     Ref<Venue> venue;                              // or a venue: the data goes to whichever track the venue resolves to
@@ -111,6 +111,7 @@ struct PackageTrack {                              // track.per_package: one box
     Ref<Layer> world;                              // stored; track.layer is not in 1.6.5
     std::optional<int> laps;                       // empty fields come from the track's data, layers included
     std::optional<Fuel> fuel;
+    std::optional<Tyres> tyres;                    // 1.1: the dry compounds; "softer" / "medium" / "harder" name the track's own slot
     Ref<tyres::Class> tyre_class;
     std::optional<Pit> pit;
     std::optional<TrackNames> names;
@@ -164,7 +165,7 @@ The records and their ids:
 - **`track`:** stock rows are `game/<code>`. A dormant stock row (one without assets, such as `game/sochi`) is a record a `slot` can name, and is offered nowhere. A track made for 1.5 is `<addon id>/<code>`, listed by each build in `$DATA/registry/older-tracks.json`; it fills the stock row `game/<code>` when the game ships a row with its code (`mod.sochi` fills `game/sochi`).
 - **`track.venue`:** `venue/<key>` ids, seeded by the core. A track lists the venues it provides in `provides`; the venue's `track` is the last enabled provider in load order. A stock track provides its real circuit (`game/melbourne` provides `venue/albert_park`). Reverse layouts and dormant rows provide nothing.
 - **`track.data`:** `<track id>/<data set>`. The core seeds `game/<code>/<data set>` for every stock block. An added track's blocks are variants of its base's, so a layer on `game/austria/f1_2026` reaches `mod.hockenheim/hockenheim/f1_2026` until it sets that field itself.
-- **`track.per_package`:** `<package id>/<key>`, applied while that box is picked and put back when it's left. The core applies `fuel`, `pit.speed_limit` and `laps`; the other fields are stored.
+- **`track.per_package`:** `<package id>/<key>`, applied while that box is picked and put back when it's left. The core applies `fuel`, `pit.speed_limit`, `laps` and `tyres`; the other fields are stored.
 
 `track.data` applies at boot in 1.6.5: the core writes each block's registered values into the database before it loads. At session load it writes fuel again into the data set the session reads, only for a record whose `fuel.burn_per_lap` an addon set; a seeded value no addon changed leaves the live value alone, so another writer's fuel for the track stays. A layer added after boot on another field is logged as taking effect at the next start.
 
@@ -543,7 +544,7 @@ A box can also give a track its own data: laps, fuel, tyre class, pit lane, name
 - **A variant package** (F1 2017 V10) inherits its base package's track data.
 - **Any addon can give a box data.** A box's entries are the ids `<package id>/<key>` and every `per_package` record whose `package` names the box.
 - **It applies when the box is picked.** The core writes the box's data into the track data the game reads (`Game_TrackData_GetTrack`), and puts it back when the box is left. A Grand Prix box's fuel goes into every data set its setup mode reads when the box is picked, and the session's track again at session load.
-- **The core writes `fuel`, `pit.speed_limit` and `laps`.** `names`, `date`, `tyre_class` and the pit stop times are stored, and apply once those fields of the game's track data are mapped (see [Readiness and limits](#readiness-and-limits)).
+- **The core writes `fuel`, `pit.speed_limit`, `laps` and `tyres`.** `names`, `date`, `tyre_class` and the pit stop times are stored, and apply once those fields of the game's track data are mapped (see [Readiness and limits](#readiness-and-limits)).
 - **`fuel.burn_per_lap` is the track's fuel-per-lap figure.** The game uses it for the MFD fuel delta, the fuel strategy and refuelling. The car's real burn comes from its power unit, and the race's starting fuel stays the same.
 
 <template #example>
@@ -908,6 +909,19 @@ tracks::set_data(tracks::tracks["game/monaco"], [](tracks::TrackData &d) { d.lap
 ```text
 [tracks] box mod.season-1950/f1_1950: race laps written (full race length; the race length option scales them): 3 write(s) in 4 set(s) (silverstone 52 -> 70); put back when the box is left
 [tracks] box race laps: 3 of 3 write(s) put back (the box was left)
+```
+- **A box's own data: dry compounds.** `per_package` applies `tyres` (`track.per_package` 1.1) like `laps`, in a Grand Prix box: at the box press into every track data set the box's setup mode can read, at the session load into the sets the session's query picks, and put back when the box is left. Each slot (`softer`, `medium`, `harder`) names a physical compound as `track.data` `tyres` names it, or one of the words `softer`, `medium` and `harder`: the compound the track's own data runs in that slot. `"harder"` in all three slots gives the box one dry compound on every track, whatever the data set. An empty or missing slot keeps the track's own. `TrackDataTrack` +0x48, +0x50 and +0x58 hold the track's `TyreData` `compound_softer`, `compound_medium` and `compound_harder` as pointers to rows of the game's physical compound table (the reader 0x142e44b50 stores `Game_Gdb_ReadStatIdRow`'s result). When a car's tyre component starts, the slot table rebuild (0x142e9e6c0) hands the session track's +0x48 to the slot build (0x142e9e540): each dry option of the class takes the compound whose stat id is the first byte of the track's pointer. So the core only writes pointers the game itself holds: the slot word copies the track's own pointer, and a compound name takes the pointer a stock track's data holds for that name (from the seeded `track.data` records of `f1_2025`, `sprint_f1_2025`, `f1_2026` and `sprint_f1_2026`). A name no stock track holds is logged and its slot keeps the track's own. The badge follows the slot, not the compound: a one-compound box still shows Soft, Medium and Hard (a `lang.string` record can rename them). Careers keep their own data sets and are not written. Not tested in game.
+
+```json
+{ "track.per_package": {
+    "f1_1950/silverstone": { "package": "mod.season-1950/f1_1950", "track": "game/silverstone",
+                             "tyres": { "softer": "harder", "medium": "harder", "harder": "harder" } }
+} }
+```
+
+```text
+[tracks] box mod.season-1950/f1_1950: dry compounds written: 8 write(s) in 4 set(s) (silverstone softer -> harder, silverstone medium -> harder); put back when the box is left
+[tracks] box dry compounds: 8 of 8 write(s) put back (the box was left)
 ```
 - **The box's track list: logged, not shown.** The core works out each box's list and writes it to the log and `catalog.json`. The track select screen still shows its own list, built from view-model nodes (`track_data.track_list`, `track_info.gm_track_list`). `ui.track_select.build` sees the Grand Prix and championship settings lists after they are built, as a row count only; Time Trial's carousel builder isn't found, and a handler can't change a list.
 - **Time Trial tabs:** the Time Trial track select is a list with a **Base** and an **Addon** tab. The core fills the tab's list (`track_tab_list`) with references to the screen's `track_list` entries; a track is on the Addon tab when the track base has it from an addon (a record or a track made for 1.5), and every other entry stays on Base. Confirming a track works as before, so the guard still checks it. `SWOFTY_TRACK_TABS=0` turns the tabs' native side off. The list is a copy of the Grand Prix rounds list with `handleInput` on: a list takes no input of its own by default (Grand Prix moves its list with key listeners), and the stock carousel had it on. Its rows are new scenes (`swofty_tt_track_*.idf`) that drop the round column and show the circuit length (`base_track.stats.CircuitLength_kilometers.value`) at the right.

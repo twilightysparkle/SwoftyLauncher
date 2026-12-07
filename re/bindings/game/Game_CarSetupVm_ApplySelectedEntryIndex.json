@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_CarSetupVm_ApplySelectedEntryIndex(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140c1d4b0 (RacingPC lab re_groups/_decomp);xref:0x140c1ce20",
-  "notes": "Resolves the node held at vm+0x76c0 through its reference chain (max 0x62 hops), takes a weak ref, and compares it with the six entry nodes at vm+0x76e0+i*0x120 to get index 0..5 (returns if none match). Passes the index to 0x140c0ea50(vm+0x268,idx), calls Game_CarSetupVm_UpdateFuelRange and, when (vm+0x268)->+0x28->+0x9f40 == 100, the two diff range updaters; writes idx to vm+0x7e68 and +0x7e69, sets the six bool nodes at vm+0x77e0+i*0x120 to false and the chosen one to true, then releases the ref. Caller 0x140c1ce20 (car-setup VM message handler) runs it on message hash 0x6ffbb046 before re-registering Car_Setup_OnValueChanged on the setting nodes; good hook to see which of the 6 entries is selected. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140c1d4b0 (RacingPC lab re_groups/_decomp);xref:0x140c1c3a6,0x140c1c964",
+  "notes": "Resolves the focused handle (this+0x76c0, follows parent chain via vt+0x58 up to 0x63 steps, refcount +0x24 held), compares it with six entry handles at this+0x76e0+k*0x120 (k=0..5) to get index; calls 0x140c0e110([this+0x268],index), Game_CarSetupVm_UpdateFuelRange and, when the mode field is 100, the DiffHighSpeed/DiffPreload range updates; stores index at +0x7e68/+0x7e69; sets Vm_NodeSet_Bool false on all six nodes (+0x77e0..) and true on the selected one."
  },
  "signature": {
   "id": "game.car_setup_vm_apply_selected_entry_index",

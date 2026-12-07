@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144688ff0.c;xref:0x14450e22f,0x14468ef3b",
-  "notes": "param_1 = Engine (+0x252c, car at +8): a = curve(+0x5d8); b from curve +0x28 at xmm1/([cfg+0x150]^[+0x158]) * ([+0x140]^[+0x148]); blended with +0x8c0^+0x8c8 by cfg+0x698 and clamp((cfg+0x680-2)/2,0,1)*+0x252c; returns v*clamp(1 - param_3/(v/(v+b)),0,1)."
+  "notes": "Body read: float math from two curve evaluations (0x142e88290 Car_Spline_EvalObfuscated on this+0x5d8 and this+0x28), obfuscated factors at (this->+8)->+0x538 and +0x548, clamp of 1 - p3/(a/(a+b)) to [0,1], returns a*that. One caller 0x14468ef3b lies in Car_FuelTank_StepBurn. Physical meaning of inputs/output not proven."
  },
  "signature": {
   "id": "car.fuel_tank_compute_flow",

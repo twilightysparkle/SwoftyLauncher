@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144655640.c;xref:0x14462b147,0x14462b18e,0x14462b1cd,0x14462b253,0x14462b30e,0x14462b337,0x14462b41f,0x14462b450,0x14462b476,0x14462b523,0x14462b5b3",
-  "notes": "(chassis, name, bones[3], attachIdx): AABB of up to 3 bone positions from the pose ([[car+0xe0]+0x38]); Car_Create_DetachablePart(car+0x2c8, name, bone id, params, scale) (random scale when rule list empty); first rule in +0x88..+0x90 (stride 0x30) whose substring matches the part name sets attach type part+0x160 (1/2/3) and anchors ('suspension_f' sign); part pushed to +0x110..+0x120. (lane owner review requested) Better name: Car_Damage_CreatePartFromBones (bound record keeps its name)."
+  "notes": "Creates a detachable part via Car_Create_DetachablePart 0x144661440(owner+0x2c8,key16=*param_2,u32 from node-id table[param_3[0]],param block,float) from skeleton nodes param_3[0..2] (-1=unused): reads node translations (3x4 matrices, stride 0x30), AABB centre/extent. Sets part byte +500, matches names in list [p+0x88..0x90] (stride 0x30) by strstr incl. 'suspension_f', fills mode +0x160 (1/2/3) and anchor vectors, then appends part to vector [p+0x110]. Called from Car_Chassis_Build 0x144628190. Better name: Car_Suspension_AddDetachablePart (bound record keeps its name)."
  },
  "signature": {
   "id": "car.suspension_bind_skeleton_nodes",

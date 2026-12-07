@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140240d40.c;xref:0x14023e2f6,0x140340bc5",
-  "notes": "CutSceneScript::setGridLocation(script, slot, ?, layout): slot must be < 32 (else logs FAILED); reads the grid matrix from track markup (global 0x14601f5c8)+0x98 at [layout*0x100 + 0x38 + slot*8] (+0x20..+0x58) and writes it to the script world transform this+0x470..+0x4af with pitch/roll removed (upright). 24 callers (grid cutscenes). Addon: move grid cutscenes to another grid slot or a custom track grid; the source of grid scene placement. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3116)"
+  "notes": "slot<32 plus layout resolved through VehiclePlacementSystem [[0x14601f5c8]+0x98]; requests at layout*0x100+0x38+slot*8. Crew/people stand at the real car grid slots; no separate grid-people marker."
  },
  "signature": {
   "id": "game.cut_scene_script_set_grid_location",

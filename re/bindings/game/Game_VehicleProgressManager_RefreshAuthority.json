@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143266ed0.c;xref:0x14325b635,0x14582dbc0",
-  "notes": "Re-reads the local machine id (+0x18/+0x19), then for each VehicleProgressSync (+0xf8..+0x1d0) recomputes local/remote flags (+0x7c bits 1/2) vs owner +0x78 and updates physics +0x9ea8; logs authority changes. Addon: runs on host migration / ownership change. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2770)"
+  "evidence": "decomp:re/decomp/143266ed0.c;xref:0x14582dbc0",
+  "notes": "Vtable cell 0x14582dbc0 (neighbours 0x1432669b0, 0x143267140 are code). Reads two values from this+0x28->+0xd8 vtable slots 0x18/0x10 into bytes this+0x18 and +0x19, copies to this+0x40->+8 and this+0x48->+0x69; loops the 25 slots this+0xf8..0x1d0: for flagged entries (+0x7c bit3) updates local flag bits 2/1 by comparing their owner byte with +0x19, mirrors into car state +0x9ea8/+0x9eb0, may call FUN_143273be0; logs \"Authority of vehicle %d given to %d local: %s\"."
  },
  "signature": {
   "id": "game.vehicle_progress_manager_refresh_authority",

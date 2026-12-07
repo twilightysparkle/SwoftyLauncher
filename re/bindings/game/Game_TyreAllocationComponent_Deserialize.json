@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140bd16a0.c;pat:log-message-cxx;xref:0x14567a9b8",
-  "notes": "TyreAllocationComponent::deserialize(bitstream) (vtable cell 0x14567a9b8): reads an 8-bit version (logs 'deserialize() v%03d'; only 0 continues), then a 16-bit driver key (14-bit id, 2-bit type), logs 'received data for instance %s', finds the allocation in this+0x20..+0x28 and reads it with 0x142e8deb0; none -> logs 'no weekend allocation, ignoring it'. Underflow sets stream+0x28. (lane owner review requested)"
+  "notes": "Vtable cell 0x14567a9b8 (list at this+0x20/+0x28). Reads 8-bit version (logged 'TyreAllocationComponent::deserialize() v%03d'); if non-zero returns 1. Else reads 16 bits: id = low 14, type = bits 14-15, finds matching entry in list (u32 at [entry+8]: low byte type, high 16 id) and calls Car_TyreSets_Deserialise 0x142e8deb0(entry, stream); no match logs 'no weekend allocation, ignoring it'. Short data sets stream error +0x28. Always returns 1."
  },
  "signature": {
   "id": "game.tyre_allocation_component_deserialize",

@@ -238,7 +238,7 @@ A report from a `career.loaded` handler that runs off the flow thread is queued:
 
 ```json
 { "lineup": {
-    "year": 2017, "why": "season start", "visuals": true, "player_team": 476,
+    "year": 2017, "why": "season start", "visuals": true, "player_team": 476, "player_numbers": false, "player_team_leaves": false,
     "moves": [ { "driver": 7, "team": 476, "seat": 0, "car": 212, "holder": 5, "mate": 9 } ],
     "repositions": [ { "driver": 9, "seat": 1 } ],
     "releases": [ 5 ],
@@ -249,8 +249,9 @@ A report from a `career.loaded` handler that runs off the flow thread is queued:
 
 - **moves:** the driver takes `seat` (0 or 1) of `team`, with that seat's row as the template, else his new teammate's, else any row of the team. `holder` and `mate` name the seat's row and the teammate's row by driver; without them, or at -1, they're the team's rows on that position and the other. `car` is used when the template row has none (-1: none given).
 - **cars and looks:** written only when `visuals` is true.
-- **numbers:** never written on the player's row.
+- **numbers:** never written on the player's row. In My Team, numbers on the player's team's other rows (his teammate's) are written only when `player_numbers` is true; otherwise they are refused with the team's other rows.
 - **player_team:** the team the line-up seats the player at, or -1. A moved player signs with that team only.
+- **player_team_leaves:** My Team only. True when the player's team leaves the grid this season and he is about to move to another team: the other rows of his team may then be moved and released like any AI row, so they reach their seats of the year before the move. His own row and his team's seats are still never written.
 
 The report the core writes:
 

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f2fee0.c;pat:log-message-cxx;xref:0x1457f6800",
-  "notes": "Read in full: logs 'VehicleLapTimesSystem::onHostMigrated() - Re-Sending Last Seen Sector Crossings' (LAPTIMES), walks the linked list at [this+0xc8] and for each node logs 'Resending LAST SPLIT (%d/%d) for vehicle Ix %d' and re-posts node+0x18 through 0x14402e500 on this+0x68 (mode 1). Vtable cell 0x1457f6800. (lane owner review requested)"
+  "notes": "Vtable slot cell. Logs LAPTIMES 'VehicleLapTimesSystem::onHostMigrated() - Re-Sending Last Seen Sector Crossings', then for each node of circular list (+0xc8) logs 'Resending LAST SPLIT (%d/%d) for vehicle Ix %d (time %+1.2fs)' and calls 0x14402e500(this+0x68,1,node+0x18,0,0)."
  },
  "signature": {
   "id": "game.vehicle_lap_times_system_on_host_migrated",

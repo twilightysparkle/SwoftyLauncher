@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1434c03c0.c;xref:0x1434c00ac,0x1434ce856,0x1434d1336,0x1434d18c6",
-  "notes": "Dispatcher, not a reset: rec = [ctx+0x938+car*0x10] (null -> return); box = rec+0xe0 == 99 ? 0xc : rec+0xe0>>1; returns when type (arg4) == 6 or rec+0xe0 > 0x17; type 0 0x1434c0600, 1 0x1434c0fb0, 2 0x1434c1c00, 3 0x1434c2870, 4 0x1434c3520, 5 0x1434c1780; false result / bad type records a stack backtrace (code 0x58). Callers: Game_Pitlane_Multiplayer_resetToTrack, 0x1434ce470, Game_PitLane_PutVehicleInPitBox, Game_Pitlane_Multiplayer_teleportToGarage. (lane owner review requested) Better name: Game_PitLane_BuildPitSplineByType (bound record keeps its name)."
+  "notes": "Body read: entry = this+0x938+param_3*0x10; null -> return; state = entry+0xe0 (>=0x18 or mode 6 -> return); mode param_4 0..5 dispatches FUN_1434c0600/0fb0/1c00/2870/3520/1780, error code 0x58 into TLS slots if a mode 2-4 callee returns 0. Callers 0x1434c00ac (Game_Pitlane_Multiplayer_resetToTrack), 0x1434ce856, 0x1434d1336, 0x1434d18c6."
  },
  "signature": {
   "id": "game.pitlane_apply_vehicle_reset_state",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140b87770.c;pat:log-message-cxx;xref:0x145674540",
-  "notes": "Vtable cell 0x145674540. Own log '...::serialize()'. Writes an 8-bit header, then 10 entries from this+0x30..+0xa8 (step 0xc): 16-bit packed key, ranged int +4 (5 bits), byte +8; returns 1. (lane owner review requested)"
+  "notes": "Vtable cell 0x145674540 (neighbours code ptrs). Logs 'ChampionshipQualifyingTyreComponent::serialize()'. Bit-writer on param_3 (buffer ptr +8, bit pos +0x20, size +0x1c): writes an 8-bit header then loops entries at this+0x30..+0xa8 stride 12 (ten): 16-bit ((dword<<14)|word+2), FUN_1439247d0(param_3,dword+4,-1,5), and byte +8 (8 bits)."
  },
  "signature": {
   "id": "game.championship_qualifying_tyre_component_serialize",

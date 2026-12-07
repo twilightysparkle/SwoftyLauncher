@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140362900.c;pat:log-message-cxx;xref:0x14036234f,0x140362364,0x140362379",
-  "notes": "(this, script, position): maps race result position to vehicle id via [[0x14601f5c8]+0xb0]+0x108[pos] and the entrant list (byte +0x82), logs 'Attempt to bindToVehicle() using vehicle id', calls vfunc +0x2f0 (bindToVehicle). Called by Game_Podium2019CutSceneScript_Starting. (lane owner review requested)"
+  "notes": "Log tag CUTSCENE_PODIUM with method string PodiumBaseCutSceneScript::bindToVehicleWithResultInRace. If param_2 != 0: param_3 indexes the pointer vector at [[0x14601f5c8]+0xb0]+0x108; first byte of that element is matched against byte +0x82 of 0x88-stride entries from a vcall +0xa0 list (default 0xff); logs \"Attempt to bindToVehicle() using vehicle id [%d]\", then vcall +0x2f0 on this with (param_2, id, 0...)."
  },
  "signature": {
   "id": "game.podium_base_cut_scene_script_bind_to_vehicle_with_result_in_race",

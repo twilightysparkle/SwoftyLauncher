@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "pat:log-channel-PAD_ASSISTS;decomp:re/decomp/1446cb880.c;xref:0x145bfcbf0;kb:subsystems/car.md#assists",
-  "notes": "This is the F1Assists READER (Car_Read_F1Assists; data-class vtable 0x145bfcbe0 slot 2; name kept for its signature). Loads twelve 0x2a8 CarSpline objects via Car_Assets_FindSpline (+0x10 SteerOutRateVSSpeedSpline .. +0x17f8 BrakeVSRearPeakSlipRatioProportionWetSpline, +0x1aa0/+0x1d48 drift splines), the XOR scalars +0x1ff0..+0x20c8 (MinimumSteeringLock .. WheelSteeringDeadzoneIncrement), then the SteerModel*0..2 keys by formatted name. Log channel PAD_ASSISTS ('Failed to load m_steerOutRateVSSpeedSpline spline.'). structs/CarAssists.h  | renamed 2026-10-28 from Car_PadAssist_LoadSteeringSplines: it is the F1Assists data-class reader (vtable 0x145bfcbe0 slot 2), see car.md#assists"
+  "evidence": "pat:log-channel-PAD_ASSISTS;decomp:re/decomp/1446cb880.c;kb:subsystems/car.md#assists;xref:0x145bfcbf0",
+  "notes": "Read in full. Vtable cell 0x145bfcbf0 (F1Assists data class, neighbours code ptrs). Reads 10 named splines at this+0x10+k*0x2a8 (SteerOutRateVSSpeed..BrakeVSRearPeakSlipRatioProportionWet), 2 DriftThrottle splines, 13 XOR-pair floats +0x1ff0..+0x20c0, 3x SteerModelSpeed/MaxLock/SteerInertia/InputStiffness/CounterSteerStiffness into +0x20e0 (stride 0x14). Empty splines get defaults; empty wet splines are copied from dry."
  },
  "signature": {
   "id": "car.pad_assist_load_steering_splines",

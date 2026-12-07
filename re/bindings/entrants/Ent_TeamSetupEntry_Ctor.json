@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "entrants",
   "proto": "void *Ent_TeamSetupEntry_Ctor(void *self, void *alloc, void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142788370 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x14279f2c0",
-  "notes": "Whole body read. Base constructor: vt 0x1457a1ae0 then 0x1457a1b20 at +0x00; alloc at +0x08, +0x258 and +0x278; u16 src+0 -> +0x10, u8 src+2 -> +0x12; inline string {vt 0x1456156a0 at +0x18, cap 0x200 at +0x20, ptr +0x28, chars +0x30} copied from src+0x20; qword src+0x220 -> +0x230; shared pointer src+0x228/+0x230 copied to +0x238/+0x240 (refcount +1); +0x248..+0x257, +0x260..+0x277 and +0x280..+0x29b zeroed. Releases the shared pointer held in src (src is consumed). Caller Ent_TeamSetup_RebuildFromRows 0x14279f2c0 allocates 0x2a8- and 0x2a0-byte objects, calls this, and for the 0x2a8 one then sets the derived vt 0x1457a1b00 and +0x2a0/+0x2a4. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142788370 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x14279d8ef,0x14279da06",
+  "notes": "Constructor copying a source struct (param_3: u16 at +0, byte at +2, 0x200-byte buffer at +0x20, 8-byte field +0x220, refcounted ptr +0x230) into object with vtables 14579f9a0 then 14579f9e0, owner param_2 stored at +0x08/+0x98; shared-ptr refcount inc/dec with release virtuals."
  },
  "signature": {
   "id": "entrants.team_setup_entry_ctor",

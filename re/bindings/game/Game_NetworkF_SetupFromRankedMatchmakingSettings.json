@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1430a9610.c;pat:log-message-method;xref:0x14315b818,0x14315c262",
-  "notes": "Logs 'setupFromRankedMatchmakingSettings()' (NETWORK/F). Reads a settings block (param_2: u32 mode at +0, bytes at +4, +0xd..+0x11) and pushes each value into session option objects at this+0x4a8..+0x4e0 (vtbl+0x10 get, +0x18 set) and setters 0x14309fe00, 0x1430a01f0, 0x1430a0390, 0x1430a0520; reads option mp_unsafe_pit_release. Callers 0x14315b6a0, 0x14315be10. (lane owner review requested)"
+  "notes": "Logs 'setupFromRankedMatchmakingSettings()' (channel NETWORK/F). Applies settings struct param_2 via Sess_Option_Set ParcFermeRules, VehicleDamage, CollisionsEnabled, CollisionsOffFirstLapOnly, RaceStarts, SafetyCarFrequency/Mode, FormationLap, CornerCuttingMode, RulesAndPenaltiesMode, MpGhostSettings, Game_Ui_NotifyAiStrength, option mp_unsafe_pit_release, plus widgets +0x4d0..+0x580. Ends enqueueing a 0x10-byte message (vtable 0x145823928) and Ne_Event_Set. Better name: Game_Network_SetupFromRankedMatchmakingSettings (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_f_setup_from_ranked_matchmaking_settings",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1430cf8d0.c;xref:0x1430cfbcd,0x1430e07a6",
-  "notes": "Host (role +8 < 2): walks registered network safety cars (hash set +0x48/+0x50, count +0x58); for ids whose vehicle no longer exists sends unregister message {grp 7,id 0x3a, car id} and compacts the table. Addon: online safety car registration lifecycle. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2750)"
+  "notes": "Runs if int +8<2 and count +0x58!=0. Walks occupied slots of the open-addressing table (slots +0x48 stride 0x20, key byte slot+8, ctrl bytes +0x50). For each key searches list (obj+0x28)->+0x48..+0x50 for a node whose [[node]+0x18]+0x58 object has byte +0xe8==key (key -1 if that ptr is 0). If none: posts msg {0x3a00000007,key} via func_0x14402e500, logs [SAFETY_CAR] unregistering network safety car(%d). (NETWORK) and erases the slot (shift-back), count-1. Called from Game_NetSafetyCar_Refresh."
  },
  "signature": {
   "id": "game.net_safety_car_unregister_stale",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f032b0.c;xref:0x142eff7a4,0x142f003c9",
-  "notes": "AutoResetToTrackSystem: setController(vehicle, AI, RESET_TO_TRACK) and teleports the car back ('Teleporting vehicle %d. Progress when left the track was …'). L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x142eff7a4, 0x142f003c9); the body itself references 'AUTO_RESET_TO_TRACK' / 'Teleporting vehicle %d. Progress when left the track was %0.4f. Time when left is %0.4f. New pro'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Message handler (delegate [fn,this] built by Game_AutoResetToTrack_SubscribeMessages at lea 0x142eff7a4; also lea at 0x142f003c9 in Unsubscribe). Car idx = byte msg+0x10. Computes new track progress via owner vcalls +0x148/+0x158 (progress when left + time-scaled offset), logs 'Teleporting vehicle %d. Progress when left ...' under AUTO_RESET_TO_TRACK, posts a teleport message (type 0x1457b7940) with vcall +0x138 value, updates per-car 0x18-stride slot (+0xe0..+0xe9), then clears/sets bit 0x800 in car flags (+0x9ea8). Name kept."
  },
  "signature": {
   "id": "game.auto_reset_to_track_teleport",

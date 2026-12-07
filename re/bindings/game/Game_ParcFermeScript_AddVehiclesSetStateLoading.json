@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140276200.c;xref:0x1455f7868,0x1455f7b78,0x145601908,0x145601c98,0x145602028",
-  "notes": "setStateLoading slot: up to 4 vehicle asset entries from 0x140248f90 are added with 0x140234750(this, id, 1), logs 'setStateLoading %p %s' (CUTSCENE_SCRIPT_VERBOSE, name from vcall +0x28), starts the asset group load 0x1402360f0 and sets state this+0x40 = 1. Vtable cells listed in xref (5 cells: 0x1455f7868, 0x1455f7b78, 0x145601908, 0x145601c98, 0x145602028). (lane owner review requested)"
+  "notes": "Vtable slot (this): four times FUN_140248f90 -> if non-null 140234750(this,*id,1); logs 'setStateLoading %p %s' (channel CUTSCENE_SCRIPT_VERBOSE) when debug hash hits; calls 1402360f0(this); sets int this[8]=1. Podium/parc ferme link only via class guess."
  },
  "signature": {
   "id": "game.parc_ferme_script_set_state_loading",

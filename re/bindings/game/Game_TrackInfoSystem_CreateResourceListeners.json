@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_TrackInfoSystem_CreateResourceListeners(void *tis)",
-  "evidence": "decomp:re/decomp/1447942a0.c;xref:0x145c067c8;doc:re/db/subsystems/game.md",
-  "notes": "Creates listeners TIS+0xcd8/+0xce0/+0xce8 (vtables 0x145c06e00 TrackInfoTex / 0x145c06e70 / 0x145c06ee0) and registers them via 0x143995650([[TIS+0xcf0]+0x68], listener, 1). Type tags from 0x14479fda0: TrackInfoData 0x146ce8de0, TrackInfoTex 0x146ce8df0, TrackInfoBinary 0x146ce8e00 (wx-drive, static) | findings from PR #471 by vogtmarcel07-cloud L2 2026-11-14 (engine-re round 2): decomp read; 1 reference(s) (0x145c067c8). raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1447942a0.c;doc:re/db/subsystems/game.md;xref:0x145c067c8",
+  "notes": "Vtable slot (cell 0x145c067c8). Allocates three listener objects from allocator [self+0x10] (vtables 0x145c06e00, 0x145c06e70, 0x145c06ee0; the last is 0x3b0 bytes, default-initialised, +0x2c4 = 100.0f) into self+0xcd8/+0xce0/+0xce8, inserts a type key into map param_2+8 (0x143fa5890), registers each via 0x143995650 on [[self+0xcf0]+0x68]; a null alloc logs error 0xc via the TLS error ring. Vtable 0x145c06e00 = TrackInfoTex listener per KB."
  },
  "signature": {
   "id": "game.track_info_system_create_resource_listeners",

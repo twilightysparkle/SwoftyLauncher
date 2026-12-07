@@ -11,6 +11,8 @@
 #include "core/boxes/box_options.hpp"
 #include "core/boxes/tt_loaded_logic.hpp"
 
+#include <optional>
+
 namespace era_picker {
 
 namespace {
@@ -430,6 +432,67 @@ void era_session_load()
     follow_loaded_list(seen);
 }
 
+namespace {
+
+struct PointsStore {
+    std::mutex lock;
+    std::optional<SwoftyPointsSystem> system;
+};
+
+PointsStore &points_store()
+{
+    static PointsStore s;
+    return s;
+}
+
+void points_set(std::optional<SwoftyPointsSystem> system)
+{
+    PointsStore &st = points_store();
+    std::lock_guard<std::mutex> g(st.lock);
+    st.system = system;
+}
+
+}
+
+void era_points_capture()
+{
+    uintptr_t slot = swofty::api ? swofty::api->resolve("g_Game_Manager") : 0, mgr = 0, ctx = 0, holder = 0, setup = 0, mode = 0;
+    if (!slot || !mem::read(slot, mgr) || !mgr || !mem::read(mgr + offsetof(swofty::game::GameManager, mode_context), ctx) ||
+        !ctx || time_trial(reinterpret_cast<void *>(ctx)) || !mem::read(ctx + MODE_SETUP, holder) || !holder ||
+        !mem::read(holder + SETUP_MODES, setup) || !setup || !mem::read(setup + SETUP_GAME_SETUP_MODE, mode) || !mode)
+        return points_set(std::nullopt);
+    logic::Readable ok = [](const void *p, size_t n) { return mem::readable(p, n); };
+    uintptr_t scenarios_slot = swofty::api->resolve("g_Game_Scenarios");
+    const uint8_t *scenarios = nullptr, *begin = nullptr, *end = nullptr;
+    logic::peek(ok, reinterpret_cast<const void *>(scenarios_slot), 0, scenarios);
+    logic::peek(ok, scenarios, logic::SCENARIOS_PRESETS_BEGIN, begin);
+    logic::peek(ok, scenarios, logic::SCENARIOS_PRESETS_END, end);
+    auto active = logic::active_points(ok, reinterpret_cast<const uint8_t *>(mode), begin, end);
+    if (!active)
+        return points_set(std::nullopt);
+    std::string box;
+    {
+        std::lock_guard<std::mutex> g(hold.lock);
+        if (box_rules.points.wrote(active->race_preset))
+            box = box_rules.points.name();
+    }
+    points_set(logic::points_report(*active, box));
+}
+
+void era_points_clear() { points_set(std::nullopt); }
+
+int era_points_system(SwoftyPointsSystem *out)
+{
+    if (!out)
+        return SWOFTY_ASSET_INVALID;
+    PointsStore &st = points_store();
+    std::lock_guard<std::mutex> g(st.lock);
+    if (!st.system)
+        return SWOFTY_ASSET_LATE;
+    *out = *st.system;
+    return SWOFTY_ASSET_OK;
+}
+
 bool era_session_unlisted(std::string &list)
 {
     std::lock_guard<std::mutex> g(unlisted.lock);
@@ -470,6 +533,7 @@ void drop_setup_pointers()
     box_rules.grid_log.forget();
     box_rules.career_log.forget();
     forget_career_rules();
+    runtime::era_points_clear();
     std::string line = logic::availability_drop_line(p);
     if (!line.empty() && !availability_guard.logged_dropped.exchange(true))
         swofty::log("[era] %s", line.c_str());

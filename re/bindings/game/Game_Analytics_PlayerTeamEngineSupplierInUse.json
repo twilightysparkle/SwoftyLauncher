@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14071ea80.c;pat:log-channel-TELEMETRY;xref:0x1406dbab4,0x1406fdc0e",
-  "notes": "Bus handler: lea 0x1406dbab4 in subscribe-all 0x1406d8470 (->0x143987810), lea 0x1406fdc0e in unsubscribe-all 0x1406fd6c0. Allocs 0x90 record (ctor 0x140473a80), copies msg fields, baseCtx by 0x14077bb90 'engine_supplier_in_use_report', pushed to static queue (guard 0x14604d080) under CS; logs TELEMETRY 'Player team engine supplier in use'. (lane owner review requested)"
+  "notes": "Returns 0 unless byte arg2+0x15 set. Allocs 0x90 event, sets +0x60=(u16)(u32@arg2+0x10<<14|u16@arg2+0x12), +0x64=byte arg2+0x14, +0x68=arg2+0x15; looks up byte arg2+0x14 in 16-byte table at *(arg1+0x209f0)+0x500; FUN_14077bb90(arg1,id,\"engine_supplier_in_use_report\",0xff). Pushes id into mutex-guarded global ring capped at 0x40 entries of 0x18 bytes (oldest dropped). Logs TELEMETRY 'Player team engine supplier in use' when enabled."
  },
  "signature": {
   "id": "game.analytics_player_team_engine_supplier_in_use",

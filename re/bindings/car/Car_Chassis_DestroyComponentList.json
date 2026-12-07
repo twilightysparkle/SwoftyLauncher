@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14476a690.c;xref:0x144629410,0x14473d39f",
-  "notes": "(alloc*, obj) deleter: virtual destructor on each 0x38 element of obj+0x28..+0x30, frees it (allocator obj+0x20); for each 0x1f8 element of obj+8..+0x10 frees inner vectors +0x80/+0xa0 and the callable at +0x58 (inline buffer +0x20); frees that vector (allocator obj+0); tail-calls alloc vcall +0x38(obj). (lane owner review requested)"
+  "notes": "Destroys an object: runs vtbl+0 dtor on 0x38-byte elements of vector at +0x28/+0x30, frees it via allocator vtbl+0x38, then clears 0x1f8-byte elements of vector at +0x8/+0x10 (frees inner vectors at +0xa0/+0x80, releases ptr at +0x58) and frees param_2 via param_1 vtbl+0x38. Chassis/component role not shown by the body. Better name: Car_Unk_14476a690 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.chassis_clear_component_list",

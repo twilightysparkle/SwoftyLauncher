@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "session",
   "proto": "void Sess_Load_EntrantHeadStartOverrides(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142d1f6c0 (RacingPC lab re_groups/_decomp);xref:0x142d32dc0",
-  "notes": "Rebuilds the 0x18-byte per-entrant array at self+0x3f8/+0x400/+0x408 (allocator +0x3f0) from the race entrant list (0x88-byte records at +0x20..+0x28 of the object returned by session vtable+0xa8). For entrant i it reads the gamedb row i (0x218 bytes, from (self+0x350)+0x338) fields participating (+1), head_start_time (+4), ai_difficulty_override (+8, clamped to max 1.0) and use_standard_driver (+0x10); +0 is the entrant byte +0x82, +0x12 the entrant u32 +0x50, +0xc stays -1.0. When use_standard_driver is set it writes the string standard_driver into the matching 0xa0-byte entry of the session list at +0xfb0, or appends via 0x1407a0b70."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142d1f6c0 (RacingPC lab re_groups/_decomp);xref:0x142d30839,0x142d34f14",
+  "notes": "scenario entrant row: participating, head_start_time, ai_difficulty_override, use_standard_driver, standard_driver(label->driver). Scenario/challenge setups only (callers also read delay_timer/start_lights_duration), not the Grand Prix grid. Better name: Game_ScenarioEntrant_ParseRow (bound record keeps its name)."
  },
  "signature": {
   "id": "session.load_entrant_head_start_overrides",

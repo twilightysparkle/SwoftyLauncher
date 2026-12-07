@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "decomp:re/decomp/1411c04f0.c;xref:0x140bc8f9c",
-  "notes": "noreturn: throws out_of_range \"invalid bitset position\" (string 0x14561370e). Stub 1 of 3 identical; 48 callers (Ai_DriverVariation_ApplyEntry, Career_DriverMarket...)."
+  "notes": "Noreturn throw of invalid bitset position; called by mask builder, both branding getters and loader on mode/season id >= 32."
  },
  "signature": {
   "id": "core.bitset_throw_invalid_position_a",

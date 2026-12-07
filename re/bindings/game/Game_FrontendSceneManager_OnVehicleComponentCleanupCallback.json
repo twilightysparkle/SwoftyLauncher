@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428c8af0.c;pat:log-message-method;xref:0x1428c8259",
-  "notes": "Callback registered by lea at 0x1428c8259 in 0x1428c8040. Same pattern as 0x1428c85f0 for cars: vector this+0x6fd8 (stride 0x6990, placement via 0x1428c5cc0), pending list +0x70c8 (field +0x68d8 cleared), main car +0x1d0 (0x1428daa30), then 0x1428dbb80(this,id) per id. Log '%s() - Cleaning up vehicle placement pointers'. (lane owner review requested)"
+  "notes": "Callback closure stored at 0x1428c8259 (registered via func_0x14037f650 on (this+0x50)+0x1c8). Logs 'onVehicleComponentCleanupCallback - Cleaning up vehicle placement pointers'. For each car slot (this+0x6fd8, stride 0x6990) whose placement (func_0x1428c5cc0) == param_2: logs 'Placement component for Car [%u] was killed', releases refcount at ptr+4, clears +0x18/+0x38, collects id u16 +0xb8; same for pending list (this+0x70c8, node[0xd1b]) and primary car (this+0x1d0 -> func_0x1428daa30); then func_0x1428dbb80(this,id) per collected id."
  },
  "signature": {
   "id": "game.frontend_scene_manager_on_vehicle_component_cleanup_callback",

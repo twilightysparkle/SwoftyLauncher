@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14145d2b0.c;xref:0x1413cc51d,0x142e82773,0x142f3e3ae,0x14371027e,0x144450075,0x1446453fb",
-  "notes": "Read in full: (obj, componentName, propName, value*) - finds component by name in list obj+200 (strcmp 0x14535d850), else creates one (vcall +0x30, type 100) and attaches it (+0x28), then calls component vcall +0x20(propName, typed value vt 0x1456e6fd0). Used for WorldObject.transform (0x40 bytes) at 0x142f3e3ae. Error path records the code in TLS + backtrace ring. Not a model-name resolver. (lane owner review requested) Better name: Game_WorldObject_SetComponentPropMatrix (bound record keeps its name)."
+  "notes": "Param_1 entity descriptor: list at [[this+0xc8]+0x10] of {name char*, next, component}. Looks up param_2 (component name, e.g. \"WorldObject\") with strcmp 0x14535d850; if absent calls vslot +0x30(100,0,&out) then +0x28(name,out); then vslot +0x20(component, param_3 property name e.g. \"transform\", &{tag vtable 0x1456e6fd0, value ptr param_4}). Error code kept in TLS list and 5-entry ring. Byte-identical twin 0x142eefe50 with tag 0x1457f3430. Better name: Game_EntityComp_SetProperty_TagA (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_spawning_resolve_model_name_a",

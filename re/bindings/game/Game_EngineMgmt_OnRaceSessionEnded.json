@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1411d5860.c;xref:0x1411d24b6",
-  "notes": "EngineManagementComponent handler: only for session types 15..17 (vfunc+0xa8 -> +8) and when no red-flag/abort state ([mgmt+0x308]+0xf0 bit check) and +0x10 != 2: same component-slot grid penalty apply/clear as Game_EngineMgmt_ClearRaceGridPenalties; post-session penalties only when mgmt+0x320 is null; then 0x1411cdca0. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2281)"
+  "evidence": "decomp:re/decomp/1411d5860.c;xref:0x1411d24b4,0x1411d439b",
+  "notes": "Not OnRaceSessionEnded: lea 0x1411d24b4 (in 0x1411d1b30) is the subscribe binding for MessageCareerHubClosed (0x14568e3b3), lea 0x1411d439b (in 0x1411d42a0) the unsubscribe. If session record (vcall +0xa8) type-0xf < 3 and two flag checks pass: walks 7 slots per 0xa60-byte entrant (0x1411cf930 / 0x1411d00e0), 0x14356bb00, and if this+0x320 == 0: 0x143575170, log RULES clearRaceGridPenalties, 0x1435656c0(..,2). Always ends with 0x1411cdca0. Better name: Game_EngineMgmt_OnCareerHubClosed (bound record keeps its name)."
  },
  "signature": {
   "id": "game.engine_mgmt_on_race_session_ended",

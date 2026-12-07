@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142a502d0.c;xref:0x14356d451",
-  "notes": "(sys, infr, playerIdx). Key penalty_tyre_regulations or safety_rating_tyre_regulations (+0x58: +0x388/+1000), template via 0x142a4cc50, built with 0x142a4eef0 if missing; fills [TYRE_0]/[TYRE_1] from infr tyre list (infr[0xf] entries, stride 0x18) and sets 'infringement'. Caller 0x14356bb00. (lane owner review requested) Better name: Game_Hud_PostTyreRegulationsInfringement (bound record keeps its name)."
+  "notes": "param_2 = array of 24-byte entries (count at +0x78). Key penalty_tyre_regulations, or safety_rating_tyre_regulations when param_1+0x58 has +0x388 and +0x3e8 set and +0x38->+0xd1 is 0. Count<2: [TYRE_0] gets the entry name (Game_Tyres_LookupCompoundsTable); else all but last joined by ',' fill [TYRE_0], last fills [TYRE_1]. Posts with keys message/infringement; uses Game_Hud_FindMessageTargetPlayer and BuildInfringementMessage. Better name: Game_Hud_PostTyreInfringementMessage (bound record keeps its name)."
  },
  "signature": {
   "id": "game.heat_map_post_tyre_infringement_message",

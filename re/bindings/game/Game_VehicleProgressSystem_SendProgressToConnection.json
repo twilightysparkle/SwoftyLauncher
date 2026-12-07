@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f0cde0.c;xref:0x142f077e4",
-  "notes": "RequestSessionData(connId): like the host-migration sender but for one connection (send mode 2) and flags formation-lap state (Sess_FormationLapLogic_IsActiveType0/OtherType) in the message. Called from Game_VehicleProgressSystem_OnRequestProgressMessage. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2485)"
+  "evidence": "decomp:re/decomp/142f0cde0.c;xref:0x142f077e3,0x142f0cdd4,0x142f0d004",
+  "notes": "Own log PROGRESS \"RequestSessionData(%d) - Sending new lap progress data message for vehicle %d, of lap %d, progress lap %d\" (param_2 = connection). If byte this+0x11a: per vehicle of vector this+0x38..0x40 passing a session-object filter, builds a message (tag 0x145800ec0, vehicle byte, two shorts from 0x1446046a0 fields) and sends it with 0x14402e500(this+0x90,2,&msg,0,param_2). Entered via add-rcx-0x58 thunks 0x142f0cdd0, 0x142f0d000 and a tail jmp."
  },
  "signature": {
   "id": "game.vehicle_progress_system_send_progress_to_connection",

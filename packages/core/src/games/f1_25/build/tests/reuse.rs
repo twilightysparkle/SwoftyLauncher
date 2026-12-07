@@ -435,6 +435,38 @@ fn reused(b: &Built) -> bool {
 }
 
 #[test]
+fn cached_play_accepts_installed_additions_and_defers_changed_builds() {
+    if loader_dir().is_some() {
+        return;
+    }
+    let (root, store, game) = reuse_fixture("cached-play");
+    let first = build(&store, "default", &game).unwrap();
+    let installed = game.dir.join(HOOK_PUT);
+    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::copy(&first.plan.added[HOOK_PUT], &installed).unwrap();
+    let cached = build_cached(&store, "default", &game).unwrap().unwrap();
+    assert_eq!(cached.buildhash, first.buildhash);
+    assert!(cached.reused);
+
+    std::fs::write(
+        store.addon_data_dir("t.hook").join("payload"),
+        br#"{"seats":{1}}"#,
+    )
+    .unwrap();
+    assert!(build_cached(&store, "default", &game).unwrap().is_none());
+    assert_eq!(std::fs::read(&installed).unwrap(), br#"{"seats":{}}"#);
+    std::fs::remove_file(&installed).unwrap();
+    let changed = build(&store, "default", &game).unwrap();
+    assert!(!changed.reused);
+    assert_ne!(changed.buildhash, first.buildhash);
+    assert_eq!(
+        std::fs::read(&changed.plan.added[HOOK_PUT]).unwrap(),
+        br#"{"seats":{1}}"#
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_hook_that_rewrites_its_output_with_the_same_bytes_keeps_the_build_reused() {
     if loader_dir().is_some() {
         return;

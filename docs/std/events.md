@@ -195,6 +195,8 @@ career.contract.decide           swofty/systems/career.hpp   career::events::Con
 career.contract.sign             swofty/systems/career.hpp   career::events::ContractSign
 career.standings.rebuild         swofty/systems/career.hpp   career::events::StandingsRebuild
 my_team.adopted                  swofty/my_team.hpp          career::my_team::events::Adopted
+my_team.offer_result             swofty/my_team.hpp          career::my_team::events::OfferResult
+my_team.team_switched            swofty/my_team.hpp          career::my_team::events::TeamSwitched
 session.fuel.load                swofty/systems/tracks.hpp   tracks::events::FuelLoad
 session.player.control           swofty/systems/sessions.hpp sessions::events::PlayerControl
 session.lap                      swofty/systems/sessions.hpp sessions::events::Lap

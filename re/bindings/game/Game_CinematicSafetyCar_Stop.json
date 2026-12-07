@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143611bf0.c;xref:0x142d56f81",
-  "notes": "Safety-car cinematic end (param_2 = skip/abort): stops the cinematic director +0x110 (+0xb1 = 0), clears camera flags (+0x20 obj +0x54), REMOVES HUD hide reason 9 for both players, posts 5 bus messages, resets the cars (+0x60), +0xcc = 0. Called by Sess_InGame_UpdateBase. Addon: the HUD returns after the SC cinematic. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2725)"
+  "notes": "Whole body read. Clears byte this+0x110+0xb1; if arg2==0 calls FUN_1438acea0; clears bit 0x40 of dword (this+0x20)+0x54; clears HIDE_REASONS bit 0x200 for players 0 and 1 (logs 'HUD hide reason removed: 9'); clears flags +0x144/+0x148 of a global; posts bus msgs (type 0x14565e950, ids 0xc,6,0x21,0xe,0xd) via FUN_1439876c0."
  },
  "signature": {
   "id": "game.cinematic_safety_car_stop",

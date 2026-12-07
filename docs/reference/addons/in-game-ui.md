@@ -224,6 +224,20 @@ The build adds `route` to the career content select's route group, `fe_career_dl
 wz::tile_route(group, "career_wizard_driver_career_progressive");
 ```
 
+### A second page for My Team
+
+`career_setup` is the Driver Career page. A My Team content tile of the same addon opens the same page unless the manifest names another one: add `career_setup_my_team`, an object with the same fields, its own `route` and its own `options` (for example only the starting season).
+
+```jsonc [swofty.json]
+"career_setup_my_team": {
+  "route": "career_wizard_my_team_progressive",   // not the route of career_setup
+  "title": "Progressive My Team",
+  "options": ["start_season"]
+}
+```
+
+The My Team page is built the same way, with two differences: its entry route in `fe_career_dlc_select` is a copy of `career_wizard_my_team_career`, the route a My Team tile takes to the season length step, and its Back opens the content select with the `my_team_career` message, so it returns to the My Team content select. `next` defaults to `career_wizard_season_length_select`, the screen both wizards open after the setup page; the wizard state the tile's press set up is kept. Point the My Team tile at the route with `wz::tile_route(group, route, "career_wizard_my_team_career")`. `career_setup_my_team` may stand without `career_setup`. A launcher before 1.10.111 rejects the field.
+
 ### What the build makes
 
 ```text

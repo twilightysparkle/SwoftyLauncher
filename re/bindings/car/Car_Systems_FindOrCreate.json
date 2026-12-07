@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void(void *systems, void *section_node, void *section_desc)",
-  "evidence": "decomp:re/decomp/144759eb0.c;xref:0x1447429f3,0x144742ab1",
-  "notes": "systems = CarLive+0x380 container. Looks for an existing system whose type name (system vt+0x38 -> data, data vt+8 -> name) equals section_desc+0x10 (case-insensitive); if none, calls the factory section_desc+0x38(container owner = CarLive), appends it to car+0x3a0[count++] and re-runs Car_Build_VtfComponents to refresh the +0x530..+0x5e0 cache. Then tail-calls system vt+8(system, section_node) = data->Read(node). So a reset on an existing car re-reads the section into the SAME system object (no realloc)"
+  "evidence": "decomp:re/decomp/144759eb0.c;xref:0x1447429f2,0x144742ab0",
+  "notes": "Whole body read. this+0x18 = count of 8-byte entries from this+0x20; each entry's vslot 7 object has vslot 1 returning a key that is compared case-insensitive (Ne_Compare_StringNoCase) with the key at desc+0x10 (arg3). On match uses it, else creates one with the factory pointer at desc+0x38 (arg: this+0x10), appends it to the array, and calls Car_Build_VtfComponents(this+0x10). Finally tail-calls vslot 1 of the system with arg2. Callers: both in Car_Assets_CreateSystemForPerformanceMode."
  },
  "signature": {
   "id": "car.vtf_get_or_create_component",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143143860.c;pat:log-message-cxx;xref:0x14313fd4a",
-  "notes": "Method string: VehicleCustomisationReplicationManager::sendVehicleCustomisationSegmentedDecals(dest,PlayerVehicleKey,PackedStatId,VehicleDecalNodeList,connId). Empty list / 0x141427840(this+200)!=0 / key filtered -> one msg 0x1458249d0 with 0 nodes via 0x14402e500(this+0x20,*dest,msg,0,conn). Else if 0x1432be130(this+0x38,key,5)==0: nodes sent in chunks of 10 (0x14313d600), ' LAST' on final chunk. (lane owner review requested) Better name: Game_VehCustomisationReplMgr_SendSegmentedDecals (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/143143860.c;pat:log-message-cxx;xref:0x14313fd46",
+  "notes": "Own log string 'network::VehicleCustomisationReplicationManager::sendVehicleCustomisationSegmentedDecals' and 'Sent VehicleCustomisationSegmentedDecalsAddNetMessage ... %zu vehicle decal nodes' (channel NETWORK-ENTRANTS-MESSAGES). param_5 is a list of 16-byte nodes (+8/+0x10 begin/end); empty or early-out path sends one message with no nodes; otherwise loops sending chunks of up to 10 nodes (min(remaining,10)), last chunk flagged. Body read in full. Better name: Game_VehicleCustomisationReplicationManager_SendSegmentedDecals (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_send_vehicle_custom_2",

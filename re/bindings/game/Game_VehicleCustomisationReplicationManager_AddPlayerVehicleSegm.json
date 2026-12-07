@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143142e80.c;pat:log-message-cxx;xref:0x143144c8b,0x14314610d",
-  "notes": "Read in full (this, key, packed id, decal list): logs 'Attempting to find vehicle customisation info for id'; finds the stored customisation (0x14246dcb0); missing -> 'Failed to find'; else copies it, appends every 16-byte decal node of list +8..+0x10 (0x141106ea0), copies flag +0x28 and calls replacePlayerVehicleCustomisation 0x1431400c0. Callers 0x1431448e0, 0x143145920. (lane owner review requested)"
+  "notes": "Splits param_3 into id=low 14 bits and kind=bits14-15; logs \"Attempting to find vehicle customisation info for id\"; looks up FUN_14246dcb0(this+0x28,id<<16|kind); on miss logs \"Failed to find vehicle customisation info for id\" and returns; on hit builds a local info struct (FUN_14096e580), copies a 0x10-stride list from param_4+8..+0x10 and flag param_4+0x28, calls FUN_1431400c0 then FUN_14030c740 (dtor). String in body names addPlayerVehicleSegmentedDecalNodeList."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_add_player_vehicle_segm",

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <set>
 
 // track.data (Applies::session) and the active box's per_package fuel, through the fuel writer's pattern
 // (career_ops/track_fuel.cpp). The game reads fuel_burn_per_lap (TrackDataTrack +0xf0) right after a
@@ -27,7 +28,8 @@
 // Box writes are put back on the next box press, on leaving the box and on career unload; track.data writes when
 // the session ends. Each write keeps the bytes it found and puts back only what still holds the bytes the core
 // wrote. Only fuel is written: the other track.data fields take effect at the next start (D4). The box's pit speed
-// limit and race laps (track.per_package pit.speed_limit, laps; fuel_plan.hpp) are written and put back the same way.
+// limit, race laps and dry compounds (track.per_package pit.speed_limit, laps, tyres; fuel_plan.hpp) are written and
+// put back the same way.
 
 namespace swofty_core::apply::tracks {
 
@@ -68,8 +70,14 @@ bool write_fuel(uintptr_t obj, const pf::Fuel &f)
 
 std::mutex mu;
 std::vector<FuelWrite> box_writes, session_writes;
-std::vector<PitWrite> pit_writes;   // the box's pit speed limits (put back with the box's fuel)
-std::vector<LapsWrite> laps_writes; // the box's race laps (put back with the box's fuel)
+std::vector<PitWrite> pit_writes;     // the box's pit speed limits (put back with the box's fuel)
+std::vector<LapsWrite> laps_writes;   // the box's race laps (put back with the box's fuel)
+std::vector<TyreWrite> tyre_writes;   // the box's dry compounds (put back with the box's fuel)
+std::set<std::string> &tyres_logged() // "<package>|<name>": compound names logged as missing once
+{
+    static std::set<std::string> logged;
+    return logged;
+}
 
 bool read_float(uintptr_t at, float &v)
 {
@@ -182,10 +190,105 @@ int write_laps(const Active &a, const std::vector<const pf::Set *> &into, const 
     return n;
 }
 
+// What a box write names in its log line: "pit speed limit", "race laps" and "dry compounds", as a list.
+std::string box_what(bool pit, bool laps, bool tyres)
+{
+    std::vector<const char *> parts;
+    if (pit)
+        parts.push_back("pit speed limit");
+    if (laps)
+        parts.push_back("race laps");
+    if (tyres)
+        parts.push_back("dry compounds");
+    std::string out;
+    for (size_t i = 0; i < parts.size(); ++i)
+        out += std::string(i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
+    return out;
+}
+
 bool any_laps(const Active &a, const std::string &code)
 {
     for (auto &[id, en] : a.entries.by_track)
         if (en.laps && base().by_id(id) && (code.empty() || base().by_id(id)->code == code))
+            return true;
+    return false;
+}
+
+uintptr_t compound_at(const TyreWrite &w) { return w.object + kCompounds + uintptr_t(w.slot) * 8; }
+
+int apply_tyres(std::vector<TyreWrite> &plan)
+{
+    int n = 0;
+    for (auto &w : plan) {
+        bool held = false;
+        for (auto &k : tyre_writes)
+            held = held || (k.object == w.object && k.slot == w.slot);
+        if (held || !put(compound_at(w), &w.after, sizeof w.after))
+            continue;
+        tyre_writes.push_back(w);
+        n++;
+    }
+    return n;
+}
+
+int put_back_tyres(int *changed)
+{
+    int n = 0;
+    for (auto it = tyre_writes.rbegin(); it != tyre_writes.rend(); ++it) {
+        uintptr_t now = 0;
+        if (read_ptr(compound_at(*it), now) && now == it->after)
+            n += put(compound_at(*it), &it->before, sizeof it->before);
+        else if (changed)
+            ++*changed;
+    }
+    tyre_writes.clear();
+    return n;
+}
+
+// The box's dry compounds into these sets (only the session's track when code is given); all: every set, for the
+// compound rows by name. Caller holds mu.
+int write_tyres(const Active &a, const std::vector<pf::Set> &all, const std::vector<const pf::Set *> &into,
+                const std::string &code)
+{
+    CompoundRows rows;
+    if (!a.seeded_tyres.empty())
+        rows = compound_rows(
+            all,
+            [&a](std::string_view set, std::string_view track) -> const std::array<std::string, 3> * {
+                auto it = a.seeded_tyres.find(std::string(set) + "|" + std::string(track));
+                return it == a.seeded_tyres.end() ? nullptr : &it->second;
+            },
+            read_ptr);
+    std::set<std::string> missing;
+    std::vector<TyreWrite> plan = plan_box_tyres(base(), a.entries, into, code, rows, tyre_writes, read_ptr, &missing);
+    int n = apply_tyres(plan);
+    if (n) {
+        std::string what;
+        for (auto &w : plan) {
+            std::string one = w.track + " " + TYRE_SLOTS[w.slot] + " -> " + w.value;
+            if (what.find(one) == std::string::npos)
+                what += (what.empty() ? "" : ", ") + one;
+        }
+        swofty::log("[tracks] box %s: dry compounds written: %d write(s) in %zu set(s)%s%s (%s); put back when the box is left",
+                    a.package.c_str(), n, into.size(), code.empty() ? "" : " for ", code.c_str(), what.c_str());
+    }
+    std::string names;
+    for (auto &m : missing)
+        if (tyres_logged().insert(a.package + "|" + m).second)
+            names += (names.empty() ? "" : ", ") + m;
+    for (auto &d : rows.dropped)
+        if (tyres_logged().insert(a.package + "|" + d).second)
+            names += (names.empty() ? "" : ", ") + d + " (two rows)";
+    if (!names.empty())
+        swofty::log("[tracks] box %s: no stock track's data holds the compound %s; those slots keep the track's own",
+                    a.package.c_str(), names.c_str());
+    return n;
+}
+
+bool any_tyres(const Active &a, const std::string &code)
+{
+    for (auto &[id, en] : a.entries.by_track)
+        if (en.tyres && base().by_id(id) && (code.empty() || base().by_id(id)->code == code))
             return true;
     return false;
 }
@@ -310,7 +413,8 @@ public:
             return false;
         }();
         bool box_laps = a.set && a.mode == Mode::grand_prix && any_laps(a, code);
-        if (box_pit || box_laps) {
+        bool box_tyres = a.set && a.mode == Mode::grand_prix && any_tyres(a, code);
+        if (box_pit || box_laps || box_tyres) {
             Query q;
             std::string pwhy;
             std::vector<pf::Set> psets;
@@ -321,12 +425,11 @@ public:
                     report.applied += write_pit(a, into, code);
                 if (box_laps)
                     report.applied += write_laps(a, into, code);
+                if (box_tyres)
+                    report.applied += write_tyres(a, psets, into, code);
             } else {
                 swofty::log("[tracks] box %s: %s for %s not written: %s", a.package.c_str(),
-                            box_pit && box_laps ? "pit speed limit and race laps"
-                            : box_pit           ? "pit speed limit"
-                                                : "race laps",
-                            code.c_str(), pwhy.c_str());
+                            box_what(box_pit, box_laps, box_tyres).c_str(), code.c_str(), pwhy.c_str());
             }
         }
         std::vector<std::pair<std::string, float>> data = data_fuel(store, ctx.track);
@@ -422,12 +525,12 @@ int write_box_fuel_now(const Active &a, int mode_stat)
 {
     if (!a.set || a.mode != Mode::grand_prix)
         return 0;
-    bool any = false, pit = false, laps = any_laps(a, "");
+    bool any = false, pit = false, laps = any_laps(a, ""), tyres = any_tyres(a, "");
     for (auto &[id, en] : a.entries.by_track) {
         any = any || (en.burn && base().by_id(id));
         pit = pit || (en.pit_speed && base().by_id(id));
     }
-    if ((pit || laps) && mode_stat >= 0 && mode_stat < 32) {
+    if ((pit || laps || tyres) && mode_stat >= 0 && mode_stat < 32) {
         std::vector<pf::Set> psets;
         std::string pwhy;
         if (read_sets(entity(), psets, pwhy)) {
@@ -437,12 +540,11 @@ int write_box_fuel_now(const Active &a, int mode_stat)
                 write_pit(a, into, "");
             if (laps)
                 write_laps(a, into, "");
+            if (tyres)
+                write_tyres(a, psets, into, "");
         } else {
             swofty::log("[tracks] box %s: %s waits for the session load: %s", a.package.c_str(),
-                        pit && laps ? "pit speed limit and race laps"
-                        : pit       ? "pit speed limit"
-                                    : "race laps",
-                        pwhy.c_str());
+                        box_what(pit, laps, tyres).c_str(), pwhy.c_str());
         }
     }
     if (!any)
@@ -484,6 +586,13 @@ int put_back_box_fuel(const char *why)
         int ln = put_back_laps(&lchanged);
         swofty::log("[tracks] box race laps: %d of %zu write(s) put back (%s)%s", ln, had, why ? why : "",
                     lchanged ? (", " + std::to_string(lchanged) + " changed since and left").c_str() : "");
+    }
+    if (!tyre_writes.empty()) {
+        int tchanged = 0;
+        size_t had = tyre_writes.size();
+        int tn = put_back_tyres(&tchanged);
+        swofty::log("[tracks] box dry compounds: %d of %zu write(s) put back (%s)%s", tn, had, why ? why : "",
+                    tchanged ? (", " + std::to_string(tchanged) + " changed since and left").c_str() : "");
     }
     if (box_writes.empty())
         return 0;

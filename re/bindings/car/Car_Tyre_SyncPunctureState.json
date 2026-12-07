@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142e88840.c;xref:0x142dfec08,0x142e92fa8,0x142ea2a13,0x142f73b8d,0x14f402a79",
-  "notes": "(set,veh): per wheel [veh+0x580]+0x70/+0x78/+0x80/+0x88: index i from wheel+0x2b4/+0x2b8, reset 0x1446b6d10(wheel+8,wheel,0x1002), wheel+0x88 = set+0xc+i*0xc, wheel+0x94 = set+0x10+i*0xc; punctured bool set+0x14+i*0xc vs bit1 of wheel+0x20 -> 0x14464e3a0 remove or 0x14464e200 add, then Car_Tyre_UpdateDeflation. set = 0x6c tyre-set record (Car_TyreSets_ReadSetEntry layout). (lane owner review requested)"
+  "evidence": "decomp:re/decomp/142e88840.c;xref:0x142dfec09,0x142e92fa9,0x142ea2a14,0x142f73b8e,0x14f402a7a",
+  "notes": "Params (src,car). For each of 4 slot objects (car+0x580 +0x70/+0x78/+0x80/+0x88) picks index from +0x2b4/+0x2b8, copies floats src+0xc/+0x10 (stride 0xc) into slot +0x88/+0x94, toggles bit1 of byte +0x20 from src byte +0x14, then shared recompute block (floats at +0x1c/+0x20/+0x58 of slot data). Fully read."
  },
  "signature": {
   "id": "car.tyre_sync_puncture_state",

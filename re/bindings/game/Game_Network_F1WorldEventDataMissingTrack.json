@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1431581a0.c;pat:log-channel-NETWORK;xref:0x14581cd80",
-  "notes": "Read in full. Slot 20 of vtable 0x14581cce0 (cell 0x14581cd80). Locks weak event [this+0x80]+0xf0/+0xf8; if event+0x18 (track) null: logs 'F1 World Event data - missing track...', season data [[this+0x10]+0x4f8]+0x1030 vfunc +0x88, scans tracks event+0x28..+0x30 for byte +1 == current-event byte +0x278, logs 'matched track to the current event stat id', stores it to event+0x18. Better name: Game_Network_FillWorldEventTrack (bound record keeps its name). (lane owner review requested)"
+  "notes": "Vtable cell (neighbour Game_SeasonLobby_ApplyMatchedEventConfig). If event data (this+0x80 -> +0xf0) has no track (+0x18==0): logs 'F1 World Event data - missing track. Filling from the season document ...' (NETWORK), gets the season doc via +0x1030 vcall 0x88, scans entries (+0x28..+0x30) for byte +1 equal to the current stat id (+0x288[+0x2a0]+0x278), logs 'matched track to the current event stat id %d' and stores the entry at +0x18. Better name: Game_F1WorldEvent_FillMissingTrack (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_f1_world_event_data_missing_track",

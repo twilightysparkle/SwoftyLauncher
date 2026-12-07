@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141428e60.c;xref:0x14142c84c,0x14142d624,0x14142d7cc,0x14142e010,0x141ff0343",
-  "notes": "(sys, sharedPtr<decal>*, bool linked): car = Game_DecalCustomisation_GetEditorCarObject; if flag byte 0x146064623&0x80 and linked and decal+0x68 != -1, finds the linked entry in sys+0x178..+0x180 (+0x20 == decal+0x68) and posts it to car+0x188 (0x142b525b0, layer byte from the +0x98 list match on +0xc); then posts the decal itself the same way. 0x14142c84c/0x14142d624/0x14142d7cc are tail jmps. (lane owner review requested)"
+  "notes": "Looks up editor object via FUN_1414290f0, finds a record (stride 0x108 at param_1+0x98) whose int +0xc equals int +0x28 of param_2 target, copies param_2 shared-ptr (refcount at +0xc, lock inc) into a stack struct and passes it to func_0x142b525b0(obj+0x188). A second identical pass runs for a +0x178 list entry when flag param_3 and global bit set. No strings; meaning of the record/target not proven."
  },
  "signature": {
   "id": "game.decal_customisation_apply_to_editor_car",

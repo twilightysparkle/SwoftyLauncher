@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f02bd0.c;xref:0x142f02135,0x14f5f866f",
-  "notes": "Not a scheduler: clears auto-reset state for vehicle idx: for each local player (session +0x198/+0x1a0) on idx calls 0x1519eb350(+0x88, idx, 0, 0xf); resets slot +0xe0+idx*0x18; if the map entry (+0x368) is active and idx is the tracked car (+0x4a8) posts msg 0x145800e20; sets UI node \"off\" and a bool node false, entry+0x80 = 0. Callers 0x142f01210, 0x14f5f8640. (lane owner review requested) Better name: Game_AutoResetToTrack_ClearVehicleState (bound record keeps its name)."
+  "notes": "(this, car byte). Builds list of the two local-player vehicles (global 0x146044988 -> +0x20 -> +0x140: +0x198,+0x1a0); for each whose Sess_Get_PlayerVehicleIndex (0x1400fa590) == car calls thunk 0x1519eb350(this+0x88,car,0,0xf) (clear AI reason 0xf, counterpart of the set in Game_AutoResetToTrack_Teleport). Then zeroes the per-car timer record this+0xe0+car*0x18 (= {0x300000000,0,0,0}), hash-finds the car's holder (map this+0x360), and if its flag +0x84==0: when this+0x4a8==car posts a 0x18-byte message (vt 0x145800e20,int 0) to bus 0x14618b3b8, sets holder text 'off' (Vm_Holder_SetCStr) and writes bool false via Vm_NodeSet_Bool, +0x80=0. Old name ScheduleDeferred is misleading: it cancels/clears. Better name: Game_AutoResetToTrack_CancelCar (bound record keeps its name)."
  },
  "signature": {
   "id": "game.auto_reset_to_track_schedule_deferred",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f5de60.c;xref:0x1457f9f50",
-  "notes": "Resets a per-car TrackSpace tracker (vtable slot 0x1457f9f50): needs the trackspace property for slot self+0x28 ([[self+0x50]+0x28]+0x38+slot*8, else WARN 'TrackSpacePropertyManagerNotFound'), sizes self+0x38 array (24-byte entries: 0, -1.0f, 1) to the car list [self+0x20]+0x88, subscribes MessageFlashbackUsed. Track mods: missing trackspace property breaks this tracker. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2843)"
+  "notes": "Vtable slot (cell 0x1457f9f50). Zeroes +0x14, rewinds vector end +0x40 to +0x38. If property slot [[[self+0x50]+0x28]+0x38+byte(self+0x28)*8] is null: WARN TrackSpacePropertyManagerNotFound and return. Else sizes the 0x18-byte element vector to the entry count of [self+0x20]+0x88..+0x90, fills each {0,-1.0f,1,0,0}; once (+0x60) subscribes MessageFlashbackUsed via 0x143987810 with callback 0x142f5dd40 (re-inits entries)."
  },
  "signature": {
   "id": "game.track_space_tracker_reset",

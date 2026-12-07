@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14460e820.c;xref:0x141cf0369,0x141cf0584,0x141cf0794,0x141d00877,0x142e107b7,0x1438b1ce0,0x1438bc108,0x1438c33fc,0x1438c42e8,0x14477a08e,0x144792258,0x14479ba08",
-  "notes": "Acquires 15 SRW locks of the tod owner (*param_1 + 0x2108, 0x1e80, 0x2390, 0x2618, 0x530 ... 0x1bf8 via 0x1449e2290) and stores (data, lock) pairs into param_1[1..0x1e] (skipping [5],[6]). (lane owner review requested)"
+  "notes": "Whole body read: arg is a table whose [0] is a base block; fills 14 pairs {rec A = base+X, rec B = A+0x268} into slots 1..0x1e (skipping 5,6), calling 0x1449e2290(base+X+0x268) to initialise each B record. Callers are photo-mode, sky, weather and track-information code that bind time-of-day curves. Name hedged, not LockAll. Better name: Game_TodCurveSet_BindRecordPairs (bound record keeps its name)."
  },
  "signature": {
   "id": "game.time_of_day_lock_all",

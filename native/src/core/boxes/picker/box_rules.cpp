@@ -263,6 +263,8 @@ void apply_points(const RuleTarget &t, const char *list)
             box_rules.points.swap(s, reinterpret_cast<uint64_t>(preset));
             sessions++;
         }
+    if (sessions)
+        box_rules.points.name(box.id);
     box_rules.points_log.say(t.prefix + (sessions ? box.line + " on " + std::to_string(sessions) + " race session(s)"
                                                   : box.line + "; not applied (no race session in a " + t.host + " mode)"));
 }

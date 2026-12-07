@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14142bc30.c;xref:0x14142ebb7,0x1428b37de",
-  "notes": "(sys, char* carIdx): finds the car whose +0x10 byte == *carIdx in the shared_ptr list sys+0x2d8..+0x2e0 and returns (car+0xd8 == 9 && car+0x160 == 0) (generation state eReady, no pending regeneration params); -1 or not found -> 0. Callers Game_DecalCustomisation_SwapAssetGroup (0x14142ebb7), tail jmp in 0x1428b36d0. (lane owner review requested)"
+  "notes": "Body read: id=*param_2 (-1 -> false); walks shared_ptr pairs this+0x2d8..0x2e0, finds first whose obj+0x10 byte equals id (refcount inc/dec), returns obj+0xd8==9 && obj+0x160==0. Callers 0x14142ebb7 (Game_DecalCustomisation_SwapAssetGroup), 0x1428b37de."
  },
  "signature": {
   "id": "game.decal_customisation_is_editor_car_ready",

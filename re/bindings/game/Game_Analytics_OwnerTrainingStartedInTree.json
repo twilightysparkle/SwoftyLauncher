@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140749790.c;pat:log-channel-TELEMETRY;xref:0x1406ec578,0x140707322",
-  "notes": "Bus handler(this,msg); subscribed 0x1406ec578 (0x1406d8470), unregistered 0x140707322. 0x120-byte record: returns 0 if msg+0x1e4 == 0xffff; strings msg+0x20 (log arg)/+0x58/+0xb8/+0x120/+0x158, u32s msg+0xa0..+0x1e4. Tag 'owner_training_start_record' via 0x14077a240, GUID+seq, 64-entry queue; logs 'Owner Training started in tree %s' (TELEMETRY). (lane owner review requested)"
+  "notes": "Copies fields from param_2 (+0x20,+0x58,+0xa0,+0xb8,+0x100..0x108,+0x120,+0x158,+0x1e0,+0x1e4) into new 0x120 event object, emits via 14077bb90, then queues it (GUID-based key) in a 0x40-entry locked ring; telemetry log string 'Owner Training started in tree %s' with tag TELEMETRY. Early return if +0x1e4==0xffff. No static caller (rel hits 0x1406ec57a/0x140707324 are or/add noise, no abs refs)"
  },
  "signature": {
   "id": "game.analytics_owner_training_started_in_tree",

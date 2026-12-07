@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_DRS_CollectZoneMarkup(void *drs_system)",
-  "evidence": "decomp:re/decomp/142befb40.c;xref:0x142bebdba,0x142bebe06;doc:re/db/subsystems/game.md",
-  "notes": "Copies the per-type markup lists of the TrackSpace at [rdx+8] + type*0x20 + 8 for drs_det 0x1f (+0x3e8), drs_act 0x20 (+0x408) and x_mode 0x30 (+0x608) into 0x20-byte entries {drs, markup, 0, 0, -1} at [rcx+0x28..+0x38]. Callers: Game_DRS_OnSessionLoad 0x142bebd80 (0x142bebdba, rcx = drs+0x60; 0x142bebe06). The type table 0x145bf2ae0, IDs 1..12 (Game_TrackMarkup_ParseZoneIdType 0x1445f8530), x_mode Full = 1 / Partial = 2 and the 'DRS/X-Mode will not work' log live in the caller / Game_DRS_UpdateZoneTracker, not in this body (per V5038/V10490). ers_over_det/ers_over_act types do not exist in the exe (agent aero, static) | findings from PR #477 by vogtmarcel07-cloud L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x142bebdba, 0x142bebe06). raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/142befb40.c;doc:re/db/subsystems/game.md;xref:0x142bebdba,0x142bebe06",
+  "notes": "Takes (zone list, markup vector). If vector holds more than 0x3e0 bytes appends one 32-byte record {list+8, element, 0, 0, -1} per pointer in ranges at +0x3e8..+0x3f0, then +0x408..+0x410 if size > 0x400, then +0x608..+0x610 if size > 0x600, growing list (+0x28/+0x30/+0x38) by 1.5x. Caller 0x142bebd80 logs 'No Main Trackspace Property, DRS/X-Mode will not work.'; which range is DRS vs X-mode not proven."
  },
  "signature": {
   "id": "game.d_r_s_collect_zone_markup",

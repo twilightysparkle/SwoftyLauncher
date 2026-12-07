@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_BaseGameModeSetupDataContract_UpdateSelectedTrackContextual(void *contract)",
-  "evidence": "decomp:re/decomp/143852b40.c;decomp:re/decomp/1407b5330.c;decomp:re/decomp/1407b7b90.c;xref:0x1407b559d,0x1407b81a3;kb:subsystems/tracks.md#select",
-  "notes": "cxx=game::BaseGameModeSetupDataContract::updateSelectedTrackContextualData. When the contract node +0x30 resolves and the mode used byte +0x71 is set, reads child track_file_name (0x145735e19), finds the TrackDataRecord whose name (+0xd0) equals it in TrackDataSystem +0x28..+0x30 (null items skipped), and calls Game_TrackData_GetTrack with the contract's 6-byte query at +0x70 (log UI_TRACK ... GameSetUpMode %d, SeasonStatId %d, WeekendFormat %s). Callers 0x1407b5330 and 0x1407b7b90, each right after Game_UITrack_FindTrackInfoWithFallback. Agreed by V1632 (trk-v1). raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/143852b40.c;decomp:re/decomp/1407b5330.c;decomp:re/decomp/1407b7b90.c;kb:subsystems/tracks.md#select;xref:0x1407b559d,0x1407b81a3",
+  "notes": "Own log string 'void game::BaseGameModeSetupDataContract::updateSelectedTrackContextualData()' (UI_TRACK, logs track, GameSetUpMode, SeasonStatId, WeekendFormat). Resolves the property link at this+0x30 to 'track_file_name'; if resolved and byte +0x71 set, scans track records ([[0x14604c2c8]+0x30] vector, stride 0x10) comparing record+0xd0 by strcmp 0x14535d850, gets the track via Game_TrackData_GetTrack 0x142e60e00 and sets the UIDB ref at this+0x50 (0x140977b20); else sets an empty ref."
  },
  "signature": {
   "id": "game.base_game_mode_setup_data_contract_update_selected_track_contextual",

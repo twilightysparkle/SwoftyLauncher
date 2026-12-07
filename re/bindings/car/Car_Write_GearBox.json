@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446a2610.c;xref:0x145bfa9f8",
-  "notes": "VTF GearBox: final drive, gear ratios R-9, shift speed multiples, clutch, shift timing, damage (DamageRateMidShift, OverrevvingDamageScale) and gearbox faults: JammedGearPermanent/Temporary threshold+chance+time, MissingGear threshold+chance+duration, ShiftTimeFault threshold+chance+scale+duration. Correction: this is the serialiser (component data vtable slot 3): it writes the section back as XML through the writer object's vtable (+0x28 begin element, +0x68 attribute, +0x78 end, +0x98 comment); the field list above is what it writes. The reader is slot 2 (Game_Read_VtfFloat by name, values stored XOR-obfuscated). | car-b: data vtable slot 3 (vtable entry 0x145bfa9f8). Capstone cross-check: it reads the same data offsets the paired Car_Read_ function writes (differences only in vector internals, derived fields and ERS TrackSettings, which are not written back), so the struct offsets in the car-b structs hold for both"
+  "notes": "Slot 3 of a 4-cell table at 0x145bfa9e0 (other cells code ptrs). Serialiser of the 'GearBox' section via a writer vtable (+0x28 name, +0x98 group heading, +0x68 u32, +0x58 bool, +0x78 end). Each numeric field is two u32 (p+a, p+a+8) written as their XOR. Groups: Gear constants (FinalDriveRatio, GearRatioReverse..9th), clutch, auto clutch, friction, auto gearbox, damage/faults; bools AllowGearRatioTuning +0x528, AllowHPattern +0x529; UpshiftTonePercentage1st..9th."
  },
  "signature": {
   "id": "car.parse_gear_box",

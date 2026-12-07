@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140356a20.c;pat:log-message-cxx;xref:0x1403632ef,0x140375a80,0x140375e2f,0x1403762be",
-  "notes": "Own string Podium2019CutSceneScript::chooseCutScenesToPlay. Bool Game.Context.overrideTrackName set -> Game.Context.TrackName to +0x930, else world name cut at first digit. 'monaco' sets +0x8f8, barrier 'Env- Barriers$mon_armco_parcferme_a' -> +0x8f0; 'monza' +0x8f9. +0x8fb adds 'podium2022_tunnel_walk'. Reads Game.Context.overrideEmote. QPC-seeded LCG picks into +0x8b0,+0x8d0..+0x8e8; +0x5e1=1. (lane owner review requested)"
+  "notes": "Track name: tweakable Game.Context.overrideTrackName true -> string Game.Context.TrackName, else world name string [[[0x14601f5c8]+0x30]+0xe8]+0xa0; copied (<=63) to this+0x930 and cut at the first digit. Only 'monaco' (this+0x8f8) and 'monza' (this+0x8f9) are tested; monaco also fetches the world object 'Env- Barriers$mon_armco_parcferme_a'. Then picks random asset-group sets (hash-map lookups, rand LCG) and calls 0x14024c890 per set; this+0x8fa/0x8fb come from session flags +0x20f/+0x210."
  },
  "signature": {
   "id": "game.podium2019_cut_scene_script_choose_cut_scenes_to_play",

@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144665c90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144665c90.c;xref:0x144665331,0x14475d243,0x14475d679,0x14475da54,0x14475de73,0x14475e38b,0x14475ea93",
-  "notes": "SIMD helper over bone transforms; callers 0x144665331 (fn 0x144664080) and Car_Suspension_ResolveLinkGeometryFromBones."
+  "notes": "Caller Car_Suspension_ResolveLinkGeometryFromBones 0x14475ce00. Positions = translation column of 3x4 matrices (stride 0x30) of bones param_2[0..2]. Rotation from (bone1-bone0) to (param_4-bone0): swing about their cross product, or if param_2[2]>=0 a hinge angle about normalize(bone0-bone2) between plane-projected vectors. Writes quaternion (axis*sin(a/2), cos(a/2)) to *param_1; bad index or length <1.2e-7 gives constant 0x1455d85b0. Better name: Car_Suspension_AimQuatFromBonePoints (bound record keeps its name)."
  },
  "signature": {
   "id": "car.suspension_build_bone_pair_basis",

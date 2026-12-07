@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1411d56e0.c;xref:0x1411d2276",
-  "notes": "EngineManagementComponent handler (pointer stored by 0x1411d1b30 and 0x1411d42a0): sets mgmt+0x2b8 = 1; for every 0xa60 power-unit record in mgmt+0x2a0..+0x2a8 and its 7 component slots (+0x18 + i*0x10): pending penalty type 2 -> 0x1411cf930, type 1 -> 0x1411d00e0, then clears the slot; Sess_Infringement_ProcessQueue, Sess_Rules_ApplyPostSessionPenalties on mgmt+0x310, logs RULES 'clearRaceGridPenalties', Sess_PenaltyLog_SendRecord_2([rules+0x1c50], 2). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2280)"
+  "evidence": "decomp:re/decomp/1411d56e0.c;xref:0x1411d2274,0x1411d4364",
+  "notes": "Whole body read. Sets this+0x2b8=1; for each 0xa60-byte record in this+0x2a0..+0x2a8 and its 7 slots (ptr at rec+0x18+i*0x10): slot+0x28==2 -> 0x1411cf930(this,rec,i,[slot+0x20],1,0), ==1 -> 0x1411d00e0(this,rec,i,1,0); then zeroes 16 bytes at slot+0x20. Then 0x14356bb00 and 0x143575170 on [this+0x310], logs channel 'RULES' fmt '%s' message 'clearRaceGridPenalties' (strings 0x14565ce2f/0x145612a67/0x1458496e6) when enabled, then 0x1435656c0([[this+0x310]+0x1c50],2). Returns 0."
  },
  "signature": {
   "id": "game.engine_mgmt_clear_race_grid_penalties",

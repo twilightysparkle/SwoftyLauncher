@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f077f0.c;xref:0x142f0791d",
-  "notes": "Removes all pending progress messages (+0x100..+0x108) for vehicle msg+0x10 and resets that vehicle's progress entry ([sys+0x38][idx], 0x144602d90); logs out-of-range on PROGRESS. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2483)"
+  "evidence": "decomp:re/decomp/142f077f0.c;xref:0x142f0791d,0x14f608c28",
+  "notes": "Removes all 8-byte entries from vector (+0x100..+0x108) whose first byte equals msg+0x10 (vehicle index); then if index < size of (+0x38..+0x40)/8 and slot non-null calls 0x144602d90 (args lost in decomp); else logs PROGRESS 'Trying to get progress data using an out-of-range vehicle index'."
  },
  "signature": {
   "id": "game.vehicle_progress_system_on_vehicle_removed",

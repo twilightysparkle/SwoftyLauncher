@@ -67,7 +67,7 @@ fn become_game(invocation: &Invocation, exec: Exec) -> Result<ExitCode> {
         .spawn()
         .with_context(|| format!("running {}", exec.program))?;
     let usage = exec.unfollowed.as_deref().and_then(|dir| {
-        swofty_core::online::server::usage::Session::start(&invocation.store.root, game.info.game, dir)
+        swofty_core::online::server::usage::Session::start(&invocation.store.root, game.info.game, dir, None)
     });
     let status = child
         .wait()

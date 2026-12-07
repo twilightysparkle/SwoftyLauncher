@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144632350.c;xref:0x142f347f7,0x142f43bf3,0x14462d8e5,0x144633db8,0x144633e78,0x150ae8268",
-  "notes": "(rig): 0x144632590(rig[0xb]); copies pose rig+0xac0..+0xaf8 into chassis +0x190..+0x1c8 and phys body ([[veh+0x558]+0x340]+0x18) +0x2b0/+0x270, Ne_PhysBody_SetTransform, zeros veh+0x558 +0x170/+0x180 and phys angular/linear velocity, Car_Chassis_UpdateWheelVisibility(rig); if model ready Ne_ModelInstance_SetNodeMatrices(rig+0xdb0, 0x1c) and vcalls +0x98/+0xa0. (lane owner review requested)"
+  "notes": "this=rcx (0x14462d8e0 sets edx then jmps here). Calls 0x144632590(this[0xb]); copies the 64-byte transform at this[0x158..0x15f] into [[this[0xb]+0x558]+0x190..0x1c8], passes it to Ne_PhysBody_SetTransform(body [[..+0x558]+0x340]+0x18), copies it to body+0x2b0..0x2e8 and +0x270..0x2a8, zeroes 32 bytes at +0x170/+0x180 and calls Ne_PhysBody_SetAngularVelocity / SetLinearVelocity with zero, then Car_Chassis_UpdateWheelVisibility(this). If model instance this[7]+0x80 flag +0xd8: Ne_ModelInstance_SetNodeMatrices(.., this+0x1b6*8,..) and vslots 0x98,0xa0. Better name: Car_Physics_SetPoseZeroVelocity (bound record keeps its name)."
  },
  "signature": {
   "id": "car.physics_apply_grounded_pose",

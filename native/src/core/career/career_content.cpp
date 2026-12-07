@@ -242,6 +242,8 @@ int add_slot(const content::Desc &desc, const std::string &who, const std::strin
                 state == SWOFTY_CAREER_CONTENT_LIVE  ? "live (hooks already installed)"
                 : state == SWOFTY_CAREER_CONTENT_OFF ? ("off: " + hooks.why()).c_str()
                                                      : "queued for the next mixin commit");
+    if (state == SWOFTY_CAREER_CONTENT_LIVE)
+        arm_my_team_predicate();
     return hooks.off() ? SWOFTY_ASSET_UNAVAILABLE : SWOFTY_ASSET_OK;
 }
 
@@ -320,6 +322,16 @@ std::string career_content_owner(const std::string &data_group, std::string *sav
     return {};
 }
 
+std::vector<MyTeamContent> career_content_my_team()
+{
+    std::vector<MyTeamContent> out;
+    std::lock_guard<std::mutex> g(hooks.lock);
+    for (size_t i = 0; i < used(); i++)
+        if (slots[i].desc.careers & career::content::CAREER_MY_TEAM)
+            out.push_back({slots[i].desc.id, slots[i].desc.data_group, slots[i].desc.mode, slots[i].owner});
+    return out;
+}
+
 static std::vector<CoreMixins> career_content_mixins()
 {
     std::vector<CoreMixins> out;
@@ -336,13 +348,14 @@ static std::vector<CoreMixins> career_content_mixins()
             turn_off(slots[i], why);
         return out;
     }
-    out.push_back({MIXIN,
-                   {{"site_FeTile_CareerContentEnd", SWOFTY_MIXIN_SITE, 100, (void *)&site_entry, nullptr},
-                    {"Game_Career_IsDriverCareerMode", SWOFTY_MIXIN_WRAP, 100, (void *)&gate_entry, hooks.driver_gate.slot()},
-                    {"vt_Game_DriverCareerSlotPredicate", SWOFTY_MIXIN_WITH_ARG(SWOFTY_MIXIN_VTABLE, 2), 100,
-                     (void *)&predicate_entry, hooks.slot_predicate.slot()},
-                    {"vt_Game_CareerDLCSelectViewModel", SWOFTY_MIXIN_WITH_ARG(SWOFTY_MIXIN_VTABLE, 10), 100,
-                     (void *)&command_entry, hooks.select_command.slot()}}});
+    std::vector<SwoftyMixin> entries = {
+        {"site_FeTile_CareerContentEnd", SWOFTY_MIXIN_SITE, 100, (void *)&site_entry, nullptr},
+        {"Game_Career_IsDriverCareerMode", SWOFTY_MIXIN_WRAP, 100, (void *)&gate_entry, hooks.driver_gate.slot()},
+        {"vt_Game_DriverCareerSlotPredicate", SWOFTY_MIXIN_WITH_ARG(SWOFTY_MIXIN_VTABLE, 2), 100, (void *)&predicate_entry,
+         hooks.slot_predicate.slot()},
+        {"vt_Game_CareerDLCSelectViewModel", SWOFTY_MIXIN_WITH_ARG(SWOFTY_MIXIN_VTABLE, 10), 100, (void *)&command_entry,
+         hooks.select_command.slot()}};
+    out.push_back({MIXIN, entries});
     tile_route_want();
     swofty::log("[career] contents: %zu registered; offering the career content hooks", used());
     return out;
@@ -386,6 +399,7 @@ static void career_content_commit()
         return;
     if (core_mixins_active(MIXIN) && route.live()) {
         hooks.set_live();
+        arm_my_team_predicate();
         for (size_t i = 0; i < used(); i++)
             if (slots[i].state == SWOFTY_CAREER_CONTENT_QUEUED)
                 slots[i].state = SWOFTY_CAREER_CONTENT_LIVE;

@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <optional>
+#include <string>
 #include <vector>
+
+#include "swofty_api.h"
 
 namespace runtime::era {
 
@@ -107,6 +111,111 @@ inline std::vector<uint64_t *> race_sessions(const Readable &ok, uint8_t *mode)
     return out;
 }
 
+// The points a session runs on, read from a setup mode's weekend structures: the main race's preset (the last race
+// session of a non-sprint structure, else of a sprint structure) and the sprint's (the first of a sprint structure's
+// race sessions when it lists two or more). Level 0 of a preset is the full race: the points per place with the trailing
+// zeros cut, and the fastest lap rule and bonus. A fastest lap rule other than 0 pays its bonus to a finish in the top ten.
+constexpr size_t ACTIVE_PLACES_MAX = 32;
+constexpr int32_t FASTEST_LAP_LIMIT = 10;
+
+struct ActivePoints {
+    std::vector<int32_t> race, sprint;
+    int32_t bonus = 0;
+    uint8_t rule = 0;
+    uint64_t race_preset = 0, sprint_preset = 0;
+    int64_t race_index = -1;
+    int32_t fastest_lap_limit() const { return rule && bonus ? FASTEST_LAP_LIMIT : 0; }
+};
+
+inline SwoftyPointsSystem points_report(const ActivePoints &a, const std::string &box)
+{
+    SwoftyPointsSystem out{};
+    out.source = box.empty() ? SWOFTY_POINTS_FROM_GAME : SWOFTY_POINTS_FROM_BOX;
+    out.preset = box.empty() && a.race_index >= 0 ? int32_t(a.race_index) : -1;
+    out.race_count = uint32_t(a.race.size());
+    out.sprint_count = uint32_t(a.sprint.size());
+    for (size_t i = 0; i < a.race.size() && i < SWOFTY_POINTS_MAX_PLACES; i++)
+        out.race[i] = a.race[i];
+    for (size_t i = 0; i < a.sprint.size() && i < SWOFTY_POINTS_MAX_PLACES; i++)
+        out.sprint[i] = a.sprint[i];
+    out.fastest_lap_bonus = a.rule ? a.bonus : 0;
+    out.fastest_lap_limit = a.fastest_lap_limit();
+    std::strncpy(out.box, box.c_str(), SWOFTY_POINTS_BOX_MAX - 1);
+    return out;
+}
+
+inline bool read_full_level(const Readable &ok, const uint8_t *preset, std::vector<int32_t> &points, int32_t &bonus,
+                            uint8_t &rule)
+{
+    const uint8_t *lb = nullptr, *le = nullptr, *column = nullptr, *begin = nullptr, *end = nullptr;
+    if (!peek(ok, preset, PRESET_LEVELS_BEGIN, lb) || !peek(ok, preset, PRESET_LEVELS_END, le) || !lb || le < lb ||
+        size_t(le - lb) < LEVEL_SIZE || size_t(le - lb) % LEVEL_SIZE || !peek(ok, lb, LEVEL_RULE, rule) ||
+        !peek(ok, lb, LEVEL_BONUS, bonus) || !peek(ok, lb, LEVEL_POINTS, column) || !peek(ok, column, COLUMN_BEGIN, begin) ||
+        !peek(ok, column, COLUMN_END, end) || !begin || end < begin || size_t(end - begin) % 4 ||
+        size_t(end - begin) / 4 > PLACES_MAX || !ok(begin, size_t(end - begin)))
+        return false;
+    points.assign(size_t(end - begin) / 4, 0);
+    if (!points.empty())
+        std::memcpy(points.data(), begin, points.size() * 4);
+    while (!points.empty() && !points.back())
+        points.pop_back();
+    if (points.size() > ACTIVE_PLACES_MAX)
+        points.resize(ACTIVE_PLACES_MAX);
+    return true;
+}
+
+inline std::optional<ActivePoints> active_points(const Readable &ok, const uint8_t *mode, const uint8_t *presets_begin,
+                                                 const uint8_t *presets_end)
+{
+    const uint8_t *wb = nullptr, *we = nullptr;
+    if (!peek(ok, mode, MODE_WEEKENDS_BEGIN, wb) || !peek(ok, mode, MODE_WEEKENDS_END, we) || !wb || we < wb ||
+        size_t(we - wb) % WEEKEND_SIZE || size_t(we - wb) / WEEKEND_SIZE > WEEKENDS_MAX)
+        return std::nullopt;
+    uint64_t main_plain = 0, main_sprint = 0, sprint = 0;
+    for (const uint8_t *w = wb; w < we; w += WEEKEND_SIZE) {
+        uint8_t is_sprint = 0;
+        const uint8_t *sb = nullptr, *se = nullptr;
+        if (!peek(ok, w, WEEKEND_SPRINT, is_sprint) || !peek(ok, w, WEEKEND_SESSIONS_BEGIN, sb) ||
+            !peek(ok, w, WEEKEND_SESSIONS_END, se) || !sb || se < sb || size_t(se - sb) % SESSION_SIZE ||
+            size_t(se - sb) / SESSION_SIZE > SESSIONS_MAX)
+            continue;
+        std::vector<uint64_t> races;
+        for (const uint8_t *s = sb; s < se; s += SESSION_SIZE) {
+            uint32_t id = 0;
+            uint64_t preset = 0;
+            if (peek(ok, s, SESSION_ID, id) && id >= SESSION_RACE && id <= SESSION_RACE_3 && peek(ok, s, 0, preset) && preset)
+                races.push_back(preset);
+        }
+        if (races.empty())
+            continue;
+        if (!is_sprint) {
+            main_plain = races.back();
+            continue;
+        }
+        main_sprint = races.back();
+        if (races.size() > 1)
+            sprint = races.front();
+    }
+    ActivePoints out;
+    out.race_preset = main_plain ? main_plain : main_sprint;
+    if (!out.race_preset ||
+        !read_full_level(ok, reinterpret_cast<const uint8_t *>(out.race_preset), out.race, out.bonus, out.rule))
+        return std::nullopt;
+    if (sprint) {
+        int32_t bonus = 0;
+        uint8_t rule = 0;
+        if (read_full_level(ok, reinterpret_cast<const uint8_t *>(sprint), out.sprint, bonus, rule))
+            out.sprint_preset = sprint;
+        else
+            out.sprint.clear();
+    }
+    auto at = reinterpret_cast<const uint8_t *>(out.race_preset);
+    if (presets_begin && presets_end > presets_begin && at >= presets_begin && at < presets_end &&
+        size_t(at - presets_begin) % PRESET_SIZE == 0)
+        out.race_index = int64_t(size_t(at - presets_begin) / PRESET_SIZE);
+    return out;
+}
+
 // The race sessions the era picker pointed at a box's preset, with the pointer each held before, so a box without a
 // points rule, a stock box or a career load puts the game's presets back (only where the pointer is still the one
 // written).
@@ -135,6 +244,7 @@ public:
             n++;
         }
         swaps_.clear();
+        rule_.clear();
         return n;
     }
 
@@ -143,10 +253,22 @@ public:
     {
         size_t n = swaps_.size();
         swaps_.clear();
+        rule_.clear();
         return n;
     }
 
     size_t active() const { return swaps_.size(); }
+
+    bool wrote(uint64_t preset) const
+    {
+        for (const auto &s : swaps_)
+            if (s.written == preset && *s.session == preset)
+                return true;
+        return false;
+    }
+
+    void name(std::string rule) { rule_ = std::move(rule); }
+    const std::string &name() const { return rule_; }
 
 private:
     struct Swap {
@@ -161,6 +283,7 @@ private:
         return nullptr;
     }
     std::vector<Swap> swaps_;
+    std::string rule_;
 };
 
 }

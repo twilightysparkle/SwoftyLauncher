@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142d6fad0.c;pat:log-message-cxx;xref:0x1457dfda8",
-  "notes": "Read in full (this, u32 *out): if [[[this+0xdb8]+0x3c0]+0x50]+8 < 2, nothing pending (+0x88/+0xd0 null) and no player entry with +0x68/+0x69 set: logs 'VehicleDropInManager::completedDropIn()', posts message 0x1458364d0 (0x3700000007) to all (mode 1) and clears +0x4e4. Then writes a state hash to *out (0x7c9df43c, [0x146cb2280] or [0x146cb2284]). Vtable cell 0x1457dfda8. (lane owner review requested)"
+  "notes": "Vtable method returning u32 in *param_2: checks session state objects at +0xdb8/+0xdc0/+0xdc8, may post message and call FUN_143608160, picks constants _DAT_146cb2280/2284/0x7c9df43c. DropIn meaning not proven. Better name: Game_Unk_142d6fad0 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_drop_in_manager_completed_drop_in",

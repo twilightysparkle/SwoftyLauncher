@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::commands::build::heartbeat::{Copied, heartbeat};
 use crate::commands::build::print_phases;
-use crate::commands::build::profile::{report, server_plugins, timed_build};
+use crate::commands::build::profile::{cached_profile, report, server_plugins, timed_build};
 use crate::commands::build::stock_check::{check_stock, not_stock};
 use anyhow::{Result, bail};
 use swofty_core::GAME_EXE;
@@ -22,6 +22,17 @@ const REPAIR_TIMEOUT: Duration = Duration::from_secs(20);
 /// way that are provably ours are cleared and the install is tried once
 /// more; anything else stops it untouched, with what a restore would do.
 pub fn install(store: &Store, profile: &str, g: &Game, session: bool, out: &dyn Fn(&str)) -> Result<()> {
+    install_session(store, profile, g, session, false, out).map(drop)
+}
+
+pub fn install_session(
+    store: &Store,
+    profile: &str,
+    g: &Game,
+    session: bool,
+    reuse: bool,
+    out: &dyn Fn(&str),
+) -> Result<String> {
     if swofty_core::platform::run_as_admin::write_blocker(&g.dir).is_some() {
         bail!(
             "{}",
@@ -45,7 +56,7 @@ pub fn install(store: &Store, profile: &str, g: &Game, session: bool, out: &dyn 
     });
     let r = std::thread::scope(|s| {
         s.spawn(|| heartbeat(&done, &store.root, busy, &copied));
-        let r = install_checked(store, profile, g, session, out, &progress)
+        let r = install_checked(store, profile, g, session, reuse, out, &progress)
             .map_err(|e| named(store, g, e))
             .map_err(|e| denied(e, &store.root, &g.dir))
             .map_err(|e| outdated(store, g, e));
@@ -136,20 +147,14 @@ fn install_checked(
     profile: &str,
     g: &Game,
     session: bool,
+    reuse: bool,
     out: &dyn Fn(&str),
     progress: &dyn Fn(usize, usize),
-) -> Result<()> {
+) -> Result<String> {
     crate::commands::setup::gate(store)?;
     Blocked::clear(&store.root).ok();
     stock::Report::clear(&store.root).ok();
-    let depots = swofty_core::diagnostics::phases::time("play.stock_check", || check_stock(store, g, out))?;
-    let inst = Installer {
-        session,
-        depot: depots.as_ref().map_or(&() as &dyn DepotHashes, |d| d),
-        out,
-        progress,
-        ..Installer::new(&store.root, g)
-    };
+    let inst = Installer::new(&store.root, g);
     let asked = session
         .then(|| {
             swofty_core::diagnostics::phases::time("play.fetch.integrity", || {
@@ -163,6 +168,31 @@ fn install_checked(
     } else {
         Vec::new()
     };
+    if reuse && let Some(retained) = inst.retained_session()? {
+        if retained.profile == profile
+            && let Ok(Some(built)) = cached_profile(store, profile, g, integrity, &plugins)
+            && built.reused
+            && check_stock(store, g, out).is_ok()
+            && inst.resume_install(&built.plan, &built.buildhash)?
+        {
+            out("Reusing the installed profile. The build and game files match.");
+            crate::commands::laps::note_integrity(store, asked.as_ref(), !built.plan.loader.is_empty(), out);
+            return Ok(built.buildhash);
+        }
+        out("Restoring the previous profile before building and applying the current one.");
+        for drift in inst.recover()? {
+            out(&format!("rollback: {drift}"));
+        }
+        stock::Report::clear(&store.root).ok();
+    }
+    let depots = swofty_core::diagnostics::phases::time("play.stock_check", || check_stock(store, g, out))?;
+    let inst = Installer {
+        session,
+        depot: depots.as_ref().map_or(&() as &dyn DepotHashes, |d| d),
+        out,
+        progress,
+        ..inst
+    };
     let built = timed_build(store, profile, g, integrity, &plugins)?;
     if session {
         crate::commands::laps::note_integrity(store, asked.as_ref(), !built.plan.loader.is_empty(), out);
@@ -170,7 +200,10 @@ fn install_checked(
     report(profile, &built);
     let found = match swofty_core::diagnostics::phases::time("play.install", || inst.apply(&built.plan)) {
         Err(swofty_core::Error::Leftovers(found)) => found,
-        r => return Ok(not_stock(store, g, r)?),
+        r => {
+            not_stock(store, g, r)?;
+            return Ok(built.buildhash);
+        }
     };
     if found.iter().any(|c| !c.owned) {
         return Err(crate::session_lock::blocked(store, g, &found));
@@ -182,6 +215,9 @@ fn install_checked(
     report(profile, &built);
     match swofty_core::diagnostics::phases::time("play.install", || inst.apply(&built.plan)) {
         Err(swofty_core::Error::Leftovers(found)) => Err(crate::session_lock::blocked(store, g, &found)),
-        r => Ok(not_stock(store, g, r)?),
+        r => {
+            not_stock(store, g, r)?;
+            Ok(built.buildhash)
+        }
     }
 }

@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "game",
   "proto": "void Game_MyTeamSetup_Assign_VehicleCustomisation(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1420589d0 (RacingPC lab re_groups/_decomp);xref:0x142057170",
-  "notes": "Lazily initialises the static g_Game_MyTeamSetupData record. If its vehicle customisation key (0x14606f428) is invalid (0x3fff....) it builds a customisation set from the career setup component (+0x2f8) and adds it with Ent_EntrantsSystem_AddVehicleCustomisation, taking the new key from +0x4a40; otherwise reuses the stored key. Writes g_FeTile_AssignedVehicleCustomisationKey, records key by team id (career+0x2a8) and entity id in the map at (self+0x2b8)+0xc0, posts a bus message (vtable 0x1456e7c20) and calls FUN_141112090 on the sponsors component."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1420589d0 (RacingPC lab re_groups/_decomp);xref:0x142055d66,0x142055db7",
+  "notes": "Lazy-inits a static default struct at 0x14606d340 (ids 0x3fff0000 sentinels), resolves an entity from this+0x2d8 (+0xf08 list, rtti-type scan) and components by keys 0x146061728/0x14605b008, then posts a message (vtable 0x1456e5b00) to queue at _DAT_14618b3b8+8 via func_0x1414725f0 and stores id in global 0x146066be0/0x14606d428. No strings. Better name: Game_Unk_142056dd0 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.my_team_setup_assign_vehicle_customisation",

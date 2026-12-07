@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14200ebb0.c;xref:0x145764ec0",
-  "notes": "Car customisation vfunc (slot 0x145764ec0): applies livery + personal sticker to car comp (ComponentCar_SetCarLivery/SetCarPersonalSticker), toggles help prompt, marks dirty. Addon: livery preview hook. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2943)"
+  "notes": "Vtable cell 0x145764ec0. Calls base FUN_141fd5900; if this+0x5b9==0 takes selected record from table this+0x348 (index this+0x550, stride 400); if it differs from this+0xc60 logs FRONTEND_SCENE_MANAGER/CAR 'Setting Car [%u] Dirty' (or 'Car not ready'), sets dirty byte at (this+0x290)+0x6b50, stores it and copies 0x20 bytes of data to this+0xcb0..; for index 1 also rebuilds this+0xb38; finally resets state at this+0xce0. Better name: Ui_CustomisationCar_SyncSelectedItem (bound record keeps its name)."
  },
  "signature": {
   "id": "game.car_customisation_apply_livery_preview",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143145060.c;pat:log-message-cxx;xref:0x14313f17d",
-  "notes": "Read in full: logs 'VehicleSCustomisationIdAllocatedNetMessage recieved from connection id'; if [this+0x10]+8 > 1 and the local machine id (vcall +0x10) equals param_3: looks up the standard-slot customisation, replaces it (0x1431400c0), sends (0x143141520) and flushes (0x14313f270); this tail is shared with sendUpdatedVehicleCustomisationInfo. Registered by lea 0x14313f17d in 0x14313f030. (lane owner review requested)"
+  "notes": "Logs handleVehicleCustomisationIdAllocated with connection id param_3; if mode int >1 and local id equals param_3 copies message fields, looks up an item and calls FUN_1431400c0/143141520/14313f270; second log carries the sendUpdatedVehicleCustomisationInfo name (inlined). Callees unread. Better name: Game_VehicleCustomisationRepl_HandleCustomisationIdAllocated (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_handle_vehicle_customi",

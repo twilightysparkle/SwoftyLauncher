@@ -48,7 +48,7 @@
    "item": "site_Sess_PuPanel_Constructed",
    "claimed": "L2",
    "verdict": "agree",
-   "evidence": "decomp:own disasm 0x141f50420-0x141f50668 target 0x141f50657 mov rax,rsi then add rsp,0x160 and the epilogue, bytes 48 89 F0 48 81 C4 60 01 00 00 match expect;xref:0x141f50621,0x141f50639,0x141f50645,0x141f5064f (every je lands on it)",
+   "evidence": "decomp:own disasm 0x141f50420-0x141f50668 target 0x141f50657 mov rax,rsi then add rsp,0x160 and the epilogue, bytes 48 89 F0 48 81 C4 60 01 00 00 match expect;xref:0x141f50621,0x141f50639,0x141f50645,0x141f5064f",
    "notes": "gh:Swofty-Developments rsi is the constructed owner holding the primary vtable at [rsi]"
   }
  ],

@@ -20,7 +20,7 @@ use self::profile::{report, timed_build};
 
 pub use apply::apply;
 pub use conflicts::conflicts;
-pub use install::install;
+pub use install::{install, install_session};
 pub use profile::with_session_env;
 pub use restore::restore;
 pub use verify::verify;

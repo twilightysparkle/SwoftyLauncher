@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f1be60.c;str:s_VehicleGhostComponent_Ghost;xref:0x1407c38e6,0x14293c18b,0x14293c195,0x142941415,0x142afe1b8,0x142bdc860,0x142c2159a,0x142d67c6a,0x142d9580a,0x142daa6ca,0x142f1de56,0x142f1e0a5",
-  "notes": "Read in full (comp, reason): returns if bit reason is already set in comp+0x518 or masked by +0x530; calls 0x142f1bd50, logs 'GHOSTED REASON(%s)' with pretty name game::VehicleGhostComponent::ghost (GAME_GHOST), sets the bit in +0x518, updates vehicle+0x130 bits 4/5 from 0x142f1cb00, recomputes byte +0x684 from masks +0x4d0..+0x4e8. 0x1407c38e6 is a jmp. Xref list truncated. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/142f1be60.c;str:s_VehicleGhostComponent_Ghost;xref:0x1407c38e6,0x14293c18b,0x14293c195,0x142941415,0x142afe1b8,0x142bdc860,0x142c2159a,0x142d67c6a,0x142d9580a,0x142daa6ca,0x142f1de56,0x142f1e0a5,0x142f1e8a0,0x142f1f10e,0x142f20ce4,0x142f211f9,0x142f340f0,0x142f34ec4,0x142f3503c,0x142f37992,0x142f45679,0x142f7438f,0x14323cb97,0x14323cbc7,0x14324a7dc,0x14324a9c7,0x14324bf78,0x14324bf97,0x14324bfb6,0x14324bfd5,0x14324c01f,0x14325f6bf,0x143274367,0x143274da7,0x1432752ae,0x1434b924b,0x1434cef0b,0x1434d054a,0x14358ff14,0x1435b8a65,0x1435b8a8c,0x1435b8aa6,0x1435b8ac9,0x1435b8cd8,0x1435b8cfb,0x1435b8d6b,0x1435b8d93,0x1435c486f,0x143614aba,0x143614acb,0x1437ac839,0x1437aeb87,0x1437b256a,0x14758f6b4,0x14758f773,0x14e9fc63f,0x14f6d86cb,0x14f6d86e0,0x14f6d953e,0x14f6d954d,0x14f6d9828,0x14f7920a2,0x14f7d13ea,0x14f7db94b,0x1505c5b84,0x150707f89,0x150707fac,0x150707fde",
+  "notes": "Whole body read. (comp, reason): returns if bit reason is already set in +0x518 or +0x530; 0x142f1bd50(comp); logs GAME_GHOST 'vehicle %d GHOSTED REASON(%s)' (method game::VehicleGhostComponent::ghost) when enabled; sets the bit in +0x518; if entity +0x18: 0x142f1cb00 yields two flags written to entity+0x130 bits 4 and 5. Then +0x684 = 1 if entity+0x130 bit4, else 0 if mask +0x4d0 hits, else 1 unless (+0x4d8 clear and (+0x4e0 hit or +0x4e8 clear))."
  },
  "signature": {
   "id": "game.vehicle_ghost_component_ghost",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f4ba40.c;xref:0x1457f8ab8",
-  "notes": "Read in full: in session types 15..17 with feature bit (0x1413ca0d0 +5 bit5) sets +0x10c from table [+0x90]+0x988; subscribes {handler, this} via Ne_Subscribe_BusMessage 0x143987810: MessageRaceStarted 0x142f4ec50, MessageVehicleLeftGarage 0x142f4ed60, RollingStartMessage 0x142f4eed0, MessageStartLightOn 0x142f4f040, RedFlagStatusChangedMessage 0x142f4f050; then +0x104 = 0, +0x100/+0x109 = table 0x145803cd0[session type], +0x114 = 1, resets car entries +0x48..+0x50. Vtable cell 0x1457f8ab8. (lane owner review requested)"
+  "notes": "Init: reads byte from table when state-4 in 0xf..0x11, registers 5 bus subscriptions via FUN_143987810 (msgs 0x14568e080,0x145670fc0,0x14565eaec,0x14566f610,0x1456bd2a1, handler obj holds param_1), zeroes +0x104/+0x110/+0x118, resets child list entries at +0x48. Anti-stall naming unproven."
  },
  "signature": {
   "id": "game.vehicle_anti_stall_system_init",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143267140.c;xref:0x14582dbc8",
-  "notes": "Read in full (this, u8 conn): logs '%s(%d).' with 'onNewConnection' (NETWORK); refreshes this+0x18 / +0x19 from the machine object [this+0x28]+0xd8 (vcalls +0x18 / +0x10); re-initialises the 0x140-byte connection record [this+0x40]+0x160+conn*0x140 (+0 = 1, name copied from 0x143089210(.., conn) up to 0x7f chars into +0xb0, four 10000 defaults, +0x130 = 10000); sets this connection's 12-byte entries in +0x1a0 to -1 and clears +0x1d8[conn]. Sends nothing. Vtable cell 0x14582dbc8. Renamed to the game's own method string. (lane owner review requested) Better name: Game_VehicleProgressManager_OnNewConnection (bound record keeps its name)."
+  "notes": "Vtable cell 0x14582dbc8. Hash-guarded log NETWORK with fmt %s(%d). args onNewConnection and slot param_2&0xff. Stores two vcall results to obj+0x18/+0x19, copies up to 128 chars of FUN_143089210(obj+0x28,slot) into a stack buffer, builds a default 0x140-byte entry (counters 0/10000, name) at array [obj+0x40]+0x160 + slot*0x140, sets slot cells in +0x1a0 to -1 and zeroes dword at +0x1d8+slot*4. Better name: Game_Network_OnNewConnection_InitSlot (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_progress_manager_on_new_connection",

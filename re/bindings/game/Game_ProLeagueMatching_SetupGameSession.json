@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143159470.c;pat:log-message-cxx;xref:0x14581d3d0",
-  "notes": "Virtual (vt cell 0x14581d3d0): event = [this+0x40]+0xb0; player count by session kind (2, 0x14, [..]+0x268, 0x1430dc620 or [+0x3c8]+0x48) set on lobby +0x4a0 vt+0x18; logs league id, event id (+0x70), track (+0x89); event+0xe0 vt+0x18; track record by +0x89 -> 'Track selected %s', track set 'custom' and 0x143099650(lobby,1,name); 0x142ad42e0(this+0x50, event+0xc0). (lane owner review requested)"
+  "notes": "Vtable cell 0x14581d3d0. Returns if [[this+0x40]+0xb0] null. Picks a mode value from [this+0x10]+0x4d8 sub-state switch (cases 0-3,6 -> field +0x3c8 or 0x10; 4 -> 2; 5 -> 0x14 or [+0x4f8]->+0xe10->+0x268; 7 -> 0x1430dc620). Sets it via vcall +0x18 on [lVar4+0x4a0] if different. Logs 'ProLeagueMatching::setupGameSession() league id %llu event id %llu track %d' (+0x0,+0x70,byte +0x89) and 'Track selected: %s'; takes track entry from [[this+0x48]+0x28], logs 'MOX/Season: ... resetTrackSet', writes name 'custom' into lVar4+0x3b0 and calls 0x143099650 when lVar4+0x765."
  },
  "signature": {
   "id": "game.pro_league_matching_setup_game_session",

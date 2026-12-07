@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_TrackSelectionVm_UpdateRoundToggleFlags(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c33140 (RacingPC lab re_groups/_decomp);xref:0x141c329c0",
-  "notes": "Reads uint \"round_number\" from the node at (self+0x270)+0x68, indexes the per-round array at (self+0x270)+0x28 (stride 0xa0) and reads the bool property at entry+0x88. If true writes bool false to (self+0x270)+0xe8 and true to +0x108; otherwise true to +0xe8 and false to +0x108 (Vm_NodeSet_Bool). Looks like add/remove button visibility for the highlighted round."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c33140 (RacingPC lab re_groups/_decomp);xref:0x141c310f7,0x141c31182,0x141c31520",
+  "notes": "Called from Ui_TrackSelectionVm_Slot0 (0x141c30dc0). Looks up node 'round_number' (0x1456f8dff) in the VM tree, checks type id, reads u32 index and fetches [[self+0x270]+0x28]+0x88+idx*0xa0. If that node is a true bool: node [[self+0x270]+0xe8]=false, +0x108=true; in every other case +0xe8=true, +0x108=false. Writes use Vm_NodeSet_Bool 0x140973e20 after validity and bool type checks."
  },
  "signature": {
   "id": "ui.track_selection_vm_update_round_toggle_flags",

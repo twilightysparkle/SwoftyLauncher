@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "void Car_PitStop_ApplyTyreAndWingVisuals(void *car_visual, float a2, bool a3)",
   "evidence": "decomp:re/decomp/1403b77c0.c;xref:0x1403b7574,0x143251e85",
-  "notes": "(carVisual, float in xmm1, bool in r8b; per V10457): swaps tyre models (Game_TyreSystem_SwapTyreModel) and positions replacement front-wing props 'Replacement_FW_Prop1/2' via node matrices; may start pit-stop sequence (Game_PitStopInstance_PlaySequence). Callers: Car_Tyres_ApplyStateToCarPair, Game_Network_ApplyInitialPitAndGridState. L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x1403b7574, 0x143251e85); the body itself references 'Replacement_FW_Prop1' / 'Replacement_FW_Prop2'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Per-car pit-stop visual state update (obj +0x558/0x578 packed bits select 12 slot ptrs; tyre ids at +0x57f/+0x580; lerps floats +0x56c/+0x570/+0x574 toward +0x5c0/+0x5c4/+0x5c8; strings Replacement_FW_Prop1/2 at end). Callees FUN_1403b8180/8280/8400/36a0 not read, so role of each visual unproven."
  },
  "signature": {
   "id": "car.pit_stop_apply_tyre_and_wing_visuals",

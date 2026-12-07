@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void Car_F1Aero_UpdateWingOpen(void *f1aero, float dt)",
-  "evidence": "decomp:re/decomp/1446cb540.c;doc:re/db/subsystems/car.md;xref:0x15546a719",
-  "notes": "(F1Aero this, dt): returns if (+0x1848^+0x1850)&0x7fffffff==0; car=[this+8]; +0x1990 += |v|*dt; bit1 set: cleared (+0x1990=0, +0x198c=0x1446c9930()) once [car+0x9db0] > +0x1994; else bit1 set when car+0x134&4, car+0x120==0, car+0x130&2 and 0<+0x198c<distance; bit0 cleared if [car+0x190]>0.05 or [car+0x188]<0.9; +0x19a8 and +0x19b0 (target 0 when +0x19ac) move at (+0x1868^+0x1870)*dt, clamp 0..1. Ref lea 0x15546a719 (.data1 stub). (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1446cb540.c;doc:re/db/subsystems/car.md;xref:0x15546a71c",
+  "notes": "Per-frame (param_2=dt): accumulates speed*dt into +0x1990, state bit 2 timer with LCG random target at +0x1994, then eases two floats at +0x19a8 and +0x19b0 toward 0/1 at rate from +0x1868/0x1870, clamped to [0,1]. Only ref is in a non-pdata region."
  },
  "signature": {
   "id": "car.f1_aero_update_wing_open",

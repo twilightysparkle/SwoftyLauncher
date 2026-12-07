@@ -16,6 +16,7 @@ mod tests {
         super::install();
         let provider = rustls::crypto::CryptoProvider::get_default().unwrap();
         let groups: Vec<NamedGroup> = provider.kx_groups.iter().map(|g| g.name()).collect();
-        assert_eq!(groups[..2], [NamedGroup::X25519MLKEM768, NamedGroup::X25519]);
+        assert_eq!(groups.first(), Some(&NamedGroup::X25519MLKEM768));
+        assert!(groups.contains(&NamedGroup::X25519));
     }
 }

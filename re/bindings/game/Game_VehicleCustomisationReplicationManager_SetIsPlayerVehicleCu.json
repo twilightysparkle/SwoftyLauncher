@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143144370.c;pat:log-message-cxx;xref:0x143145781,0x14314614b,0x143146551",
-  "notes": "Read in full (this, player key, char *ready): finds or inserts the key in the tree this+0xa8/+0xb0 (compare 0x143211760, insert 0x143211920) and stores *ready in node+0x88; logs 'Manager is ready to apply / no longer ready to apply decals for player'. Callers 0x143145350, 0x143145920, 0x143146160. (lane owner review requested)"
+  "notes": "(this, PlayerDesc* key, byte* ready). Rb-tree at this+0xb0 keyed by FUN_143211760 compare: if key present sets byte node+0x88=*ready, else inserts node via 0x143211920 with that value. Then, log gate: NETWORK-ENTRANTS-MESSAGES \"%s : Manager is %s decals for player '%s'.\" with fn string 'network::VehicleCustomisationReplicationManager::setIsPlayerVehicleCustomisationReadyToApplyDecals(...)' and 'ready to apply'/'no longer ready to apply'. Better name: Game_VehicleCustReplMgr_SetPlayerVehicleCustReadyToApplyDecals (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_set_is_player_vehicle_cu",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "session",
   "proto": "void Sess_ParticipantsSetup_PurgeReplicatedPlayersAndRefresh(void *setup)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1425780b0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x142577080,0x14257b9f0",
-  "notes": "Renamed from Sess_Gamertags_PurgeReplicatedPlayersAndRefresh: the noun Gamertags came only from the caller name; self has the ParticipantsSetup layout (+0xd0, +0xd8, +0xe8) and the caller passes the same object to Sess_ParticipantsSetup_SyncHumanEntrantCustomisations. When the hash set at +0x178/+0x180 (count +0x188) is not empty it calls Game_EntrantReplicationManager_RemovePlayerReplicatedDataInterna([[setup+0xe8]+0x438], entry+0x18, 1) for every entry and on success 0x1432135b0(mgr+0x60, entry+0x18); then 0x142576220(setup), 0x142576420(setup, 1, 1, empty list, 0), and when the u32 vector +0x118..+0x120 count differs from [setup+0xd8]+0x298 it calls 0x14257a6c0 and, if setup+0x78 < 2, sends message id 0xbb through 0x144030ad0([setup+0xe8]+0x3d0, 1, ...). Callers: Sess_Read_SelectedGamertags runs it first, before it reads the saved data; Caller 0x14257b9f0: runs it when 0x142572250 returns 0, then copies an entrant vector. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1425780b0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x142575175,0x142579af1",
+  "notes": "Iterates a bitset (self+0x178..0x188), for each set entry calls FUN_143121640/143211020 on obj+0x438, then 0x1425742f0, 0x1425744f0 and conditionally FUN_142578790 and posts a message. No string for the name."
  },
  "signature": {
   "id": "session.gamertags_purge_replicated_players_and_refresh",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1401aa7c0.c;pat:log-channel-DRIVER_ACTOR_CUSTOMISER/DECALS;xref:0x14730a606",
-  "notes": "(cust, decal array): requires array, [[cust+8]+0x228] and count array[0x19]; per 0x28-byte entry fetches two descriptors (vcalls +8/+0x10 with provider 0x146064df0), Game_SurfacePackSystem_AssignHelmet 0x1437a6d20([cust+0x28], entry+0x20, model, ...); computes helmet/suit slot indices from [cust+0x28]+0x18380/+0x18280 tables (31 = none, logged), logs 'applyHelmetDecals (%p, %f, %f)' and sets node matrices on each attached model [[cust+8]+0x550..] via 0x143d3d8e0. Caller 0x14730a4b0. (lane owner review requested)"
+  "notes": "applyHelmetDecals(this,decalList,..): this+8 driver actor, this+0x28 surface-pack system; for each 0x28-byte decal entry (count list+0xc8) calls Game_SurfacePackSystem_AssignHelmet(sys, entry+0x20, actor+0x228 customisation +8, name, path, entry+0x18) then looks up slot index tables sys+0x18280/+0x18380/+0x18480 and re-applies via 0x143d3d8e0 on the actor's sub-actors (+0x550 list). Decals only, not model/material."
  },
  "signature": {
   "id": "game.driver_customiser_apply_helmet_decals",

@@ -97,6 +97,18 @@ int main()
     Drivers outside = drivers(leclerc, hamilton, driver_key(99));
     CHECK(same_driver(outside.player, leclerc) && same_driver(outside.teammate, hamilton),
           "a teammate from outside the team leaves the player in seat 0");
+    Drivers asked = drivers(leclerc, hamilton, driver_key(99), driver_key(98));
+    CHECK(same_driver(asked.player, driver_key(98)) && same_driver(asked.teammate, driver_key(99)),
+          "a requested driver is the player and the requested teammate stays, both from outside the team");
+    Drivers asked_alone = drivers(leclerc, hamilton, NONE, driver_key(98));
+    CHECK(same_driver(asked_alone.player, driver_key(98)) && same_driver(asked_alone.teammate, leclerc),
+          "a requested driver with no teammate keeps the seat 0 driver as the teammate");
+    Drivers asked_seat0 = drivers(leclerc, hamilton, NONE, leclerc);
+    CHECK(same_driver(asked_seat0.player, leclerc) && same_driver(asked_seat0.teammate, hamilton),
+          "a requested driver already in seat 0 keeps the seat 1 driver as the teammate");
+    Drivers asked_same = drivers(leclerc, hamilton, driver_key(98), driver_key(98));
+    CHECK(same_driver(asked_same.player, driver_key(98)) && same_driver(asked_same.teammate, leclerc),
+          "a teammate who is the requested driver falls back to a seat driver");
     Drivers lone = drivers(no_team, hamilton, leclerc);
     CHECK(same_driver(lone.player, hamilton) && none(lone.teammate), "a team with one race driver makes him the player");
 
@@ -113,6 +125,11 @@ int main()
           "the adoption JSON carries the team, the teammate, the group and the state");
     CHECK(adoption_json(5, "ferrari", NONE, "", "f1_career_2026", "loaded").find("teammate") == std::string::npos,
           "no teammate field without a teammate");
+    CHECK(adoption_json(5, "ferrari", NONE, "", "f1_career_2026", "loaded").find("driver") == std::string::npos,
+          "no driver field without a requested driver");
+    CHECK(adoption_json(483, "haas_26", 339, "sw18_ericsson", "g", "pending", 301, "sw14_kobayashi")
+                  .find(",\"driver\":301,\"driver_label\":\"sw14_kobayashi\"") != std::string::npos,
+          "the adoption JSON carries a requested driver");
 
     std::vector<GridTeam> grid;
     add_seat(grid, {5, "ferrari", "Ferrari", {}}, {10, "charles_leclerc", "Charles Leclerc"});

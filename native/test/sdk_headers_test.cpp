@@ -800,6 +800,14 @@ static void tracks_records()
     tracks::PackageTrack pb;
     CHECK(from_json(pj, pb) && pb.offered && pb.laps == 67 && pb.fuel && !pb.pit && !pb.names &&
           pb.venue.id() == "venue/hockenheimring");
+    tracks::PackageTrack one{.package = content::packages["mod.season-1950/f1_1950"],
+                             .track = tracks::tracks["game/silverstone"],
+                             .tyres = tracks::Tyres{.softer = "harder", .medium = "harder", .harder = "harder"}};
+    std::string oj = to_json(one);
+    CHECK(oj.find("\"tyres\":{\"softer\":\"harder\",\"medium\":\"harder\",\"harder\":\"harder\"}") != std::string::npos);
+    tracks::PackageTrack ob;
+    CHECK(from_json(oj, ob) && ob.tyres && ob.tyres->softer == "harder" && !pb.tyres);
+    CHECK(tracks::per_package.schema().find("\"x-version\":\"1.1\"") != std::string::npos);
 
     tracks::TrackList list{
         .calendar = {tracks::tracks["game/bahrain"]},

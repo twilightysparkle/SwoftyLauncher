@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f0b5c0.c;pat:log-message-cxx;xref:0x142f07b72,0x142f0905c",
-  "notes": "Read in full (this, msg): for vehicle msg+0x10 in list +0x38..+0x40: logs 'Partial lap set from VehicleProgressSystem::onRollingStartBegin(%d)'; if msg+0x24 set calls 0x144600610(entry+0x30, 1); if +0x11a and the car is locally owned, sends lap progress message 0x145800ec0 to all (mode 1). Out of range -> warning. Registered by lea 0x142f07b72 (in 0x142f07aa0) and 0x142f0905c (in 0x142f09030). (lane owner review requested)"
+  "notes": "Log 'Partial lap set from VehicleProgressSystem::onRollingStartBegin(%d)'. Vehicle idx=*(param_2+0x10); bounds-checks vector at +0x38/+0x40; if *(param_2+0x24) set calls func_144600610(vehicle+0x30,1) (set partial lap); if +0x11a set and local progress state ok, builds Lap Progress message (vtable 145800ec0, idx, lap fields from entry +8..+0x28) and sends via func_14402e500. Out-of-range idx logs warning, returns 0."
  },
  "signature": {
   "id": "game.vehicle_progress_system_on_rolling_start_begin",

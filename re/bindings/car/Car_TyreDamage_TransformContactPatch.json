@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144663930",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144663930.c;xref:0x14470daa6,0x14470ddcd,0x14470effa,0x14470f543",
-  "notes": "Large SIMD routine: inverts wheel transform param_3 (3x3 + translation param_3[3]) and transforms contact patch points into tyre space. All call sites are in 0x14470d760 (KB: Car_State_Read_Snapshot), not in a tyre-damage update."
+  "notes": "Not a contact-patch transform. Args: rcx out, xmm1 = t (float), r8 = A, r9 = B; each a 4x16-byte transform (3 rotation rows + translation). Converts both rotations to quaternions, flips A when dot<0, slerps (acos/sin polynomials, linear fallback near parallel), converts back to 3 rows in out[0..2]; out[3] = A.t + t*(B.t-A.t). All four call sites lie in 0x14470d760 (Car_TyreDamage_Update per KB). Better name: Car_Transform_Interpolate (bound record keeps its name)."
  },
  "signature": {
   "id": "car.tyre_damage_transform_contact_patch",

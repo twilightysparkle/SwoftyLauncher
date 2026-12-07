@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "void Car_Solver_PrepareWheel(void *solver, uint32_t wheel, ...)",
   "evidence": "decomp:re/decomp/1446dbc50.c;doc:re/db/subsystems/car.md;xref:0x1409d612f,0x1446dbb02,0x1446dbb20,0x1446dbb3e,0x1446dbb5c",
-  "notes": "(solver, i, flag, *n1, *n2, dt): copies wheel [solver+0x60+i*8] state into solver SoA arrays (radius +0x770, +0x800/+0x810/+0x820, inv inertia +0x2a0, +0x210 via 0x1446b9650, motion-ratio curves +0x220/+0x230/+0x240, contact vectors, grip factor +0x6f0); drive share [[solver+0x18]+0x578]+0xd0[i] -> solver+0x440[i]; wheel pos in frame solver+0x8a0 -> +0xd0[i]. (lane owner review requested)"
+  "notes": "Called for wheel idx 0..3 by Car_Solver_PrepareDrivetrain 0x1446db280 (0x1409d612f stores its address XOR-encoded in a frame). Copies fields of wheel object [param_1+0x60+idx*8] into solver per-wheel arrays (4-byte slots +0x440,+0x2a0,+0x700..; 16-byte +0x1d0,+0x190,+0x640,+0x540), clamps load ratios to 0..1 and lerps wheel params +0x10c..+0x118, transforms an offset by the 4x4 at +0x8a0 into +0xd0, adds flag bits to *param_4/*param_5."
  },
  "signature": {
   "id": "car.solver_prepare_wheel",

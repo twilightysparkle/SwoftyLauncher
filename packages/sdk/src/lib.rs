@@ -65,7 +65,10 @@ pub use mixin::{
     MIXIN_ON_LOAD, MIXIN_OVERWRITE, MIXIN_PATCH, MIXIN_REDIRECT, MIXIN_SITE, MIXIN_VTABLE, MIXIN_WRAP,
     RegisterMixinsFn, SwoftyMixin,
 };
-pub use my_team::{MY_TEAM_EXISTING, MY_TEAM_VERSION, SwoftyMyTeam, SwoftyMyTeamInfo};
+pub use my_team::{
+    MY_TEAM_EXISTING, MY_TEAM_GROUPS_VERSION, MY_TEAM_RELEASE_OLD, MY_TEAM_VERSION, SwoftyMyTeam,
+    SwoftyMyTeamGroups, SwoftyMyTeamInfo,
+};
 pub use overlay::{SwoftyOverlay, SwoftyPaint, SwoftyPaintFn};
 pub use popup::SwoftyPopup;
 pub use radio::{

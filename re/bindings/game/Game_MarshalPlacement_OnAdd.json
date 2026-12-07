@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403d1af0.c;xref:0x14561ea78",
-  "notes": "Script node onAdd (cell 0x14561ea78). String property 'Group' (error 0x57 if missing); +0x34 = group != 'grid'. Slot = global counter 0x1460463d0++ -> +0x30; allocates a 0xb0 'RaceMarshalInstance' record: owner(+0x38)+0x28[slot] = this, +0x428[slot] = record, registered with [owner+0x848] vcall +8 (cb 0x1403d2ed0). Copies the entity transform (table +0xf0 stride 0x70, or +0x90), +0xa2 = is grid, +0xa4 = 0x14022abc0 team value (default 2), +0xa6 = 0x100. (lane owner review requested)"
+  "notes": "Vtable-cell ECS add handler (this=param_1, system=param_2). Resolves 3 sub-components (system+0xc8/+0xb8/+0xb0->0x60) into system+0xe0..+0xf8, reads a 16-byte string/value from the 'Group' typed one, compares it with 'grid' (then 'normal'); this+0x34 = (cmp!=0). Takes slot id from counter 0x1460463d0 into this+0x30, allocates a 0xb0 identity-transform record into owner+0x428[id], this into owner+0x28[id], registers builder FUN_1403d2ed0 on owner+0x848; copies a 0x70 placement record (list owner list+0xf0 index +0xf8, else default +0x90) into the record, +0xa2=(this+0x34==0), +0xa4 byte lookup (default 2), +0xa6=0x100. Returns 0 or 0x16 (EINVAL, error ring push)."
  },
  "signature": {
   "id": "game.marshal_placement_on_add",

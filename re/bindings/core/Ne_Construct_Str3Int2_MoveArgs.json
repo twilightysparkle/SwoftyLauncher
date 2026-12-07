@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_Construct_Str3Int2_MoveArgs(void *self, void **strA, void **strB, void **strC, uint32_t d, uint32_t e)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428f0470 (RacingPC lab re_groups/_decomp);xref:0x141056cb0,0x1436e5f10,0x14388aad0",
-  "notes": "(lib) Constructs a 0x20-byte record: three refcounted NeStr pointers at +0, +8, +0x10 (refcount at str+4 incremented, source args released and nulled), then two uint32 at +0x18 and +0x1c. Context from caller: scene override or press interview location descriptors."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428f0470 (RacingPC lab re_groups/_decomp);xref:0x140d16823,0x140d1bd3d,0x140d9d5b4,0x141056552,0x141998c65,0x141d0ad26,0x141d0b016,0x142dbc836,0x1436e3ae2,0x143888778,0x15104cb26",
+  "notes": "Constructor: moves three intrusive-refcounted handles (refcount short at obj+4; add ref into this[0..2], release old and source, zero the sources via _DAT_146ca54a8 vtable+0x38 on last release) plus two u32 args into this+0x18/+0x1c. Better name: Ne_Construct_Ref3Int2_Move (bound record keeps its name)."
  },
  "signature": {
   "id": "core.construct_str3_int2_move_args",

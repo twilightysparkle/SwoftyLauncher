@@ -42,6 +42,9 @@ pub struct Journal {
     pub committed: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub session: bool,
+    /// Build fingerprint of a successful session intentionally left installed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retained_build: Option<String>,
     /// The game folder the entries' paths are in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<PathBuf>,
@@ -69,6 +72,7 @@ impl Journal {
             entries: Vec::new(),
             committed: false,
             session,
+            retained_build: None,
             game: None,
             file,
         };

@@ -114,8 +114,17 @@ template <class E = g::CareerEntity, class R = g::EntrantRecord> void entrants(u
         }
         out.humans = humans;
         out.player = humans == 1;
-        if (!out.player)
+        if (!out.player) {
             out.driver = out.team = 0;
+            return;
+        }
+        for (uintptr_t p = b; p < en && out.seat_count < career::state::Components::MAX_SEATS; p += sizeof(R)) {
+            uint32_t driver = 0, team = 0;
+            mem::read(p + offsetof(R, id_lo), driver);
+            mem::read(p + offsetof(R, team_stat_id), team);
+            if (team == out.team)
+                out.seats[out.seat_count++] = driver;
+        }
     } else {
         (void)e, (void)out;
     }

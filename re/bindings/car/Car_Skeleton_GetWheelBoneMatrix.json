@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144633230.c;xref:0x142e84389,0x142e8553b,0x1445a76e5,0x1445a7707,0x1445a7729,0x1445a774b,0x1445ac374,0x1445ad132",
-  "notes": "(obj, out4x4, wheel, sub, live): idx = obj+0x5f4+wheel*0xfc+sub*4; idx<0 -> identity with y=-1000; else bone 3x4 at idx*0x30 from pose buffer (vcall [model+0x28]+8; buffer chosen by bitset when live) transposed to 4x4; fallback obj+0xb50+wheel*0x30 when no model/wheel or wheel damage obj flag +0x38. (lane owner review requested)"
+  "notes": "(this, out mat4, wheel idx, slot idx, bool flag). Index u32 = [this+wheel*0xfc+0x5f4+slot*4]; if negative writes a fixed matrix (rows (1,0,0,0),(0,1,0,0),(0,0,1,0),(0,-1000.0f,0,1)). Else picks a 0x30-byte 3x4 matrix at index from a table owned by [this+0x38] (vcall on +0x28), selecting the buffer by wheel-flag byte +0x38 of [[w+0x5d0]+0xe8+..] and a bitset test, falling back to this+0xb50+wheel*0x30. Transposes 3x4 plus constant row into a 4x4 at out."
  },
  "signature": {
   "id": "car.skeleton_get_wheel_bone_matrix",

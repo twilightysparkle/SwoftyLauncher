@@ -278,6 +278,107 @@ void test_hidden_in_editor()
     CHECK(!s::shown_in_editor(e, false, false).enabled);
 }
 
+bool at(const hs::Placement &p, float x, float y, float w, float h)
+{
+    return std::fabs(p.x - x) < 1.5f && std::fabs(p.y - y) < 1.5f && std::fabs(p.w - w) < 1.5f && std::fabs(p.h - h) < 1.5f;
+}
+
+void test_place_ultrawide()
+{
+    struct Case {
+        hs::Slot slot;
+        float x, y, w, h;
+    };
+    const Case defaults[] = {
+        {{"tower", "", 0.0422f, 0.0361f, 0.1297f, 0.9269f, hs::Anchor::top_left}, 108, 51, 332, 1334},
+        {{"race_control", "", 0.2f, 0.03f, 0.6f, 0.07f, hs::Anchor::top}, 1792, 43, 1536, 100},
+        {{"pit_stop", "", 0.8245f, 0.837f, 0.1281f, 0.1222f, hs::Anchor::bottom_right}, 4670, 1205, 327, 175},
+    };
+    SwoftyHudSlotState st{};
+    st.size = sizeof st;
+    for (const Case &c : defaults)
+        CHECK(at(hs::place(c.slot, st, 5120, 1440), c.x, c.y, c.w, c.h));
+
+    hs::Slot radio{"team_radio", "", 0.812f, 0.4296f, 0.1411f, 0.2509f, hs::Anchor::right};
+    st.found = 1;
+    st.enabled = 1;
+    st.scale = 1;
+    st.opacity = 1;
+    st.x = -1.369f;
+    st.y = 0.123f;
+    hs::Placement placed = hs::place(radio, st, 5120, 1440);
+    CHECK(at(placed, 4757, 523, 361, 361));
+    st.scale = 2;
+    CHECK(at(hs::place(radio, st, 5120, 1440), placed.x - placed.w / 2, placed.y - placed.h / 2, placed.w * 2, placed.h * 2));
+
+    hs::Slot map{"track_map", "", 0.7333f, 0.05f, 0.2467f, 0.2467f, hs::Anchor::top_right};
+    st.scale = 1;
+    st.x = -2.756f;
+    st.y = -1.8635f;
+    CHECK(at(hs::place(map, st, 5120, 1440), 4437, 71, 631, 355));
+    st.has_box = 1;
+    st.box[0] = 7.039f;
+    st.box[1] = 2.205f;
+    st.box[2] = 9.405f;
+    st.box[3] = 4.868f;
+    CHECK(at(hs::place(map, st, 5120, 1440), 4437, 71, 631, 355));
+}
+
+hs::Placement stretched(const hs::Slot &s, const SwoftyHudSlotState &st, float fb_w, float fb_h)
+{
+    hs::Placement p;
+    float ux, uy, scale = 1;
+    hs::default_offset(s, ux, uy);
+    if (st.found) {
+        ux = st.x;
+        uy = st.y;
+        scale = st.scale > 0 ? st.scale : 1;
+    }
+    float fx, fy;
+    hs::anchor_fraction(s.anchor, fx, fy);
+    float cx = fx * hs::kUnitsW - hs::kUnitsW / 2 + ux;
+    float cy = hs::kUnitsH / 2 - fy * hs::kUnitsH + uy;
+    float hw = s.w * hs::kUnitsW / 2 * scale, hh = s.h * hs::kUnitsH / 2 * scale;
+    float x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh;
+    if (st.found && st.has_box && st.box[2] > st.box[0] && st.box[3] > st.box[1]) {
+        x0 = st.box[0];
+        y0 = st.box[1];
+        x1 = st.box[2];
+        y1 = st.box[3];
+    }
+    float sx = fb_w / hs::kUnitsW, sy = fb_h / hs::kUnitsH;
+    p.x = (x0 + hs::kUnitsW / 2) * sx;
+    p.y = (hs::kUnitsH / 2 - y1) * sy;
+    p.w = (x1 - x0) * sx;
+    p.h = (y1 - y0) * sy;
+    return p;
+}
+
+void test_place_narrow()
+{
+    const float screens[][2] = {{1920, 1080}, {2560, 1440}, {1280, 800}, {1440, 1080}, {1080, 1920}};
+    for (const auto &fb : screens)
+        for (int a = 0; a < 9; a++)
+            for (int found = 0; found < 2; found++)
+                for (int has_box = 0; has_box < 2; has_box++) {
+                    hs::Slot slot{"s", "", 0.7333f, 0.05f, 0.2467f, 0.2467f, hs::Anchor(a)};
+                    SwoftyHudSlotState st{};
+                    st.size = sizeof st;
+                    st.found = found;
+                    st.enabled = 1;
+                    st.scale = 1.37f;
+                    st.x = 1.3f;
+                    st.y = -0.7f;
+                    st.has_box = has_box;
+                    st.box[0] = -2;
+                    st.box[1] = -1;
+                    st.box[2] = 1;
+                    st.box[3] = 2;
+                    hs::Placement p = hs::place(slot, st, fb[0], fb[1]), q = stretched(slot, st, fb[0], fb[1]);
+                    CHECK(near(p.x, q.x) && near(p.y, q.y) && near(p.w, q.w) && near(p.h, q.h));
+                }
+}
+
 int main()
 {
     test_keys();
@@ -286,6 +387,8 @@ int main()
     test_pick();
     test_pick_defaults();
     test_place();
+    test_place_ultrawide();
+    test_place_narrow();
     if (failures) {
         std::printf("hud_slots_test: %d failure(s)\n", failures);
         return 1;

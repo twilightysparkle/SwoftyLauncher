@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143260210.c;pat:log-channel-NETWORK/V;xref:0x14325e5e4,0x1432e2851",
-  "notes": "Handler: vehicle index msg+0x10 (<0x1b) -> progress entry this+0xf8[i]; if entry flag +0x7c bit 2 set, logs \"Vehicle %d teleporting without progress\" (NETWORK/V) and increments entry+0xc2. (lane owner review requested) Better name: Game_Network_OnVehicleTeleportMessage (bound record keeps its name)."
+  "notes": "Bus message handler: id=byte msg[+0x10]; if id<0x1b and vehicle=this[+0xf8+id*8] non-null and vehicle[+0x7c]&4: if !(vehicle[+0x7c]&8) hash-gated log 'Vehicle %d teleporting without progress' (NETWORK); then ++byte vehicle[+0xc2]; returns 0. Callback record {fn,this} built at 0x14325e5e4, given to Ne_Subscribe_BusMessage (call 0x14325e5ff); lea at 0x1432e2851 feeds unsubscribe 0x143988350."
  },
  "signature": {
   "id": "game.network_vehicle_teleporting_without_progress",

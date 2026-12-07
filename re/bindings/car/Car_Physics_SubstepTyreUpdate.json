@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446dafa0.c;xref:0x1446dcf2c,0x1446dcf56,0x1446e42d8",
-  "notes": "(veh): when (+0xa50+1) % +0xa54 == 0 and +0xa50 < +0xa4c-1: per wheel Car_Suspension_ComputeWheelPose(w, veh+0x8a0, +0x170[i], +0x190[i]); HV>=7: axis from BuildWheelStaticRotation at travel +-0.005 -> w+0x330; transforms with matrix veh+0x8a0 into w+0x340/+0x350/+0x360; then vcall [veh]+0x28. Not a tyre-model update. (lane owner review requested) Better name: Car_Physics_SubstepWheelFrames (bound record keeps its name)."
+  "notes": "Runs only when (this+0xa50 + 1) % this+0xa54 == 0 and this+0xa50 < this+0xa4c - 1. For the 4 wheel objects (this+3 -> +0x580 -> +0x70, stride 8) calls Car_Suspension_ComputeWheelPose(wheel, matrix this+0x8a0, int this+0x170+4i, vec this+0x190+16i); if [vehicle+0x9f40] >= 7 recomputes wheel+0x330 as the normalised difference of two Car_Suspension_BuildWheelStaticRotation samples (y-0.005,y+0.005, rsqrt+Newton), else keeps it. Writes transformed vec4s at wheel+0x340/+0x350/+0x360, then tail-calls this vtable+0x28."
  },
  "signature": {
   "id": "car.physics_substep_tyre_update",

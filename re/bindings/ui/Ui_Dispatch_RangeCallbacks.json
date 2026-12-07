@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_Dispatch_RangeCallbacks(void *state)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14421fbb0 (RacingPC lab re_groups/_decomp);xref:0x1442201c0,0x14427d030",
-  "notes": "Renamed from Ui_Graph_Dispatch_RangeCallbacks: second caller 0x14427d030 is a different element class, so Graph was caller-only context. state: +0 owner, +8/+0x10 key, +0x20..+0x28 callbacks of 0x18 bytes {fn, ctx, u32 value, fired byte +0x14}, +0x38 retry count, +0x3c flag, +0x40/+0x44 ids. With no owner every unfired callback is fired once as fn(ctx, value). Otherwise looks the key up in the robin-hood map at [owner+0x50] (+0x110 seed, +0x118 entries of 0x18, +0x120 meta); missing record: decrements +0x38 and sets +0x3c when it was < 1; found record {lo, hi}: fires each callback with lo <= value <= hi once, and when +0x40 != -1 and +0x44 == hi queues a 0x28-byte message (vt 0x145a76468: key, +0x40, +0x44) on a service queue under its critical section. Context from caller: Ui_Graph_UpdateElementState calls it on elem+0xb8 while dirty byte +0x100 is set; 0x14427d030 (element state update that raises node events 0x146ca5340/0x146ca5334) calls it on elem+0x110 while byte +0x58 is set. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14421fbb0 (RacingPC lab re_groups/_decomp);xref:0x14421df19,0x14427ad5b",
+  "notes": "param_1[0]==0: fires every not-yet-fired listener in vector param_1[4..5] (24-byte entries: fn, ctx, u32 key, fired flag at +0x14) with (ctx,key). Else hash-looks up key param_1[1] (fibonacci hash, 24-byte slots) in owner (*param_1+0x50) table, gets a {lo,hi} u32 range, fires each unfired listener whose key lies in [lo,hi]; if param_1[8]!=-1 and +0x44 == hi, posts a 0x28-byte message (vt 0x145a742e8, copies param_1[1..2], ids) to singleton bus 0x14604e0a0 (critical section, error ring on alloc failure). If lookup misses: sets flag +0x3c once, decrements counter +0x38. Better name: Ne_Dispatch_RangeListeners (bound record keeps its name)."
  },
  "signature": {
   "id": "ui.dispatch_range_callbacks",

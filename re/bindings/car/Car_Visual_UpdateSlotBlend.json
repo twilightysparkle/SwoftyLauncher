@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403a06b0.c;xref:0x14039ef5a,0x14039ef93,0x14039efcc,0x14039f005,0x14039f03e,0x14039f077,0x14039f0b0,0x14039f0e9,0x14039f122,0x14039f15b,0x14039f194,0x14039f1cd",
-  "notes": "(vis,owner,slot,dt,p5..p8): needs owner == +0x1ad4; slot value +0x5d4+slot*0x50 += dt, clamped to [min start,max end] of the slot node's children (vcall +0x20). At end: value 0, +0x1adc = 30, +0x1ad0 = 0. Else three eased weights (1-sin based, pow(.,6*range)) for windows [p5,p6], [p7,p8] and the full range into +0x1ac8, +0x1ac4, +0x1ad0; +0x1adc = slot. Animation-clip style playback. Sites in 0x14039aa80. (lane owner review requested)"
+  "notes": "Called 12x from Car_Visual_UpdateRenderState. Advances timer [obj+0x5d4+slot*0x50] by dt clamped to min/max of item ranges (vcall +0x20 on list [slot+0x5d8]); at max resets, +0x1adc=0x1e. Else writes three pow(1-sin) ease weights to +0x1ac8,+0x1ac4,+0x1ad0 and a product to +0x1b68/+0x1b78."
  },
  "signature": {
   "id": "car.visual_update_slot_blend",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1413ee4f0.c;pat:log-message-method;xref:0x1456e2380",
-  "notes": "Vtable cell 0x1456e2380. Logs CrowdSystem 'connect'. Services via param_2 vt+0x28 (0x14604ec98 -> +0x28, 0x146cb8278 -> +0x30) and map entries of param_3 (+0x38/+0x40), inlined NeCrowdPluginProxy::setDelegates (message 2, callback 0x1413eefe0), manager [+0x58] gets +0xa0..+0xd8, then the 15 sub-objects vt+0x18(param_2,param_3); missing entry -> error 0x16. Renamed: old name was the inlined callee. (lane owner review requested) Better name: Game_CrowdSystem_Connect (bound record keeps its name)."
+  "notes": "Vtable slot (cell 0x1456e2380 between GetTypeRecord/VSlot1 and OnGameValueDataLoaded cells, all code pointers). Fetches services via param_2 vcall +0x28 into this+0x28/+0x30, looks up objects in the type-keyed map param_3 (robin-hood find) into this+0x38/+0x40 and the sub-struct at this+0x58 (+0xa0,+0xc0,+0xc8,+0xd0,+0xd8), registers callback 0x1413eefe0(this) and finally calls vslot 0x18 of the 14 sub-objects at sub+0x08..+0x78 with (param_2,param_3). Failure paths set errno 0x16. Old name SetDelegates is misleading. Better name: Game_CrowdSystem_ResolveDependencies (bound record keeps its name)."
  },
  "signature": {
   "id": "game.crowd_system_set_delegates",

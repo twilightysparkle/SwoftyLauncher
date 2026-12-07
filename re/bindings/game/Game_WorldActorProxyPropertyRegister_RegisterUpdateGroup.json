@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1402033f0.c;pat:log-message-cxx;xref:0x1455f5e58",
-  "notes": "Read in full; only ref vtable cell 0x1455f5e58. Logs 'WorldActorProxyPropertyRegister::registerUpdateGroup %s' (param_4), calls 0x140317be0([this+8]+0x78, param_5), returns status 0 in *out. (lane owner review requested)"
+  "notes": "Vtable cell. Gated log WorldActorProxyPropertyRegister::registerUpdateGroup %s, then Ne_Vector16_PushBack(*(this+8)+0x78, param_5) and *param_2 = 0; returns param_2."
  },
  "signature": {
   "id": "game.world_actor_proxy_property_register_register_update_group",

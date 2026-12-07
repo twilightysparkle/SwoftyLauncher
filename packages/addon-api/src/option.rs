@@ -4,7 +4,7 @@ use crate::manifest::{AddonOption, OptionType};
 
 pub const MAX_ID_LEN: usize = 40;
 pub const MAX_SLIDER_STEPS: usize = 100;
-pub const MAX_CHOICES: usize = 16;
+pub const MAX_CHOICES: usize = 32;
 
 pub fn valid_option_id(id: &str) -> bool {
     id.len() <= MAX_ID_LEN

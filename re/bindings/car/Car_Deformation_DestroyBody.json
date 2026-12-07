@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1440cc840.c;xref:0x14465d118,0x14476172d",
-  "notes": "Releases the body's particles (Car_Deformation_ReleaseParticles on body+0x170), then finds *param_2 in mgr vector +0x10..+0x18 (stride 0x10, body at +8), erases it (0x1441082c0), clears *param_2, logs 'There are now %I64u deformable bodies.' (CS mgr+0xa90). Returns 0 ok / 0x16 not found. Callers Car_TyreDeformation_SetTyre 0x14465c950 and 0x1447615c0 (tyre model switch / teardown). | #587: L2 by lead-authorised promotion for lane owner car-re (independent agree V2311)"
+  "evidence": "decomp:re/decomp/1440cc840.c;xref:0x14465d119,0x14476172e",
+  "notes": "Calls FUN_1440cd3f0(mgr,*body+0x170), then under critical section (mgr+0xa90) searches 0x10-stride vector (+0x10..+0x18) for entry whose +8 == *body; found: FUN_1441082c0(mgr+8), *body=0, ret 0, logs DEFORMATION 'There are now %I64u deformable bodies.' (size>>4); not found ret 0x16."
  },
  "signature": {
   "id": "car.deformation_destroy_body",

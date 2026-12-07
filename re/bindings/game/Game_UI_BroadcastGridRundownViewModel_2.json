@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1415acd60.c;xref:0x1456f1a90",
-  "notes": "named from its log messages (channel UI): 'BroadcastGridRundownViewModel - Skipping Rundown screen, stopping audio, current line %s' L2 2026-11-14 (engine-re round 2): decomp read; 1 reference(s) (0x1456f1a90); the body itself references 'BroadcastGridRundownViewModel - Skipping Rundown screen, stopping audio, current line %s'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Keep KB name. Message handler (vtable cell 0x1456f1a90): when msg byte +0x10 equals this+0x2b8 and +0x11 == 0 sets +0x448/+0x449 = 1, logs 'Skipping Rundown screen, stopping audio, current line %s' via 0x1415aced0(stage) and, if the audio object is playing, looks up the handle at +0x444 in the audio table (+0x8b0..+0x8b8, field +0x8c) and calls 0x140a311b0(table, handle, 4) = stop; then 0x14158f850(this,msg)."
  },
  "signature": {
   "id": "game.ui_broadcast_grid_rundown_view_model_2",

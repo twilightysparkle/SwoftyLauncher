@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140c0f930.c;pat:log-message-cxx;xref:0x145672ac0,0x14568d7f0,0x1457afd40,0x1457b0d60",
-  "notes": "Vtable slot. Walks bindings +0x38..+0x40; picks the first one dirty (+0x38) or pending (+0x39) for >0.6 s whose driver is present and session flag (+100) set; writes its 16-bit id and calls binding serialize 0x140c0e770, clears +0x38, returns 1; logs NETWORK/T 'sendNetMessage(%s)'. Returns 0 when nothing to send. (lane owner review requested)"
+  "notes": "Own string F1CarSetupDataManagerBase::sendNetMessage(%s) (NETWORK/T). Walks entries at +0x38..+0x40; sends first with byte +0x38 set, or +0x39 set and elapsed/freq(+0x58) > 0.6 since +0x48 (QPC if +0x50==0). Needs a vehicle (+0x2e0 stride 0x88, id at +0x50/+0x52) and func_0x143066810(+0x118) with byte +100; else clears flags and continues. Writes 16-bit rol(id,14) into bit writer param_2 (hdr FUN_143924390 if +0x29), calls FUN_140c0e770(entry,param_2), clears flag, returns 1; else 0. Vtable slot between Serialize/Deserialize and HandleNetMessage."
  },
  "signature": {
   "id": "game.f1_car_setup_data_manager_base_send_net_message",

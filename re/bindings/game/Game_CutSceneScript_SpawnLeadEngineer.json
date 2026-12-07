@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14024be60.c;xref:0x1402683b0,0x140280dbc",
-  "notes": "CutSceneScript::spawnLeadEngineer: spawns scene 'engineer_%s' (team-specific lead engineer) via Game_CameraActorEnable_SpawnScene; WARN 'Failed to spawn the lead engineer scene [%s] in spawnLeadEngineer()'. Callers: Game_GettingReadyToRace_Initialise (0x140280dbc), 0x140267e80, 0x140351560 and a tail jump from 0x14024bd50. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2807)"
+  "evidence": "decomp:re/decomp/14024be60.c;xref:0x14024be4c,0x1402683b0,0x140280dbc,0x140351a68",
+  "notes": "Builds name 'engineer_%s' from a string looked up by byte +0x560 of param_2 (table via 0x14604c2c8), copies it into a 128-byte string, calls FUN_14023f920 to spawn the scene (param_3 forwarded), returns its result; on 0 logs 'Failed to spawn the lead engineer scene [%s] in spawnLeadEngineer()' (WARN). Destroys temp strings."
  },
  "signature": {
   "id": "game.cut_scene_script_spawn_lead_engineer",

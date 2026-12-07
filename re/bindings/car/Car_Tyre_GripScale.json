@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1446b7240.c;xref:0x1446df89a,0x1446df8ce,0x1446df901,0x1446df949;kb:subsystems/car.md#tyres",
-  "notes": "Per-wheel grip multiplier, arg = CarTyreState+8: t = [arg] (CarSuspTyreType), car = [arg+8]; ai = (car+0x124 == 1). f1 = 1 - WetnessDownslopeFactor[+0x638|+0x63c if ai] * clamp(wetness[arg+0x84]/0.2, 0, 1); f2 = 1 - SpeedDownslopeFactor[+0x640|+0x644] * clamp((RotRate[+0x648] - max(|wheel spin +0x188|, |contact vel (+0x3a8,+0x3ac)|/TyreRadius[+0x1c])) / RotRate); returns max(DownslopeScaleMinimum[+0x64c], f1*f2). Wheel = g_Sess_VehicleTable[car+0xe8]->+0x580 SuspensionSystem->wheels[arg+0xc8]. Only called when CarLive.handling_version > 6; results to solver +0x830..+0x83c."
+  "evidence": "decomp:re/decomp/1446b7240.c;kb:subsystems/car.md#tyres;xref:0x1446df89a,0x1446df8ce,0x1446df901,0x1446df949",
+  "notes": "Whole body read. ctx: *ctx = tyre model, ctx[1] = wheel object (flag +0x124 ==1 picks the second of each coefficient pair). f1 = 1 - k(+0x638/+0x63c)*clamp(ctx+0x84 / 0.2, 0, 1) (if k != 0). f2 = 1 - k2(+0x640/+0x644)*clamp((v0(+0x648) - max(|wheel+0x188|, hypot(wheel+0x3a8,+0x3ac)/[model+0x1c]))/v0, 0, 1) (if k2 != 0 and v0 > 0). Returns max([model+0x64c], f1*f2); wheel = [[0x146ce86e0[byte ctx[1]+0xe8]]+0x580]+0x70+ctx+0xc8*8. Called 4x per step from 0x1446dee60."
  },
  "signature": {
   "id": "car.tyre_grip_scale",

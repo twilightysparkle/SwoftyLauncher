@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "render",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143c5ff80.c;xref:0x143c578a7,0x143cdcfc5,0x143cdcfdf,0x143cdcff9,0x143cdd013,0x143cdd02d",
-  "notes": "Iterates the occupied slots of a hash set (control words param_2+0x30, entries +0x28); for each entry's material (+8) walks its texture slot vector +0x160 and float vector +0x180 (from Render_Material_FillMeTextureSlots) calling Render_TexStream_UpdateEntryDemand(0x146c621e8, slot tex +0x1c8, demand param_1, slot float). Callers 0x143c53cb0 (0x143c578a7), Render_GroundCoverPlugin_Render 0x143cdcfc5. (lane owner review requested) Better name: Render_MaterialSet_UpdateTextureDemand (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/143c5ff80.c;xref:0x143c578a7,0x143cdcfc5,0x143cdcfdf,0x143cdcff9,0x143cdd013,0x143cdd02d,0x143cdd047,0x143cdd061,0x143cdd07b,0x143cdd095,0x143cdd0af,0x143cdd0c9,0x143cdd0e3,0x143cdd0fd,0x143cdd117,0x143cdd131,0x143cdd14f,0x143d4b79a,0x1445b869a",
+  "notes": "Takes float arg (cull job passes 100000.0f) and an object set (bitmap at obj+0x28/+0x30, 64-bit words walked by bit scan); for each member object (member+8 holds a layer vector at +0x160/+0x168) calls 0x143bf38d0(global 0x146c621e8, layer->+0x1c8, arg, per-layer value from +0x180). Role (resource touch / priority update) not identified. Better name: Render_Unk_143c5ff80 (bound record keeps its name)."
  },
  "signature": {
   "id": "render.ground_cover_plugin_for_each_visible_cell",

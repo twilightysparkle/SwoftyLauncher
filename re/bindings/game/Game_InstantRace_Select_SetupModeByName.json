@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140ba3890",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_InstantRace_Select_SetupModeByName(void *self, const char *mode_name)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140ba3870 (RacingPC lab re_groups/_decomp);xref:0x141c2db00",
-  "notes": "Searches the setup-mode table (self+0x4d0 -> +0x48..+0x50, 16-byte entries, name at entry->+0xd8->+0x10) for mode_name and stores the result at self+0x438, then falls into the shared body Game_InstantRace_Apply_SetupMode: fills the candidate vector (+0x448) from the name list +0x468 if empty, reseeds the RNG from QueryPerformanceCounter, and calls Game_GameModeEntity_SetSetupMode with the chosen mode or a random one from the mode's list (vtable+0x1d0) when none matched."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140ba3870 (RacingPC lab re_groups/_decomp);xref:0x141c2c46f,0x142258d38",
+  "notes": "Scans the 16-byte {key,ptr} entries of [this+0x4d0]+0x48..+0x50 (skipping null ptrs) for the first entry whose string at [ptr+0xd8]+0x10 equals param_2 (Ne_Crt_Strcmp), stores it (or 0) at this+0x438, then tail-jumps to Game_InstantRace_Apply_SetupMode (0x140ba2550). Callers: Game_InstantRaceSetup_OnCommandRaised and Game_InstantRace_Configure. Better name: Game_InstantRace_SelectSetupModeByName (bound record keeps its name)."
  },
  "signature": {
   "id": "game.instant_race_select_setup_mode_by_name",

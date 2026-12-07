@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144657040.c;xref:0x145bf8d18",
-  "notes": "F1TyreDamage serialiser: floats Min/MaxRotRate, Min/MaxDamageProgressionTime, Min/MaxSlipAngle, Min/MaxSlipAngleForce, SlipAngleForceMultPunc, SlipAngleForceMultBlow, AirResistanceMult; XML writer (vcalls +0x28 begin, +0x58/+0x68/+0x70 value, +0x78 end, +0x98 comment). Only ref: vtable cell 0x145bf8d18. (lane owner review requested)"
+  "notes": "Writer: object 'F1TyreDamage' with 11 u32 fields written as 'value': MinRotRate +0x28, MaxRotRate +0x2c, MinDamageProgressionTime +0x30, MaxDamageProgressionTime +0x34, MinSlipAngle +0x38, MaxSlipAngle +0x3c, MinSlipAngleForce +0x40, MaxSlipAngleForce +0x44, SlipAngleForceMultPunc +0x48, SlipAngleForceMultBlow +0x4c, AirResistanceMult +0x50. Vtable cell."
  },
  "signature": {
   "id": "car.parse_f1_tyre_damage",

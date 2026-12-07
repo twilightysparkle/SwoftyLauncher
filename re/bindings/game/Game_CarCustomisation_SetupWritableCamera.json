@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1420027c0.c;xref:0x145764c18",
-  "notes": "Finds 'WritableCamera' (Game_CameraCollection_FindByName) and adds a showroom rotation disabler. vtable slot 0x145764c18. Addon: menu camera control. d11-verify: also attaches the car render handle (+0x7268, +0x6a26) | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2941)"
+  "notes": "Real body is 186 bytes (decomp merges its tail target; read from disassembly): calls 0x141fd31a0, takes camera modifier [[this+0x288]+0x4c8]. If non-null calls 0x1428a7d90(modifier, this+0xc98); else logs FRONTEND_SCENE_CAMERA_MANAGER 'Tried to add a rotation disabler to a camera with an invalid showroom camera modifier, adding it to a queue' and calls 0x1428a7ed0([this+0x288]+0x310, this+0xc98). Then tail-jumps to 0x142002880 (separate function). Vtable cell 0x145764c18. Old name SetupWritableCamera not supported by the body. Better name: Game_CustomisationCamera_AddRotationDisabler (bound record keeps its name)."
  },
  "signature": {
   "id": "game.car_customisation_setup_writable_camera",

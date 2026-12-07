@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f41480.c;xref:0x142f3fd9a,0x142f3fdbb,0x142f3fde0",
-  "notes": "(count, flags, mode1, mode2): 5 LED bits for one rev-light group: bit k lit when count>k (flags bit1) or only bit0 (flags bit2); mode1 ORs flags bits 4..8, mode2 ORs bits 10..14 into LEDs 0..4; returns b0|b1<<1|b2<<2|b3<<3|b4<<4. Caller Car_SteeringWheelLeds_Update (counts n, n-5, n-10). (lane owner review requested)"
+  "notes": "Pure function (int count, uint flags, bool a, bool b) returning a 5-bit mask: bit k set when count>k (or all bits from lone count>0 when flags bit1 clear and flags bit2 set), a/b variants OR in flag bits 4-8 / 10-14. No memory access. Callers 0x142f3fd9a, 0x142f3fdbb, 0x142f3fde0 all in Car_SteeringWheelLeds_Update."
  },
  "signature": {
   "id": "car.steering_wheel_leds_build_group_mask",

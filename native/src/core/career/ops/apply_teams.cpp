@@ -330,6 +330,8 @@ int api_apply_teams(SwoftyText request, char *out, size_t cap, size_t *len)
                 rep.refused = rep.refusals.size();
                 Report run;
                 r = execute(l, run, summary);
+                rep.refusals.insert(rep.refusals.end(), run.refusals.begin(), run.refusals.end());
+                rep.refused = rep.refusals.size();
                 rep.result = run.result;
                 rep.written = run.written;
                 rep.released = run.released;

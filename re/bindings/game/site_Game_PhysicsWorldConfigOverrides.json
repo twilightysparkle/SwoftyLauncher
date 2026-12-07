@@ -50,7 +50,7 @@
    "item": "site_Game_PhysicsWorldConfigOverrides",
    "claimed": "L2",
    "verdict": "agree",
-   "evidence": "decomp:own capstone disasm 0x1444597f0-0x14445a3fc (config build, copy 0x144459e62-0x144459eec, site 0x144459ef5-0x144459f13), callee 0x1440c5f10 (read 0x1440c842b, pool 0x1440c8420-0x1440c84b0);xref:0x144459cbc (r12=&[rsp+0x108] to setting getter, default 0x7d0 string PhysicsWorld.maxLargeGeoms), 0x144459ea1-0x144459eaa (copy [rsp+0x100..] to [rsp+0x200..]), 0x144459f54 (rdx=rsp+0x40), 0x144459ffa (second call rdx=rsp+0x140), branch-target scan none in 0x144459ef5-0x144459f13",
+   "evidence": "decomp:own capstone disasm 0x1444597f0-0x14445a3fc (config build, copy 0x144459e62-0x144459eec, site 0x144459ef5-0x144459f13), callee 0x1440c5f10 (read 0x1440c842b, pool 0x1440c8420-0x1440c84b0);xref:0x144459cbc, 0x144459ea1-0x144459eaa, 0x144459f54, 0x144459ffa, branch-target scan none in 0x144459ef5-0x144459f13",
    "notes": "gh:native-guards-collpool-blind Derived: prologue 8 pushes+sub rsp,0x2a8 and no rsp change before site; no branch targets inside the 3 movs; maxLargeGeoms read into [rsp+0x108] (default 2000), copied to the trigger-world block via the 0x100..0x10f vmovaps before the site, no later read of rsp+0x100..0x10f or r12 in the function; callee sees config at rdx=rsp+0x40, reads cfg+0xc8 once at 0x1440c842b as pool count (elem 0x220)."
   }
  ],

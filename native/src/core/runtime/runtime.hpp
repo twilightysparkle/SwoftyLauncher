@@ -197,6 +197,12 @@ void era_press(const char *entrant_list);
 void era_session_load();
 // Whether the Time Trial session being loaded holds a list no box names (its name in `list`): its laps get no board.
 bool era_session_unlisted(std::string &list);
+// The running session's points system (boxes/picker/sessions.cpp): era_points_capture reads it from the session's game
+// setup mode when StateSession starts, era_points_clear drops it with the session, era_points_system serves it
+// (SwoftyStandings::points_system).
+void era_points_capture();
+void era_points_clear();
+int era_points_system(SwoftyPointsSystem *out);
 void era_session_trace(const char *state, int to);
 void era_session_unloaded(const char *state, int to);
 // Puts the career season's box rules back into the career's setup mode (boxes/picker/career_rules.cpp).
@@ -246,12 +252,19 @@ std::string snapshots_career_now();
 int standings_drop_set(const std::string &data_group, uint32_t best);
 // The addon that registered the career content of data_group (and its save container name), or empty.
 std::string career_content_owner(const std::string &data_group, std::string *save_name = nullptr);
+struct MyTeamContent {
+    std::string id, data_group, mode, owner;
+};
+std::vector<MyTeamContent> career_content_my_team();
 // The save slot a career load selects (site_Game_SaveSlot_Selected), the career id committed when the
 // career tracker sees the career loaded (<mode>:<slot guid>, else the tracker's key), and that id for a
 // tracker key.
 void snapshots_slot_selected(uintptr_t manager, uint64_t slot_id, uint64_t slot_guid);
 std::string snapshots_career_loaded(const char *key, unsigned mode);
 std::string snapshots_career_id(const char *key);
+// A tracker key a career went by before the tracker settled on its current one: what the career's snapshots, clock and
+// save index hold under it moves to the current id.
+void snapshots_career_alias(const std::string &from, const std::string &to);
 void myteam_vehicle_heal_entrants(const myteam_heal::Load &load);
 bool myteam_keep_forced(const std::string &label);
 bool myteam_keep_substitute(SwoftyContext *c, uint32_t stat, const std::string &label);

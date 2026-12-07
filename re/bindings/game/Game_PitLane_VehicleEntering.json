@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1434cf7c0.c;xref:0x1434cb8c4,0x1434d12b5,0x1504308ae,0x15043094c",
-  "notes": "Log channel PITLANE: 'PitLaneSystem::vehicleEnteringPitLane(%d:%s)' | 'PitLaneSystem::vehicleEnteringPitLane(%d) - Not eOnTrack: is %s' | 'PitLaneSystem::vehicleEnteringPitLane(%d) - Vehicle is not active in the session' L2 2026-11-14 (engine-re round 2): decomp read; 4 reference(s) (0x1434cb8c4, 0x1434d12b5, 0x1504308ae, 0x15043094c); the body itself references 'Invalid' / 'PITLANE' / 'PitLaneSystem::vehicleEnteringPitLane(%d:%s)' / 'PitLaneSystem::vehicleEnteringPitLane(%d) - Not eOnTrack: is %s'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "PitLaneSystem::vehicleEnteringPitLane(idx) (log strings; vehicleEnteringPitLaneInternal inlined). Vehicle record = this+0x68+idx*0x10, state at +4 must be 1 (eOnTrack) else logs. Game_PitLane_IsVehicleEntryBlocked 0x1434bfc00 true: logs illegal pit entry (resetCarToTrack) and posts a bus message via 0x1439876c0. Else: crew-push prep or Game_Pitlane_SetVehicleStatus 0x1434bc540 (2 garage push, 0xf drive-through) and a bus post. Better name: Game_PitLaneSystem_VehicleEnteringPitLane (bound record keeps its name)."
  },
  "signature": {
   "id": "game.pit_lane_vehicle_entering",

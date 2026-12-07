@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e88c30.c;pat:log-channel-NETWORK-TYRES;xref:0x142e8dcea,0x142ea03c2",
-  "notes": "Logs 'TyreSet serialize start', writes recommendedSession/flags with Ne_BitStream_WriteBits 0x143924390 and per wheel wear/blistering/punctured values with WriteFloatByPrecision 0x143924c30. (lane owner review requested) Better name: Game_NetworkTyres_SerializeTyreSet (bound record keeps its name)."
+  "notes": "Bit-writer: writes id (param_1[0]), 5 flag bits from byte@+9, then 4 entries (stride 12 B) of two quantised floats (tol 1e-3/0.1) plus a bool each, for 2 float/bool groups; early out on any write failure. Wheel/tyre meaning not proven by strings. Better name: Game_NetworkTyres_SerializeWheelSet (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_tyres_tyre_set_serialize_start",

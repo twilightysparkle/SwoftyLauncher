@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "int32_t Car_TyreSets_Find_AvailableCompoundWithFallback(void *tyre_sets, uint32_t compound_idx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142e8f040 (RacingPC lab re_groups/_decomp);xref:0x141f935c0",
-  "notes": "Tyre-set inventory: slots of 0x28 bytes at +0x10 (set vector begin +0x20, end +0x28, element 0x6c), slot count at +0xd8. Returns the requested compound index if it still has an unused set (func 0x142e8d120 gives the next-set index), else tries four fallback indices from the tables at 0x1457f59dc..0x1457f5a0c (default order 1,2,3,4); second pass accepts any slot with a non-empty set vector; returns -1 when nothing exists. Context from caller: garage tyre select default choice."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142e8f040 (RacingPC lab re_groups/_decomp);xref:0x14178d7eb,0x141f91ec9,0x14d5b4150,0x14f429758,0x14f42f496",
+  "notes": "Takes preferred compound index param_2; fallback order from 4-entry tables at 1457f389c/38ac/38bc/38cc indexed by param_2-1 (default 1,2,3,4). Returns first index whose slot (stride 0x28, count at +0xd8) has more sets than used (func_142e8ab90); second pass returns first slot with nonzero size; else -1."
  },
  "signature": {
   "id": "car.tyre_sets_find_available_compound_with_fallback",

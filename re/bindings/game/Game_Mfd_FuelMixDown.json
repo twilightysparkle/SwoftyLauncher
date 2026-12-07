@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "int Game_Mfd_FuelMixDown(void *mfd_car_settings_vm)",
-  "evidence": "doc:re/db/subsystems/game.md;decomp:re/decomp/141533570.c;xref:0x142a8eb5b",
-  "notes": "Mirror of Game_Mfd_FuelMixUp (FuelAuto check 0x141533598), steps mix-1 down to 0 (fuel-mix) | findings from PR #474 by vogtmarcel07-cloud | engine-re E1 2026-11-18: only caller Game_GameMfdSystem_Update 0x142a8e070 on action 'Fuel Mix Down' (handle 0x146078cd0); writes InputRecord+0x00. | raised by engine-re with --force 2026-11-18 at user request (lane owner review requested)"
+  "evidence": "doc:re/db/subsystems/game.md;decomp:re/decomp/141533570.c;xref:0x142a8eb5a",
+  "notes": "Mirror of 0x141533370: decrement unless value is 0, target bit (v-1) of this+0x604 must be set. Caller 0x142a8e070 is Game_GameMfdSystem_Update."
  },
  "signature": {
   "id": "game.mfd_fuel_mix_down",

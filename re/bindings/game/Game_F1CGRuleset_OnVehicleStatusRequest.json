@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142d2d340.c;xref:0x1457dbdd0",
-  "notes": "F1CGRuleset slot +0x1a0: finishes the local player's car (eFinished 2, time 1.0, laps+1). (game lane like Game_F1AMPRuleset_Reset; session concept) | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2292)"
+  "notes": "Vtable cell (neighbours 0x1457dbdc8 Game_F1CGRuleset_ForceFinishAll). Maps param_3 through Sess_Get_PlayerVehicleIndex(this+0x328,..) to byte id; finds entry in vector [[this+0x2e0]+8..+0x10] with *entry==id; for id<0x20 compares flag byte [rt+0x101+id*2] with a vcall result, else needs int [rt+0x28]<=1; needs entry byte +0x18==2. Logs SESSION-RESULT 'Vehicle %d requested status %s.%s'; if +0x11d<3 or +0x11f==0 forces +0x11f=1 (if 0), +0x11d=3, +0x11e=2; then calls Sess_Result_ChangeVehicleStatus 0x142c7bae0."
  },
  "signature": {
   "id": "game.f1_c_g_ruleset_on_vehicle_status_request",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428e53a0.c;xref:0x14d3f8b02,0x14d401df6",
-  "notes": "setupCar(mgr, carComp, carSetupData): when idle runs Car ChangeCarSpawnPoint with placement (data+0x68a0..+0x68b8); on respawn 'startSpawn' + copies setup data into comp; else 'Car [%u] Has had a new set of data / updated its data' resets pending data. Callers 0x14d3f8b02, 0x14d401df6. Addon: hook to swap car setup (livery/model) before spawn. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3014)"
+  "notes": "Body read: logs setupCar. Scene not ready (mgr+0x130/+0x134 states, mgr+0x20 != 0): logs 'Added Pending Car Changes' and stores pending record in hash map mgr+0x70b8 (FNV key = car id short, insert 0x1428e5d60). Ready: 0x1428c3ef0 true -> startSpawn path, sets m_transitionState eIdle->eRequested (mgr+0x20=1); else vcall +0x28 ready -> 'updated its data'; else 'Overwriting Pending Changes'. Consumes param_3 (0x68a0 B)."
  },
  "signature": {
   "id": "game.frontend_scene_manager_setup_car_internal",

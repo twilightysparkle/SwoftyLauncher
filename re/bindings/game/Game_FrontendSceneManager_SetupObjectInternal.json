@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428ec620.c;xref:0x1428ec5e8",
-  "notes": "setupObject(mgr, objComp, objData 0xa0 bytes): if Component DoesObjectNeedToRespawn (0x1428ed3b0) -> 'Spawning New object', copies asset name/transform (data[0..2], [4..8], [0xa..0x13]) into comp +0xc0..; else 'Editing Current Object'. Caller 0x1428ec5e8 (SetupCustomObject). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3016)"
+  "notes": "Called by Game_FrontendSceneManager_SetupCustomObject 0x1428ec420. Logs 'setupObject()'. If [+0x130]/[+0x134] in {0,2} or [+0x20]==0: if NeedsRespawn, 'startSpawn' via vcall +0x10, erases pending id, copies desc, transition eIdle->eRequested; else if IsObjectSpawned does ChangeObject ('Editing Current Object'). Otherwise queues the change as pending ('Scene not ready'). Clears param_3[6]."
  },
  "signature": {
   "id": "game.frontend_scene_manager_setup_object_internal",

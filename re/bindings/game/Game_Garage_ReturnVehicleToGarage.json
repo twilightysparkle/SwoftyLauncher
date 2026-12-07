@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "uint8_t Game_Garage_ReturnVehicleToGarage(void *entry, uint8_t vehicle, uint8_t virtualise)",
   "evidence": "decomp:re/decomp/142a3c0f0.c;pat:log-message-method;xref:0x142a4096b,0x142a40991,0x14d958d1b",
-  "notes": "returnVehicleToGarage(slot,vehicle,virtualise): logs vehicleId/virtualiseData/sessionSkipped; local human: fade out (FADE_REQUESTS 'Garage'), removes HUD hide reason 2, may call 0x142f6d1f0; unless pit state 9 puts the car in the garage (0x142f343d0, 0x1434bc540(.,9)), posts msg vt 0x145624020 (vehicle,5), fuel via 0x1436ae7b0; sets bit3 in the [0x146cc3a80]+0x60 entry. Callers 0x142a40800, 0x14d958ba0. (lane owner review requested)"
+  "notes": "(garage sys, vehicleId u8, virtualiseData u8). Finds the pit slot at +0x58 or +0x68 whose object byte [*slot+0xe8]==vehicleId, else returns 0. Logs GARAGE 'returnVehicleToGarage' (vehicleId, virtualiseData, sessionSkipped). Sets vehicle state 9 via 0x1434bc540, posts a bus message; when virtualiseData and the local flag are set and not sessionSkipped calls 0x1436ae7b0 with clamp(1-x,0,1); returns 1. Meaning of flag and x not decoded."
  },
  "signature": {
   "id": "game.garage_return_vehicle_to_garage",

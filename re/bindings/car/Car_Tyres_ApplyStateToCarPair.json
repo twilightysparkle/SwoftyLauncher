@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403b7510.c;xref:0x1403cfb03,0x147e3c9af",
-  "notes": "Skips when this+0x64 set. Copies a 0x54-byte block from param_2 into this+0x5ac..+0x5fc, calls 0x1403b77c0, then for two cars (car this+0xc1 and the car mapped via pair table [this->+0x3c0]+0x60..+0x68 of (u8 orig,u8 mapped)) calls tyre component fn 0x142e94d20(tyreComp, flag from bits 0x6000000 of a state word, bytes +0x581/+0x582 resp. +0x583/+0x584, wear blocks this+0x586/+0x5da resp. +0x598/+0x5ec). Tyre component = TyreSystem [g 0x14604c2c8+0x278]+0x110[car]. HYPOTHESIS: pushes per-car tyre set/wear state to both cars of a pair (double-stack/teammate). Addon: per-car tyre state injection point. | #587: L2 by lead-authorised promotion for lane owner car-re (independent agree V2858)"
+  "notes": "Warning 'TyreSystem::pitstopComplete failed, m_tyreList[%d] is null' (0x1457ef4a1). Returns if byte +0x64. Copies the 0x54-byte param_2 to +0x5ac..+0x5ff, calls 0x1403b77c0 (tyre/wing visuals), maps bytes +0xc0/+0xc1 through the byte-pair table [[+0x3c0]+0x60..+0x68], indexes the tyre list [[g_Game_Manager+0x278]+0x110] and calls 0x142e94d20 (apply tyre set) for each; null -> log. 0x147e3c9af is a .data1 call. Better name: Car_TyreSystem_PitstopComplete (bound record keeps its name)."
  },
  "signature": {
   "id": "car.tyres_apply_state_to_car_pair",

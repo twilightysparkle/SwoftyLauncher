@@ -13,6 +13,10 @@ pub const SETUP_ENTRY_SOURCE: &str = "career_wizard_driver_career_to_f1";
 pub const DRIVER_CAREER: &str = "driver_career";
 
 pub struct SetupRoutes {
+    /// The stock route of `back`'s group the entry route copies: Driver Career's or My Team's tile route.
+    pub entry_source: String,
+    /// The message `back` opens the content select with: `driver_career` or `my_team_career`.
+    pub open_message: String,
     pub route: String,
     pub home: String,
     pub rows: String,
@@ -27,7 +31,14 @@ pub struct SetupRoutes {
 /// wizard's flow and opens `next`; its `back` moves to the content select's flow and opens it for Driver Career.
 pub fn setup_route_groups(s: &SetupRoutes) -> Vec<Node> {
     let mut home = screen_routes(&s.home);
-    let mut back = migrate_route_with("back", &s.home, &s.back_flow, &s.back, ("open", DRIVER_CAREER), 2);
+    let mut back = migrate_route_with(
+        "back",
+        &s.home,
+        &s.back_flow,
+        &s.back,
+        ("open", &s.open_message),
+        2,
+    );
     no_auto_focus(&mut back);
     home.push(back);
     home.push(migrate_route_with(
@@ -55,9 +66,9 @@ pub(super) fn entry_route(group: &Node, s: &SetupRoutes) -> Result<Node> {
         .at("Routes")?
         .a()?
         .iter()
-        .find(|r| id_of(r) == Some(SETUP_ENTRY_SOURCE))
+        .find(|r| id_of(r) == Some(s.entry_source.as_str()))
         .cloned()
-        .ok_or_else(|| err(format!("{} has no {SETUP_ENTRY_SOURCE} route", s.back)))?;
+        .ok_or_else(|| err(format!("{} has no {} route", s.back, s.entry_source)))?;
     let from = r
         .o()?
         .at("Attributes")?
@@ -67,7 +78,7 @@ pub(super) fn entry_route(group: &Node, s: &SetupRoutes) -> Result<Node> {
         .find(|a| a.str_at("Id").ok() == Some("Destination"))
         .and_then(|a| a.str_at("Value").ok())
         .map(str::to_owned)
-        .ok_or_else(|| err(format!("{SETUP_ENTRY_SOURCE} has no destination")))?;
+        .ok_or_else(|| err(format!("{} has no destination", s.entry_source)))?;
     replace_strings(&mut r, &|v| match v {
         v if v == from => Some(s.home.clone()),
         "career_season_setup_flow" => Some("options_flow".into()),

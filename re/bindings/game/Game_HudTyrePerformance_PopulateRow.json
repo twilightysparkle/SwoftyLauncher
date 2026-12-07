@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14152be50.c;xref:0x141529d6b,0x141529e83,0x14152b81d,0x14152bc9b",
-  "notes": "(vm, row, carIdx) tyre-performance row: car in session list (+0x2e0 stride 0x88, byte +0x82) -> driver name and number (0x3fff = none), wear fraction via 0x14152c470(row+0x68), lap count prop +0x50 from the tyre stint list, tyre text via 0x141883960(row+0x168); row[0]=1 if valid else 0. (lane owner review requested)"
+  "notes": "(hud, row, u8 slot): finds entry with byte +0x82==slot in list [..+0x2e0] stride 0x88, writes its name string to row+8 and sends values to row+0x50 widget; sets four gauge widgets at row+0x68/+0xa8/+0xe8/+0x128 from min(1.0, float +0x88 of the 4 wheel objects at car+0x580+0x70..0x88) or 1.0; sets *row=1 and pushes a value to row+0x168, else *row=0. Callers include Hud_Open_TyrePerformance 0x14152b5f0. Better name: Hud_TyrePerformance_PopulateRow (bound record keeps its name)."
  },
  "signature": {
   "id": "game.hud_tyre_performance_populate_row",

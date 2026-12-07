@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1435861f0.c;pat:log-channel-NETWORK/T;xref:0x143586032",
-  "notes": "Logs red flag vehicle status update (NETWORK/T, status name table 0x14584ed08); raises the stored status byte at this+0xe0[vehicle*2] to msg+0x11 only if higher (monotonic). (lane owner review requested) Better name: Game_Network_OnRedFlagVehicleStatusMessage (bound record keeps its name)."
+  "notes": "Whole body read. Bus handler: logs NETWORK/T 'Received a red flag vehicle status update for vehicle %d, status is %s' (vehicle=msg+0x10, status text from table 0x14584ed08[msg+0x11]); then in the 2-byte-element vector at this+0xe0..0xe8, if msg[0x10] < count and element[idx*2] < msg[0x11], stores msg[0x11] there (max-merge). Registered with this=RedFlagSystem for bus id 0xb8 by lea at 0x143586032 in Sess_RedFlagSystem_VSlot3 0x143585b60. Better name: Sess_RedFlagSystem_OnVehicleStatusUpdate (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_received_red_flag_vehicle_status_update",

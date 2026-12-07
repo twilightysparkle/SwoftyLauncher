@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1406c1e20.c;xref:0x143644983",
-  "notes": "Delegate lea'd by Sess_ScStoppedCarAccumulator_Update: calls the stored action (+0x70)(+0x78), then releases fade reason CinematicSafetyCar (bit 19) and starts the fade in when no reason is left. Addon: SC stopped-car handling under a black screen. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2652)"
+  "evidence": "decomp:re/decomp/1406c1e20.c;xref:0x143644981",
+  "notes": "Whole body read. Calls callback (this+0x70)(this+0x78); if the trace-ring gate (0x14604bac4 / 0x14604b4f0, key 0xd76f487e) is open logs channel FADE_REQUESTS '\"%s\" requested a fade in' with 'CinematicSafetyCar'; clears bit 0x80000 of u32 at fade+0x7b8 (fade=*(this+0x90)); if that u32 is then 0 sets +0x7bc=3, +0x7cc=0; sets +0x7c4=0xd47eb226 (same value as r9d at the schedule call). Registered by lea at 0x143644981 in Sess_CinematicSafetyCar_Trigger 0x1436447e0 (arg to 0x1437f0660). Meaning of bit 0x80000 undecoded."
  },
  "signature": {
   "id": "game.cinematic_safety_car_run_then_fade_in",

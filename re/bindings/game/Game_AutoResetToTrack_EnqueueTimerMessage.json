@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1430236d0.c;xref:0x142f01cff,0x142f03a92",
-  "notes": "Posts a typed 0x18-byte message (vtable 0x145800df0, payload u64 param_2+8 and byte param_2+0x10) to queue param_1 (+0x58/+0x60 list, +0x70 allocator, CS +0x98) and SetEvent +0x90; disabled queue (+0x68==0) or alloc failure only log. Caller 0x142f01210 posts it with the vehicle index after setting the reset timer to -1.0 (AUTO_RESET_TO_TRACK); also 0x142f03a30. (lane owner review requested)"
+  "notes": "(bus, msg): bus+0x68 not ready -> logs error 0x58 and returns. Else under CS [bus+0x98] allocates a 0x18-byte node from [bus+0x70] (vtable 0x145800df0, qword = msg+8, byte = msg+0x10), appends it to the linked list head +0x58 / tail +0x60, leaves the CS, SetEvent([bus+0x90]); alloc failure logs 0xc, SetEvent failure logs the Win32 error. Callers are AutoResetToTrack StartTimer (0x142f01210) and FireDeferred (0x142f03a30). Not a timer. Better name: Game_AutoResetToTrack_PostBusMessage (bound record keeps its name)."
  },
  "signature": {
   "id": "game.auto_reset_to_track_post_timer_message",

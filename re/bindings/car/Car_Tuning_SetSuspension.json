@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void (void *axle, uint32_t flags)",
-  "evidence": "decomp:re/decomp/1446a7be0.c;xref:0x15543f4d2,0x15543f4e0;kb:subsystems/car.md#suspension",
-  "notes": "Suspension setup apply for one axle (param_1 = axle, flags); the body runs only under flags & 0x2000. One call sets either the rear set (its own axle +0x1598 <= 0; sliders from +0x22c) or the front set (front camber slider +0x228), not both; .data1 0x15543f450 calls it twice, rcx = [susp+0x90] then [susp+0x98] (corrected per V1234). Each slider (F1Tuning system float, clamped 0..1) is lerped over the F1Tuning range block returned by the F1Tuning vtable +0x40 (rear camber min/max +0x58/+0x5c, rear ARB +0xc8/+0xcc; the other ranges sit at +0x50..+0x6c and +0xc0/+0xc4, not split) into the axle chosen by LocalRestPositionZ sign (axle+0x1598 <= 0 = rear): camber axle+0x1650, toe +0x1654, anti-roll constant +0x1664; logs F1_TUNING 'Setting front/rear camber/toe/anti-roll bar'."
+  "evidence": "decomp:re/decomp/1446a7be0.c;kb:subsystems/car.md#suspension;xref:0x15543f4d2,0x15543f4e0",
+  "notes": "Flag 0x2000 of param_2: lerps clamped 0..1 blend factors on object car+0x590 between two vtable+0x40 data blocks, writes results into slot fields +0x1650/+0x1654/+0x1664 (log-gated), calls 0x1446d8620 and thunks; branch on float param_1+0x2b3*8. Fully read."
  },
  "signature": {
   "id": "car.tuning_set_suspension",

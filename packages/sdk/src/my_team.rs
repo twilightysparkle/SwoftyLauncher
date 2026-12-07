@@ -2,8 +2,9 @@ use std::ffi::{c_char, c_int};
 
 use crate::SwoftyText;
 
-pub const MY_TEAM_VERSION: u32 = 1;
+pub const MY_TEAM_VERSION: u32 = 2;
 pub const MY_TEAM_EXISTING: u32 = 1;
+pub const MY_TEAM_RELEASE_OLD: u32 = 1;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -50,4 +51,25 @@ pub struct SwoftyMyTeam {
     pub snapshot: Option<unsafe extern "C" fn(json: *mut c_char, cap: usize, len: *mut usize) -> c_int>,
     pub skip_setup_question: Option<unsafe extern "C" fn(question: *const c_char, on: c_int) -> c_int>,
     pub setup_text: Option<unsafe extern "C" fn(key: *const c_char, text: *const c_char) -> c_int>,
+    pub switch_team: Option<
+        unsafe extern "C" fn(
+            to_team: u32,
+            to_kind: u32,
+            flags: u32,
+            json: *mut c_char,
+            cap: usize,
+            len: *mut usize,
+        ) -> c_int,
+    >,
+    pub offers: Option<unsafe extern "C" fn(request_json: SwoftyText, token: *mut u32) -> c_int>,
+}
+
+pub const MY_TEAM_GROUPS_VERSION: u32 = 1;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SwoftyMyTeamGroups {
+    pub size: u32,
+    pub version: u32,
+    pub groups: Option<unsafe extern "C" fn(json: *mut c_char, cap: usize, len: *mut usize) -> c_int>,
 }

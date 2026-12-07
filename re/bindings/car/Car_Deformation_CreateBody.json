@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1440cc1f0.c;xref:0x14465d5b9",
-  "notes": "Deformation manager (shared pool for particle-based tyre deformation): creates a deformable body (alloc 0x240 from allocator [mgr[0]+0x118], vtable 0x145a5adb0) for desc param_2 (node graph ptr desc+0x40, id desc+0x54); body+0x1d0 = id, +0x1d8 = mgr, +0x1e0/+0x1e8 = node graph; identity matrices, default floats 0.99 (+0x22c), 0.1 (+0x238). Pushes (alloc,body) pair into mgr vector +0x10..+0x20 under CS mgr+0xa90, logs DEFORMATION 'There are now %I64u deformable bodies.'. Returns ENOMEM-style 0xc in TLS errno when desc has no node graph. Caller 0x14465d3a0 (per-car tyre deformation setup, which then calls Car_Deformation_AcquireParticles). Addon: hook to count/inspect per-tyre deformable bodies. | #587: L2 by lead-authorised promotion for lane owner car-re (independent agree V2310)"
+  "notes": "(mgr, desc, out): if desc+0x40 null -> errno slot 0xc (ENOMEM) and no result. Else allocates 0x240 bytes via allocator [[mgr]+0x118], initialises body (vtable 0x145a5adb0, identity 4x4s, desc+0x40 pointer twice, desc+0x54 u32, defaults 1.0/0.1), under critical section mgr[0x152] appends {allocator,body} to vector mgr+0x10..0x20 (grow x1.5), logs DEFORMATION 'There are now %I64u deformable bodies.', *out=new body, returns 0."
  },
  "signature": {
   "id": "car.deformation_create_body",

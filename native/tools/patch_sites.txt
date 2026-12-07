@@ -71,6 +71,7 @@ core/assets/overlay.cpp: hook(h_lang, at, &load_lang_hook, "lang: Loc_Load_Langu
 core/assets/resources.cpp: auto h = safetyhook::MidHook::create(reinterpret_cast<void *>(at), site); => mid sig S_SITE
 core/audio/speech.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(&post_event_hook)); => inline sig AK_POST
 core/boxes/picker/time_trial.cpp: auto r = runtime::loader::install(entrant_cap.fill_participants, FILL_PARTICIPANTS, entrant_cap_mid); => mid sig SIG_FILL_PARTICIPANTS
+core/career/content_hooks.cpp: if (!VirtualProtect(&twin[SLOT], sizeof(void *), PAGE_READWRITE, &old)) { => none
 core/career/career_start.cpp: auto r = loader::install(h_run, {S_RUN_ROUTE, "start gate", "career"}, reinterpret_cast<void *>(&run_route_hook)); => inline sig S_RUN_ROUTE
 core/career/hub_tab.cpp: if (laptop && !(install(h_end, end, S_TABS_END.what, tabs_end) && install(h_rnd, gate, S_RND_GATE.what, rnd_gate))) { => mid sig S_TABS_END S_RND_GATE
 core/career/hub_tab.cpp: !(install(h_tq_end, tq_end, S_TQ_END.what, team_hq_end) && install(h_tq_rnd, tq_rnd, S_TQ_RND.what, team_hq_rnd))) { => mid sig S_TQ_END S_TQ_RND

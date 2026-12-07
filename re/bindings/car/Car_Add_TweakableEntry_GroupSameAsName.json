@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void Car_Add_TweakableEntry_GroupSameAsName(void *tweakables, const char *name, void *a3, void *a4, void *a5, uint32_t minv, uint32_t maxv, uint8_t flag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446a8070 (RacingPC lab re_groups/_decomp);xref:0x1446a7e20",
-  "notes": "Copies name (max 31 chars) into an inline string, finds or adds a group with that same name in vector +0x28..+0x30 (stride 0x38), then Game_Tweakables_ConstructNamedEntry(name, a3, {a5,a4}, minv, maxv, +0x68, flag, +0x60) and emplaces it. Context from caller: gearbox channel registration."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446a8070 (RacingPC lab re_groups/_decomp);xref:0x1446a5605,0x1446a563b,0x1446a5671,0x1446a56a7,0x1446a56dd,0x1446a5713,0x1446a5749,0x1446a577f,0x1446a57bc,0x1446a57f2",
+  "notes": "Registers a named entry: builds local string object from param_2, compares name via FUN_14535d850, pushes into container at param_1+0x20, then FUN_144727d90/FUN_14476c110. Byte-identical twin of 0x1446c9f00 with different callers. Better name: Car_Unk_1446a5800 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.add_tweakable_entry_group_same_as_name",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b5f60.c;xref:0x142f34659,0x144632815,0x144632ed2,0x15543e033",
-  "notes": "(susp, *front, *rear): axle loads from m (veh+0x558 +0x98^+0xa0) squared *9.81 split by CoG +0x158 vs axle +0x1598; per axle (+0x90,+0x98): no motion-ratio curves (+0xd98/+0x1040 empty) -> x=(+0x15bc-+0x1648)+load/(+0x165c+0.5*+0x1660); else secant search on [+0x15b8,+0x15bc] with curves, tol 1e-4; result to *front (+0x1598>=0) or *rear. Static suspension travel, not wheel loads. (lane owner review requested) Better name: Car_Suspension_SolveStaticAxleTravel (bound record keeps its name)."
+  "notes": "Body read. Per axle (2 iterations over param_1+0x90/+0x98): value = (body offset field +0x15bc - +0x1648) + static load share /(k1*f^2 + k2*f^2/2) with f from curve lookups 0x142e88290 at +0xd98/+0x1040 of a sub-object; falls back to bisection (0.0001 tolerance) when curves present. Writes result to *param_2 (side +0x1598>=0) or *param_3. Static weight split uses (m^2)*9.81 and +0x158 offsets."
  },
  "signature": {
   "id": "car.physics_compute_static_wheel_loads",

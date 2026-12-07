@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_DRS_OnSessionLoad(void *drs)",
   "evidence": "decomp:re/decomp/142bebd80.c;xref:0x1457cd9a0",
-  "notes": "vt_Game_DragReductionSystem slot +0x50: collects the zone markup of the main TrackSpace (Game_DRS_CollectZoneMarkup on drs+0x60; logs 'No Main Trackspace Property, DRS/X-Mode will not work.' without one), numbers drs_act (0x20) then x_mode (0x30) zones, sets drs+0x74 = 1.0f (the detection gap Game_DRS_UpdateZoneTracker reads at [g_Game_DrsLapState]+0x14) and drs+0x70 = RaceStart of the group the current game setup mode names: [[[drs+0x68]+0xb0]+0x88]+0x260 (EntrantsManager) +0x2b0 (GameSetupMode) +0x1e0 holder +0x10 label, looked up in the map at [drs+0x68]+0x118; a label not in the map gives 0 (0x142bec009) | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V1620)"
+  "notes": "Read in full. Clears zone vector (+0x90=+0x88), +0x78=0; main TrackSpace = [[0x146ce5498]+0x28]+0x38, pit TrackSpace = +0x40; CollectZoneMarkup(sys+0x60, main), again with pit when its slot 0x30 (+0x600) is non-empty (+0x78=1). Numbers type 0x20 zones 0.. then type 0x30 zones into zone+0x18 and element+0x18. +0x74 = 1.0f; +0x70 = value from per-track map (sys+0x118/+0x140, key = track name, entry+0x58) else 0 Better name: Game_DRS_InitZonesFromTrackspace (bound record keeps its name)."
  },
  "signature": {
   "id": "game.d_r_s_init_zones_from_trackspace",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1434d1ab0.c;xref:0x1432542e5",
-  "notes": "logged method name multiplayer_vehicleEnteringPitLane (class from the log channel); log channel PITLANE: 'multiplayer_vehicleEnteringPitLane(%d:%s)' L2 2026-11-14 (engine-re round 2): decomp read; 1 reference(s) (0x1432542e5); the body itself references 'PITLANE' / 'multiplayer_vehicleEnteringPitLane(%d:%s)'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Real body 0x1434d1ab0-0x1434d1bbf (271 bytes; decomp polluted with Game_PitLane_VehicleEnteringInternal 0x1434cfc30). arg dl = car id, returns if >0x1a or if byte [[[[sys+0x278]+0x30]+0x88]+0x260]+0xf88 +0x101+car*2 equals vcall +0x18 result of its +0x40/+0xd8 object. Else logs PITLANE multiplayer_vehicleEnteringPitLane(%d:%s) (name from [sys+0x68+car*16]+4 table) and tail-jumps 0x1434cfc30. Caller: ApplyVehicleRemotePitStatusInternal. Better name: Game_PitLane_MultiplayerVehicleEntering (bound record keeps its name)."
  },
  "signature": {
   "id": "game.pitlane_multiplayer_vehicle_entering_pit_lane",

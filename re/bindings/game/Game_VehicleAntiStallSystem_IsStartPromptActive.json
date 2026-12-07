@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f4e940.c;xref:0x14152d80f,0x1434bb7f0",
-  "notes": "VehicleAntiStallSystem getter(carIdx): true for session types 15..17 ([[self+0xa8]+0x1a8]+4) when race start released ([0x146095a68]+0x108) and entry+0x30 == 0; else entry+0x18 != 0 and pit state not excluded by mask 0x1fffd; WARN out of bounds. Callers Hud_RaceStartClutchPrompt_Update, Hud_PitStartClutchPrompt_Update, Game_PitLane_UpdateMovement, 0x1435ae540. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2840)"
+  "evidence": "decomp:re/decomp/142f4e940.c;xref:0x14152d80f,0x14158975f,0x1434bb7f0,0x1435ae847",
+  "notes": "(this,byte idx) bool: vehicle ptr from vector [+0x48,+0x50); true if session type-0xf<3 and global flag @+0x108 and vehicle byte +0x30==0; else vehicle int +0x18!=0 and slot-type mask 0x1fffd; out of range returns 0 (logs WARN)."
  },
  "signature": {
   "id": "game.vehicle_anti_stall_system_is_start_prompt_active",

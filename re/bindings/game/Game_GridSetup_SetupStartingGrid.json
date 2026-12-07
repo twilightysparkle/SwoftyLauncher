@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141210160.c;xref:0x140b9cd89,0x14568be90",
-  "notes": "Log channel GRID: 'GridSetupComponent::setupStartingGrid()' | '%s' L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x140b9cd89, 0x14568be90); the body itself references 'GRID' / 'GridSetupComponent::setupStartingGrid()' / 'setupStartingGrid' / 'Pre-sort grid places'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Vtable slot 0x14568be90 and called from 0x140b9cd70. Logs 'GridSetupComponent::setupStartingGrid()', posts a bus message via Ne_Post_BusMessage 0x1439876c0, calls this->[+0x270] vt+0x98; if non-null fills the 32-byte out array with 0xff, builds a local string pool (InitializeCriticalSection), calls 0x141210610 and 0x14120fd00, logs 'Pre-sort grid places' / 'Post-sort grid places', calls 0x14120ff70, logs 'Grid setup complete' and 32 lines 'slot %02d vehicle id %02d'."
  },
  "signature": {
   "id": "game.grid_setup_setup_starting_grid",

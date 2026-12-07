@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143141710.c;pat:log-message-cxx;xref:0x140fe0bdf,0x140fee9d4",
-  "notes": "Read in full: only when [this+0x10]+8 < 2; optional removePlayerReplicatedData 0x1431402a0 when param_5; builds the player key, finds it in map this+0x40 (0x143141940), id = node+0x70; missing -> logs 'Failed to find the network replicated vehicle customisation to replace!'; else if the new info differs from a static empty one (0x1424f9da0) calls reconcile 0x143141190. Returns id. Callers 0x140fdd630, 0x140fee8e0. (lane owner review requested)"
+  "notes": "If session type (this+0x10)+8 <2: converts id (FUN_1413f8e30), optional FUN_1431402a0, builds key struct from param_3 and looks it up in map this+0x40 (FUN_143141940); on hit reads short at node+0x70, compares with default 0x1460447f2; mismatch -> logs and runs FUN_143141190 unless FUN_1424f9da0 passes. Strings in body: failed to find the network replicated vehicle customisation to replace (NETWORK-ENTRANTS), stat id replace log."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_replace_player_network",

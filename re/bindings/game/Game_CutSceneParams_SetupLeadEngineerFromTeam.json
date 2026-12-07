@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14022ce90.c;xref:0x1402673e8,0x140c93a28",
-  "notes": "CutSceneParams::setupLeadEngineerAssetGroupPathFromTeam: team index params+0x18a (< 3) and member params+0x18c select a team member record (+0x2c8 table, 0x10 stride); copies its asset group path / data into params+0x1b0..+0x210 (m_LeadEngineerAssetGroupPath); logs failed m_team == null. Addon: swap the race engineer model in cutscenes. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3111)"
+  "evidence": "decomp:re/decomp/14022ce90.c;xref:0x1402673e8,0x140c93a28,0x141056c34,0x141056ff1,0x1474c7b0b",
+  "notes": "Logs CUTSCENE_PARAMS 'setupLeadEngineerAssetGroupPathFromTeam() [%s]'. Team via byte this+0x18a (<3) and u16 this+0x18c indexing vectors under _DAT_14604c2c8+0x290, then second vector by team byte +0x560; FUN_14248b610 fills a 0x100-inline string copied to this+0x1a0 (cap 0x100, ptr 0x1a8, data 0x1b0); logs 'm_LeadEngineerAssetGroupPath %s'. Lookup failure -> empty string, 'failed m_team == null'. Better name: Game_CutSceneParams_SetupLeadEngineerAssetGroupPathFromTeam (bound record keeps its name)."
  },
  "signature": {
   "id": "game.cut_scene_params_setup_lead_engineer_from_team",

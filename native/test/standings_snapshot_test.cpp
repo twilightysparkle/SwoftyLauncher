@@ -181,6 +181,47 @@ static void test_sdk_fake()
     CHECK(!st::season(), "an uninstalled fake answers nothing");
 }
 
+static int late_points(SwoftyPointsSystem *) { return SWOFTY_ASSET_LATE; }
+
+static void test_points_system()
+{
+    namespace st = swofty::standings;
+    CHECK(!st::points_system(), "no table: no points system");
+    swofty::fake::Standings fake;
+    fake.install();
+    CHECK(!st::points_system(), "a session that scores nothing: no points system");
+    fake.set_points_system({10, 8, 6, 5, 4, 3, 2, 1}, {8, 7, 6}, 1, SWOFTY_POINTS_FROM_BOX);
+    std::snprintf(fake.points_system().box, SWOFTY_POINTS_BOX_MAX, "swofty.progressive/1960");
+    fake.points_system().preset = 7;
+    fake.set_loaded(false);
+    std::optional<st::PointsSystem> p = st::points_system();
+    CHECK(p && p->race.size() == 8 && p->race[0] == 10 && p->sprint.size() == 3 && p->sprint[2] == 6 &&
+              p->fastest_lap_bonus == 1 && p->fastest_lap_limit == 10 && p->source == st::points_from_box && p->preset == 7 &&
+              p->box == "swofty.progressive/1960",
+          "the points system reads through the fake, with no career loaded");
+    CHECK(st::points_for(p->race, 1) == 10 && st::points_for(p->race, 8) == 1 && st::points_for(p->race, 9) == 0 &&
+              st::points_for(p->race, 0) == 0 && st::points_for(p->sprint, 3) == 6,
+          "points_for reads a table by position and gives 0 outside it");
+    CHECK(st::fastest_lap_points(*p, 10) == 1 && st::fastest_lap_points(*p, 11) == 0 && st::fastest_lap_points(*p, 0) == 0,
+          "the fastest lap's point goes to a finish inside the limit");
+    fake.set_points_system({25, 18});
+    p = st::points_system();
+    CHECK(p && p->sprint.empty() && p->fastest_lap_limit == 0 && st::fastest_lap_points(*p, 1) == 0 && p->box.empty(),
+          "a system with no sprint and no fastest lap point");
+    fake.clear_points_system();
+    CHECK(!st::points_system(), "a cleared fake answers late");
+    fake.uninstall();
+
+    SwoftyStandings old{};
+    old.version = 1;
+    old.points_system = late_points;
+    st::detail::set_table(&old);
+    CHECK(!st::points_system(), "a table of version 1 is never asked for the points system");
+    old.version = 2;
+    CHECK(!st::points_system(), "a late core answers nothing");
+    st::detail::set_table(nullptr);
+}
+
 int main()
 {
     test_drivers();
@@ -189,6 +230,7 @@ int main()
     test_fallbacks();
     test_same_and_copy();
     test_sdk_fake();
+    test_points_system();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -4,9 +4,11 @@
 #include "core/apply/tracks/per_package.hpp"
 #include "core/career/ops/fuel_logic.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -202,6 +204,139 @@ inline std::vector<LapsWrite> plan_box_laps(const Base &base, const Entries &ent
         }
     }
     return out;
+}
+
+// A box's dry compounds (track.per_package 1.1 tyres). TrackDataTrack +0x48, +0x50 and +0x58 hold the compounds of
+// the track's TyreData compound_softer, compound_medium and compound_harder: pointers to rows of the physical compound
+// table (the track data reader 0x142e44b50 stores Game_Gdb_ReadStatIdRow's result, table [[0x1460806d8]+0xb0] +
+// stat_id * 0x28, at 0x142e46301 / 0x142e46314 / 0x142e46327). The tyre component's slot table rebuild (0x142e9e6c0)
+// passes the session track's +0x48 to the slot build (0x142e9e540, body 0x14f463120): for each dry option whose class
+// mask holds two or more physical compounds, the track's pointer narrows it to the one compound whose stat id is the
+// pointer's first byte. So a box's compounds are written as pointers the game itself holds: the pointer a stock track
+// holds for the named compound (compound_rows), or the pointer the track holds in the named slot. Written at the box
+// press and at the session load like the pit speed limit, before the cars' tyre components start, put back when the
+// box is left. read(address, value) gives the current pointer.
+constexpr uintptr_t kCompounds = 0x48;
+
+struct TyreWrite {
+    uintptr_t object = 0;
+    int slot = 0; // 0 softer, 1 medium, 2 harder
+    std::string track, entry, value;
+    uintptr_t before = 0, after = 0;
+};
+
+// The physical compound rows by name, from the stock tracks of the data sets the core knows: the name a track's
+// seeded track.data record gives a slot, and the pointer its TrackDataTrack holds there. A name seen with two
+// pointers, or a pointer seen with two names, is dropped (the records no longer match the loaded database).
+struct CompoundRows {
+    std::map<std::string, uintptr_t> by_name;
+    std::vector<std::string> dropped;
+};
+
+// names(set name, track code) gives the track's three seeded names (or nullptr).
+template <class Names, class Read> inline CompoundRows compound_rows(const std::vector<fuel::Set> &sets, Names names, Read read)
+{
+    CompoundRows out;
+    std::map<uintptr_t, std::string> by_ptr;
+    std::set<std::string> bad;
+    for (auto &n : fuel::kSets) {
+        const fuel::Set *s = fuel::pick(sets, *n.table);
+        if (!s)
+            continue;
+        for (auto &t : s->tracks) {
+            const std::array<std::string, 3> *nm = names(std::string_view(n.name), std::string_view(t.name));
+            if (!nm || !t.object)
+                continue;
+            for (int i = 0; i < 3; ++i) {
+                uintptr_t p = 0;
+                const std::string &name = (*nm)[i];
+                if (name.empty() || !read(t.object + kCompounds + uintptr_t(i) * 8, p) || !p)
+                    continue;
+                auto a = out.by_name.find(name);
+                auto b = by_ptr.find(p);
+                if ((a != out.by_name.end() && a->second != p) || (b != by_ptr.end() && b->second != name)) {
+                    bad.insert(name);
+                    if (b != by_ptr.end())
+                        bad.insert(b->second);
+                }
+                out.by_name.emplace(name, p);
+                by_ptr.emplace(p, name);
+            }
+        }
+    }
+    for (auto &name : bad) {
+        out.by_name.erase(name);
+        out.dropped.push_back(name);
+    }
+    return out;
+}
+
+// held: the writes already made (a slot word reads the slot's value from before them); missing collects the compound
+// names no stock track holds.
+template <class Read>
+inline std::vector<TyreWrite> plan_box_tyres(const Base &base, const Entries &entries, const std::vector<const fuel::Set *> &sets,
+                                             std::string_view session_code, const CompoundRows &rows,
+                                             const std::vector<TyreWrite> &held, Read read,
+                                             std::set<std::string> *missing = nullptr)
+{
+    std::vector<TyreWrite> out;
+    auto known = [&](uintptr_t object, int slot) {
+        for (auto &w : out)
+            if (w.object == object && w.slot == slot)
+                return true;
+        return false;
+    };
+    for (auto &[id, e] : entries.by_track) {
+        const BaseTrack *t = base.by_id(id);
+        if (!e.tyres || !t || (!session_code.empty() && t->code != session_code))
+            continue;
+        for (auto *s : sets) {
+            const fuel::Track *ft = fuel::find(*s, t->code);
+            if (!ft || !ft->object)
+                continue;
+            uintptr_t now[3] = {}, own[3] = {};
+            bool ok = true;
+            for (int i = 0; i < 3 && ok; ++i) {
+                ok = read(ft->object + kCompounds + uintptr_t(i) * 8, now[i]) && now[i];
+                own[i] = now[i];
+                for (auto &h : held)
+                    if (h.object == ft->object && h.slot == i)
+                        own[i] = h.before;
+            }
+            if (!ok)
+                continue; // not three compounds as the game's tracks hold them: left alone
+            for (int i = 0; i < 3; ++i) {
+                const std::string &v = (*e.tyres)[i];
+                if (v.empty())
+                    continue;
+                uintptr_t want = 0;
+                if (int from = tyre_slot_named(v); from >= 0) {
+                    want = own[from];
+                } else if (auto it = rows.by_name.find(v); it != rows.by_name.end()) {
+                    want = it->second;
+                } else {
+                    if (missing)
+                        missing->insert(v);
+                    continue;
+                }
+                if (!want || want == now[i] || known(ft->object, i))
+                    continue;
+                out.push_back({ft->object, i, t->code, e.id, v, now[i], want});
+            }
+        }
+    }
+    return out;
+}
+
+// Whether any entry of the box names a compound (not a slot): only then the core reads the seeded names.
+inline bool tyres_name_compounds(const Entries &entries)
+{
+    for (auto &[id, e] : entries.by_track)
+        if (e.tyres)
+            for (auto &v : *e.tyres)
+                if (!v.empty() && tyre_slot_named(v) < 0)
+                    return true;
+    return false;
 }
 
 inline std::vector<FuelWrite> plan_box_fuel(const Base &base, const Entries &entries, const std::vector<const fuel::Set *> &sets,

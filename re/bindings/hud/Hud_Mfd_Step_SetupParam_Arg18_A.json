@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141533770",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "uint64_t Hud_Mfd_Step_SetupParam_Arg18_A(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141534d60 (RacingPC lab re_groups/_decomp);xref:0x142a90430",
-  "notes": "Requires bool nodes +0x6c0 and +0x6e0 true; reads int node +0x780; finds the setup param whose id matches +0xb40 (byte) and +0xb42 (short) in the list at (+0x298)+0x290 or (+0x2a0)+0x260 (begin +0x40, end +0x48) and calls Car_Setup_ResetParamToZeroStep(param, 0x12); publishes message UNK_1456f8760 with id +0xb40 on g_Game_MessageBus; sets bool node +0xb68 true and state +0xb80 = 2. Byte-identical to 0x141535020; the direction or operand that distinguishes them is not visible in the decompile. Context from caller: MFD system update."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141534d60 (RacingPC lab re_groups/_decomp);xref:0x142a8ec4c",
+  "notes": "Returns 0 unless widgets +0x6c0 and +0x6e0 are valid, of type global 0x146129dc0 and their bool is set. v = 1, or *(int*)(widget +0x780 value)+1 if its type matches 0x146129f38. Finds in car-setup list (obj +0x298+0x290 or +0x2a0+0x260, +0x40..+0x48) the entry with id == (byte +0xb40, short +0xb42); result = G2<v ? G2 : max(G1,v) with G1/G2 ints from floats at [0x14605a608]+8 and [0x14605a4b8]+8; calls FUN_140c11430(entry,0x12,result), posts msg via FUN_1416184b0, notifies widget +0xb68 true, sets +0xb80=2. Caller Game_GameMfdSystem_Update. Better name: Hud_Mfd_Step_SetupParam18_Incr (bound record keeps its name)."
  },
  "signature": {
   "id": "hud.mfd_step_setup_param_arg18_a",

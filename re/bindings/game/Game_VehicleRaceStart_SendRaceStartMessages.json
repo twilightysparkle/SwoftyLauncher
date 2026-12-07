@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f4f1e0.c;xref:0x1457f8b90",
-  "notes": "For each vehicle in list this+0x48..+0x50 whose lobby slot is the local machine sends Race Start message {grp 0xd2,id 0xd2} (vehicle id [veh+0x48]+0x38, reaction time float veh+0x2c, veh+0x18) via 0x14402e500(this+0xa0, rel 2/1, msg, 0, conn). Vtable slot 0x1457f8b90. Addon: reaction-time replication at the race start online. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2734)"
+  "notes": "Whole body read. Vtable cell 0x1457f8b90 (neighbour cell Ne_VehicleAntiStallSystem_GetTypeRecord). Iterates the vehicle vector at this+0x48..0x50; per vehicle takes index byte at (v+0x48)+0x38, local check as in formation lap (idx < 0x20: table byte vs vslot +0x18 result, else count < 2); if local builds a message {0xd2000000d2, idx, v+0x2c, v+0x18} and sends via 0x14402e500(this+0xa0, 2 - (param_2 == 0), msg, 0, param_2); logs '[VEHICLE RACE START] sending Race Start message for vehicle id: %d'."
  },
  "signature": {
   "id": "game.vehicle_race_start_send_race_start_messages",

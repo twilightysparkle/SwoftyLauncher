@@ -80,3 +80,18 @@ fn a_bad_need_is_a_manifest_error() {
         "{reserved}"
     );
 }
+
+fn with_choice(count: usize) -> Result<AddonManifest> {
+    let values: Vec<String> = (0..count).map(|i| format!("\"{}\"", 2000 + i)).collect();
+    with_toggle(&format!(
+        r#"{{ "id": "start_season", "type": "choice", "default": "2000", "binds": "native", "values": [{}] }}"#,
+        values.join(", ")
+    ))
+}
+
+#[test]
+fn a_choice_takes_up_to_32_values() {
+    assert_eq!(with_choice(17).unwrap().options[1].values.len(), 17);
+    assert_eq!(with_choice(32).unwrap().options[1].values.len(), 32);
+    assert!(with_choice(33).is_err());
+}

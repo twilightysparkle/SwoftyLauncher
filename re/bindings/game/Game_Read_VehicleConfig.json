@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14463a800.c;pat:log-channel--;xref:0x145bf7d08",
-  "notes": "Module init (vtable cell 0x145bf7d08): six dependencies via vt+0x28 -> +0xc8,+0xd0,+0xe8,+0xd8,+0x100,+0x108; Game.VehicleDamage.tyres->0x145faa608 (default 1), Vehicle.FineUpdateRate->0x145faa60c, FineUpdateRateAI->0x145faa610, TyreContactSubStepCyclePlayer->0x145faa614, TyreContactSubStepCycleAI->0x145faa618. Returns 0 or 0x16. (lane owner review requested) Better name: Game_VehicleModule_InitSettings (bound record keeps its name)."
+  "notes": "Vtable cell 0x145bf7d08 (neighbours code ptrs). Fetches six interface pointers from param_2 via vfunc +0x28 (type descriptors 0x146cb8278,0x146cb8018,0x146cb8238,0x146cb7d00,0x146cb80d8,0x146cb7d20) into this+200,+0xd0,+0xe8,+0xd8,+0x100,+0x108; any null sets status 0x16 in the TLS list and returns 0x16. Else registers five named globals (Game.VehicleDamage.tyres, Vehicle.FineUpdateRate, ...AI, TyreContactSubStepCyclePlayer, ...AI) and returns 0. Better name: Game_Vehicle_InitInterfacesAndConfigVars (bound record keeps its name)."
  },
  "signature": {
   "id": "game.read_vehicle_config",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1430ad220.c;xref:0x1430ab577,0x1430df9c4",
-  "notes": "resetTrackSet(1,null): if the document is open (role<2 and +0x765) Career_Add_TrackSetToSeason(doc,1,0), else logs document is not open; then sends a lobby message via 0x14402e500(doc+0x38,1,..). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2745)"
+  "evidence": "decomp:re/decomp/1430ad220.c;xref:0x1430ab575,0x1430df9c2",
+  "notes": "Closure callback (lea in Game_NetworkUi_InitRegisterRequestHandlers and Game_GameSessionUI_Shutdown). Logs NETWORK 'MOX/Season: resetTrackSet(%d, %s)'. With doc [[self+8]+0x418]: if state +8<2 and byte +0x765 calls Career_Add_TrackSetToSeason(doc,1,0), else logs 'but the document is not open'. Then on [[self+8]+0x428] (state<2): runs vslot 0 of every 0x50-byte element in +0xc0..+0xc8, clears the vector, builds a message (0x5800000007, vtable 0x145824450) and sends it with 0x14402e500(+0x38,1,&msg,0,0). Better name: Game_Network_MOXSeasonResetTrackSet (bound record keeps its name)."
  },
  "signature": {
   "id": "game.season_lobby_reset_track_set",

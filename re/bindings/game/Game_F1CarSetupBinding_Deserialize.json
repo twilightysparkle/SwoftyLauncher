@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140c0f4a0.c;pat:log-message-cxx;xref:0x140c0f2a6,0x140c101a9",
-  "notes": "Own log strings 'F1CarSetupBinding::deserialize() ran out of data ...'. Reads from bit stream param_2: active setup (5 bits) -> +1, custom-setup flag bit -> +2, then 0x2a options (bit width from table 0x14605a6c8) into +0x1ba8 (or +0x1b00 when +0x1c50==0) plus a frozen ('MEI'/'unfrozen') bit mask at +8. Called from Deserialize 0x140c0eb60 and HandleNetMessage 0x140c0fc80. (lane owner review requested)"
+  "notes": "Bit-stream reader (this, stream). Reads active setup index (FUN_143925a50 bits 0..5) into this+1, a 1-bit custom-setup flag into this+2, then 0x2a options: value of width (table entry +8)+1 bits stored at this+0x1ba8 (or +0x1b00 when byte +0x1c50==0), plus 1 bit set/clear in mask at this+8. Returns 1 on success, 0 on short data with log strings 'F1CarSetupBinding::deserialize() ran out of data ...'. With stream flag +0x29 a tag read (FUN_143925660, must be 1) precedes fields."
  },
  "signature": {
   "id": "game.f1_car_setup_binding_deserialize",

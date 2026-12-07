@@ -25,7 +25,8 @@
 // the list's view model is the content select's or the list holds a stock career tile.
 // FeHome_Add_CareerTile appends button_N (template, VM node, list entry); its 0x148 home item is
 // replaced, the way case 6 replaces items, by a career content item
-// (FeTile_Construct_CareerItem) with the model tile's route (+0x178), the content's data group
+// (FeTile_Construct_CareerItem) with the model tile's route (+0x178; the stock content select tiles have none, so
+// the select's career kind, content::tile_kind), the content's data group
 // (+0x180) and suffix (+0x188), and a copy of the model item's vtable whose populate (slot 4) shows
 // the content's title and description and whose press (slot 5) selects its car group
 // (g_FeTile_SelectedCareerContent), takes the model tile's menu systems (+0x150..+0x178) when its
@@ -225,7 +226,7 @@ void **copy_vtable(HomeItem *model, void *populate_fn, void *press_fn)
     return copy + 1;
 }
 
-HomeItem *build_item(NeAllocator *alloc, HomeItem *model, Slot &s)
+HomeItem *build_item(NeAllocator *alloc, HomeItem *model, Slot &s, uint32_t career)
 {
     bool y25 = s.desc.model == content::MODEL_2025;
     const char *id = nestr(model->id);
@@ -233,7 +234,8 @@ HomeItem *build_item(NeAllocator *alloc, HomeItem *model, Slot &s)
     const char *ent = y25 ? nullptr : nestr(content::at<const NeStr *>(model, content::ITEM_ENTITLEMENT_NAME));
     HomeItem *item = make_item(alloc, y25,
                                {id ? id : (y25 ? "career_default_content" : "career_dlc_content"),
-                                route && *route ? route : "driver_career", s.desc.data_group.c_str(), s.desc.suffix.c_str(),
+                                route && *route ? route : content::tile_kind(career, s.desc.careers), s.desc.data_group.c_str(),
+                                s.desc.suffix.c_str(),
                                 !s.desc.entitlement.empty() ? s.desc.entitlement.c_str()
                                 : ent && *ent               ? ent
                                                             : "f1_2026"});
@@ -312,7 +314,7 @@ template <class Build> HomeItem *place_item(TileList *list, uint8_t index, bool 
     return item;
 }
 
-void add_tile(TileList *list, Slot &s, uint8_t index, bool in_row)
+void add_tile(TileList *list, Slot &s, uint8_t index, bool in_row, uint32_t career)
 {
     HomeItem *model = find_in(list, s.desc.model, nullptr, nullptr);
     if (!model) {
@@ -322,10 +324,10 @@ void add_tile(TileList *list, Slot &s, uint8_t index, bool in_row)
     }
     size_t before = size_t(list->items_end - list->items_begin);
     s.in_row = in_row;
-    if (place_item(list, index, in_row, s.desc.id.c_str(), [&](NeAllocator *a) { return build_item(a, model, s); }) &&
+    if (place_item(list, index, in_row, s.desc.id.c_str(), [&](NeAllocator *a) { return build_item(a, model, s, career); }) &&
         s.tiles++ < LOG_FIRST)
-        swofty::log("[career] content '%s': tile added as button_%u (items %zu -> %zu)", s.desc.id.c_str(), unsigned(index),
-                    before, before + 1);
+        swofty::log("[career] content '%s': tile added as button_%u (items %zu -> %zu, route %s)", s.desc.id.c_str(),
+                    unsigned(index), before, before + 1, content::tile_kind(career, s.desc.careers));
 }
 
 size_t add_record_tiles(TileList *list, uint8_t stock_index, size_t content_tiles, bool in_row)
@@ -518,7 +520,7 @@ void site_entry(SwoftyContext *c)
             continue;
         if (addon)
             set_buttons(list, addon);
-        add_tile(list, s, uint8_t(stock + tiles + 1), addon != nullptr);
+        add_tile(list, s, uint8_t(stock + tiles + 1), addon != nullptr, career);
         set_buttons(list, buttons);
         tiles++;
     }

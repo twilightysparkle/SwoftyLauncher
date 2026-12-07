@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140bca760.c;pat:log-channel-TYRES/V;xref:0x140bcad95,0x1498d1565",
-  "notes": "TyreAllocationComponent cachePreferredAllocationChoices() (entry log TYRES/V). Unless 0x14077c790(this+0x278, 1): for each driver entry this+0x2b0..+0x2b8 (stride 0x10, ptr +8 -> {u32 id, u32 preset}) updates the matching {u16 key, u32 preset} cell of the cache vector this+0x328..+0x338, else (preset hi16 != 0x3fff and driver in [this+0x278]+0x2e0 list, stride 0x88, flag +0x4b & 0x10) appends it; logs 'driver %d: (cached) preset %s' (names 0x14568e838). Callers 0x140bcad95, 0x1498d1565. (lane owner review requested)"
+  "notes": "Logs cachePreferredAllocationChoices() on TYRES/V. Returns at once if func_0x14077c790(obj+0x278,1)!=0. For each stride-0x10 entry (list +0x2b0) with u32 pair (a,b): key=low16 of rol(a,14); if key is in cache vector (+0x328, qwords key|b<<32) updates b and logs driver %d: preset %s; else if (a&0xffff0000)!=0x3fff0000 and a matching vehicle (+0x2e0 stride 0x88) has flag 0x10 at +0x4b, logs driver %d: cached preset %s and appends. Called from OnStartWeekend. Better name: Game_TyreAllocationComponent_CachePreferredAllocationChoices (bound record keeps its name)."
  },
  "signature": {
   "id": "game.tyre_allocation_cache_preferred_choices",

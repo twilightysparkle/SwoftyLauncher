@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/141abd5d0.c;xref:0x141abc62f,0x141abc80f,0x141abd0e6",
-  "notes": "F1 World hub tab select (7 callers): hub state +0x86c: 6 -> entry point 0 and route 'activity'/'back'; 5 (tabs ready) -> enables tabs (Vm_Set_TabEnabled) for index param_2 < 6 using ranked state [this+0x338]+200 == 5; other states -> remembers the request (+0x840 = param_2, +0x860/+0x86b = 1). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2452)"
+  "evidence": "decomp:re/decomp/141abd5d0.c;xref:0x141abc62e,0x141abc80e,0x141abd0e5,0x141abd3c7,0x141abd5bd,0x141abde57,0x141abe036",
+  "notes": "(hub, tab). State byte +0x86c: 6 sets +0x863 and navigates to a named screen via 0x1442c0e20; other than 5 only stores the pending tab (+0x840, flags +0x860/+0x86b); 5 flags every tab object of vector +0x2c8 on/off via 0x14431f470(hub+0x348), forwards a UI event to +0x878 (0x140973e20), sets the title via 0x14431f6b0, +0x863 = (tab != 6 || tab > 0x12), returns tab > 0x12. Class name kept from the KB, not shown by strings here."
  },
  "signature": {
   "id": "game.f1_world_hub_select_tab",

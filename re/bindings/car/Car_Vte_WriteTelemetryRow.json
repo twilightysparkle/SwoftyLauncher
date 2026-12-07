@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144739180",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144739180.c;xref:0x145c03570",
-  "notes": "VTESystem telemetry_data.csv row writer (header Time,CarId,DriverId,TeamId,RaceLapNumber,...). Wheels: [[vte+0x20]+0x580]+0x70/+0x78/+0x80/+0x88, per wheel +0x3b0/+0x3b4/+0x3c0/+0x3c4 read (KB: slip angle, slip ratio, lateral, longitudinal force). Only ref: vtable cell 0x145c03570."
+  "notes": "Read in full. Vtable cell 0x145c03570 (neighbours code ptrs). Guards: this+0xd480, 0x14472a610(this+0xf0), file obj this+0xe640. Header string 0x145c035e0 ('Time,CarId,...') written when 0x145348b64()==0; then per car i<this+0x34c (table 0x146ce86e0) one CSV row via 0x143918eb0, format 0x145c03963. Compound changes go to this+0xe650 and vector this+0xd4f0."
  },
  "signature": {
   "id": "car.vte_write_telemetry_row",

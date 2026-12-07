@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/career/career_saves_logic.hpp"
@@ -44,6 +45,8 @@ bool container_name(uintptr_t self, std::string &out);
 // The registered child of the root container named name: found in the root's child table and checked against the child's own
 // name; 0 when it is not there or does not check out.
 uintptr_t registered_child(uintptr_t root, const std::string &name);
+// Every registered child of the root container, by name, checked like registered_child; empty when the table does not read.
+std::vector<std::pair<std::string, uintptr_t>> registered_children(uintptr_t root);
 // Whether obj starts with a vtable pointer into the game image, the cheapest check that a pointer is a live game object.
 bool game_object(const void *obj);
 bool bag_object(const void *bag);

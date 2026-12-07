@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1437a3d50.c;pat:log-message-cxx;xref:0x145872438",
-  "notes": "Vtable cell 0x145872438 (secondary base: uses p1-0x10). Ignores calls with p3 set. Resolves entitlement index p2 through the chunked table 0x1460be900 (0x78 per chunk), queries matching collections (0x142ea69b0 on [p1+0x1d0]); if one has the djb2 name hash 0x5e1b9d95 and a player is in a session ([[0x14604c2c8+0x140]+0x198]), logs NETWORK '...callback_EntitlementNotification - adding eInterruptAdditionalContentLost', posts interrupt 2 to the InterruptQueue, sets flag bit 1 in subsystem 0x146100ca8 (+0x1b0), clears the session player (+0x198/+0x264) and, unless a popup is shown, opens a message popup (p1+0x248). (lane owner review requested)"
+  "notes": "GameStreamedInstallCollectionTracker::callback_EntitlementNotification (log string). No-op if param_3 set. Maps notification id param_2 through block table 0x1460be900, fetches the entry list (0x142ea69b0), finds the entry whose name (+0x18) has djb2 hash 0x5e1b9d95; if [[g+0x140]+0x198] is set: logs, pushes eInterruptAdditionalContentLost (id 2) onto the 'InterruptQueue' service, sets flag +0x1b0 bit0 on a map entry, clears [g+0x140]+0x198 block and +0x264, and may raise a popup from the entry name. Better name: Game_StreamedInstallTracker_Callback_EntitlementNotification (bound record keeps its name)."
  },
  "signature": {
   "id": "game.game_streamed_install_collection_tracker_callback_entitlement_no",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14115d690.c;pat:log-channel-DYNAMIC_OBJECTIVES;xref:0x141191354,0x141191d92,0x1411922aa,0x1411928bb,0x141193c85,0x141194e4d,0x141195c18,0x1411961bb,0x1411974a3,0x141197d96,0x1411985b0,0x141198fd4,0x1411996d4,0x141199dda,0x14119aa35,0x14119b244,0x14119c318,0x1411c645b,0x1411c6ca7,0x1411c7534,0x1411c7fa5,0x1456c28c8",
-  "notes": "vcall +0xa0 -> type byte. If state byte +0x18 == 0: start lap +0x54 = [vehicle(id +0x44)]+0x58 (0 if none), target +0x58 = start + count +0x4c, clamped to race laps ([[+0x20]+0x18]+0x48: +0xdf0 ^ +0xdf8); start time +0x50 = session clock; if start < target: state=1, posts bus msg vt 0x1456c59e0 {id +0x40, type, 1} via Ne_Post_BusMessage, vcall +0x98(0), time +0x60, returns 1. Else logs DYNAMIC_OBJECTIVES 'already active' and returns 0. (lane owner review requested)"
+  "notes": "Base-class virtual (cell 0x1456c28c8, next to Deactivate/Pass/Fail). If this+0x18 already set logs 'Attempting to activate the %s Dynamic Objective that's already active.' and returns 0. Else start value +0x54 = stat entry+0x58 for byte this+0x44 (cached in table +0xa0+idx*8), +0x58 = start+this+0x4c clamped to vehicle (+0xdf0 xor +0xdf8); if start < end sets +0x18=1, posts bus message via Ne_Post_BusMessage, calls vtable+0x98(0), stores clock time at +0x60 and returns 1."
  },
  "signature": {
   "id": "game.dynamic_objective_activate",

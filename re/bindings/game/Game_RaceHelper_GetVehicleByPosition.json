@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1400fb000.c;xref:0x142f48fba",
-  "notes": "HELPER getVehicleByPosition(helper, pos): helper (global 0x146095970) +0x38 -> classification vector +0x108..+0x110 of entries {u8 vehicleIdx @0, position u32 XOR-encoded as [+0x48]^[+0x50] (0-based)}; returns vehicle ptr from [helper+0x40]+0x28[vehicleIdx] or 0 and logs 'No vehicle could be found in position (%d)'. Addon: race order lookup; read positions as +0x48 xor +0x50. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3171)"
+  "notes": "Scans vector at (p1+0x38)+0x108 for entry whose u32[+0x48]^u32[+0x50]==p2 (position); returns vehicle ptr from table at (p1+0x40)+0x28 indexed by byte [entry+0], bounds-checked; else logs HELPER 'getVehicleIndexByPosition'/'getVehicleByPosition' errors and returns 0."
  },
  "signature": {
   "id": "game.race_helper_get_vehicle_by_position",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1432be130.c;xref:0x141436f4b,0x143143cac,0x143188394",
-  "notes": "Read in full (map, key, u32 bit): u64 key = all ones (kind 3 with key+0x38), key+0x18^+0x20 (kind 7) or key+8^+0x10; hash = key*map+0x148 (>>0x21 xor), open-address probe over control bytes +0x158 and 16-byte slots +0x150. Not found -> 0; bit 0 -> slot+8 != 0; else bit 'bit' of the bitset at slot+8. Callers 0x141435170, 0x143143860, 0x143188210. Renamed: it is a flag lookup, not a hash function. (lane owner review requested) Better name: Game_VehicleCustomisation_TestSlotFlag (bound record keeps its name)."
+  "notes": "Whole body read. Builds a u64 key from param_2 (type byte[0]: 3 with [0x38]==0 -> -1; 7 -> obfuscated pair +0x18/+0x20; else pair +0x8/+0x10), multiplicative hash with this+0x148 into a probing table (this+0x150/0x158/0x168). Not found -> 0; param_3 == 0 -> entry u32 at +8 != 0; else tests bit param_3 of the bitset at entry+8. Customisation prefix from caller names (e.g. Game_DecalGeneration_OnReadback 0x141435170). Better name: Game_VehicleCustomisation_IsKeySlotSet (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_customisation_hash_slot_key",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_Reset_CustomisationSetArrays(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141f2b540 (RacingPC lab re_groups/_decomp);xref:0x141f2a4b0",
-  "notes": "Destroys the inline array of customisation sets at +0x11d0 (stride 0x4a50, count +0x5c20) with Game_CustomisationSet_Dtor, then for each 0x4c0-byte entry at +0xd00 (count +0x11c0) runs the virtual dtor of its 0x28-byte sub-objects at +0x170 (count +0x490). Zeroes the three counts and +0x880. Context from caller: FeTrackScene refresh of current track."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141f2b540 (RacingPC lab re_groups/_decomp);xref:0x141f295bf,0x1425493ce,0x1425496af,0x1425498c5",
+  "notes": "Clears an owner struct: for count at +0x5c20 elements of stride 0x4a50 from +0x11d0 calls Game_CustomisationSet_Dtor, count=0; for count at +0x11c0 elements of stride 0x4c0 from +0xd00 destroys +0x490 sub-objects (stride 0x28 at +0x170) with vcall0(obj,0), zeroes counts; [+0x880]=0. Better name: Game_CustomisationSets_ClearAll (bound record keeps its name)."
  },
  "signature": {
   "id": "ui.reset_customisation_set_arrays",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142518490.c;xref:0x145790988",
-  "notes": "Update(sys, dt), skipped if dt+0x36; per participant with vehicle +0x28 and ERS +0x5a8. Race sessions (0xf..0x11): byte [veh+0x570]+0x19ac -> entry+0x36, toggling bit 0x200 of [0x14606ec28]+0x44+car*0x20. Cooldown +0x30; overtake button bits 0x10/0x08 of veh+0x1ed latch mode +0x1a68 = 2 (old in +0x1a6c), restore on release, HUD vcall +0x18; cooldown 0.1/0.2. Ref: vtable cell 0x145790988. (lane owner review requested)"
+  "notes": "Vtable-cell method (cell 0x145790988): iterates entries in this+0x30..+0x38; per entry with vehicle (+0x28) and sub-object (+0x5a8) maintains a per-entry timer (+0x30, decremented by double at param_2+8 as float; reset 0.1 or 0.2) and flag byte +0x34/+0x36, drives a small state field (+0x1a68/+0x1a6c; values 1,2,3,5) and sets/clears bit 0x200 in a global per-vehicle flag table. No ERS strings in body. Better name: Game_Unk_142518490 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.ers_system_update",

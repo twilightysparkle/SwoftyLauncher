@@ -79,6 +79,8 @@ pub struct Policy {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Config {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reduce_motion: bool,
     #[serde(default)]
     pub launch: LaunchConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -357,6 +359,8 @@ pub fn game_args(steam_args: &[String], mode: LaunchMode) -> Vec<String> {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LaunchConfig {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_mods_applied: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_affinity: Option<String>,
     #[serde(default)]
@@ -380,6 +384,7 @@ pub struct LaunchConfig {
 impl Default for LaunchConfig {
     fn default() -> Self {
         Self {
+            keep_mods_applied: false,
             cpu_affinity: None,
             env: BTreeMap::new(),
             winedebug: default_winedebug(),

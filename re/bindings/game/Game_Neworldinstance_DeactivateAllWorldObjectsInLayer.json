@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1444bcc00.c;pat:log-message-method;xref:0x1402487cc,0x140248bdc,0x14024e236,0x140c7d3da,0x1425133f3,0x142df00e5,0x1444bec4f",
-  "notes": "Mirror of 0x1444bca80: same layer lookup under CS [+0x140], deactivates (0x1443ab8b0) each object whose +0x20 bit 2 is set. (lane owner review requested)"
+  "notes": "Mirror of 0x1444bca80: critical section **(this+0x140), log 'deactivateAllWorldObjectsInLayer %p %s %s %s %s layerResourceId %s', finds the layer record by resource id *param_2 in this+0x150..+0x158, then for each object in layer+0x30..+0x38 with flag +0x20 bit2 SET calls Ne_WorldObjectMgr_DeactivateObject(0x1443ab8b0)(mgr, obj); LeaveCriticalSection. Better name: Ne_WorldInstance_DeactivateAllWorldObjectsInLayer (bound record keeps its name)."
  },
  "signature": {
   "id": "game.neworldinstance_deactivate_all_world_objects_in_layer",

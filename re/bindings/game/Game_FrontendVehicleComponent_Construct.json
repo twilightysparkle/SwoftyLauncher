@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1429e5390.c;pat:log-message-cxx;xref:0x1457b67f8",
-  "notes": "Factory slot (vtable cell 0x1457b67f8). Allocates 0x5d0 bytes via allocator [p1+8] vt+0x18, sets vtable 0x1457af350, allocator at +0x30, zero/identity-initialises many matrices (1.0 diag, 0.33 at +0x2a0..), logs 'FrontendVehicleComponent::FrontendVehicleComponent' (channel FrontendVehicleComponent), then under CS 0x146075be8 appends the new object to the global vector at 0x146075c18 (created on first use, growth 1.5x). Returns the object. (lane owner review requested)"
+  "notes": "Vtable cell 0x1457b67f8 (neighbours code). Args (factory ctx); allocates 0x5d0 bytes via allocator [ctx+8] vcall +0x18 (align 0x10), zeroes it and fills float constants (1.0f, 0.9f=0x3f663e10, 0.1f, 0.33f=0x3ea8f5c3 repeated in 4 blocks), sets vtable 0x1457af350 and allocator at +0x30. Under CS [0x146075be8] logs 'FrontendVehicleComponent::FrontendVehicleComponent' (hash flag) and push_backs the new pointer into the global vector 0x146075c18 (created on first use, grown 1.5x). Returns the object. Better name: Game_FrontendVehicleComponent_CreateAndRegister (bound record keeps its name)."
  },
  "signature": {
   "id": "game.frontend_vehicle_component_construct",

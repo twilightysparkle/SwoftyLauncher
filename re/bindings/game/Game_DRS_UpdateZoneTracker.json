@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_DRS_UpdateZoneTracker(void *zone_entry, bool)",
-  "evidence": "decomp:re/decomp/142be7590.c;xref:0x142be9955,0x142beb0c5;doc:re/db/subsystems/game.md",
-  "notes": "Zone match by lap fraction Start..End (wrap); type 0x30 x_mode only for 2026 cars (car byte +0xa7), drs_det 0x1f / drs_act 0x20 only for 2025 (cmp 0x142be76a0); detection stores (time, N-1), eligible if 0 < dt <= gap [0x14607a548]+0x14 (agent aero, ap-verify claim 4) | findings from PR #477 by vogtmarcel07-cloud; independent check 2026-10-28 by ap-verify: agree L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x142be9955, 0x142beb0c5); the body itself references 'play_mech_drs_wing'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/142be7590.c;doc:re/db/subsystems/game.md;xref:0x142be9955,0x142beb0c5",
+  "notes": "Per zone entry (called for every entry of sys+0x88..0x90 from UpdateCars, arg2 = sys+0x48 paused flag). ZONE ENTRY 0x20 B: +0 ctx (=sys), +8 markup element, +0x10 u32 mask of cars inside (bit=car idx), +0x14 u8 paused copy, +0x18 s32 zone number (init -1, set by InitZones). ELEMENT: +8 type 0x1f det/0x20 act/0x30 xmode, +0xc u8 (copy of TrackSpace+0x40 byte; ==1 selects 2nd progress block, HYPOTHESIS pit), +0x10 f32 Start, +0x14 f32 End (lap fractions, End<Start = wrap), +0x18 s32 zone no, +0x1c u8 ID 1..12, +0x1d u8 Full=1/Partial=2. CAR STATE S: +0x28 activation recs 12 B {i32 zone no, i32 ID-1, u8 active, u8 partial, u8 pit, u8 blocked}, +0xb0 detection recs 12 B {f32 time, f32 ID-1, u8 eligible}, +0x40 lap, +0x45/+0x48/+0x50 bit4, +0xa7 2026 car. Eligible = 0<dt<=cfg+0x14 behind another car. Start/End come from TrackSpace XML MarkupElement Start/End (Game_TrackSpace_LoadXml 0x1445eb600), not gdb. Full map in deep/drs.md"
  },
  "signature": {
   "id": "game.d_r_s_update_zone_tracker",

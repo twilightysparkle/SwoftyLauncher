@@ -24,6 +24,7 @@ mod files;
 mod originals;
 mod record;
 mod restore;
+mod reuse;
 mod rollback;
 mod sweep;
 mod wine_override;

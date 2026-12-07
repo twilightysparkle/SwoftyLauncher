@@ -333,6 +333,21 @@ static void slot_list()
                "a provisional row with no slot row is renamed to the real id");
     }
 
+    {
+        cs::Index flip;
+        const char *old_id = "mt-00000001-00920000", *new_id = "mt-00000001-002e0000";
+        flip.set_text(old_id, "mode", "my_team");
+        flip.saved(old_id, 5);
+        expect(flip.promote(old_id, new_id) && flip.knows(new_id) && !flip.knows(old_id),
+               "a my team row under the teammate seat's key is promoted to the lowest seat's key");
+        auto ids = flip.ids_of(old_id);
+        expect(ids.size() == 2 && ids[0] == new_id && ids[1] == old_id,
+               "the old key resolves to the current id, whose own data is read first and the old key's after it");
+        ids = flip.ids_of(new_id);
+        expect(ids.size() == 2 && ids[0] == new_id && ids[1] == old_id, "and the current id lists the old key to fall back to");
+        expect(flip.ids_of("mt-00000001-00ee0000").size() == 1, "an unknown id resolves to itself");
+    }
+
     cs::Index tk;
     tk.apply_list({slot(3, 0xc3, 9, cs::FLAG_MY_TEAM)}, ctx("s1", true));
     for (const char *id : {"mt-00000001-00d00000", "mt-00000001-00bc0000"}) {

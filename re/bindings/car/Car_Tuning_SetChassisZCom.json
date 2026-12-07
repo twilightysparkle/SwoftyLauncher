@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/144676d40.c;xref:0x145bf9cb8;kb:subsystems/car.md#chassis",
-  "notes": "Chassis system vtable 0x145bf9ca0 slot +0x18 = OnReset(sys, flags) (CarComponentBase layout); the name is historical. Flag 0x8 gate; 0x2000: live COM z sys+0x158 = lerp(F1Tuning COM-Z range [vt+0x40]->+0x10/+0x14, slider tuning+0x210 clamped 0..1), logs F1_TUNING 'Setting chassis z-com to %f.'; 0x200: sets body COM (COMY, com_z) via 0x144676a80, mass sys+0x150 = sqrt_mass^2, inv mass +0x154, MOI +0x160..+0x168 from the CarObfFloat data, clears velocity accumulators +0x2e0..+0x328. Raw Chassis edits need this slot (flag 0x200) to reach the body. Callers: census steam 0x4676d40."
+  "evidence": "decomp:re/decomp/144676d40.c;kb:subsystems/car.md#chassis;xref:0x145bf9cb8",
+  "notes": "Slot 3 of the ChassisSystem vtable 0x145bf9ca0 (cell 0x145bf9cb8; slot 4 is Car_ChassisSystem_RegisterChannels). Only acts if (param_2 & 8). Bit 0x2000: clamps float +0x210 of [[this+8]+0x590] to 0..1, lerps the two floats of its vcall +0x40, stores to [[obj+8]+0x558]+0x158, logs F1_TUNING \"Setting chassis z-com to %f.\" Bit 0x200: recomputes this+0x150/0x154/0x160..0x168, zeroes +0x2e0..0x328. Then clears +0x144/+0x14c and the low nibble of byte +0x140. Better name: Car_ChassisSystem_ApplyFlaggedChanges (bound record keeps its name)."
  },
  "signature": {
   "id": "car.tuning_set_chassis_z_com",

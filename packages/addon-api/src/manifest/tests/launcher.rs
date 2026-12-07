@@ -131,6 +131,62 @@ fn a_career_setup_names_a_route_and_options_of_its_addon() {
 }
 
 #[test]
+fn a_my_team_career_setup_is_a_second_page_with_its_own_route_and_options() {
+    let with = |setups: &str| {
+        GRID24.replace(
+            r#""operations": { "database": ["db/grid24.json"] }"#,
+            &format!(r#""operations": {{ "database": ["db/grid24.json"] }}, {setups}"#),
+        )
+    };
+    let dc = r#""career_setup": { "route": "grid_dc", "options": ["team_livery"] }"#;
+    let m = AddonManifest::parse(&with(&format!(
+        r#"{dc}, "career_setup_my_team": {{ "route": "grid_mt", "title": "Grid My Team", "options": ["team_livery"] }}"#
+    )))
+    .unwrap();
+    let c = m.career_setup_my_team.as_ref().unwrap();
+    assert_eq!(
+        (c.route.as_str(), c.next.as_str()),
+        ("grid_mt", CAREER_SETUP_NEXT)
+    );
+    assert_eq!(m.career_setup.as_ref().unwrap().route, "grid_dc");
+    let json = serde_json::to_value(&m).unwrap();
+    assert_eq!(json["career_setup_my_team"]["route"], "grid_mt");
+    let only = AddonManifest::parse(&with(
+        r#""career_setup_my_team": { "route": "grid_mt", "options": ["team_livery"] }"#,
+    ))
+    .unwrap();
+    assert!(only.career_setup.is_none() && only.career_setup_my_team.is_some());
+    assert!(
+        serde_json::to_value(AddonManifest::parse(&with(dc)).unwrap())
+            .unwrap()
+            .get("career_setup_my_team")
+            .is_none()
+    );
+
+    let at = |m: &str| format!("invalid manifest: swofty.f1-2026-grid24: career_setup_my_team: {m}");
+    for (setups, why) in [
+        (
+            format!(r#"{dc}, "career_setup_my_team": {{ "route": "grid_dc", "options": ["team_livery"] }}"#),
+            r#"route "grid_dc" is also the route of career_setup"#.to_owned(),
+        ),
+        (
+            r#""career_setup_my_team": { "route": "grid", "options": [] }"#.to_owned(),
+            "options names no option".to_owned(),
+        ),
+        (
+            r#""career_setup_my_team": { "route": "grid", "options": ["nope"] }"#.to_owned(),
+            "option nope is not one of the addon's options".to_owned(),
+        ),
+    ] {
+        assert_eq!(
+            AddonManifest::parse(&with(&setups)).unwrap_err().to_string(),
+            at(&why),
+            "{setups}"
+        );
+    }
+}
+
+#[test]
 fn a_hub_tab_names_its_template_view_model_and_shown_options() {
     let with = |tab: &str| {
         GRID24.replace(

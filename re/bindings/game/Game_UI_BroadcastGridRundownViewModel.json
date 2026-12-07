@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1415aa6e0.c;xref:0x1415aa45f,0x1415ad678",
-  "notes": "named from its log messages (channel UI): 'BroadcastGridRundownViewModel - Playing VO line: %s' L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x1415aa45f, 0x1415ad678); the body itself references 'BroadcastGridRundownViewModel - Playing VO line: %s'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Keep KB name. Plays rundown VO: calls vtable+0x98 of audio object *(this+0x400) with the speech event name returned by 0x1415aced0(this, stage at +0x440), stores handle at +0x444, sets +0x44b=1 and stamps QPC at +0x458/+0x460; log 'Playing VO line: %s' only when a log-channel table at 0x14604b4f0 holds id 0x597339."
  },
  "signature": {
   "id": "game.ui_broadcast_grid_rundown_view_model",

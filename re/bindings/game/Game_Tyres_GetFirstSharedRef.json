@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140bcff00.c;xref:0x140bcfba7,0x140bcfe3e,0x140bcfe52,0x14130d5ae,0x141de2fc6",
-  "notes": "(src, out): gets the shared-ref list via 0x140afe6a0(src); empty -> out+0x10 = 0; else out = copy of element 0 (ref count +8 incremented), out+0x10 = 1; then releases every temporary ref (vt+0 / vt+8 on zero counts) and frees the buffer (vt+0x38). (lane owner review requested)"
+  "notes": "Whole body read. Calls 0x140afe6a0(param_1,&vec) (builds a vector of 16-byte {ptr, ctrl} shared refs; not read); if empty sets out[0x10]=0, else copies element 0 into out (strong count ctrl+8 incremented under LOCK) and sets out[0x10]=1; then releases every element (strong -1, dispose vt[0] at 0, weak ctrl+0xc -1, delete vt[1] at 0) and frees the vector storage via allocator vt+0x38. Returns out."
  },
  "signature": {
   "id": "game.tyres_get_first_shared_ref",

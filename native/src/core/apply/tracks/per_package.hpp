@@ -4,10 +4,12 @@
 
 #include <swofty/json.hpp>
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -25,7 +27,47 @@ struct Entry {
     std::optional<float> burn;
     std::optional<float> pit_speed; // pit.speed_limit, km/h (TrackDataTrack +0x21c)
     std::optional<int32_t> laps;    // laps: the race's laps at full race length (TrackDataTrack +0xe0 number_of_laps)
+    // tyres (track.per_package 1.1): the dry compounds softer, medium, harder; "" keeps the track's own. A value is
+    // a physical compound as track.data names it, or "softer" / "medium" / "harder": the compound the track's own
+    // data runs in that slot (TrackDataTrack +0x48, +0x50, +0x58).
+    std::optional<std::array<std::string, 3>> tyres;
 };
+
+inline constexpr const char *TYRE_SLOTS[3] = {"softer", "medium", "harder"};
+
+// The slot a tyres value names ("softer" 0, "medium" 1, "harder" 2), or -1 for a compound name.
+inline int tyre_slot_named(std::string_view v)
+{
+    for (int i = 0; i < 3; ++i)
+        if (v == TYRE_SLOTS[i])
+            return i;
+    return -1;
+}
+
+// A box's dry compounds: an object with at least one of softer, medium, harder as a non-empty name of at most 64
+// characters (letters, digits, '_', '-', '.'); any other value of a field leaves that slot alone.
+inline std::optional<std::array<std::string, 3>> tyres_of(const swofty::json::Value &v)
+{
+    if (!v.is_object())
+        return std::nullopt;
+    std::array<std::string, 3> out;
+    bool any = false;
+    for (int i = 0; i < 3; ++i) {
+        const swofty::json::Value &f = v[TYRE_SLOTS[i]];
+        if (!f.is_string())
+            continue;
+        std::string s(f.as_string());
+        bool ok = !s.empty() && s.size() <= 64;
+        for (char c : s)
+            ok = ok &&
+                 ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.');
+        if (ok) {
+            out[i] = std::move(s);
+            any = true;
+        }
+    }
+    return any ? std::optional<std::array<std::string, 3>>(std::move(out)) : std::nullopt;
+}
 
 // Race laps the core writes: a whole number from 1 to 999 (0 or anything else leaves the track's own).
 inline std::optional<int32_t> laps_of(const swofty::json::Value &v)
@@ -127,6 +169,7 @@ inline Entries resolve_entries(const Base &base, const std::vector<std::pair<std
             e.burn = float(fuel["burn_per_lap"].as_double());
         e.pit_speed = pit_speed_of(rec["pit"]);
         e.laps = laps_of(rec["laps"]);
+        e.tyres = tyres_of(rec["tyres"]);
         out.by_track[t->id] = std::move(e);
     }
     return out;

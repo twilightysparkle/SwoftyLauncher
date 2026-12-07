@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "uint32_t Car_SuspDamage_PackWheelStates(void *susp_damage)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144659150 (RacingPC lab re_groups/_decomp);xref:0x14324bb70,0x1446592f0",
-  "notes": "Under global lock 0x146cea6a8, turns the four wheel damage floats +0x130..+0x13c into a 3-bit state per wheel (shifts 0, 3, 6, 9) and returns the OR. Thresholds are XOR-obfuscated floats: T1 = +0x58 ^ +0x60, T2 = +0x68 ^ +0x70. State 5 if damage >= 2*T2, 4 if >= T2, 3 if >= T1, else 2 or 1 from bits 0/1 of the wheel flag byte (car +8 -> +0x580 -> +0x70/+0x78/+0x80/+0x88 -> +0x20), else 0. Good read point for suspension damage levels; the thresholds are the tuning values."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144659150 (RacingPC lab re_groups/_decomp);xref:0x14324abc6,0x144656acc",
+  "notes": "Whole body read. Under a critical section compares float thresholds at this+0x130,+0x134,+0x138,+0x13c with tiers from obfuscated pairs at +0x58/+0x60 and +0x68/+0x70, picks a state 0..5 per wheel (fallback: flag byte +0x20 of objects at (this->+8)->+0x580 slots +0x70..+0x88) and returns four states packed in 3-bit fields (shifts 0,3,6,9). One caller is in Car_SuspDamage_ApplyWheelStates."
  },
  "signature": {
   "id": "car.susp_damage_pack_wheel_states",

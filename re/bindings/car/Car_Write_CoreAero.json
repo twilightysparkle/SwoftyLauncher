@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14467cfd0.c;xref:0x145bf9ec8",
-  "notes": "CoreAero serialiser: comment 'Slip streaming constants', bools SlipStreaming +0x10, SlipStreamWhileBraking +0x11; XML writer (vcalls +0x28 begin, +0x58/+0x68/+0x70 value, +0x78 end, +0x98 comment). Only ref: vtable cell 0x145bf9ec8, next qword = 'CoreAero'. (lane owner review requested)"
+  "notes": "Serializer vtable cell (neighbours code ptrs). Writer vtable calls: group CoreAero, sub-group Slip streaming constants, SlipStreaming = byte this+0x10, SlipStreamWhileBraking = byte this+0x11, closes groups (last call tail-jumped)."
  },
  "signature": {
   "id": "car.parse_core_aero",

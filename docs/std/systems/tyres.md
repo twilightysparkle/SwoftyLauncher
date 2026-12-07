@@ -372,6 +372,19 @@ At session load the core answers `session.tyres.class_of` from the active box, i
 
 Before handlers then see the answer and may change it.
 
+### Dry compounds per box and track
+
+The class says which compounds a dry slot may run; the track's data picks one per event (`TyreData_0.compound_softer`, `compound_medium`, `compound_harder`). Those rows are shared by every box and the stock Grand Prix. A Grand Prix box gives a track its own dry compounds with `tracks::PackageTrack::tyres` (`track.per_package` 1.1): the core writes them when the box is pressed and puts them back when it's left (see [Tracks](./tracks#readiness-and-limits)). Each slot names a compound, or `softer`, `medium` or `harder` for the track's own compound in that slot.
+
+```json
+{ "track.per_package": {
+    "f1_1950/silverstone": { "package": "mod.season-1950/f1_1950", "track": "game/silverstone",
+                             "tyres": { "softer": "harder", "medium": "harder", "harder": "harder" } }
+} }
+```
+
+One dry compound for the whole weekend: every slot runs Silverstone's own harder compound. The badges still show Soft, Medium and Hard.
+
 ### Qualifying tyres per box
 
 From the late 1970s to 1991 the softest tyre was often a qualifying tyre, with no use in the race. The game's data cannot say "qualifying only". A box gets it in two parts:

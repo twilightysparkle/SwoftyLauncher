@@ -48,9 +48,9 @@ pub(crate) fn load(data: &Path) -> Option<Arc<Image>> {
         .then(|| Arc::new(Image::from_bytes(ImageFormat::Png, bytes)))
 }
 
-pub(crate) fn fetch(data: &Path, url: &str) -> bool {
+pub(crate) fn download(url: &str) -> Option<Vec<u8>> {
     if !trusted(url) {
-        return false;
+        return None;
     }
     let sent = ureq::get(url)
         .header("User-Agent", "swofty-launcher")
@@ -61,19 +61,22 @@ pub(crate) fn fetch(data: &Path, url: &str) -> bool {
         .build()
         .call();
     let Ok(mut response) = sent else {
-        return false;
+        return None;
     };
     if !response.status().is_success() {
-        return false;
+        return None;
     }
     let Ok(bytes) = response.body_mut().with_config().limit(LIMIT).read_to_vec() else {
-        return false;
+        return None;
     };
-    if !bytes.starts_with(b"\x89PNG") {
-        return false;
-    }
+    bytes.starts_with(b"\x89PNG").then_some(bytes)
+}
+
+pub(crate) fn cache(data: &Path, bytes: &[u8]) {
     let to = path(data);
-    to.parent().is_none_or(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(to, bytes).is_ok()
+    if to.parent().is_none_or(|d| std::fs::create_dir_all(d).is_ok()) {
+        std::fs::write(to, bytes).ok();
+    }
 }
 
 #[cfg(test)]
@@ -121,7 +124,7 @@ mod tests {
     #[test]
     fn a_foreign_link_is_never_fetched() {
         let dir = std::env::temp_dir().join(format!("swofty-avatar-{}", std::process::id()));
-        assert!(!fetch(&dir, "https://example.com/a.png"));
+        assert!(download("https://example.com/a.png").is_none());
         assert!(load(&dir).is_none());
     }
 }

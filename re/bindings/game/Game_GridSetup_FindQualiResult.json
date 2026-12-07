@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14120e620.c;xref:0x141211042,0x1412110d2",
-  "notes": "named from its log messages (channel GRID): 'Couldn't find qualifying result for driver %s' L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x141211042, 0x1412110d2); the body itself references '%s %u' / 'GRID' / 'Couldnt find qualifying result for driver %s'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "For each driver id (+0x50 of stride-0x88 list in param_3, skipped lookup if flag 0x20 of +0x4b) searches stride-0x60 list at param_4+8 with func_0x1431146d0 and pushes (id, entry+0x50) to vector param_2. Unmatched: logs Couldn't find qualifying result for driver %s %u on GRID and pushes (id, counter), counter starts 0x40 minus list size (0x88 stride idiom) and rises per miss. Does not search, it builds an id->result map. Better name: Game_GridSetup_BuildQualiResultMap (bound record keeps its name)."
  },
  "signature": {
   "id": "game.grid_setup_find_quali_result",

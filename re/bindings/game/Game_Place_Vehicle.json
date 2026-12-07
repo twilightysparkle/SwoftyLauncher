@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Place_Vehicle(void *car, const char *tag, int priority, const float *mtx44_a, const float *mtx44_b, float dt, uint32_t flags)",
-  "evidence": "decomp:re/decomp/1434be940.c;decomp:re/decomp/14473d810.c;xref:0x1403c9b60,0x142d5a086,0x142f37987,0x142f72676,0x142f72a10,0x1432752e9,0x1434bb2d3,0x1434bdade,0x1434be297,0x1434bef1c",
-  "notes": "Vehicle placement request (teleport): under the request lock (req[0x13]) stores a new placement when its priority param_3 >= the pending one (req+8): name/tag pointer (req+0), priority, 64-byte world matrix param_4 (req+0x10..+0x4f), 64-byte second matrix param_5 (req+0x50..+0x8f), blend time float (req+0x90), flags (req+0x94); lower priority requests are dropped. Leading loop over 0x14604b4f0 only logs (flags&3, blend > 1/30 s, !(flags&0x40)). The vehicle applies it on its next physics step. 10+ callers incl. 0x142d5a086 (session grid placement), Game_PitLane_MoveDownSpline (prio 3). (used by vmknolle race-start, red-flag-pit, sc-unlapping) | car-re: pit lane placement (mode 3 from moveDownSpline); 4x4 matrix, translation at mtx+0x30; same family as Game_Teleport_Vehicle. (used by the vmknolle addons cooldown-lap, pitlane-start, red-flag-pit, sc-unlapping)"
+  "evidence": "decomp:re/decomp/1434be940.c;decomp:re/decomp/14473d810.c;xref:0x1403c9b60,0x142d5a086,0x142f37987,0x142f72676,0x142f72a10,0x1432752e9,0x1434bb2d3,0x1434bdade,0x1434be297,0x1434bef1c,0x1437ac8a9,0x1437b2555,0x144606c7f",
+  "notes": "Log strings 'Car::teleportRequest Updated/Skipped/more than once this frame' and channel VEHICLE_TELEPORT(_REQUEST). Under critical section [this+0x98]: warns when flags&3, flags&0x40==0 and dt<=0.0333 (velocity from linear approx); if frame arg < stored +8 skips; else (equal frame logs 'more than once') stores id(+0), frame(+8), two 64-byte matrices (+0x10,+0x50), dt float (+0x90), flags (+0x94). Better name: Car_TeleportRequest (bound record keeps its name)."
  },
  "signature": {
   "id": "game.place_vehicle",

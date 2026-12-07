@@ -74,6 +74,8 @@ pub enum Scope {
     Sessions,
     /// Every open journal, as a new session or install starts from vanilla.
     All,
+    /// Restore interrupted sessions and leave a deliberately retained install for Play to validate.
+    BeforePlay,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -166,7 +168,11 @@ pub fn recover(lock: &SessionLock, data: &Path, game: &Game, scope: Scope) -> Re
         Err(e) => r.problems.push(format!("offline play staging: {e}")),
     }
     let inst = Installer::new(data, game);
-    r.journals = inst.roll_back(scope == Scope::Sessions)?;
+    let keep = r.complete()
+        && (scope == Scope::BeforePlay
+            || (scope == Scope::Sessions
+                && crate::store::Store::new(data).config().launch.keep_mods_applied));
+    r.journals = inst.roll_back_preserving(scope == Scope::Sessions, keep)?;
     r.swept = inst.sweep()?;
     r.logs = inst.tidy(&data.join("sessions/orphaned-logs"))?;
     r.interrupted = crate::game_folder::busy::Busy::read(data);

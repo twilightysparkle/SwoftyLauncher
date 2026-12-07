@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1441097c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1441097c0.c;xref:0x14410951b,0x14410af32,0x14410c1d2",
-  "notes": "vector push_back of a 0x120-byte particle set (vtable 0x145a5adb8) copied from param (node arrays, allocator +0x10). Callers: Car_Deformation_AcquireParticles."
+  "notes": "Inlined std::vector push_back for 0x120-byte elements (vtable 0x145a5adb8, slot0 0x14410f180). Fast path writes at end; else grows to max(1.5x,size+1), allocator vcall +0x18, deep-copies the allocator-backed 8-byte array (+0x18..+0x28) per element, bit-copies 0x30..0x110, destroys old via vcall [0], frees via +0x38. Callers sit in 0x144108740, 0x144109f80, 0x14410b540. Particle/deformation role not shown. Better name: Ne_Vector_PushBackElem0x120 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.deformation_push_particle_set",

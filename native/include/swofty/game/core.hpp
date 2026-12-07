@@ -198,12 +198,12 @@ inline constexpr address<"Ne_Container_GrowVectorChecked"> Ne_Container_GrowVect
 inline constexpr address<"Ne_Create_EventQueueTransactions"> Ne_Create_EventQueueTransactions{}; // L2 experimental
 inline constexpr address<"Ne_CrowdAnimationLoader_LoadBehavioursInStage"> Ne_CrowdAnimationLoader_LoadBehavioursInStage{}; // L2 experimental, NeCrowdAnimationLoader::loadBehavioursInStage
 inline constexpr address<"Ne_CrowdAnimationLoader_OnAnimClipChanged"> Ne_CrowdAnimationLoader_OnAnimClipChanged{}; // L2 experimental, NeCrowdAnimationLoader::onAnimClipChanged
-inline constexpr address<"Ne_CrowdPluginConnection_ProcessMessage"> Ne_CrowdPluginConnection_ProcessMessage{}; // L2 experimental, NeCrowdPluginConnection::processMessage
+inline constexpr address<"Ne_CrowdPluginConnection_ProcessMessage"> Ne_CrowdPluginConnection_ProcessMessage{}; // L2 experimental
 inline constexpr address<"Ne_CrowdPluginProxy_Destructor"> Ne_CrowdPluginProxy_Destructor{}; // L2 experimental
 inline constexpr address<"Ne_CrowdPluginProxy_Update"> Ne_CrowdPluginProxy_Update{}; // L2 experimental
 inline constexpr address<"Ne_CrowdPlugin_FindZoneIndex"> Ne_CrowdPlugin_FindZoneIndex{}; // L2 experimental, NeCrowdPlugin::setAnimType
 inline constexpr address<"Ne_CrowdPlugin_LoadXml"> Ne_CrowdPlugin_LoadXml{}; // L2 experimental
-inline constexpr address<"Ne_CrowdZoneInstance_Initialise"> Ne_CrowdZoneInstance_Initialise{}; // L2 experimental, NeCrowdZoneInstance::updateTransforms
+inline constexpr address<"Ne_CrowdZoneInstance_Initialise"> Ne_CrowdZoneInstance_Initialise{}; // L2 experimental
 inline constexpr address<"Ne_Crt_AbortNoReturn_A"> Ne_Crt_AbortNoReturn_A{}; // L2 experimental
 inline constexpr address<"Ne_Crt_AbortNoReturn_B"> Ne_Crt_AbortNoReturn_B{}; // L2 experimental
 inline constexpr address<"Ne_Crt_Acosf"> Ne_Crt_Acosf{}; // L2 experimental

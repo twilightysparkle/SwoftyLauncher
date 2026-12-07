@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428aa040.c;xref:0x1428b2cdd,0x14d2f43e3",
-  "notes": "Car: 'Setting Custom Livery' when car state +0x94==2 (spawned): writes livery descriptor (param_2+0x10..+0x2c) into car data (+0xa0)+0x6780..+0x67b0 or via render handle +0x7268. Callers 0x1428b2cdd, 0x14d2f43e3. Addon: inject custom livery into menu car. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2976)"
+  "notes": "Body read: if byte +0x94==2 stores param_2 fields (+0x10,+0x18,+0x20,+0x28,+0x2c) into param_1+0xa0 area (+0x6780..+0x67ac), updates 8 colour u32 (RGBA bytes /255 floats) at lVar7+0x98..0xd4 into float4 at +0x140..+0x1b0. Livery vs colour-set not proven; 0x14d2f43e3 is a jmp site."
  },
  "signature": {
   "id": "game.frontend_scene_car_set_custom_livery",

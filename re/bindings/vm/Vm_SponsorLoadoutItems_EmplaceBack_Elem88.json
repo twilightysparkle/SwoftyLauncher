@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "vm",
   "proto": "void Vm_SponsorLoadoutItems_EmplaceBack_Elem88(void *vec, void *parentNode, void *unused, int64_t *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142120780 (RacingPC lab re_groups/_decomp);xref:0x141ff3ba0",
-  "notes": "Emplace-back into a vector of 0x58-byte VM row items (vec+8 begin, +0x10 end, +0x18 cap). Each item: node handle at +0x00 built from parentNode, string property node \"name\" (init \"\") at +0x20, +0x40=-1, +0x48=*value, +0x50=0. Grow path reallocates 1.5x, relinks intrusive node handles and releases old ones via Vm_Release_Node."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142120780 (RacingPC lab re_groups/_decomp);xref:0x141ff2bd8,0x141ff302a",
+  "notes": "emplace_back for 0x58-byte elements of vec {alloc,begin,end,cap}: ctor 0x14423ec70(elem,parent,name+9), then property 'name' (empty string, via 0x1441974e0/0x140846270) linked into a handle at +0x28, sets +0x40=-1, +0x48=*arg4 (index), +0x50=0; full vector grows x1.5 (max 0x2e8ba2e8ba2e8ba), moves elements relinking handle lists, frees old. Both callers (inside 0x141ff1fa0) pass a 'loadout_%I64u' name (fmt 0x14576461c) and the running index. Better name: Game_CustomisationCarDecalLoadoutVM_EmplaceLoadoutNode (bound record keeps its name)."
  },
  "signature": {
   "id": "vm.sponsor_loadout_items_emplace_back_elem88",

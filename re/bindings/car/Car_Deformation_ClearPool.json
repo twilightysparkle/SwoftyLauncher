@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1440cd610.c;xref:0x144643cef",
-  "notes": "Frees every particle record in the pool (mgr+0x30..+0x38, stride 400: frees sub-vectors +0x170 and object +0x100/+0x108), empties the pool, free count mgr+0xac0 = 0, logs 'There are now %I64u particles.' with 0. Called from 0x1446439d0 (deformation/physics shutdown or session reset). | #587: L2 by lead-authorised promotion for lane owner car-re (independent agree V2314)"
+  "evidence": "decomp:re/decomp/1440cd610.c;xref:0x144643cf0",
+  "notes": "Under CS (+0xa90): for each 400-byte entry in array (+0x30..+0x38) resets vector +0x170..+0x180 (free vslot 7), destroys object +0x108 via vslot0 then free via +0x100; sets +0x38=+0x30 (empty), logs DEFORMATION 'There are now %I64u particles.' with 0; clears +0xac0; returns 0x16. Renamed from ClearPool: log says particles. Better name: Car_Deformation_ClearParticles (bound record keeps its name)."
  },
  "signature": {
   "id": "car.deformation_clear_pool",

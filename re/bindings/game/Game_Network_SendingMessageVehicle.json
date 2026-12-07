@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1435c3630.c;pat:log-channel-NETWORK;xref:0x14584dc28",
-  "notes": "Builds a mask of locally owned vehicles (player set via g 0x146044988), then for each 0x14-byte entry in this+0x68..0x70 whose bit is set sends a ghosting message (vtable 0x14584ee60) via 0x14402e500 (transport this+0xa8) and logs \"[SAFETY_CAR_EMERGENCY_GHOSTING] sending Message\". (lane owner review requested) Better name: Game_Network_SafetyCarGhosting_SendMessages (bound record keeps its name)."
+  "notes": "Vtable cell. this=rcx, bool=dl (param_2), byte=r8b. Builds mask: for each vehicle i of the list at [g(0x146044988)+0x40] bit i set when local gate holds (i<32: byte [slot+0x101+2i]==vslot 0x18 result, else slot+0x28<2). Then for each 0x14-byte entry of vector this+0x68..0x70 with index i whose bit is set, builds msg {0xb0,0xb0, veh i, 20-byte payload} and sends via 0x14402e500(this+0xa8, 2-(dl==0), msg,0,dl); logs '[SAFETY_CAR_EMERGENCY_GHOSTING] sending Message for vehicle: %d'. Better name: Game_SafetyCarGhosting_SendVehicleMessages (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_sending_message_vehicle",

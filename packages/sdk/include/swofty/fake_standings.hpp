@@ -25,7 +25,7 @@ public:
         std::memset(&season_, 0, sizeof season_);
         season_.mode = SWOFTY_CAREER_DRIVER;
         table_ = {SWOFTY_STANDINGS_VERSION, &Standings::t_available, &Standings::t_season, &Standings::t_drivers,
-                  &Standings::t_constructors};
+                  &Standings::t_constructors, &Standings::t_points_system};
     }
 
     ~Standings() { uninstall(); }
@@ -50,6 +50,27 @@ public:
     // While off, every call answers late, as the core does with no career loaded.
     void set_loaded(bool on) { loaded_ = on; }
     SwoftyStandingsSeason &season() { return season_; }
+
+    // The running session's points system, answered by points_system(); until it is set the call answers late, as the core
+    // does with no session. A race with no sprint gives an empty sprint list.
+    void set_points_system(std::initializer_list<int32_t> race, std::initializer_list<int32_t> sprint = {},
+                           int32_t fastest_lap_bonus = 0, uint32_t source = SWOFTY_POINTS_FROM_GAME)
+    {
+        std::memset(&points_, 0, sizeof points_);
+        points_.source = source;
+        points_.preset = -1;
+        for (int32_t p : race)
+            if (points_.race_count < SWOFTY_POINTS_MAX_PLACES)
+                points_.race[points_.race_count++] = p;
+        for (int32_t p : sprint)
+            if (points_.sprint_count < SWOFTY_POINTS_MAX_PLACES)
+                points_.sprint[points_.sprint_count++] = p;
+        points_.fastest_lap_bonus = fastest_lap_bonus;
+        points_.fastest_lap_limit = fastest_lap_bonus ? 10 : 0;
+        has_points_ = true;
+    }
+    void clear_points_system() { has_points_ = false; }
+    SwoftyPointsSystem &points_system() { return points_; }
 
     // A driver row after the rows added before it; points is the sum of round_points.
     SwoftyStandingsRow &add_driver(uint32_t driver, uint32_t team, uint8_t race_number, std::initializer_list<int32_t> rounds)
@@ -133,7 +154,20 @@ private:
         return current() ? current()->rows(current()->constructors_, out, cap, count) : SWOFTY_ASSET_LATE;
     }
 
+    static int t_points_system(SwoftyPointsSystem *out)
+    {
+        Standings *f = current();
+        if (!f || !out)
+            return SWOFTY_ASSET_INVALID;
+        if (!f->has_points_)
+            return SWOFTY_ASSET_LATE;
+        *out = f->points_;
+        return SWOFTY_ASSET_OK;
+    }
+
     SwoftyStandings table_{};
+    SwoftyPointsSystem points_{};
+    bool has_points_ = false;
     SwoftyStandingsSeason season_{};
     std::vector<SwoftyStandingsRow> drivers_, constructors_;
     bool available_ = true, loaded_ = true;

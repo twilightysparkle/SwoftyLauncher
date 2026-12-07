@@ -112,6 +112,17 @@ impl Shell {
                     .control(start),
             )
             .row(
+                SettingRow::new(tr("Keep mods applied between sessions"))
+                    .description(tr("After a clean exit, keep the profile's files in the F1 25 folder. Play reuses them when the profile and game files still match. Use Restore before starting the game outside Swofty."))
+                    .control(
+                        Switch::new("settings-keep-mods-applied")
+                            .checked(self.store.config().launch.keep_mods_applied)
+                            .on_click(cx.listener(|this, on: &bool, window, cx| {
+                                this.set_keep_mods_applied(*on, window, cx)
+                            })),
+                    ),
+            )
+            .row(
                 SettingRow::new(tr("Use profiles"))
                     .description(tr("Turned off, the launcher hides every profile and works on the one that is active now, or on your first modded profile if that is vanilla. Your other profiles are kept untouched and come back when you turn this on."))
                     .control(use_profiles),
@@ -195,6 +206,13 @@ impl Shell {
             )
             .child(reset);
         SettingsSection::new(tr("Interface"))
+            .row(
+                SettingRow::new(tr("Reduce motion"))
+                    .description(tr("Reduce launcher animations. When off, the launcher follows your system setting."))
+                    .control(Switch::new("settings-reduce-motion")
+                        .checked(self.store.config().reduce_motion)
+                        .on_click(cx.listener(|this, on: &bool, window, cx| this.set_reduced_motion(*on, window, cx)))),
+            )
             .row(
                 SettingRow::new(tr("Interface scale"))
                     .description(tr("Makes the whole launcher larger or smaller, on top of the display mode. Auto keeps the size the display mode gives"))

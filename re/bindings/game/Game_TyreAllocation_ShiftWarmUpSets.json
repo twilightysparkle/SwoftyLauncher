@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e8d300.c;xref:0x140bcea48",
-  "notes": "(preset, setsPerCompound): for count preset+0xd8 compound blocks (stride 0x28 from +0x10) sets vector end = begin (+0x28 = +0x20), then for each of up to 5 blocks calls 0x142e8a900(block, 0, size, 0) setsPerCompound times (re-adds default sets). Caller 0x140bcea48 passes the WarmUpSetsPerCompound tweak in edx. (lane owner review requested) Better name: Game_TyreAllocation_ResetCompoundSets (bound record keeps its name)."
+  "notes": "Caller 0x140bce940 reads config Game.Tyres.WarmUpSetsPerCompound (default 6) and calls this when a per-compound vector length differs. Body: for the count at +0xd8 it sets end=begin (qword +0x28+i*0x28 = +0x20+i*0x28) in up to five 0x28-byte vectors starting at +0x10, then calls 0x142e8a900(vec,0,len*19,0) param_2 times per present vector. Not a shift. Better name: Game_Tyres_ResetWarmUpSetsPerCompound (bound record keeps its name)."
  },
  "signature": {
   "id": "game.tyre_allocation_shift_warm_up_sets",

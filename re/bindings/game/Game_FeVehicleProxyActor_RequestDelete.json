@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403c3690.c;pat:log-message-method;xref:0x14561deb8",
-  "notes": "Vtable slot 5 of 0x14561de90. Logs 'requestDelete %p' and ACTOR_SET_BINDING 'SkinnedActor::requestDelete %p', calls 0x140180e10(actor manager 0x14601d4c8, this), then tail-jumps 0x1401810c0, which appends this to the manager's pending-delete vector (+0x730) under spinlock +0x5c4. (lane owner review requested)"
+  "notes": "Vtable method: logs, calls FUN_140180e10(global,param_1) then appends param_1 to a spin-locked (byte +0x5c4) growable pointer vector at global+0x730/0x738/0x740. Delete semantics not proven. Better name: Game_Unk_1403c3690 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.fe_vehicle_proxy_actor_request_delete",

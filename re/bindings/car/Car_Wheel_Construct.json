@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "void *Car_Wheel_Construct(void *wheel, void *car)",
   "evidence": "decomp:re/decomp/1446af9c0.c;doc:re/db/subsystems/car.md;xref:0x144753318,0x144753363,0x1447533ab,0x1447533f9",
-  "notes": "(w,car,arg3,side,axle): w+0 = w+0x10 = car; w+0x8c = 0 (water), w+0x90 = 1.0, w+0x94 = 0; ambient+273.15 into w+0x70/+0x6c/+0x74/+0xc8/+0xcc; random seeds from the XOR key table 0x146108c00; w+0x140 = arg3; w+0x2b4 = side, w+0x2b8 = axle; w+0xd0 = derived wheel index. All calls in 0x144753050. (lane owner review requested)"
+  "notes": "Read in full. Constructor (param_1 = 0x480-byte object from the car allocator, param_2 car, param_3 data, param_4, param_5): stores car at +0/+0x10, allocator [car+0xd0] at +0xa0; temperature = vfunc+8 of [[[car+0xd8]+0x130]] + 273.15 at +0x70,+0x6c,+0x74,+0xc8,+0xcc; four 32-bit draws from g_Car_ObfRng MT19937 0x146108c00 (seed from QueryPerformanceCounter, lazy init) into +0xf8..+0x114; +0x140 = param_3; +0x2b4 = param_4, +0x2b8 = param_5; wheel index +0xd0 = (param_5 in 2,3) ? (param_4!=0) : (param_4==0)^3. Called 4x by Car_Create_SuspensionSystemSystem 0x144753050 with (param_4,param_5) = (0,2),(2,2),(0,0),(2,0), results stored at system +0x70,+0x78,+0x80,+0x88."
  },
  "signature": {
   "id": "car.wheel_construct",

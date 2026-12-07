@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428fdad0.c;pat:log-message-cxx;xref:0x1457af368",
-  "notes": "TyreComponent::preloadShowroomTyreModels (vtable cell 0x1457af368; log CompoundModelSet): fills the property sources ctx+0xe0..+0xf8, caches components (types 0x146ce72c0 -> +0x258, 0x146cb7da0 -> +0x250, 0x146080cc8 tyre component), builds each tyre set's models (0x142e82640), reads resource 'vtfAsset' into this+0x290 (ref counted), u32 'uv_shift' -> this+0x4c and byte 'showroom_id' -> this+0x38 (type mismatch -> error 0x16 trace). (lane owner review requested)"
+  "notes": "Own log string 'TyreComponent::preloadShowroomTyreModels %p' (tag CompoundModelSet) emitted in body. Vtable cell 0x1457af368 (neighbour cells 0x140292ce0/0x140292cf0 are code). (this, cfg, ctx): caches 3 child ptrs from cfg vslot+0x10 into cfg+0xe0..+0xf8, fetches components via 0x143f9b3c0, runs 0x142e82640 for each of [comp+0x98d0] slots (stride 0xde0), reads props vtfAsset (this+0x290), uv_shift (float this+0x4c), showroom_id (byte this+0x38); returns 0."
  },
  "signature": {
   "id": "game.tyre_component_preload_showroom_tyre_models",

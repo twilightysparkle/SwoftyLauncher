@@ -97,6 +97,9 @@ struct Components {
     uint32_t humans = 0;
     bool player = false;
     uint32_t driver = 0, team = 0;
+    static constexpr size_t MAX_SEATS = 4;
+    uint32_t seats[MAX_SEATS] = {};
+    size_t seat_count = 0;
 };
 
 struct Edges {
@@ -240,9 +243,21 @@ public:
         if (m == SWOFTY_CAREER_NONE || !comp_.player)
             return;
         if (m == SWOFTY_CAREER_MY_TEAM)
-            snprintf(out, sizeof out, "mt-%08x-%08x", comp_.team, comp_.driver);
+            snprintf(out, sizeof out, "mt-%08x-%08x", comp_.team, my_team_driver());
         else
             snprintf(out, sizeof out, "dc-%08x", comp_.driver);
+    }
+
+    size_t aliases(char (&out)[Components::MAX_SEATS][32]) const
+    {
+        size_t n = 0;
+        if (mode() != SWOFTY_CAREER_MY_TEAM || !comp_.player)
+            return 0;
+        uint32_t own = my_team_driver();
+        for (size_t i = 0; i < comp_.seat_count && n < Components::MAX_SEATS; ++i)
+            if (comp_.seats[i] != own)
+                snprintf(out[n++], sizeof out[0], "mt-%08x-%08x", comp_.team, comp_.seats[i]);
+        return n;
     }
 
     SwoftyCareerState state() const
@@ -307,6 +322,15 @@ public:
     uint64_t transitions() const { return transitions_; }
 
 private:
+    uint32_t my_team_driver() const
+    {
+        uint32_t own = comp_.driver;
+        for (size_t i = 0; i < comp_.seat_count; ++i)
+            if (comp_.seats[i] < own)
+                own = comp_.seats[i];
+        return own;
+    }
+
     struct Seen {
         uint32_t hash = 0;
         uint32_t status = 0;

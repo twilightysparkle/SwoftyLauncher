@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "int (void *data, void *node)",
-  "evidence": "decomp:re/decomp/1446cfcd0.c;xref:0x145bfdb00",
-  "notes": "VTF EnergyRecoverySystem Common + modes + per-track TrackSettings: MaxDeployPower (2025 126.3 kW, 2026 350 kW), MaxDeratePower, DeployLimitMGUK (4 MJ / 13 MJ), EnergyStoreCapacity 4 MJ, harvest efficiencies, MaxBrakeTorqueMGUK, HarvestLimitMGUK/Qualifying, HotLap/MediumDeployFactor. Correction: this is the reader (component data vtable slot 2): it fetches each value by name with Game_Read_VtfFloat and stores it as a plain float straight at data+off (no XOR in this reader; proto and this sentence corrected per V1218); it runs for the base section and for every Upgrade block. | car-b: ERS data vtable 0x145bfdaf0 slot 2 (param = system+0x18). Values are plain floats (no XOR). Mode[0..3] via Car_Read_ErsMode_Thunk at data+0x1868 stride 0x40; TrackSettings read only for the current track name [[[0x146ce72b8]+0xd0]+0xe8]+0xa0 -> +0x1968..+0x1980, flag +0x1988; SpeedDeployOverrideSpline defaults to a copy of SpeedDeploySpline. Map in structs/CarErs.h  | defaults before the reads: data+0x40 (HarvestLimitQualifyingMGUK) is set to data+0x38 (HarvestLimitMGUK) and data+0x4c (EnergyDeployEfficiencyMGUK) to data+0x50 (EnergyHarvestEfficencyMGUK), so a file without the first key inherits the second (decomp lines after the 0x3c and 0x50 reads; matches Will's private findings)"
+  "evidence": "decomp:re/decomp/1446cfcd0.c;xref:0x145bfdf18",
+  "notes": "Read lines 360-470 only: per-track TrackSettings elements (attribute Track compared via 0x14534d918 with the current track name) override MediumDeployFactor, MediumDerateFactor, HotLapDeployFactor, HotLapDerateFactor, HarvestFactorMGUH, OverrideDetectionLapProgress, OverrideActivationLapProgress, HarvestLimitMGUK, HarvestLimitQualifyingMGUK, PowerReductionRateLimit, HarvestTorqueFactor, SpeedDeploySpline, SpeedDeployOverrideSpline. These are the keys of the manifest 'ers' block."
  },
  "signature": {
   "id": "car.parse_energy_recovery",

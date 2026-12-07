@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1429408d0.c;xref:0x14293e1e7,0x14293ec93",
-  "notes": "Practice-programme handler: param_2+0x10 player entry -> car index +0x82 stored at system+0x2c1 (0xff if none); rebuilds the comparison/target vehicle (0x1429410f0) and its lap data. HYPOTHESIS: comparison (ghost/rival) car slot 1. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2468)"
+  "evidence": "decomp:re/decomp/1429408d0.c;xref:0x14293e1e4,0x14293ec90",
+  "notes": "Bus handler subscribed (via 0x143987810) to message TimeTrialMessageOnRivalDriverChanged at both lea sites. If param_2+0x10 null: this+0x2c1=0xff; else stores vehicle index (+0x82) at this+0x2c1, calls 0x1429410f0(this,new,old,entry,1), looks up the driver entry in list +0x2e0..0x2e8 (stride 0x88) and sets target+0x240 = 1+(A<=B) from XOR-obfuscated shorts, or 2 when entry missing/out of range. Better name: Game_TimeTrial_OnRivalDriverChanged (bound record keeps its name)."
  },
  "signature": {
   "id": "game.practice_programme_system_on_compare_vehicle_changed",

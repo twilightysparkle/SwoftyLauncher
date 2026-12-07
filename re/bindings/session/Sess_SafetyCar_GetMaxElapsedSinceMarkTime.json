@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "session",
   "proto": "float Sess_SafetyCar_GetMaxElapsedSinceMarkTime(void *self, uint8_t veh_idx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143611810 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x142f59870",
-  "notes": "Returns 0 unless self+0x190 is set and (self+0x188)+0x108 == 1. For each item in the (self+0x188) list +0x48..+0x50 it indexes the table at (self+0x190)+0x60 (rows 0x48 bytes) by item+0x38, takes the per-vehicle entry (0x14 bytes) and, when its flags at +4 satisfy (flags & 5) == 4 and the float time at +8 is non-zero, computes session clock ((self+0x190)+0x88 -> +0x230 timer) minus that time; returns the maximum. Caller Sess_SafetyCar_ComputeTargetSpeed passes (ctx+0x120)+0x50, divides the result by a duration, clamps to 0..1 and uses it to blend the speed back from the reduced percentage (+0x1c0). (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143611810 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x142f57624",
+  "notes": "Loops entries at obj+0x48..0x50, for each reads a float mark time from a table (stride 0x14, flag (b&5)==4), computes current sim time minus mark and returns the max (>=0). Nothing ties it to the safety car."
  },
  "signature": {
   "id": "session.safety_car_get_max_elapsed_since_mark_time",

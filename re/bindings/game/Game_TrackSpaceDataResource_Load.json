@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1445eacc0.c;xref:0x145bf1488",
-  "notes": "Track Space Data Resource Handler load (vtable): resolves property sources param_2[0x19]/[0x17]/[0x16]+0x60, reads 'spline' (resource link), 'use_tb_planes' (bool type 0x146129dc0; global 0x145faa5f4 = 3 default/false, 5 when true) and 'pit_projection_search_distance' (float type 0x146129be0, default 50.0, clamped >=0, stored at [[0x146ce5498]+0x28]+0x7c). Track modding: TrackSpace ERP properties and their defaults. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2919)"
+  "notes": "vtable method; resolves param_2 members 0x16/0x17/0x19 into +0xe0..0xf8, reads property 'spline' (error path returns code with TLS chain), looks up 'use_tb_planes' (stores 2*b+3 into global 145faa5f4) and 'pit_projection_search_distance' (float default 50.0, clamped >=0, stored at 146ce5498+0x28 obj +0x7c); on missing handle logs 'Track Space Data Resource Handle for track space is invalid' Better name: Trk_TrackSpaceDataResource_Load (bound record keeps its name)."
  },
  "signature": {
   "id": "game.track_space_data_resource_load",

@@ -43,7 +43,7 @@
    "item": "Game_GhostLapHandler_Ctor",
    "claimed": "L1",
    "verdict": "agree",
-   "evidence": "decomp:re/decomp/142f94910.c;xref:none-vtable(called)",
+   "evidence": "decomp:re/decomp/142f94910.c;xref:none-vtable",
    "notes": "V2364 allocs 0xa58 finder -> +0x508, finder +0xa8=142f9d860, +0xb0=handler; +0x520=param_6; +0x58 context; +0x66/+0x9c cleared. Correct."
   }
  ],

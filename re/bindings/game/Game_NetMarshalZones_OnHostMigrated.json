@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143195fe0.c;xref:0x145822dd0",
-  "notes": "Host migrated: logs the time and sets +0x62=1 so zones are resent. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2756)"
+  "notes": "Vtable slot (this). If log flag 0x14604bac4==1 and channel hash 0xa7fe5ebb (djb table at 0x14604b4f0) is enabled, logs on channel NETWORK '[MARSHAL_ZONE (%.3f secs)] host migrated.' with seconds=(end or QPC+offset - this+0xb0)/this+0xc0 (end at +0xb8). Always sets byte this+0x62=1. Name kept; only the log and flag set are proven."
  },
  "signature": {
   "id": "game.net_marshal_zones_on_host_migrated",

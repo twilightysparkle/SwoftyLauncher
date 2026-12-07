@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143b5c4b0.c;xref:0x143d888b2",
-  "notes": "Member teardown: destroys the functor at +0x468 (inline storage +0x430, vcall +0x20), then releases three shared pointers +0x400, +0x3f0, +0x3e0 (strong count +8 -> vcall +0, weak +0xc -> vcall +8). Caller Game_Rtt_RttGenerator. (lane owner review requested)"
+  "notes": "Cleanup of a stack struct in Game_Rtt_RttGenerator: if this+0x468 (callable) is set, calls its vslot+0x20 with flag (ptr != this+0x430, i.e. heap vs inline storage) and clears it; then releases three shared ptrs at +0x400, +0x3f0, +0x3e0 (strong dec -> vslot 0, weak dec -> vslot 8). Called at 0x143d888b2 in Game_Rtt_RttGenerator."
  },
  "signature": {
   "id": "game.rtt_destroy_scene_object",

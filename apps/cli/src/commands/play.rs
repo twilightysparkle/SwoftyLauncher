@@ -145,7 +145,7 @@ impl Execute for PlayArgs {
             crate::commands::usage::report_in_background(invocation, started.pid(), &dir);
             return Ok(ExitCode::SUCCESS);
         }
-        let usage = swofty_core::online::server::usage::Session::start(root, game.info.game, &dir);
+        let usage = swofty_core::online::server::usage::Session::start(root, game.info.game, &dir, None);
         let status = started.wait().context("waiting for the game")?;
         started.finish();
         if let Some(usage) = usage {

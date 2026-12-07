@@ -25,8 +25,9 @@ struct Team {
 bool available();
 std::optional<Team> team();                                    // the loaded My Team career's team
 std::optional<std::string> grid_teams(const std::string &data_group);   // the teams a career can adopt
-int adopt(std::string_view request);                           // {"team": ..., "teammate": ...}
-int adopt(const std::string &team, const std::string &teammate);
+std::optional<std::string> groups();                           // every data group a My Team career runs on
+int adopt(std::string_view request);                           // {"team": ..., "teammate": ..., "driver": ...}
+int adopt(const std::string &team, const std::string &teammate, const std::string &driver = {});
 std::optional<std::string> adoption();                         // pending, applied or loaded
 bool clear_adoption();
 
@@ -41,7 +42,18 @@ struct Adopted {                                               // my_team.adopte
 }
 ```
 
-`team` and `teammate` are stat ids or game database labels (`"ferrari"`, `"lewis_hamilton"`). The teammate is optional: without one the team's first listed driver stays.
+`team`, `teammate` and `driver` are stat ids or game database labels (`"ferrari"`, `"lewis_hamilton"`). The teammate is optional: without one the team's first listed driver stays. `driver` is optional too: the driver the player races as, who may be off the team. A career that starts in a past season uses it with a teamless teammate to give the adopted team that season's line-up (Progressive: Caterham 2014 races Kobayashi and Ericsson, not the stock grid team's drivers); the team's own drivers are released. A second `adopt` replaces the pending adoption.
+
+## The data groups
+
+`groups()` lists every career data group a My Team career can run on, so an addon that offers a choice of real teams (Existing Team) can register its tile for each one without hard-coding the list. It comes from the core export `SwoftyCoreMyTeamGroups` (`SwoftyMyTeamGroups`, version 1), separate from the My Team table.
+
+```json
+[{"group":"f1_career_2026","mode":"my_team_career_26","content":"game","owner":"","stock":true},
+ {"group":"f1_career_2015","mode":"my_team_career_2015","content":"progressive_2015","owner":"swofty.progressive","stock":false}]
+```
+
+The stock career comes first, then each My Team content an addon registered with `content::add` (`careers` of `my_team` or both), in registration order. An addon's content is listed from its registration, whether or not the game has resolved its rows yet. Use the `group` with `grid_teams(group)`.
 
 ## The teams on offer
 
@@ -90,6 +102,37 @@ The adoption belongs to the career being created in that wizard run, for the dat
 [myteam] adopt: lined up, ferrari rows: [player ... veh ...] [lewis_hamilton veh ...]
 [myteam] world: ferrari is adopted; the career setup's team layers (...) are dropped so its sessions load the stock world
 ```
+
+## Moving to another team
+
+`switch_team` makes the player Team Principal of another team in a loaded My Team career (table version 2, so `switch_team` answers `nullopt` on an older core). It runs on the game's flow thread.
+
+```cpp
+auto r = mt::switch_team(ferrari_stat, mt::release_old);
+if (r && r->ok)
+    swofty::log("now at team %u, driving for driver %u", r->to_team, r->driver);
+```
+
+It moves the human identity (the entrant row's name, driver, vehicle, customisation and car number) to the destination team's non-human seat 0 (else 1), repoints the user to team owner maps (`+0x348`, `+0x3a8`) and hands the facilities `ai_auto` flag over: the old team goes back to the AI, the new one to the player. Everything keyed on a team stays with that team: bank, research points, R&D tree, facilities, sponsors, renown, and the cost cap. A move therefore changes the player's finances to the destination team's, and a move back returns to the old team's untouched ones. The destination's attributes are ensured and its unlocked sponsor offers are discovered and marked seen.
+
+Any failure rolls the whole move back and returns the reason in `error` (`same_team`, `target_team_no_seat`, `entity_busy`, and so on).
+
+`release_old` is for a team about to close: every row left on the old team is released to free agency afterwards, so a slot close finds no row of it. The release comes last and is not rolled back; a failed release is reported in `error` with `ok` still true.
+
+A New Team (created, kind 1) player can move to a database team (kind 0). The created team is left owner-less and AI run, with its two rows, its facilities and its R&D tree: the grid keeps its team count. The reverse works the same way.
+
+`offers` shows Team Principal offers in the game's own confirm popup, so it works with a pad and on a headless display.
+
+```cpp
+mt::Offers o;
+o.title = "Team Principal offers";
+o.forced = true;
+o.offers = {{williams_stat, 0, "Williams", "a rebuild"}, {haas_stat, 0, "Haas", ""}};
+uint32_t token = 0;
+mt::offers(o, &token);
+```
+
+The offers come one at a time with the whole list in the text. The first button signs the offer on screen; the second goes on to the next. `forced` means there is no way out: the list comes round again until one is signed. A voluntary event ends on its last offer, whose second button is "Stay". An accepted offer calls `switch_team` with the event's `flags`; a failed move shows the reason and retries up to three times, then gives up. When the game cannot show the popup, a forced event signs its first offer. The outcome arrives as `my_team.offer_result` (switched, dismissed, failed or unavailable); every successful move, from `offers` or direct, fires `my_team.team_switched`.
 
 ## Reading the team
 

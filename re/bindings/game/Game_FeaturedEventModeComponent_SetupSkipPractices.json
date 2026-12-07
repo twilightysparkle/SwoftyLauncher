@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1412083b0.c;str:s_Championship_FeaturedEventModeComponent_SetupSkipPractices;xref:0x1456c9fa8",
-  "notes": "Own pretty-function FeaturedEventModeComponent::setupSkipPractices (WEEKLY_GP logs). For the current event: mode +0x58==3 marks sessions (stride 0xa0, list +0x220) skipped (+0x8c=1) until a session type 0xf..0x11; mode 1 skips practices already completed (count from 0x1432d4810 +0x1c); mode 2 skips practice types 1..3. (lane owner review requested)"
+  "notes": "Abs vtable cell 0x1456c9fa8. Looks up entry in list at (obj+0x2f0)+0x130+0x58, switches on int at +0x58 (1,2,3); iterates 0xa0-byte entries from a vtable+0x98 object and sets +0x8c=1 per nested ordering rule on int at +8; log-gated prints. Fully read."
  },
  "signature": {
   "id": "game.featured_event_mode_component_setup_skip_practices",

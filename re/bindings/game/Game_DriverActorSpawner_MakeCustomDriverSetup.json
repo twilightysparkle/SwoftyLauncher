@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "pat:log-message-method;decomp:re/decomp/1401b0880.c;xref:0x142890cd6",
-  "notes": "Called at 0x142890cd6 (in 0x142890400). Logs makeCustomDriverSetup + driver/team/badge flag (arg6). Clears old setup if [this+0x360], copies arg5 via 0x1401afb50 into this+0x20, [this]=team arg4, byte +0x18=[team+0x4a]. If arg6: from Wear_Get_DriverCustomisation_Thunk result copies 0x28-byte entries (src +0x270 count +0x328) to this+0x370 (count +0x438) and (src +0x1a0 count +0x258) to this+0x450 (count +0x518); source = online_custom mode driver or player customisation. (lane owner review requested)"
+  "notes": "Logs DRIVER_ACTOR_SPAWNER \"%s()\" with \"makeCustomDriverSetup\" and \"Custom Driver [%s] - Team Name [%s] - Team [%s] - show sponsers/Team badge [%s]\" (param_6 true/false). If obj+0x360 flag set, runs destructors of two 0x28-stride arrays (counts +0x348,+0x278) first; calls 0x1401afb50(obj+4,param_5); sets +0x360=1, obj[0]=param_4, obj+0x18=param_4[+0x4a]. If param_6==0 returns; else copies two 0x28-stride arrays into obj+0x370 and +0x450 (counts +0x438,+0x518) from tables via game manager 0x14604c2c8. Caller: 0x142890400."
  },
  "signature": {
   "id": "game.driver_actor_spawner_make_custom_driver_setup",

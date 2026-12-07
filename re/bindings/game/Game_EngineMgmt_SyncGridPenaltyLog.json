@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1411d61e0.c;xref:0x1411d3236",
-  "notes": "EngineManagementComponent handler: when mgmt+0x320 is set, [mgmt+0x278]+0xf20 is true and the session is a race (types 15..17, same guards as OnRaceSessionEnded): logs RULES 'clearRaceGridPenalties' and Sess_PenaltyLog_SendRecord_2([[mgmt+0x310]+0x1c50], 2). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2282)"
+  "evidence": "decomp:re/decomp/1411d61e0.c;xref:0x1411d3234,0x1411d44e5",
+  "notes": "(this): if this+800 and byte *(this+0x278)+0xf20 set, vtable+0xa8 of this+0x270 returns obj with int @+8 in 0xf..0x11, and obj2 @+0x10 != 2 and flag bit from *(this+0x308)+0xf0 not toggled, then calls 1435656c0(*(this+0x310)+0x1c50, 2) with a hashed-debug log; returns 0. Grid penalty log not shown. Better name: Game_Unk_1411d61e0 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.engine_mgmt_sync_grid_penalty_log",

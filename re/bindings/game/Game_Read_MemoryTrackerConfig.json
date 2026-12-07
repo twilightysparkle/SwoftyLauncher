@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1443c49b0.c;pat:log-channel--;xref:0x1443c0791",
-  "notes": "Reads engine settings store 0x14604e8d8: TraceFile.enable, MemoryTracker.MemoryMetricsPools.CsvFile.writePoolsPerFrame/writePerFrameStride(1)/writeMemoryMapPerFrame/writeMemoryMapStride(100000), TraceFile.enable; warns if pool EGO_MEMORY_METRICS missing; if writePoolsPerFrame, loops CsvFile.poolName%d until the string read fails. Values stay in locals in the decomp. (lane owner review requested)"
+  "notes": "Reads config keys via Ne_Get_SettingBool/U32: TraceFile.enable, MemoryTracker.MemoryMetricsPools.CsvFile.writePoolsPerFrame/writePerFrameStride/writeMemoryMapPerFrame/writeMemoryMapStride/TraceFile.enable; looks up pool EGO_MEMORY_METRICS (warns 'Failed to find EGO_MEMORY_METRICS pool' if absent) and loops poolName%d via Ne_Config_GetString until it returns nonzero. Better name: Ne_Read_MemoryTrackerConfig (bound record keeps its name)."
  },
  "signature": {
   "id": "game.read_memory_tracker_config",

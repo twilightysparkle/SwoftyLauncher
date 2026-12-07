@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Apply_ComponentDataByKey(void *save, uint8_t key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1407c16d0 (RacingPC lab re_groups/_decomp);xref:0x141a2a500,0x141fb54b0,0x141fb7380",
-  "notes": "Looks up byte key in the hash map at save+0x1090..+0x10c4 (0x28-byte entries); the entry holds a vector (+0x10..+0x18) of 0x50-byte records {name cstr +0x10 len +0x8, data +0x28}. Clears the pointer vector save+0x1068..+0x1078, then for each record finds the component in save+0x1040..+0x1048 (16-byte slots, ptr at +8) whose name at +0x230 strcmp-matches, calls 0x140ae2c00(component, record+0x28) and pushes the component into +0x1068; at the end sets save+0x1058=0, calls vt+0x40 on subobject save+0x1030 and 0x1407b5370(save). Returns nothing; no-op when the key is missing. Context from caller: all callers get the save from Career_Find_CareerSaveByPredicate, pass key 0, then call Game_Game_SetCurrentGameMode(game, save+0xf08) (new-game / career-type-select screens). Caller 0x141fb54b0: main-menu screen setup that binds the found career save and sets the current game mode. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1407c16d0 (RacingPC lab re_groups/_decomp);xref:0x141a28dd4,0x141fb416d,0x141fb57f6,0x1438588a9,0x143858989,0x1518f2078",
+  "notes": "Hash lookup of byte key param_2 in an open-addressed table (+0x1090..+0x10b0, 0x28-byte entries), for each 0x50-byte record copies its string and matches it against names (+0x230) of objects in list +0x1040, calls FUN_140ae2bb0(obj,rec+0x28) and appends the object to vector +0x1068, then vfunc +0x40 and FUN_1407b5330."
  },
  "signature": {
   "id": "career.apply_component_data_by_key",

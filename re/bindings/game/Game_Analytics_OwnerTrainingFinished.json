@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140749dc0.c;pat:log-channel-TELEMETRY;xref:0x1406ec8e8,0x14070748a",
-  "notes": "Bus handler(this,msg); subscribed 0x1406ec8e8 (0x1406d8470), unregistered 0x14070748a. 0xd0-byte record: msg+0x10, strings msg+0x28/+0x88/+0xc0, msg+0x70/+0x74. Tag 'owner_training_finished_record' via 0x14077a240, GUID+seq, 64-entry queue; logs 'Owner Training finished' (TELEMETRY). (lane owner review requested)"
+  "notes": "Analytics handler (registered via lea in 0x1406d8470 and 0x1406fd6c0). Releases the shared ref at ctx+0x20a58 (+0x170), calls vt+0x40 of +0x168, allocates a 0xd0 record ('unknown' tag), fills it from param_2 (+0x10,+0x28,+0x70,+0x74,+0x88,+0xc0), FUN_14077bb90 (session context) with event name 'owner_training_finished_record', makes a CoCreateGuid based id (+ counter ctx+0x208a8), queues it into a static 0x40-entry ring (events 0x600 bytes) and, if full, drops the oldest. Debug log channel TELEMETRY 'Owner Training finished'. Returns 0."
  },
  "signature": {
   "id": "game.analytics_owner_training_finished",

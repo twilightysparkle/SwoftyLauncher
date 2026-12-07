@@ -78,13 +78,22 @@ inline Plan plan(const std::vector<Seat> &rows, uint32_t team, uint32_t teammate
 // The adopted team's two race drivers decide who the player is: the player races as the team's driver who is not the
 // picked teammate, and the teammate is the driver the game must keep out of the player's seat (setup record +0xf0).
 // With no teammate picked, or one who is not in either seat, the player takes seat 0 and seat 1 stays.
+// A requested driver (adopt's "driver", such as a historic season's real seat 0 driver who is not on the stock grid
+// team) is the player whatever the seats hold; the teammate is then the requested one, else the seat driver who is not
+// the player (seat 0 first).
 struct Drivers {
     uint32_t player = NO_KEY;
     uint32_t teammate = NO_KEY;
 };
 
-inline Drivers drivers(uint32_t seat0, uint32_t seat1, uint32_t teammate)
+inline Drivers drivers(uint32_t seat0, uint32_t seat1, uint32_t teammate, uint32_t driver = NONE)
 {
+    if (driver != NONE && !none(driver)) {
+        if (teammate != NONE && !none(teammate) && !same_driver(teammate, driver))
+            return {driver, teammate};
+        uint32_t other = !none(seat0) && !same_driver(seat0, driver) ? seat0 : seat1;
+        return {driver, none(other) || same_driver(other, driver) ? NO_KEY : other};
+    }
     if (teammate != NONE && !none(seat0) && !none(seat1)) {
         if (same_driver(teammate, seat0))
             return {seat1, seat0};
@@ -261,11 +270,14 @@ inline std::vector<int16_t> discoverable(const std::vector<Sponsor> &all, float 
 }
 
 inline std::string adoption_json(uint32_t team, const std::string &team_label, uint32_t teammate,
-                                 const std::string &teammate_label, const std::string &group, const std::string &state)
+                                 const std::string &teammate_label, const std::string &group, const std::string &state,
+                                 uint32_t driver = NONE, const std::string &driver_label = std::string())
 {
     std::string out = "{\"team\":" + std::to_string(team) + ",\"team_label\":" + quoted(team_label);
     if (teammate != NONE)
         out += ",\"teammate\":" + std::to_string(teammate) + ",\"teammate_label\":" + quoted(teammate_label);
+    if (driver != NONE)
+        out += ",\"driver\":" + std::to_string(driver) + ",\"driver_label\":" + quoted(driver_label);
     return out + ",\"data_group\":" + quoted(group) + ",\"state\":" + quoted(state) + "}";
 }
 

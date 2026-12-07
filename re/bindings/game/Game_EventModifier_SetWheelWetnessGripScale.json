@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_EventModifier_SetWheelWetnessGripScale(void *self, uint8_t driver, float scale)",
   "evidence": "decomp:re/decomp/1413a6330.c;doc:re/db/subsystems/game.md;xref:0x1413a69f0,0x1413a6b5c,0x14144f33c",
-  "notes": "Event modifier 'wetness_grip_scale' (EventModifierWetnessGripScale vtable 0x1456dfb60, scale +0xc8, apply 0x1413a68a0, remove 0x1413a6a10 with 1.0): writes scale to wheel+0x90 of all 4 wheels [[car+0x58]+0x580]+0x70..+0x88; flag 0x100|(scale!=1) at driver record +0x15. wheel+0x90 multiplies only the tyre water fed to WetnessGrip (wx-drive, static) | findings from PR #471 by vogtmarcel07-cloud  | engine-re 2026-11-14 re-read: wheel+0x90 is the second factor of the WetnessGrip input (tyre water wheel+0x8c * wheel+0x90, Car_Tyre_ComputeGripMultiplier 0x1446b75a1/0x1446b75a9 with this = wheel+8); default 1.0.  raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Whole body read. (self, driver byte, float scale in xmm2): driver index checked against the vector at [self+0x90]+0x28..+0x30; entity [entry+0x10] (via 0x143f9b3c0 key 0x146ce8b00 when the type chain of 0x146ce8b08 reaches 0x146129ca8) -> writes scale to wheel+0x90 of the four wheels [[comp+0x58]+0x580]+0x70..+0x88; then word at +0x15 of the driver entry in [self+0x98] vectors = (scale!=1.0)|0x100. Class vtable 0x1456dfb60 reads key 'wetness_grip_scale' (0x1456dfbb0, ctor 0x14139d600) into +0xc8; apply 0x1413a68a0 passes it, remove 0x1413a6a10 passes 1.0."
  },
  "signature": {
   "id": "game.event_modifier_set_wheel_wetness_grip_scale",

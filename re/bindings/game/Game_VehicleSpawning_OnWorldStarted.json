@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f3e7c0.c;pat:log-channel-VEHICLE_SPAWNING_SYSTEM;xref:0x142f3c22b",
-  "notes": "Read in full; callback (lea at 0x142f3c22b in 0x142f3b410). Logs 'World started for vehicle %d', looks up the request by vehicle id in hash map this+0x60..+0x94, SetState(3) via 0x142f3d970 unless already 3, then tail-calls the request callback req+0x6860 if set. (lane owner review requested)"
+  "notes": "Looks up byte key *param_2 in an open-addressed hash (+0x60..+0x94), sets state byte of the found entry to 3 via FUN_142f3d970 if not already, then tail-calls callback at param_2+0x6860 when set. OnWorldStarted not proven. Better name: Game_Unk_142f3e7c0 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_spawning_on_world_started",

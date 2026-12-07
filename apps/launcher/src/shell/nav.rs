@@ -14,6 +14,7 @@ pub(crate) struct Navigation {
     pub(crate) open_addon: Option<String>,
     /// The addon the Addons page highlights, and since when.
     pub(crate) highlight: Option<(String, Instant)>,
+    pub(crate) transition: usize,
 }
 
 impl Shell {
@@ -56,6 +57,7 @@ impl Shell {
         let page = super::games::page_for(self.games.active, after_access(self.nav_mp(), page));
         if self.navigation.page != page {
             self.cancel_scroll();
+            self.navigation.transition = self.navigation.transition.wrapping_add(1);
         }
         self.db_page_change(page, cx);
         let was = self.navigation.page;

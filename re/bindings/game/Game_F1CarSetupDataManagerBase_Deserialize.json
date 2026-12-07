@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140c0eb60.c;pat:log-message-cxx;xref:0x145672ab8,0x14568d7e8,0x1457afd38,0x1457b0d58",
-  "notes": "Vtable slot (cells listed; Construct puts 0x14568d7d0 at +8). Reads version byte (only 0 accepted), count byte, then per driver a 16-bit id (14-bit id + 2-bit type); finds a matching binding in vector +0x38..+0x40 or allocates 0x2048 bytes via allocator +0x28, inits it (0x140c05ce0) and pushes it; then calls BindingDeserialize 0x140c0f4a0. Logs NETWORK errors per failure. (lane owner review requested)"
+  "notes": "Slot after Serialize 0x140c0e2b0 in four vtables. Bit-reader param_3: byte0 = version (logs 'deserialize() v%03d'; non-zero logs 'can't deserialize version' and returns 0), byte1 = driver count. Per driver 16 bits give an id; find it in list mgr+0x38..+0x40 (id at obj+0x20) else allocate a 0x2048-byte object (ctor 0x140c05ce0) and append; then 0x140c0f4a0(obj,stream). Error logs 'error at driver %d'. Returns 1 on success."
  },
  "signature": {
   "id": "game.f1_car_setup_data_manager_base_deserialize",

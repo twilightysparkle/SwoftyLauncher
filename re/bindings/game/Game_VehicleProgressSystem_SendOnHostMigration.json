@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f0cc00.c;xref:0x1457f4690",
-  "notes": "Host-migration hook (vtable 0x1457f4690, this = system+0x58): for each vehicle owned by this machine (lobby slot [sess+0xf88]+0x101+i*2) sends a lap-progress network message (type 6/10, vtable 0x145800ec0) {vehicle, lap = +8^+0x10, progressLap = (+0x18^+0x20) + s16 +0x28} from Game_VehicleProgressSystem_GetLapProgress; logs HOST MIGRATION. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2484)"
+  "notes": "Vtable method: for each entry of vector at -0x20/-0x18 (guarded by byte +0xc2) checks per-index state from the object chain at DAT_146044988+0x30 and, if it matches, builds a 0xa-sized message (index, xor-decoded fields) and posts it via func_14402e500. Host-migration meaning not proven. Better name: Game_Unk_142f0cc00 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_progress_system_send_on_host_migration",

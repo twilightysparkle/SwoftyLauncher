@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143c52240.c;pat:log-message-method;xref:0x1458e6a70",
-  "notes": "Vtable cell 0x1458e6a70. 0x58-byte crowd placement object (vtable 0x1458e69f0), opens package param_4 (Vm_Open_Pkg, log 'loading crowd placement size %d'), parses it (0x143c4c160); on success inlined NeCrowdPlugin::setFallbackCrowdResourceId stores id param_2 at [+0xf8]+0x6f0; on failure frees it. Renamed: old name was the inlined callee. (lane owner review requested) Better name: Game_Crowds_LoadCrowdPlacement (bound record keeps its name)."
+  "notes": "Factory (vslot 0x1458e6a70 per crowdload.md): alloc 0x58 B, pkg open 0x143927510, resolve root idi, parse with 0x143c4c160 (param_3>>16, (short)param_3 = ERP resource.unknown), on success stores resource id at plugin+0x6f0/+0x6f8, on error destroys the object and returns the error. Better name: Ne_CrowdPlacement_ResourceFactory (bound record keeps its name)."
  },
  "signature": {
   "id": "game.crowds_set_fallback_crowd_resource_id",

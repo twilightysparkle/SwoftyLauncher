@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_TrackSurface_DryLineStrength(void *sys, float elapsed, float *out, float *raw)",
-  "evidence": "decomp:re/decomp/1437cda00.c;xref:0x1436adf1c,0x1437cd027;doc:re/db/subsystems/game.md",
-  "notes": "w = wet_delta at (now - delay) (delay setting 0x146102c78 * 60 s, 0 in Time Trial); s = 0 (w<=0.001), A*w/0.33, lerp(A,B), B (w>0.66) with A = sys+0xfc4 or setting 0x146102c68, B = sys+0xfc8 or 0x146102c70; out = clamp(s*ramp)*TIS+0x3f0a6c -> TIS+0x3f0a64 (wx-drive round 5) | findings from PR #471 by vogtmarcel07-cloud L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x1436adf1c, 0x1437cd027). raised by engine-re with --force 2026-11-14 at user request (lane owner review requested) | re-bindings 2026-11-18: Steam 1.0.145 (sigport --witness): 0x1437cff90, 134/134 equal, with +0x3f0a6c at the same instruction."
+  "evidence": "decomp:re/decomp/1437cda00.c;doc:re/db/subsystems/game.md;xref:0x1436adf1c,0x1437cd027",
+  "notes": "wet_delta curve (Game_TodCurveBinding_EvalAt 0x140b12c10 on ws+0xd48+slot*0x30, slot byte [[self+0xf58]+0x26c4]) sampled at (time sum*scale) minus lookback (globals *60 when ws+0x3f0a8c), banded at 0.33/0.66 between ws+0xfc4/0xfc8 and global values. param_4 gets the blended value, param_3 gets clamp01(...)*ws+0x3f0a6c. Stored to ws+0x3f0a64 by UpdateWheelRecords, used by Sess_Build_VehicleTyreInfo."
  },
  "signature": {
   "id": "game.track_surface_dry_line_strength",

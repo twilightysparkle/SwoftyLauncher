@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "game",
   "proto": "void Game_Vfx_Build_NodeTree_14349e800(void *self, void *allocator, uint32_t id, void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14349e800 (RacingPC lab re_groups/_decomp);xref:0x1433893d0",
-  "notes": "Node-tree builder with slots self+0x18..+0x28 and id at +0x10. Embeds two named parameter nodes (float defaults 100.0/10.0 and 50.0/20.0) initialised by FUN_14348b0b0 and FUN_1434822e0. Context from caller: tyre kickup VFX."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14349e800 (RacingPC lab re_groups/_decomp);xref:0x143389624",
+  "notes": "Builds one VFX emitter instance; used for confetti_a.idf, confetti_b.idf, smoke_thick.idf inside 0x143386e50. Read by disassembly only. Better name: Render_Vfx_EmitterInstance_Build (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vfx_build_node_tree_14349e800",

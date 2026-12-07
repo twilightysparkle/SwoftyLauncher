@@ -23,6 +23,9 @@ constexpr Tracked TRACKED[] = {
     {djb2("InGame"), G_DRIVING},
     {djb2("PreLights"), G_DRIVING},
     {djb2("StartLights"), G_DRIVING},
+    // The formation lap the player drives (the cinematic one is CinFormationLap). A race run logged it as "#576abef1"
+    // from the first metres of the lap to the grid, between "FormationLapType" and PreLights.
+    {djb2("FormationLap"), G_DRIVING},
     {djb2("InstantReplay"), G_REPLAY},
     {djb2("ViewReplayHighlights"), G_REPLAY},
     {djb2("PostRaceReplay"), G_REPLAY},
@@ -62,5 +65,6 @@ static_assert(djb2("StateSession") == 0x1505f42au, "state name hashing drifted")
 static_assert(djb2("InGame") == 0xba16bc16u, "the driving node moved");
 static_assert(djb2("InstantReplay") == 0x24941c93u, "the instant replay node moved");
 static_assert(djb2("StartLights") == 0xf00bd57eu && djb2("PreLights") == 0xa5f900d7u, "the start sequence nodes moved");
+static_assert(djb2("FormationLap") == 0x576abef1u, "the formation lap node moved");
 
 }

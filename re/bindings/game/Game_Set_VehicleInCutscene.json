@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/140239cf0.c;imm:0x7c97c1e9;xref:0x140239c2c,0x140274c97,0x14037019e,0x1455eb1f0,0x1456caf70",
-  "notes": "Virtual in the cutscene script vtables (cells 0x1455eb1f0, 0x1456caf70 and more in between). For vehicle index param_3: binds each scene part of param_2 (0x140382200, bones F1Car_AnimBone/F2Car_AnimBone), logs OSQGHOST \"setIsInCutscene %p %s\", sets vehicle+0x9f0a and the 4 wheel flags +0x164, restores the rest transform of node \"halo\", rebinds wheels 0..3 (0x142e83130/0x142e87870); then copies or scales by 0.001 (param_6) model node [+0x10b8] and vcall +0x98(param_7). (lane owner review requested)"
+  "evidence": "decomp:re/decomp/140239cf0.c;imm:0x7c97c1e9;xref:0x140239c2c,0x140274c97,0x14037019e",
+  "notes": "Per vehicle slot byte (param_3) in the table at global+0x78: loops the entity components (param_2+0x78), flags them, applies per-slot setup via many unread callees (FUN_142e83130/142e87870/142e87ab0), and optionally copies or scales (x0.001) a 0x30-byte transform. Also sits in many vtable cells in .xtext (0x1455eb1f0 ...). Better name: Game_Cutscene_SetupVehicleSlot (bound record keeps its name)."
  },
  "signature": {
   "id": "game.set_vehicle_in_cutscene",

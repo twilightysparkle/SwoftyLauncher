@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1446a6b60.c;xref:0x1409d5a71,0x1446dce0c",
-  "notes": "(gb, dt): Car_GearBox_UpdateShiftTimersAndFaults first; gear +0x680 takes target +0x684 unless shift blocked (car+0x224 bit0, engine flag, timer +0x690 vs obf*+0x66c); timers +0x688/+0x68c/+0x690 += dt; +0x698 = (1-[car+0x1c0])*([Eng+0x2518]^[Eng+0x2520])*gb+0xe8 (Eng=[car+0x530]); 0 if gear==1, flag 0x146ce89d8 or car+0x128==1. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1446a6b60.c;xref:0x1409d5a74,0x1446dce0d",
+  "notes": "Calls FUN_1446a60d0; state u32s +0x680/+0x684 (commit when timer +0x690 exceeds xor-decoded value*factor), adds dt to timers +0x688/+0x68c/+0x690, computes +0x698 from owner fields; zeroed if state==1. No string/anchor proving a gearbox."
  },
  "signature": {
   "id": "car.gearbox_update",

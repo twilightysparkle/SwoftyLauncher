@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1406c1520.c;xref:0x1406c1424",
-  "notes": "Fade-out-complete callback: 0x1406c1610, flags +0x58 &= 0xe7, then releases fade reason CinematicSafetyCar (bit 19): mask &= ~0x80000; when the mask is 0 state +0x7bc = 3 (fade in), +0x7c4 = 0xd47eb226, callback 0x1406c19a0 on +0x7a0. Addon: SC cinematic fade back in. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2651)"
+  "evidence": "decomp:re/decomp/1406c1520.c;xref:0x1406c1422",
+  "notes": "Callback (address only taken by lea in 0x1406c1310). Calls 0x1406c1610, clears bits 0x18 of byte this+0x58. Hash-gated log (channel FADE_REQUESTS): '\"%s\" requested a fade in' with name 'CinematicSafetyCar'. On obj=[this+0x90]: clears bit 0x80000 of dword +0x7b8 (if result 0: +0x7bc=3, byte +0x7cc=0), sets +0x7c4=0xd47eb226, posts stack closure (vtable 0x1406c19a0) via 0x140317be0 to [obj+0x7a0]."
  },
  "signature": {
   "id": "game.cinematic_safety_car_fade_in",

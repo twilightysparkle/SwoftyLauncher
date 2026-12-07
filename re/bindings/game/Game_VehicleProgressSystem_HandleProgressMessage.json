@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f07330.c;xref:0x14f608b86",
-  "notes": "Read in full (this, msg, conn): msg+0x17 reset -> +0x11c = -1, else max progress lap +0x11c = max(+0x11c, s16 msg+0x12); returns for cars owned by this machine; if +0x119 == 0 and no qualifying local session entry exists: logs IGNORED (haven't entered session yet); else replaces the pending 8-byte entry with the same vehicle in +0x100..+0x108 (REPLACED, keeps flag byte 6 sticky) or appends it (ADDED, grows by 1.5x via allocator +0xf8). lea ref 0x14f608b86 in .data1 (the old 0x14f608b89 is not an instruction start). (lane owner review requested)"
+  "notes": "Bus handler: lea at 0x14f608b86 builds the {handler,this} descriptor in 0x14f608b30, registered through vtable slot +8 with id 0xa. Tracks max lap (short +0x12, or -1 if flag +0x17) in this+0x11c. If this+0x119 set or a local participant exists: scans 8-byte records at this+0x100 by vehicle id (msg +0x10): REPLACED (copy) or ADDED (vector grow); else IGNORED log. Logs match the strings. Better name: Game_VehicleProgress_HandleVehicleProgressMessage (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_progress_system_handle_progress_message",

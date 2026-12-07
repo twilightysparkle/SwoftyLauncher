@@ -201,6 +201,8 @@ pub struct SessionAddon {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub career_setup: Option<CareerSetup>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub career_setup_my_team: Option<CareerSetup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub_tab: Option<HubTab>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mfd: Option<SessionMfd>,
@@ -364,6 +366,7 @@ impl SessionSettings {
                     })
                     .collect(),
                 career_setup: m.career_setup.clone(),
+                career_setup_my_team: m.career_setup_my_team.clone(),
                 hub_tab: m.hub_tab.clone(),
                 mfd: m.hud.as_ref().and_then(|h| h.mfd.as_ref()).map(|f| SessionMfd {
                     title: f.title.clone().unwrap_or_else(|| m.name.clone()),

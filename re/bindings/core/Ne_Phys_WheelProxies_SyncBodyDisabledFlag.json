@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "core",
   "proto": "void Phys_WheelProxies_SyncBodyDisabledFlag(void *proxies)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144652520 (RacingPC lab re_groups/_decomp);xref:0x144651f90",
-  "notes": "For each wheel i < count +0x3c: reads the per-wheel state byte at *(*(*wheel+0x5d0)+0xe8+wheelIdx*8)+0x38 (wheel = *(car +0x8 -> +0x580)+0x70+i*8, wheelIdx = wheel+0x2b0) and, gated by option bits 0x08 and 0x10 of +0x38, computes whether proxy bodies *(+0x40+i*8)+0x18 and *(+0x60+i*8)+0x18 should be disabled. Writes bit 0x02 of body +0x170 and calls Ne_PhysWorld_CommitBody(world, body, 1) when re-enabling with bit 0x01 clear, else Ne_PhysWorld_UpdateBodyBroadphase(world, body, 0). Hook to force wheel proxy collision on or off."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144652520 (RacingPC lab re_groups/_decomp);xref:0x14464f484,0x14464fc9f",
+  "notes": "Reached only by tail jmps from 0x14464f310 (jmp 0x14464f484) and 0x14464f720 (jmp 0x14464fc9f). Per wheel i < [this+0x3c]: from bits 0x08/0x10 of byte this+0x38 and a state byte of the wheel object ([[this+8]+0x580]+0x70+i*8 chain) it derives two bools and sets/clears mask 0x02 of byte +0x170 on the objects [[this+0x40+i*8]+0x18] and [[this+0x60+i*8]+0x18] when it differs, then calls 0x1440e1230(world,obj,1) or 0x1440e0c90(world,obj,0). Better name: Car_Update_WheelProxyFlags (bound record keeps its name)."
  },
  "signature": {
   "id": "core.phys_wheel_proxies_sync_body_disabled_flag",

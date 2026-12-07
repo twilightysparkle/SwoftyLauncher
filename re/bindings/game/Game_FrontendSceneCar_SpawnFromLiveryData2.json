@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1427b20b0.c;xref:0x1427ac4a4,0x1427acb4d",
-  "notes": "Twin of 0x142549960 used by another screen (callers 0x1427ac4a4, 0x1427acb4d): FindOrCreateNewCustomCar + setup. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2958)"
+  "notes": "Twin of 0x142549960 on another class: vector this+0xf0..0xf8 (cap +0x100, allocator +0xe8), scene manager at this+0x20. Same flow: find or append {id,key,handle} entry via Game_FrontendSceneManager_FindOrCreateNewCustomCar, validate handle in scene car list, copy livery with Game_VehicleCustomisation_Copy, call stub 0x1428ea250, destroy param_3. Callers are inside Game_FzSceneSystem_OnSceneMessage. Better name: Game_FzSceneSystem_AssignLiveryToSceneCar (bound record keeps its name)."
  },
  "signature": {
   "id": "game.frontend_scene_car_spawn_from_livery_data2",

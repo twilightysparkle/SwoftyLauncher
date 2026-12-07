@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14476b150.c;xref:0x14464d4d7,0x14476b0c8",
-  "notes": "(map, out, node): FNV-1a-64 of the C string *node, * map+0x20, ^>>33; robin_hood probe with info bytes +0x30, mask +0x40, shift +0x50/+0x54, slots +0x28, compare 0x14535d850; inserts with shifting, grows via 0x14476b910 or first alloc (vcall +0x10); result codes 1 found, 2/3 inserted, 0 after 256 tries. (lane owner review requested)"
+  "notes": "Find-or-reserve in a string-keyed robin-hood map: FNV-1a-64 of the C string at **param_3, bucket from (+0x20 mult, +0x40 mask), fingerprint byte (+0x30) compared by Ne_Crt_Strcmp on the stored key; writes {slot,status} to param_2 (1 found, 2/3 free or displaced slot, 0 after 256 failed grow rounds); grows via 0x14476b910. Does not emplace the node (0x14476afc0 does). Better name: Car_HullShapeMap_FindOrReserveSlot (bound record keeps its name)."
  },
  "signature": {
   "id": "car.hull_shape_map_find_or_insert_by_name",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142120070.c;xref:0x142000206,0x142000224,0x14200044b,0x142000469",
-  "notes": "Move-constructs the range [param_1,param_2) of 0x140-byte decal row items into param_3: relinks the 9 tracked node refs (owner +0x28, prev/next +0x10/+8), moves handle +0x120 (source nulled), copies +0x128 and key +0x130/+0x138. (lane owner review requested)"
+  "notes": "Range move-construct [param_1,param_2) -> param_3 of 0x140-byte elements: 8 intrusive-list handle members (vt 0x145612e48 transitional, final vts 0x14565f3d8,0x14565f6e0 x2,0x14565f1f0,0x14565f670 x4 ... each member moved as {ptr,next,prev,owner}, re-pointing the neighbours' back-links (+0x28/+0x10/+0x8) to the new address and clearing the source), then a ptr at +0x120 (source cleared), +0x128 copied and a small value object at +0x130 (vt 0x145613520, int at +0x138). Callers 0x141fff870 family (Game_CarDecals_BuildList sites) use it for vector growth; nothing in the body is decal-specific. Better name: Ne_Move_ConstructHandleRecordRange (bound record keeps its name)."
  },
  "signature": {
   "id": "game.car_decals_build_decal_list_nodes",

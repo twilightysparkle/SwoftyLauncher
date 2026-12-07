@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1446b79f0.c;xref:0x1446b5a20;kb:subsystems/car.md#tyres",
-  "notes": "arg = CarTyreState+8 (t = TyreType, car, compound = arg[0x17]). Gate: car+0x132 bit 7, global 0x146ce89d8 == 0, car+0x128 != 1. inc = (ai ? arg+0x7c : 1) x arg+0x78 x TyreType.UpgradeWearFactor(+0x630) x min(TemperatureWearFactorMaximum, ((Offset+T1)/(Offset+T2))^2) x spline(compound+0xc18, wetness) x lerp(WearRateMin, WearRateMax, pressure ratio) x work(arg+0x74) / 1e6; wear arg+0x80 += inc, clamped 0..1. This is where radUpgradeTyreWear (UpgradeWearFactor x 0.825) lands. 0x1409d5443 holds an XOR-masked lea of this function (looks like an integrity table): do not hook it; change wear through the data (UpgradeWearFactor, CarTyreState +0x80/+0x84) (per V1299). | #471 verifier car2-verify (2026-10-28, partial on the PR's L1 notes): car2-verify: /1e6, clamp [0,1], stored ctx+0x80 (= wheel+0x88 since ctx = wheel+8)"
+  "evidence": "decomp:re/decomp/1446b79f0.c;kb:subsystems/car.md#tyres;xref:0x1409d5446,0x1446b5a21",
+  "notes": "Under condition (flag byte at (+8)+0x132 negative, global 0x146ce89d8==0, (+8)+0x128 != 1) computes a per-step increment from slip/load floats (/1e6) with lerp from table (+0xbc18 lookup) and clamps accumulator at param_1+0x80 into [0,1]. Looks like wear accumulation but no string."
  },
  "signature": {
   "id": "car.tyre_update_wear",

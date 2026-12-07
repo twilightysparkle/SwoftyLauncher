@@ -55,13 +55,31 @@ struct CarErs {
     /* 0x1994 */ float override_detection_lap_progress;       // L2 decomp:re/decomp/1446cfcd0.c;xref:0x1446d0707 TrackSettings/OverrideDetectionLapProgress
     /* 0x1998 */ float override_activation_lap_progress;      // L2 decomp:re/decomp/1446cfcd0.c;xref:0x1446d0716 TrackSettings/OverrideActivationLapProgress
     /* 0x19a0 */ uint8_t track_settings_found;                // L2 decomp:re/decomp/1446cfcd0.c;decomp:re/decomp/1446e2290.c;xref:0x1446d07f0 1 when TrackSettings has the current track (name from [[[g+0xd0]+0xe8]+0xa0]); Car_Powertrain_Step then uses +0x1980.. else the defaults at +0x19a8..
+    /* 0x19a8 */ float default_track_settings[7];             // L2 decomp:re/decomp/1446e2290.c;decomp:re/decomp/142517580.c;xref:0x1446e28dd,0x1446e2939,0x1425179f6 defaults used when track_settings_found == 0, same layout as +0x1980 (medium/hotlap deploy, mguh, medium/hotlap derate, override detect/activate)
     /* 0x19c8 */ float harvest_lap_mguk;                      // L2 decomp:re/decomp/1554791c0.c;xref:0x1446d1150,0x1554791da J harvested this lap (channel); Reset 0x210 zeroes the lap counters
     /* 0x19cc */ float harvest_lap_mguh;                      // L2 decomp:re/decomp/1554791c0.c;xref:0x1446d1160,0x1554791da J this lap (channel)
     /* 0x19d0 */ float deploy_lap;                            // L2 decomp:re/decomp/1554791c0.c;xref:0x1446d1170,0x1554791da J deployed this lap (channel); deploy_lap_proportion = / deploy_limit_mguk
     /* 0x19f0 */ float energy;                                // L3 decomp:re/decomp/1554791c0.c;decomp:re/decomp/1446d1210.c;xref:0x1446d1120,0x1554791f7;trace:T125/2026-10-28-gp:16 J in the store (channel "energy"); Reset = energy_store_capacity; capped by the wear step Live: 4e6 J (full) on the grid, 3.942e6 J after about 40 s.
     /* 0x19f4 */ float lap_harvest_limit;                     // L2 decomp:re/decomp/1554791c0.c;xref:0x1446d1180,0x1554791ff J per lap harvest limit in force (Reset = HarvestLimitMGUK); harvest_lap_mguk_proportion divisor
+    /* 0x19f8 */ float deploy_enable_factor;                  // L2 decomp:re/decomp/1446e2290.c;decomp:re/decomp/1446db280.c;xref:0x1446e2a41,0x1446e2ced,0x1446db8bd deploy allowed only when > 0; scales ERS torque; writer not found (failure/wear?)
+    /* 0x19fc */ float harvest_enable_factor;                 // L2 decomp:re/decomp/1446e2290.c;xref:0x1446e2a7e,0x1446e32fa,0x1446db9ac harvest allowed only when > 0; scales harvest power; writer not found
     /* 0x1a00 */ float harvest_power_mguk;                    // L2 decomp:re/decomp/1554791c0.c;xref:0x1446d11b0,0x155479212 W (channel)
     /* 0x1a04 */ float harvest_power_mguh;                    // L2 decomp:re/decomp/1554791c0.c;xref:0x1446d11c0,0x155479212 W (channel)
+    /* 0x1a08 */ float deploy_power_ramped;                   // L2 decomp:re/decomp/1446e2290.c;xref:0x1446e2b71,0x1446e2c23,0x1446e2c36 W; falls at most PowerReductionRateLimit/s above PowerReductionSpeedMin; up instantly
+    /* 0x1a0c */ float deploy_power_applied;                  // L2 decomp:re/decomp/1446e2290.c;xref:0x1446e2c87,0x1446e317f W actually applied this substep (needs rpm above idle, clutch closed)
     /* 0x1a14 */ float deploy_power;                          // L2 decomp:re/decomp/1446d1210.c;xref:0x1446d11d0 W (channel); MGU-K wear input
+    /* 0x1a48 */ float deploy_light_timer;                    // L2 decomp:re/decomp/1446e2290.c;decomp:re/decomp/142f4fc90.c;xref:0x1446e35d8,0x1446e3624,0x142f4ff10 s
+    /* 0x1a4c */ float full_throttle_timer;                   // L2 decomp:re/decomp/1446e2290.c;xref:0x1446e2996,0x1446e2b5a,0x1446e3271 s; MinInitialDeployPower applies while < FullThrottleTime (2026: 0 -> never)
+    /* 0x1a54 */ float lap_progress;                          // L1 decomp:re/decomp/142517580.c;xref:0x14251770a,0x142517a12 override detection/activation input
+    /* 0x1a58 */ float lap_progress_prev;                     // L1 decomp:re/decomp/142517580.c;xref:0x14251776d,0x142517a23
+    /* 0x1a5c */ float gap_ahead;                             // L1 decomp:re/decomp/142517580.c;xref:0x14251784a,0x142517a3e gap to the car ahead (s?) compared with the zone max gap
+    /* 0x1a60 */ uint8_t override_window;                     // L2 decomp:re/decomp/142517580.c;xref:0x1425179b1,0x142517aed,0x142517b45 (dword clear at 0x1425179b1 resets +0x1a60..+0x1a63)
+    /* 0x1a61 */ uint8_t override_detected;                   // L2 decomp:re/decomp/142517580.c;decomp:re/decomp/1425180d0.c;xref:0x142517a2c,0x142517b4c next lap harvest limit += HarvestOverrideBonusMGUK
+    /* 0x1a62 */ uint8_t override_active;                     // L2 decomp:re/decomp/142517580.c;decomp:re/decomp/1446e2290.c;xref:0x142517b53,0x1446e2984 selects speed_deploy_override_spline
+    /* 0x1a63 */ uint8_t override_latch;                      // L2 decomp:re/decomp/142517580.c;xref:0x1425179d8,0x142517b5a
+    /* 0x1a64 */ uint8_t deploy_lap_limit_bypass;             // L2 decomp:re/decomp/1446e2290.c;decomp:re/decomp/1446db280.c;xref:0x1446e2a6c,0x1446e2ed4,0x1446db8e0 when set, deploy_lap >= DeployLimitMGUK does not stop deploy; writer not found
+    /* 0x1a65 */ uint8_t harvest_lap_limit_bypass;            // L2 decomp:re/decomp/1446e2290.c;decomp:re/decomp/1446db280.c;xref:0x1446e2b11,0x1446e3390,0x1446db9ac when set, harvest_lap_mguk >= lap_harvest_limit does not stop harvest; writer not found
     /* 0x1a68 */ int32_t ers_mode;                            // L3 decomp:re/decomp/1554791c0.c;decomp:re/decomp/1446e2290.c;xref:0x155479223;trace:T125/2026-10-28-gp:16;trace:T125/2026-10-28-gp:20 0 None, 1 Medium, 2 Overtake, 3 Hotlap (index into modes); Reset sets 1 Live: 1 (Medium) or 2 (Overtake) for AI cars on track; the MFD link (T125) still needs a driver. The factory does not write it (V2124): unset until a Reset with 0x10|0x200.
+    /* 0x1a6c */ int32_t saved_ers_mode;                      // L2 decomp:re/decomp/142518490.c;decomp:re/decomp/141790a20.c;xref:0x1425185a0,0x1425185ab,0x14251872f mode before the overtake button latched mode 2; 5 = none saved
+    /* 0x1a70 */ uint8_t ers_mode_lock;                       // L2 decomp:re/decomp/142518490.c;xref:0x142518587,0x142518711,0x1425187be,0x142518810 mode changes refused while set (ERS software-glitch failure)
 };

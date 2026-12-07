@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1440cc950.c;xref:0x1440c289c,0x14463bb74",
-  "notes": "Grows the deformation particle pool to param_2 particles (max 0x400 = 1024): pool vector mgr+0x30..+0x40 of 400-byte (0x190) particle records (identity matrices, alloc via [mgr[0]+0x118]), free-flag byte array mgr+0x50, free count mgr+0xac0; logs DEFORMATION 'There are now %I64u particles.' / 'There are %I64u free particles.'. Callers 0x1440c2690 (lea, deferred) and 0x14463adc0 (car/tyre physics setup). Data uses 50 particles per tyre (see Car_TyreDeformation_CheckParticles), so 22 cars x 4 tyres x 50 needs > 1024 only if all tyres deform at once. | #587: L2 by lead-authorised promotion for lane owner car-re (independent agree V2312)"
+  "notes": "Under CS param_1[0x152]: grows vector of 400 B elements (base param_1[6..8]) to param_2 (max 0x401) with identity-initialised entries, appends flag byte=1 each, recounts nonzero flags into param_1[0x158]; else logs error 0xc. Deformation meaning from hint only."
  },
  "signature": {
   "id": "car.deformation_reserve_pool",

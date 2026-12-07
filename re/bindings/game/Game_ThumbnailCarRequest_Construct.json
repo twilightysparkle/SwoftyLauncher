@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1428bf4c0.c;xref:0x141bfd4d7",
    "notes": "V7537 strings/offsets/constants and callers match decomp; hypothesis supported"
+  },
+  {
+   "date": "2026-12-05",
+   "verifier": "twilightysparkle",
+   "kind": "func",
+   "item": "Game_ThumbnailCarRequest_Construct",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm on 46009bd3 of 0x1428c1880-0x1428c1abd;xref:0x141bff0d7,0x141c01819,0x141df3987",
+   "notes": "gh:twilightysparkle Re-derived on Steam 1.0.145 (46009bd3) from my own disassembly at L2: 8 arguments (rcx dst, rdx src copied by 0x14096cd40, r8 optional livery override, r9b flag, stack args 5-8). Clears +0x67b0, then when [r8+0x30] copies r8 +0x10/+0x18 (16 bytes)/+0x28/+0x2c into +0x6790/+0x6798/+0x67a8/+0x67ac and sets +0x67b0 = 1; arg 6 (a vector with valid byte +0x38) is moved into +0x67b8..+0x67e8 with valid byte +0x67f0 and emptied afterwards; flags arg 7 -> +0x67f8, r9b/arg5/arg8 -> +0x6898/+0x6899/+0x689a; clears +0x67fa/+0x6870/+0x6890; returns dst. Callers checked include the team-select spawn paths 0x141bff0d7 and 0x141c01819 and the tile spawn 0x141df3987. Hooked at entry by the extra-teams native addon."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "twilightysparkle",
+   "date": "2026-12-05",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1428c1880",
+    "target": "0x1428c1880"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "2e4bb922f6000badc29c62e523bee7248b7815d280857eefc579b2a7de5faba0"
+  }
+ ]
 }

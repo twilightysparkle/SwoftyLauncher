@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f1ccf0.c;xref:0x142f1cb3f",
-  "notes": "Read in full: blocked = (+0x4b8 & (+0x520[+0x628] | +0x518)) != 0 or vehicle [+0x18]+0x9f10/+0x9f0c == 3. If blocked: stamps QPC+[0x1461089f8] into +0x668 (and +0x670 if non-zero) and zeroes counter +0x680. Returns true only when not blocked AND +0x680 > 10 AND (now - +0x668)/+0x678 > 1.0 s. Caller 0x142f1cb00 (0x142f1cb3f). (lane owner review requested)"
+  "notes": "Renamed: it is not a deadline refresh. Called by Game_Ghost_SetCollisions (0x142f1cb00, log text 'VehicleGhostComponent::checkCollisions') and its result is logged as 'vehicle collisions on/off'. Clear = (this+0x4b8 & (this+0x520[this+0x628] | this+0x518)) == 0 and ints [[this+0x18]+0x9f0c] and +0x9f10 both != 3. If not clear: QueryPerformanceCounter + _DAT_1461089f8 into +0x668 (and +0x670 if nonzero), counter +0x680 = 0. Returns clear && counter(+0x680) > 10 && (now - +0x668)/(+0x678) > 1.0. Better name: Game_VehicleGhostComponent_CanRestoreVehicleCollisions (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_ghost_refresh_ghost_deadline",

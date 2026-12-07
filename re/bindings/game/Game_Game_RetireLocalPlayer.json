@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142cea5b0.c;pat:log-message-method;xref:0x142d76e04",
-  "notes": "retireLocalPlayer(game,playerIdx): logs reason 2 and calls Game_Game_SetLocalPlayersStatuses(game,7,all=0,reason=2,idx). Caller 0x142d766c0. (lane owner review requested)"
+  "notes": "Hash-gated log (category GAME) 'retireLocalPlayer: reason: 2' (strings 0x1457d8c3b, 0x1457d8c2c), then calls 0x142cea230(this,7,0,2,playerIdx). 0x142cea230 logs setLocalPlayersStatuses '%s: status: %d, reason: %d' and loops local players (all-flag param_3 or index==param_5). Single-player sibling of 0x142ceb9c0. Call site 0x142d76e04 lies in func 0x142d766c0."
  },
  "signature": {
   "id": "game.game_retire_local_player",

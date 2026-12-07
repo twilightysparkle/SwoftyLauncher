@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "game",
   "proto": "void *Game_Spawn_DriverFromResolvedSetup(void *spawner, uint32_t *driver_id, void *a3, void *a4, void *a5)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1401b71c0 (RacingPC lab re_groups/_decomp);xref:0x1402474e0,0x140253870,0x1403a7080,0x140c7bef0",
-  "notes": "Returns 0 for a null id; otherwise builds a large stack setup struct with Wear_Spawner_ResolveDriverSetup(setup, driver_id, a3, a4), passes it to FUN_1401b73e0(spawner, setup, a5) and returns that result, then destroys the optional 0x28-byte element arrays in the setup. Spawn semantics inferred from callee and caller names."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1401b71c0 (RacingPC lab re_groups/_decomp);xref:0x1403a7bb7,0x140247dc8,0x14025430d,0x140c7bfc9",
+  "notes": "Disasm of the first 0x130 bytes only: plain code (push rsi/rdi/rbx; sub rsp,0x5b0), builds a 0x70 setup block, calls Wear_Spawner_ResolveDriverSetup 0x1401aae90 at 0x1401b727e with rdx,r8,r9 unchanged from entry (rdx driver obj, r8 look obj, r9 = rec+0x58 object), then 0x1401b73e0. Better name: Game_DriverActorSpawner_Spawn (bound record keeps its name)."
  },
  "signature": {
   "id": "game.spawn_driver_from_resolved_setup",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1434c1780.c;xref:0x1434b7ad0,0x1434c05a2",
-  "notes": "(ctx, spline, pose, box): box point = box record ctx+0x70+box*0x90 via Sess_VehiclePlacement_ResolveTransform when the session slot exists ([ctx+8]+0x738 for box 0xc, [ctx+8]+0x838+box*8 for box < 0x20), else 0; clears the knot vector spline+0x10..+0x20, pushes 3 knots at pose+0x30 and 3 at the box point, Ne_Spline_ComputeLengths, returns 1. Type 5 of Game_PitLane_BuildPitSplineByType (0x1434c05a2); also Game_PitLane_HandleEnterPitBox 0x1434b7ad0. (lane owner review requested) Better name: Game_PitLane_BuildSplineToMarks (bound record keeps its name)."
+  "notes": "Params (obj,vec,item,idx). Reads two xyz vectors (obj+8 tables +0x838/+0x738 and obj+0x70+idx*0x90; item+0x30) and pushes 5 16-byte entries onto a growable vector param_2+0x10 (cap +0x20, allocator vt+0x18), then calls 0x1445041c0; returns 1. Fully read."
  },
  "signature": {
   "id": "game.pitlane_resolve_vehicle_state5",

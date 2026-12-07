@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "pat:log-channel-F1_TUNING;decomp:re/decomp/1446878d0.c;xref:0x145bfa648",
-  "notes": "Log channel F1_TUNING: 'Setting engine braking fraction to %f.' | 'Setting radiator opening fraction to %f.' | car-b: this is the Engine system Reset (vtable +0x18, flags). An outer test dl,0x10/je at 0x1446878ef gates every branch, so 0x400, 0x800 and 0x2000 do nothing without 0x10 (corrected per V1232): 0x10|0x200 rotation_rate = IdleRotationRate, limiter = LimiterRotationRate, kers_energy = KERSCapacity, throttle 0; 0x10|0x400 temperature = InitialTemperature; 0x10|0x800 zeroes the six PU wears +0x254c..+0x2560; 0x10|0x2000 recomputes the derived values and applies the F1Tuning engine-braking (+0x252c) and radiator (+0x25b0) sliders"
+  "notes": "Vtable slot (neighbour cells are code pointers). If param_2 bit 0x10: per-flag (0x200,0x400,0x800,0x2000) resets/recomputes fields at +0x2508..+0x25b4. With 0x2000 it clamps two fractions (+0x220 area, +0x224) to 0..1, lerps them between vfunc+0x40 struct fields (+0x40/+0x44 and +0x48/+0x4c) into +0x252c and +0x25b0 and logs 'Setting engine braking fraction to %f.' / 'Setting radiator opening fraction to %f.' under tag F1_TUNING. Better name: Car_Tuning_ApplyFlagsEngineBrakingRadiator (bound record keeps its name)."
  },
  "signature": {
   "id": "car.tuning_set_engine_braking_and_radiator",

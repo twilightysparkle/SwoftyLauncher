@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void *Ui_Get_SelectedListItemKind(void *vm, uint8_t *out_opt)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c2e090 (RacingPC lab re_groups/_decomp);xref:0x141c2db00",
-  "notes": "Resolves the \"index\" int node under the node at vm+0xc0, checks it against the item vector vm+0x80..+0x88 (16-byte entries), mirrors it into the int property at vm+0x198 and writes out[0] = item->+0x108 (kind byte) with out[1]=1; out[1]=0 when the index is missing or out of range. Context from caller: instant race setup command."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c2e090 (RacingPC lab re_groups/_decomp);xref:0x141c2bf1d,0x141c2d578",
+  "notes": "Returns optional byte {value,valid} in *out: name string at this+0xc0 -> Vm_Resolve_RegistryNode(0x146ca54f8,...) node; if node valid and its type id equals the 0x146129d40 type, index = int at node value; when 0<=idx<(vec+0x80..+0x88)/16 it optionally pushes idx into node this+0x198 via Ne_Property_SetS32IfChanged, then *out = byte at (vec[idx].ptr(+8))+0x108 and valid=1; else valid=0. Callers: InstantRaceSetup command handler and ListSelection kind-label update."
  },
  "signature": {
   "id": "ui.get_selected_list_item_kind",

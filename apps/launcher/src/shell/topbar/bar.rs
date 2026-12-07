@@ -86,6 +86,7 @@ impl Shell {
         let right = h_flex()
             .id("top-bar-right")
             .flex_1()
+            .items_center()
             .justify_end()
             .gap(fixed(10.))
             .child(actions)
@@ -102,11 +103,18 @@ impl Shell {
                     .items_stretch()
                     .gap(fixed(fit::GAP))
                     .child(h_flex().id("top-bar-left").flex_1().child(left))
-                    .child(self.game_fade(
-                        "game-fade-tabs",
-                        0.,
-                        h_flex().id("top-bar-tabs").flex_shrink_0().child(tabs),
-                    ))
+                    .child(
+                        self.game_fade(
+                            "game-fade-tabs",
+                            0.,
+                            h_flex()
+                                .id("top-bar-tabs")
+                                .flex_shrink_0()
+                                .items_center()
+                                .child(tabs),
+                            cx.reduce_motion(),
+                        ),
+                    )
                     .child(right),
             )
     }
@@ -187,19 +195,21 @@ impl Shell {
             Some(name) => {
                 let face = match &self.account.avatar {
                     Some(image) => div()
-                        .size(fixed(BAR_HEIGHT))
+                        .size(fixed(34.))
                         .flex_shrink_0()
+                        .rounded_full()
                         .overflow_hidden()
-                        .child(img(image.clone()).size_full())
+                        .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover))
                         .into_any_element(),
                     None => div()
-                        .size(fixed(BAR_HEIGHT))
+                        .size(fixed(34.))
                         .flex_shrink_0()
+                        .rounded_full()
                         .flex()
                         .items_center()
                         .justify_center()
                         .bg(p.elevated)
-                        .text_size(fixed(26.))
+                        .text_size(fixed(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(
                             name.chars()
@@ -213,11 +223,12 @@ impl Shell {
                     h_flex()
                         .id("account-block")
                         .occlude()
-                        .h_full()
+                        .h(fixed(44.))
                         .flex_shrink_0()
                         .items_center()
-                        .gap(fixed(16.))
-                        .pr(fixed(if account == Account::IconOnly { 8. } else { 24. }))
+                        .gap(fixed(10.))
+                        .px(fixed(6.))
+                        .rounded(fixed(8.))
                         .bg(p.surface)
                         .cursor_pointer()
                         .hover(move |s| s.bg(p.hover)),
@@ -361,10 +372,10 @@ impl Shell {
             .font_weight(FontWeight::MEDIUM)
             .map(|d| {
                 let d = if active {
-                    d.text_color(rgb(0xffffff))
+                    d.bg(p.selected).text_color(p.text)
                 } else {
-                    let hint = tab.tint(&p).opacity(0.85);
-                    d.text_color(p.text_muted).hover(move |s| s.text_color(hint))
+                    d.text_color(p.text_muted)
+                        .hover(move |s| s.bg(p.hover).text_color(p.text))
                 };
                 d.border_color(if focused { p.accent } else { transparent_black() })
             })

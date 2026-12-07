@@ -147,7 +147,7 @@ impl Shell {
             }
         } else {
             SettingRow::new(tr("Profile picture")).description(tr(
-                "Your name and picture come from your Discord account. After you change your Discord picture, log out and log in again to show it here.",
+                "Your name and picture come from your Discord account and sync automatically in the background.",
             ))
         };
 

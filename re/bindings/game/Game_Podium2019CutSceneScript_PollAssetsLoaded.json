@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/140357cb0.c;pat:log-message-cxx;xref:0x14036338a,0x1455f71e0,0x145603290,0x145603620,0x1456039c0",
-  "notes": "Logs; when Game_CutsceneManager_AreAssetGroupsLoaded(this[9], this+0x38) sets defaults this+0x470..+0x4af; returns 1 when this+0x538 bit7 clear or this+0x539 bit0, else logs 'isWorldPostCreationComplete returned false' and returns 0. Slot in 4 vtables; jmp from 0x140363310. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/140357cb0.c;pat:log-message-cxx;xref:0x14036338a,0x1455f71e0,0x145603290",
+  "notes": "When the script's asset groups are loaded (0x14022a110) it first resets the script world matrix this+0x470..0x4af to identity with translation (0,5,0) (default location when no placement is found later), logs, and returns 1 if bit7 of byte this+0x538 is clear or bit0 of byte this+0x539 is set, else 0."
  },
  "signature": {
   "id": "game.podium2019_cut_scene_script_poll_assets_loaded",

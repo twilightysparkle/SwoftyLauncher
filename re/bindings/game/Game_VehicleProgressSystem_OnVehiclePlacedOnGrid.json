@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f0c150.c;xref:0x142f086b4,0x142f0916f",
-  "notes": "cxx=VehicleProgressSystem::onVehiclePlacedOnGrid; log channel PROGRESS: 'Partial lap set for vehicle %d from VehicleProgressSystem::onVehiclePlacedOnGrid()' L2 2026-11-14 (engine-re round 2): decomp read; 2 reference(s) (0x142f086b4, 0x142f0916f); the body itself references 'PROGRESS' / 'vehicle %d placed on grid' / 'Set partial lap for vehicle %d, num %d' / 'Partial lap set for vehicle %d from VehicleProgressSystem::onVehiclePlacedOnGrid()'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Message handler (lea in Game_VehicleProgressSystem_SubscribeMessages 0x142f07aa0 and SubscribeAndClearNet 0x142f09030). Vehicle index = msg byte +0x10, entry = vector this+0x38; logs 'vehicle %d placed on grid'. Zeroes per-vehicle records of (this+0x98)+0x38, sets entry+0x2aa=1, FUN_1446034b0, computes clamped lap fraction from +0x98^+0xa0 and +0x58/+0x48^+0x50, partial lap = fraction>0.5 ? 1 : 0 (logs 'Partial lap set for vehicle %d'), calls 0x144600610(entry+0x30); if +0x11a set and local-player check passes sends a grid-lap net message via 0x14402e500 ('Sending grid-based lap')."
  },
  "signature": {
   "id": "game.vehicle_progress_system_on_vehicle_placed_on_grid",

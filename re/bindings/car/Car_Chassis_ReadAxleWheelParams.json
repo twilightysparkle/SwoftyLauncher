@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144633400.c;xref:0x14462ec72,0x144632088",
-  "notes": "For all four wheels [car+0x580]+0x70/+0x78/+0x80/+0x88 (not only one axle) builds a 16-byte record: node byte [[*w+0x5d0]+0xe8+u32(w+0x2b0)*8]+0x38 (0 if none), float w+0x18c, w+0x194, sign 0x1455d8b30 {1.0,-1.0}[w+0x2b4 == 2]; passes the 4 records with car, param_3, param_4 to 0x14475ce00. (lane owner review requested) Better name: Car_Chassis_ReadWheelParams (bound record keeps its name)."
+  "notes": "(?, car, p3, p4). For each of the four wheel objects [[car+0x580]+0x70,+0x78,+0x80,+0x88] fills a 16-byte record: byte = [[[w]+0x5d0]+0xe8+idx*8]->+0x38 (0 if null), dwords w+0x18c and w+0x194, and the table entry 0x1455d8b30[(int w+0x2b4==2)]. Then calls Car_Suspension_ResolveLinkGeometryFromBones 0x14475ce00 with the records. Called from Car_Chassis per-frame 0x144631e50 and Car_Parse_Chassis 0x14462e6d0."
  },
  "signature": {
   "id": "car.chassis_read_axle_wheel_params",

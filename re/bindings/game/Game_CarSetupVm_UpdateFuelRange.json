@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140c1cf30.c;xref:0x140c1b917,0x140c1cbb5,0x140c1ed86,0x140c1eea2",
-  "notes": "Fuel range text: fraction = player setup +0xd8 (+idx*0x550) / steps tunable 0x14605a798 clamped 0..1, value = lerp(tunables 0x14605a648..0x14605a4f8) / +0x7e40 as '%.1f', min/max ints; builds 'lng_cs_fuel_range (N lng_num_laps)' into node +0x4c60, bool +0x4c80 = 0. (lane owner review requested)"
+  "notes": "Reads 3 cvar-like globals (min, max, int divisor); t=clamp(int at entry(param_1+0x268)[byte+1]*0x550+0xd8 / divisor,0,1); value=lerp(min,max,t)/float param_1+0x7e40, printf %.1f into NUM. Localises lng_cs_fuel_range with min/max/NUM args, appends ' (' + lng_num_laps text + ')', sets it as text on widget +0x4c60 (Vm_NodeSet_String, type-checked) and Vm_NodeSet_Bool on widget +0x4c80 with a zeroed value; releases refcounted strings. Better name: Game_CarSetup_UpdateFuelRangeText (bound record keeps its name)."
  },
  "signature": {
   "id": "game.car_setup_vm_update_fuel_range",

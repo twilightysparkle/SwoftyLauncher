@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143b20ee0.c;xref:0x143b20e53,0x1445ac344",
-  "notes": "Read in full: vector<0x140-byte record>::resize(n): shrinks by moving end, or grows (x1.5 realloc via allocator vcall +0x18 align 0x10, memcpy 0x1453784c0, free +0x38) and default-inits new records (two identity 4x4 matrices +0x00/+0x40, rest zero); returns 0. Callers 0x143b20b80 and 0x1445ac280. (lane owner review requested)"
+  "notes": "vector<0x140-byte record>::resize(n): shrink moves end to begin+n*0x140; grow reallocs x1.5 via allocator vcall +0x18 (align 0x10), copies old via 0x1453784c0, frees via +0x38, default-inits new records (two identity 4x4 matrices at +0x00/+0x40, rest zero); returns 0. Callers Game_Vfx_FillWheelParamEntry 0x143b20b80 and Game_Vfx_BuildWheelParamRecord 0x1445ac280 (wheel meaning from caller names)."
  },
  "signature": {
   "id": "game.vfx_wheel_param_vector_resize",

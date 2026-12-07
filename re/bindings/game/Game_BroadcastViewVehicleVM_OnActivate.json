@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1419fd070.c;xref:0x145725b38",
-  "notes": "Screen-VM slot 13 (OnActivate) of vt 0x145725ad0: creates 'viewed_vehicle' node, reads broadcast intros config (Game_Read_BroadcastIntrosConfig), subscribes MessageBroadcastSetViewVehicle / MessageBroadcastResetViewVehicle (Ne_Subscribe_BusMessage), sets ThumbnailSystem reason 7 (+0x140 or 0x80). Addon: broadcast/spectator view-vehicle switch messages. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3204)"
+  "notes": "Vtable slot (cell 0x145725b38, next-but-one cell 0x145725b48 is OnDeactivate 0x1419fdbe0; 'viewed_vehicle' string 0x145725b90). Sets +0x2c8=0xff, builds a 0x3d8 bindings object into +0x2c0 (0x141841a70), optional THUMBNAIL_SYSTEM request when a thumbnail flag is set, registers this+0x268 in a list, subscribes bus messages MessageBroadcastResetViewVehicle and MessageBroadcastSetViewVehicle via 0x143987810, then reads 23 BroadcastIntros config entries with 0x1419fe120."
  },
  "signature": {
   "id": "game.broadcast_view_vehicle_v_m_on_activate",

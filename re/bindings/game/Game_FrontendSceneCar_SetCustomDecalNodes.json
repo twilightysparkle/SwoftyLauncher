@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428aa420.c;xref:0x1428b2899",
-  "notes": "Car: Clear All / Setting Custom Decal Nodes (car +0x7280 decal node set, model decal table [this+0x78]+0x250). Jump from 0x1428b2899. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2977)"
+  "notes": "Whole body read. Runs only if byte this+0x94 == 2 and ptr +0x7268 set; verbose log 'Setting Custom Decal Nodes' (channel FRONTEND_SCENE_CAR_VERBOSE); if +0x7280 and flag (this+0xa0 or 0)+0x67b0 set, looks up an object in table (this+0x78->+0x250)+0x38+idx*0x10; when its byte +0x55 is 0 and (+0x7268)->+0x20 bit 2 set logs 'Clear All Decal Nodes' and calls Game_CustomisationDecals_BeginApplyLivery 0x142a97190. Reached by tail-jump from Game_FrontendSceneCarManager_SetCarDecalNode."
  },
  "signature": {
   "id": "game.frontend_scene_car_set_custom_decal_nodes",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e8c270.c;xref:0x142e8dfbb",
-  "notes": "(group,stream): count 0..15 (0x143925660), grows the 0x6c-byte set vector (+0x10..+0x20, allocator +8); each new set: +0 = 0, +4 = group id (group+0), +8 = index; then Car_TyreSets_ReadSetEntry per set, stops on failure. Logs TYRES/V '%s: %d tyre sets, ok: %d'. Caller 0x142e8deb0. (lane owner review requested)"
+  "notes": "Read in full. Net/bitstream deserialise of tyre sets: resets vector end(+0x18)=begin(+0x10) of param_1; reads count (4-bit field via 0x143925660, max 15) into vector of 0x6c-byte elements (grows via allocator vtbl +0x18, memcpy 0x1453784c0); logs 'TYRES/V' '%s: %d tyre sets, ok: %d' ('deserialize'); per element sets +4 = *param_1, +8 = index byte, zero rest, then reads fields with 0x142e897c0(elem, stream); returns all-ok."
  },
  "signature": {
   "id": "car.tyre_sets_deserialise_sets",

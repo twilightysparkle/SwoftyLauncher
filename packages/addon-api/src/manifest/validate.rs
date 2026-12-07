@@ -229,6 +229,16 @@ impl AddonManifest {
             c.validate(&self.options)
                 .or_else(|e| fail(format!("career_setup: {e}")))?;
         }
+        if let Some(c) = &self.career_setup_my_team {
+            c.validate(&self.options)
+                .or_else(|e| fail(format!("career_setup_my_team: {e}")))?;
+            if self.career_setup.as_ref().is_some_and(|d| d.route == c.route) {
+                return fail(format!(
+                    "career_setup_my_team: route {:?} is also the route of career_setup",
+                    c.route
+                ));
+            }
+        }
         if let Some(h) = &self.hub_tab {
             h.validate(&self.options)
                 .or_else(|e| fail(format!("hub_tab: {e}")))?;

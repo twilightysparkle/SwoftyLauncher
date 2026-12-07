@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143259ce0.c;xref:0x14325a4c7,0x14325aec0,0x14325b2f0",
-  "notes": "Marks a formation-lap vehicle record (car idx rec+1) local or remote by lobby slot vs local machine id; resets the parking fields when it becomes local. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2764)"
+  "evidence": "decomp:re/decomp/143259ce0.c;xref:0x14325a4c7,0x14325aec0,0x14325b2f0,0x14325b542",
+  "notes": "Whole body read. param_2 = state {byte[0] is-local, byte[1] vehicle index, 0xff = skip}. New value: idx < 0x20 -> table byte at +0x101+2*idx equals a vslot +0x18 result, else list count at +0x28 < 2 (session chain this[0x30]+0x88 -> +0x260). On change logs '[FORMATION_LAP] vehicle [%02d] is now local/remote.'; on remote->local clears bytes +0x18..+0x1a and +0x40; then stores the value. Better name: Game_NetFormationLap_UpdateVehicleLocality (bound record keeps its name)."
  },
  "signature": {
   "id": "game.net_formation_lap_set_vehicle_local",

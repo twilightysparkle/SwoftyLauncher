@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142970b40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Reset_RbMapSampleBuffers_5x3(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142972f00 (RacingPC lab re_groups/_decomp);xref:0x142972120",
-  "notes": "Calls own vtable+0x140, then walks the red-black map at self+0x398 in order. For each node it resets five groups (node+0x70,+0x80,+0x90,+0xa0,+0xb0): in each of the group's three buffers (+0x8,+0x18,+0x28) zeroes +0x20..+0x38 and +0x3c and sets end=begin (+0x10=+0x8), and zeroes group +0x30/+0x38. Context from caller: practice fuel management settings read; likely per-vehicle sample history."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142972f00 (RacingPC lab re_groups/_decomp);xref:0x142970b2c,0x142971110,0x142971120",
+  "notes": "Reached through jmp thunks 0x142971110/0x142971120 (vtable cells 0x1457b2b78/0x1457b2b80) and tail jmp 0x142970b2c from 0x14296fd60 (cell 0x1457b2b70). Calls this vfunc +0x140, then walks the MSVC red-black tree at this[0x73] (isnil byte +0x19); per node, for node fields [0xe],[0x10],[0x12],[0x14],[0x16] zeroes three sub-buffers (+0x20..,+0x3c=0, end ptr +0x10 = begin +8) and 16 bytes at +0x30. Better name: Game_Reset_MapEntryBufferTriples_5x3 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.reset_rb_map_sample_buffers_5x3",

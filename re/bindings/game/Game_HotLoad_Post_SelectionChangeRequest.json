@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14291a320",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_HotLoad_Post_SelectionChangeRequest(void *self, const char *name, void *a, void *b, void *c, uint32_t id, const void *opt_id, uint8_t flag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14291c6e0 (RacingPC lab re_groups/_decomp);xref:0x142239480",
-  "notes": "Clears the request block at self+0x2b8..+0x2e7, sets a bool VM node (+0x2a0) true, then fills the block: dirty flags +0x2b9.. set when name differs from the current one (strcmp), when the three pointers differ from the current career values (+0x2b0,+0xe10,+0xe18), when the packed id (+0x2be) or optional second id (+0x2c4) differ from the cached ones (+0x2e8..+0x2f2), and when flag*4 differs from byte +0xb6e. Posts bus message 0x457b8a40 carrying the block and calls func 0x142c78da0 with 2 or 3 depending on the +0x2b9 flag."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14291c6e0 (RacingPC lab re_groups/_decomp);xref:0x142238268",
+  "notes": "Clears flag block at this+0x2b8..0x2cf, compares new selection ptrs param_3/4/5 against current obj fields (+0x2b0,+0xe10,+0xe18 of this+0x270->+0x88->+0x260) and param_6/param_7 against cached +0x2e8/+0x2ee, sets dirty bytes, stores ptrs at +0x2d0/+0x2d8/+0x2e0, then posts bus msg (id bytes 0x7b69 0x45, payload ptr this+0x2b8) via Ne_Post_BusMessage and calls 0x142c76810. Better name: Ui_HotLoad_Post_SelectionChange (bound record keeps its name)."
  },
  "signature": {
   "id": "game.hot_load_post_selection_change_request",

@@ -17,6 +17,14 @@ use crate::{Error, Result, io_err, with_retry};
 pub(super) const STATE_PER_FILE: u64 = 2048;
 
 impl<'a> Installer<'a> {
+    pub(super) fn live_shader_path(&self) -> &'static str {
+        crate::content::shaders::LIVE_FILE
+    }
+
+    pub(super) fn loader_state(&self) -> (&'static str, String) {
+        (crate::stdlib::state::FILE, crate::stdlib::state::text(self.data))
+    }
+
     pub fn apply(&self, plan: &Plan) -> Result<()> {
         let mut hashes = phases::time("install.hashes_load", || Hashes::load(self.data));
         let out = self.apply_with(plan, &mut hashes);
@@ -26,10 +34,10 @@ impl<'a> Installer<'a> {
     }
 
     pub(super) fn apply_with(&self, plan: &Plan, hashes: &mut Hashes) -> Result<()> {
-        self.roll_back_with(false, hashes)?;
+        self.roll_back_with(false, false, hashes)?;
         // A live shader config left behind by a session that ended without its rollback is the launcher's
         // own; no session runs during an apply.
-        let live = self.path(crate::content::shaders::LIVE_FILE);
+        let live = self.path(self.live_shader_path());
         if live.is_file() {
             with_retry(&live, || crate::remove_placed(&live))?;
             for dir in live.ancestors().skip(1).take(2) {
@@ -45,14 +53,13 @@ impl<'a> Installer<'a> {
         let plan = if plan.loader.is_empty() {
             plan
         } else {
+            let (target, text) = self.loader_state();
             let file = self.data.join("state").join("core-state.json");
             let dir = file.parent().expect("has parent");
             std::fs::create_dir_all(dir).map_err(io_err(dir))?;
-            std::fs::write(&file, crate::stdlib::state::text(self.data)).map_err(io_err(&file))?;
+            std::fs::write(&file, text).map_err(io_err(&file))?;
             with_state = plan.clone();
-            with_state
-                .loader
-                .insert(crate::stdlib::state::FILE.to_owned(), file);
+            with_state.loader.insert(target.to_owned(), file);
             &with_state
         };
         let started = std::time::Instant::now();

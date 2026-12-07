@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/141ca43e0.c;xref:0x145741c48",
-  "notes": "LoadingScreenViewModel slot 13 (onScreenActivated): fills loading_tips_list, track / session / game_mode names, story chapter, branding_override, UI.ShowLoadingTips hints, then releases fade reason FrontEnd (bit 1) -> fade in. Callers: census steam 0x1ca43e0. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2675)"
+  "evidence": "decomp:re/decomp/141ca43e0.c;xref:0x145741c48,0x141c9a7e0",
+  "notes": "Pushes loading_info+0x550 branding_override to VM node. Better name: Ui_LoadingInfo_PushVM (bound record keeps its name)."
  },
  "signature": {
   "id": "game.loading_screen_v_m_on_screen_activated",

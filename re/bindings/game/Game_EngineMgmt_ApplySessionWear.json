@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_EngineMgmt_ApplySessionWear(void *engine_management, uint32_t driver, float amount, uint8_t flag)",
   "evidence": "decomp:re/decomp/1411d1560.c;decomp:re/decomp/1411cc850.c;xref:0x1436aeeaf,0x14996b6d7",
-  "notes": "EngineManagementComponent (career): finds the driver's 0xa60-byte power-unit record in mgmt+0x2a0..+0x2a8 by driver key (the entrant row's u32 at +0x50: id_lo, id_hi << 16), fits each slot's pending component (holder +0x28 state 2 -> 0x1411cf930, 1 -> 0x1411d00e0), then for amount (whole steps, min(amount,1) each) adds step x random(holder +0x3c, +0x40) to each fitted component's wear (holder +0x08 entries of 0x10, wear +0x04, fitted index +0x30; seven slots at record +0x18, 0x10 apart), clamped to [0, 0.999] (1.0 with flag), and copies the wear into the car (record +0x80 -> +0x58 -> +0x530 +0x254c..+0x2560, +0x538 +0x674). The range comes from 0x1411cc850 (human: config wear_rates.human_min/max x R&D and difficulty factors). Raised by native-1990 for the F1 1990 power-unit rules (doc:/mnt/work/.f1-1990/addon/native-requests.md#pu)"
+  "notes": "Params (this, id, ?, flag). Returns if flags at (+0x308)->+0xf0 or vt+0xa8 state==2. Finds record with matching type/id in vector +0x2a0 (stride 0xa60), resets 7 slots (kind 2 -> 0x1411cf930, kind 1 -> 0x1411d00e0), then for a count from 0x1411c9040 adds min(count,1)*(base+range*rand/2^32) to each slot value clamped to 0..(flag?1.0:0.9990), copies slot values to vehicle component +0x530 offsets 0x254c..0x2560 and +0x674. What the 7 values are (engine vs tyre) is not proven."
  },
  "signature": {
   "id": "game.engine_mgmt_apply_session_wear",

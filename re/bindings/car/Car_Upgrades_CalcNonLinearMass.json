@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "pat:log-channel-VEHICLE_UPGRADES_MASS;decomp:re/decomp/143535480.c;xref:0x142964507,0x142f5a9e4;kb:subsystems/car.md#mass",
-  "notes": "(Upgrades team model, owner). linear = sum over type metadata records (+0x1a38..+0x1a40 stride 0x20) of Car_Upgrades_CalcTypeMass; total = sum of the records' mass at full (+4); f = linear/total; returns linear + f*(f*target - linear) with target = Upgrades+0x50 ('Target mass at max'). Log channel VEHICLE_UPGRADES_MASS. Callers 0x142f5a5d0 (car mass for a pace/strategy estimate: fuel FuelTank+0x100 + Chassis Mass + this) and 0x142962f10 (garage/programme UI). It does not write the physics mass; the physics mass change is the radUpgradeWeightReduction block (Chassis/Mass op -)."
+  "evidence": "pat:log-channel-VEHICLE_UPGRADES_MASS;decomp:re/decomp/143535480.c;kb:subsystems/car.md#mass;xref:0x142964506,0x142f5a9e3",
+  "notes": "Sums FUN_1435352a0(+0x1a38 vector items, stride 0x20) as A and their float field +4 as B; if B!=0 returns (A/B*p50 - A)*(A/B)+A, else A; logs inputs when log hash 0x4db904b2 is active. Mass meaning not proven. Better name: Car_Unk_143535480 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.upgrades_calc_non_linear_mass",

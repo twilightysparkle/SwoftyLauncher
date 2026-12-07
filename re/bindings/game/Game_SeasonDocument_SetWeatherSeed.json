@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143098e90.c;pat:log-channel-NETWORK-WEATHERSEED;xref:0x143036a48,0x143099400,0x143099721,0x1430a86dd,0x1430a8c7a",
-  "notes": "regenerateWeatherAndTimeOfDaySeed (logged as %s()). Host/offline (doc+8 < 2) and a new value: doc+0x760 = QPC low 32 bits; if [doc+0x498]+0x4bc < 1: 0x143227630([[doc+0x420]+0xf8]) and dirty +0x766/+0x768 = 1. Then applyWeatherAndTimeOfDaySeed: component 0x14605afc0 of [[doc+0x420]+0x4f8]+0x1030 gets +0x2c4 = seed and, if +0x2a0 set, Sess_WeatherComponent_SetSystemRandomSeed (0x140bde3e0). (lane owner review requested) Better name: Game_SeasonDocument_RegenerateWeatherAndTimeOfDaySeed (bound record keeps its name)."
+  "notes": "Logs regenerateWeatherAndTimeOfDaySeed / setWeatherAndTimeOfDaySeed. If doc state (+8)<2: seed = u32(_DAT_1461089f8 + QueryPerformanceCounter) stored at +0x760 when changed; if [[+0x498]+0x4bc]<1 calls 0x143227630 and sets +0x766/+0x768. Then looks up weather component in [[+0x420]+0x4f8]+0x1030, writes seed to comp+0x2c4 and calls Sess_WeatherComponent_SetSystemRandomSeed (0x140bde3e0) if comp+0x2a0 set. Better name: Game_SeasonDocument_RegenerateWeatherTodSeed (bound record keeps its name)."
  },
  "signature": {
   "id": "game.season_document_set_weather_seed",

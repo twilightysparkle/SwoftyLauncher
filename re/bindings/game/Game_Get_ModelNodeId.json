@@ -63,7 +63,7 @@
    "item": "0x143a3d780",
    "claimed": "L2",
    "verdict": "agree",
-   "evidence": "decomp:work/verify_e/decomp/143a3d780.c;xref:0x14017f9fa,0x14017fa31,0x1401855f3,0x140198780 (999 call sites)",
+   "evidence": "decomp:work/verify_e/decomp/143a3d780.c;xref:0x14017f9fa,0x14017fa31,0x1401855f3,0x140198780",
    "notes": "V1080 djb2 hash (5381,*33+c) of C string, locked lookup in interned-name table, on miss copies string, appends {ptr,hash} and inserts into hash map; returns uint32 index -> name-id interning, proto uint32_t(const char*) matches"
   }
  ],

@@ -12,11 +12,28 @@ use super::{BAR_HEIGHT, Popover};
 use crate::shell::Shell;
 
 impl Shell {
-    pub(in crate::shell) fn popover_layer(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(in crate::shell) fn popover_layer(
+        &self,
+        p: Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let which = self.navigation.popover?;
         let panel = match which {
-            Popover::Notices => self.notices_panel(p, cx),
+            Popover::Notices => self.notices_panel(p, window, cx),
             Popover::Account => self.account_panel(p, cx),
+        };
+        let panel = div().absolute().top(fixed(BAR_HEIGHT)).right(px(8.)).child(panel);
+        let panel = if cx.reduce_motion() {
+            panel.into_any_element()
+        } else {
+            panel
+                .with_animation(
+                    ("topbar-popover", usize::from(which == Popover::Notices)),
+                    Animation::new(std::time::Duration::from_millis(140)).with_easing(ease_out_quint()),
+                    |el, t| el.opacity(0.7 + 0.3 * t),
+                )
+                .into_any_element()
         };
         Some(
             div()
@@ -28,7 +45,7 @@ impl Shell {
                     this.navigation.popover = None;
                     cx.notify();
                 }))
-                .child(div().absolute().top(fixed(BAR_HEIGHT)).right(px(8.)).child(panel))
+                .child(panel)
                 .into_any_element(),
         )
     }
@@ -97,7 +114,7 @@ impl Shell {
             .into_any_element()
     }
 
-    pub(super) fn notices_panel(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn notices_panel(&self, p: Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let status = self.notices();
         let history: Vec<crate::shell::notices::Entry> =
             cx.global::<crate::shell::notices::Notices>().entries().to_vec();
@@ -108,6 +125,7 @@ impl Shell {
             rows.push(
                 h_flex()
                     .id(SharedString::from(format!("notice-{i}")))
+                    .flex_shrink_0()
                     .gap(px(10.))
                     .p(px(12.))
                     .items_start()
@@ -131,11 +149,11 @@ impl Shell {
                             .child(n.text),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.navigation.popover = None;
                         if let Some(page) = page {
+                            this.navigation.popover = None;
                             this.open_page(page, cx);
+                            cx.notify();
                         }
-                        cx.notify();
                     }))
                     .into_any_element(),
             );
@@ -187,15 +205,24 @@ impl Shell {
                                 .ghost()
                                 .tap_sm()
                                 .label(tr("Clear all"))
-                                .on_click(cx.listener(|this, _, _, cx| {
+                                .on_click(cx.listener(|_, _, _, cx| {
                                     cx.update_global(|n: &mut crate::shell::notices::Notices, _| n.clear());
-                                    this.navigation.popover = None;
                                     cx.notify();
                                 })),
                         )
                     }),
             )
-            .child(v_flex().max_h(px(480.)).overflow_y_hidden().children(body))
+            .child(
+                v_flex()
+                    .id("notice-history-scroll")
+                    .max_h(
+                        (window.viewport_size().height - fixed(BAR_HEIGHT) - px(56.))
+                            .max(px(0.))
+                            .min(px(480.)),
+                    )
+                    .overflow_y_scroll()
+                    .children(body),
+            )
             .into_any_element()
     }
 
@@ -219,6 +246,7 @@ impl Shell {
         };
         h_flex()
             .id(SharedString::from(format!("history-{}", e.id)))
+            .flex_shrink_0()
             .gap(px(12.))
             .px(px(14.))
             .py(px(12.))
@@ -288,11 +316,16 @@ impl Shell {
         if popups.is_empty() {
             return None;
         }
-        if !self.popup_timer {
+        let next_expiry = popups
+            .iter()
+            .filter(|e| !e.note.sticky)
+            .map(|e| (e.at + crate::shell::notices::POPUP_FOR).saturating_duration_since(now))
+            .min();
+        if let Some(delay) = next_expiry.filter(|_| !self.popup_timer) {
             self.popup_timer = true;
             cx.spawn(async move |this, cx| {
                 cx.background_executor()
-                    .timer(std::time::Duration::from_millis(1200))
+                    .timer(delay.min(std::time::Duration::from_millis(1200)))
                     .await;
                 this.update(cx, |s, cx| {
                     s.popup_timer = false;

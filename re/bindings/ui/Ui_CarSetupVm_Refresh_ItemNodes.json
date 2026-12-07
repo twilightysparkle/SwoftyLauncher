@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_CarSetupVm_Refresh_ItemNodes(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140c1c490 (RacingPC lab re_groups/_decomp);xref:0x140c1bc60,0x140c1ce20",
-  "notes": "For the 42 setup items (stride 0x2c0 from vm+0x360): unsubscribes Car_Setup_OnValueChanged, sets each item's locked bool from the bitmask at setup+0x8 (setup = vm+0x268, forced false when vm+0x7e6a), writes value node = min + (max-min)*clamp(step/steps) using the int at setup + setup[1]*0x550 + 0x70 + i*4 and three per-item limit tables, writes 100 - value to the second node when the item unit string matches, re-subscribes, and calls Game_CarSetupVm_ShowParcFerme when all masked items are locked. Hook point for setup UI value display."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140c1c490 (RacingPC lab re_groups/_decomp);xref:0x140c1b77d,0x140c1c3b8,0x140c1c656,0x140c1ee0c,0x140c1ee9a,0x149a3b3f7",
+  "notes": "CarSetupVm refresh: unsubscribes Car_Setup_OnValueChanged 0x140c1e690 per node (stride 0x2c0 from +0x360), 42-item loop writes an enable bool (bit i of [[this+0x268]+8], unless +0x7e6a) and a lerped float into VM nodes, resubscribes, ends with ShowParcFerme 0x140c1bf00 when a bit mask is covered."
  },
  "signature": {
   "id": "ui.car_setup_vm_refresh_item_nodes",

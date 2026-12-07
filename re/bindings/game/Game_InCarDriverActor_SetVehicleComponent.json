@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14039a330.c;pat:log-message-cxx;xref:0x1403a7c74",
-  "notes": "DRIVER 'InCarDriverActor::setVehicleComponent %p %p'. Under lock +0x1218: +0x1248=veh; team (+4000) of the car; pose buffers (shared per team at 0x146045b20, refcount 0x146045ba0; own +0xfa8/+0xfb0), mirrored joints, 0x140399fa0 x4; +0x1250 = cast(veh+8, 0x146096430). (lane owner review requested)"
+  "notes": "Game string InCarDriverActor::setVehicleComponent %p %p (DRIVER log, hash-guarded). Under CRITICAL_SECTION obj+0x1218: stores param_2 at +0x1248, clears +0x12a0; if param_2 non-null and +0x228/+0x230 set: finds car index, allocates per-count buffers (globals 0x146045b20.., +0xfa8/+0xfb0), normalises/inverts vec4 arrays where weight>0 (types 1,3), calls FUN_140399fa0 x4; ends with +0x1250 = FUN_143f9b3c0(param_2+8, 0x146096430)."
  },
  "signature": {
   "id": "game.in_car_driver_actor_set_vehicle_component",

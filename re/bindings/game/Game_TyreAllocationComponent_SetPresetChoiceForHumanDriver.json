@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_TyreAllocationComponent_SetPresetChoiceForHumanDriver(void *component, uint32_t preset, int local_player)",
   "evidence": "decomp:re/decomp/140bce3b0.c;xref:0x141f37027",
-  "notes": "cxx=TyreAllocationComponent::setPresetChoiceForHumanDriver; log TYRES/V. Only reference: the UI thunk at 0x141f37027 (mov rcx,[rcx+0x680]; jmp). preset is the preset type, names table 0x14568e838: 0 Harder, 1 Balanced, 2 Softer (3 Max). local_player picks [[0x14604c2c8]+0x140]+0x198 (0) or +0x1a0 (else) for the local player id. Finds the human entrant in [component+0x278]+0x2e0..+0x2e8 (0x88 stride, matcher 0x14feb1940 on flag byte 0x10 = +0x4b), then its weekend allocation in component+0x2b0..+0x2b8 (0x10 stride, alloc at +8, +0 driver key byte 0x50 / word 0x52). Returns when 0x140bce940(component, alloc) is non-zero or alloc+0x04 already equals preset; else logs \"Tyres: Setting '%s' from UI for driver '%s'\", rebuilds the allocation with 0x142e8cd70(alloc, class, ..., preset, a code 0x0f..0x11, ...) and sets alloc+0xe8 = 1. Wrapped by f1_1990_brand.dll."
+  "notes": "Owns the TYRES/V strings 'TyreAllocationComponent::setPresetChoiceForHumanDriver()' and \"Tyres: Setting '%s' from UI for driver '%s'\". Finds a record in the 0x88-stride list at this+0x2e0..0x2e8 (matched by FUN_1431146d0) and the entry in the 0x10-stride list at +0x2b0..0x2b8 whose byte0 and u16@+2 equal record+0x50; returns early if FUN_140bce940 true or entry[1]==arg2; else logs (arg2<4 indexes name table 0x14568e838), calls FUN_142e8cd70, sets byte entry+0xe8=1."
  },
  "signature": {
   "id": "game.tyre_allocation_component_set_preset_choice_for_human_driver",

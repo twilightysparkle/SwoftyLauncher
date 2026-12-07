@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142a42040.c;xref:0x142a42933",
-  "notes": "logged method name returnVehicleToPitLaneEntry (class from the log channel); log channel GARAGE: '%s: vehicleId: %d' L2 2026-11-14 (engine-re round 2): decomp read; 1 reference(s) (0x142a42933); the body itself references 'GARAGE' / '%s: vehicleId: %d' / 'returnVehicleToPitLaneEntry'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Whole body read. (this, vehicleId): logs channel GARAGE 'returnVehicleToPitLaneEntry' '%s: vehicleId: %d' when enabled. Via [[[this+0x218]+0x28]+0x30]+0x88 -> +0x260 -> +0xf88: id<0x20 compares byte (+0x101+id*2) with a vcall result, else needs int +0x28 <= 1; if allowed builds a message {vtable 0x1457b9b90, id, 1} and sends it with 0x142a421e0. Then 0x1434cfc30([[this+0x218]+0x58], id). Returns 1 iff a vehicle with that id is in the vector this+0x1f8..0x200 (checked at +0x58/+0x68 -> +0xe8)."
  },
  "signature": {
   "id": "game.garage_return_vehicle_to_pit_lane_entry",

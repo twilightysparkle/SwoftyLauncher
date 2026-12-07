@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "int Game_Mfd_ErsDown(void *mfd_car_settings_vm)",
-  "evidence": "doc:re/db/subsystems/game.md;decomp:re/decomp/141534490.c;xref:0x142a8ebbb,0x1410dbb44",
-  "notes": "Mirror of Game_Mfd_ErsUp (assist check 0x1415344dc) (fuel-mix, static) | findings from PR #474 by vogtmarcel07-cloud | engine-re E1 2026-11-18: called by Game_GameMfdSystem_Update 0x142a8e070 on action 'ERS Mode Down' (handle 0x146078d40) and once from 0x1410db680; writes InputRecord+0x08 like ErsUp. | raised by engine-re with --force 2026-11-18 at user request (lane owner review requested)"
+  "evidence": "doc:re/db/subsystems/game.md;decomp:re/decomp/141534490.c;xref:0x142a8ebba",
+  "notes": "Reads a limit pair via vcall 0x268, if effective value is 0 and a UI state test passes, picks a step from table 0x1456f9428 over a bitmask at self+0xa80 and writes the new step; sets self+0xb80=6. No string supports the ERS claim."
  },
  "signature": {
   "id": "game.mfd_ers_down",

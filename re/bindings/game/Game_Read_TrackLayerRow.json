@@ -43,7 +43,7 @@
    "item": "Game_Read_TrackLayerRow",
    "claimed": "L2",
    "verdict": "agree",
-   "evidence": "decomp:own disasm 0x142e587e0-0x142e58980;xref:callers 0x142e5bd03,0x142e5bdc4 (in 0x142e58f20)",
+   "evidence": "decomp:own disasm 0x142e587e0-0x142e58980;xref:callers 0x142e5bd03,0x142e5bdc4",
    "notes": "V11003 statId byte -> +0xc; +0x10 = XOR-deobfuscated string from 0x1445a3900 (row key); worldAssetGroup field -> +0x18; worldEri field -> +0x20"
   },
   {

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141c2c930",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_InstantRaceSetup_Rebuild_Kind3Choices(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c2e530 (RacingPC lab re_groups/_decomp);xref:0x141c2db00",
-  "notes": "When (vm+0x270)->+0x80->+0x38 exists: clears the choice list of option kind 3 (map at +0x20), gets parallel display-name and value string vectors from FUN_140ba6bd0 (instant race object vm+0x2c0), creates one child per entry with \"display_name\", \"value\" and \"enum_value\"=index, selects element 0, calls FUN_141c2ff20 and resets instant race +0x2a1=0 and +0x2a2=0x3fff0000 (invalid packed id). Better context needed: FUN_140ba6bd0 to say which list (likely drivers) this is."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c2e530 (RacingPC lab re_groups/_decomp);xref:0x141c2c477",
+  "notes": "Gets the option node of kind 3 (lookup key byte 3 in option map at this+0x270+0x20, node ptr at +0x28), builds id and text lists with Game_InstantRace_BuildEntrantChoiceLists (this+0x278, this+0x2c0), then for each choice creates a child VM node and sets string 'display_name', string 'value' and int 'enum_value'=index. Publishes the list node through Ne_Property_SetUIDBRefIfChanged on the node at +0x48, calls Ui_InstantRaceSetup_Refresh_ChoiceTexts, resets state at *(this+0x2c0)+0x2a1/+0x2a2. Caller is Game_InstantRaceSetup_OnCommandRaised."
  },
  "signature": {
   "id": "ui.instant_race_setup_rebuild_kind3_choices",

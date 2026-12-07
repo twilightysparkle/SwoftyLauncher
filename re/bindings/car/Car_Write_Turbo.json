@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b6630.c;xref:0x145bfbdd8",
-  "notes": "VTF Turbo: BoostEfficiencySpline, zeroBarRate, maxBoostRate, MaxBoost, relativeSize, acceleration, Deceleration. Correction: this is the serialiser (component data vtable slot 3): it writes the section back as XML through the writer object's vtable (+0x28 begin element, +0x68 attribute, +0x78 end, +0x98 comment); the field list above is what it writes. The reader is slot 2 (Game_Read_VtfFloat by name, values stored XOR-obfuscated). | car-b: writes BoostEfficiencySpline, zeroBarRate +0x2b8, maxBoostRate +0x2bc, MaxBoost +0x2c0, relativeSize +0x2c4, acceleration +0x2c8, Deceleration +0x2cc (data offsets, plain floats)"
+  "notes": "Vtable cell 0x145bfbdd8 (previous cell 0x1446b6580 = sibling slot, as for other Car_Write_ VTF serialisers). Writer object vtable +0x28 begin element 'Turbo', +0x98 comment 'Boost pressure engine efficiency factor spline', spline 'BoostEfficiencySpline' (this+0x10) via 0x14466d150, comment 'Dynamics constants', then attributes 'value' for zeroBarRate (+0x2b8), maxBoostRate (+0x2bc), MaxBoost (+0x2c0), relativeSize (+0x2c4), acceleration (+0x2c8), Deceleration (+0x2cc) each with +0x68 value, +0x78 end."
  },
  "signature": {
   "id": "car.parse_turbo",

@@ -42,8 +42,12 @@ const runtime::Sig S_PAUSE{"Game_App_SetPauseReason", "41 57 41 56 41 54 56 57 5
 // Game_Camera_SetForViewport writes the selected type from AL and the viewport index is in EDI.
 const runtime::Sig S_VIEWPORT_CAMERA{"site_Game_ViewportCameraTypeStore",
                                      "42 88 44 ED 20 48 8B 4E 30 4D 8D 7E 18 4C 89 FA 41 89 F8", 0x45394e2};
+// EA 1.0.145: Game_Camera_SetForViewport has the same 308 instructions as on Steam 1.0.145 in a decrypted image (only
+// the rip-relative and call targets differ), the store sits at the same +0x3f2 from its start, and both patterns
+// match once. The trackside test below compares a Steam getter address, so EA reads trackside cameras as OTHER.
 constexpr runtime::build_proof::Proof VIEWPORT_CAMERA_LAYOUT{
-    "the primary viewport camera type", runtime::build_proof::bit(runtime::build_proof::Build::steam_1_0_145)};
+    "the primary viewport camera type", runtime::build_proof::bit(runtime::build_proof::Build::steam_1_0_145) |
+                                            runtime::build_proof::bit(runtime::build_proof::Build::ea_1_0_145)};
 constexpr runtime::build_proof::Gate VIEWPORT_CAMERA_GATE{"active viewport camera", &VIEWPORT_CAMERA_LAYOUT};
 
 // This game reader loads the current camera owner and reads its primary camera at +0x98.

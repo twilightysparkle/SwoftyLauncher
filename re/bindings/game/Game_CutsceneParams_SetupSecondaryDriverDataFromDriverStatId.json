@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14022fe10.c;pat:log-message-method;xref:0x142d4cbcd,0x142d7922d,0x142d831c5,0x142d840b3,0x142d84114",
-  "notes": "(params, driverStatId u32): logs CUTSCENE_PARAMS 'setupSecondaryDriverDataFromDriverStatId(driverStatId %s) [%s]'; if id>>16 != 0x3fff stores it at params+0x46, finds the participant ([[...+0x260]+0x2e0..+0x2e8], stride 0x88, +0x50 u8/+0x52 u16) and sets params+0x16c = 0x142f34240([g 0x14601f5c8+0x98]+0x988, participant+0x82); returns 1, else 0. 0x142d831c5 is a tail jmp. (lane owner review requested)"
+  "notes": "Whole body read. Log string 'setupSecondaryDriverDataFromDriverStatId(driverStatId %s) [%s]' (channel CUTSCENE_PARAMS). If param_2>>16 != 0x3fff: stores param_2 at this+0x46, scans the entry list at (session->+0x260)+0x2e0..0x2e8 (stride 0x88) for u16 +0x52 == hi16 and byte +0x50 == low byte; on hit writes this+0x16c from 0x142f34240 (entry byte +0x82) and returns 1, else 0."
  },
  "signature": {
   "id": "game.cutscene_params_setup_secondary_driver_data_from_driver_stat_id",

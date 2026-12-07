@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140386320.c;xref:0x145622ec8",
-  "notes": "cxx=GarageCrewInstanceLogic::StateSendCarToTrack_P3; log channel GARAGECREW: 'GarageCrewInstanceLogic::StateSendCarToTrack_P3::processEvent unexpected %d %s' L2 2026-11-14 (engine-re round 2): decomp read; 1 reference(s) (0x145622ec8); the body itself references 'GARAGECREW' / 'StateTransition setNextState %s' / 'GarageCrewInstanceLogic::StateSendCarToTrack_P3::processEvent unexpected %d %s' / 'ERequest_SendCarToTrack_Inst'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Logic state StateSendCarToTrack_P3 processEvent (log 'processEvent unexpected %d %s'). Front queued event (this+0xa0/+0xa8, 0x18-byte entries, id at +0x14): id 5 -> next state 1, logs 'StateTransition setNextState', pops queue; id 6 -> next state 4, current=this+0x30, posts a bus message via Ne_Post_BusMessage; id 2 and others -> unexpected-event log with ERequest_* name table 0x1456248a8. Early return if [this+0x78]+0x88 vslots 0x30/0x38 report busy. Better name: Game_GarageCrewInstanceLogic_StateSendCarToTrack_P3_ProcessEvent (bound record keeps its name)."
  },
  "signature": {
   "id": "game.garage_crew_instance_logic_state_send_car_to_track_p3",

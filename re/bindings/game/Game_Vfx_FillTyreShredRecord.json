@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143b214d0.c;xref:0x1445ad575",
-  "notes": "Read in full: if +0xf0cc8: entry by idx param_3+0x20 in [this+0xf0d40]; entry+0x12d3 = [param_3[3]+0x32]; when resources param_2+0xd0/+0xe0 change or list empty re-resolves handles (+0xe0/+0xe8) and copies the u16 list to [entry+0x1190]; copies param_2+0x60..+0xc8 to entry+0x50..+0xb8 and matrix [param_3]+0x20 to entry+0x10. Caller 0x1445acb00 (shred path). (lane owner review requested)"
+  "notes": "If this+0xf0cc8 set: entry = table [this+0xf0d40 +8] element index param_3 u32 at +0x20; stores byte (param_3[3]+0x32 or 0) at entry+0x12d3. If entry's u16 list (+0x1190), +0xc0/+0xd0 pairs differ from param_2+0xd0/+0xe0 refreshes them (refcounts at +0x18 of the two resources, copies u16 pairs from param_2+8..+0x10 into the vector). Always copies 7 x 16 bytes param_2+0x60..0xc8 to entry+0x50..0xb8 and 64 bytes from *param_3+0x20..0x58 to entry+0x10..0x48. Caller Game_Vfx_UpdateWheelTyreInstance."
  },
  "signature": {
   "id": "game.vfx_fill_tyre_shred_record",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143141190.c;pat:log-message-cxx;xref:0x14313ff3c,0x143141899,0x143145519",
-  "notes": "Read in full (this, packed id, info): looks up the stored customisation (0x14246dcb0); none -> 'Could not find vehicle customisation for stat id'; if 0x1424f9da0(stored, info) reports a difference -> logs 'VehicleCustomisationChanged changes found', writes via 0x142477900 and logs failure when the result is not in {0,2,4}. Callers 0x14313fd70, 0x143141710, 0x143145350. (lane owner review requested)"
+  "notes": "Own method string network::VehicleCustomisationReplicationManager::reconcileVehicleCustomisationInfo. param_2 = PackedStatId (low 14 bits index, bits 14-15 kind). Looks it up with 0x14246dcb0; null -> NETWORK-ENTRANTS \"Could not find vehicle customisation for stat id\". Else 0x1424f9da0(cust,param_3) false -> logs \"changes found\" and calls 0x142477900(mgr,id,param_3); result not in {0,2,4} logs \"update was unsuccessful\"."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_reconcile_vehicle_cust",

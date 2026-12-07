@@ -92,6 +92,19 @@ impl Global for Notices {}
 
 impl Notices {
     pub(crate) fn add(&mut self, note: Notification, at: Instant) -> u64 {
+        if let Some(last) = self.entries.first()
+            && !last.read
+            && !last.popped
+            && note.action.is_none()
+            && last.note.action.is_none()
+            && note.kind == last.note.kind
+            && note.title == last.note.title
+            && note.message == last.note.message
+            && note.sticky == last.note.sticky
+            && at.saturating_duration_since(last.at) < POPUP_FOR
+        {
+            return last.id;
+        }
         let id = self.next;
         self.next += 1;
         self.entries.insert(
@@ -198,6 +211,23 @@ mod tests {
         n.mark_read();
         assert_eq!(n.unread(), 0);
         n.add(note("c"), t);
+        assert_eq!(n.unread(), 1);
+    }
+
+    #[test]
+    fn repeated_passive_notices_do_not_inflate_the_badge() {
+        let mut n = Notices::default();
+        let at = Instant::now();
+        let first = n.add(note("Download complete"), at);
+        assert_eq!(
+            n.add(note("Download complete"), at + Duration::from_secs(1)),
+            first
+        );
+        assert_eq!(n.unread(), 1);
+        assert_ne!(n.add(note("Download complete"), at + POPUP_FOR), first);
+        n.mark_read();
+        n.add(note("Download complete"), at + POPUP_FOR);
+        assert_eq!(n.entries().len(), 3);
         assert_eq!(n.unread(), 1);
     }
 

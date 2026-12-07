@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_Idf_Destroy_SceneHolder(void *allocator, void *holder)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144196660 (RacingPC lab re_groups/_decomp);xref:0x1441966f0",
-  "notes": "Deleter: if holder is non-null destroys the owned scene node at holder+0x8 (FUN_144194060, the same dtor used for 0x170-byte scene nodes) and frees it via the allocator at holder+0x10, frees the vector storage at holder+0x18..+0x28, then frees holder itself via allocator vtable +0x38."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144196660 (RacingPC lab re_groups/_decomp);xref:0x144194abc",
+  "notes": "Error-path cleanup in Ui_Idf_ParseSceneList 0x144194120 (call at 0x144194abc on the 0x38 holder it just allocated). p2+8 scene node: Ui_Idf_SceneNode_Destroy then free via allocator p2+0x10 vtbl+0x38; clears +8; frees vector +0x18..+0x20 and zeroes +0x18..+0x30; finally tail-calls p1 allocator vtbl+0x38(p1,p2) to free the holder."
  },
  "signature": {
   "id": "ui.idf_destroy_scene_holder",

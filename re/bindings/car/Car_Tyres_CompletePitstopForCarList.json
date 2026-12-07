@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403b7060.c;xref:0x141323d87,0x143584695",
-  "notes": "For each car index in byte list this+0x160 (count this[0x2d]): TyreSystem ([g 0x14604c2c8+0x278], vector +0x110..+0x118 of per-car tyre components) -> pitstopComplete body 0x142e94780 on that car's tyre component (assert 'pitstopComplete failed, m_tyreList[%d] is null' if missing); then clears flag +0xf70 of the car entity component (Ne_Entity_FindComponent type 0x146ce8b00) and calls 0x142e93f50([this->+0x3c0]+0x88, car). Called from Game_StoryCarPlacement_LogPlacements and 0x1435844d0. Addon: shows how to force-complete a tyre change for teleported/placed cars. | #587: L2 by lead-authorised promotion for lane owner car-re (independent agree V2857)"
+  "notes": "Whole body read. Iterates the byte list at this+0x160 (count this[0x2d]); per car idx: if the tyre list slot (global session->+0x278 vector at +0x110) is null logs 'TyreSystem::pitstopComplete failed, m_tyreList[%d] is null', else calls 0x142e94780; then clears byte +0xf70 of a component from the vector at (this->+0x3c0)->+0x78 and calls 0x142e93f50 on (this->+0x3c0)->+0x88 with idx. Better name: Car_TyreSystem_PitstopCompleteForCarList (bound record keeps its name)."
  },
  "signature": {
   "id": "car.tyres_complete_pitstop_for_car_list",

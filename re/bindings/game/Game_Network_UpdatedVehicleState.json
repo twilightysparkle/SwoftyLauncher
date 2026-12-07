@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143259920.c;pat:log-channel-NETWORK;xref:0x14ffbdc03",
-  "notes": "Message handler: looks up vehicle id msg+0x10 in a hash map at this+0x78..; creates an entry if missing (logs \"[FORMATION_LAP] created vehicle\"), copies msg+0x28..+0x48 into it, sets +0x50=1, logs \"updated vehicle [%02d] state(%s)\" with parked_on_grid/on_track from msg+0x2a. (lane owner review requested) Better name: Game_Network_FormationLap_OnVehicleStateMessage (bound record keeps its name)."
+  "notes": "Flat hash map (this+0x78..0xcc) keyed by byte at param_2+0x10: lookup; if absent allocates a node (key at +0, u16 key<<8 at +0x10), inserts (insert failure case 0 -> error call 0x143318200 + trap) and logs created; then copies 5 qwords param_2+0x28..0x48 into node +0x28..0x48, sets node+0x50=1 and logs updated. Log strings: [FORMATION_LAP] created/updated vehicle [%02d] state(%s), state = on_track if param_2+0x2a==0 else parked_on_grid. Only ref is lea in 0x14ffbd990. Better name: Game_FormationLap_UpsertVehicleState (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_updated_vehicle_state",

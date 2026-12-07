@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1441011a0.c;xref:0x1440c5ad7,0x1440c6a20,0x1440c6c57,0x1530684d4",
-  "notes": "(body): under world CS [[body+0x368]+0x60]: unlink from world list (flag +0x471 bit0, links +0x2f0/+0x2f8, head world+0x90); delete chains +0x360/+0x350/+0x358 (vcall 0); remove contacts in +0x460 referencing the body (count +0x468); island 0x1440c2b60/0x1440c1c80; unlink +0x330/+0x338 and +0x310/+0x318 lists, +0x320/+0x328 if bit1; clears world+0x50. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1441011a0.c;xref:0x143168d8d,0x1440c5ad7,0x1440c6a20,0x1440c6c57,0x1530684d4",
+  "notes": "Body read. Under owner CRITICAL_SECTION (param_1+0x368 ->+0x60): unlinks node from doubly linked lists at +0x2f0/+0x2f8, deletes child objects lists +0x360/+0x350/+0x358 (vtbl[0](obj,0)), unlinks joint-like items (type nibble 3 at +0x83) from +0x460 list, removes self from lists +0x330/+0x338, +0x310/+0x318, +0x320/+0x328 and clears owner +0x50 if self."
  },
  "signature": {
   "id": "car.rigid_body_destroy_and_unlink",

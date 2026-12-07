@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_InstantRace_SetupTrackList(void *comp)",
-  "evidence": "decomp:re/decomp/140ba28d0.c;xref:0x140ba52ca",
-  "notes": "INSTANT_RACE: logs '-------------Setting up track list...-------------', clears the VM list (0x14420cd60), picks the source list comp+0x2a0 or comp+0x368 (flag comp+0x292), walks TrackDataSystem ([comp+0x4f0]) +0x28..+0x30 records (count >> 4) with helpers 0x140ba4a10 / 0x140ba4c40, fills 'track_%u' entries (0x140d2b290), shuffles with a time-seeded RNG (0x14534f548(0)) and logs '-------------End Track list-------------'. Only caller 0x140ba52ca. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/140ba28d0.c;xref:0x140ba52c6",
+  "notes": "Brackets with INSTANT_RACE log lines 'Setting up track list' / 'End Track list'. Picks mode byte (+0x2a0 or +0x368), then builds shuffled index list (mt-style PRNG seeded by FUN_14534f548) over tracks in table at obj(+0x278)+0xf58, and walks it checking each against list at obj(+0x2b0)+0x50 (float +0x68 vs 1.0); on miss logs 'track_%u' and calls func_0x140d2b290."
  },
  "signature": {
   "id": "game.instant_race_setup_track_list",

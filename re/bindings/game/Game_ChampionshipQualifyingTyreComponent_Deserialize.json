@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140b87b40.c;pat:log-message-cxx;xref:0x145674548",
-  "notes": "Vtable cell 0x145674548. Own log 'ChampionshipQualifyingTyreComponent::deserialize()'. Optional tagged-stream check (ranged read must be 3), skips an 8-bit header, reads 10 entries via Ne_BitReader_ReadPackedEntryKey into this+0x30..+0x9c (step 0xc); sets stream error flag +0x28 on failure. (lane owner review requested)"
+  "notes": "Log 'ChampionshipQualifyingTyreComponent::deserialize()'. Reads from bit stream p3 (optional header via 143925660, fields at +0x1c..0x29), reserves 8 bits, then calls 140b87cc0 on 10 sub-records at p1+0x30 stride 0xc. Returns 1 ok; sets error byte +0x28 and returns 0 on underrun. Vtable cell."
  },
  "signature": {
   "id": "game.championship_qualifying_tyre_component_deserialize",

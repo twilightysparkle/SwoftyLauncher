@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1420059c0.c;xref:0x145764c80",
-  "notes": "Car customisation vfunc (slot 0x145764c80): clears car dirty flag (0) and posts bus message. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2942)"
+  "notes": "Looks up entry via 1417eea00(p2); if valid clears byte +0x6b50 of car at p1+0x290 and posts a bus message (payload vtable 14576beb8) when flag +0x9f is 0. Logs 'Setting Car [%u] Dirty' / 'Car not ready'. Name 'Off' rests on store of 0 only."
  },
  "signature": {
   "id": "game.car_customisation_mark_car_dirty_off",

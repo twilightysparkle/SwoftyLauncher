@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_Ers_OverrideModeSystem_Update(void *sys)",
   "evidence": "decomp:re/decomp/142517580.c;doc:re/db/subsystems/game.md;xref:0x1457907d8",
-  "notes": "Update(sys, dt), skipped if dt+0x34/+0x36. Blocked by SC ([+0x68]+0x108 in 1..2), cars in state 0xe/0xf, 0x1436183e0/0x1436184e0, or wetness > [+0x60]+0xfcc. Per car [veh+0x5a8]: progress +0x1a54/+0x1a58, gap ahead +0x1a5c; zone settings (+0x1980/+0x19a8: +0x14 detect, +0x18 activate, +0x1c max gap) -> flags +0x1a60..+0x1a63 unless +0x1a71. Race-wide +0x89 change: 'overtake_mode_enabled/disabled', posts vt 0x145793680/690. (lane owner review requested)"
+  "notes": "Read in full. Vtable cell 0x1457907d8 (neighbours 0x142516cb0, 0x1425172c0 are code). Skips when ctx+0x34 or +0x36 set. Over the driver list (+0x38..+0x40) per-car ERS state at [[car+0x18]+0x5a8]: +0x1a54/+0x1a58/+0x1a5c floats, flags +0x1a60..+0x1a63, skipped when +0x1a71. When local flag +0x28 is set and byte +0x89 changes: posts string 'overtake_mode_enabled'/'overtake_mode_disabled' via 0x142a4bdb0 (if global +0xc4==0 or +0xbc>=5.0) and bus message via Ne_Post_BusMessage 0x1439876c0 (payload vtable 0x145793680 / 0x145793690)."
  },
  "signature": {
   "id": "game.ers_override_mode_system_update",

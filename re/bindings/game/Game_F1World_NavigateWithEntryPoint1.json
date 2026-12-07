@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1417c37e0.c;xref:0x145709520",
-  "notes": "UI callback (vtable 0x145709520): VMF1WorldEntryHelper::setEntryPoint(1) inlined (g_F1WorldEntryPoint u32 0x146066c74 = 1), then pushes a screen via navigator vcall +0x80 (mode 4) and clears a held handle +0x20. Entry points seen: 0 hub/activity, 1 navigation from a sub screen, 3 ranked division search, 4 activity container exit/onboarding. Addon: read 0x146066c74 to know how F1 World was entered. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2447)"
+  "notes": "Vtable cell 0x145709520 (twin of Game_F1WorldScreen_NavigateEp1 0x141b958d0). Writes global 0x146066c74=1 (inlined VMF1WorldEntryHelper::setEntryPoint, trace-gate key 0x7c7c88cb, log strings \"GAME\" / \"%s: %d\" / \"static void game::VMF1WorldEntryHelper::setEntryPoint(...)\"), then vt+0x80 on navigator *[this+0x10] with route this+8 and arg block {4,0,0}, drops the returned handle and releases the refcounted ptr at (this+0x18)+0x28."
  },
  "signature": {
   "id": "game.f1_world_navigate_with_entry_point1",

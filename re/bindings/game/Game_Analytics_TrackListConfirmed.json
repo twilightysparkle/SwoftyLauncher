@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140734e70.c;pat:log-channel-TELEMETRY;xref:0x1406e5304,0x1406febca",
-  "notes": "Loops track list entries, one record each. Bus handler: lea 0x1406e5304 in subscribe-all 0x1406d8470 (->0x143987810), lea 0x1406febca in unsubscribe-all 0x1406fd6c0. Allocs 0x90 record (ctor 0x1405cf3c0), copies msg fields, baseCtx by 0x14077bb90 'track_list_confirmed_record', pushed to static queue (guard 0x14604d3f8) under CS; logs TELEMETRY 'Track List Confirmed'. (lane owner review requested)"
+  "notes": "Address taken by lea at 0x1406e5304 (in Career_Report_RnDTelemetry, 0x1406d8470) and 0x1406febca (in 0x1406fd6c0, next to Game_Analytics_UnregisterMessageHandlers): delegate registration. Makes a session GUID (CoCreateGuid hashed to u64), then for each entry of the confirmed track list (vector at owner+0x288..+0x290, byte +0x278 indexes table +0x28) allocates a 0x90-byte record (tag unknown), Game_Analytics_TrackListConfirmedRecord_Ctor, sets guid +0x60, index +0x88, string from track+0x78, posts via 0x14077bb90 as track_list_confirmed_record and pushes into the static analytics queue (cap 64 entries; first use calls Game_ElasticReporter_QueueEvent). Logs TELEMETRY 'Track List Confirmed' if enabled. Returns 0."
  },
  "signature": {
   "id": "game.analytics_track_list_confirmed",

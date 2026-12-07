@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1406ae1e0.c;xref:0x1406adf9a,0x1406ae403,0x1406ae928,0x1406aee39,0x1406aef89,0x141fa6752",
-  "notes": "(cam, out byte vector): out uses allocator cam+0; for each entry of [cam+0x70]+0x108..+0x110 (first byte = vehicle index) that passes Game_ReplayCamera_IsVehicleSelectable, push_back the index (grow 1.5x). Callers 0x1406adf50, 0x1406ae360, 0x1406ae910, 0x1406aee20, 0x1406aef70, 0x141fa66f0. (lane owner review requested)"
+  "notes": "Whole body read. Output vector (param_2) of u8 vehicle indices, allocator *param_1. Iterates the pointer list at (this[0xe])+0x108..0x110; for each non-null entry whose first byte passes 0x1406ae510 (Game_ReplayCamera_IsVehicleSelectable) appends that byte (1.5x growth via allocator vslot +0x18, old block freed via +0x38)."
  },
  "signature": {
   "id": "game.replay_camera_build_selectable_vehicle_list",

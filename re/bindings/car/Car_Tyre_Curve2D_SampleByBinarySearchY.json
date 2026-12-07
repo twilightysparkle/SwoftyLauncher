@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e7c410.c;xref:0x142e7c089,0x142e7c09f,0x142e7c10b,0x142e7c121",
-  "notes": "(curve, y in xmm1): inverse lookup: binary search of 0x28-byte keys by the first pair's y, then of pairs by y; interpolates x (clamped) and returns key[0] + x. All calls in Car_Tyre_SampleCurveSet2KeyLerp 0x142e7bfa0. (lane owner review requested)"
+  "notes": "Two-level binary search: outer array stride 0x28 compared on *(entry+0x10)->+4, inner points (8-byte x,y pairs); linear interpolation with clamping, returns base+value. Input arrives in xmm0 (decomp shows in_ZMM1)."
  },
  "signature": {
   "id": "car.tyre_curve2_d_sample_by_binary_search_y",

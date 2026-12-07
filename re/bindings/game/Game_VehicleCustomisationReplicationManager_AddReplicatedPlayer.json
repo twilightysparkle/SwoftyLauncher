@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143141420.c;xref:0x14313feac,0x14314019f",
-  "notes": "addReplicatedPlayer for vehicle customisation (liveries): map this+0x40, value short at entry+0x70; returns the stored id. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2617)"
+  "evidence": "decomp:re/decomp/143141420.c;xref:0x14313feac,0x143140063,0x14314019f",
+  "notes": "(this,player,u16 v): Ne_HashMap_TryEmplace_UserKey_U16 0x143141b20 on map this+0x40 with key player; if the key existed returns v only when the stored u16 (+0x70) equals v, else the default u16 at 0x1460447f2. If newly inserted: logs 'network::EntrantReplicationManager::addReplicatedPlayer(const PlayerDescription &)' (NETWORK-ENTRANTS, '%s: player: %s') under key 0x869e8633 and inserts the player into the set at [this+0x10]+0x60 via 0x143121870."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_add_replicated_player",

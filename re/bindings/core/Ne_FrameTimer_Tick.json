@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_FrameTimer_Tick(void *timer)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143fb21e0 (RacingPC lab re_groups/_decomp);xref:0x1443c2b30,0x1446fd470",
-  "notes": "Computes raw dt = (now - last +0x98) / frequency +0xa8 into +0x78 (now is override +0xa0 or QPC), then by mode +0x48: 3 = exponential smoothing with factor +0x80, 4 = fixed step +0x68, 5 = fixed step plus Sleep(100), 6 = mean of the last 7 samples (+0x10..+0x40, index +8). Clamps to max +0x60 when +0x89 is set, stores final dt at +0x70 and updates +0x98. Hook +0x70 or +0x68 to change the step used by the game and FFB threads."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143fb21e0 (RacingPC lab re_groups/_decomp);xref:0x1443c0970,0x1443d4a70,0x1446fac48",
+  "notes": "dt = (QPC (or frozen +0xa0) - last +0x98)/freq +0xa8 stored at +0x78; switch mode byte +0x48: 3 = lerp to previous (+0x70) by factor +0x80 (first tick flag +0xb0 resets), 4 = fixed +0x68, 5 = fixed +0x68 plus Sleep(100), 6 = 7-sample moving average ring (+0x10..+0x40, index +8 mod 7, *0.142857); optional clamp to max +0x60 when +0x89. Stores +0x70, last=QPC+_DAT_1461089f8 at +0x98 (and +0xa0 if frozen)."
  },
  "signature": {
   "id": "core.frame_timer_tick",

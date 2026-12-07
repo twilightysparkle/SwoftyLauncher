@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1406ae510.c;xref:0x1406adf7d,0x1406ae273,0x1406ae38d",
-  "notes": "(cam, idx): false for 0xff; false if idx < 0x1b, flag bit0 of +0x10 and state ([cam+0x68]+0x68+idx*0x10)->+4 in mask 0x3f01 (<0xe). Else vehicle [cam+0x58]+0x28[idx] component (0x143f9b3c0, type 0x146ce8b00): false if flag bit1 and bit [+0x2c] of comp->+0x58 +0x9f0c set, or flag bit2 and float comp->+0x58 +0x9ebc[+0x2c] < 0.75; otherwise true. Callers 0x1406adf50, 0x1406ae1e0, 0x1406ae360. (lane owner review requested)"
+  "notes": "(this,byte idx) bool: false if idx==0xff or (idx<0x1b, flags&1, slot type in mask 0x3f01); else if vehicle ptr exists and (flags&2 and bit in bitset +0x9f0c indexed by this+0x2c) or (flags&4 and float +0x9ebc[this+0x2c]<0.75) -> false; else true."
  },
  "signature": {
   "id": "game.replay_camera_is_vehicle_selectable",

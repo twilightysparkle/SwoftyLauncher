@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1447411f0.c;xref:0x142c2176a",
-  "notes": "(car, speed, dir*): veh+0x558 +0x170 = speed*dir, +0x180 = 0; 4 wheels w+0x188 = speed/w+0x3c; picks among 11 gears (+0x538 +0x5fc) the one with max torque from engine curve ([car+0x530]+0x28) at rpm = driven wheel spin/ratio; sets +0x680/+0x684; engine rpm Eng+0x2538 clamped between idle (+0x8a0^) and limits; gear 1 forced to 2. Caller Sess_Result_RequestVehicleStatus_2. (lane owner review requested)"
+  "notes": "Writes vec4 (speed*param_3[0..3], speed from hidden xmm1) to +0x170 of obj+0x558, zero at +0x180, wheel angular rate +0x188 = speed/radius(+0x3c) for four wheels (+0x580 list), scans 11 entries at +0x538+0x5fc to pick index 2/0..10 into +0x680/+0x684, computes a rpm-like value stored at +0x2538 of obj+0x530 and clears bytes +0x2590/+0x2591 under limits. Caller Sess_Result_RequestVehicleStatus_2."
  },
  "signature": {
   "id": "car.physics_set_rolling_speed",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14309f5f0.c;xref:0x1430ecb8c",
-  "notes": "Sets the season track set name (+0x3a8 ptr, +0x3b0 inline buffer 0x40) to custom, +0x400=1 (MOX/Season log). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2744)"
+  "notes": "Whole body read. If this+8<2 and byte +0x765 set: optional log via Ne_Log_Thunk 0x1406d4c80 with \"NETWORK\", \"MOX/Season: Change TRACK SET NAM...\" (0x1458101f7), \"custom\" (guard: hash table 0x14604b4f0, key 0xa7fe5ebb); then writes \"custom\" into inline string buffer this+0x3b0 (ptr +0x3a8, cap +0x3a0=0x40), sets dword +0x400=1. Caller is in 0x1430e0560. SeasonDocument class not proven. Better name: Game_Set_TrackSetNameCustom (bound record keeps its name)."
  },
  "signature": {
   "id": "game.season_document_set_track_set_name_custom",

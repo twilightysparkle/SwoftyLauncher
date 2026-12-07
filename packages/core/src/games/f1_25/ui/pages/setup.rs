@@ -49,6 +49,7 @@ pub(super) fn setup_entry<'a>(e: &Entry<'a>, setup: &'a CareerSetup) -> Entry<'a
             .collect(),
         all: Vec::new(),
         setup: Some(setup),
+        setup_my_team: None,
     }
 }
 

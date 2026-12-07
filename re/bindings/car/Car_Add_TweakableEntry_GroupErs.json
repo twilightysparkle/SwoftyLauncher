@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void Car_Add_TweakableEntry_GroupErs(void *tweakables, void *a2, void *a3, void *a4, uint8_t flag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446d36a0 (RacingPC lab re_groups/_decomp);xref:0x1446d3550",
-  "notes": "Looks for group named \"ers\" in the group vector +0x28..+0x30 (stride 0x38, name ptr +0x10), adds it via 0x143684940 if missing (errno 2 set), then calls Game_Tweakables_ConstructNamedEntry with fixed entry name at 0x1456fafed, min 0, max 1.0f, id +0x68, ctx +0x60 and emplaces it with Game_Tweakables_VectorEmplaceNamedEntry. Registration only, not a runtime hook point."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446d36a0 (RacingPC lab re_groups/_decomp);xref:0x1446d0d0d,0x1446d0d2b,0x1446d0d49,0x1446d0d67,0x1446d0d85,0x1446d0da3,0x1446d0dc1,0x1446d0ddf,0x1446d0dfd,0x1446d0e1b",
+  "notes": "Same template as Car_Differential_AddDiffGroupTweakable: builds inline string ers (cap 0x20), searches group list tweakables+0x28..+0x30 (0x38-byte entries, name at +0x10, strcmp 0x14535d850), if missing records error 2 and adds group 0x1436823b0(tweakables+0x20); then 0x144727d90(&e,ers,name,{a4,a3},0,1.0f,u32 +0x68,a5,+0x60) and 0x14476c110(tweakables,&e); frees temporaries. Ten calls from one registrar."
  },
  "signature": {
   "id": "car.add_tweakable_entry_group_ers",

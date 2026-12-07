@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143146160.c;pat:log-message-cxx;xref:0x14313f05e",
-  "notes": "Read in full: logs 'Received VehicleCustomisationAddNetMessage for player'; copies msg+0x90 and calls replacePlayerVehicleCustomisation 0x1431400c0(this, msg+0x10, u16 msg+0x70); builds the player key; if a stored decal list for id msg+0x190 exists and is non-empty or complete: logs 'now applying the decals stored', applyPlayerVehicleCustomisationStoredDecals 0x1431448e0 and 0x143144f50, ready = 0; else logs 'now waiting for decals', ready = 1; then setIsPlayerVehicleCustomisationReadyToApplyDecals 0x143144370. Registered by lea 0x14313f05e in 0x14313f030. (lane owner review requested)"
+  "notes": "Handler for net message id 0x77 (registered at 0x14313f088 via mgr+0x20 vtable+8). Logs 'Received VehicleCustomisationAddNetMessage for player', copies decal data (msg+0x90) via FUN_14096e580, FUN_1431400c0 stores it; looks up player key in tree mgr+0xb0; if a stored entry (stride 0x38, +0x20==msg+0x190) is non-empty logs 'applying the decals' and calls FUN_1431448e0/FUN_143144f50, else logs 'waiting for decals'; FUN_143144370(flag)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_handle_vehicle_cust_4",

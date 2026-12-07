@@ -7,6 +7,8 @@
 #include <swofty/mem.hpp>
 
 #include <cstddef>
+#include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <string>
 
@@ -24,6 +26,14 @@
 // Slot predicate (vt_Game_DriverCareerSlotPredicate slot 2): asked for a content's data group, a
 // stock false for that content's mode championship becomes the predicate's own data group check
 // (career_content_logic.hpp). Questions for any other data group keep the game's answer.
+//
+// My Team contents (careers = Career::my_team only) are not passed through the driver-career gate: it would
+// make the game read a My Team career as a Driver Career. The game's own My Team gate
+// (Career_Is_MyTeamGameMode_Thunk, 0x140778420) and save-slot predicate (the vtable the driver-career
+// predicate's own vtable is followed by, 0x30 bytes on: six slots; slot 2 0x1438fb5d0) read the career's
+// components and data group, which a championship cloned from a My Team one has, so they answer for it
+// as they do for the stock My Team modes. A content that lists both careers keeps the driver-career
+// treatment.
 
 namespace career::content {
 
@@ -72,6 +82,8 @@ content::Loaded loaded_lists(uintptr_t slot, int64_t id)
 }
 
 namespace {
+
+bool my_team_only(const Slot &s) { return s.desc.careers == content::CAREER_MY_TEAM; }
 
 Slot *by_mode(const void *championship)
 {
@@ -181,7 +193,7 @@ Action *route_entry(HomeItem *item, Action *out)
 bool gate_entry(const void *championship)
 {
     Slot *s = used() ? by_mode(championship) : nullptr;
-    if (!s)
+    if (!s || my_team_only(*s))
         return hooks.driver_gate(championship);
     if (s->gates++ < LOG_FIRST)
         swofty::log("[career] content '%s': its mode (statId %lld) passes the driver-career gate", s->desc.id.c_str(),
@@ -189,25 +201,90 @@ bool gate_entry(const void *championship)
     return true;
 }
 
-bool predicate_entry(void *self, void *championship)
+namespace {
+
+bool predicate_answer(bool stock, void *self, void *championship, bool my_team)
 {
-    bool stock = hooks.slot_predicate(self, championship);
     if (stock || !championship || !used())
         return stock;
     Slot *s = by_mode(championship);
-    auto *holder = s && mem::readable(static_cast<uint8_t *>(self) + 8, 8) ? content::at<const uint8_t *>(self, 0x08) : nullptr;
+    if (!s || my_team_only(*s) != my_team)
+        return false;
+    auto *holder = mem::readable(static_cast<uint8_t *>(self) + 8, 8) ? content::at<const uint8_t *>(self, 0x08) : nullptr;
     const char *want = holder && mem::readable(holder, 8) ? content::at<const char *>(holder, 0x00) : nullptr;
     if (!want || !mem::readable(want, 1) || s->desc.data_group != want)
         return false;
     bool ok = content::data_group_is(championship, want, ACCESS);
     if (s->slots++ < LOG_FIRST) {
         content::GroupSeen seen = content::data_group(championship, ACCESS);
-        swofty::log("[career] content '%s': save-slot predicate said no for its mode; data group %d of %zu is \"%s\", "
+        swofty::log("[career] content '%s': %ssave-slot predicate said no for its mode; data group %d of %zu is \"%s\", "
                     "wanted \"%s\": %s",
-                    s->desc.id.c_str(), seen.index, seen.count, seen.name ? seen.name : "(none)", want,
+                    s->desc.id.c_str(), my_team ? "My Team " : "", seen.index, seen.count, seen.name ? seen.name : "(none)", want,
                     ok ? "match" : "no match");
     }
     return ok;
+}
+
+Predicate *my_team_predicate = nullptr;
+bool my_team_predicate_armed = false;
+
+bool my_team_predicate_entry(void *self, void *championship)
+{
+    bool stock = my_team_predicate(self, championship);
+    return predicate_answer(stock, self, championship, true);
+}
+
+}
+
+bool predicate_entry(void *self, void *championship)
+{
+    bool stock = hooks.slot_predicate(self, championship);
+    return predicate_answer(stock, self, championship, false);
+}
+
+bool my_team_content()
+{
+    for (size_t i = 0; i < used(); i++)
+        if (my_team_only(slots[i]))
+            return true;
+    return false;
+}
+
+void arm_my_team_predicate()
+{
+    if (my_team_predicate_armed || !b.predicate_vt || !my_team_content())
+        return;
+    const char *want_env = std::getenv("SWOFTY_CONTENT_MT_PREDICATE");
+    if (!want_env || std::strcmp(want_env, "1")) {
+        swofty::log("[career] My Team save-slot predicate: not hooked (SWOFTY_CONTENT_MT_PREDICATE=1 hooks it)");
+        return;
+    }
+    my_team_predicate_armed = true;
+    constexpr size_t TWIN = 0x30, SLOT = 2, SLOTS = 6;
+    auto **driver = reinterpret_cast<void **>(b.predicate_vt);
+    void **twin = driver + TWIN / sizeof(void *);
+    if (!mem::readable(driver, TWIN + SLOTS * sizeof(void *))) {
+        swofty::log("[career] My Team save-slot predicate: its vtable (the driver-career predicate's + 0x30) is "
+                    "unreadable; My Team contents rely on the game's own predicate");
+        return;
+    }
+    for (size_t i = 0; i < SLOTS; i++)
+        if (!mem::in_image(twin[i]) || twin[i] == driver[i]) {
+            swofty::log("[career] My Team save-slot predicate: slot %zu of the vtable after the driver-career one is %p "
+                        "(driver-career %p): not the My Team predicate, left alone",
+                        i, twin[i], driver[i]);
+            return;
+        }
+    DWORD old = 0;
+    if (!VirtualProtect(&twin[SLOT], sizeof(void *), PAGE_READWRITE, &old)) {
+        swofty::log("[career] My Team save-slot predicate: VirtualProtect failed (%lu)", GetLastError());
+        return;
+    }
+    my_team_predicate = reinterpret_cast<Predicate *>(twin[SLOT]);
+    twin[SLOT] = reinterpret_cast<void *>(&my_team_predicate_entry);
+    VirtualProtect(&twin[SLOT], sizeof(void *), old, &old);
+    swofty::log("[career] My Team save-slot predicate: slot 2 of the vtable at %p hooked (was %p)", (void *)twin,
+                (void *)my_team_predicate);
 }
 
 bool bind_all(std::string &why)

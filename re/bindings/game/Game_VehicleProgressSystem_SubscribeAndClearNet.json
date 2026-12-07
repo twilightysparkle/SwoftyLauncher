@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f09030.c;xref:0x1457f4540",
-  "notes": "VehicleProgressSystem init (if this+0x118): subscribes RollingStartMessage (0x142f0b5c0), MessageVehicleLeftGarage, MessageVehicleEnteredGarage, vehicle_newlap, vehicle_cachenewsector, placed_on_grid_message (0x142f0c150), MessageSessionResultsFinalised on bus [g 0x14618b3b8]+8 via 0x143988350; then clears net progress records vector +0x100..+0x108 (NETWORK/F eraseNetProgressRecords) and +0x119/+0x11c/+0x140. Addon: list of progress bus messages to hook for lap/sector sync. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2732)"
+  "notes": "Read in full. Vtable cell 0x1457f4540 (init counterpart 0x142f07aa0 at cell 0x1457f4510). If flag +0x118 set: unsubscribes (0x143988350) 7 handlers from the bus: RollingStartMessage 0x142f0b5c0, MessageVehicleLeftGarage 0x142f0b920, MessageVehicleEnteredGarage 0x142f0bba0, vehicle_newlap 0x142f0bcf0, vehicle_cachenewsector 0x142f0bec0, placed_on_grid_message 0x142f0c150, MessageSessionResultsFinalised 0x142f0c690; clears +0x118. Then logs 'VehicleProgressSystem::eraseNetProgressRecords() discarding %d records' (count = (+0x108-+0x100)>>3) and sets end:=begin of vector +0x100, +0x11c=0. Better name: Game_VehicleProgressSystem_UnsubscribeAndClearNetRecords (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_progress_system_subscribe_and_clear_net",

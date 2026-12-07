@@ -440,7 +440,11 @@ impl Shell {
             Step::Ads => self.ads_step(wizard.privacy_only, wizard.reopen, p),
             Step::Done => steps::done(p),
         };
-        let stage = steps::stage(steps::enter(step, body));
+        let stage = steps::stage(if cx.reduce_motion() {
+            body.into_any_element()
+        } else {
+            steps::enter(step, body).into_any_element()
+        });
         let early = step.order() < Step::Ads.order() && self.asks_ad_consent();
         Some(
             crate::ui::takeover("onboarding", p)

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140351560.c;xref:0x1455fbb80",
-  "notes": "Grid lead-engineer cutscene initialise (vt slot 0x1455fbb80): spawnManager + Game_CutSceneScript_SpawnLeadEngineer, logs getIsLeadEngineerLoaded m_leadEngineerAssetGroupPath. INIT pattern: setLocation(loc,0x140241330) -> spawnScene(0x14023f920/0x14023ef30) -> script+0x53c start offset=0 -> advanceStartTimeOffset(0x1402405c0) per scene -> bind actors(+0x58..+0x60) to scenes(+0x78..+0x80) under crit sec +0x118, anim scene mgr +0x50 -> post 0x140236880. Params flags: +0x190 params name, +0x1de useHQChars, +0x1df castNightShadows, +0x1e0 skipFrustumCulling, +0x1e1 preWarmTextures, +0x1e8 mirrored. Addon: hook slot to skip/replace this cutscene (or patch scene names), set +0x53c to shift timing, clear +0x1de/+0x1e1 to save memory. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3157)"
+  "notes": "Vtable cell 0x1455fbb80 (after PollAssetsLoaded 0x1455fbb70). Sets +0x1de/+0x1df/+0x1e0/+0x1e1=1 (CUTSCENE_PARAMS logs). If +0x2f8>=0: SetLocation 'test' else SetGridLocation(+0x2f8); x+=3.0, later z+=2.0 on vec4 +0x4a0 with ground ray casts 0x1440cfad0; SpawnLeadEngineer 0x14024be60 if string +0x338 set; SpawnManager 0x14024bb60; markers 'start'/'end'; binds +0x58 to +0x78 under crit sec +0x118; Game_CutSceneScript_Initialise."
  },
  "signature": {
   "id": "game.grid_lead_engineer_initialise",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14467daa0.c;xref:0x145bfa058",
-  "notes": "VTF Differential: DriveType, RearPowerProportion, DiffRearNoEffect/FullEffect/MaxLockingTorque, DiffMidCornerGForce, DiffGForceBlendSlope, RampDifferential. Correction: this is the serialiser (component data vtable slot 3): it writes the section back as XML through the writer object's vtable (+0x28 begin element, +0x68 attribute, +0x78 end, +0x98 comment); the field list above is what it writes. The reader is slot 2 (Game_Read_VtfFloat by name, values stored XOR-obfuscated). | car-b: data vtable slot 3 (vtable entry 0x145bfa058). Capstone cross-check: it reads the same data offsets the paired Car_Read_ function writes (differences only in vector internals, derived fields and ERS TrackSettings, which are not written back), so the struct offsets in the car-b structs hold for both"
+  "notes": "Vtable-cell method (cell 0x145bfa058, neighbours code): writer virtuals on param_2 emit node Differential with DriveType (this+0x10 -1 -> table FWD/4WD/RWD else Unknown), RearPowerProportion (+0x18^+0x20), DiffRearNoEffect (+0x28^+0x30), DiffRearFullEffect (+0x38^+0x40), DiffRearMaxLockingTorque (+0x58^+0x60), DiffMidCornerGForce (+0x68^+0x70), DiffGForceBlendSlope (+0x78^+0x80), RampDifferential (byte +0x88)."
  },
  "signature": {
   "id": "car.parse_differential",

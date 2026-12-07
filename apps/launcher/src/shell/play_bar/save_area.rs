@@ -40,8 +40,8 @@ pub(crate) fn line(
         },
         Area::Own(why) => Line {
             headline: match ea {
-                true => tr("Saves: the EA app's own save (your launcher careers are not used on this run)"),
-                false => tr("Saves: Steam's own save (your launcher careers are not used on this run)"),
+                true => tr("Saves: EA app"),
+                false => tr("Saves: Steam"),
             }
             .to_owned(),
             reason: Some(match why {
@@ -63,7 +63,7 @@ pub(crate) fn line(
 mod tests {
     use super::*;
 
-    const STEAM_OWN: &str = "Saves: Steam's own save (your launcher careers are not used on this run)";
+    const STEAM_OWN: &str = "Saves: Steam";
 
     fn profile(name: &str) -> Profile {
         Profile::new(name)
@@ -127,7 +127,7 @@ mod tests {
         assert_eq!(
             (l.headline.as_str(), l.reason, l.warn),
             (
-                "Saves: the EA app's own save (your launcher careers are not used on this run)",
+                "Saves: EA app",
                 Some("you chose to play once with your EA app saves"),
                 true
             )

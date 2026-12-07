@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142d83150.c;xref:0x142d82c00",
-  "notes": "(owner, params, driverArg, char* mode): calls 0x14022d670(params, driverArg, 0); params+0x2be = (*mode == 5); if [[[owner+0xca0]+0x88]+0x260]+0xe35 is set takes the stat id at +0x50 of 0x1400fa760(g 0x146044988,1) and runs the inlined setupSecondaryDriverDataFromDriverStatId (same body as 0x14022fe10). Caller 0x142d81270. (lane owner review requested) Better name: Game_CutsceneParams_SetupWithSecondaryDriver (bound record keeps its name)."
+  "notes": "(this, out, int p3, char* p4). Calls 0x14022d670(out,p3,0); out+0x2be = (*p4==5). Needs byte [[[this+0xca0]+0x88]+0x260]+0xe35; reads u32 id (low byte, high16; 0x3fff = none) from the table at 0x146044988 (+0x50); logs CUTSCENE_PARAMS 'setupSecondaryDriverDataFromDriverStatId(driverStatId %s) [%s]'. If not 0x3fff stores it at out+0x46, scans entrant rows [root+0x2e0..0x2e8] (0x88 stride) for short +0x52==hi16 and byte +0x50==lo8, sets out+0x16c from 0x142f34240(...+0x988,row+0x82), returns 1; else 0. Better name: Game_CutsceneParams_SetupSecondaryDriverDataFromDriverStatId (bound record keeps its name)."
  },
  "signature": {
   "id": "game.cutscene_params_setup_secondary_driver",

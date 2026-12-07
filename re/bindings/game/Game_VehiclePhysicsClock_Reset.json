@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1432602e0.c;pat:log-message-cxx;xref:0x143266b15,0x143266b9b,0x143266c6b,0x1432e2943",
-  "notes": "Read in full: for vehicle 0..0x1a frees record this+0xf8[i] (0x143273e60, then allocator vcall +0x38), resets the 0xc0-byte slot [this+0x40]+0x180 and the 12-byte entries of +0x1a0 to -1; calls Setup 0x143255d50 when +0x40 set; clears +0x200..+0x208, logs 'VehiclePhysicsClock::reset()' (NETWORK-PCLOCK), +0xe8 = +0xe0. 'this' is the VehicleProgressManager (clock and records). Callers 0x1432669b0 (0x143266c6b is a jmp), 0x1432e2740. (lane owner review requested)"
+  "notes": "Logs 'VehiclePhysicsClock::reset()' on NETWORK-PCLOCK. Loops 0x1b slots: for non-null ptr at +0xf8+i*8 calls 0x143273e60 and frees via allocator [+0x20] vt+0x38, zeroes it; if [+0x40] set re-initialises the 0xc0-byte record i at [[+0x40]+0x180] (id 0xffffffff00000000, inline buf 0x80) and sets the matching 12-byte entries of table [+0x1a0] to 0xffffffff for each row. Then 0x143255d50, zeroes +0x200/+0x204/+0x208, +0xe8=+0xe0."
  },
  "signature": {
   "id": "game.vehicle_physics_clock_reset",

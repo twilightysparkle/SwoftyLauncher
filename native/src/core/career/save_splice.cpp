@@ -729,6 +729,34 @@ void fix_registered(void *root, void *root_bag, uint8_t reset_on_error, uint64_t
     }
 }
 
+// A registered mode container the loaded save does not hold, such as a mode an addon added after the save was written: the root's
+// loop never reaches it, so its components keep their constructed state and miss the setup a read gives them. A career weekend
+// setting whose options were never filled then reads as index -1, and the game faults on it when the mode is selected. Each such
+// container is read from an empty bag, the read a container gets when its bag holds none of its keys. Only after a load that
+// reached at least one child; SWOFTY_FRESH_CONTAINERS=0 leaves them alone.
+void read_unreached(void *root, void *root_bag, uint8_t reset_on_error, uint64_t groups)
+{
+    if (!env_on("SWOFTY_FRESH_CONTAINERS") || !bag_proven())
+        return;
+    {
+        std::lock_guard<std::mutex> g(hooks.lock);
+        if (seen_children.empty())
+            return;
+    }
+    static const std::vector<uint8_t> EMPTY_BAG = {1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    for (auto &[name, child] : career::save_data::registered_children(reinterpret_cast<uintptr_t>(root))) {
+        if (!read_once().may_read(child))
+            continue;
+        std::string why;
+        if (place_registered(root, root_bag, name, EMPTY_BAG, reset_on_error, groups, why))
+            swofty::log("[saves] %s: the loaded save does not hold it; read it from an empty bag so its components are set up",
+                        name.c_str());
+        else
+            swofty::log("[saves] %s: the loaded save does not hold it, and reading it from an empty bag failed: %s", name.c_str(),
+                        why.c_str());
+    }
+}
+
 int *deserialise_entry(void *self, int *result, void *bag, uint8_t reset_on_error, uint64_t groups)
 {
     bool root = is_root(reinterpret_cast<uintptr_t>(self)) && profile_load(reinterpret_cast<uintptr_t>(self));
@@ -774,9 +802,11 @@ int *deserialise_entry(void *self, int *result, void *bag, uint8_t reset_on_erro
         swap_read_failed(self, r ? *r : -1);
     --load_depth;
     if (root) {
-        if (r && *r == 0 && plan.on) {
+        if (r && *r == 0) {
             in_fix = true;
-            fix_registered(self, bag, reset_on_error, groups);
+            if (plan.on)
+                fix_registered(self, bag, reset_on_error, groups);
+            read_unreached(self, bag, reset_on_error, groups);
             in_fix = false;
         }
         if (r && *r == 0 && plain::enabled()) {

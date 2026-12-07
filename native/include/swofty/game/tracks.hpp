@@ -13,7 +13,7 @@ using Trk_SettingsSelectTrackTabVm_OnCommandRaised_t = char *(void *vm, uint32_t
 inline constexpr fn<"Trk_SettingsSelectTrackTabVm_OnCommandRaised", Trk_SettingsSelectTrackTabVm_OnCommandRaised_t> Trk_SettingsSelectTrackTabVm_OnCommandRaised{}; // L2 experimental
 inline constexpr address<"Trk_SettingsSelectTrackTabVm_RefreshTrackList"> Trk_SettingsSelectTrackTabVm_RefreshTrackList{}; // L2 experimental
 using Trk_TimeTrialTrackSelectVm_OnCommandRaised_t = uint64_t(void *vm, uint32_t **cmd);
-inline constexpr fn<"Trk_TimeTrialTrackSelectVm_OnCommandRaised", Trk_TimeTrialTrackSelectVm_OnCommandRaised_t> Trk_TimeTrialTrackSelectVm_OnCommandRaised{}; // L2 experimental, TrackSelectViewModel::onCommandRaised
+inline constexpr fn<"Trk_TimeTrialTrackSelectVm_OnCommandRaised", Trk_TimeTrialTrackSelectVm_OnCommandRaised_t> Trk_TimeTrialTrackSelectVm_OnCommandRaised{}; // L2 experimental
 inline constexpr site<"site_Trk_TrackData_SetMatched"> site_Trk_TrackData_SetMatched{}; // L2 experimental
 
 }

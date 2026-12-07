@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403c37a0.c;pat:log-message-method;xref:0x14561dec8",
-  "notes": "Vtable slot 7 of 0x14561de90. Logs 'setDisabled %s %s' (actor name from table via +0x248, true/false), calls 0x1401c98a0(this, flag) and the same on every child actor in vector +0x550..+0x558. (lane owner review requested)"
+  "notes": "Vtable slot cell (neighbours code ptrs). Logs 'FeVehicleProxyActor' 'setDisabled %s %s' (true/false from bool arg, actor handle looked up from +0x248) when log gate set; then calls 0x1401c98a0(this,flag) on self and on every child pointer in vector +0x550..+0x558."
  },
  "signature": {
   "id": "game.fe_vehicle_proxy_actor_set_disabled",

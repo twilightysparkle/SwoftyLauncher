@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b79f0.c;decomp:re/decomp/1446b5720.c;kb:subsystems/session.md#wetness;xref:0x1446b4f2e,0x1446b4f3f,0x1446b4f53,0x1446b4f72",
-  "notes": "caller of Car_Tyre_UpdateTemperature (0x1446b5914) and Car_Tyre_UpdateWear (0x1446b5a20); per-tyre update. Not decompiled. | PR #471 named this Car_Tyre_Update: Tyre water level wheel+0x8c moves toward surface wetness wheel+0x280: rise 4.0*dt (0x1453814ac), fall -0.5*dt (0x14547dab4, sign built in) (1446b59bf-a15), only if car+0x133 bit0; calls temperature update 0x1446b7b70 (wx-verify claim 8) | findings from PR #471 by vogtmarcel07-cloud; independent check 2026-10-28 by wx-verify: partial  | engine-re 2026-11-14 (static): tyre water wheel+0x8c moves toward the surface wetness wheel+0x280 (env slot 5 out[0]) at +4.0*dt while wetter and -0.5*dt while drier (0x1446b59bf..0x1446b5a15), dt = arg 3.  raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Per-tyre per-step update (param_3 = dt): spin angle wrap +-8pi at +0x18c, FUN_14466e2f0/1446b7b70/1446b79f0 sub-steps, random LCG gate then FUN_14464e200 sets state bits +0x20 (|=2) and radius fields +0x38..+0x5c. Puncture reading inferred from flags and random draw only. Better name: Car_Tyre_StepWearPunctureRadius (bound record keeps its name)."
  },
  "signature": {
   "id": "car.wheel_update",

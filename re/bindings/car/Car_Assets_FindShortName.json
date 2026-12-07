@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14465b020.c;pat:log-channel-VEHICLE_ASSETS;xref:0x1446572da,0x144685bd4,0x144686163,0x1446af224,0x1446af238,0x144744c10,0x1553d2750,0x15547714b",
-  "notes": "(root*, key, out16): finds child key (vcall +0x20) and its 'value' child string; if shorter than 16 chars copies it into out and returns 0, else 5; key missing -> 5 and log 'Shortname \"%s\" NOT found.' (VEHICLE_ASSETS). (lane owner review requested)"
+  "notes": "Resolves via vtable calls a C string, requires length < 16 and copies it into 16-byte output param_3 (zero padded); returns 0 on success, 5 on failure; failure logs under a log-hash gate. Fully read."
  },
  "signature": {
   "id": "car.assets_find_short_name",

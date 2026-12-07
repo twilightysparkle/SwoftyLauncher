@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e96a20.c;xref:0x14023891a,0x142dfec10,0x142e904c2,0x142e91c03,0x142e92fb0,0x142e96416,0x14f402a86,0x14f4297d4",
-  "notes": "(tyreEntry): needs both compound refs (+0x9920/+0x9938 < 5 with pointers) and +0x20. For wheels 0..3 runs 0x142e83130 + 0x142e87540 on the current/next blocks (stride 0xde0 by map [+0x9bc0]+0x1d8, +0x4d0/+0x970); hides slots 4/5 of every set; then re-resolves both refs from the table +0x9bd0 (stride 0x18, 0x142e9e6c0 rebuild) for +0x9c98[-0x6c] and +0x9c70 (fallback id (id>2)*3+1, else -1). (lane owner review requested)"
+  "notes": "Needs this+0x9920/0x9938 <5 and ptrs +0x9928..0x9948. For wheels 0..3 calls SetTyreVisibility 0x142e83130 and SetTyreModelFlag 0x142e87540 on three model sets (stride 0xde0, +0x4d0/+0x970). Extra wheel-4 pass per set; clears bit2 of obj+0x13c, CAS obj+0x128 0->2, posts msg 0x43d3ce20. Then finds current/next compound ids in table +0x9bd0 (stride 0x18) and stores 0x14-byte records at +0x9920/+0x9938. Better name: Game_TyreSystem_ApplyCompoundModelsAndResolveSelection (bound record keeps its name)."
  },
  "signature": {
   "id": "game.tyre_system_apply_compound_models",

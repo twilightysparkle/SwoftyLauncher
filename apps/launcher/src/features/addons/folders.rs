@@ -1,5 +1,5 @@
 use super::drag::{Dragged, Dragging};
-use super::select::Ticks;
+use super::select::{Bulk, Ticks};
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{Prompt, Shell};
 use crate::ui::facet::{checkbox, partial_checkbox};
@@ -7,6 +7,7 @@ use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -127,6 +128,53 @@ impl Shell {
         };
         let toggle = key.clone();
         let tickable = !vanilla && !members.is_empty();
+        let bulk = (!vanilla && filled).then(|| {
+            let key = key.clone();
+            let profile = self.library.profile.name.clone();
+            let shell = cx.entity().downgrade();
+            Button::new(SharedString::from(format!("folder-bulk-{tag}")))
+                .ghost()
+                .tap_sm()
+                .icon(IconName::Ellipsis)
+                .tooltip(tr("Folder actions"))
+                .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
+                    for (label, action) in [
+                        (tr("Select all addons in folder"), None),
+                        (tr("Turn on all addons in folder"), Some(Bulk::On)),
+                        (tr("Turn off all addons in folder"), Some(Bulk::Off)),
+                        (tr("Uninstall addons in folder…"), Some(Bulk::Uninstall)),
+                    ] {
+                        let (shell, key, profile) = (shell.clone(), key.clone(), profile.clone());
+                        menu = menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                            shell
+                                .update(cx, |this, cx| {
+                                    if this.library.profile.name != profile {
+                                        return;
+                                    }
+                                    let Some(ids) =
+                                        this.library.entries.iter().find_map(|entry| match entry {
+                                            Entry::Folder(folder, ids) if *folder == key => Some(ids.clone()),
+                                            _ => None,
+                                        })
+                                    else {
+                                        return;
+                                    };
+                                    match action {
+                                        Some(action) => this.bulk_apply_to(action, &ids, window, cx),
+                                        None => {
+                                            if this.addons.selection.ticks(&ids) != Ticks::All {
+                                                this.addons.selection.toggle_all(&ids);
+                                            }
+                                            cx.notify();
+                                        }
+                                    }
+                                })
+                                .ok();
+                        }));
+                    }
+                    menu
+                })
+        });
         let ticking = tickable && self.addons.ticking();
         let tick = ticking.then(|| {
             let ids = members.to_vec();
@@ -201,6 +249,7 @@ impl Shell {
                     ),
             )
             .children(actions)
+            .children(bulk)
             .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                 if let Some(ids) = ids.as_ref().filter(|_| ev.modifiers().secondary(cx)) {
                     this.addons.selection.toggle_all(ids);

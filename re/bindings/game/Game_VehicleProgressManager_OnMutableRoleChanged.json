@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1432669b0.c;xref:0x14582dbb8",
-  "notes": "Read in full (this, role): logs 'onMutableRoleChanged(%s).' (role names 0x145f94690); refreshes this+0x18 / +0x19 (machine ids). Role 2 and this+8 == 0: Reset 0x1432602e0, writes both ids to [this+0x48]+0x68/+0x69, clears its table +0x40.., inserts both into map +0x20 (0x143318a90), clock [this+0x40] = {1, +0x18, +0x19}, vcall +0x18(this, id). Role 1: same with one id. Role 0: clock Setup 0x143255d50 twice, state 0, frees the per-vehicle records (0x143273e60) and logs 'VehiclePhysicsClock::reset()'. Vtable cell 0x14582dbb8. (lane owner review requested)"
+  "notes": "Vtable-cell handler taking mode param_2 (0,1,2; log string table indexed by it); mode 2/1 set flags at +0x18/+0x19 from vcalls at +0xd8 object, reset slot map at +0x48; mode 0 frees 0x1b entries param_1[0x1f..] and clears. Name only from hint."
  },
  "signature": {
   "id": "game.vehicle_progress_manager_on_mutable_role_changed",

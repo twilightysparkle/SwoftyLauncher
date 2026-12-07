@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "career",
   "proto": "void Career_UpgradesRegChanges_ApplyPercentForTeam(void *mgr, char team, void *upgrade_list, int percent)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435178f0 (RacingPC lab re_groups/_decomp);xref:0x1412468b0",
-  "notes": "Finds the robin-hood map entry (mgr +0x38/+0x40) whose byte list +0x140..+0x148 contains team, then for each sub-key in its map at +0x180 filters the fixed list (count at +0xc00) by upg+0x7c and upg+0x72, sorts, and for the first count*percent/100 upgrades whose def (ptr +200) has byte -7 ==1 and type byte -8 in {3,8} calls Career_Set_UpgradeFitted(upg,0x3fff0000,2). Meaning of state 2 is inferred from the caller name (regulation change reset)."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435178f0 (RacingPC lab re_groups/_decomp);xref:0x1412465fd",
+  "notes": "Whole body read. Looks up byte key arg2 in a hash map at this+0x30..0x60, walks the bitset-indexed set at entry+0x180, per element filters pointer array arg3 (count at arg3+0xc00) by bytes +0x7c and +0x72, sorts (FUN_1435e8920), takes count=(float)arg4/100*n and calls FUN_1435157d0(obj,0x3fff0000,2) on entries whose [obj+200]-7==1 and -8 in {3,8}."
  },
  "signature": {
   "id": "career.upgrades_reg_changes_apply_percent_for_team",

@@ -53,7 +53,7 @@
    "item": "0x144115f50",
    "claimed": "L1",
    "verdict": "partial",
-   "evidence": "decomp:own capstone disasm 0x144115f50-0x1441162e2;xref:called from 0x1438959c0 (e.g. 0x143895d41, 0x14389605a)",
+   "evidence": "decomp:own capstone disasm 0x144115f50-0x1441162e2;xref:called from 0x1438959c0",
    "notes": "V11513 maps at mapper+0x38..+0x40, enabled byte +0x1d8 is on the mapper; max of +0xd0 over stride 0xd8 records (via 0x144434690) only when the action id is found in the id table at 0x146ca4ab0 (index != 0x27); otherwise value comes from 0x143aa0a20 on [map+0x10]; returns the first non-zero map value (not a max across maps); with param3 set copies device info into mapper+0x50.."
   }
  ],

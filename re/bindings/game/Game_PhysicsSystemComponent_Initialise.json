@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1445914c0.c;pat:log-message-cxx;xref:0x145bed9c8",
-  "notes": "Params from param_2[0x16..0x19]. 'System Asset' -> +0x40; 'Material Binding' (err 0x16 if not string) -> +0x48; '%s!%s' name+binding hashed -> +0x50; 'collideable'/'damageable' -> +0x68/+0x69, neither -> return. Empty asset -> WARN 'Physics system resource parameter has not been set'; else resolved via param_3 -> +0x60; alloc 0x48 -> +0x30 (err 0xc), 0x144590360 if damageable, 0x144449680. (lane owner review requested)"
+  "notes": "Vtable slot (cell 0x145bed9c8, neighbours code pointers). Resolves three binding sources (param_2 qwords 0x16, 0x17, 0x19), reads 'System Asset' string, 'collideable' and 'damageable' flags (stored this+0x68/+0x69, ORed). If asset string empty logs 'PhysicsSystemComponent::initialise [instance=%s] Physics system resource parameter has not been set' (WARN, chan 0x7c82a52f). Else looks the resource up through param_3, allocates a 0x48 object into this+0x30 and inits it via 0x144449680."
  },
  "signature": {
   "id": "game.physics_system_component_initialise",

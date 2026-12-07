@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_Mfd_FuelMix_Refresh(void *fuel_sub, uint8_t veh)",
   "evidence": "doc:re/db/subsystems/game.md;doc:re/research/fuel_mix_five.md#sites;decomp:re/decomp/1417883a0.c;xref:0x141536187,0x141787f5a",
-  "notes": "(mfd, car idx): +0x321 = idx, +0x328 = -1; vehicle via component 0x146ce8b00 -> +0xc8. With a vehicle: Game_Mfd_FuelMix_BuildOptions(mask of zero flags [+0xe8]+0x28..+0x34+idx*0x20), 'show_f2_fuel' source [veh+0x540]+0xf8, node +0x50 when veh+0x9f40 == 100. 'show_laps' from the session rules (bit 2 of byte +0x12), binds 'current_fuel_mix.value', then bool node +0x30 = 0x141789070. (lane owner review requested) | engine-re fuel-mix-5 2026-11-20 (static): mask = 4 availability dwords only (the 0x20 per-car entry is 4 fuel + 4 ERS dwords; no fifth). edited by engine-re with --force 2026-11-20 at user request (lane owner review requested)"
+  "notes": "Stores vehicle byte param_2 at +0x321, -1 at +0x328, resolves entity [[this+0xc0]+0x28][param_2] and component 0x146ce8b00 -> +0xc8. Calls BuildOptions 0x141788bc0 with mask of rows [[this+0xe8]+0x28..0x34+veh*0x20]==0. If [[+0xc8]+0x9f40]==100 sets a bool node false; else VM bools show_laps / show_f2_fuel, binds current_fuel_mix.value, Hud_FuelGauge_BindNodes 0x14176b2a0, node +0x30 gets result of 0x141789070."
  },
  "signature": {
   "id": "game.mfd_fuel_mix_refresh",

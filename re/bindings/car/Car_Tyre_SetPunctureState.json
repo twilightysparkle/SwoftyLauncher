@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/144656f80.c;xref:0x142bdd346,0x142bdd411,0x142bdd4df,0x142bdd5a8,0x14324bb11,0x14470e143",
-  "notes": "(w,on): acts only when on differs from bit0 of w+0x18. off: clear bit0, w+0x90 = bit1 ? 1 : 0. on, bits0/1 clear: 0x14464e200([[w+8]+0xd8]+0x3f70, car idx [w+8]+0xe8, w) ok -> bit1 (puncture), w+0x90 = max(1,w+0x90), w+0x2c = w+0x30. on with bit1 set -> bit0 (burst). Then inlined Car_Tyre_UpdateDeflation. Callers in 0x142bdd220, 0x1432495e0, 0x14470d760. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/144656f80.c;xref:0x142bdd346,0x142bdd411,0x142bdd4df,0x142bdd5a8,0x14324bb11,0x14470d760",
+  "notes": "State machine on bits 1 and 2 of byte at +0x18 driven by param_2: on set (bits clear) calls FUN_14464e200 and sets bit 2; recomputes radius/contact fields (+0x34..+0x54) from tyre data at *param_1 (+0x18,+0x1c,+0x20,+0x50,+0x54,+0x58); bit 1 branch forces value 2.0 and a small radius."
  },
  "signature": {
   "id": "car.tyre_set_puncture_active",

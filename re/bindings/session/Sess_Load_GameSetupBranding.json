@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "session",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142a12f80.c;xref:0x1413e6ea9",
-  "notes": "Loads GameDB 'game_setup.branding' rows (stat_id, parent_branding, 'f1' series) into a vector of branding records (0x338-byte payload copies, filled by 0x142a0e610). Caller Sess_Apply_ContentAvailability."
+  "evidence": "decomp:re/decomp/142a12f80.c;xref:0x1413e6eaa",
+  "notes": "Loader filter part read (triple match: mode/season/format bytes, row f1 always kept under a feature flag, parent_branding label -> +0x368); table strings game_setup.branding / game_setup_branding; count key value 13 in stock bin."
  },
  "signature": {
   "id": "session.load_game_setup_branding",

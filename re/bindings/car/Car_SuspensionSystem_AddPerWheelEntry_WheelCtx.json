@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void Car_SuspensionSystem_AddPerWheelEntry_WheelCtx(void *registry, const char *group, const char *base_name, void *car, void *getter, uint32_t arg6, uint8_t arg7)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446b5870 (RacingPC lab re_groups/_decomp);xref:0x1446b4de0",
-  "notes": "Loops the 4 wheels at *(car+0x580)+0x70+i*8, builds a 128-char name = base_name + \".front\" or \".rear\" (wheel +0x2b8: 0/1 front, 2/3 rear) + a side suffix chosen by wheel +0x2b4 (0 or 2, likely left/right), and registers it with FUN_144772830 using delegate {getter, wheel}. Shows wheel object layout: +0x2b4 side, +0x2b8 corner index. Independent re-check (lab blind verifier 2026-11-27): partial, better name Game_Tweakables_AddPerWheelEntries_FrontRear: Loops 4 times over wheel ptrs at (param_4+0x580)+0x70, builds a 128-byte inline name from param_3 plus \".front\"/\".rear\" (wheel+0x2b8) and a side suffix (wheel+0x2b4), and calls FUN_144772830 each time; nothing in the code identifies a suspension system."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446b5870 (RacingPC lab re_groups/_decomp);xref:0x1446b25bb,0x1446b25ea,0x1446b2619,0x1446b2648,0x1446b2677,0x1446b26a6,0x1446b26d5,0x1446b2704,0x1446b2733,0x1446b2762,0x1446b2791,0x1446b27c0,0x1446b27ef,0x1446b281e,0x1446b284d,0x1446b287c,0x1446b28ab,0x1446b28da,0x1446b2909,0x1446b2938,0x1446b2960,0x1446b298f,0x1446b29be,0x1446b29ed,0x1446b2a1c,0x1446b2a4b,0x1446b2a7a,0x1446b2aac,0x1446b2adb,0x1446b2b0a,0x1446b2b39,0x1446b2fba,0x1446b2fde",
+  "notes": "Loops 4 wheels (param_4+0x580 -> +0x70+i*8): copies base name param_3 (cap 0x80), appends .front if wheel+0x2b8<2 or .rear if 2/3, then .left if wheel+0x2b4==0 or .right if ==2, and calls Game_Tweakables_AddNamedEntry (0x14476fe70) with ctx {param_5, wheel ptr, 0x80}; param_6,param_7 passed on. Called from RegisterChannels 0x1446b2570."
  },
  "signature": {
   "id": "car.suspension_system_add_per_wheel_entry_wheel_ctx",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14410c7d0.c;xref:0x14465cbf0",
-  "notes": "(def, id, maxDist, mask, fn*): clears pair vector +0x1b8..+0x1c8; for each body A in +0x178..+0x180 whose id list +0x170..+0x178 holds id (else error log 2) and each B != A (not both +0x164) whose ids hit mask: if B holds id (or has +0x164) and |A+0xb0 - B+0xb0| <= maxDist, appends {A, B, dist, 0} (0x18). Destroys callable fn[7]. param_3 is a distance, not a stiffness. (lane owner review requested)"
+  "notes": "Resets pair vector end (+0x1c0=+0x1b8); for each body A in list +0x178..0x180 whose u32 id list (+0x170..0x178) holds param_2, scans other bodies B filtered by id mask param_4 (skips pairs where both have byte +0x164 set); pushes (A,B,length of vec4 diff at +0xb0,0) stride 0x18 into +0x1b8 when length <= param_3; finally releases param_5[7]. Better name: Car_TyreDeformation_CollectBodyPairs (bound record keeps its name)."
  },
  "signature": {
   "id": "car.deformation_rebuild_tyre_constraints",

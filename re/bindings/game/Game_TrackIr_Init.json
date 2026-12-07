@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143ab0800.c;pat:log-channel-HEADTRACKING;xref:0x143ab17dc,0x152283334",
-  "notes": "TrackIR (NaturalPoint) start through fn pointers: 0x146292158 NP_QueryVersion (logs version or error), 0x146292160 called with flags remapped from this+0xa8, 0x146292150 NP_RegisterProgramProfileID(this+0xac), 0x146292180 NP_StopCursor, 0x146292190 NP_StartDataTransmission; this+0xd2 = 1 only on success. Missing pointer -> result 4 logged. Callers 0x143ab17dc (in 0x143ab0cb0), 0x152283334. (lane owner review requested)"
+  "notes": "TrackIR/NaturalPoint session setup, called from Game_HeadTracking_InitialiseDevice. Via function pointers 0x146292158 (NP_QueryVersion, logs version), 0x146292160 (data fields from self+0xa8 bit shuffle), 0x146292150 (NP_RegisterProgramProfileID, id self+0xac), 0x146292180 (NP_StopCursor), 0x146292190 (NP_StartDataTransmission). Each failure logs a HEADTRACKING message with the code (4 if the pointer is null). self+0xd2 = 1 only when StartDataTransmission returns 0. Better name: Game_HeadTracking_RegisterProfileAndStartData (bound record keeps its name)."
  },
  "signature": {
   "id": "game.track_ir_init",

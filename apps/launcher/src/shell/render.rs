@@ -4,7 +4,7 @@ use crate::ui::theme::palette;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::{Page, PlayState, Shell};
 
@@ -95,19 +95,19 @@ impl Render for Shell {
             Page::Addons if own_store => self.game_addons_page(p, cx),
             Page::News => self.news_page(p, short, cx),
             Page::Importer => self.importer_page(p, cx),
-            Page::Tools => match self.developer_section(p, cx) {
-                Some(dev) => v_flex()
-                    .size_full()
-                    .child(div().flex_1().min_h_0().child(self.tools_page(p, window, cx)))
-                    .child(
-                        div()
-                            .px(px(crate::ui::tokens::space::GUTTER))
-                            .pb(px(16.))
-                            .child(dev),
-                    )
-                    .into_any_element(),
-                None => self.tools_page(p, window, cx),
-            },
+            Page::Tools => v_flex()
+                .id("tools-page-scroll")
+                .size_full()
+                .overflow_y_scroll()
+                .child(div().flex_shrink_0().child(self.tools_page(p, window, cx)))
+                .children(self.developer_section(p, cx).map(|dev| {
+                    div()
+                        .flex_shrink_0()
+                        .px(px(crate::ui::tokens::space::GUTTER))
+                        .pb(px(16.))
+                        .child(dev)
+                }))
+                .into_any_element(),
             Page::Addons => self.addons_page(p, cx),
             Page::Browser => self.browser_page(p, cx),
             Page::Modpacks => self.modpacks_page(p, cx),
@@ -128,6 +128,19 @@ impl Render for Shell {
         }
         let has_sub = self.sub_nav(layout_width).is_some();
         let page = self.page_name();
+        let content = if self.navigation.transition == 0 || cx.reduce_motion() {
+            content
+        } else {
+            div()
+                .size_full()
+                .child(content)
+                .with_animation(
+                    ("page-enter", self.navigation.transition),
+                    Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
+                    |el, t| el.opacity(0.72 + 0.28 * t),
+                )
+                .into_any_element()
+        };
         let tree = v_flex()
             .id("shell")
             .relative()
@@ -180,11 +193,12 @@ impl Render for Shell {
                                     .child(content),
                             ),
                     ),
+                    cx.reduce_motion(),
                 ),
             )
             .children(self.sub_row(p, layout_width, cx))
             .children(self.download_notch(p, layout_width, has_sub, window, cx))
-            .children(self.popover_layer(p, cx))
+            .children(self.popover_layer(p, window, cx))
             .children(self.popup_layer(p, cx))
             .children(self.update_bar(p))
             .child(self.play_bar(p, wide, cx))

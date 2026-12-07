@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "void (void *data, void *node)",
   "evidence": "decomp:re/decomp/1446a39a0.c;xref:0x145bfa9f0",
-  "notes": "Re-reads the GearBox values by name through Game_Read_VtfFloat (overlay). Correction: this is the reader (component data vtable slot 2): it fetches each value by name with Game_Read_VtfFloat and stores it XOR-obfuscated (value ^ key 8 bytes later, e.g. Engine Mass -> +0x2f8 ^ +0x300); it runs for the base section and for every Upgrade block. | car-b: GearBox data vtable 0x145bfa9e0 slot 2 (param = system+0x18). GenericDownshiftMultiple multiplies GearDnSpeedMultiple2nd..9th and SecondToFirstSpeedMultiple multiplies 2nd before the per-gear reads; ratios R,N,1st..9th at data+0x20 stride 0x10, FinalDriveRatio data+0x10; map in structs/CarGearBox.h. Proto filled per V1227"
+  "notes": "Only reference is table cell 0x145bfa9f0 (neighbours code pointers). Reads VTF GearBox floats from node param_2 via Game_Read_VtfFloat into XOR-obfuscated pairs (v^key at +x/+x+8) of param_1: FinalDriveRatio, GearRatioReverse/1st..9th, clutch and shift timings, Gear Up/Dn SpeedMultiple, jam/missing-gear/shift-fault terms, UpshiftTonePercentage1st..9th; MaxClutchTorque at +0xd0; bools AllowGearRatioTuning/AllowHPattern +0x528/9."
  },
  "signature": {
   "id": "car.override_gear_box",

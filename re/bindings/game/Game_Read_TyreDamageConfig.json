@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14465eeb0.c;pat:log-channel--;xref:0x145bf8ec0",
-  "notes": "If 0x145faa608 (Game.VehicleDamage.tyres, written by 0x14463a800) is set: adds tweakables tyre_damage.rear.left/rear.right/front.left via Game_Tweakables_FindOrAddDamageGroup and front.right (group damage, 0..1) via ConstructNamedEntry/VectorEmplaceNamedEntry on [[this+8]+0x148]. (lane owner review requested) Better name: Game_TyreDamage_RegisterTweakables (bound record keeps its name)."
+  "notes": "Vtable cell 0x145bf8ec0 (neighbours are code ptrs). Registers cfg names 'tyre_damage.rear.left/rear.right/front.left' via 0x14465ef40 with callbacks 0x14465f240/2c0/340, then searches list [lVar1+0x28] for 'damage', adds an entry if missing, and registers 'tyre_damage.front.right' via 0x144727d90 (cb 0x14465f3c0) and 0x14476c110. Callees unread."
  },
  "signature": {
   "id": "game.read_tyre_damage_config",

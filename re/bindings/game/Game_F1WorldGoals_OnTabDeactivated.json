@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141add680.c;xref:0x14572e790",
-  "notes": "Logs 'Tab Deactivated'; tears down the goals tab scene and bindings. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3073)"
+  "notes": "Logs channel GOALS 'Tab Deactivated', calls base 0x1414be100, then tears down: releases callback and object at p1+0xbd8 (+0x50 / +0x10 state 0x206 via 0x14273f1b0), clears shared ptr +0xbe0, clears flag/state +0xb90 / +0x870, empties the shared-ptr vectors +0xba0 and +0xbc0, unlinks node +0xc20, resets +0xc10/+0x86c/+0x830, and finally frees slot +0xc12 (0xffff). Neighbour in the same vtable: Game_F1WorldGoals_OnTabActivated."
  },
  "signature": {
   "id": "game.f1_world_goals_on_tab_deactivated",

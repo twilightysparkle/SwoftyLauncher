@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f61e70.c;xref:0x142f6190d",
-  "notes": "cxx=VehiclePlacementSystem::handleEncodedGridMessage; log channel GRID: 'VehiclePlacementSystem::handleEncodedGridMessage()' L2 2026-11-14 (engine-re round 2): decomp read; 1 reference(s) (0x142f6190d); the body itself references 'GRID' / 'VehiclePlacementSystem::handleEncodedGridMessage()'. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Address-taken (lea in 0x142f61640). If vtable+0x10 of [[this+0x940]+0xd8] == param3: hash-gated log (channel GRID) with 'VehiclePlacementSystem::handleEncodedGridMessage()' and copies four qwords msg+0x18,+0x20,+0x28,+0x30 to this+0x988,+0x990,+0x998,+0x9a0 and sets byte this+0x9aa=1."
  },
  "signature": {
   "id": "game.vehicle_placement_system_handle_encoded_grid_message",

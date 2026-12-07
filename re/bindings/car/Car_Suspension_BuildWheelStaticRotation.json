@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b91d0.c;xref:0x1446db07f,0x1446db08e,0x155457f10,0x155457f21",
-  "notes": "Wheel rotation from euler(+0x15c) and Car_Suspension_ComputeWheelAxisQuat; callers Car_Physics_SubstepWheelFrames (0x1446db07f, 0x1446db08e) and 0x155457ea0."
+  "notes": "Called twice from Car_Physics_SubstepTyreUpdate. SIMD only: builds a quaternion via 0x1429ac1e0, sin/cos polynomials, calls 0x1446b8fc0 and 0x1446b8ce0, and writes ONE vec4 to *param_2 (sum of param_1[0x60], [0x62..0x63], [[*param_1+0x558]+0x2d0] terms minus a scaled vector), no rotation output."
  },
  "signature": {
   "id": "car.suspension_build_wheel_static_rotation",

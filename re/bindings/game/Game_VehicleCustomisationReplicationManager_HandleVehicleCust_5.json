@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1431466f0.c;pat:log-message-cxx;xref:0x14313f0ab",
-  "notes": "Read in full: logs 'Received VehicleCustomisationReplaceNetMessage for player' (pretty name handleVehicleCustomisationReplace), copies msg+0xf0 and calls replacePlayerVehicleCustomisation 0x1431400c0(this, msg+0x10, u16 msg+0xd0, copy), then 0x143211520(this+0x40, msg+0x70). Registered by lea 0x14313f0ab in 0x14313f030. (lane owner review requested)"
+  "notes": "Whole body read. (this, msg): u16 id = msg+0xd0. When enabled builds '%s %u' from kind byte msg+0x68 / u16 msg+0x6a and logs NETWORK-ENTRANTS-MESSAGES 'Received VehicleCustomisationReplaceNetMessage for player' (method handleVehicleCustomisationReplace). Then copies the object at msg+0xf0 (0x14096e580), calls ReplacePlayerVehicle 0x1431400c0(this, msg+0x10, id, copy), destroys the copy (0x14030c740), and 0x143211520(this+0x40, msg+0x70). Address stored by lea at 0x14313f0ab. Renamed: old name was a string fragment. Better name: Game_VehicleCustomisationReplicationManager_HandleReplace (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_handle_vehicle_cust_5",

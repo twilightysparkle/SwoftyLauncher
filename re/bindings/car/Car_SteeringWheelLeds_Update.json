@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f3fc20.c;xref:0x1457f81f8",
-  "notes": "Per-car steering-wheel display/LED update (vtable slot 0x1457f81f8): entries stride 0xa8 from self+0x70, count +0x1180; rev lights from engine rpm ([[car+0x58]+0x530]+0x2538 * 9.5493) against thresholds (+0x14..+0x34 of the rev table) into 3 LED groups of 5 (0x142f41480), blink period +0x24; state colour (table 0x145803c58 for states 1..4) to material params +0xcfc..+0xd04; digits of a value to +0xe30..+0xe38, race number digits to +0xe40; uses Game_VehicleAntiStallSystem_IsLaunchPending. Addon: shift-light thresholds / dash LED colours. | #587: L2 by lead-authorised promotion for lane owner car-re (independent agree V2838)"
+  "notes": "Vtable slot of the steering wheel shader system (cell 0x1457f81f8, neighbours code pointers). param_2+8 = double dt. Loops this+0x70, stride 0xa8, count this+0x1180; per vehicle with shader object (+0xa0): updates blink timers (+0x10/+0x14/+0x18, limits this+0x1190/+0x1194), flag colour (table 0x145803c58, 0xff00ffff when state 3), position/number digits to +0xe30..+0xe40, rev LED fraction from engine speed (+0x2538 * 9.549296 rpm) vs thresholds, group masks via 0x142f41480, writes +0xcfc..+0xd24 shader constants."
  },
  "signature": {
   "id": "car.steering_wheel_leds_update",

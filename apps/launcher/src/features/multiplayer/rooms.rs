@@ -262,6 +262,7 @@ impl Shell {
     ) -> AnyElement {
         let tiles = self.rooms.tiles(room);
         let full = room.members >= room.max_members;
+        let own = self.rooms.is_own_room(&room.code);
         let open = !tiles.is_empty() && self.rooms.expanded.as_deref() == Some(room.code.as_str());
         let (code, toggle) = (room.code.clone(), room.code.clone());
         let addons = if tiles.is_empty() {
@@ -330,16 +331,25 @@ impl Shell {
                             ),
                     )
                     .child(addons)
-                    .when(full, |d| d.child(Pill::new(tr("Full")).tone(Tone::Warning)))
-                    .child(
+                    .when(full && !own, |d| {
+                        d.child(Pill::new(tr("Full")).tone(Tone::Warning))
+                    })
+                    .child(if own {
+                        Button::new(SharedString::from(format!("mp-open-{}", room.code)))
+                            .primary()
+                            .h(px(32.))
+                            .px(px(18.))
+                            .label(tr("Open room"))
+                            .on_click(cx.listener(|this, _, _, cx| this.room_step_in(cx)))
+                    } else {
                         Button::new(SharedString::from(format!("mp-join-{}", room.code)))
                             .outline()
                             .h(px(32.))
                             .px(px(18.))
                             .label(tr("Join"))
                             .disabled(self.rooms.busy())
-                            .on_click(cx.listener(move |this, _, _, cx| this.room_open(code.clone(), cx))),
-                    ),
+                            .on_click(cx.listener(move |this, _, _, cx| this.room_open(code.clone(), cx)))
+                    }),
             )
             .when(open, |d| {
                 d.child(div().pl(px(66.)).pr(px(16.)).pb(px(14.)).child(self.addon_strip(

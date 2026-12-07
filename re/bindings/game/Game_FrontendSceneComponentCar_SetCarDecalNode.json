@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428e7d80.c;str:s_FrontendSceneComponentCar_SetCarDecalNode;xref:0x142001321,0x1420013f1,0x1428eb43f",
-  "notes": "Manager-level (pending map this+0x70b8, FNV hash of car id): car ready (vcall +0x28) -> log 'Changing Car [%u] Decal Node', inlined FrontendSceneComponentCar::setCarDecalNode calls 0x1428b2730 (CarManager setCarDecalNode); not ready -> replaces matching decal node ptr in pending entry list +0x67e0 or copies car setup (0x1416c7420) and inserts pending entry 0x1428e5d60. Logs FrontendSceneComponentManager::setCarDecalNode warning. Old name = inlined callee. (lane owner review requested) Better name: Game_FrontendSceneComponentManager_SetCarDecalNode (bound record keeps its name)."
+  "notes": "Error log uses pretty-function 0x1457ac914 (setCarDecalNode). If vt+0x28 of param_2 nonzero (re-checked, else 'Car Not Ready For Edits'): logs 'Changing Car [%u] Decal Node', calls 0x1428b2730, error if flag byte param_2+0x68c0 is 0. Else looks up u16 param_2+0xb8 (FNV-1a) in map param_1+0x70b8; found: swaps the {ptr,ref} with ptr==*param_3 in vector entry+0x67e0; not found: builds entry, inserts via 0x1428e5d60."
  },
  "signature": {
   "id": "game.frontend_scene_component_car_set_car_decal_node",

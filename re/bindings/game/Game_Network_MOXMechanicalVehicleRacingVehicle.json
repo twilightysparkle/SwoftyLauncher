@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143252220.c;pat:log-channel-NETWORK;xref:0x143252b4a,0x1432530e0,0x143253141",
-  "notes": "Called from 0x143252aa0. (this, rec): when +0xa8 enabled resolves the vehicle's components into the per-vehicle record: car object, game component (0x143f9b3c0 key 0x146ce8a40), ghost/helper/tyre components (0x1446029b0 keys 0x146080cc8/0x1460969c8/0x146096968), cachedCarData (0x142f01190) and driver orders; stores them at rec+8/+0x18/+0x20/+0x30, or logs which one is missing and clears the record. (lane owner review requested) Better name: Game_Network_ResolveMechanicalVehicleComponents (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/143252220.c;pat:log-channel-NETWORK;xref:0x143252b4a,0x1432530e0,0x143253141,0x143253a2e",
+  "notes": "Returns if this+0xa8==0. Fills record param_2 (slot byte [0], +8 vehicle, +0x18 entity, +0x20 ghost, +0x30 driver orders). Either scans [[this+0xa0]+0x30..0x38] for the vehicle with byte +0xe8==slot, or resolves entity [[this+0x38]+0x28][slot] plus components by keys 0x1460969c8/0x146096968/0x146080cc8 and 0x142f01190. Logs NETWORK 'MOX/Mechanical(%s) : has no ghost/helper/game::TyreComponent/cachedCarData/driver orders'. Better name: Game_VehiclePitlaneManager_ResolveMechanicalVehicleComponents (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_mox_mechanical_vehicle_racing_vehicle",

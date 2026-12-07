@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1445f8640.c;xref:0x1409bc97d",
-  "notes": "(range obj, start f32, end f32): tests whether the lap-fraction interval [start,end] overlaps obj [+0x10,+0x14]; start > end wraps through 1.0 -> 0.0. Logs TRACKSPACE 'Expected end >= start, actual values: end(%f), start(%f)'. Callers 0x1409bc6c0 (twice). Addon: zone membership on the lap (DRS / track-limit sections). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2318)"
+  "evidence": "decomp:re/decomp/1445f8640.c;xref:0x1409bc97e,0x1409bc9de",
+  "notes": "Query interval [a,b] (xmm1,xmm2 lap fractions) against item Start +0x10 / End +0x14; clamps to 0..1 and logs 'Expected end >= start, actual values: end(%f), start(%f)'; returns max(a,Start) <= min(b,End); the wrapped-query branch returns false early. Register arguments make the decomp ambiguous. Better name: Game_TrackMarkup_RangeOverlaps (bound record keeps its name)."
  },
  "signature": {
   "id": "game.track_space_range_overlaps",

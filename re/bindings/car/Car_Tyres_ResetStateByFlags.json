@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b1fb0.c;xref:0x15543f466,0x15543f476,0x15543f489,0x15543f49c",
-  "notes": "(w,car,flags): 0x1446b6d10 reset; w+0x138 = 0. flags&4: 0x200 -> w+0xf0 = 1.0, w+0x108 = w+0x110; 0x400 -> w+0xe8/+0xec = ambient+273.15; 0x1000 -> w+0xf4 = 0; [w]+0x9f40 == 100 -> geometry terms w+0x118..+0x12c from XOR values of [w+0xe0], else w+0x118 = 1.5, +0x124 = 0.146. 0x200 clears contact state; 0x1 resets +0x1f0, random phase on 0x4000 (LCG car+0x178), 0x1446b9d40. All calls in 0x15543f450. (lane owner review requested)"
+  "notes": "Params (obj,car,flags). Calls 0x1446b6d10, clears byte +0x138; flag 4: optionally resets +0xf0 (flag 0x200), sets temps from vtable +8 plus 273.15 (0x400), clears +0xf4 (0x1000), and if car+0x9f40==100 computes contact geometry floats from xor-masked params at obj[0x1c]. Later part resets fields for flags 0x200/1."
  },
  "signature": {
   "id": "car.tyres_reset_state_by_flags",

@@ -1,4 +1,5 @@
 #include "core/apply/tracks/box.hpp"
+#include "core/apply/tracks/fuel_plan.hpp"
 
 #include "core/apply/applier.hpp"
 #include "core/apply/scheduler.hpp"
@@ -19,6 +20,27 @@ namespace swofty_core::apply::tracks {
 namespace {
 
 constexpr const char *STOCK = "stock box ";
+
+// The stock tracks' seeded track.data tyres in the data sets the core knows (the names a box's tyres compare with).
+std::map<std::string, std::array<std::string, 3>> seeded_tyres(Store &store)
+{
+    std::map<std::string, std::array<std::string, 3>> out;
+    for (const BaseTrack &t : base().tracks) {
+        if (t.id.rfind("game/", 0) != 0)
+            continue;
+        for (auto &n : fuel::kSets) {
+            registry::Record r = store.get("track.data", t.id + "/" + n.name);
+            if (r.status != registry::Status::ok || !r.value["tyres"].is_object())
+                continue;
+            std::array<std::string, 3> names;
+            for (int i = 0; i < 3; ++i)
+                if (r.value["tyres"][TYRE_SLOTS[i]].is_string())
+                    names[i] = std::string(r.value["tyres"][TYRE_SLOTS[i]].as_string());
+            out[std::string(n.name) + "|" + t.code] = names;
+        }
+    }
+    return out;
+}
 
 class PerPackage : public Applier {
 public:
@@ -52,6 +74,8 @@ public:
         a.box = box_info(store, package, list);
         a.package = a.box.package;
         a.entries = box_entries(store, chain);
+        if (mode == Mode::grand_prix && tyres_name_compounds(a.entries))
+            a.seeded_tyres = seeded_tyres(store);
         List l = box_list(store, a.box, mode, a.entries);
         swofty::log("%s", list_line(a.package, mode, l).c_str());
         for (auto &line : a.entries.lines)

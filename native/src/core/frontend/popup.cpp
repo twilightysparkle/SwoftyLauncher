@@ -20,6 +20,7 @@
 #include "core/frontend/popup/message_system.hpp"
 #include "core/frontend/ui_vm.hpp"
 #include "core/hud/race_hud.hpp"
+#include "core/career/my_team/my_team.hpp"
 
 // Message popups (NeUIMessageSystem). The game raises every popup the same way: construct a message
 // by its UIMD id (Ui_Message_Construct, 0x1442d9bf0: system, out handle, fixed-capacity id string,
@@ -567,6 +568,7 @@ void popup_tick()
     frontend::popup::messages.toast_test_tick();
     hud::race_hud::state.tick();
     frontend::popup::messages.tick();
+    career::my_team::switch_tick();
 }
 
 }

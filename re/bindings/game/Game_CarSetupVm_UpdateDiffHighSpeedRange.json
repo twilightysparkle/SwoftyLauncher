@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140c1d750.c;xref:0x140c1b938,0x140c1cbd6,0x140c1edaf,0x140c1eec3",
-  "notes": "Formats the high-speed diff value ('%.1f' of [[[+0x268]+0x28]+0x590]+0x2a0) with min/max from the handling block (vt+0x38: +0x30/+0x34) into 'lng_cs_diff_range_high_speed (... lng_unit_kph)' on node +0x12a0, bool +0x12c0. Twin of 0x140c1def0. (lane owner review requested)"
+  "notes": "Builds the diff high-speed range label: current value [[[p+0x268]+0x28]+0x590]+0x2a0 formatted %.1f into string param NUM; int params min/max from floats +0x30/+0x34 of that item's vcall+0x38 object; texts lng_cs_diff_range_high_speed and lng_unit_kph via localiser [p+0x7e48] vcall+0x18; result = text+' ('+unit+')' set as string on VM node [p+0x12a0], then bool false on node [p+0x12c0] (0x140973e20). Twin: 0x140c1def0."
  },
  "signature": {
   "id": "game.car_setup_vm_update_diff_high_speed_range",

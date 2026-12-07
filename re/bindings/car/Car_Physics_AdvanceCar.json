@@ -103,7 +103,7 @@
    "item": "0x14473fd80",
    "claimed": "L2",
    "verdict": "agree",
-   "evidence": "decomp:own capstone disasm 0x14473fd80-0x1447411f0;xref:vtable 0x145bff4d0 slot1=0x1446dc480 (q at 0x145bff4d8)",
+   "evidence": "decomp:own capstone disasm 0x14473fd80-0x1447411f0;xref:vtable 0x145bff4d0 slot1=0x1446dc480",
    "notes": "V11802 rsi=rcx (this), never reassigned. 0x1447404d2 stores clamp01([rsi+0x198]) and 0x1447404f1 clamp01([rsi+0x19c]) to [[rsi+0x180]+0x550]+0x21e4/+0x21e0. 0x144740b28 is an indirect vcall [vtbl+8] on rdi=[rsi+0x900]; ctor 0x144628190 stores an object with vtable 0x145bff4d0 (slot1=0x1446dc480) at owner+0x900 (0x144629600), so it resolves to 0x1446dc480. Ctor also sets [car+0x180]=car (0x1446285e5)."
   }
  ],

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140735640.c;pat:log-channel-TELEMETRY;xref:0x1406e5544,0x1406fec01",
-  "notes": "Old name wrong: emits race_session_start_grid_penalty_record per entry, only reuses log 'Track List Confirmed'. Bus handler: lea 0x1406e5544 in subscribe-all 0x1406d8470 (->0x143987810), lea 0x1406fec01 in unsubscribe-all 0x1406fd6c0. Allocs 0x98 record (ctor 0x140572190), copies msg fields, baseCtx by 0x14077bb90 'race_session_start_grid_penalty_record', pushed to static queue (guard 0x14604d410) under CS; logs TELEMETRY 'Track List Confirmed'. (lane owner review requested) Better name: Game_Analytics_RaceSessionStartGridPenalties (bound record keeps its name)."
+  "notes": "Handler address loaded by lea at 0x1406e5544 (in 0x1406d8470, registration) and 0x1406fec01 (in Game_Analytics_UnregisterMessageHandlers). Walks entry list at obj+0x220/+0x228 (stride 0xa0, sub-records 0x14); per record builds 0x98 object with GridPenaltyRecord ctor (u16|b<<14 id, penalty type name from table by byte +0xc, byte +4), FillSessionContext 'race_session_start_grid_penalty_record', pushes to a locked 64-slot queue. Tail logs TELEMETRY 'Track List Confirmed'. Better name: Game_Analytics_QueueRaceStartGridPenaltyRecords (bound record keeps its name)."
  },
  "signature": {
   "id": "game.analytics_track_list_confirmed_2",

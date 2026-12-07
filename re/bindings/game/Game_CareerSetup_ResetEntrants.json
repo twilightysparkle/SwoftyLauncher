@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_CareerSetup_ResetEntrants(void *setup)",
   "evidence": "decomp:re/decomp/140c34960.c;xref:0x14568c5c8,0x1456da4b8",
-  "notes": "CareerSetupComponent vtable slot 9 (vtables 0x14568c580 and 0x1456da470): clears the game mode's entrants (setup +0x278 -> +0x2e0..+0x2e8), takes the entrant list whose stat id vt+0x268 returns (setup +0x2b8) from the entrants registry (setup +0x290 -> +0x560), stores it at game mode +0xe18 and copies its 0x88-byte records into +0x2e0, then clears the player key (setup +0x2e4)"
+  "notes": "Vtable slot: posts bus messages (types 14578d4e8, 14578d510) via 1424e2b90/1424e2f00 around a rebuild; sets flag @+0x2f8 in this[0x4f], clears vector end=begin (+0x2e8=+0x2e0), picks entry by index from vtable+0x268 in 16-byte table this[0x52]+0x560, stores ptr @+0xe18 and 140bd5100; resets +0x2e4/+0x489/+0x48a/+0x4b0, calls this[0x4f]+0x1030 vtable+0x1c8 and 140c301e0."
  },
  "signature": {
   "id": "game.career_setup_reset_entrants",

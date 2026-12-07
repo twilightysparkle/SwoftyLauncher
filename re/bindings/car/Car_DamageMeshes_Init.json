@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144650b00.c;xref:0x145bf8a30",
-  "notes": "Slot 2 of F1BodyDamage vtable 0x145bf8a20 (cell 0x145bf8a30). Removes (0x1446510d0) then adds (0x144651f90) listener 0x1446512c0 on the car; if !param_2 and parts +0x58 empty: per def +0x30..+0x38 (stride 0x60, name +0x10) with a type-2 shape in [car+0x5b0] appends a 0x60 part (bbox of hull chunks, u16 max +0x5a = 100*chunks, min 100); names starting 'rearwing' also go to list +0x78; +0x48 = shape 'RearWing' +0x98. (lane owner review requested)"
+  "notes": "Vtable cell 0x145bf8a30. Registers callback 0x1446512c0 on two sources, then (if param_2==0 and vector +0x58 empty) walks 0x60-byte entries at +0x30..+0x38, looks each name up in hash at obj+8 -> +0x5b0 and for entries with type==2 appends a 0x60-byte record with an AABB built from child 0x40-byte items; names starting with rearwing are also pushed to vector +0x78. Finally looks up RearWing and stores its +0x98 at +0x48. Better name: Car_Unk_144650b00 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.damage_meshes_init",

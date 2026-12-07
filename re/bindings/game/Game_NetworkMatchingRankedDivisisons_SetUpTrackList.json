@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14315cf90.c;pat:log-message-cxx;xref:0x14581da48",
-  "notes": "cxx=network::NetworkMatchingRankedDivisisons::setUpTrackList() (virtual). Logs its pretty name, builds the track set and logs 'MOX/Season: Change TRACK SET NAME to %s' (NETWORK); 'custom' set-name path. Only ref: vtable cell 0x14581da48. (lane owner review requested)"
+  "notes": "Vtable cell 0x14581da48; own log string 'NetworkMatchingRankedDivisisons::setUpTrackList()' (typo is the game's). Copies track-index bytes from [this+0xc8]+0xf8 vector into the vector at [[this+0x10]+0x418]+0x708 when the slot at +0x490 is populated, then Fisher-Yates shuffles it with an MT19937 (seed 0x6c078965 recurrence, 624 words) seeded from 0x1449e10a4. If state +8<2 and +0x765 set writes the track set name 'custom' (+0x3a0..) and +0x400=1."
  },
  "signature": {
   "id": "game.network_matching_ranked_divisisons_set_up_track_list",

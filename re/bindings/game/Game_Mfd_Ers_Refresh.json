@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_Mfd_Ers_Refresh(void *ers_sub, uint8_t veh)",
   "evidence": "decomp:re/decomp/141790a20.c;doc:re/db/subsystems/game.md;xref:0x1415361ba,0x141790622",
-  "notes": "(mfd, car idx): +0x1d0 = idx; vehicle = component 0x146ce8b00 of [[+0xb8]+0x28][idx] -> +0x58 -> +0x1d8. Two bools: session [[+0xc8]+0x1a8]+4 != 0x12 and [+0xd8]+0xd6+idx*0x14 ^ 1, both cleared without ERS block [veh+0x5a8]; with it the mode mask from [+0xc0]+0x38..+0x44+idx*0x20 -> 0x141791140, +0x1e4 = [ers]+0x1a6c != 5. Bools written to nodes +0x50/+0x30. Callers: jmp 0x1415361ba, call 0x141790622. (lane owner review requested)"
+  "notes": "this=rcx, byte idx=dl stored at +0x1d0; resolves entity idx in [[this+0xb8]+0x28] -> component pointer stored at +0x1d8 (=[comp+0x58]). Builds two bools (state!=0x12; byte [[this+0xd8]+0xd6+idx*0x14]^1), builds 4-bit mask from ints at [this+0xc0]+0x38..0x44+idx*0x20, calls 0x141791140(this,mask), sets +0x1e4=([comp+0x5a8]->+0x1a6c != 5), then pushes the two bools into two nodes (+0x50,+0x30) via Vm_NodeSet_Bool. Page/feature not identified. Better name: Hud_Unk_141790a20 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.mfd_ers_refresh",

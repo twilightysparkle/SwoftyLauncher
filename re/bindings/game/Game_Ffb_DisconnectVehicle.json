@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446f9f90.c;pat:log-channel-FFB_DEBUG;xref:0x145c007d0",
-  "notes": "Vtable cell 0x145c007d0 (FFB subsystem). Calls 0x1446f9c40, then for every device controller (+0x50..0x58) disconnects its vehicle (0x1446f1730) and logs 'Disconnected vehicle %d from device %s %d.' (FFB_DEBUG); under CS +0x1d8 resets plugins (0x1446f0e00), enables plugin id 'frontend' (+0x54=1) and disables plugin id 'car' (+0x54=0). Renamed: acts on all vehicles. (lane owner review requested) Better name: Game_Ffb_DisconnectAllVehicles (bound record keeps its name)."
+  "notes": "Under CRITICAL_SECTION at +0x1d8 walks device list (+0x50..+0x58): per device calls func_1446f1730 on its object (vtable +0x18), logs 'Disconnected vehicle %d from device %s %d.' (FFB_DEBUG); then loop sets byte +0x54=1 on contexts named 'frontend' and clears it (=0) on contexts named 'car'. Xref is a vtable-like cell; neighbouring cells are not pdata starts (likely thunks)."
  },
  "signature": {
   "id": "game.ffb_disconnect_vehicle",

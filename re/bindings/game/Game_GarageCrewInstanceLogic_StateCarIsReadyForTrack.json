@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140385760.c;pat:log-message-cxx;xref:0x145622ce8",
-  "notes": "StateCarIsReadyForTrack::processEvent(out,logic): event type [logic+0xa0]+0x14: 0 -> state 9 (logic+0x18) unless the crew busy check fails, 2 -> 0xc (logic+0x28), 3 -> 6 (logic+0x08), 5 -> 1 (self), else 'unexpected' log. Writes state id logic+0x80, next state +0x48, transition flag +0x90, pops the event. Vtable cell 0x145622ce8. (lane owner review requested)"
+  "notes": "Log strings 'GarageCrewInstanceLogic::StateCarIsReadyForTrack::processEvent unexpected %d %s' and 'StateTransition setNextState %s'. Switches on event type @[first queued event+0x14]: 0 -> state 9, 2 -> 0xc, 3 -> 6, 5 -> 1 (stored @p2+0x80), default logs unexpected; then pops the event queue (p2[0x14..0x15], 0x18B elements). vtable cell with code-pointer neighbours. Better name: Game_GarageCrewLogic_CarIsReadyForTrack_ProcessEvent (bound record keeps its name)."
  },
  "signature": {
   "id": "game.garage_crew_instance_logic_state_car_is_ready_for_track",

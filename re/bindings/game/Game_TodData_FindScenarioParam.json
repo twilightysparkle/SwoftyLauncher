@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142ff6450.c;xref:0x142ff587b,0x142ff58a2",
-  "notes": "TOD data lookup: djb2(scenarioName) and djb2(groupAndParamName) searched in data+0x28 (count +0x10, stride 0x20, {scenarioHash, paramHash, ...}); initialises curve binding param_2 (0x142ff65e0, evaluated by Game_TodCurveBinding_EvalNow); logs TIME_OF_DAY 'not specified in data' when binding+0x1c says not found. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2489)"
+  "evidence": "decomp:re/decomp/142ff6450.c;xref:0x142ff587a,0x142ff58a1,0x142ff5c70,0x142ff5d17,0x142ff5dbe,0x142ff5e65,0x142ff5f0c,0x142ff5fb3,0x142ff605a,0x142ff6101",
+  "notes": "(data, out, nameA, nameB, ctx): djb2 hashes (seed 0x1505, *33+c) of the two C strings, linear search of the 32-byte entries (count data+0x10, base data+0x28) for entry {hashA,hashB}; fills out via 0x142ff65e0(out, entryOrNull, hashB, data, ctx); if out+0x1c==0 and the trace flag table (0x14604b4f0, key 0xd8b40005) is armed, logs the miss via 0x1406d4c80. Returns out. Callers are in Game_TodParamBlock_SetScenario 0x142ff5700."
  },
  "signature": {
   "id": "game.tod_data_find_scenario_param",

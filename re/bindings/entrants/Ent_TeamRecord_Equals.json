@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "entrants",
   "proto": "bool Ent_TeamRecord_Equals(const void *a, const void *b)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1424af070 (RacingPC lab re_groups/_decomp);xref:0x1424742f0",
-  "notes": "Compares two team records: the valid flag at +0x130 must match, and when both are valid the strings at +0x10 and +0xa8 must be equal (strcmp). ReplaceTeam uses it to skip unchanged data."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1424af070 (RacingPC lab re_groups/_decomp);xref:0x142472af0",
+  "notes": "bool Equals(a,b): flags at +0x130 must match; if both set compares strings at +0x10 and +0xa8 with Ne_Crt_Strcmp. Single caller is inside Ent_EntrantsSystem_ReplaceTeam (0x1424726f0), which passes r14+0x588 and rbp+0x590."
  },
  "signature": {
   "id": "entrants.team_record_equals",

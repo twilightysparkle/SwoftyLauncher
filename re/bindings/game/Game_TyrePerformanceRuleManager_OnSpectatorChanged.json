@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1415291c0.c;str:s_TyrePerformanceRuleManager_OnSpectatorChanged;xref:0x1456ed280",
-  "notes": "game::TyrePerformanceRuleManager::onSpectatorChanged(vehicleInstance::Id) (own pretty-function string 0x1456ed455, channel AWS_TYRE_PERF). If this+0x714 != id: logs, this+0x710 = clamp(this+0x710, 10, 0x6e) - 10, this+0x714 = id. Always this+0x270 = id. Called through vtable cell 0x1456ed280. (lane owner review requested)"
+  "notes": "Vtable cell 0x1456ed280 (neighbour cells are code). Param char id: if id != byte this+0x714: hash-gated log (channel AWS_TYRE_PERF) with function string 'void game::TyrePerformanceRuleManager::onSpectatorChanged(racing::vehicleInstance::Id)'; then dword this+0x710 = clamp(this+0x710, 10..110) - 10 and this+0x714 = id. Always byte this+0x270 = id."
  },
  "signature": {
   "id": "game.tyre_performance_rule_manager_on_spectator_changed",

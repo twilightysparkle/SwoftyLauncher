@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143145350.c;pat:log-message-cxx;xref:0x14313f0f8",
-  "notes": "Read in full: logs 'Received VehicleCustomisationInfoUpdateNetMessage for player'; looks up the player key msg+0x10 in map this+0x40 (0x143141940): no id -> replacePlayerVehicleCustomisation 0x1431400c0(msg+0x90), else reconcileVehicleCustomisationInfo 0x143141190(id, copy of msg+0x90). Then, as in handleVehicleCustomisationAdd: stored decal list for msg+0x190 present -> applies it (0x1431448e0, 0x143144f50), ready = 0, else logs 'now ready to apply decals ... waiting', ready = 1; setIsReady 0x143144370. Registered by lea 0x14313f0f8 in 0x14313f030. (lane owner review requested)"
+  "notes": "network::VehicleCustomisationReplicationManager::handleVehicleCustomisationInfoUpdate (own name string passed to NETWORK-ENTRANTS-MESSAGES logs 'Received VehicleCustomisationInfoUpdateNetMessage', 'ready to apply decals', 'applying the decals stored'). (mgr,msg): looks up player entry in map mgr+0x40 by msg+0x10, stores msg data, searches rb-tree mgr+0xb0; if stored decals pending calls 0x1431448e0+0x143144f50 else 0x143144370. Lea at 0x14313f0f8 inside registrar 0x14313f030. Better name: Car_VehicleCustomRepMgr_HandleInfoUpdate (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_handle_vehicle_cust_2",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14475a250.c;xref:0x145c04c70",
-  "notes": "VTF resource loader (vtable slot 0x145c04c70). Allocates the 0x50-byte vehicle asset (vt_Car_VtfAsset 0x145c04a30): +0x10 parsed BXML document (0x78-byte object vt 0x145899c20, buffers sized from the TSMD stats fragment when present), +0x18 handling version, +0x20 resource id, +0x28.. section descriptor list. Handling version: Chassis/HandlingVersion string; contains 'pro' -> 100, else the number after an 8-char prefix ('handling2025') clamped to 2018..4048 minus 2017 (2025 -> 8), else 1. Then Car_Vtf_AddSection_Thunk x23 registers {name, factory} for Engine GearBox FuelTank FuelECU BrakeECU Chassis Steering CoreAero Differential SuspensionSystem Turbo WheelProxies ConvexHull F1Aero F1Assists F1Tuning F1Plank F1SuspensionDamage F1WingDamage F1BodyDamage F1TyreDamage EnergyRecoverySystem DebugSystem (factories Car_Create_<X>System). Runs once per vehicle asset load, not per car | #471 verifier wx-verify (2026-10-28, partial on the PR's L1 notes): wx-verify: HandlingVersion pro->100, handling20xx->atoi clamp 2018..4048 -2017, else 1; stored sysobj+0x18, copied to car+0x9f40"
+  "notes": "Factory (arg1 car context, allocator +0xf8; arg3 default version; arg4 blob ptr,len, arg5 flags): allocates 0x50-byte VTF object (vtable 0x145c04a30), if blob has magic 0x444d5354 version 1 sizes from header else 0x4000 defaults, builds reader 0x78 bytes, parses, reads HandlingVersion under Chassis (strstr 'pro' ->100, 'handling20' -> atoi clamp 2018..4048 minus 2017, else 1) into +0x18, registers section factories by name via Car_Vtf_AddSection_Thunk, compacts the section vector, returns object."
  },
  "signature": {
   "id": "car.load_vtf",

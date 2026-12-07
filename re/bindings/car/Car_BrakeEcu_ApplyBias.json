@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/144676250.c;xref:0x140619eb9;kb:subsystems/car.md#brakeecu",
-  "notes": "arg = BrakeECU system. b = bias +0x21d8: b <= 0.5 -> w = clamp(2b), front = BrakeFront*w + BrakeFrontBackwards*(1-w), rear = BrakeRear*w + BrakeRearBackwards*(1-w); b > 0.5 -> w = clamp(2(1-b)) with the *Forwards torques. Both x brake pressure +0x21dc, then stored as CarObfFloat into each wheel's max brake torque wheel+0xf8 (key +0x100): rear to SuspensionSystem wheels +0x70/+0x78, front to +0x80/+0x88, skipping wheels whose byte +0x138 is set. radUpgradeBrakes (x1.4 on all six torques) reaches the wheels only when this runs. Caller 0x140619e70."
+  "evidence": "decomp:re/decomp/144676250.c;kb:subsystems/car.md#brakeecu;xref:0x140619eb9",
+  "notes": "this=BrakeEcu. t=float [+0x21d8]; t<=0.5: w=clamp(2t,0,1), blend of obf pairs +0x2008/+0x2010 (xor) with +0x2028/0x2030 and +0x2038/0x2040; else w from 1-t blending with +0x2048/0x2050 and +0x2058/0x2060. Both results scaled by float +0x21dc; wheel records [[this+8]+0x580]+0x70,+0x78 get the first value, +0x80,+0x88 the second, stored xor-obf at +0xf8/+0x100 only when byte +0x138==0."
  },
  "signature": {
   "id": "car.brake_ecu_distribute_torque",

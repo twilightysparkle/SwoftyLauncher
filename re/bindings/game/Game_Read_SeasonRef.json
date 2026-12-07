@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "uint8_t *Game_Read_SeasonRef(uint8_t *out, void *row)",
-  "evidence": "decomp:own disasm KB 0x142a23850-0x142a23a31, 1.0.145 0x142a25c10 the same 123/123;xref:0x142455786",
-  "notes": "Reads a row's 'season' string field: when it is non-empty, out[0] = statId of game_setup.seasons[label] (0 when no row has that label) and out[1] = 1; when it is empty out[1] = 0. Returns out. Sess_Load_AvailableEntrantLists (0x142455786) stores it as the entrant list record's u16 at +0xb0 (record base rsp+0x38, pushed at 0x1424560c1), which Trk_ChampionshipEntity_TrackDataQuery_Body 0x1485962f0 copies into the track query's bytes 2-3."
+  "evidence": "decomp:own disasm KB 0x142a23850-0x142a23a31, 1.0.145 0x142a25c10 the same 123/123;xref:0x142455787",
+  "notes": "Reads entrant list row column season (label) -> row of game_setup.seasons -> statId byte; out {statId, valid}. Empty label: valid 0 (wildcard for selectors), unresolved label: statId 0 valid 1. Result stored as word in the list record (+0xb0). Better name: Sess_ResolveSeasonRef (bound record keeps its name)."
  },
  "signature": {
   "id": "game.read_season_ref",

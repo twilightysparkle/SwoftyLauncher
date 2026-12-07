@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140181500.c;xref:0x14018b3c6,0x1401ecf17",
-  "notes": "Same as ...ObjectA for the vector +0x850..+0x860 (allocator +0x848, same spinlock +0x5c4). Callers Game_SceneManager_DestroyScene (0x14018b3c6) and Game_SceneManager_BuildMaterialActorForScene (0x1401ecf17). (lane owner review requested)"
+  "notes": "Same pattern as Ne_LockedVector_PushBackPtr_7B0 for the vector {begin +0x850, end +0x858, cap +0x860, allocator +0x848}, shared spinlock byte at +0x5c4. Whole body read. Better name: Ne_LockedVector_PushBackPtr_850 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.scene_manager_push_pending_scene_object_b",

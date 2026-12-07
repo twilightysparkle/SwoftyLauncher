@@ -5,7 +5,7 @@ description: What Swofty Launcher and its websites collect and how it is used.
 
 # Privacy Policy
 
-Last updated: 30 November 2026
+Last updated: 7 December 2026
 
 This policy explains what Swofty Launcher and its websites collect and how it is used. The launcher is provided by Swofty.
 
@@ -15,9 +15,10 @@ Release builds of the launcher send anonymised usage reports while the launcher 
 
 - a random install identifier created on your computer, which is not linked to your name or game account;
 - the launcher version, your operating system, the game it is for (F1 25 or Overcooked 2) and which store your copy of the game is from (Steam, the EA app or the Epic Games Launcher);
+- which addons from the Addon Browser a game session plays with, and their versions;
 - when a game session starts and ends, and the exit code when it ends.
 
-We use this to count active installs, see which versions are in use and measure crash rates.
+We use this to count active installs, see which versions are in use, see which addons are played and measure crash rates.
 
 ## 2. Information you choose to send
 

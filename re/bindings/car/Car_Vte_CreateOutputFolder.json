@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14473a400.c;xref:0x14473a2bf,0x14473a2ee,0x14473a34f,0x14473aa0e,0x14473aa69,0x14473aacc,0x14473b2ed,0x14473b3e6",
-  "notes": "If +0x120 == 0: name = sprintf('%02d%02d%02d_%02d%02d%02d', year+1900 (4 digits), mon+1, mday, hour, min, sec); path '<[0x146ca5e50]+0x1500>\\vteoutput' (0x143faf500), then '\\'+name into +0x122 (UTF-16); GetFileAttributesW, else logs VTE-OUTPUT and CreateDirectoryW (failure logged, returns); +0x120 = 1. Callers in 0x14473a1c0, 0x14473a9a0. (lane owner review requested)"
+  "notes": "If flag +0x120==0: builds wide path base + timestamp (struct tm fields +0x76c year, month+1, ...), GetFileAttributesW, CreateDirectoryW if missing, sets +0x120=1, path stored at +0x122. Vte attribution not proven. Better name: Car_Unk_14473a400 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.vte_create_output_folder",

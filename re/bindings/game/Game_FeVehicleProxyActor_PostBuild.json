@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403c3540.c;pat:log-message-method;xref:0x14561dea0",
-  "notes": "Vtable slot 2 of 0x14561de90. Real body 0x1403c3540..0x1403c35c2: logs FeVehicleProxyActor 'postBuild %p' then tail-jumps to 0x1401cf580 (base postBuild). The decomp is polluted by that tail target. (lane owner review requested)"
+  "notes": "Vtable method: logs, for each child (+0x550..+0x558 vector) and then self calls vtbl+0x78 with +0x4c, if flag 8 of +0x44 unset runs func_1401f47e0, vtbl+0xa8 over +0x68..+0x70 list and sets flag 8, finally FUN_140184ba0(global,this). PostBuild naming not proven. Better name: Game_Unk_1403c3540 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.fe_vehicle_proxy_actor_post_build",

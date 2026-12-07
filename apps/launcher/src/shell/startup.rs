@@ -82,6 +82,7 @@ impl Shell {
             seen,
         } = prepared;
         swofty_i18n::set_language(config.language.as_deref());
+        super::prefs::apply_motion(config.reduce_motion, cx);
         let scaling = crate::shell::ui_mode::Scaling::new(&config, window, cx);
         let prefs = crate::shell::prefs::Prefs::from_config(&config);
         Self::guard_close(window, cx);
@@ -183,6 +184,7 @@ impl Shell {
                 profiles_open: true,
                 open_addon: None,
                 highlight: None,
+                transition: 0,
             },
         };
         crate::features::sections::AddonViews::refresh(&mut shell, cx);
@@ -377,6 +379,7 @@ impl Shell {
             if current.allowed {
                 swofty_core::online::multiplayer::client::load_in_background(&dir, &current.token);
             }
+            let token = current.token.clone();
             cx.spawn(async move |this, cx| {
                 let refreshed = cx
                     .background_executor()
@@ -385,8 +388,9 @@ impl Shell {
                     )
                     .await;
                 this.update(cx, |s, cx| {
-                    let allowed = s.account.session.as_ref().is_some_and(|m| m.allowed);
-                    Account::apply_check(s, refreshed, allowed, cx);
+                    if let Some(current) = s.account.session.as_ref().filter(|s| s.token == token) {
+                        Account::apply_check(s, refreshed, current.allowed, cx);
+                    }
                 })
                 .ok();
                 let data = this

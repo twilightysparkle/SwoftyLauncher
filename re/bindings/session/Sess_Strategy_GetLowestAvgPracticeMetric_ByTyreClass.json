@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "session",
   "proto": "float Sess_Strategy_GetLowestAvgPracticeMetric_ByTyreClass(void *sys, int32_t *out_group)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1436a5ce0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x143698580",
-  "notes": "Walks *(sys+0x50)+0x88 (skips a container type 0x146078668 via its children +0x238..+0x240), finds the component of type 0x1460785a0 in +0x298..+0x2a0 and takes the local player's record from it (FUN_142990db0: entrant id lookup in map +0x548). The record has 5 slots of 0x1c8 bytes (valid ptr at +8, float at +0x1b8); it averages the valid floats of slots 0-2, then slots 3-4, then slots 3-4 again (third group reads the same offsets 0x710/0x8d8 in the decompile), returns the lowest non-zero average and writes group 0/1/2 to *out_group (untouched if none, returns 0). Context from caller: Sess_StrategySystem_Slot3_UpdateAll presets out to 4, multiplies the result by the int at strategy+0x234 and indexes a table at +0x108/+0x78 with the group; FUN_1436b0be0 (scales a track value from Game_TrackData_GetTrack +0xf0) multiplies by the result when it is > 0. Better context needed: nothing in the code proves that the component is practice data or that the groups are tyre classes. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1436a5ce0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x143696961,0x1436ae796",
+  "notes": "Walks (this+0x50)->+0x88 owner, finds first car in list +0x238/+0x240 failing a type test, then first entry of +0x298/+0x2a0 failing another type test; averages up to three per-source floats (+0x1b8 / +0x380 / +0x548 and +0x710 / +0x8d8) and writes class index 0..2 of the lowest nonzero average to *param_2, returning that float. Meaning of 'practice'/'tyre class' not proven by strings."
  },
  "signature": {
   "id": "session.strategy_get_lowest_avg_practice_metric_by_tyre_class",

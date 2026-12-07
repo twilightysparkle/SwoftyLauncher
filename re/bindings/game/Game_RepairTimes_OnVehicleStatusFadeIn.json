@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142bf34a0.c;xref:0x1457cddb0",
-  "notes": "Repair-times system vtable slot: unsubscribes vehicle_status_changed, player_dropped_in, MessageVehicleEnteredGarage / LeftGarage and releases fade reason RepairTimes (bit 8). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2699)"
+  "notes": "Vtable cell 0x1457cddb0 (neighbours tiny stubs). Sets this+0x60=0xff; with the bus live ([[0x14618b3b8]+8]+0x68) unsubscribes via 0x143988350 the closures for vehicle_status_changed (0x142bf3f40, only when 0x14077c790(...,1)==0), player_dropped_in (0x142bf40b0), MessageVehicleEnteredGarage (0x142bf40c0), MessageVehicleLeftGarage (0x142bf4be0); bus closed -> TLS error 0x58. Logs FADE_REQUESTS 'RepairTimes requested a fade in', clears bit8 of [[this+0x70]+0x10]+0x7b8, copies +0x20->+0x28 and +0x40->+0x48 per 0x58-byte element of the vector at +0x48. Old name OnVehicleStatusFadeIn was wrong: nothing subscribes here. Better name: Game_RepairTimesSystem_UnsubscribeVehicleBusMessages (bound record keeps its name)."
  },
  "signature": {
   "id": "game.repair_times_on_vehicle_status_fade_in",

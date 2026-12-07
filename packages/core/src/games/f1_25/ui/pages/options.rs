@@ -65,6 +65,7 @@ pub fn build_options_page(src: &Sources, e: &Entry, screen: &str) -> Result<Vec<
             .collect(),
         all: Vec::new(),
         setup: e.setup,
+        setup_my_team: e.setup_my_team,
     };
     let rows = addon_rows(&e);
     let mut scr = build_page(src, &e, &rows, !e.options.is_empty())?;

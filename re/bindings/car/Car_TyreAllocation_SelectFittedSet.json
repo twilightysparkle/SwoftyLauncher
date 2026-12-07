@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e8c960.c;xref:0x140bcca09",
-  "notes": "(alloc,group,setIdx): group = alloc+0x10+g*0x28 (count alloc+0xd8), 0x6c-byte sets at [group+0x10..+0x18]; rejects a set with any wheel punctured bool (set+0x14/+0x20/+0x2c/+0x38) and falls back to 0x142e8ab90; writes alloc+0xe0 = set+4 group id (-1 none), alloc+0xe4 = set+8 index, alloc+0xe8 = 1. alloc+0xe0/+0xe4 is m_tyreSetToStartRaceOn (read by 0x142e884f0). Caller 0x140bcc190. (lane owner review requested) Better name: Car_TyreAllocation_SelectStartRaceSet (bound record keeps its name)."
+  "notes": "Whole body read. (alloc, group, setIdx): groups stride 0x28 from alloc+0x10 (count +0xd8; first u32 of a group = group index used for its set vector +0x20..+0x28 of 0x6c-byte sets). setIdx clamped to the set count. A set is usable when bytes +0x14/+0x20/+0x2c/+0x38 are all 0; otherwise the best set from 0x142e8ab90 is tried. Writes alloc+0xe0 = set u32 +4 (or -1), +0xe4 = set byte +8 (or 0), +0xe8 = 1."
  },
  "signature": {
   "id": "car.tyre_allocation_select_fitted_set",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14142bd50.c;pat:log-message-method;xref:0x14142da75,0x141fececf,0x141feea95,0x141ff8baf",
-  "notes": "(system, u32 *key): only for service type 5 and a key != system+0x1a8: clears the editor list +0x178..+0x180, copies every decal node of customisation 0x14246dcb0([system+0x258], key) (cust+0xe8..+0xf0) into fresh 0x70-byte nodes in list +0x170 (filtered by known area ids when [0x14604c2c8]+0x2c8 is set), logs 'setEditorVehicleCustomisation()...', dirty +0x168 if an old key was set, +0x1a8 = key, CreateServiceForEditorNode. (lane owner review requested)"
+  "notes": "Read in full. Log 'CUSTOMISATION_DECALS' 'setEditorVehicleCustomisation(). Num editor decals=%I64u, m_editorDecalNodeList list id is %I64u'. Hash lookup of byte +0x1ac must give type byte 5 and new value (param_2 byte0,u16+2) differ from stored +0x1a8/+0x1aa; releases refcounted vector +0x178..0x180, copies each 0x70-byte decal node of 0x14246dcb0 result into new entries (0x141108480), sets dirty +0x168, stores value, calls 0x141427e80."
  },
  "signature": {
   "id": "game.customisation_decals_set_editor_vehicle_customisation",

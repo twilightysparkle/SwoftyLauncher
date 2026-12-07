@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143194490.c;xref:0x143180805",
-  "notes": "Receives a MarshalZone message (RECV conn, zones): stores timestamp +0x90/+0x98, sets +0x60, merges zone entries (16 bytes: flag s8 +8, vehicle bitmask u32 +0xc) into the per-connection hash map. Addon: online yellow/marshal zone flag sync. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2753)"
+  "evidence": "decomp:re/decomp/143194490.c;xref:0x14ff212e0",
+  "notes": "Logs '[MARSHAL_ZONE (%.3f secs)] RECV(conn=%d, [%s])' via FormatStatesToDebugString(msg+0x18). If msg byte +0x10 != 0: sets flag this+0x60, timestamps this+0x90/+0x98, looks up byte key in hash map this+0x58; hit -> StateArray_CopyAssign(entry+8, msg+0x20); miss -> allocates 0x28 object, copies array, inserts with rehash/growth. Only ref is lea at 0x14ff212e0 (in 0x14ff210a0), no vtable cell seen."
  },
  "signature": {
   "id": "game.net_marshal_zones_handle_message",

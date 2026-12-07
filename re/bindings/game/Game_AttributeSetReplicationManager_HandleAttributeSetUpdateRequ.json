@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1431248f0.c;pat:log-message-cxx;xref:0x14febcf02",
-  "notes": "Body read in full. Host check [(+8)+0xd8] vt+0x10 == param_3 (mismatch logs 'connectionId (%u) does not match the host's (%u)'); looks up the attribute set by key param_2+0x10 in the hash map [+0x30]+0xa0..+0xd4, snapshots [+0x30]+0x10 via 0x143124fb0, copies the value array and sends an update (vtable 0x145824520) via 0x14402e500(+0x20,1,..), logs 'Sent an update message to the server.'. Only ref: lea 0x14febcf02 (registration in 0x14febce50). (lane owner review requested)"
+  "notes": "Only referenced by a lea (handler registration) at 0x14febcf02. Body only partly read (log strings and container setup seen); data flow of the attribute update not traced."
  },
  "signature": {
   "id": "game.attribute_set_replication_manager_handle_attribute_set_update_requ",

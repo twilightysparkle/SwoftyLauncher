@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14461ac50.c;pat:log-message-method;xref:0x14461e671,0x14462020b,0x14462065f,0x144620df8,0x144620e23,0x1552445ff,0x15524461e,0x155255847",
-  "notes": "initialiseScenario(type, name, ...): selects tod data slot (+0x1c18+type*0x288, type 1 uses +0x2c8 slot param_7), finds scenario by djb2 hash or name, toggles enable flag, Game_TodData_SetScenario_Thunk, notifies callback +0xb2f8; optional random start_%u selection seeded by +0xb33c. (lane owner review requested)"
+  "notes": "Logs 'initialiseScenario %p %s %s' and 'initialiseScenario returned %s'. p2 category (eTimeOfDayCategory/eWeatherCategory/eCameraCategory) selects slot +0x1c18 or +0x2c8 (stride 0x288); p6 by-name lookup (FindScenarioByName) else hash 33*h+c from 5381 ('default' keeps slot default); toggles entry flag [5], calls SetScenario_Thunk, bumps +0x270; p5 picks a random 'start_%u' variant of 16 via seeded generator. Returns bool."
  },
  "signature": {
   "id": "game.time_of_day_system_initialise_scenario",

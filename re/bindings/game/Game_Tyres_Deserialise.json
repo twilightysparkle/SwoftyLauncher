@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e917a0.c;pat:log-message-method;xref:0x1457ef280",
-  "notes": "(sys, stream) (vtable cell 0x1457ef280): for each tyre entry in sys+0xf0..+0xf8: +0x9c70/+0x9c78 = 0xffffffffff, 0x142e93820(+0x9c60); reads i8 compound -> +0x9c70, u8 index -> +0x9c74 (logs TYRES/V '%s: compound: %s, index: %d', 'deserialise'); u16 count, per set appends 0x142e9fe40 and reads u32, u8, u8, then 4 x {u32, u8/255.0, u8}, u16. Restores the allocation sets (+0x9c68, 0x6c-byte sets) and copies the read sets in, 0x142e96a20(e); compound changed -> 0x142ea2a90. (lane owner review requested) Better name: Game_TyreSystem_Deserialise (bound record keeps its name)."
+  "notes": "Virtual slot (cell 0x1457ef280, neighbours Sess_TyreSystem_VSlot40/42) of the tyre system. For each tyre component in vector this+0xf0..0xf8 reads from stream param_2 (cursor at +8): s8 compound id, u8 index (+0x9c74), u16 count, then count records into the vector at +0x9c88 (0x78 bytes each, 4 byte-values scaled /255.0f). TYRES/V log '%s: compound: %s, index: %d' with literal 'deserialise'. Then merges records into the compound tables (+0x9c68), calls Game_TyreSystem_ApplyCompoundModels and Sess_Tyre_ShowFittedSet if compound/index changed."
  },
  "signature": {
   "id": "game.tyres_deserialise",

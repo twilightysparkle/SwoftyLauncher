@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "game",
   "proto": "bool Game_FrontendSceneCar_IsSpawnedAndIdle(void *sceneCar)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428c84f0 (RacingPC lab re_groups/_decomp);xref:0x1417e8520,0x141998fc0,0x14254b890,0x1427b4430,0x1428cb420,0x142ab0d00",
-  "notes": "Returns 0 if byte +0x6981 is clear. Otherwise looks up u16 id +0xc0 in the owner (+0x98) hash map at +0xf78..+0xfac; returns 1 if the id is absent, else 1 only when the entry object bytes +0x94 and +0x95 are both 0. Meaning of the two busy bytes is inferred (pending load/change). Useful poll to know a frontend car is safe to respawn."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428c84f0 (RacingPC lab re_groups/_decomp);xref:0x1417e6e02,0x1417e7056,0x141997972,0x142549c0d,0x1427b235d,0x1428ccc58,0x142ab068a",
+  "notes": "Body read: returns 0 if byte this+0x6981 is 0; else hash lookup of u16 key at this+0xc0 in the map at (this+0x98)+0xf78 (0x18-byte entries); not found -> 1; found -> (entry->+0x94 == 0 && entry->+0x95 == 0). Meaning of the flags (spawned / idle) not proven."
  },
  "signature": {
   "id": "game.frontend_scene_car_is_spawned_and_idle",

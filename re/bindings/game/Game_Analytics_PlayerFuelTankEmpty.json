@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140720530.c;pat:log-channel-TELEMETRY;xref:0x1406dc3b4,0x1406fdcea",
-  "notes": "Bus handler: lea 0x1406dc3b4 in subscribe-all 0x1406d8470 (->0x143987810), lea 0x1406fdcea in unsubscribe-all 0x1406fd6c0. Allocs 0x68 record (ctor 0x140533350), copies msg fields, baseCtx by 0x14077bb90 'player_fuel_tank_empty', pushed to static queue (guard 0x14604d4b8) under CS; logs TELEMETRY 'Player Fuel Tank Empty'. (lane owner review requested)"
+  "notes": "Bus-message handler: functor subscribed in 0x1406d8470 (lea 0x1406dc3b4), unsubscribed in 0x1406fd6c0 (0x1406fdcea). Only when msg+0x11==3 and msg+0x10 equals value from 0x1400fa590([0x146044988],0). Takes int [[[this+0x20a08]+0x30]+0x29c], clamped to range from vcall +0x268(0x23) when enabled, stores it at event+0x60 (0x68-byte event), event name player_fuel_tank_empty, queues it (cap 0x40); logs TELEMETRY Player Fuel Tank Empty."
  },
  "signature": {
   "id": "game.analytics_player_fuel_tank_empty",

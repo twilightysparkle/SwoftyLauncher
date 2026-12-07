@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_VectorI32_PushBackUnique_142508920(void *vec, int32_t *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142508920 (RacingPC lab re_groups/_decomp);xref:0x14098f450",
-  "notes": "(lib) Linear search of an int32 vector; returns 0x11 (already exists) when the value is present. Otherwise records errno 2 in the error trace, appends the value with 1.5x growth (alignment 4) and returns 0."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142508920 (RacingPC lab re_groups/_decomp);xref:0x14098f6fa,0x1411d953a,0x1411d95da,0x1411d96ca,0x1411d98da,0x1411d9b7e,0x1411d9d6e,0x1411d9e5e",
+  "notes": "(vec{alloc,begin,end,cap}, int* v). Linear scan of int32 [begin,end): equal value -> returns 0x11. Else writes code 2 to the thread-local error-slot list (TLS 0x1461089d0) and a 5-entry ring buffer (0x146107830) with the caller address, then appends v (growth 1.5x via allocator vcall +0x18 alloc / +0x38 free, memcpy 0x1453784c0) and returns 0. Better name: Ne_VectorI32_PushBackUnique (bound record keeps its name)."
  },
  "signature": {
   "id": "core.vector_i32_push_back_unique_142508920",

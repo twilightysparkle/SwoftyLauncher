@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "session",
   "proto": "float Sess_Get_CarScaledTrackOrPracticeMetric(void *self, uint8_t carIdx, void *trackKey)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1436b0be0 (RacingPC lab re_groups/_decomp);xref:0x14176d820,0x141d6af00,0x142fdbb70",
-  "notes": "Gets track data via Game_TrackData_GetTrack(self+0x118,...) and multiplies its float +0xf0 by a per-car scale read XOR-decoded from car[carIdx] (+0x158 table +0xb0, ->+0x58->+0x548, +0x38 ^ +0x40; default 1.0). If the car has a strategy object of type 0x1461035c8 in vector self+0x38, uses scale * Sess_Strategy_GetLowestAvgPracticeMetric_ByTyreClass when that is > 0. Context from caller: Mfd fuel laps and race strategy VM, so probably fuel used per lap."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1436b0be0 (RacingPC lab re_groups/_decomp);xref:0x1414e82f9,0x14176c19f,0x141d6a2c8,0x142d0466d,0x142fdac72,0x142fdacda,0x1490d3c63,0x1490d50ee",
+  "notes": "Returns a float: fVar5 (default 1.0, or xor-decoded field of per-car object at (+0x158 table)[idx]+0x58+0x548) times a field +0xf0 of FUN_142e60e00 result; optionally replaced by fVar5*FUN_1436a3750 when it is >0. Metric semantics not proven. Better name: Sess_Unk_1436ae650 (bound record keeps its name)."
  },
  "signature": {
   "id": "session.get_car_scaled_track_or_practice_metric",

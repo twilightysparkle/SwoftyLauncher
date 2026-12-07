@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f651f0.c;pat:log-message-cxx;xref:0x14faab7ae,0x14faab839",
-  "notes": "Constructor of a 0xba0-byte entrant (out, a2, a3, veh byte a4, ...): +0 a2, +8 a6, GlobalProgressData at +0x28 (0x1445feb90), RNG state (0x270 words) seeded, 3 vehicle components looked up by type for veh!=0xff into +0x10/+0x18; tail = inlined GlobalProgressData::reset (PROGRESS log). Both calls are in the VIRTUAL-SESSION 'Created virtual entrant' builder 0x14faab5c0 (stride 0xba0). (lane owner review requested) Better name: Game_VirtualSessionEntrant_Construct (bound record keeps its name)."
+  "notes": "Contains the PROGRESS log 'Partial lap reset from GlobalProgressData::reset() - veh %d' (printed when byte at this+0x28 != 0xff and logging on). Sets this+0=param_2, +8=param_6, runs Game_ObfRecord_Init_RandomKeys(this+0x28), seeds a 624-entry (0x270) table at +0x15c.. twice (constants 0x12345679, then seed from param_3<<14|u16@+0xb22 times 0x11e87 plus param_7), stores vehicle idx param_4 at +0xb24 and resolves 3 components with Ne_Entity_FindComponent into +0x10/+0x18/+0x20 (null if 0xff), returns this."
  },
  "signature": {
   "id": "game.global_progress_data_reset",

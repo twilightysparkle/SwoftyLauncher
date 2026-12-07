@@ -261,9 +261,11 @@ void publish()
         else
             g_udp.end();
     }
-    lv::hud::apply(g_snap.ses, g_hud.step(lv::hud::from_view(frontend::view::flow_seen(), frontend::view::current().flags,
-                                                             frontend::view::pause_reasons()),
-                                          GetTickCount64()));
+    const frontend::view::State view_now = frontend::view::current();
+    lv::hud::apply(g_snap.ses,
+                   g_hud.step(lv::hud::from_view(frontend::view::flow_seen(), view_now.flags, frontend::view::pause_reasons()),
+                              GetTickCount64()));
+    lv::hud::apply_camera(g_snap.ses, view_now);
     g_snap.official = g_official;
     g_snap.turn_length = g_turns.length;
     lv::snap_end(&g_snap);
@@ -558,8 +560,8 @@ void live_udp(const uint8_t *buf, size_t len)
     }
     if (read && !g_udp_said.exchange(true)) {
         DWORD err = GetLastError();
-        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing, identity "
-                    "and the MFD panel from the game's UDP packets (format %d)",
+        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing, identity, "
+                    "the MFD panel and the suggested gear from the game's UDP packets (format %d)",
                     buf[0] | buf[1] << 8);
         SetLastError(err);
     }

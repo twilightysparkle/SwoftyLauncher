@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_ContractCraft_FindHeaderIconSlotByType(void *vm, char type)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141ad61b0 (RacingPC lab re_groups/_decomp);xref:0x141ad45a0",
-  "notes": "Scans slots at vm+0x708..+0x710 (stride 0x110), skipping slots whose bool node +0x28 is true; reads the slot string at +0x48 (Vm_Link_RegistryNode), hashes it with lowercase FNV-1a 64 and maps 12 known hashes to an enum 1..12 (0 if unknown). Returns the first slot whose enum equals type, or the first slot with an empty string when type == 0; returns 0 if none."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141ad61b0 (RacingPC lab re_groups/_decomp);xref:0x141ad31c6,0x141ad4598",
+  "notes": "Iterates 0x110B slots in vector p1+0x708..0x710; for a slot not bound to a live object it fetches the string for key @slot+0x48 (0x144179360), lowercases and FNV-1a hashes it and maps 12 constants to type ids 1..12 (empty/unknown -> 0); returns the slot address whose type equals param_2, else 0. Callers: Career_ContractCraft_BuildHeaderIcons (0x141ad2dc0) and a wrapper at 0x141ad4570."
  },
  "signature": {
   "id": "career.contract_craft_find_header_icon_slot_by_type",

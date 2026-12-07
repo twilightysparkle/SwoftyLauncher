@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141d057e0.c;xref:0x141cf04d2,0x141cf06e2,0x141cf08f2,0x141d00dae,0x142e13ed6,0x1438b5c56,0x1438c332c,0x1438c353f,0x1438c4884,0x14477d076,0x144792d12,0x14479c3a3",
-  "notes": "Same lock set as Game_TimeOfDay_UnlockAll but releases remaining slots in descending order (+0xe8 down to +8, incl. +0x28). Every call site follows an UnlockAll call (scoped lock-set dtor). (lane owner review requested) Better name: Game_TimeOfDay_LockSet_ReleaseRemaining (bound record keeps its name)."
+  "notes": "Disasm: 15 slots (+0xe8 down to +8 step 0x10, reverse order) each tested, zeroed and released via the ReleaseSRWLockExclusive thunk 0x1449e22b4 (last one tail jmp). Mirror of 0x14460ea80; called right after it from the same sites. Better name: Ne_SrwLockGuards_ReleaseAll_B (bound record keeps its name)."
  },
  "signature": {
   "id": "game.time_of_day_unlock_all_b",

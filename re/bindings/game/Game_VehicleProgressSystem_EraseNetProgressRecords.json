@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f0cb40.c;xref:0x1457f4688",
-  "notes": "VehicleProgressSystem::eraseNetProgressRecords (sub-object): when param2==0 or role +8==0 clears pending net progress record vector +0xa8..+0xb0 (8-byte entries) and counter +0xc4. Vtable slot 0x1457f4688. Addon: flush point of buffered remote lap/sector records. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2733)"
+  "notes": "If param_2==0 or [this+8]==0: hash-gated log 'VehicleProgressSystem::eraseNetProgressRecords() discarding %d records' with ([this+0xb0]-[this+0xa8])>>3, then sets end [this+0xb0]=begin [this+0xa8] (vector clear) and [this+0xc4]=0. Vtable cell 0x1457f4688; neighbouring cells 0x142fe4e60 and 0x142f0cc00 are code."
  },
  "signature": {
   "id": "game.vehicle_progress_system_erase_net_progress_records",

@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "game",
   "proto": "void Game_FrontendSceneCar_Toggle_Handle208(void *self, uint8_t enable)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428ae540 (RacingPC lab re_groups/_decomp);xref:0x1428ad5b0,0x142900500",
-  "notes": "enable == 0: destroys the 0x10-byte helper at +0x208 (allocator +0x200) and nulls both. enable != 0 and none present: allocates the helper (vtable 0x1458ea708) from allocator +0x30, creates a handle from the global service 0x146c641e0 (type 0x1464d4748), stores it, and if (+600 decimal) object exists sets constants at +0x210..+0x240 (1.4, 0.5, 2.8, and its +0x28 minus 0.5) and uploads its 16 bytes at +0x18. Better context needed: what service 0x146c641e0 is (looks like a light or shadow proxy tied to car visibility)."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428ae540 (RacingPC lab re_groups/_decomp);xref:0x1428ab2bd,0x1428fe3f4",
+  "notes": "Body read: param_2 == 0 destroys the object at this+0x208 (vslot +8, free via allocator this+0x200 vslot +0x38); else if absent allocates 0x10 bytes via allocator this[0x30], sets vtable 0x1458e8588 and a handle from global 0x146c621e0 (key 0x1464d2748), stores constants at +0x210..+0x240 incl. a float from (this+0x258)->+0x28 minus 0.5, writes 16 bytes from that object +0x18 into the handle buffer. Object type only hinted by adjacent strings."
  },
  "signature": {
   "id": "game.frontend_scene_car_toggle_handle208",

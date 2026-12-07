@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140348120.c;xref:0x1455f9500",
-  "notes": "Grid cutscene initialise (vt slot 0x1455f9500): SafetyCar location, grid_safety_car_shot_gscs_safetycar / _2018 plus driver talk-to-press helper. INIT pattern: setLocation(loc,0x140241330) -> spawnScene(0x14023f920/0x14023ef30) -> script+0x53c start offset=0 -> advanceStartTimeOffset(0x1402405c0) per scene -> bind actors(+0x58..+0x60) to scenes(+0x78..+0x80) under crit sec +0x118, anim scene mgr +0x50 -> post 0x140236880. Params flags: +0x190 params name, +0x1de useHQChars, +0x1df castNightShadows, +0x1e0 skipFrustumCulling, +0x1e1 preWarmTextures, +0x1e8 mirrored. Addon: hook slot to skip/replace this cutscene (or patch scene names), set +0x53c to shift timing, clear +0x1de/+0x1e1 to save memory. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3153)"
+  "notes": "Part read: setLocation(this, 'SafetyCar') then spawnScene 'grid_safety_car_shot_gscs_safetycar' and later the scene list for 'grid_safety_car_shot_2018' / camera scenes grid_scs_2018_camera7/8. The grid safety car shot is a cutscene scene placed at the track locator 'SafetyCar'; no vehicle id or entrants lookup in the parts read."
  },
  "signature": {
   "id": "game.grid_safety_car_shot_initialise",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "int Game_PhysicsUpdateStage_Update(void *stage, void *time_step_info)",
   "evidence": "decomp:re/decomp/14445aea0.c;doc:re/db/subsystems/game.md;xref:0x145a8f960",
-  "notes": "vt 0x145a8f910 slot 10. W=[this+0x10]: W+0xb0 callbacks per frame; accumulator this+0x30 += dt, step this+0x20, substep cap this+0x24, max steps this+0x38 (2 when behind); per step: W+0xb8 (skipped when this+0x60 unless entry flag), Ne_PhysUpdateStage_RunSubsteps 0x1440c7970, W+0xc0, Ne_PhysWorld_AdvanceStepState 0x1440c7ae0, Ne_PhysUpdateStage_FinishStepNotifyBodies 0x1440c7d70, W+0xc8; after: alpha this+0x70, 0x1440c7e10 + W+0xd0, W+0xd8. (lane owner review requested)"
+  "notes": "PhysicsUpdateStage vtable method (cell 0x145a8f960); arg2 = time step block (copied to +0x78..0xb0, flags +0x34 skip, +0x36 paused). Runs hooks (stage+0x10)->+0xb0, accumulates dt in +0x30, picks step count/size (min +0x20, max +0x24, step +0x28), per step: drains pending list at world+0x90 (spin on flag +0x471), hooks +0xb8/+0xc0/+0xc8, physics calls 0x1440c7970/0x1440c7ae0/0x1440c7d70 under world CS (+0x60); then alpha +0x70, hooks +0xd0/+0xd8."
  },
  "signature": {
   "id": "game.physics_update_stage_update",

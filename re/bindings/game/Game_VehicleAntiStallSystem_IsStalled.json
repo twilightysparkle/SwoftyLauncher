@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f4ea60.c;xref:0x143592bee,0x143592c00",
-  "notes": "VehicleAntiStallSystem getter(carIdx): returns entry+0x1d (car stalled flag); WARN out of bounds. Callers Sess_Misconduct_DumpTable (2x). Addon: read whether a car is stalled. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2841)"
+  "notes": "Whole body read. this+0x48..+0x50 = vector of 8-byte entry pointers indexed by vehicle id (u8 arg); in range and entry non-null returns (entry+0x1d != 0); out of range logs WARN 'Anti Stall System: vehicle id %u is out of bounds' (trace gate) and returns 0; null entry returns 0. Entry +0x1d meaning ('stalled') not proven; +0x1c..0x1d is zeroed by OnVehicleLeftGarage. Both calls in Sess_Misconduct_DumpTable 0x1435924d0 on two vehicle ids. Better name: Game_VehicleAntiStallSystem_GetEntryFlag1d (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_anti_stall_system_is_stalled",

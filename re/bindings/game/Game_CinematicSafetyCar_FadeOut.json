@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1406c1310.c;xref:0x143626704",
-  "notes": "Cinematic safety car: stops camera director +0x108 if it runs, then requests fade OUT with reason CinematicSafetyCar (fade bit 19 at owner [+0x90]+0x7b8) using state 2 / curve 0xd47eb226 / black, with fade-out-complete callback Game_CinematicSafetyCar_FadeIn (list +0x798); else picks the SC camera target (flags +0x58). Addon: SC cinematic fade to black. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2650)"
+  "notes": "(obj): if obj+0x108 set and flag +0x59&0x40 calls 0x1438ac4f0; sets bit 8 at +0x7ba of obj+0x90 and queues callback 0x1406c1520 via 0x140317be0; else runs 0x1406c1610 and posts bus message type 0x104 or 0x105 (payload byte/u16 from +0x60 and entry flag +0x21) with Ne_Post_BusMessage 0x1439876c0. Called from 0x143625f70. No log string supports the old 'CinematicSafetyCar_FadeOut' name. Better name: Game_Unk_1406c1310 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.cinematic_safety_car_fade_out",

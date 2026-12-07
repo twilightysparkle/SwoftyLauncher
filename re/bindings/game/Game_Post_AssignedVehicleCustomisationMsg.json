@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Post_AssignedVehicleCustomisationMsg(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141fdd280 (RacingPC lab re_groups/_decomp);xref:0x141fdc8b0",
-  "notes": "If g_FeTile_AssignedVehicleCustomisationKey is valid (hi16 != 0x3fff) looks it up with Ent_Get_VehicleCustomisation_Thunk(self+0x4c8, key); on hit posts bus message vtable 0x14576dff8 carrying a GUID-derived id (CoCreateGuid, 0 if platform state ref null) and the u32 at vehicleCustomisation+0x11c."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141fdd280 (RacingPC lab re_groups/_decomp);xref:0x141fdb042,0x141fdb189",
+  "notes": "If a global handle is valid, looks up an object via FUN_14246dcb0(this+0x4c8,handle); then builds a message (vtable 0x14576bec8, GUID-derived key from CoCreateGuid, u32 from obj+0x11c) and posts it with Ne_Post_BusMessage 0x1439876c0 to bus *(g+8). Message class name not shown by any string."
  },
  "signature": {
   "id": "game.post_assigned_vehicle_customisation_msg",

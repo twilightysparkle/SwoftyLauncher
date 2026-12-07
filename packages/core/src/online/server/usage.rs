@@ -4,10 +4,10 @@
 //! during each modded session, which launcher version is running on which
 //! kind of system, which game it is for (the one picked in the launcher, or
 //! the one the session plays), which store the game copy is from (Steam, the
-//! EA app, the Epic Games Launcher or unknown), and how each session ended:
-//! quit, crash, stopped by the player, or unknown, with the exit code when
-//! the session could read it.
-//! A report carries a random id
+//! EA app, the Epic Games Launcher or unknown), which addons from the Addon
+//! Browser a session plays with and their versions, and how each session
+//! ended: quit, crash, stopped by the player, or unknown, with the exit code
+//! when the session could read it. A report carries a random id
 //! made for this install and nothing that identifies the player. Nothing is
 //! sent until the offline play terms, which say so, are accepted; builds from
 //! source have no address to send to.
@@ -28,6 +28,10 @@ use crate::session::SessionEnd;
 pub const INTERVAL: Duration = Duration::from_secs(300);
 const TIMEOUT: Duration = Duration::from_secs(10);
 const END_TIMEOUT: Duration = Duration::from_secs(5);
+/// The most addons a session start lists.
+pub const MAX_ADDONS: usize = 200;
+/// The most bytes the addons of a session start take, which keeps its report under the 16 KiB the server reads.
+const MAX_ADDON_BYTES: usize = 12 * 1024;
 
 /// Where reports go: `SWOFTY_USAGE_URL` at run time, else the address baked in
 /// at build time. `SWOFTY_USAGE=0` turns reporting off.
@@ -161,6 +165,16 @@ pub struct Event {
     pub end: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crash_code: Option<u32>,
+    /// The addons from the Addon Browser a session plays with, on its start only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub addons: Vec<UsedAddon>,
+}
+
+/// An addon from the Addon Browser that a session plays with.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct UsedAddon {
+    pub id: String,
+    pub version: String,
 }
 
 impl Event {
@@ -177,6 +191,7 @@ impl Event {
             seconds: None,
             end: None,
             crash_code: None,
+            addons: Vec::new(),
         }
     }
 
@@ -245,6 +260,72 @@ pub fn launcher_heartbeats(data: PathBuf) {
         .ok();
 }
 
+/// The addons from the Addon Browser a session of `game` plays with, at most [`MAX_ADDONS`] of them: for F1 25 the
+/// load order of `profile`, the profile built into the copy for it, and for another game the ones on in its own
+/// store. Local and unpublished addons are left out, and none are listed when they can't be read.
+fn session_addons(data: &Path, game: GameId, profile: Option<&str>) -> Vec<UsedAddon> {
+    let addons = match (game, profile) {
+        (GameId::F1_25, Some(profile)) => {
+            profile_addons(&crate::store::Store::new(data), profile).unwrap_or_default()
+        }
+        (GameId::F1_25, None) => Vec::new(),
+        _ => store_addons(data, game),
+    };
+    capped(addons)
+}
+
+/// The first of `addons` a report has room for: at most [`MAX_ADDONS`], in at most [`MAX_ADDON_BYTES`].
+fn capped(addons: Vec<UsedAddon>) -> Vec<UsedAddon> {
+    let mut bytes = 0;
+    addons
+        .into_iter()
+        .take(MAX_ADDONS)
+        .take_while(|a| {
+            bytes += a.id.len() + a.version.len() + r#"{"id":"","version":""},"#.len();
+            bytes <= MAX_ADDON_BYTES
+        })
+        .collect()
+}
+
+fn profile_addons(store: &crate::store::Store, profile: &str) -> crate::Result<Vec<UsedAddon>> {
+    let profile = store.profile(profile)?;
+    let installed = store.addons()?;
+    let order = crate::profile::resolver::resolve(&profile, &installed)?.order;
+    Ok(order
+        .iter()
+        .filter_map(|id| installed.get(id))
+        .filter(|m| !store.is_builtin(&m.id) && crate::catalog::installed_from(store, m).is_some())
+        .map(|m| UsedAddon {
+            id: m.id.clone(),
+            version: m.version.to_string(),
+        })
+        .collect())
+}
+
+/// A game's own store keeps no record of where an addon came from, so an addon counts as one from the Addon
+/// Browser when the game's catalog lists its id at its installed version.
+fn store_addons(data: &Path, game: GameId) -> Vec<UsedAddon> {
+    let Some(store) = crate::games::def(game).addons else {
+        return Vec::new();
+    };
+    let catalog = store.feed(data).cached().unwrap_or_default();
+    let listed = |m: &crate::manifest::AddonManifest| {
+        catalog
+            .iter()
+            .any(|a| a.id == m.id && a.latest.iter().chain(&a.versions).any(|v| v.version == m.version))
+    };
+    store
+        .list(data)
+        .addons
+        .into_iter()
+        .filter(|a| a.enabled && listed(&a.manifest))
+        .map(|a| UsedAddon {
+            version: a.manifest.version.to_string(),
+            id: a.manifest.id,
+        })
+        .collect()
+}
+
 /// One modded session of a game: reported when it starts, every [INTERVAL]
 /// while it runs, and when the game exits.
 pub struct Session {
@@ -258,8 +339,9 @@ pub struct Session {
 }
 
 impl Session {
-    /// A session of `game`'s copy in `dir`.
-    pub fn start(data: &Path, game: GameId, dir: &Path) -> Option<Self> {
+    /// A session of `game`'s copy in `dir`. `profile` is the F1 25 profile the launcher built into the copy for
+    /// it, if any; another game's session plays the addons on in its own store.
+    pub fn start(data: &Path, game: GameId, dir: &Path, profile: Option<&str>) -> Option<Self> {
         if !enabled(data) {
             return None;
         }
@@ -279,6 +361,7 @@ impl Session {
             session.id.clone(),
             session.stop.clone(),
         );
+        let (data, profile) = (data.to_path_buf(), profile.map(str::to_owned));
         std::thread::Builder::new()
             .name("usage-session".into())
             .spawn(move || {
@@ -286,7 +369,11 @@ impl Session {
                     session: Some(id.clone()),
                     ..Event::new(kind, game, &install, platform)
                 };
-                send(&url, &event("session_start"), TIMEOUT);
+                let start = Event {
+                    addons: session_addons(&data, game, profile.as_deref()),
+                    ..event("session_start")
+                };
+                send(&url, &start, TIMEOUT);
                 let mut last = Instant::now();
                 while !stop.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_secs(1));
@@ -333,7 +420,7 @@ pub fn follow(data: &Path, game: GameId, dir: &Path, pid: u32) {
     let Some(born) = crate::platform::process::started_at(pid) else {
         return;
     };
-    let Some(session) = Session::start(data, game, dir) else {
+    let Some(session) = Session::start(data, game, dir, None) else {
         return;
     };
     while runs(pid, born, probe.as_ref()) {
@@ -551,7 +638,7 @@ mod tests {
         let d = temp("terms");
         assert!(!enabled(&d));
         for game in GameId::ALL {
-            assert!(Session::start(&d, game, &d).is_none());
+            assert!(Session::start(&d, game, &d, None).is_none());
         }
         std::fs::remove_dir_all(&d).ok();
     }
@@ -632,5 +719,135 @@ mod tests {
             assert_eq!(copy_platform(&data, GameId::F1_25, dir), want);
         }
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    fn used(id: &str, version: &str) -> UsedAddon {
+        UsedAddon {
+            id: id.into(),
+            version: version.into(),
+        }
+    }
+
+    #[test]
+    fn only_a_session_start_with_addons_carries_them() {
+        let start = Event {
+            session: Some("0123456789abcdef".into()),
+            addons: vec![used("t.cars", "1.2.0"), used("t.tracks", "0.3.1")],
+            ..Event::new("session_start", GameId::F1_25, &"a".repeat(32), "steam")
+        };
+        let json = serde_json::to_value(&start).unwrap();
+        assert_eq!(
+            json["addons"],
+            serde_json::json!([
+                { "id": "t.cars", "version": "1.2.0" },
+                { "id": "t.tracks", "version": "0.3.1" },
+            ])
+        );
+        let bare = serde_json::to_value(Event {
+            addons: Vec::new(),
+            ..start
+        })
+        .unwrap();
+        assert!(bare.get("addons").is_none());
+        assert_eq!(bare.as_object().unwrap().len(), 7);
+    }
+
+    fn f1_addon(store: &crate::store::Store, id: &str) {
+        let dir = store.addons_dir().join(id);
+        std::fs::create_dir_all(dir.join("db")).unwrap();
+        std::fs::write(dir.join("db/ops.json"), "1").unwrap();
+        let manifest = serde_json::json!({
+            "schema_version": 1, "id": id, "name": id, "version": "1.2.0", "author": "a",
+            "compat": { "game": "f1_25" }, "kind": ["database"], "operations": { "database": ["db/ops.json"] },
+        });
+        std::fs::write(dir.join("swofty.json"), manifest.to_string()).unwrap();
+    }
+
+    #[test]
+    fn an_f1_session_lists_the_addons_from_the_addon_browser_in_the_profile_built_for_it() {
+        let d = temp("f1-addons");
+        let store = crate::store::Store::new(&d);
+        for id in ["t.browser", "t.local", "t.off"] {
+            f1_addon(&store, id);
+        }
+        let v: crate::catalog::Version = serde_json::from_value(serde_json::json!({
+            "version": "1.2.0", "size": 1, "sha256": "ab".repeat(32), "url": "u",
+        }))
+        .unwrap();
+        for id in ["t.browser", "t.off"] {
+            crate::catalog::record_install(&store, id, &v).unwrap();
+        }
+        let mut grid = crate::profile::Profile::new("grid");
+        for id in ["t.browser", "t.local"] {
+            grid.set_enabled(id, true).unwrap();
+        }
+        store.save_profile(&grid).unwrap();
+        assert_eq!(
+            session_addons(&d, GameId::F1_25, Some("grid")),
+            [used("t.browser", "1.2.0")]
+        );
+        assert!(session_addons(&d, GameId::F1_25, None).is_empty());
+        assert!(session_addons(&d, GameId::F1_25, Some(crate::profile::VANILLA)).is_empty());
+        assert!(session_addons(&d, GameId::F1_25, Some("deleted")).is_empty());
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn an_overcooked_2_session_lists_the_addons_on_that_its_catalog_lists_at_their_version() {
+        let d = temp("oc2-addons");
+        let oc2 = crate::games::overcooked_2::addons::Store::new(&d);
+        for (id, version) in [
+            ("t.listed", "1.0.0"),
+            ("t.local", "1.0.0"),
+            ("t.edited", "1.1.0"),
+            ("t.off", "1.0.0"),
+            ("t.older", "0.9.0"),
+        ] {
+            let dir = oc2.addons_dir().join(id);
+            std::fs::create_dir_all(&dir).unwrap();
+            let manifest = serde_json::json!({
+                "id": id, "name": id, "version": version, "compat": { "game": "overcooked_2" },
+            });
+            std::fs::write(dir.join("swofty.json"), manifest.to_string()).unwrap();
+        }
+        for id in ["t.listed", "t.local", "t.edited", "t.older"] {
+            oc2.set_enabled(id, true).unwrap();
+        }
+        let version =
+            |v: &str| serde_json::json!({ "version": v, "size": 1, "sha256": "ab".repeat(32), "url": "u" });
+        let catalog = serde_json::json!({ "addons": [
+            { "id": "t.listed", "name": "Listed", "versions": [version("1.0.0")] },
+            { "id": "t.edited", "name": "Edited", "versions": [version("1.0.0")] },
+            { "id": "t.off", "name": "Off", "versions": [version("1.0.0")] },
+            { "id": "t.older", "name": "Older", "latest": version("1.0.0"), "versions": [version("0.9.0")] },
+        ]});
+        std::fs::write(oc2.catalog_path(), catalog.to_string()).unwrap();
+        assert_eq!(
+            session_addons(&d, GameId::Overcooked2, None),
+            [used("t.listed", "1.0.0"), used("t.older", "0.9.0")]
+        );
+        std::fs::remove_file(oc2.catalog_path()).unwrap();
+        assert!(session_addons(&d, GameId::Overcooked2, None).is_empty());
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn a_session_start_lists_the_addons_a_report_has_room_for() {
+        let many: Vec<UsedAddon> = (0..MAX_ADDONS + 50)
+            .map(|i| used(&format!("t.addon-{i}"), "1.0.0"))
+            .collect();
+        assert_eq!(capped(many.clone()), many[..MAX_ADDONS]);
+        let long: Vec<UsedAddon> = (0..MAX_ADDONS)
+            .map(|i| used(&format!("{i:0>128}"), "10.20.30-beta.1"))
+            .collect();
+        let kept = capped(long.clone());
+        assert!(!kept.is_empty() && kept.len() < MAX_ADDONS);
+        assert_eq!(kept, long[..kept.len()]);
+        let start = Event {
+            session: Some("0123456789abcdef".into()),
+            addons: kept,
+            ..Event::new("session_start", GameId::Overcooked2, &"a".repeat(32), "unknown")
+        };
+        assert!(serde_json::to_vec(&start).unwrap().len() <= 16 * 1024);
     }
 }

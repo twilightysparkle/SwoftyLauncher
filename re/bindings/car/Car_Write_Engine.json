@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144686830.c;xref:0x145bfa1c8",
-  "notes": "VTF Engine: RevsPowerSpline, Mass, Inertia, friction/engine braking splines, idle/limiter rates, EngineLayout, TurboMode, temperature, PU wear (WearICE/TC/MGUH/CE rates and splines), RedLineThrottleCutTime. It never writes ThrottleMap0-14 / ThrottleMapClutchDisengaged0-14: only the reader Car_Read_Engine uses those names (corrected per V1242). Correction: this is the serialiser (component data vtable slot 3): it writes the section back as XML through the writer object's vtable (+0x28 begin element, +0x68 attribute, +0x78 end, +0x98 comment); the field list above is what it writes. The reader is slot 2 (Game_Read_VtfFloat by name, values stored XOR-obfuscated). | car-b: data vtable slot 3 (vtable entry 0x145bfa1c8). Capstone cross-check: it reads the same data offsets the paired Car_Read_ function writes (differences only in vector internals, derived fields and ERS TrackSettings, which are not written back), so the struct offsets in the car-b structs hold for both"
+  "notes": "Writer-visitor (vtable cell 0x145bfa1c8, neighbours code ptrs) dumping an Engine block via writer vtable +0x28 name,+0x68 value,+0x78 end,+0x98 section. Sections: Revs-Power spline, Dynamics (Mass, Inertia, friction/braking splines, idle/limiter rates, EngineLayout name from table), Temp-Efficiency, Anti Stall, Temperature sim, Engine wear, KERS (+0x21d0/+0x21e0), Turbo (TurboMode 0 Off/1 LagSpoof/2 Full from +0x21f0), idle fluctuation, RedLineThrottleCutTime. Float fields stored as xor pairs. Whole body read."
  },
  "signature": {
   "id": "car.parse_engine",

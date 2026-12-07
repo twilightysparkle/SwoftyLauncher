@@ -8,7 +8,7 @@
 #include <swofty_api.h>
 
 // SwoftyCoreMyTeam's slots. table.cpp builds the table; each lane defines its own block in its own files:
-// adopt*.cpp (ADOPT), picker*.cpp (WIZARD), economy*.cpp (ECON).
+// adopt*.cpp (ADOPT), picker*.cpp (WIZARD), economy*.cpp (ECON), switch*.cpp (SWITCH).
 
 namespace career::my_team {
 
@@ -64,5 +64,14 @@ int renown(double *points, int32_t *level);
 int add_renown(double delta);
 int add_sponsor_loyalty(int32_t amount, uint32_t reason);
 int snapshot(char *json, size_t cap, size_t *len);
+
+// The Team Principal move and the offers popup (switch.cpp, the SWITCH block of SwoftyMyTeam). switch_tick runs on the
+// flow tick (popup_tick) and signs an accepted offer outside the popup's answer callback. The test agent's my_team.switch,
+// my_team.offers (sets) and my_team.switch_state (read).
+int switch_team(uint32_t to_team, uint32_t to_kind, uint32_t flags, char *json, size_t cap, size_t *len);
+int offers(SwoftyText request_json, uint32_t *token);
+void switch_tick();
+bool switch_test_set(const std::string &path, const std::string &text, std::string &out, std::string &why);
+bool switch_test_read(const std::string &path, std::string &out, std::string &why);
 
 }

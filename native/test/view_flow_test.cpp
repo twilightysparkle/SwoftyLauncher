@@ -30,6 +30,10 @@ int main()
     expect(group_of(0xa5f900d7) == G_DRIVING && group_of(0xf00bd57e) == G_DRIVING,
            "PreLights a5f900d7 and StartLights f00bd57e are driving states");
     expect(group_of(djb2("PreRace")) == 0, "the grid's Start Race screen (PreRace 2330fd27) is not");
+    // A race with a formation lap on Steam 26566308 (2026-12-05) entered 7bd2f0d3 (FormationLapType) and then 576abef1 as
+    // the player drove off the grid; it read as the menu until PreLights at the end of the lap.
+    expect(group_of(0x576abef1) == G_DRIVING, "FormationLap 576abef1 is a driving state");
+    expect(group_of(djb2("FormationLapType")) == 0, "FormationLapType 7bd2f0d3, the switch before it, is not");
     expect(group_of(0x1505f42a) == G_SESSION, "StateSession 1505f42a is the session state");
     expect(group_of(0x963b35bf) == G_CUTSCENE, "Cutscene node 963b35bf is a cutscene state");
     expect(group_of(0xb55facbe) == G_SPECTATE, "Spectate node b55facbe is a spectating state");

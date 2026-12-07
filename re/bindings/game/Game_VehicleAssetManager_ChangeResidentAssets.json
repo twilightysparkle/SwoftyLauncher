@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140818e30.c;pat:log-channel-VEHICLE_ASSET_MANAGER;xref:0x1428af723,0x142d47ce8,0x142d4af61,0x142d4b5e8",
-  "notes": "Read in full (state*, list, u8 assetType, u32 sessionType, cb1, cb2): logs the change and 'car%u:%s' per 0x6780-byte entry; stores callbacks +0x68..+0x80; copies the list into slot assetType (0x140819a80); collects each entry's asset groups (+0x5c58, +0x5fa0, type 0 also +0x60b8/+0x62e8, +0x61d0, +0x6400, +0x6518, +0x6630). Changed set -> state 1 'waitingForLoader' and load via [+0x18] vcall +0x48 with OnLoadStarted 0x140818cf0 / OnLoadFinished 0x140818b90; else calls both callbacks. Callers 0x1428aed30, 0x142d47210, 0x142d4ae20, 0x142d4b4c0. (lane owner review requested)"
+  "notes": "Logs 'Changing resident vehicle assets for assetType:%s and sessionType:%s' (VEHICLE_ASSET_MANAGER) and 'car%u:%s' per 0x6780-byte car entry. Stores callbacks param_5/6 at +0x68/+0x78, copies the car vector into slot [type], collects asset-group ids with Game_AssetGroupRegistry_LookupById (Ne_FatalAbort if 0). If the set differs: state=1, load with OnLoadStarted/OnLoadFinished; else invokes both callbacks."
  },
  "signature": {
   "id": "game.vehicle_asset_manager_change_resident_assets",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1446b76f0.c;xref:0x1409d61a0,0x1446b3517,0x1446dc097,0x144700981",
-  "notes": "(w=wheel+8,contact)->float: override [car+0x580]+0xa8 bit0 != +0xa0 -> XOR +0xb0^+0xb8; 0 if [car+0x558]+0x1a4 < 0.7; else contact+0x2a0 x curves 0x142e88290 of [w+0xb8]: +0x138, +0x970 (car+0x133 bits 2+3), +0x6c8 (temp), +0x3e0 (w+0x8c), +0xec0 (w+0x84*w+0x88), list +0xa0, puncture/burst, contact+0x1f0, per-surface [car+0x580]+0xc4; clamped TT+0x24..+0x28. FFB label from caller KB names only. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1446b76f0.c;xref:0x1409d61a0,0x1446dc097,0x144700981",
+  "notes": "(tyre, wheel). If obf-guard [veh+0x580]+0xa8&1 != byte +0xa0 returns xor-cached u32 [+0xb0]^[+0xb8]. Returns 0 if float [[veh+0x558]+0x1a4]<0.7. Else product of Car_Spline_EvalObfuscated curves (+0x138, +0x970 when flags&0xc==0xc, +0x6c8 by blended slip, +0x3e0, +0xec0), per-element factors in vector [t+0xa0..0xa8], flag-dependent scalars, wheel+0x1f0 and tyre-type +0x2c, clamped to [tyreType+0x24 (>=0.6 when mode==1), +0x28]. lea at 0x1409d61a0 is obf pointer table init, not a call. Better name: Car_Tyre_ComputeGripFactorClamped (bound record keeps its name)."
  },
  "signature": {
   "id": "car.tyre_compute_ffb_grip_factor",

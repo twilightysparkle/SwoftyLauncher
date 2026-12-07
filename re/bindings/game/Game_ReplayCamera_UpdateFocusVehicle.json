@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1406adf50.c;xref:0x1406ae381,0x141fa63e6,0x142c05dc2,0x142da10b0,0x142da28e4",
-  "notes": "(cam): returns unless +0xf or [+0x50]+0x8a. If focus +0x81 is no longer selectable: builds the candidate list (0x1406ae1e0) and picks a neighbour by obfuscated race position (+0x48 ^ +0x50) of vehicles [cam+0x70]+0x148 relative to +0x14 (0xff if none); its camera component (0x146cb78b8) -> SetFocusVehicle(cam, idx, +0x15, comp+0x28); then +0x18 = component of +0x14, +0x20 = word +0x14, +0x80 = 0. (lane owner review requested)"
+  "notes": "Early-out if +0xf==0 and obj(+0x50)+0x8a==0; picks a target index (byte +0x81 or best from FUN_1406ae1e0 list comparing xor-masked u32 at +0x48/+0x50), looks it up in vectors at +0x58/+0x40, calls FUN_1406ae650 and stores result at +0x18/+0x20."
  },
  "signature": {
   "id": "game.replay_camera_update_focus_vehicle",

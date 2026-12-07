@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143610c50.c;xref:0x142d6e9b3,0x142d844ce",
-  "notes": "pdata 0x143610c50-0x143610d92 (decomp tail is callback 0x143610da0). No transition +0x110: tail jmp 0x143610da0 (restores racing camera and HUD). Transition not done (+0x49 == 0): Game_Vr_ExecuteTransition with callback object (vtable 0x1457552f0 -> 0x143610da0, this). Both transition cases set [+0x110]+0xb1 = 1 and return. (lane owner review requested)"
+  "notes": "If obj +0x110 exists: when its +0x49==0 allocates a 0x18-byte callback {vtbl 0x1457552f0, FUN_143610da0, this} and passes it to FUN_1438ac4f0, then sets byte +0xb1=1. Otherwise looks up a slot from table +0x28/+0x98 by byte +0xf8, registers it via FUN_144534230/FUN_144534390, calls FUN_143610f90, ORs flag 2 into globals +0x144/+0x148, scans table +0x340 for key 0x2b94ebf8, ORs a bitmask and ends with func_0x14453f4e0(global,0x15). No strings."
  },
  "signature": {
   "id": "game.cinematic_safety_car_end_sequence",

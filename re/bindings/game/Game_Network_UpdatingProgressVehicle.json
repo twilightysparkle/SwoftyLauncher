@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14325f800.c;pat:log-channel-NETWORK;xref:0x14325dcd9,0x1432e27ac",
-  "notes": "Logs onMessageDriverPlayerChanged(isLocal msg+0x12, vehicleId msg+0x10); registers new vehicles / changes authority (logs \"+ new vehicle registration\", \"+ vehicle authority changed\"), calls vtable+0x90 (required to finish), sets the vehicle simulation type (+0x124) from msg+0x12/+0x13. (lane owner review requested) Better name: Game_Network_OnMessageDriverPlayerChanged (bound record keeps its name)."
+  "notes": "Bus handler: lea at 0x14325dcd9 passed to Ne_Subscribe_BusMessage 0x143987810, unsubscribe via 0x143988350 with lea at 0x1432e27ac. First NETWORK log passes name onMessageDriverPlayerChanged with isLocal (msg +0x12) and vehicleId (+0x10). If id!=0xff and this+0x1f0 set: registers vehicle via FUN_143261250 if slot (<0x1b) empty, FUN_14323cd00 if +0x78 differs, vfunc +0x90 notify, sets simulation type at +0x124. Better name: Game_Network_OnMessageDriverPlayerChanged (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_updating_progress_vehicle",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143093f00",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint8_t Game_Check_AllActivePeersStateInSet(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143096490 (RacingPC lab re_groups/_decomp);xref:0x1436ec990",
-  "notes": "Iterates participants ((+0x20)->+0x100)->+0x58..+0x60; for each with id byte +99 != 0 found in hash map (+0x40 seed, +0x48 12-byte slots, +0x50 control, +0x60 mask) and with flags +0x5b&0x10, +0x65 != 0, +0x66 == 0, +0x91 != 2, requires the map value state (+4) to be one of {1,2,4,5,12,13} (mask 0x3036); returns 0 otherwise, 1 if all pass. Context from caller: NetworkReady spectator skip."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143096490 (RacingPC lab re_groups/_decomp);xref:0x1436eaff1",
+  "notes": "Returns 0 if any entrant in the list (*(this+0x20)+0x100)+0x58..0x60 (when this+0x20 +0xd8 !=0) with id byte +0x63!=0 has flags (+0x5b&0x10, +0x65!=0, +0x66==0, +0x91!=2) and its state in the map (key byte, base this+0x48 stride 12, state at +4; hash this+0x40) is >0xd or not in bit mask 0x3036 (states 1,2,4,5,12,13); else 1. Sibling of Sess_EntrantStateMap_AnyFlaggedEntrant_*. Better name: Sess_EntrantStateMap_AllActiveEntrants_InStateMask3036 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.check_all_active_peers_state_in_set",

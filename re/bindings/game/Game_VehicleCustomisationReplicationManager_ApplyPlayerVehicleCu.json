@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1431448e0.c;pat:log-message-cxx;xref:0x1431458f3,0x1431466c3",
-  "notes": "Read in full (this, player key, list id *): logs 'now applying the stored decals'; finds the player in tree this+0xa8/+0xb0 and the stored 0x38-byte decal list with id *param_3 (+0x20); missing -> 'non-existent stored decal list'; list incomplete (+0x28 == 0) -> 'incomplete stored decal list'; else addPlayerVehicleSegmentedDecalNodeList 0x143142e80(this, key, u16 key+0x60, list) and 'successfully applied the stored %zu decals'. Callers 0x143145350, 0x143146160. (lane owner review requested)"
+  "notes": "Args (mgr, player desc, key*). Finds the player in the tree at [mgr+0xb0] (comparator 0x143211760), then the entry with +0x20==*key in its 0x38-byte vector (+0x98..+0xa0). Missing player/entry or empty list -> logs NETWORK-ENTRANTS-MESSAGES 'failed to apply ... non-existent stored decal list'; entry with +0x28==0 -> 'incomplete stored decal list'; else calls 0x143142e80(mgr,desc,desc+0x60,entry) and logs 'successfully applied the stored %zu decals'. Log fn string is network::VehicleCustomisationReplicationManager::applyPlayerVehicleCustomisationStoredDecals. Better name: Ent_VehicleCustomisationRepl_ApplyStoredDecals (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_apply_player_vehicle_cu",

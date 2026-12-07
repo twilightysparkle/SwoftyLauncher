@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1437ce000.c;xref:0x142f47f10",
-  "notes": "(ctx, out[2], carIdx): ctx+0xfa0 null -> out = obfuscated 0 (fresh key pair from PRNG 0x146108c00); else package label [[ctx+0xf70]+0xb0+car*8]+0xa18 strcmp'd against list +0x270..+0x278 (stride 0x18: name, 16-byte value), default +0x258/+0x260. Caller Car_Surface_SampleAt. (lane owner review requested)"
+  "notes": "Returns a 16-byte XOR pair; caller 0x142f47f10 uses (dword0 ^ dword2) as a float times grip (0x142f47f15..0x142f47f43). If [sys+0xfa0]==0 seeds the MT PRNG at 0x146108c00 from QPC and returns two draws; else vehicle idx (byte param_3 < [[sys+0xf70]+0x180]) in [[sys+0xf70]+0xb0], string +0xa18, strcmp against the 0x18-byte {name,16 bytes} list [sys+0xfa0]+0x270..0x278; match -> its 16 bytes, else default +0x258. Better name: Car_Surface_LookupVehicleScalePair (bound record keeps its name)."
  },
  "signature": {
   "id": "car.surface_lookup_vehicle_entry",

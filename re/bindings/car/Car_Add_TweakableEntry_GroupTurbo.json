@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void Car_Add_TweakableEntry_GroupTurbo(void *tweakables, void *a2, void *a3, void *a4, uint32_t maxv, uint8_t flag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446b9200 (RacingPC lab re_groups/_decomp);xref:0x1446b90b0",
-  "notes": "Finds or adds group \"turbo\" in vector +0x28..+0x30 (stride 0x38, name +0x10), then Game_Tweakables_ConstructNamedEntry with fixed entry name at 0x145bfe088, min 0, max maxv, id +0x68, ctx +0x60 and emplaces it. Registration only."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446b9200 (RacingPC lab re_groups/_decomp);xref:0x1446b6875,0x1446b689b,0x1446b68c1,0x1446b68e7,0x1446b690d,0x1446b6933,0x1446b6959,0x1446b697f",
+  "notes": "Same template as the diff/ers group adders with inline string turbo: group search/creation in tweakables+0x28..+0x30, then 0x144727d90(&e,turbo,name,{a4,a3},0,a5,u32 +0x68,a6,+0x60) and 0x14476c110(tweakables,&e). a5 float is passed in (ers fixes 1.0f). Eight calls from one registrar."
  },
  "signature": {
   "id": "car.add_tweakable_entry_group_turbo",

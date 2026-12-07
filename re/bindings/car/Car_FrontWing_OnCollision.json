@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14465fdc0.c;xref:0x14465f66c;kb:subsystems/car.md#damage",
-  "notes": "Front wing impact callback (registered by Car_FrontWing_Init at 0x14465f66c, lea of this function). this = CarDamageFrontWing (CarLive+0x5c8). Gate CarLive+0x130 bit 0; skips near-vertical normals and impacts below +0x28/+0x40; damage = surface factor * +0x40 (impact divisor) * impulse * +0x2c (+0x40 factor per V1300) added to left +0x48 or right +0x4c by the lateral side, clamped to +0x38; overflow to F1SuspensionDamage system +0x138/+0x13c (scaled by its XOR pair +0x38/+0x40); chassis damage +0x50 += excess * +0x30; with CarLive+0x130 bit 1 writes clamp((left+right)/+0x38, 0, 1) to F1Aero+0x199c; toggles the wing body's attached bit (+0x170 bit 1) and posts a damage message. structs/CarDamageFrontWing.h Callers: census steam 0x465fdc0. | #529 verifier carlive-verify (2026-10-29, partial on the PR's L1 notes): C6 +0x2c read; class name by adjacency only"
+  "evidence": "decomp:re/decomp/14465fdc0.c;kb:subsystems/car.md#damage;xref:0x14465f669",
+  "notes": "Handler taking param_2 contact record: needs flag bit0 at obj8+0x130; rejects if abs(dot(normal,const))>0.8; computes relative speed along normal from two body states; looks up Chassis/ChassisComposit objects (by +0x118 mode) and compares with param_1+0x98/+0xa0 parts; accumulates energy into +0x48/+0x4c capped by +0x38, writes +0x50, bumps floats at +0x138/+0x13c of obj+0x5d0, toggles bit1 at part+0x170, posts an event. Better name: Car_Unk_14465fdc0 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.front_wing_on_collision",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_Network_SendingRedFlagVehicleStatusUpdate(void *red_flag_state, const double *dt)",
   "evidence": "pat:log-channel-NETWORK/T;decomp:re/decomp/143583fb0.c;xref:0x14584b198",
-  "notes": "Red-flag state object Update(self, double *dt) (vtable slot ptr 0x14584b198; name kept for signatures.json, per verify-c it describes only the send branch). Phase byte self+0x40: 1 = countdown - subtracts *dt from self+0x48 and, at <= self+0x138, sets +0x130, phase 2 and posts bus msg 0x14584ec98, stores a lap value in +0x70; 2 = deployed - sends the per-vehicle red-flag status (msg 0x14584ecf0 on [self+0x178]+0x3d0) and marks every participant in [self+0x158]+0x108..+0x110 as status 4 in table self+0xe0 (2 bytes per car). Timer +0x131/+0x134/+0x13c clears +0x130/+0x131 when it expires. (used by vmknolle session-watch, red-flag-pit)"
+  "notes": "Vtable cell. this=rcx, dt=*double r8. State byte +0x40==2: for each 2-byte entry (status,pending) of vector +0xe0..0xe8 with pending!=0, logs NETWORK/T 'Sending red flag vehicle status update for vehicle %d, status is %s', sends msg {id 0x16,size 0xb8, veh i, status} via 0x14402e500([this+0x178]+0x3d0,1,..), clears pending; then sets status 4 for vehicles of list [[this+0x158]+0x108] whose byte +0x18 !=2. State 1: timer +0x48-=dt; at <=0 state=2, Ne_Post_BusMessage, +0x70=max(0,first vehicle int). Also timers +0x130/+0x131. Better name: Game_RedFlag_UpdateAndSendVehicleStatus (bound record keeps its name)."
  },
  "signature": {
   "id": "game.network_sending_red_flag_vehicle_status_update",

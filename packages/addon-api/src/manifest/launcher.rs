@@ -66,6 +66,13 @@ pub const CAREER_SETUP_NEXT: &str = "career_wizard_season_length_select";
 /// The screen a career setup page's Back opens.
 pub const CAREER_SETUP_BACK: &str = "fe_career_dlc_select";
 
+/// The stock route of the career content select that opens the My Team new-career wizard; a My Team career setup's
+/// entry route copies it.
+pub const CAREER_SETUP_MY_TEAM_ENTRY: &str = "career_wizard_my_team_career";
+
+/// The message the career menu opens the career content select with for My Team.
+pub const CAREER_SETUP_MY_TEAM_MESSAGE: &str = "my_team_career";
+
 /// Longest `career_setup.route`.
 pub const CAREER_SETUP_ROUTE_LEN: usize = 48;
 

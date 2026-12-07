@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e8da20.c;pat:log-channel-TYRES/V;xref:0x140bd1685,0x140bd1d60,0x1432d4400",
-  "notes": "(alloc,writer): mirror of Car_TyreSets_Deserialise: version marker 3 (0x143924390, range 0x12), allocation choice alloc+4 as 0..3 (0x1439247d0); per group set count 0..15 then each 0x6c set via 0x142e88c30; finally 0x142e883f0 writes alloc+0xe0 (m_tyreSetToStartRaceOn). Logs TYRES/V lines. Callers in 0x140bd1290, 0x140bd1ac0, 0x1432d43e0. (lane owner review requested)"
+  "notes": "Writes 8 zero bits, FUN_1439247d0 with u32 at +4, then per tyre-set group i (stride 0x28, count at +0xd8): count = bytes/0x6c, FUN_143924390 write, and FUN_142e88c30 per 0x6c element; finally func 0x142e883f0 on param_1+0xe0 (tyre set to start race on). Logs 'serialize', 'tyre sets', 'ix/write position', 'wrote m_tyreSetToStartRaceOn' under TYRES/V; returns written index."
  },
  "signature": {
   "id": "car.tyre_sets_serialise",

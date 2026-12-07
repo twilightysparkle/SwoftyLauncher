@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14476afc0.c;xref:0x14464c863,0x14464d206",
-  "notes": "(map, outIt, key*, src): node from free list +8 (0x14476b7a0 when empty), node[0]=*key, inline string object (cap 0x20) and src+0x18..+0xa0 copied; Car_HullShapeMap_FindOrInsertByName: 0 -> 0x14476b790 + int3 (full), 1 -> node back to free list (exists), 2/3 -> slot +0x28[idx]=node; returns iterator {slot, info, inserted}. (lane owner review requested)"
+  "notes": "(map, out, key*, value*). Pops a node from freelist map+8 (or allocates via 0x14476b7a0), stores key qword, inline small-string at node+0x10..0x28 (cap 0x20) copy, a 0xa1-byte value copy from param_4+0x18..0xa0 into node+0x28.., then Car_HullShapeMap_FindOrInsertByName 0x14476b150(map,&idx,node). Result 1 links node to freelist head, 2/3 stores node in bucket array [map+0x28][idx]; out = {bucket ptr, count+idx, bool(result!=1)}. Callers are in Car_Collision_BuildHullShapes 0x14464c560."
  },
  "signature": {
   "id": "car.hull_shape_map_emplace_node",

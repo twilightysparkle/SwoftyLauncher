@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403544f0.c;xref:0x145602f20",
-  "notes": "Terminal-damage (retirement) cutscene initialise (vtable slot 0x145602f20): terminal_damage, play_terminal_animation, driver01, reward_TerminalDamage_camera1, pitlane_light_rig_terminal_damage, vehicle part proxies. Same garage-location pattern as Game_CrewWorkingOnCar_Initialise. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2817)"
+  "notes": "Vtable slot (cell between PollAssetsLoaded 0x1403543d0 and 0x1402369d0). Cutscene setup for terminal damage: sets bytes +0x1de,+0x1e0,+0x1e1=1 (CUTSCENE_PARAMS logs setUseHighQualityCharacters/setSkipFrustrumCulling true) and +0x1e8=0 (mirrored false); plays play_terminal_animation, sets driver01 clips, camera reward_TerminalDamage_camera1, light rig pitlane_light_rig_terminal_damage, start offset 0 (CUTSCENE_START_TIME_OFFSET), then loops sub-objects under critical section [this+0x118]."
  },
  "signature": {
   "id": "game.terminal_damage_initialise",

@@ -21,6 +21,60 @@ const MAP_FILES: &[&str] = &[
 const REG: &str = "WINE REGISTRY Version 2\n;; All keys relative to \\\\User\n\n[Software\\\\Wine] 1700000000\n\"Version\"=\"win10\"\n";
 
 #[test]
+fn a_retained_install_reuses_matching_files_and_recovers_an_interrupted_resume() {
+    let f = Fixture::new("retain-resume");
+    let game = f.game("1");
+    let mut inst = Installer::new(&f.data, &game);
+    inst.session = true;
+    let plan = f.plan("a");
+    inst.apply(&plan).unwrap();
+    let id = inst.current_session().unwrap().unwrap().id;
+    assert!(inst.retain_install(&id, "first").unwrap());
+
+    let lock = recovery::SessionLock::try_acquire(&f.data).unwrap().unwrap();
+    let store = swofty_core::store::Store::new(&f.data);
+    let mut config = store.config();
+    config.launch.keep_mods_applied = true;
+    store.save_config(&config).unwrap();
+    let startup = recovery::recover(&lock, &f.data, &game, recovery::Scope::Sessions).unwrap();
+    assert!(startup.journals.is_empty());
+    let recovered = recovery::recover(&lock, &f.data, &game, recovery::Scope::BeforePlay).unwrap();
+    assert!(recovered.journals.is_empty());
+    assert_eq!(f.read(GVDB), "db-A");
+    assert!(!inst.resume_install(&plan, "updated").unwrap());
+    assert!(!inst.resume_install(&f.plan("b"), "first").unwrap());
+    assert!(inst.resume_install(&plan, "first").unwrap());
+    assert!(inst.retained_session().unwrap().is_none());
+    assert_eq!(inst.current_session().unwrap().unwrap().id, id);
+
+    let recovered = recovery::recover(&lock, &f.data, &game, recovery::Scope::BeforePlay).unwrap();
+    assert_eq!(recovered.journals.len(), 1);
+    assert_eq!(f.read(GVDB), "db-v1");
+}
+
+#[test]
+fn a_retained_install_rejects_drift_and_can_be_replaced() {
+    let f = Fixture::new("retain-drift");
+    let game = f.game("1");
+    let mut inst = Installer::new(&f.data, &game);
+    inst.session = true;
+    let plan = f.plan("a");
+    inst.apply(&plan).unwrap();
+    let id = inst.current_session().unwrap().unwrap().id;
+    assert!(inst.retain_install(&id, "first").unwrap());
+    write(&f.src.join("core"), "updated loader module");
+    assert!(!inst.resume_install(&plan, "first").unwrap());
+    write(&f.src.join("core"), "core");
+    std::fs::remove_file(f.game.join(CORE)).unwrap();
+    assert!(!inst.resume_install(&plan, "first").unwrap());
+    inst.recover().unwrap();
+    assert_eq!(f.read(GVDB), "db-v1");
+    inst.apply(&f.plan("b")).unwrap();
+    assert_eq!(f.read(GVDB), "db-B");
+    assert_ne!(inst.current_session().unwrap().unwrap().id, id);
+}
+
+#[test]
 fn sweep_rechecks_changed_cached_files_and_preserves_user_edits() {
     use swofty_core::game_folder::baseline::Hashes;
     use swofty_core::game_folder::placed::Placed;

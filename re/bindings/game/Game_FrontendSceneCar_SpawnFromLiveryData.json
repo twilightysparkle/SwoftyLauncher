@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142549960.c;xref:0x14254a9b0,0x14ce29029",
-  "notes": "(this, data, out id): FindOrCreateNewCustomCar(mgr, 0xffff), fills setup via 0x1428ea250 and waits for ready (0x1428c6130). Callers 0x14254a9b0, 0x14ce29029. Addon: spawn an extra car in a menu scene. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2956)"
+  "notes": "this+0xd8..0xe0 vector of {u32 id,ptr key,u16 handle} (stride 0x18). If key param_2 absent: new handle via Game_FrontendSceneManager_FindOrCreateNewCustomCar(mgr this+0x28,0xffff) and append; if present validates handle against scene car list mgr+0x6fd8 (stride 0x6990, +0xb8), logs 'Failed to find Car Component Id %u' or recreates. Copies livery param_3 twice (Game_VehicleCustomisation_Copy), passes (mgr,handle,copy) to stub 0x1428ea250 (jmp into .data1), destroys param_3. Caller Game_F1Life_BuildCustomisedVehicleSpawn. Better name: Game_F1Life_AssignLiveryToSceneCar (bound record keeps its name)."
  },
  "signature": {
   "id": "game.frontend_scene_car_spawn_from_livery_data",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "vm",
   "proto": "void Vm_Init_ChoiceListNodes(void *list_vm, void *parent_handle, const char *node_name, const char *title)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141f93e60 (RacingPC lab re_groups/_decomp);xref:0x141f935c0,0x141f94610",
-  "notes": "Creates (djb2 name hash) a child node under the parent handle, stores it at +0x8 and clears it, then creates and caches child nodes: \"title\" string (+0x28), list child hash 0x6e1936d2 (+0x48), \"current_selection\" node ref (+0x68), \"data_size\" (+0x88) and \"visible\"=true (+0xa8). Releases the parent handle passed in. Context from caller: garage monitor tyre select choice lists."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141f93e60 (RacingPC lab re_groups/_decomp);xref:0x141f91a48,0x141f92aa2",
+  "notes": "Finds root node by name string param_3 (djb2 hash *33 when no path chars), then binds child handles into param_1: +0x08 node itself, +0x28 'title' (Vm_Set_String of param_4 text), +0x48 'toggle_options', +0x68 'current_selection' (Vm_Set_NodeRef), +0x88 'data_size', +0xa8 'visible' (Vm_Set_Bool true). Releases temporary handles and clears param_2 node ref."
  },
  "signature": {
   "id": "vm.init_choice_list_nodes",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14119c2f0.c;xref:0x1456c54a8",
-  "notes": "Objective activate (vtable slot 0x1456c54a8): after Game_DynamicObjective_Activate sets target tyre wear obj+0x70 = current average wheel wear ([car+0x580]+0x70..+0x88 -> +0x88)/4 + predicted wear for laps left (0x142f6d7f0) * (1 + ctx+0xf0 percent). Vtable follows the 'Created LetTeammatePassDynamicObjective' string (class name unconfirmed). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2446)"
+  "notes": "Body read: vtable cell 0x1456c54a8 is the Activate slot (next cell Game_DynamicObjective_Deactivate 0x14115dad0). Calls base 0x14115d690; if ok and this[0xf] set computes a float into this+0x70 from a per-index entry (vector at this[0xd]->0xc0 +0x38), two 0x142f6d7f0 calls and the mean of floats at +0x88 of objects (this[0xf]->+0x580)+0x70..0x88. Subclass identity (tyre wear) not proven by the body."
  },
  "signature": {
   "id": "game.tyre_wear_dynamic_objective_activate",

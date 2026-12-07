@@ -108,7 +108,11 @@ impl Saved {
 
     /// Whether this saved build still holds, with the reason in the Play log either way.
     pub(super) fn usable(&self, store: &Store, game: &Game) -> bool {
-        match self.unusable(store, game) {
+        self.usable_with_install(store, game, false)
+    }
+
+    pub(super) fn usable_with_install(&self, store: &Store, game: &Game, retained: bool) -> bool {
+        match self.unusable(store, game, retained) {
             None => {
                 phases::note(format!("reuse yes {}", self.buildhash));
                 true
@@ -123,7 +127,7 @@ impl Saved {
     // The game folder decides whether a file is replaced or added, so a saved
     // plan only holds while each file it adds is still absent and each file it
     // replaces is still a game file.
-    fn unusable(&self, store: &Store, game: &Game) -> Option<String> {
+    fn unusable(&self, store: &Store, game: &Game, retained: bool) -> Option<String> {
         for (p, len) in &self.sizes {
             match std::fs::metadata(p) {
                 Ok(m) if m.is_file() && m.len() == *len => {}
@@ -152,7 +156,7 @@ impl Saved {
         if let Some(rel) = self
             .added
             .keys()
-            .find(|rel| std::fs::symlink_metadata(game.dir.join(rel)).is_ok())
+            .find(|rel| !retained && std::fs::symlink_metadata(game.dir.join(rel)).is_ok())
         {
             return Some(format!("{rel} is already in the game folder"));
         }

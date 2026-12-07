@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x143c86b70",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/143c86b70.c;xref:0x144631e1e,0x14d2e3af9",
-  "notes": "Allocates a 0x1d0-byte update block from the job allocator (vcall +0x20 of 0x146c621e0), copies the 3 matrix rows/translation and wheel params (flags param_5/6, floats param_7/8) for the render thread. Caller Car_Chassis_UpdateWheelVisibility. Hypothesis."
+  "notes": "Read in full. If render queue [0x146c621e0] set: vt+0x20 allocs 0x1d0-byte cmd (type 2, owner [this+8]); copies 4x4 p2 to +0, (row3.xyz, 1.74*max row length) to +0x80, 4x4 inverse (cofactors/determinant) to +0x90..+0xcf, vec4{xmm2,xmm3,p5,p6} +0xd0, p8 +0xf0, p7 +0xf4, u64 *p9 +0xf8, tail-jumps queue vt+0x30. Wheel use not shown; 0x144631e1e is in Car_Chassis_UpdateWheelVisibility. Better name: Render_QueueObjectTransform_Mask64Ptr (bound record keeps its name)."
  },
  "signature": {
   "id": "car.chassis_queue_wheel_render_update",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "audio",
   "proto": "void *Snd_AudioF1Car_Collect_NonNullObjectPtrs(void *self, void *outVec)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1409fa530 (RacingPC lab re_groups/_decomp);xref:0x1409f4ff0,0x140a04dc0",
-  "notes": "Builds a pointer vector {alloc=+0x30, begin, end, cap 10} in outVec and appends each non-null field +0x5c0, +0x990, +0xd60, +0x50, +0xe20, +0xe28, then for every element of the vector +0xd8..+0xe0 its +0x20 pointer when non-null. Returns outVec. Class prefix from caller Game_AudioF1Car_Setup. Independent re-check (lab blind verifier 2026-11-27): agree."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1409fa530 (RacingPC lab re_groups/_decomp);xref:0x1409f9a31,0x1409f9e76,0x140a0813b,0x148dd5dd9,0x148de0a9e",
+  "notes": "(car, vec): vec={allocator,begin,end,cap}; appends each non-null pointer field of car in order +0x5c0,+0x990,+0xd60,+0x50,+0xe20,+0xe28 (first push allocates 0x50 bytes, grows x1.5 via copy 0x1453784c0) then for each entry of ptr array car+0xd8..+0xe0 whose [*e+0x20] is non-null. Caller Snd_CarAudio_ClearEventParamsAndRelease 0x1409f9e60 passes its carAudio."
  },
  "signature": {
   "id": "audio.audio_f1_car_collect_non_null_object_ptrs",

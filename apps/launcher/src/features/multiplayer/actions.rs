@@ -558,7 +558,8 @@ impl Multiplayer {
             Self::poll_game(host, cx);
         }
         let m = <H as Host<Self>>::split(host).0;
-        if m.session.is_none() && m.lobby.rooms_due(now) {
+        // The room list shows under the room strip while a room is joined too, so it keeps refreshing.
+        if m.lobby.rooms_due(now) {
             Self::poll_rooms(host, cx);
         }
         let m = <H as Host<Self>>::split(host).0;

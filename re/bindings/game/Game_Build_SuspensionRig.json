@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14462d090.c;xref:0x1428ab1c2,0x14462b053",
-  "notes": "Per corner (stride 0x164): arm/spring/multiarm/steering parts via 0x14475c9a0 (type ids 0..8 loop, then groups of 3, 2+2 and 3), driveshaft parts by name \"%s%s_%s\" (driveshaft_boot_in, driveshaft, driveshaft_boot_out) resolved with 0x143a3df70 / 0x143cfc8f0. Arm part names live in 0x14475c9a0 (not read). Callers 0x1428aa870, 0x144628190. (lane owner review requested)"
+  "notes": "(out, cornerCount, model): per corner (stride 0x164, names bl/br/fl/fr) fills node-index records via 0x14475c9a0, which resolves nodes named 'suspension<type><n>_<corner>' (plain, _multiarm, _spring, _steeringarm, _fin) in the model hierarchy; counts are bytes at +0x94,+0xc8,+0x10c,+0x120,+0x154. Then looks up driveshaft_boot_in/_boot_out (fallback driveshaft, driveshaft2, driveshaft3) into +0x158..+0x160 and a flag at +0x164."
  },
  "signature": {
   "id": "game.build_suspension_rig",

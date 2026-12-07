@@ -33,7 +33,6 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
         ));
     }
     let lock = crate::session_lock::lock(store, &info)?;
-    crate::session_lock::stale(store, &lock, g, Scope::All, &info)?;
     crate::commands::offline::gate(store, false)?;
     let version = swofty_core::game_folder::exe_version::read(&g.dir.join(GAME_EXE));
     if let Some(d) = swofty_core::diagnostics::known_problems::outdated_exe(version.as_deref()) {
@@ -121,20 +120,37 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     }
     let game = g.dir.clone();
     let apply = (request.apply || args.apply) && !stock;
+    let reuse = config.launch.keep_mods_applied
+        && apply
+        && request.netplay.is_none()
+        && request.row_ids.is_none()
+        && !store.profile(&profile)?.is_vanilla();
+    let scope = if reuse { Scope::BeforePlay } else { Scope::All };
+    crate::session_lock::stale(store, &lock, g, scope, &info)?;
     quarantine::Report::clear(&store.root).ok();
     launch::Failure::clear(&store.root).ok();
     crate::commands::laps::note_integrity(store, None, false, &info);
-    let session = Session {
+    let mut session = Session {
         store,
         game: g,
         request_id: request.id.clone(),
         _lock: lock,
+        retain: None,
     };
     crate::commands::build::with_session_env(request.netplay.is_some());
-    if apply {
+    let retained = if apply {
         say("info", &format!("installing profile {profile}"));
-        crate::commands::build::install(store, &profile, g, true, &info)?;
-    }
+        let hash = crate::commands::build::install_session(store, &profile, g, true, reuse, &info)?;
+        if reuse && !hash.is_empty() {
+            Installer::new(&store.root, g)
+                .current_session()?
+                .map(|j| (j.id, hash))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     let installed = apply.then(Instant::now);
     let _home_menu = swofty_core::ui::home_menu::publish(
         &store.root,
@@ -162,6 +178,20 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
         request.steam_saves_once,
     );
     let result = run_loop(store, args, &config, &request, &profile, g, installed);
+    if let Some(retained) = retained
+        && matches!(&result, Ok(code) if *code == ExitCode::SUCCESS)
+        && !ending()
+        && games_in(&g.dir).is_empty()
+        && store.latest_session().is_some_and(|dir| {
+            let record = swofty_core::session::SessionRecord::read(&dir);
+            record.request_id.as_deref() == Some(request.id.as_str())
+                && record
+                    .end
+                    .is_some_and(|end| end.end == swofty_core::session::Ending::Quit)
+        })
+    {
+        session.retain = Some(retained);
+    }
     let out = finish(session, result);
     crate::commands::saves::withdraw_unanswered_restores(store);
     crate::commands::saves::after_session(before);
@@ -284,6 +314,7 @@ pub(crate) struct Session<'a> {
     pub(crate) game: &'a Game,
     pub(crate) request_id: String,
     pub(crate) _lock: SessionLock,
+    pub(crate) retain: Option<(String, String)>,
 }
 
 /// What the wrapper says once the profile's files are back, which is not the
@@ -316,6 +347,17 @@ impl Drop for Session<'_> {
             }
         };
         let inst = Installer::new(&self.store.root, self.game);
+        if !offline_left && let Some((id, hash)) = &self.retain {
+            match inst.retain_install(id, hash) {
+                Ok(true) => {
+                    info("Mods remain applied for the next Play");
+                    crate::commands::build::print_phases();
+                    return;
+                }
+                Ok(false) => {}
+                Err(e) => info(&format!("could not retain the installed profile: {e:#}")),
+            }
+        }
         let rolled_back = swofty_core::diagnostics::phases::time("rollback.total", || inst.roll_back(false));
         crate::commands::build::print_phases();
         match rolled_back {

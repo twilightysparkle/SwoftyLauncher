@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140c17250.c;xref:0x140c1b90f,0x140c1c265,0x140c1c74f,0x140c1ed7e,0x140c1ef18,0x149a3b507",
-  "notes": "Clears the selected bool (setter 0x140973e20) of the 6 category nodes (0x120 stride, +0x168..+0x828), binds the chosen category's (param_2) +0x68 node (or the default list when empty) to +0x48 (0x140977b20) and sets the chosen category's +0x168 selected = 1. (lane owner review requested)"
+  "notes": "Loops 6 widgets (this+0x168.., stride 0x120) calling 0x140973e20 with flag 0 when valid and type matches, then resolves item for index param_2&0xff (this+0x68+idx*0x120 or fallback this+0x28 list), links/unlinks a temporary stack node and calls 0x140977b20 on this+0x48, then 0x140973e20 with flag 1 on widget idx. Setup-category meaning not shown."
  },
  "signature": {
   "id": "game.car_setup_vm_select_category",

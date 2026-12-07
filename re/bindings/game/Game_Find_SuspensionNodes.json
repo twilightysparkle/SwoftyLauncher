@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14475c9a0.c;xref:0x14462d15a,0x14462d1ac,0x14462d1c9,0x14462d1e9,0x14462d285,0x14462d2a2,0x14462d31e,0x14462d33b,0x14462d3a2,0x14462d402,0x14462d43c,0x14462d476",
-  "notes": "(out[4],corner,idx,model,type). type 1..4 -> 0x145c056f8 (_multiarm/_spring/_steeringarm/_fin), idx -> 0x145c05380, corner -> 0x145c056b0. out[0]=node 'suspension%s%s_%s', out[1]='x0_suspension%s%s_fixed_%s'; if fixed missing scans model names for a prefix match, sets out[1]=index, out[3]=suffix node; out[2]='..._fixed_%s_01' (chicken wing log). Missing -> VEHICLE_COMPONENT log. All callers in 0x14462d090 (Game_Build_SuspensionRig). (lane owner review requested)"
+  "notes": "Out[4 ints]: out[2]=out[3]=-1; out[0]=node id for format 'suspension%s%s_%s'; out[1]=node id for 'x0_suspension%s%s_fixed_%s'; if out[0]>0 and out[1]<0 scans the hierarchy name table for a name starting with the formatted string and takes out[1]=that index and out[3]=node of the remaining suffix (chicken wing); out[2]=node for '..._fixed_%s_01'. Logs 'Model hierarchy is missing \"%s\" suspension node' / 'Found ... for a chicken wing on the model' (VEHICLE_COMPONENT). Better name: Car_Model_FindSuspensionNodes (bound record keeps its name)."
  },
  "signature": {
   "id": "game.find_suspension_nodes",

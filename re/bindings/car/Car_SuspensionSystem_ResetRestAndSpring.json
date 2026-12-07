@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b1460.c;doc:re/db/subsystems/car.md;xref:0x145bfbae0",
-  "notes": "(susp): axle +0x90/+0x98: +0x1648 = [this+0x58/+0x60]+0x15b8, 0x1446a83c0 on both wheels, +0x165c = src+0x1604; looks up 'tarr'/'tarf' (fallback 'sofr'/'soff', then first) in map [[car]+0xd8]+0x138 and Car_Tyre_SetCompound on wheels without compound (+0x70/+0x78 rear, +0x80/+0x88 front); then 0x1446b1ba0. Vtable cell 0x145bfbae0. (lane owner review requested)"
+  "notes": "Vtable cell 0x145bfbae0 (neighbour 0x145bfbad0 Car_SuspensionSystem_RegisterChannels). Copies +0x15b8 of [this+0x58]/[this+0x60] to +0x1648 of [this+0x90]/[this+0x98] (0x1446a83c0 on +0x1630/+0x1638), +0x1604 to +0x165c. Looks up 'tarr','tarf' (fallback 'sofr','soff', else first entry) in map [[[this+8]+0xd8]+0x138]; wheels +0x70,+0x78 (tarr) and +0x80,+0x88 (tarf) with [obj+0xc0]==0 get Car_Tyre_SetCompound 0x1446b18e0(obj+8,val,1); ends 0x1446b1ba0. Better name: Car_SuspensionSystem_ApplyAxleCompoundDefaults (bound record keeps its name)."
  },
  "signature": {
   "id": "car.suspension_system_reset_rest_and_spring",

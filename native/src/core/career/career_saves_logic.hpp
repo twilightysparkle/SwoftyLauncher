@@ -176,6 +176,27 @@ public:
 
     bool knows(std::string_view id) const { return find(id) != nullptr; }
 
+    std::vector<std::string> ids_of(std::string_view id) const
+    {
+        const Value *row = find(id);
+        for (size_t i = 0; !row && i < careers_.size(); ++i)
+            if (const swofty::json::Array *was = careers_[i]["renamed_from"].if_array())
+                for (const Value &w : *was)
+                    if (w.as_string() == id)
+                        row = &careers_[i];
+        std::vector<std::string> out;
+        if (!row) {
+            out.emplace_back(id);
+            return out;
+        }
+        out.emplace_back(str(*row, "career"));
+        if (const swofty::json::Array *was = (*row)["renamed_from"].if_array())
+            for (const Value &w : *was)
+                if (w.as_string() != out[0])
+                    out.emplace_back(w.as_string());
+        return out;
+    }
+
     Value &touch(std::string_view id)
     {
         if (Value *c = find(id))
@@ -309,7 +330,8 @@ public:
         }
         if (!slot_row) {
             Value *c = find(from);
-            note_was(*c, str(*c, "career"));
+            std::string was(str(*c, "career"));
+            note_was(*c, was);
             (*c)["career"] = Value(std::string(to));
             return true;
         }

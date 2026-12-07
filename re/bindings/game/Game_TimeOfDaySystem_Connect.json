@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/144619760.c;pat:log-message-cxx;xref:0x145bf4810",
-  "notes": "vtable cell 0x145bf4810. Resolves 3 services (+0x290 required, else returns 0x16), seeds weather RNG from QPC ms (+0xb33c), reads Renderer.TimeOfDay.* settings (scenario, time, timeOfDay, randomSeed...), maps timeOfDay name dawn..midnight to 0..7 (+0xb308), calls 0x144619cf0. (lane owner review requested)"
+  "notes": "TimeOfDaySystem::connect (log strings). Resolves service 0x146cb8278 into this+0x290 (miss -> errno ring, return 0x16) plus +0xb2d8/+0xb2e0; seed = QPC ms (+0x1461089f8) stored at +0xb33c (logs 'set seed to %u', WEATHER_SEED_EXTENDED); registers cvars Renderer.TimeOfDay.{forceRandomDynamicScenario,overrideScenario,scenario,overrideTime,time,overrideTimeOfDay,timeOfDay,displayScreenInfo,randomSeed}; maps timeOfDay string (+0xb320) dawn0..midnight7 (default 3 midday) to byte +0xb308; calls 0x144619cf0(seed)."
  },
  "signature": {
   "id": "game.time_of_day_system_connect",

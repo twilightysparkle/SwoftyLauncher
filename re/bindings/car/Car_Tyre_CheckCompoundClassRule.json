@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "bool Car_Tyre_CheckCompoundClassRule(const void *set)",
-  "evidence": "decomp:re/decomp/142e88730.c;xref:0x142e88653,0x142e8e564,0x142e8e729,0x14f3da310;sig:car.tyre_check_compound_class_rule",
-  "notes": "The mode-0 session tag check of a 0x6c-byte tyre set record (rcx = set, returns al, 1 usable): flags +9 & 9 (damaged / handed back) refuse; g_Sess_TyreRulesActive 0 or tag +0x00 == 0 allow; in practice 1-4 a tag 1-4 is allowed; in qualifying 5-9 a tag 5-9 is allowed (tag 7 with flag bit2 only up to session 6); in races 15-17 a tag 5..14 (qualifying / shootout), the race's own tag or a race tag without flag bit2 is allowed. So stock races accept qualifying-tagged sets. Callers: Car_Tyre_IsCompoundAllowed 0x142e88652, Sess_TyreAllocation_SwapSets (2), and the least-worn set picker body 0x14f3da1d0 (.data1, call at 0x14f3da310) used by Sess_Tyres_ClosestAvailableCompound. Wrapped by swofty_core (qualifying tyres per box)."
+  "evidence": "decomp:re/decomp/142e88730.c;sig:car.tyre_check_compound_class_rule;xref:0x142e88652,0x142e8e563,0x142e8e728,0x14f3ccea2,0x14f3d17c3,0x14f3da310,0x14f3da983",
+  "notes": "Whole body read. (set): returns 1 (allowed) if set flags (+9)&9, or rule flag 0x1460806c8 == 0, or class u32 *set == 0, or session class s (0x146080688) and *set are both 1..4, or both 5..9 unless (*set==7 and flag 4 and s<=6); for s in 15..17 reads setting 0x146080690 (0x140b03110, ids 1/2) giving expected class 0xf/0x10/0x11, allows *set in 5..14, ==expected, or 15..17 equal to s or without flag 4. Else 0."
  },
  "signature": {
   "id": "car.tyre_check_compound_class_rule",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142e884f0.c;xref:0x142e8e096,0x142ea05ac,0x142ea0803",
-  "notes": "(out,stream): 0x143925a50 reads compound -1..5 into out+0, then index -1..0xe into byte out+4 (negative -> -1); returns ok; logs TYRES/V deserialize '%s: compound: %s, index: %d' (name table 0x1457f39e0). Used for m_tyreSetToStartRaceOn (alloc+0xe0) by Car_TyreSets_Deserialise; other caller 0x142ea0500. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/142e884f0.c;xref:0x142e8e097,0x142ea05ad,0x142ea0804",
+  "notes": "Reads 5-bit field via FUN_143925a50 (default -1) into *param1 (compound), then 14-bit field into byte param1[1] (clamped >=-1 -> stored as byte, index); returns success. Logs TYRES/V 'deserialize' '%s: compound: %s, index: %d' with compound name from table 0x1457f39e0 (compound+1 < 7)."
  },
  "signature": {
   "id": "car.tyre_set_deserialise_compound",

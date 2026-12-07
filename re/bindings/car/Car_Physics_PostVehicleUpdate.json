@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/144642ab0.c;xref:0x1552dacfb,0x144643af9",
-  "notes": "Physics-world hook 6 of 6 ('postPhysicsVehicleUpdate'): parallelForEach over the vehicles with job 0x14476ae00 -> 0x144642e20 per car, after the rigid-body advance; waits on 'WAIT:parallelForEach'"
+  "evidence": "decomp:re/decomp/144642ab0.c;xref:0x144643af6,0x1552dacf8",
+  "notes": "Takes (this, double *dt); address loaded by lea in 0x1446439d0 (Car_Physics_UnregisterHooks) and 0x1552dac30. Runs FUN_144642e20(this) for each of min(max(job workers+0x24,1), bRam146ce86dc) via parallelForEach label 'postPhysicsVehicleUpdate' (worker FUN_14476ae00 with shared atomic counter), then for each vehicle in table 0x146ce86e0: if +0x6d, either (+0x6c==0) per element of 0x1f8 stride picks the largest float in array +0x80 below (+0x40 - +0x44) into +0x70, or adds (float)*dt to +0x48 and calls FUN_1447279c0 per element."
  },
  "signature": {
   "id": "car.physics_post_vehicle_update",

@@ -47,7 +47,7 @@
    "item": "Game_CarSetupVm_OnDeactivate_Thunk",
    "claimed": "L2",
    "verdict": "agree",
-   "evidence": "decomp:own disasm 0x140c1cd40 is a 5 byte jmp 0x1497d8ef0 and the body 0x1497d8ef0-0x1497d8fca releases the gar_car_setup binding, each 0x2c0 entry from +0x360 to +0x76e0 and the refs at +0x7e18/+0x7e28/+0x7e90, then resets +0x7e38 to 0x2a the value Initialise sets, ret;xref:0x145682778 (primary table slot 7, after Initialise at slot 6)",
+   "evidence": "decomp:own disasm 0x140c1cd40 is a 5 byte jmp 0x1497d8ef0 and the body 0x1497d8ef0-0x1497d8fca releases the gar_car_setup binding, each 0x2c0 entry from +0x360 to +0x76e0 and the refs at +0x7e18/+0x7e28/+0x7e90, then resets +0x7e38 to 0x2a the value Initialise sets, ret;xref:0x145682778",
    "notes": "gh:Swofty-Developments vtable slot 7 entry thunk, rcx is the setup owner"
   }
  ],

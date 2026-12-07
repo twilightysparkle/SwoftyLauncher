@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140269c10.c;xref:0x145606740",
-  "notes": "Track extras cutscene initialise: setLocation('yacht') with fallback location 'SafetyCar', spawns man_on_yacht_working_01/_02, start offset reset. Plays as track-side vignette (Register_Cutscenes table). Track mod: the track needs locator 'yacht' or the vignette falls back to the SafetyCar locator; hook to skip on custom tracks. Vt slot 0x145606740. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3143)"
+  "notes": "Vtable cell next to Game_AmbientYachtScript_PollAssetsLoaded (0x145606730). Sets locations start / yacht (fallback SafetyCar) via 0x140240410/0x140241330, spawns scene man_on_yacht_working (0x14023f920), logs CUTSCENE_START_TIME_OFFSET, picks man_on_yacht_working_01 or _02 by bit 8 of ms (QPC/freq*1000), SetRandomStartOffset, location end. Then BindInternal for every (vec[0xb] x vec[0xf]) pair under CS [0x23], FlushPendingSpawnsA/B, Game_CutSceneScript_Initialise. Better name: Game_AmbientYachtScript_Initialise (bound record keeps its name)."
  },
  "signature": {
   "id": "game.track_extra_yacht_initialise",

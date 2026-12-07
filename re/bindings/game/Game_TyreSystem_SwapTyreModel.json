@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1403b8400.c;xref:0x1403ba414,0x1403b7f25",
-  "notes": "TyreSystem: swaps / shows the old or new tyre model of car param_2 (< 27, list +0xe0+car*8, disabled while +0x64 set) for tyre id *param_4, toggles visibility (vfunc +0x98, Game_CompoundModelSet_SetTyreVisibility), places tyres via 0x142e83130/0x142e87540; TRACE 'getOld/NewTyreModel(ForCutScene) failed', WARN 'Error cmsVehicleRepParts is null'. Callers Game_PitStopLogic_StateInGarage, 0x1403b6cf0, 0x1403b77c0. Addon: pit-stop tyre visuals. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2822)"
+  "evidence": "decomp:re/decomp/1403b8400.c;xref:0x1403b7016,0x1403b7040,0x1403b7f25,0x1403b7f5c,0x1403b7f83,0x1403ba414,0x1403ba43e,0x1403ba972,0x1403ba99c,0x1403bad45,0x1403bad6f,0x1403bbac3,0x1403bbaed",
+  "notes": "For slot param_2 (<0x1b, flag +0x64==0): walks the slot objects, matches id +0x248 against *param_4, calls vt+0x98(param_5), checks class chain, picks per-vehicle record (stride 0xde0, offsets 0x4d0 or 0x970 / 0x1050 or 0x1130) and calls 0x142e83130 and 0x142e87540 with it. Tyre-model swap not shown in body."
  },
  "signature": {
   "id": "game.tyre_system_swap_tyre_model",

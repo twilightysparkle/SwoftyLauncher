@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f03a30.c;xref:0x142f01e30;doc:re/db/subsystems/game.md",
-  "notes": "gb-verify claim 5: clears timer/flag and posts the same AutoResetToTrack message (vt 0x145800df0); does not teleport itself L2 2026-11-14 (engine-re round 2): decomp read; 1 reference(s) (0x142f01e30). raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/142f03a30.c;doc:re/db/subsystems/game.md;xref:0x142f01e30",
+  "notes": "Callback: idx=byte this+0x4a8; if int at this+0xf4+idx*0x18 ==1 then clears it and this+0xec+idx*0x18 and enqueues a message {vtable 0x145800df0,0} via Game_AutoResetToTrack_EnqueueTimerMessage(*(g_14618b3b8+8)). Address is stored as fn pointer by lea at 0x142f01e30 inside Game_AutoResetToTrack_StartTimer (into a 0x18-byte task object with this at +8)."
  },
  "signature": {
   "id": "game.auto_reset_to_track_fire_deferred",

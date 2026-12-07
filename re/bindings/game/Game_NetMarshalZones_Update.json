@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143194bf0.c;xref:0x14357e6a3",
-  "notes": "Every 0.5 s (QPC): reads marshal zones (called from Sess_MarshalZone_CheckFlags), builds the zone table (count u16 +0x10, entries +0x18: flag byte +8, bitmask +0xc of cars owned by this machine); on change a client sends MarshalZone message {grp 9,id 0x25} to the host (log CLIENT), the host merges and broadcasts via HostBroadcast. Addon: per-zone flag state for every car online. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2754)"
+  "notes": "Tick (called from 0x14357ce30 when [obj+0x11c8] set). Zone array = u16 count +0x10, 16-byte elems {vtbl, state byte +8, u32 flags +0xc}. If >0.5 s since +0x70 compares each entrant zone object (state +0x48, 27 flag bits from bit words +0x60) with local array +0x50 and, on change, sends a copy via 0x14402e500 (sink [+0x20]+0x3d0). Receive flag +0x60: merges pending arrays (0x143195520) and writes states/bits back. After 0.2 s calls 0x143195730(this,0)."
  },
  "signature": {
   "id": "game.net_marshal_zones_update",

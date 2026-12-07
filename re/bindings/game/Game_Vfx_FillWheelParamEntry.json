@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143b20b80.c;xref:0x1445aca98",
-  "notes": "Read in full: (vfx, srcVec, handle*) if +0xf0cc8: looks up bucket in vector [this+0xf0d68] (0x28-byte buckets) by handle (id bits 0..23, index bits 24..31; scans by id if index stale; 0xffffffff or miss = append new bucket with id from counter +0xf0d70), updates record count this+0x2d0, resizes bucket via 0x143b20ee0 and copies every 0x140-byte record (0x1453784c0). (lane owner review requested)"
+  "notes": "If +0xf0cc8 set: finds/creates a slot in generation-indexed table at (+0xf0d68) (0x28-byte entries, handle = gen<<24|id) keyed by param_3, adjusts counter +0x2d0 by size delta, then copies param_2's 0x140-byte records into it and calls FUN_143b20ee0 when size changed."
  },
  "signature": {
   "id": "game.vfx_fill_wheel_param_entry",

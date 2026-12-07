@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1446b97d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b97d0.c;xref:0x1446db1e7,0x1446e4c4a",
-  "notes": "Wheel pose (position from suspension offsets +0x300/+0x310 + body +0x2d0, HV>=7 via 0x1446b8ce0 and quaternions incl. curve +0x848); callers 0x1446db1e7 and 0x1446e4c4a."
+  "notes": "Read in full. this=wheel obj (this[0]=car, +0x28 axle with camber +0x1650/+0x166c, +0x2b4==2 mirrors sign), p2 = 4x4 body matrix, p4 = vec4. If [car+0x9f40]<7 pos = this+0x300 + this+0x310 + [car+0x558]+0x2d0; else uses 0x1446b8ce0/0x1446b8fc0 and a camber sin/cos rotation (result this+0x390). Writes vec4s this+0x2c0, +0x2d0, +0x320 (p2 times point), +0x2f0 (p2 times point, or p4 scaled sum)."
  },
  "signature": {
   "id": "car.suspension_compute_wheel_pose",

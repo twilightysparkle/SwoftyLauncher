@@ -21,16 +21,31 @@ impl<'a> Installer<'a> {
     /// Roll back every open journal, or only the ones a `swofty run` session
     /// opened, oldest first.
     pub fn roll_back(&self, sessions_only: bool) -> Result<Vec<RolledBack>> {
+        self.roll_back_preserving(sessions_only, false)
+    }
+
+    pub(crate) fn roll_back_preserving(
+        &self,
+        sessions_only: bool,
+        keep_retained: bool,
+    ) -> Result<Vec<RolledBack>> {
         let mut hashes = phases::time("rollback.hashes_load", || Hashes::load(self.data));
-        let out = self.roll_back_with(sessions_only, &mut hashes);
+        let out = self.roll_back_with(sessions_only, keep_retained, &mut hashes);
         phases::time("rollback.hashes_save", || hashes.save());
         out
     }
 
-    pub(super) fn roll_back_with(&self, sessions_only: bool, hashes: &mut Hashes) -> Result<Vec<RolledBack>> {
+    pub(super) fn roll_back_with(
+        &self,
+        sessions_only: bool,
+        keep_retained: bool,
+        hashes: &mut Hashes,
+    ) -> Result<Vec<RolledBack>> {
         let mut out = Vec::new();
         for j in Journal::open(self.data)? {
-            if sessions_only && !j.session {
+            if (sessions_only && !j.session)
+                || (keep_retained && j.retained_build.is_some() && self.owns_session(&j))
+            {
                 continue;
             }
             let (id, profile, session) = (j.id.clone(), j.profile.clone(), j.session);
@@ -58,10 +73,10 @@ impl<'a> Installer<'a> {
         })
     }
 
-    pub(super) fn rollback(&self, j: Journal, hashes: &mut Hashes) -> Result<(Vec<Drift>, Vec<String>)> {
+    pub(super) fn save_session_changes(&self, j: &Journal) -> Result<Vec<String>> {
         let ids = addon_storage::ids(j.entries.iter().map(|e| e.path.as_str()));
         let started = std::time::Instant::now();
-        let kept = self.keep_storage(&ids, std::slice::from_ref(&j))?;
+        let kept = self.keep_storage(&ids, std::slice::from_ref(j))?;
         for id in &ids {
             addon_storage::save_current(self.data, id)?;
         }
@@ -77,6 +92,11 @@ impl<'a> Installer<'a> {
                 .ok();
             }
         });
+        Ok(kept)
+    }
+
+    pub(super) fn rollback(&self, j: Journal, hashes: &mut Hashes) -> Result<(Vec<Drift>, Vec<String>)> {
+        let kept = self.save_session_changes(&j)?;
         let started = std::time::Instant::now();
         let mut report = Vec::new();
         let stranded = self.stranded(&j);

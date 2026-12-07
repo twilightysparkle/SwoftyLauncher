@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_GridSlot_PlaceVehicle(void *grid, uint32_t slot, const float *xform, void *a4, float yaw, void *a6, void *a7, void *a8)",
   "evidence": "decomp:re/decomp/1429a2b40.c;xref:0x14299c3c1,0x14299c5e5,0x142d13d88,0x142d13ea3,0x142d16f79,0x142d17093,0x142d2112b,0x142d22088,0x142d3c968",
-  "notes": "Places a vehicle on spawn slot param_2 (slots +0x10, stride 0x10) with transform param_3, yaw param_5 (e.g. -pi/2 - heading) and flags; builds the rotation quat (0x1429ac1e0). 8 args (per V10479). 9 call sites in 0x14299b480 (2), 0x142d13a80 (2), Sess_AverageSpeedRuleset_PlaceVehiclesAndGates 0x142d16d50 (2, passes -1.5708 - heading as arg5 at 0x142d16f4e), 0x142d20ec0, 0x142d21890, 0x142d3c4b0. L2 2026-11-14 (engine-re round 2): decomp read; 9 reference(s) (0x14299c3c1, 0x14299c5e5, 0x142d13d88, 0x142d13ea3, 0x142d16f79, 0x142d17093, ...). raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "notes": "Not grid-slot vehicle placement: entry param_2 of the 16-byte vector at this+0x10 (bounds checked), stores param_8 at entry+8, builds a rotation via 0x1429ac1e0 from param_5/param_6, composes a 3x4 matrix with pos *param_3 and scales +0x8c/+0x90/+0x94 (1.0 if param_7), writes it to instance +0x10..+0x30 (previous kept at +0x40..+0x60), sets +0x128=2, queues job 0x143d3ce20 via vt+0x68, +0x12c|=1. Callers are ruleset gate/marker code. Better name: Game_GateModels_PlaceInstance (bound record keeps its name)."
  },
  "signature": {
   "id": "game.grid_slot_place_vehicle",

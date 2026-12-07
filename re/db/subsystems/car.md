@@ -279,7 +279,12 @@ Four tables of four modes (Lean, Standard, Rich, Max) at +0x28 (burn), +0x68 (po
 temperature (CarObfFloat). Car_FuelEcu_SetMode_Thunk 0x14468e6a0 (body 0x1553ff3d0) copies a mode in and re-runs the
 Engine derived values and the GearBox table; callers 0x1432495e0, 0x14389a2b0, 0x14470d760 (T123 asks which is the
 MFD). Eight functions at 0x1429xxxxx force mode 1 the same way. 2024/2025: only Lean differs (burn 0.7, power 0.9);
-2026/F2: all 1.0. FuelConsumption = `radUpgradeFuelConsumption`: all four burn scales x0.85 and ERS
+2026/F2: Lean, Rich and Max are 1.0, but the 2026 team VTFs carry the engine-supplier factor in the Standard row only
+(FuelPowerScaleStandard / FuelBurnScaleStandard: Mercedes-engined 1.023 / 0.978, Red Bull Ford 1.018 / 0.983, Ferrari,
+Haas, Aston Martin, Cadillac 1.0 / 1.0, Audi 0.988 / 1.01; `radUpgradeEngine` also edits only the Standard row). Any other
+mix drops the supplier difference: Time Trial runs Max (Sess_Set_SessionDefaultFuelErs), and Rich in a race is a 2.3 %
+power loss for a Mercedes-engined car and a 1.2 % gain for Audi relative to Standard. Data fix: copy the Standard power
+and burn factor into all four rows of each team VTF. FuelConsumption = `radUpgradeFuelConsumption`: all four burn scales x0.85 and ERS
 ExhaustPowerCoefficient x1.2.
 
 ### FuelTank {#fuel-tank}
@@ -312,6 +317,26 @@ CarLive+0x9f2c and Engine+0x25a8; energy capped at capacity x ESWearCapacityModi
 Modifiers: `radUpgradeERS` (MGU-K harvest efficiency x1.042, ExhaustPowerCoefficient x1.15, OvertakePowerEfficiency
 x1.35, per-mode gear modifiers overwritten), `radUpgradeWearES` / `radUpgradeWearMGUK` (BaseWearRate x0.5),
 `radUpgradeFuelConsumption` (ExhaustPowerCoefficient x1.2).
+
+2026 behaviour (car-re ers-2026 round 2026-12-05, static, build d873a1c8; fields in CarErs.h):
+- Gates (Car_Solver_PrepareDrivetrain): deploy allowed = deploy_enable_factor > 0 and (deploy_lap < DeployLimitMGUK or
+  deploy_lap_limit_bypass); harvest allowed = harvest_enable_factor > 0, energy below capacity x ESWearCapacityModifier and
+  (harvest_lap_mguk < lap_harvest_limit or harvest_lap_limit_bypass). No writer of the two factors or the two bypass bytes
+  was found in .xtls.
+- Deploy: up to 350 kW; ERS torque is capped at MaxBrakeTorqueMGUK (500 Nm), so full power needs >= 700 rad/s; it is added
+  only in the top (1 - r) of the throttle, r = (T_ice + Tf) / (T_ice + Tf + Telec), and is not scaled by the ICE
+  multiplier solver+0x4e4. With DRS/straight mode open (F1Aero +0x19ac) the cap is a fixed 250 kW. Above
+  DerateStartSpeed (75 m/s; 100 m/s in Overtake) the car only harvests (derate). deploy_power_ramped falls at most
+  PowerReductionRateLimit per s above PowerReductionSpeedMin.
+- Harvest: rear brake torque plus lift-off torque, from 16 m/s, <= 500 Nm; lap limit per track 5.5-8.5 MJ (qualifying
+  9 MJ); the MGU-H is dead in 2026 (efficiency 0, no exhaust/turbo coefficients).
+- Time Trial (session 18): the only Time-Trial branch on ERS is Game_Mfd_Ers_Refresh (the MFD row is read-only); the
+  session default is fuel Max + ERS Hotlap. Nothing blocks deploy. The user reported in game (2026-12-05, not traced) that
+  the Time Trial battery stays at 100 %; the code path that keeps it full was not found (candidates: the 0x210 Reset per
+  lap, or the bypass bytes +0x1a64/+0x1a65).
+- AI: same CarErs physics; Ai_Ers_DecidePushReasons reads `ers_use.*` (same for every team); difficulty has no ERS term.
+- Team differences in 2026 VTFs: Chassis mass 771-802 kg, F1Aero BodyDragCoeffMin/Max, Front/RearCoeffLiftMultiplier,
+  wing CoL/CoD, DRS angles and the FuelECU Standard row (see FuelECU). ERS, battery and ICE splines are identical.
 
 ### Differential {#differential}
 

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140bd1290.c;pat:log-message-cxx;xref:0x14567a9b0",
-  "notes": "TyreAllocationComponent::serialize(index, bitstream) (vtable cell 0x14567a9b0): optional debug tag 3 (stream+0x29), writes an 8-bit version 0; index < (this+0x28 - this+0x20)/0x10 -> logs 'serialize(%s) v%03d', writes the 16-bit driver key (14-bit stat id | 2-bit type << 14) and the allocation via 0x142e8da20; else writes 0x3fff (none). (lane owner review requested)"
+  "notes": "Vtable slot (neighbour cells are code pointers). Writes 8 zero bits then, if index param_2 < element count (16-byte entries at +0x20), 16 bits derived from the entry's u32 header (>>16 | <<14) and calls Car_TyreSets_Serialise(0x142e8da20) on the entry's object; else writes 0x3fff in 16 bits. Logs 'TyreAllocationComponent::serialize(%s) v%03d' under TYRES/V. Returns 1."
  },
  "signature": {
   "id": "game.tyre_allocation_component_serialize",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f0c6a0.c;pat:log-message-cxx;xref:0x14292a7dc",
-  "notes": "Read in full (this, u8 vehicle): bounds-checks vehicle against list this+0x38..+0x40 (else logs out-of-range warning), logs 'Partial lap set for vehicle %d from VehicleProgressSystem::onGarageEntered()' (PROGRESS), calls 0x1446045a0(entry), sets entry+0x58 (u16) = 0 and entry+0x2aa = 1. Caller 0x14292a560 (call 0x14292a7dc). (lane owner review requested)"
+  "notes": "(this,byte idx): idx bounds-checked against ptr vector [+0x38,+0x40); on hit calls 1446045a0(entity), zeroes u16 @entity+0x58, sets byte @entity+0x2aa=1; out-of-range logs PROGRESS warning (string 'Warning: Trying to get progress data using an out-of-range v...'). Garage semantics of the old hint not shown. Better name: Game_VehicleProgressSystem_ResetVehicle (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_progress_system_on_garage_entered",

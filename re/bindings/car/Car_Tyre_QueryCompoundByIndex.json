@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e80c80.c;xref:0x1414dca2a,0x1414dcac8,0x14369ded9,0x1436a081a,0x1436a0f9e",
-  "notes": "(tyres,idx): for idx<5 fills a stack query {idx, tables 0x1457f38f0/0x1457f3904/0x1457f3918/0x1457f392c [idx]}; calls 0x142e80ce0(tyres,&q) for any idx. Callers in 0x1414dbb20, 0x14369cd10, 0x14369f920. (lane owner review requested)"
+  "notes": "If idx<5 builds a local 5-dword record {idx, 4 dwords from four 5-entry tables at 0x1457f38f0/38904/38918/3892c stride 4}; passes it to 0x142e80ce0 (idx>=5 leaves record unset). Callers: 0x1414dbb20 and Sess_RaceStrategy_UpdateVehicle/RaceSessionProcessor_VSlot10."
  },
  "signature": {
   "id": "car.tyre_query_compound_by_index",

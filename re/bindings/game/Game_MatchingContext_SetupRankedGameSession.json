@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14315b6a0.c;xref:0x14581d670",
-  "notes": "setupGameSession (ranked): sets online game mode, AI/player count from settings ([+0x4f8]+0xe10 +0x268, default 20) into the session limit (+0x4a0 vfunc +0x18), ranked index from settings +0xac8, applies ranked settings (+0x620 + idx*0x70). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2622)"
+  "notes": "Vtable slot cell. Sets ranked/index flag from ctx[+0x4f8]->+0xe10->+0x268 (default 0x14) against iface at +0x4a0 (vslots 0x10/0x18), may set flags +0x766/+0x768; reads *(ctx+1000)+0xac8; logs NETWORK-MATCHING 'setupGameSession' '%s: ranked index: %d' (value!=0); calls FUN_1430a7af0, FUN_1430a9610(.. +0x620 + ranked*0x70) and this vslot 0x128. Better name: Game_Matching_SetupGameSession (bound record keeps its name)."
  },
  "signature": {
   "id": "game.matching_context_setup_ranked_game_session",

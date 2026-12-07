@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142ea1180.c;pat:log-message-cxx;xref:0x1457efbd8",
-  "notes": "TyreComponent::createTyreModels (vtable cell 0x1457efbd8; log CompoundModelSet): per tyre set (count +0x98d0, stride 0xde0 from +0x30) builds three model sets (+0, +0x4a0, +0x940) via 0x142e82640 with the lists +0x9968/+0x9a00/+0x9a98/+0x9b30; for the last two sets +0x522/+0x9c2 = 1 and the model [+0x518/+0x9b8]+0x80 gets +0x138 = index of 'x1_tyre_bl' (default 0x13), +0x134 = 5.0, refresh job 0x143d3ce20, +0x12c |= 0x10. Then 0x142ea1620(this). (lane owner review requested)"
+  "notes": "Virtual slot (cell 0x1457efbd8, near Game_CompoundModelSet_ParseModelConfig); logs 'TyreComponent::createTyreModels %p'. For each of this+0x98d0 wheel slots (stride 0xde0 from this+0x30) calls Game_CompoundModelSet_SpawnRenderModel at +0, +0x4a0 and +0x940 with the shared args this+0x9968/0x9a00/0x9a98/0x9b30; for the +0x4a0 and +0x940 models sets flag byte and the spawned object's node id (Ne_NameRegistry_FindId of 'x1_tyre_bl' via node table, default 0x13) and float +0x134=5.0, then calls 0x142ea1620(this), returns 0."
  },
  "signature": {
   "id": "game.tyre_component_create_tyre_models",

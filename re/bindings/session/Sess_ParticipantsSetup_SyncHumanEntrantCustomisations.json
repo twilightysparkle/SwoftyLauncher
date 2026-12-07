@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "session",
   "proto": "void Sess_ParticipantsSetup_SyncHumanEntrantCustomisations(void *setup, void *entrantsDoc)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142573ab0 (RacingPC lab re_groups/_decomp);xref:0x14256f2b0,0x142577080",
-  "notes": "Iterates the participant hash set at setup+0x178/+0x180/+0x188; for each participant (0x44-byte user id at +0x20) finds the matching EntrantRecord in doc+0x2e0..+0x2e8 via Sess_Match_EntrantIdentity_Thunk, looks up the player profile in setup+0xd8 (0x50-byte buckets from +0xa0, count +0x230), then via the entrants system at setup+0xd0 replaces the driver (Ent_EntrantsSystem_ReplaceDriver, names built by FUN_14257e100) and adds/replaces/removes driver customisation, vehicle customisation (livery set from setup+0x100, MyTeam sync via setup+0x108) and badge. Finally packs 6 stat ids (0x3fff0000 = none) as u16 into participant +0x88..+0x92 and calls Sess_EntrantsDoc_UpdateEntryById; good hook point to override a human player's driver name, livery or badge before the session starts. Independent re-check (lab blind verifier 2026-11-27): agree."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142573ab0 (RacingPC lab re_groups/_decomp);xref:0x142570158,0x1425760b2",
+  "notes": "Disasm context only: per entrant change compares change+0x54(u8)/+0x56(u16) look id, if domain nonzero calls Replace 0x14246fde0 (at 0x142572d53) or Add-or-find 0x142470900, remove 0x14246f8d0, stores new packed id, then merges the change into the record via 0x142460450. Better name: Sess_Apply_EntrantsDocumentChanges (bound record keeps its name)."
  },
  "signature": {
   "id": "session.participants_setup_sync_human_entrant_customisations",

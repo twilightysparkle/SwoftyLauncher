@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "vm",
   "proto": "int Vm_Open_Pkg(const void *data, void **out)",
-  "evidence": "decomp:re/decomp/143927510.c;xref:0x1406876b0,0x14068c767,0x1406900b0,0x140692b30,0x140695604,0x140697b50,0x14069a33e,0x142518ff2",
-  "notes": "(pkg,out): null -> error 0xe in the TLS error chain + backtrace ring 0x146107830; magic '!pkg' 0x676b7021: *out=pkg; pkg[3]>=0 -> 0; else Vm_Pkg_ResolveValueTables 0x1439272e0 on base+(pkg[3]&0x7fffff), stores the resolved delta into pkg[3] (bit 31 cleared), 0 on success else that error. Byte-swapped magic and any other magic both return 5. Decomp re/decomp/143927510.c (input path 14449e140.c missing). (lane owner review requested)"
+  "evidence": "decomp:re/decomp/143927510.c;xref:0x143c52240",
+  "notes": "Checks magic '!pkg' (0x676b7021) else error 5; if u32@0xc has bit 31 it resolves !vca/!sbi/!vbi via 0x1439272e0 and rewrites u32@0xc as relative offset; 'CRWP' type word at +4 is not checked. Pointers masked 0x7fffff (8 MB). Better name: Ne_Pkg_OpenAndPatchVca (bound record keeps its name)."
  },
  "signature": {
   "id": "vm.open_pkg",

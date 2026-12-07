@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143159a60.c;xref:0x143163cec",
-  "notes": "Ranked matchmaking search step: sets MatchingClusterID / MatchingClusterIDExt attributes (0x14407dbe0), SetUpAttributesForNewSession, MatchingProcessor_Search. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2619)"
+  "notes": "Returns if [[p1+0x40]+0xb0]==0. Processor [[p1+0x10]+0x410]; calls 0x143087000 with 6; sets session attribs via 0x14407dbe0: 'MatchingClusterID' (0x145783cf7, hi dword of u64 [[p1+0x40]+0xb0]+0x70) and 'MatchingClusterIDExt' (0x14580bdeb, lo dword); builds a query (5,5,2, count from a mode switch), calls 0x14306dc50, sets processor +0x60=0x101, then 0x143087650 (search). Better name: Game_MatchingProcessor_StartClusterSearch (bound record keeps its name)."
  },
  "signature": {
   "id": "game.ranked_matching_processor_search",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b7b70.c;xref:0x1409d54b4,0x1446b5914",
-  "notes": "(w=wheel+8,contact,dt): skipped if car+0x134 bit6. Work term w+0x74/(dt*75) x lerp(TT+0x690,+0x694, pressure ratio). car+0x133 bit2 clear: w+0x64/+0x68 = spline TT+0x1168 then 0x1446b8210(...,1). Else full model: ambient+273.15, slip/speed terms, 0x1446b8210(...,0), carcass w+0x68 and surface w+0x64 steps, upgrade factor [w]+0x634. +0x9f40 > 12: blister w+0x8c += dt*TT+0x128*clamp((w+0x68-TT+0x12c)/(TT+0x130-TT+0x12c)). (lane owner review requested)"
+  "notes": "Per-step (dt=param_3) thermal update of a tyre: heat input from load/slip terms, cooling incl. constants 273.15, 393.15, 423.15 and 2257.0 (water evaporation term), clamps by tyre-config ranges at cfg+0x690..0x6c4; writes float at this+0x64/0x68 and (if param_1[1]+0x9f40 > 0xc) a 0..1 value at this+0x8c. 0x1409d54b4 is an xor-obfuscated pointer store."
  },
  "signature": {
   "id": "car.tyre_update_temperature",

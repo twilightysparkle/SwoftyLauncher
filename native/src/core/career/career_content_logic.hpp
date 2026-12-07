@@ -65,6 +65,17 @@ inline uint32_t career_of(uint32_t picked) { return picked == SWOFTY_CAREER_MY_T
 
 inline const char *career_name(uint32_t career) { return career == CAREER_MY_TEAM ? "My Team" : "Driver Career"; }
 
+// The career kind a content tile's item carries at +0x178 when its model tile has none (the stock content select tiles
+// never do). FeTile_Route_CareerItem picks its save path by it: driver_career looks the save up with the driver-career
+// slot predicate and starts a new career through Ui_Activate_CareerSaveBySlotPredicate, my_team_career with the My
+// Team predicate and its own new-career path. A My Team content sent down the driver-career path finds no save and the
+// game faults reading the missing save's +0xf08. A content for both careers keeps the driver-career treatment its
+// mode gets from the gate (content_hooks.cpp), so only a My Team content on the My Team select routes as My Team.
+inline const char *tile_kind(uint32_t career, uint32_t careers)
+{
+    return career == CAREER_MY_TEAM && careers == CAREER_MY_TEAM ? "my_team_career" : "driver_career";
+}
+
 // The stock command an Addons row command stands for, or 0 for any other command.
 inline uint32_t stock_command(uint32_t hash)
 {

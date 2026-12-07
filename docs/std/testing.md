@@ -148,7 +148,7 @@ A `pad` press waits until the screen has held still for 1.2 s, so it lands once 
 
 With `retry`, the step passes once the screen's name changes, presses again after `retry_after_ms` while it has not, and fails after the last press.
 
-`skip` and `advance` use the game's own simulate and calendar code, so a test can get from the first race of a season to the season break in seconds. `read` and `set` use the same names as `cars::live` and the system pages.
+`skip` and `advance` use the game's own simulate and calendar code, so a test can get from the first race of a season to the season break in seconds. `read` and `set` use the same names as `cars::live` and the system pages. `set setting.<addon id>:<option id>` picks one of an addon option's states by its value or its text (`{"set": {"setting.swofty.swofty-seasons-progressive:test_next_season": true}}`), through the same command the in-game ADDON SETTINGS page runs, so the profile and the addon's change watchers follow; hidden developer options work too.
 
 ## Checks
 

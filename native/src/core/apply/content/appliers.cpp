@@ -1526,6 +1526,7 @@ PointsBox points_for_box(const std::string &entrant_list, const std::string &hos
         box.reduced = pick.system->reduced;
         box.bonus = pick.system->bonus;
         box.rule = pick.system->rule;
+        box.id = pick.rule;
     }
     return box;
 }

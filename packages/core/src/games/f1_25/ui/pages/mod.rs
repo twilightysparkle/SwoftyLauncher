@@ -134,6 +134,7 @@ pub struct Entry<'a> {
     /// Every option of the addon, hidden ones too, for its career setup page.
     pub all: Vec<Opt<'a>>,
     pub setup: Option<&'a CareerSetup>,
+    pub setup_my_team: Option<&'a CareerSetup>,
 }
 
 pub struct Opt<'a> {

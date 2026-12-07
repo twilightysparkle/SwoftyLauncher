@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "core",
   "proto": "bool Phys_Raycast_GroundUnderPoint_Jittered(void **owner, const float *pos, float *out_hit)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446bacf0 (RacingPC lab re_groups/_decomp);xref:0x14467b150",
-  "notes": "Casts a vertical ray from pos.y+2.0 to pos.y-2.0 through Ne_PhysWorld_RaycastClosest (world = *(*(*owner+0xd8)+0xe8)+0x20, mask 3). On a miss it retries shifted +0.02 on X, then +0.02 on Z. Writes the hit point (start + dir*fraction) to out_hit, or the input pos if all three miss; returns true only if the first unshifted ray hit. Hook point for wheel-on-tarmac ground probes."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446bacf0 (RacingPC lab re_groups/_decomp);xref:0x144679017,0x14467972b,0x14467974e,0x144679771,0x144679794,0x144679d86,0x144679d9e,0x14467a156,0x14467a16b,0x14467a180,0x14467a195",
+  "notes": "Casts segment (x,y+2,z)->(x,y-2,z) with FUN_1440c0f10 (flags 3) on world at (*this+0xd8)+0xe8+0x20; on hit writes lerped point to out and returns true. If it misses retries with both ends +0.02 in x, then +0.02 in z; those fallback hits write the hit point (and normal) but still return false; all miss writes the input point."
  },
  "signature": {
   "id": "core.phys_raycast_ground_under_point_jittered",

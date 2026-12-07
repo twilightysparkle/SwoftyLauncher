@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1428aa870.c;xref:0x14d2c5a36,0x14d2deb21",
-  "notes": "setupCarComponents/setupCustomComponents for car id +0x96: finds frontend vehicle component, checks showroom id. Callers 0x14d2c5a36, 0x14d2deb21. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2978)"
+  "notes": "Read in full. Logs 'setupCarComponents(),m_carId=%d' at start and 'setupCustomComponents(), m_carId=%d' (0x1457aac2c) midway, so it does both. Under critical section scans entity list 0x146075c18 for entry with byte +0x38 == this+0x96, stores component ptrs at this+0x7258..0x7288, calls 0x143d3d8e0, 0x144607840 pairing loop and 0x1428a9d10. Better name: Game_FrontendSceneCar_SetupCarAndCustomComponents (bound record keeps its name)."
  },
  "signature": {
   "id": "game.frontend_scene_car_setup_components",

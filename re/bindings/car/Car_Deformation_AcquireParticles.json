@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144108740.c;xref:0x14465d860",
-  "notes": "Deformable body (this = body from Car_Deformation_CreateBody): releases its old particles, needs one particle per node of its node graph ([body+0x1e8]+8..+0x10, stride 0x10). If pool free count mgr+0xac0 < needed -> TLS error 0xc and returns (tyre stays undeformed). Else takes free slots (flag mgr+0x50[i]), binds them to nodes (per-node params body+0x214/+0x220), stores particle ptrs in body+0x178..+0x188 and links +0x1b8..+0x1c8, logs 'Successfully requested %I64u free particles. There are now %I64u free particles.'. Addon: failure path explains tyres without deformation when the pool is exhausted. | #587: L2 by lead-authorised promotion for lane owner car-re (independent agree V2315)"
+  "notes": "Param is a node/body object: takes N=count of rest positions (+0x1e8 vector) from a particle pool (+0x1d8, 400-byte entries, used flags at +0x50), else logs error; copies rest pos to entries +0xb0, resets matrices/vectors, builds groups (weighted centroid) and spring pairs (distance). Caller 14465d3a0 is the tyre body create. Better name: Car_TyreBody_InitFromPool (bound record keeps its name)."
  },
  "signature": {
   "id": "car.deformation_acquire_particles",

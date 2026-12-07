@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143d793d0.c;xref:0x1459b4290",
-  "notes": "Module slot 4 of vt 0x1459b4270: reads Renderer.Weather.rainfallEnabled and Renderer.Weather.rainSheetsEnabled, creates 'rainfall_jobs' queue (default job policy). Addon: rain render toggles. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3248)"
+  "notes": "Vtable slot (cell 0x1459b4290). Fetches allocator 'GAME_RENDERER' into self+0x75cd8 (error 0xe if null). Registers cvar bools Renderer.Weather.rainfallEnabled (+0x75cf9) and rainSheetsEnabled (+0x75cbd) via 0x143a43b90, builds job group 'rainfall_jobs' (+0x75d00, 0x143ac3620; logs getDefaultJobPolicy affinity/thread count), allocates a 0x38 listener (vtable 0x1459b3ca0, +0x75cd0) registered via 0x143995650 and a zeroed 0xc0-per-unit buffer at +0x75cc0."
  },
  "signature": {
   "id": "game.rainfall_system_initialise",

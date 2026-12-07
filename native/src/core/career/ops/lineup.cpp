@@ -6,6 +6,7 @@
 #include <mutex>
 
 #include "core/career/ops/driver_rows.hpp"
+#include "core/career/ops/my_team_plan.hpp"
 #include "core/career/ops/tables.hpp"
 
 namespace career::ops::live {
@@ -51,6 +52,8 @@ bool read_lineup(const json::Value &j, Lineup &l, std::string &err)
     l.year = number(j["year"], 0);
     l.why = j["why"].str();
     l.visuals = j["visuals"].type == json::Value::Bool && j["visuals"].b;
+    l.player_numbers = j["player_numbers"].type == json::Value::Bool && j["player_numbers"].b;
+    l.player_team_leaves = j["player_team_leaves"].type == json::Value::Bool && j["player_team_leaves"].b;
     l.player_team = number(j["player_team"]);
     auto stat = [&](const json::Value &v, const char *what) -> int {
         int s = number(v);
@@ -170,8 +173,9 @@ bool seat_template(const std::vector<Row> &rows, const Row &driver, uint32_t tea
 
 std::string seat_text(uint32_t team, int seat) { return team_name(team) + " seat " + std::to_string(seat + 1); }
 
-int execute(const Lineup &p, Report &rep, std::string &summary)
+int execute(const Lineup &request, Report &rep, std::string &summary)
 {
+    Lineup p = request;
     std::string missing;
     if (!lineup_bound(missing)) {
         rep.result = "failed";
@@ -186,16 +190,78 @@ int execute(const Lineup &p, Report &rep, std::string &summary)
         return SWOFTY_ASSET_LATE;
     }
     uintptr_t manager = component("k_Career_DriverCareerContractsManagerComponentDesc");
-    if (!manager) {
+    uintptr_t my_team = manager ? 0 : component("k_Career_DriverContractsMyTeamComponentDesc");
+    if (!manager && !my_team) {
         rep.result = "failed";
-        summary = "no DriverCareerContractsManagerComponent (not a Driver Career)";
+        summary = "neither a DriverCareerContractsManagerComponent nor a DriverContractsMyTeamComponent (not a Driver Career or "
+                  "My Team career)";
         return SWOFTY_ASSET_UNAVAILABLE;
     }
     std::vector<uintptr_t> objects;
-    if (!contract_objects(manager, objects)) {
+    if (manager && !contract_objects(manager, objects)) {
         rep.result = "failed";
         summary = "the contract list is unreadable";
         return SWOFTY_ASSET_LATE;
+    }
+    namespace mt = career::ops::my_team;
+    mt::Guard guard;
+    if (my_team) {
+        std::vector<mt::Row> view;
+        for (auto &r : rows)
+            view.push_back({driver_of(r.rec), r.rec.team_stat_id, human(r.rec)});
+        guard = mt::guard_of(view);
+        auto row_on_team = [&](int idx) {
+            return idx >= 0 && mt::on_player_team(guard, view[idx]) && (!p.player_team_leaves || view[idx].human);
+        };
+        auto refuse = [&](const std::string &why) {
+            rep.refusals.push_back(why);
+            rep.refused = rep.refusals.size();
+        };
+        auto keep_move = [&](const Lineup::Move &m) {
+            int idx = row_index(rows, m.driver);
+            if (row_on_team(idx)) {
+                refuse(driver_name(m.driver) + ": a row of the player's team is never written");
+                return false;
+            }
+            if (mt::is_player_team(guard, static_cast<uint32_t>(m.team) << 16)) {
+                refuse(driver_name(m.driver) + ": " + seat_text(static_cast<uint32_t>(m.team), m.seat) +
+                       " is the player's team, whose rows are never written");
+                return false;
+            }
+            return true;
+        };
+        p.moves.erase(std::remove_if(p.moves.begin(), p.moves.end(), [&](const Lineup::Move &m) { return !keep_move(m); }),
+                      p.moves.end());
+        p.repositions.erase(std::remove_if(p.repositions.begin(), p.repositions.end(),
+                                           [&](const Lineup::Reposition &m) {
+                                               if (!row_on_team(row_index(rows, m.driver)))
+                                                   return false;
+                                               refuse(driver_name(m.driver) + ": a row of the player's team is never written");
+                                               return true;
+                                           }),
+                            p.repositions.end());
+        p.releases.erase(std::remove_if(p.releases.begin(), p.releases.end(),
+                                        [&](uint32_t d) {
+                                            if (!row_on_team(row_index(rows, d)))
+                                                return false;
+                                            refuse(driver_name(d) + ": a row of the player's team is never released");
+                                            return true;
+                                        }),
+                         p.releases.end());
+        p.numbers.erase(std::remove_if(p.numbers.begin(), p.numbers.end(),
+                                       [&](const Lineup::Value &v) {
+                                           if (p.player_numbers || !row_on_team(row_index(rows, v.driver)))
+                                               return false;
+                                           refuse(driver_name(v.driver) + ": a row of the player's team is never written");
+                                           return true;
+                                       }),
+                        p.numbers.end());
+        if (p.moves.empty() && p.repositions.empty() && p.releases.empty() && p.numbers.empty() && !rep.refusals.empty() &&
+            p.cars.empty() && p.looks.empty()) {
+            rep.result = "refused";
+            summary = "refused: every row of the request is on the player's team";
+            return SWOFTY_ASSET_INVALID;
+        }
     }
     labels();
     std::map<int, Write> writes;
@@ -291,6 +357,8 @@ int execute(const Lineup &p, Report &rep, std::string &summary)
     std::vector<std::string> warnings;
     auto warn = [&](const std::string &s) { warnings.push_back(s); };
     auto sign_seats = [&]() {
+        if (my_team)
+            return;
         std::vector<Row> now;
         std::vector<uintptr_t> live;
         size_t need = 0;
@@ -375,9 +443,9 @@ int execute(const Lineup &p, Report &rep, std::string &summary)
         }
         uint32_t d = driver_of(rows[idx].rec);
         bool found = false;
-        if (w.release && !release_contract(e, manager, d, found))
+        if (manager && w.release && !release_contract(e, manager, d, found))
             warn(driver_name(stat_of(d)) + ": contract not released");
-        if ((w.move || w.release) &&
+        if (manager && (w.move || w.release) &&
             !announce(manager, d, w.old_team, w.release ? kNoKey : w.new_team, w.release ? kReasonReleased : kReasonSigned))
             warn(driver_name(stat_of(d)) + ": MessageDriverMoveConfirmed not posted");
         if (!write_row(e, now[idx], w.data, w.position, w.number)) {
@@ -420,7 +488,7 @@ int execute(const Lineup &p, Report &rep, std::string &summary)
         rep.released += writes[idx].release;
     sign_seats();
     auto check = reinterpret_cast<g::Career_DriverNumbers_CheckExisting_t *>(bind("Career_DriverNumbers_CheckExisting"));
-    if (uintptr_t cn = car_numbers(e, manager)) {
+    if (uintptr_t cn = manager ? car_numbers(e, manager) : my_team_car_numbers(e, my_team)) {
         std::vector<Row> now;
         if (check && entrant_rows(e, now))
             for (auto &r : now)
@@ -428,6 +496,25 @@ int execute(const Lineup &p, Report &rep, std::string &summary)
                     check(reinterpret_cast<void *>(cn), driver_of(r.rec));
                     ++rep.numbers;
                 }
+    }
+    if (my_team) {
+        std::vector<Row> now;
+        std::vector<SeatedDriver> seated;
+        std::vector<uint32_t> released;
+        if (entrant_rows(e, now))
+            for (int idx : written) {
+                const Write &w = writes[idx];
+                uint32_t d = driver_of(rows[idx].rec);
+                if (w.release)
+                    released.push_back(d);
+                else if (w.move && !teamless(now[idx].rec))
+                    seated.push_back({d, now[idx].rec.team_stat_id});
+            }
+        PendingSync ps = reconcile_pending(my_team, seated, released, guard.player_team, guard.has_player);
+        if (!ps.ok)
+            warn("pending driver moves: " + ps.note);
+        swofty::log("[career-ops]   my team: %zu pending move(s) retargeted, %zu dropped, %zu quote(s) dropped", ps.retargeted,
+                    ps.dropped_moves, ps.dropped_quotes);
     }
     bool fin = true;
     if (!p.moves.empty() || !p.releases.empty()) {

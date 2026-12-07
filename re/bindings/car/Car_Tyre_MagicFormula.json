@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "float(void *tyre_curve, float load, float slip_rad, float *stiffness_out)",
-  "evidence": "decomp:re/decomp/1446cf080.c;xref:0x1446e10e0,0x1446e10fd,0x1446e111b,0x1446e1136,0x144745949,0x1446cda6b;kb:subsystems/car.md#tyres",
-  "notes": "Pacejka Magic Formula over a CarTyreMfCurve: load rows [+0x10,+0x18) 32 bytes {Load, Peak, PeakMin, PeakMax, DownSlope, UpSlope, Shape} lerped by load; camber rows [+0x30,+0x38) {Camber, GripGain} interpolated at camber 0 only. a = slip_rad*180/pi; Ba = UpSlope*a; F = D*sin(DownSlope*atan(Ba - Shape*(Ba - atan(Ba)))), D = -(1+GripGain(0))*Peak. stiffness_out = slope at 0.01 deg. Callers: Car_Suspension_SolveWheels x4 per step, Car_Parse_TyreModel x9 (precompute at load), Car_PadAssist_DriftAssist x2."
+  "evidence": "decomp:re/decomp/1446cf080.c;kb:subsystems/car.md#tyres;xref:0x1446cda6b,0x1446cda95,0x1446e10e0,0x1446e10fd,0x1446e111b,0x1446e1136,0x144745949,0x144745989,0x1447459c8,0x144745a08,0x144745a48,0x144745a88,0x144745ac8,0x144745b08,0x144745b44",
+  "notes": "(this, load=xmm1, slip rad=xmm2, float* stiff). Table +0x30 (8-byte pairs) interpolated at key 0 -> factor (v+1); table +0x10 (32-byte records, key +0) interpolated at load: D=+4, C=+0x10, B=+0x14, E=+0x18. x=slip*180/pi*B; y=sinf(C*atanf(x-E*(x-atanf(x)))) (Ne_Crt_Sinf/Atanf); returns -(D*(v+1))*y. If stiff!=0 stores the same at x=0.01*B (E sign folded), /0.01 *180/pi."
  },
  "signature": {
   "id": "car.tyre_magic_formula",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446fe8a0.c;xref:0x145c01148",
-  "notes": "FFB input (vtable cell 0x145c01148): like slip angle input but speed >= 2.5 and slip ratio w+0x3b4/w+0x3cc (avg or max, flag +0x78); curve 0x1446fe7c0 or 0x1446fe830 chosen by sign per axle; clamp -1..1 * scale +0x50; upper lanes masked by gear [car+0x538]+0x680 and car+0x224 bit3. Log FFB_PLUGIN 'slip ratio input %f'. (lane owner review requested)"
+  "notes": "Vtable cell 0x145c01148 (neighbours code ptrs). Returns 16-byte vector. Needs this+0x50 >= 0.001 and a non-zero vector at this+0x40, a car (id byte at +0x128 of this+0x38) with |dot|>=2.5, four wheel records (+0x70..+0x88 of car+0x580) with |+0x3cc|>=2^-23. Forms ratio +0x3b4/+0x3cc (avg or max by flag +0x78), scales by this+0x50, logs 'slip ratio input %f' (FFB_PLUGIN), clamps to [-1,1], broadcasts and masks."
  },
  "signature": {
   "id": "car.ffb_slip_ratio_input",

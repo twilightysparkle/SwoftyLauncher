@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "uint32_t Car_Read_VehicleAttribute(CarPerfVehicle *vehicle, uint32_t driverStatId, void *effectDef, int zero)",
   "evidence": "decomp:re/decomp/14351df60.c;xref:0x141241dbb,0x141241e65,0x141241eb6,0x141242776,0x1418177db,0x1418179bb,0x141c51167,0x141c5119a,0x142387673,0x14351748d,0x143517b3e,0x14351c887,0x143531dc4",
-  "notes": "(ctx, team, part, flags): Career_Query_EnabledUpgrades(team), filters entries (team match or state != 2), keeps those with +0x7c == -1, then Career_Get_TeamModifiers([ctx+0x18], team) and returns Career_Calc_UpgradeCost(list, part, mods, flags|2). Callers are R&D UI/career functions; no vehicle attribute read. Better name: Car_RnD_CalcTeamUpgradeCost (bound record keeps its name)."
+  "notes": "Huge-frame function: filters a list by comparing short/char fields at entry+0xc8 minus 0x10/0xe/8, then looks up FUN_1434fb4b0(+0x18 obj, param_2) and calls FUN_143525b60(list,param_3,res,param_4|2). Vehicle-attribute semantics not proven. Better name: Car_Unk_14351df60 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.read_vehicle_attribute",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1413f3ae0.c;pat:log-channel-CROWD_EXCITEMENT;xref:0x1413f38d8,0x1413f3d4b,0x1413f4a3b,0x1413f5902,0x14abf8268",
-  "notes": "(mgr, zone idx, vehicle id, trigger): if enabled (+0x30) and the zone exists in [+0x18]+8, gain = +0x10 (+ +0x14 when the vehicle id is in list +0x28); logs 'Raising excitement...' and runs the inlined CrowdExcitementZone::increaseExcitement on the zone. (lane owner review requested)"
+  "notes": "CROWD_EXCITEMENT. arg2=zone index (bounds-checked vs vector at *(this+0x18)+8), arg3=trigger char: amount=this+0x10, plus this+0x14 if arg3 is in char list *(this+0x28). Zone: level float +0xc, last amount +0x10. If >=2.0 s since QPC stamp +0x60 or last+10<amount: level>=100 logs 'At max excitement'; amount<=0.1 logs 'Too small'; else sets +0x10, halves amount if accum[arg4]<15.0, zeroes accum, level=min(100,level+amount), flag +0xa4|=4, refreshes stamp, sends msg via FUN_141461600. Then 15 s cooldown bit 0 gates FUN_1413f2520 for arg4 1/0xb, and 2 after 5 s."
  },
  "signature": {
   "id": "game.crowd_excitement_raise_for_vehicle",

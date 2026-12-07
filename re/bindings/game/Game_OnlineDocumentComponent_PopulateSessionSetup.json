@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140bb5250.c;pat:log-message-cxx;xref:0x1456783e8,0x1456b28f8",
-  "notes": "Logs NETWORK/F 'OnlineDocumentComponent::populateSessionSetup()' and fills the session setup. Referenced only by vtable cells 0x1456783e8 and 0x1456b28f8. (lane owner review requested)"
+  "notes": "Log 'OnlineDocumentComponent::populateSessionSetup()'. Gets doc via vcall 0x88, checks selected index (+0x2a0) is valid; then for entries stride 0x88 in vector +0x2e0..0x2e8 with id byte +0x82!=0xff writes byte[0x100+id*2] = bit 28 of field +0x58 of the looked-up record; sets flag +0x9c=1. Vtable cells in two vtables."
  },
  "signature": {
   "id": "game.online_document_component_populate_session_setup",

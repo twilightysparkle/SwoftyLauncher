@@ -117,6 +117,8 @@ static_assert(declared<swofty::ui::events::LangLookup>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::ui::events::MfdPages>(SWOFTY_POINT_MODIFY));
 static_assert(declared<swofty::career::wizard::events::Choice>(SWOFTY_POINT_NOTIFY));
 static_assert(declared<swofty::career::my_team::events::TeamPicked>(SWOFTY_POINT_NOTIFY));
+static_assert(declared<swofty::career::my_team::events::TeamSwitched>(SWOFTY_POINT_NOTIFY));
+static_assert(declared<swofty::career::my_team::events::OfferResult>(SWOFTY_POINT_NOTIFY));
 static_assert(sizeof(ce::Loaded) == sizeof(Shell) && sizeof(ce::Created) == sizeof(Shell));
 
 constexpr auto fire_core = [](auto &e) { return fire(e); };
@@ -258,6 +260,31 @@ bool my_team_adopted(uint32_t team, const char *data_group)
     swofty::career::my_team::events::Adopted e{};
     e.team = team;
     e.data_group = data_group;
+    return fire(e);
+}
+
+bool my_team_team_switched(uint32_t from_team, uint32_t from_kind, uint32_t to_team, uint32_t to_kind, uint32_t flags,
+                           uint32_t released)
+{
+    swofty::career::my_team::events::TeamSwitched e{};
+    e.from_team = from_team;
+    e.from_kind = from_kind;
+    e.to_team = to_team;
+    e.to_kind = to_kind;
+    e.flags = flags;
+    e.released = released;
+    return fire(e);
+}
+
+bool my_team_offer_result(uint32_t token, uint32_t outcome, uint32_t team, uint32_t kind, int32_t code, const char *message)
+{
+    swofty::career::my_team::events::OfferResult e{};
+    e.token = token;
+    e.outcome = outcome;
+    e.team = team;
+    e.kind = kind;
+    e.code = code;
+    e.message = message;
     return fire(e);
 }
 

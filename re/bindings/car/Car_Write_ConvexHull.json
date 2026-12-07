@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14464a7f0.c;xref:0x145bf8638",
-  "notes": "ConvexHull serialiser: numHulls (count of +0x50..+0x58), BoxifyFrontWing +0x10, BoxifyRearWing +0x11, OffsetX/Y/Z (XOR +0x18/+0x28/+0x38); per hull ConvexHullData name (+0x10), numVertices, HullVertex x,y,z (16-byte vertices at +0x40); XML writer (vcalls +0x28 begin, +0x58/+0x68/+0x70 value, +0x78 end, +0x98 comment). Only ref: vtable cell 0x145bf8638. (lane owner review requested)"
+  "notes": "Last vtable cell (0x145bf8638; next bytes are the string pool). Serialises to a writer (vtbl+0x28 begin, +0x38 u32, +0x58 bool, +0x68 float, +0x78 end) the keys ConvexHull, numHulls, BoxifyFrontWing(+0x10), BoxifyRearWing(+0x11), OffsetX/Y/Z (+0x18^+0x20, +0x28^+0x30, +0x38^+0x40), then per hull (vector +0x50) ConvexHullData, numVertices and HullVertex x,y,z (16-byte stride)."
  },
  "signature": {
   "id": "car.parse_convex_hull",

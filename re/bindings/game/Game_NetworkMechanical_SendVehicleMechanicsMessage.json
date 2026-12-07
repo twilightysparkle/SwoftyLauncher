@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143056460.c;pat:log-message-method;xref:0x143059bf9,0x143054961",
-  "notes": "Logs '%s(%d, %p, %d)' with sendVehicleMechanicsMessage, dumps '[MP_VehicleMechanicsMessage] SEND/%c (to=%d..., %d bits)' on NETWORK-DATA/R and sends via 0x14406ed50. Caller Game_GameSessionManager_OnIncomingData 0x143058640; lea 0x143054961 in Game_GameSessionManager_Connect 0x143054470; self call 0x1430565e2. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/143056460.c;pat:log-message-method;xref:0x143054961,0x1430565e2,0x143059bf9",
+  "notes": "Log 'sendVehicleMechanicsMessage(%d, %p, %d)' and '[MP_VehicleMechanicsMessage] SEND/%c ...'. param_2==0 recurses for each nonzero byte in list +0x130..+0x138; else builds 2- or 3-byte header (flags from param_5, bit length param_4) plus payload (<0x48f bytes) and sends with FUN_14406ed50 on the connection at (+8)+0xd8, using target id mapping via virtual +0x20."
  },
  "signature": {
   "id": "game.network_mechanical_send_vehicle_mechanics_message",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_VehicleCustomisationReplication_SendAndHandleIfLocalUser(void *mgr, uint32_t *mode, void *player_key, uint16_t *packed_id, void *customisation, uint8_t conn, void *arg7, void *arg8)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143143ab0 (RacingPC lab re_groups/_decomp);xref:0x143142300,0x1431476d0,0x1431c5070",
-  "notes": "Read in full: first calls the KB send function Game_VehicleCustomisationReplicationManager_SendVehicleCustomisa (0x143141520, args forwarded, lost in decompile), then fetches the current user id (random default block, overwritten via g_Game_Manager+0x140 -> +0x198 -> +0x1c0 vfn+0x38) and compares it with the user id in player_key+0x10 (type byte 7: xor of +0x28/+0x30; type 3: +0x18/+0x20 with flags +0x48/+0x49; else Ne_UserId_Equals); only when key flag +0x53 bit 0x10 is set and the ids match it calls 0x143144ae0(mgr, mode, conn, player_key+0x58). Callers: FindOrGeneratePacked after adding a new customisation (mode 1, conn 0), SendUpdatedVehicleCu after replacing the player customisation (mode 1), OnNewConnection for each list node of mgr+0x50 (mode 2, conn id, key = node+0x10). Role of 0x143144ae0 (local-side apply) is not confirmed. Context from caller: host-side replication of livery data. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143143ab0 (RacingPC lab re_groups/_decomp);xref:0x14313feee,0x14314525a,0x1431c2bb0",
+  "notes": "Calls FUN_1431430e0 first, fetches local user id block via _DAT_14604c2c8+0x140 ->+0x198->+0x1c0 vtable +0x38, then compares param_3+0x10 id (type 7 or 3 compare) with it; on match calls FUN_143142550(param_1,param_2,param_6,param_3+0x58)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_send_and_handle_if_local_user",

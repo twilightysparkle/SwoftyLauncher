@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1444bca80.c;pat:log-message-method;xref:0x1402485bc,0x1402489dc,0x1425133e8,0x1444bec30",
-  "notes": "Under CS [+0x140]: logs on NeWorldInstance_Spam, finds the layer in +0x150..+0x158 by resource id (*param_2 vs entry+0 or +0x10), activates (0x1443aa2e0) each object whose flag byte +0x20 bit 2 is clear. (lane owner review requested)"
+  "notes": "Under critical section **(this+0x140): logs 'activateAllWorldObjectsInLayer %p %s %s %s %s layerResourceId %s' (category NeWorldInstance_Spam) when logging enabled; finds the layer record in the vector this+0x150..+0x158 whose [0] or [2] equals *param_2 (layer resource id); then for each object in layer+0x30..+0x38 whose flag byte +0x20 bit2 is clear calls 0x1443aa2e0(mgr=*(this+0x140), obj) (thunk, presumably activate); LeaveCriticalSection. Better name: Ne_WorldInstance_ActivateAllWorldObjectsInLayer (bound record keeps its name)."
  },
  "signature": {
   "id": "game.neworldinstance_activate_all_world_objects_in_layer",

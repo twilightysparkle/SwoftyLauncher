@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143070a80.c;pat:log-channel-NETWORK-OS-SESSION;xref:0x14306f726,0x143159428",
-  "notes": "Logs 'Service setup with name: %s'; if a session with another name is active (this+0x70, name this+0x1c8) logs 'Found an existing session with name %s, leave it' and calls 0x1430fc720 (leave), then copies the new name. Callers 0x14306f4d0, 0x143159080. (lane owner review requested) Better name: Game_NetworkOSSession_SetupService (bound record keeps its name)."
+  "notes": "Body partly read: logs param_2 string, if *(param_1+0x70) and its +8 nonzero calls 0x14535d850(param_1+0x1c8,name) and on nonzero result calls 0x1430fc720(param_1,name), then copies the name into a 32-byte stack buffer unrolled. Tail of the body (after the copy) not read."
  },
  "signature": {
   "id": "game.network_os_session_service_setup_name",

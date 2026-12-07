@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142eefe50.c;xref:0x142e82c40,0x142f3e3d1,0x1437102a1,0x1437102bd,0x1437102d2,0x14371039b",
-  "notes": "Read in full: same template as 0x14145d2b0 (find/create component by name in obj+200, vcall +0x20(propName, value)) with typed-value vt 0x1457f3430; used for Model.instanceDataSize = 0x1c at 0x142f3e3d1. Not a model-name resolver. (lane owner review requested) Better name: Game_WorldObject_SetComponentPropU32 (bound record keeps its name)."
+  "notes": "Same body as 0x14145d2b0 (entity descriptor component lookup by name via 0x14535d850, create via vslot +0x30(100,0,&out) / +0x28, then vslot +0x20(component, property name param_3, &{tag, param_4})); only the local tag vtable differs: 0x1457f3430. Callers pass e.g. \"Model\"/\"instanceDataSize\", \"RearWing\"/\"vehicleIndex\", \"Tyres\"/\"vehicleIndex\", \"FrontendVehicleComponent\"/\"showroom_id\" strings. Better name: Game_EntityComp_SetProperty_TagB (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_spawning_resolve_model_name_b",

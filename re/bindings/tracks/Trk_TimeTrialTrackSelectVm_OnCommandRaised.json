@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "tracks",
   "proto": "uint64_t Trk_TimeTrialTrackSelectVm_OnCommandRaised(void *vm, uint32_t **cmd)",
-  "evidence": "decomp:re/decomp/141f28410.c;xref:0x14575cec0;kb:subsystems/tracks.md#select",
-  "notes": "cxx=TrackSelectViewModel::onCommandRaised (slot 10 of vt_Trk_TimeTrialTrackSelectVm). djb2 switch on **cmd: select_pressed 0x2b0357a confirms (returns unless [vm+0x2c0]+0x130 and +0x134 are 0 or 2 and vm+0x301 is set; vm+0x308 = route t_next_time_trial, posts bus message 0x145753b20, [vm+0x278]+0x4d0 = 1, fade out, fires fade_off_screen); selected_track_changed 0xdcd54bcb sets vm+0x300 = 1; fade_off_complete 0x2dea0627 fires the vm+0x308 route; back_pressed 0x493fe92b; 0xd58b16ab hides the carousel and fires t_leaderboard. Time Trial guard site (R1). Callers: census steam 0x1f28410."
+  "evidence": "decomp:re/decomp/141f28410.c;kb:subsystems/tracks.md#select;xref:0x14575cec0",
+  "notes": "Vtable slot 0 of a track-select VM (neighbours Vm_ViewModel_OnBindingEvent, Ui_FeTrackScene_RefreshCurrentTrack, Game_TrackSelectVM_OnScreenActivated). Switch on command hash: 0xdcd54bcb sets +0x300; 0xd58b16ab clears +0x302, fires hide_carousel and t_leaderboard; 0x493fe92b calls back/close_and_go_back; 0x2dea0627 fires string prop; 0x2b0357a posts t_next_time_trial bus message (Ne_Post_BusMessage) and fade_off_screen. Name kept."
  },
  "signature": {
   "id": "tracks.time_trial_track_select_vm_on_command_raised",

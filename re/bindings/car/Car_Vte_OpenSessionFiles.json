@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14473a1c0.c;xref:0x145c035a0",
-  "notes": "(vte,carSlot): clears +0x20..+0x30, vehicle from [vte+0x18]+0x28 list -> +0x30 (+0x20 = [obj+0x58]); first call vcall +0x88; +0x11 = 1; Car_Vte_CreateOutputFolder; if +0x120: opens '<+0x122>\\telemetry_data.csv' -> +0xe640 and 'timing_data.csv' -> +0xe650 (0x14534890c), writes header 'Timestamp,Car no.,Timing loop,Position,Lap'; +0xd484..+0xd4e3 = -1. Only ref: vtable cell 0x145c035a0. (lane owner review requested)"
+  "notes": "Vtable cell. this=rcx, byte idx=dl. Zeroes this+0x20..0x37; if idx!=0xff and entity table [this+0x18]+0x28 has it, resolves component via Ne_Entity_FindComponent (+0x10) and stores it at this[6], its +0x58 at this[4]. Sets +0x10/+0x11, vslot 0x88 first time. If byte this+0x120: opens 'telemetry_data.csv' (this[0x1cc8]) and 'timing_data.csv' (this[0x1cca]) under path at this+0x122 via swprintf+file-open 'w' when handles null, writes header 'Timestamp,Car no.,Timing loop,Position,Lap' (0x2b bytes) after the timing file; fills 96 bytes at this+0xd484 with 0xFF."
  },
  "signature": {
   "id": "car.vte_open_session_files",

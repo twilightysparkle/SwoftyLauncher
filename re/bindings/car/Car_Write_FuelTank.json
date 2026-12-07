@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14468e760.c;xref:0x145bfa8d8",
-  "notes": "VTF FuelTank: BSFC min/max, LHV, optimal revs/torque, FuelCapacity (F1 110, F2 94), COM, size, FixedLoad. Correction: this is the serialiser (component data vtable slot 3): it writes the section back as XML through the writer object's vtable (+0x28 begin element, +0x68 attribute, +0x78 end, +0x98 comment); the field list above is what it writes. The reader is slot 2 (Game_Read_VtfFloat by name, values stored XOR-obfuscated). | car-b: data vtable slot 3 (vtable entry 0x145bfa8d8). Capstone cross-check: it reads the same data offsets the paired Car_Read_ function writes (differences only in vector internals, derived fields and ERS TrackSettings, which are not written back), so the struct offsets in the car-b structs hold for both"
+  "notes": "Whole body read. Vtable cell 0x145bfa8d8 (previous cell Car_Read_FuelTank_Thunk). Serializer writer: begin object 'FuelTank' (vslot +0x28), then fields via vslot +0x68 (float, 'value'): FuelBsfcMax, FuelBsfcMin, FuelLHV, FuelOptimalRevs, FuelOptimalTorque, FuelRevsLinear, FuelTorqueLinear, FuelCapacity, COMY, COMZ, SizeX, SizeY, SizeZ from obfuscated xor pairs at this+0x10..0xd8; FixedLoad bool (+0xe0, vslot +0x58); end via vslot +0x78."
  },
  "signature": {
   "id": "car.parse_fuel_tank",

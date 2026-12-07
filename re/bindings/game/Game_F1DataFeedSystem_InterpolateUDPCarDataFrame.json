@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142c2f250.c;pat:log-message-cxx;xref:0x142c1b65d",
-  "notes": "Own log string. Mode 0 of FetchCarDataFrame 0x142c1b630. Returns 0x16 when paused (+400 set, +0x191 clear); finds two UDP packets around time (0x142c36820), reads both (0x142c319e0), lerps per car (20 x 0xc0) position, orientation, lap distance (0..1 wrap); copies into frames this+0x18b470+i*0xc0, sets +0x18e0b4. (lane owner review requested)"
+  "notes": "Case 0 of the frame-fetch dispatcher 0x142c1b630 ([self+0x168]==0). Returns 0x16 if [+0x190] set and [+0x191] clear. Time from *param_2 minus stream base, Game_F1DataFeedStream_Find_FramePairAtTime 0x142c36820 gives two offsets plus alpha, logs 'F1DataFeedSystem::interpolateUDPCarDataFrame called' (F1-DATA-FEED), reads both frames with 0x142c319e0, lerps pos/quat/cyclic scalars per slot (20 slots, stride 0xc0) and copies 24 slots to self+0x18b470.., sets +0x18e0b4=1, stores *param_2 at +0x18dec4."
  },
  "signature": {
   "id": "game.f1_data_feed_system_interpolate_udp_car_data_frame",

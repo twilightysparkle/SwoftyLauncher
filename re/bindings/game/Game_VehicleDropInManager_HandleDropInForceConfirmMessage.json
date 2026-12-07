@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14323d830.c;pat:log-message-cxx;xref:0x14323d3f8",
-  "notes": "Read in full: logs 'VehicleDropInManager::handleDropInForceConfirmMessage()' (NETWORK/F) and sets byte this+0x4e4 = 1. Registered by lea at 0x14323d3f8 in 0x14323d040 (handler table). Pair of 0x14323d8f0 which clears the same byte. (lane owner review requested)"
+  "notes": "Registered by lea in Game_VehicleDropInManager_Ctor (0x14323d040) as bus handler, msg id 0x36 (edx before call [rax+8]). Logs VehicleDropInManager::handleDropInForceConfirmMessage() then sets byte this+0x4e4 = 1."
  },
  "signature": {
   "id": "game.vehicle_drop_in_manager_handle_drop_in_force_confirm_message",

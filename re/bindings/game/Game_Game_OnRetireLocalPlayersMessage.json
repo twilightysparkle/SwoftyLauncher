@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142ceb9c0.c;xref:0x142cd89a7,0x142ce45e2",
-  "notes": "Message handler: reason = msg+0x10 (u8), logs retireLocalPlayers and calls Game_Game_SetLocalPlayersStatuses(game, 7, 1, reason, 0); returns 0. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2478)"
+  "evidence": "decomp:re/decomp/142ceb9c0.c;xref:0x142cd89a4,0x142ce45df",
+  "notes": "Bus message handler: byte msg[+0x10]=reason; hash-gated log 'retireLocalPlayers' + '%s: reason: %d' (strings 0x1457d8c19, 0x1457d8c2c); calls 0x142cea230(this,7,1,reason,0) (all local players, status 7); returns 0. Callback record {fn,this} built at 0x142cd89a4 and passed to Ne_Subscribe_BusMessage (call 0x142cd89bf); lea at 0x142ce45df feeds unsubscribe 0x143988350."
  },
  "signature": {
   "id": "game.game_on_retire_local_players_message",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void *Ui_Create_TileFromTemplateIndex(void *self, void *allocator, uint32_t template_idx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141ac3460 (RacingPC lab re_groups/_decomp);xref:0x141ac38e0",
-  "notes": "Formats a node name with the format string at self+0x680 and counter +0x6a8 (incremented) into self+0x688, gets or creates that child VM node under self+0x138, allocates a 0xe8 tile and constructs it with FeTile_Construct_Tile using the template name from the 9-entry table at 0x145738db8, binds its \"data\" node ref, and appends {allocator, tile} to the vector at self+0x118. Returns the new tile."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141ac3460 (RacingPC lab re_groups/_decomp);xref:0x141ac15d1,0x141ac16fb,0x141ac218b,0x141ac8d3a,0x141ac8eb9,0x141ac9f7a,0x141aca0f6,0x141ace8aa,0x141acea29,0x141ad463d,0x141ad47c3",
+  "notes": "param_3 (<9) indexes a rel32 name table at 0x145736c88: blueprint_button_generic/powerful/limited/resource, bluperint_button_limited_resource, blueprint_button_tech_level_range, blueprint_group_header_generic/_icon, blueprint_no_entries. Formats a unique name into this+0x688 (counter this+0x6a8), looks up/refcounts a template asset by djb2 hash (x33, seed 0x1505) in 0x146ca54f8 map (or direct), allocates a 0xe8 item through param_2 (alloc vt+0x18), constructs it (FUN_1415a92d0, vt 0x14572db18), binds a 'data' handle at +0xc8, appends {param_2,item} to the vector this+0x118/+0x120/+0x128 (grow x1.5) and returns the last entry's item. Call sites sit in sibling per-template builders of the same view model (F1WorldCrafting card tab per hint). Better name: Ui_Create_BlueprintTemplateItem (bound record keeps its name)."
  },
  "signature": {
   "id": "ui.create_tile_from_template_index",

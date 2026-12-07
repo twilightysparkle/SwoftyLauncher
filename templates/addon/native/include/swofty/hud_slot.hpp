@@ -77,6 +77,8 @@ inline void default_offset(const Slot &s, float &ux, float &uy)
     uy = (fy - (s.y + s.h / 2)) * kUnitsH;
 }
 
+// On a screen wider than 16:9 the frame widens instead of stretching: units stay square and anchors sit on the screen.
+// The editor's box and narrower screens keep the frame stretched over the screen.
 inline Placement place(const Slot &s, const SwoftyHudSlotState &st, float fb_w, float fb_h)
 {
     Placement p;
@@ -94,18 +96,23 @@ inline Placement place(const Slot &s, const SwoftyHudSlotState &st, float fb_w, 
     p.scale = scale;
     float fx, fy;
     anchor_fraction(s.anchor, fx, fy);
-    float cx = fx * kUnitsW - kUnitsW / 2 + ux;
+    bool use_box = st.found && st.has_box && st.box[2] > st.box[0] && st.box[3] > st.box[1];
+    float sx = fb_w / kUnitsW, sy = fb_h / kUnitsH, frame_w = kUnitsW;
+    if (!use_box && sy > 0 && sx > sy) {
+        sx = sy;
+        frame_w = fb_w / sy;
+    }
+    float cx = fx * frame_w - frame_w / 2 + ux;
     float cy = kUnitsH / 2 - fy * kUnitsH + uy;
     float hw = s.w * kUnitsW / 2 * scale, hh = s.h * kUnitsH / 2 * scale;
     float x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh;
-    if (st.found && st.has_box && st.box[2] > st.box[0] && st.box[3] > st.box[1]) {
+    if (use_box) {
         x0 = st.box[0];
         y0 = st.box[1];
         x1 = st.box[2];
         y1 = st.box[3];
     }
-    float sx = fb_w / kUnitsW, sy = fb_h / kUnitsH;
-    p.x = (x0 + kUnitsW / 2) * sx;
+    p.x = (x0 + frame_w / 2) * sx;
     p.y = (kUnitsH / 2 - y1) * sy;
     p.w = (x1 - x0) * sx;
     p.h = (y1 - y0) * sy;

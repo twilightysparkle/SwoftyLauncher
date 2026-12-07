@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "uint32_t Ui_Idf_Parse_SceneNodeRecursive(void *node, void *parent, uint32_t *pkg_ref, void *pkg_base, void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144195e40 (RacingPC lab re_groups/_decomp);xref:0x1441966f0",
-  "notes": "Stores parent at node+0x38, resolves the package object for pkg_ref (bit31 set = offset & 0x7fffff from pkg_base), looks up key hash 0x67a9c9d2 (the child list), validates it, parses this node with FUN_1441944b0, then reserves and emplaces one 0x170-byte child per list entry in the vector at node+0x130 (allocator +0x130, begin +0x138, end +0x140, cap +0x148, growth 1.5x) and recurses into each. Returns 0 or an error code that is also pushed to the TLS error chain and errno trace ring. Independent re-check (lab blind verifier 2026-11-27): partial, better name Ui_Parse_PkgNodeTreeRecursive: Resolves package root, finds key 0x67a9c9d2 layer list, builds 0x170-byte child elements in a vector at +0x138 and recurses per child with parent at +0x38; 'Idf' and 'scene' are not evidenced."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144195e40 (RacingPC lab re_groups/_decomp);xref:0x144193cc3,0x1441949b7",
+  "notes": "Reads chunk id 0x67a9c9d2 child list from param_4 blob, parses node via 144191ee0, appends 0x170-byte node entries to vector at param_1+0x130..0x148 (grow/copy via 14434cf30) and recurses per child id (self call at 0x144193cc3); error codes stored to TLS error chain and stack-trace ring"
  },
  "signature": {
   "id": "ui.idf_parse_scene_node_recursive",

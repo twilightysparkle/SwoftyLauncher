@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14460ec40.c;xref:0x141cf0434,0x141d00a14",
-  "notes": "TOD data lookup for the CURRENT scenario (hash data+0x1d8): djb2(groupAndParamName) matched in data+0x28 (stride 0x20); fills curve binding param_2 (0x142ff65e0) and logs TIME_OF_DAY 'not specified in data' if missing. 202 call sites: 90 in Game_TimeOfDaySystem_FinaliseTimeOfDay, 12 in Sess_TimeOfDayOwner_BindRainCurves. Addon: hook to see/override every TOD curve (sun, fog, sky, rain) by param name. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2520)"
+  "notes": "Read in full: djb2 (5381, h*33+c) of name; scans dataset+0x28 (count +0x10, stride 0x20) for [scenario==data+0x1d8, name hash]; fills binding via 0x142ff65e0. Dataset categories 0 timeofday,1 weather(slot ws..+0x2c8+n*0x288),2 camera,3 grading. Name kept. Also called 110 times from 0x1438bc050."
  },
  "signature": {
   "id": "game.tod_data_find_param",

@@ -308,18 +308,30 @@ int api_need(const char *addon, const char *range, const char *why)
 
 bool data_args(const char *career, const char *addon) { return career && addon && cs::plain_id(career) && cs::addon_id(addon); }
 
+std::vector<std::string> ids_for(const char *career)
+{
+    std::lock_guard<std::mutex> g(mu);
+    read_index_locked();
+    return index_.ids_of(career);
+}
+
 int api_data_get(const char *career, const char *addon, char *json, size_t cap, size_t *len, uint32_t *version)
 {
     if (!data_args(career, addon))
         return SWOFTY_ASSET_INVALID;
-    std::string text = runtime::read_file(path_of(cs::data_file(career, addon)), cs::MAX_DATA + 1024);
-    uint32_t v = 0;
-    std::string value;
-    if (text.empty() || !cs::unwrap_data(text, v, value))
-        return SWOFTY_ASSET_INVALID;
-    if (version)
-        *version = v;
-    return copy_out(value, json, cap, len);
+    for (const std::string &id : ids_for(career)) {
+        if (!cs::plain_id(id))
+            continue;
+        std::string text = runtime::read_file(path_of(cs::data_file(id, addon)), cs::MAX_DATA + 1024);
+        uint32_t v = 0;
+        std::string value;
+        if (text.empty() || !cs::unwrap_data(text, v, value))
+            continue;
+        if (version)
+            *version = v;
+        return copy_out(value, json, cap, len);
+    }
+    return SWOFTY_ASSET_INVALID;
 }
 
 int api_data_set(const char *career, const char *addon, uint32_t version, SwoftyText json)
@@ -330,20 +342,23 @@ int api_data_set(const char *career, const char *addon, uint32_t version, Swofty
     Value v = swofty::json::parse(std::string_view(json.data, json.size), &e);
     if (!e.ok())
         return SWOFTY_ASSET_INVALID;
+    std::string id = ids_for(career).front();
     {
         std::lock_guard<std::mutex> g(mu);
         read_index_locked();
-        if (!index_.knows(career))
+        if (!index_.knows(id))
             return SWOFTY_REFUSED;
     }
-    return put(cs::data_file(career, addon), cs::wrap_data(version, v)) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
+    return put(cs::data_file(id, addon), cs::wrap_data(version, v)) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
 }
 
 int api_data_remove(const char *career, const char *addon)
 {
     if (!data_args(career, addon))
         return SWOFTY_ASSET_INVALID;
-    DeleteFileW(path_of(cs::data_file(career, addon)).c_str());
+    for (const std::string &id : ids_for(career))
+        if (cs::plain_id(id))
+            DeleteFileW(path_of(cs::data_file(id, addon)).c_str());
     return SWOFTY_ASSET_OK;
 }
 

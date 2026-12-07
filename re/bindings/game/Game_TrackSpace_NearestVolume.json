@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "Volume*(TrackSpaceGrid*, const float pos[4])",
-  "evidence": "decomp:re/decomp/1445f37b0.c;xref:0x14020979d,0x1403c2d00,0x1403d6825,0x1403daeab,0x1405fefba,0x1405ff236,0x140a0259c,0x140a0d74b,0x142437820,0x142c770a1,0x14357d18a,0x1436178e9,0x1445b7788",
-  "notes": "like Game_TrackSpace_FindVolume but clamps pos into the grid box (vmaxss against grid+0x68 / +0x70) first and returns the cell's volume nearest to pos by distance to volume+0x10 (volumes grid+0x88, 0x140 each); when the cell has no volume list it falls back to a nearest-centre scan over ALL volumes grid+0x88..+0x90, so it never returns 0 while volumes exist. 21 call sites, 13 listed. Agreed by lb22-verify. raised by engine-re with --force 2026-11-14 at user request (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1445f37b0.c;xref:0x14020979d,0x1403c2d00,0x1403d6825,0x1403daeab,0x1405fefba,0x1405ff236,0x1405ff487,0x140a0259c,0x140a026e1,0x140a0d74b,0x140a0d767,0x140a11cf7,0x140a11d2f,0x142437820,0x142437a1a,0x142c770a1,0x14357d18a,0x14357d45a,0x1436178e9,0x1445b7788,0x1445b77a4",
+  "notes": "Nearest-volume lookup on the TrackSpace grid (sibling of Game_TrackSpace_FindVolumeAtPoint): clamps pos x/z to grid bounds (+0x68..+0x74), cell = floor((x-minx)/+0x78) + floor((z-minz)/+0x7c)*stride(+0x60), maps via u16 table +0x28 to a u16 volume list (+0x48, 0x20-byte records) and returns the closest volume by centre (+0x10 of 0x140-byte records at +0x88). Empty/invalid cell -> brute force over all volumes; none -> 0. Better name: Game_TrackSpace_FindNearestVolume (bound record keeps its name)."
  },
  "signature": {
   "id": "game.track_space_nearest_volume",

@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1447279c0.c;xref:0x144642c87,0x144740037",
-  "notes": "(chan,t): sampler fn [+0]/[+8] set -> value into ring [+0x80][idx +0x1ec], t into ring [+0xa0]; max +0x64, min +0x60, last +0x70, running mean +0x74, count +0x1f0 capped at ring size, idx wraps. Else derived fn [+0x10] returns a value vector, appended with times lerped from the last stored time to t; temp buffer freed via allocator vcall +0x38. Callers in 0x144642ab0, 0x14473fd80. (lane owner review requested)"
+  "notes": "Channel param_1 with getter fn [0] (ctx [1]) or queue fn [2] (ctx [3]). Getter: value into ring [0x10] at index +0x1ec, param_2 into time ring [0x14], updates max +0x64, min +0x60, last +0x70, running mean +0x74, advances index mod capacity, count +0x1f0 capped. No getter: drains the vector from fn [2] and spreads timestamps linearly from the previous time to param_2; returns if neither set."
  },
  "signature": {
   "id": "car.telemetry_channel_sample",

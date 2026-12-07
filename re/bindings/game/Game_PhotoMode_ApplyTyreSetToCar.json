@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142bdce00.c;xref:0x141d09408,0x141d09588",
-  "notes": "(system, car, tyreId): car = ((+0x278)+0x110)[car]; finds tyre set with id in car+0x9bd0 (count +0x9c48, stride 0x18), else fallback compound id (tyreId > 2 ? 4 : 1), and applies its +0x10 via 0x142ea1e30(car, set); then for vehicle 0x146ce86e0[car] resets the 4 wheel objects ((+0x580)+0x70..+0x88: +0x88/+0x98, state bits +0x20, 0x14464e3a0 / 0x1446b7060) and recomputes wheel radius values. Callers 0x141d09240, 0x141d09430. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/142bdce00.c;xref:0x141d09409,0x141d09589",
+  "notes": "Params (obj,u8 car idx,u32 key). Looks up car in list at obj+0x278->+0x110, scans 0x18-byte records at car+0x9bd0 (count car+0x9c48) for key (fallback 1 or 4 by key>2), calls 0x142ea1e30 with record +0x10; then for 4 slot objects under (car in global array 0x146ce86e0)+0x580 (+0x70/+0x78/+0x80/+0x88) clears +0x88/+0x98 and recomputes derived floats. Fully read."
  },
  "signature": {
   "id": "game.photo_mode_apply_tyre_set_to_car",

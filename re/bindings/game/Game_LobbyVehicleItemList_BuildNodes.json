@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_LobbyVehicleItemList_BuildNodes(void *self, void *parent_node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1421ec280 (RacingPC lab re_groups/_decomp);xref:0x14220df60,0x142212830",
-  "notes": "Binds the list child (hash 0xfac6527) of parent_node to +8 and clears it, appends six list children and calls Game_LobbyVehicleItem_BuildNodes for the items at +0x20,+0x2e0,+0x5a0,+0x860,+0xb20,+0xde0 (stride 0x2c0), then binds bools \"tip_select\" (+0x10a8) and \"tip_back\" (+0x10c8), both initialised true."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1421ec280 (RacingPC lab re_groups/_decomp);xref:0x14220c5d1,0x142210ea1",
+  "notes": "Looks up child node 'items' (hash key 0xfac6527, or default holder 0x146ca0e90 if the name has special chars) under param_2 and stores the ref-counted handle at this+8. Then six FUN_1421e8510 calls at this+0x20,0x2e0,0x5a0,0x860,0xb20,0xde0 (each fed by func_0x1442bb920(this)), then lookups of 'tip_select' (this+0x10a8) and 'tip_back' (this+0x10c8). Returns void. Better name: Ui_ItemListView_BindNodes (bound record keeps its name)."
  },
  "signature": {
   "id": "game.lobby_vehicle_item_list_build_nodes",

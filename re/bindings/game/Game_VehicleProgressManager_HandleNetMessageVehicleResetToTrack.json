@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14325f5a0.c;pat:log-message-cxx;xref:0x14325dc49",
-  "notes": "Read in full (this, msg): logs handleNetMessageVehicleResetToTrack(%d); for vehicle msg+0x10 <= 0x1a with record this+0xf8[id] whose +0x7c & 5 == 1, logs 'Ghosting vehicle %d because NetMessageVehicleResetToTrack', calls Ghost 0x142f1be60(record+0x60 component, reason 0x2f) and stores the current session time (from [0x1460815a8]+0x1a8) into component+0x68c. Registered by lea 0x14325dc49 in 0x14325c810. (lane owner review requested)"
+  "notes": "Handler (this, msg). Logs NETWORK/F 'VehicleProgressManager::handleNetMessageVehicleResetToTrack(%d)' with msg byte +0x10. Returns if id>0x1a, entry [this+0xf8+id*8] null or (u32 entry+0x7c & 5)!=1. Else logs NETWORK 'Ghosting vehicle %d because NetMessageVehicleResetToTrack', calls Game_VehicleGhostComponent_Ghost 0x142f1be60([entry+0x60],0x2f) and stores float session-clock time (global 0x1460815a8 chain, QPC interpolated) to ghost+0x68c. lea at 0x14325dc49 in Game_VehicleResetSystem ctor."
  },
  "signature": {
   "id": "game.vehicle_progress_manager_handle_net_message_vehicle_reset_to_track",

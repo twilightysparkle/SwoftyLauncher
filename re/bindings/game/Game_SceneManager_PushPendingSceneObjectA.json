@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1401813f0.c;xref:0x14018b396,0x1401eced7",
-  "notes": "Spinlock (byte this+0x5c4 bit0) protected push_back of param_2 into the vector +0x810..+0x820 (allocator +0x808, grow 1.5x, Ne_Crt_Memcpy). Callers Game_SceneManager_DestroyScene (0x14018b396) and Game_SceneManager_BuildMaterialActorForScene (0x1401eced7). (lane owner review requested)"
+  "notes": "Same pattern as Ne_LockedVector_PushBackPtr_7B0: spinlock byte at self+0x5c4 (xchg loop), push_back of pointer arg2 into vector {begin +0x810, end +0x818, cap +0x820, allocator +0x808 vt+0x18 alloc / +0x38 free}, growth 1.5x with copy via 0x1453784c0, unlock. Whole body read. Better name: Ne_LockedVector_PushBackPtr_810 (bound record keeps its name)."
  },
  "signature": {
   "id": "game.scene_manager_push_pending_scene_object_a",

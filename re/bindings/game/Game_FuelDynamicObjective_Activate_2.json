@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141199dc0.c;xref:0x1456c5058",
-  "notes": "Fuel objective activate variant (vtable slot 0x1456c5058): like Game_FuelDynamicObjective_Activate but mode byte +0x68 selects finish-with-margin target vs per-lap cap (min(useRate * ctx+0xf8, ...)); FuelTank car+0x540 +0x100. Vtable follows the 'Created ICEWearDynamicObjective' string (class name unconfirmed). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2445)"
+  "notes": "Sibling of 0x141198590 in vtable 0x1456c5040 (same Activate slot after base 0x14115d690). Same fuel [[veh+0x540]+0x100] read and +0x78 result floored to 0.05, but in the else branch caps a per-lap burn by min(f*(+0xf8 of obj), value) before subtracting. Class identity from field offsets only, virtual callees unread."
  },
  "signature": {
   "id": "game.fuel_dynamic_objective_activate_2",

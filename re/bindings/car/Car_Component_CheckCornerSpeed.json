@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f2a0d0.c;pat:log-channel-VEHICLE_COMPONENT;xref:0x142f2d185,0x142f2d205",
-  "notes": "named from its log messages (channel VEHICLE_COMPONENT): 'We have somehow calculated an impossible speed for a corner, delta time is: %f'"
+  "evidence": "decomp:re/decomp/142f2a0d0.c;pat:log-channel-VEHICLE_COMPONENT;xref:0x142f2d186,0x142f2d206",
+  "notes": "Per-tick (dt param_2) lap/component stat updater: reads vector magnitude at +0x220 of a component, tracks a max with obfuscated (xor) fields at +0x9cc8..+0x9ce9, accumulates a running mean list at +0x9d20, posts messages. Name CheckCornerSpeed not supported by body. Better name: Car_Unk_142f2a0d0 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.component_check_corner_speed",

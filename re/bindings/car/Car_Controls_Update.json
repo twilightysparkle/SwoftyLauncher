@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144741700",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/144741700.c;xref:0x1409d5fdc,0x14474049c",
-  "notes": "Controls phase of Car_Update (dt param): player check +0x124 == 1, throttle/limiter value [car]+0x1c0 clamped 0..1 with obfuscated config [car+0x538] (+0x100..+0x168, +0x680 mode, +0x69c timer), wheel radius check +0x188. Hypothesis: traction/launch limiting. Caller: Car_Update."
+  "evidence": "decomp:re/decomp/144741700.c;xref:0x14474049c,0x1409d5fdc",
+  "notes": "param_1=controller, owner=*param_1, g=owner+0x538: [g+0x680] cur gear, [g+0x684] target, float tables g+0x5fc/+0x6a4/+0x6d0 by gear, count g+0x5f8. Part A: dt ramps clamped 0..1 into [+0x1c0]/[+0x1bc] of g+8 obj, or [param_1+0x40]; early return 0 when [owner+0x5c8] +0x54/+0x38 >=1. Part B: shift decision, request [param_1+0x34] (0xb=none), calls 0x144742350, event via 0x14476f930. Always returns 0. 0x1409d5fdc = XOR-masked pointer (Game_ObfKeyedTable_StaticInit), not a call."
  },
  "signature": {
   "id": "car.controls_update",

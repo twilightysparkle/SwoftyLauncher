@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141a77340.c;xref:0x14572ace8",
-  "notes": "F1WorldActivityContainerViewModel vtable slot (0x14572ace8): on leave saves the focused tile per row ('focused_tile_%d' -> +0x844+i*4), clears child lists, may set entry point 4 (0x146066c74), aborts a pending online task (+0x948), re-allows input ('inputAllow'), posts a bus message and requests a fade-in for 'FanzonesOnboarding' (FADE_REQUESTS). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2448)"
+  "notes": "vtable method; releases handle at +0x358, loops 7 'focused_tile_%d' lookups storing results to +0x844+i*4, destroys child list +0x2c8, logs GAME '%s: %d' (VMF1WorldEntryHelper::setEntryPoint) if +0xd8 flag, releases +0x948 object, sends 'inputAllow' message, posts bus message 1439876c0 when +0x941==0, clears owner pointer slots +0xc0/+0xd0/+0xe0 and flag bits at +0x7b8 Better name: Ui_F1WorldActivityContainer_OnExit (bound record keeps its name)."
  },
  "signature": {
   "id": "game.f1_world_activity_container_on_exit",

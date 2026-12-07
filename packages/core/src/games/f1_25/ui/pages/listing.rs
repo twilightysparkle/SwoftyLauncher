@@ -45,6 +45,7 @@ pub fn entries<'a>(
             options,
             all,
             setup: m.career_setup.as_ref(),
+            setup_my_team: m.career_setup_my_team.as_ref(),
         });
     }
     // A track package an enabled addon brings is on that addon's tile; the rest get their own.
@@ -65,6 +66,7 @@ pub fn entries<'a>(
             options: Vec::new(),
             all: Vec::new(),
             setup: None,
+            setup_my_team: None,
         });
     }
     for (j, md) in mods.iter().enumerate() {
@@ -83,6 +85,7 @@ pub fn entries<'a>(
             options: Vec::new(),
             all: Vec::new(),
             setup: None,
+            setup_my_team: None,
         });
     }
     by_folder(out)

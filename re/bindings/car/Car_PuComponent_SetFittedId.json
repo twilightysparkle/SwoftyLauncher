@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1411cf770.c;xref:0x1411cf44c,0x141f58eb9",
-  "notes": "(mgr, comps, type, id): slot [comps+0x18+type*0x10]: +0x20 = id, +0x28 = 2; if [mgr+0x278]+0xf21: veh = [[comps+0x80]+0x58]+0xe8, code = type+9 (0x15 if type>=7); in list [mgr+0x2f8]+0x48 (stride 0x58, byte +0x16 = veh) re-rolls or appends {code, (lo+rand*(hi-lo))*scale} (table [entry]+(code*3+6)*4) to +0x20.. and code to +0x40..; PRNG 0x14607a640. (lane owner review requested)"
+  "notes": "Writes param_4 to (param_2+0x18+param_3*0x10)->+0x20 and state 2 at +0x28. If flag at (this+0x278)+0xf21: key = param_3<7 ? param_3+9 : 0x15, car id from (param_2+0x80)->+0x58+0xe8, finds the group (stride 0x58, byte +0x16) in (this+0x2f8)+0x48 and adds/overwrites a (key,float) pair with a random value in a table range times factor."
  },
  "signature": {
   "id": "car.pu_component_set_fitted_id",

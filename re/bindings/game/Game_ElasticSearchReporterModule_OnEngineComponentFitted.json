@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140718ce0.c;pat:log-message-cxx;xref:0x1406da1f4,0x1406fd9b1",
-  "notes": "Bus handler: only for the local player (msg+0x10/+0x12 vs [0x1400fa760()]+0x50); logs TELEMETRY 'onEngineComponentFitted(type=%s, penalty=%d)' (types 0x1456605b8, < 7); refreshes [+0x20a58]+0x168 vcall +0x40; 0x88 event (0x1404722b0; type, +0x84 = msg+0x1c, +0x80 = msg+0x18) sent as 'engine_management' (0x14077bb90), pushed into a 64-entry ring (Game_ElasticReporter_QueueEvent once). Fn ptr lea in 0x1406d8470, 0x1406fd6c0. (lane owner review requested)"
+  "notes": "Bus-message handler: functor {fn=0x140718ce0,this} created+subscribed with Ne_Subscribe_BusMessage in 0x1406d8470, unsubscribed in 0x1406fd6c0. Filters msg bytes +0x10/+0x12 against config at [0x146044988]+0x50, logs TELEMETRY ElasticSearchReporterModule::onEngineComponentFitted(type=%s, penalty=%d), builds 0x88-byte event with type string (7-entry table), +0x80=penalty +0x84=msg+0x1c, category engine_management, queues it (cap 0x40) under critical section."
  },
  "signature": {
   "id": "game.elastic_search_reporter_module_on_engine_component_fitted",

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143867700.c;str:s_ActivitiesUIDeeplinkManager_ReportStoryActivityResume;xref:0x1438634ce,0x14386376e",
-  "notes": "Own pretty string reportStoryActivityResume. Reads act/chapter progress (logs 'act %d, chapter %d, next chapter %d, story completed %d'), marks storymode_act_1..3 available/unavailable (0x14386a5e0), then builds a storymode_act_%d + act_%d_chapter_%d resume request (0x14386a960) and submits it (0x144134d70). Callers OnSaveSlotLoaded, OnSaveSlotCreated. (lane owner review requested)"
+  "notes": "Logs 'reportStoryActivityResume' under ACTIVITIES. Returns when this+99 (PlayGo) or 0x14078e1a0 (Trial) set. Story component (key 0x146063fb0 via vcall +0x10 on param_2+0x1030): act = +0x514, chapter = +0x518. Builds 'storymode_act_%d' (1..3 by act) availability lists, sends them via 0x14386a5e0, then builds act_%d_chapter_%d ids into this+0x30 object and posts via 0x144134d70. Callers are the OnSaveSlotLoaded/Created handlers."
  },
  "signature": {
   "id": "game.activities_u_i_deeplink_manager_report_story_activity_resume",

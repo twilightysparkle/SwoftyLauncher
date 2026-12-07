@@ -70,7 +70,7 @@ pub const CORE_REGISTRIES: &[(&str, &str)] = &[
     ("team.vehicle_override", "1.0"),
     ("track", "1.4"),
     ("track.data", "1.0"),
-    ("track.per_package", "1.0"),
+    ("track.per_package", "1.1"),
     ("track.sponsors", "1.0"),
     ("track.venue", "1.0"),
     ("ui.option", "1.0"),

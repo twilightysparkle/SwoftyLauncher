@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e8deb0.c;pat:log-channel-TYRES/V;xref:0x140bd196d,0x140bd218b,0x140bd2292,0x1432d47f1",
-  "notes": "(alloc,stream): version marker (stream+0x29: 0x143925660 range 0x12 must be 3), allocation choice 0..3 -> alloc+4; for each group i < alloc+0xd8: Car_TyreSets_DeserialiseSets(alloc+0x10+i*0x28); then Car_TyreSet_DeserialiseCompound(alloc+0xe0) = m_tyreSetToStartRaceOn. Logs TYRES/V choice/compound index/after-reading lines. Callers in 0x140bd16a0, 0x140bd1e50, 0x1432d4530. (lane owner review requested)"
+  "notes": "Bit-stream reader: reads an allocation choice into self+4 via FUN_143925a50/143925660, then loops over count self+0xd8 of 0x28-byte compound records (FUN_142e8c270) and reads m_tyreSetToStartRaceOn (FUN_142e884f0); logs tyre allocation choice. Reader callees unread."
  },
  "signature": {
   "id": "car.tyre_sets_deserialise",

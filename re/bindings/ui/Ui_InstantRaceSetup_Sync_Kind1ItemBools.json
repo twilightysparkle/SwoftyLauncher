@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141c2c6d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_InstantRaceSetup_Sync_Kind1ItemBools(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c2e2d0 (RacingPC lab re_groups/_decomp);xref:0x141c2db00",
-  "notes": "Finds the first item with kind byte +0x108 == 1 in the list (vm+0x270)->+0x80..+0x88 and sets its bool node (+0x118) to (instant race object vm+0x2c0 byte +0x2a0 == 1), then sets the bool node at (vm+0x270)->+0x158 to the opposite value. Better context needed: what item kind 1 and byte +0x2a0 are."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c2e2d0 (RacingPC lab re_groups/_decomp);xref:0x141c2c41f",
+  "notes": "Called from Game_InstantRaceSetup_OnCommandRaised (0x141c2bf00). Scans [[self+0x270]+0x80..+0x88] (16-byte entries) for the first whose item+0x108 byte is 1. If byte [[self+0x2c0]+0x2a0]==1: item node (+0x118) = true and node [[self+0x270]+0x158] = false, otherwise the reverse; each write is Vm_NodeSet_Bool (0x140973e20) after node validity and bool type-id check. Returns after the first flagged item. Better name: Ui_InstantRaceSetup_SyncFirstFlaggedItemBools (bound record keeps its name)."
  },
  "signature": {
   "id": "ui.instant_race_setup_sync_kind1_item_bools",

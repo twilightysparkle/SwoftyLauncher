@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e87ab0.c;pat:log-message-method;xref:0x140239ebd,0x142e946a8,0x142e95360,0x142e95bee,0x14f3c6ad1,0x14f49900b",
-  "notes": "Own log. For 24 front-wing part slots resolves the node (Car_FrontWing_ResolvePartNodeId), caches the vehicle part objects (+0x190, once, flag +0x188), SetPartVisibilityBit, and when hiding or part detached rewrites the local matrix and recomputes world matrices; queues refresh; [veh+0xe0]+0xd34 bit3 = param_3. (lane owner review requested)"
+  "notes": "Logs channel CompoundModelSetVerbose 'setWingVisibilityOnCar [%p] [%s] [%s]' (this, true/false from param_3, car+0xe8). Loops 0x18 part slots via FUN_142e83fe0, under critical section this+0x30 copies/blends 0x30-byte transforms in a double-buffer at car+0xd0 and queues update jobs; param_4 byte at +0xd34 bit3 = visibility flag. Better name: Car_CompoundModelSet_SetWingVisibilityOnCar (bound record keeps its name)."
  },
  "signature": {
   "id": "game.compound_model_set_set_wing_visibility_on_car",

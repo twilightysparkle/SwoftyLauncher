@@ -143,5 +143,8 @@ bool laps_sealing(swofty::laps::events::Sealing &payload);
 bool weather_setup(swofty::weather::events::Setup &payload);
 bool laps_recorded(const char *path, int32_t time_ms, int32_t valid);
 bool my_team_adopted(uint32_t team, const char *data_group);
+bool my_team_team_switched(uint32_t from_team, uint32_t from_kind, uint32_t to_team, uint32_t to_kind, uint32_t flags,
+                           uint32_t released);
+bool my_team_offer_result(uint32_t token, uint32_t outcome, uint32_t team, uint32_t kind, int32_t code, const char *message);
 
 }

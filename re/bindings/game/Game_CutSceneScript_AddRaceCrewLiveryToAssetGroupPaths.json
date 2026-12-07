@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14023a860.c;pat:log-message-cxx;xref:0x1455eb9a0,0x1455ed170",
-  "notes": "Refs = vtable cells. Script text +0x850 split by CRLF, '%s %s'; on 'BeginSceneContext' logs 'loadAssetGroupsUsingSceneContext()' (CUTSCENE_SCRIPT_COMMANDS), parses context 0x14023b9a0, stores via 0x140230250 at +0x190, adds driver assets (0x140234750, 0x140234a20, 0x140234440) for ids +0x198 and +0x1b6, race crew livery of vehicle +0x1b2 twice (team record +0x28 and +0x40); id 0x3fff -> addRaceCrewLivery warning. Better name: Game_CutSceneScript_LoadAssetGroupsUsingSceneContext (bound record keeps its name). (lane owner review requested)"
+  "evidence": "decomp:re/decomp/14023a860.c;pat:log-message-cxx;xref:0x1455eb9a8",
+  "notes": "Inserts the per-team crew livery asset group (vehicle_package.crew_livery_asset_group, garagecrew/<year>/crew_livery) into cutscene asset group paths; m_crewLiveryName / m_crewPodiumMaterial."
  },
  "signature": {
   "id": "game.cut_scene_script_add_race_crew_livery_to_asset_group_paths",

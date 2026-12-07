@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14476a560.c;xref:0x144629614,0x14473d1e6",
-  "notes": "Resets object (vtable 0x145bff4d0): frees vectors at +0x13d..+0x147 qwords. Used by Car_Chassis_Build. lb24-verify partial/disagree"
+  "evidence": "decomp:re/decomp/14476a560.c;xref:0x144629615,0x14473d1e7",
+  "notes": "Resets four std::vector-like members of param_2 (+0x139,+0x13d,+0x141,+0x145 qwords; freeing via allocator vslot 7), sets vtable 0x145bff4d0, then tail-calls param_1's deref'd object vslot 7 (free) with param_2. A destroy/free routine; 'Vtf' not shown in body. Better name: Car_Unk_14476a560 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.chassis_reset_vtf_buffers",

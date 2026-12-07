@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_FrameTimer_Ctor(void *timer, uint8_t mode)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143fb1d90 (RacingPC lab re_groups/_decomp);xref:0x1443d4190,0x1446fad60",
-  "notes": "Constructs a frame timer (vtable 0x145a457f0): mode byte at +0x48, XOR-obfuscated double 1.0 at +0x50 with random key at +0x58 (seeds g_Car_ObfRng on first use), max dt 0.5 at +0x60, fixed dt 1/60 at +0x68, smoothing 0.1 at +0x80, QPC start at +0x98, QPC frequency at +0xa8, first-frame flag +0xb0 = 1, 7-sample history +0x10..+0x40 zeroed."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143fb1d90 (RacingPC lab re_groups/_decomp);xref:0x1443d1bf9,0x1446f846d",
+  "notes": "Ctor: vtbl 0x145a43670, flag param_2 at +0x48; seeds a global 624-word PRNG (_DAT_146108c00) from QPC ms on first use, draws two u32 -> +0x58 and +0x50 (^0x3ff0.. double), constants 0.5 (+0x60), 1/60 (0x3f91111111111111, +0x68), 0.1 (+0x80), vtbl 0x1458909b8, QPC start +0x98 and QPF +0xa8, flag +0xb0=1. Name 'FrameTimer' is an inference from the 1/60 step."
  },
  "signature": {
   "id": "core.frame_timer_ctor",

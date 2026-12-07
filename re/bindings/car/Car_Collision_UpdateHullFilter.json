@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "car",
   "proto": "-",
-  "evidence": "decomp:re/decomp/14464dbe0.c;xref:0x14464c65d,0x15532f6c1",
-  "notes": "Selects collision filter values (statics 0x146ce8994/0x146ce8998) from car state (+0x120, +0x124, +0x9f0c, +0x9f10, +0x9f29) and applies them to the hull bodies (Ne_PhysWorld_UpdateBodyBroadphase / CommitBody). Hypothesis. Caller: Car_Collision_BuildHullShapes."
+  "evidence": "decomp:re/decomp/14464dbe0.c;xref:0x14464c65d",
+  "notes": "Called from Car_Collision_BuildHullShapes (0x14464c560). Derives a state index from flags at [this+8]+0x120/0x124/0x130/0x136/0x9f0a/0x9f0c/0x9f10/0x9f29 and this+0xa8/0xa9, then walks a bitset of objects at +0xe8/+0xf0 and sets byte +0x164 / ptr +0x168 (= table at +0xfc0 + idx*8) and flag bit +0x170&2 on each object's [[o+0x98]+0x18]. Calls 0x1440e0c90/0x1440e1230."
  },
  "signature": {
   "id": "car.collision_update_hull_filter",

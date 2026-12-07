@@ -113,6 +113,7 @@ struct PointsBox {
     std::vector<std::vector<int32_t>> reduced;
     int32_t bonus = 0;
     uint8_t rule = 0;
+    std::string id;
     std::string line;
 };
 PointsBox points_for_box(const std::string &entrant_list, const std::string &host = "swofty_f1");

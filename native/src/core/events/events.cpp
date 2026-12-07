@@ -412,6 +412,7 @@ void session_emit(const session_life::Emit &e)
     if (e.unload) {
         badge_images::session_unloaded();
         driver_portraits::session_unloaded();
+        runtime::era_points_clear();
         swofty::log("[events] session.unload (StateUnloadSession entering)");
         events_fire(SWOFTY_EVENT_SESSION_UNLOAD, 0, 0, nullptr);
         runtime::hud_rebuilt();

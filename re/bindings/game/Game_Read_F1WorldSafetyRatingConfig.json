@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141515ba0.c;pat:log-channel--;xref:0x141515901",
-  "notes": "(this, positive): VM int 'user_attributes.incident_points.Value' (0x1456ec389) via 0x1442b1b60 on context this+0x280; threshold list f1_world.safety_rating.positive/negative_change_thresholds (0x1456ec3af/0x1456ec3e1) by FNV-1a in table 0x146cc4278; index = first threshold > points; if < 3 binds VM node from table 0x1456f93d0/0x1456f93e8 into this+0x2c0 (0x140977b20); returns this+0x2b8. Better name: Game_SafetyRatingVm_UpdateRatingTier (bound record keeps its name). (lane owner review requested)"
+  "notes": "Reads setting 'user_attributes.incident_points.Value' (via node @p1+0x280), then looks up the config list 'f1_world.safety_rating.positive_change_thresholds' (param_2!=0) or '...negative_change_thresholds' by FNV-1a hash in the map @_DAT_146cc4278, finds the first threshold above the value (tier 0..2) and applies the matching text key (tables 0x1456f93d0 / 0x1456f93e8) to the node @p1+0x2c0 via 0x140977b20; returns p1+0x2b8. Caller Vm_SafetyRatingMessage_Update. Better name: Vm_SafetyRatingMessage_SelectTierText (bound record keeps its name)."
  },
  "signature": {
   "id": "game.read_f1_world_safety_rating_config",

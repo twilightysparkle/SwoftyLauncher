@@ -292,6 +292,15 @@ impl Multiplayer {
         self.starting.is_some() || self.session.is_some()
     }
 
+    /// Whether `code` is the room this launcher is in.
+    pub(super) fn is_own_room(&self, code: &str) -> bool {
+        self.state
+            .as_ref()
+            .filter(|_| self.in_room())
+            .and_then(|s| s.room.as_ref())
+            .is_some_and(|r| r.code.eq_ignore_ascii_case(code))
+    }
+
     /// A debug build's preview of the room list has no room server: a join or a create previews the room page
     /// it would open, a listed room's in its own names.
     pub(super) fn demo_start(&mut self, start: &Start) {
@@ -395,7 +404,7 @@ pub(super) fn outro_wait(elapsed: Duration) -> (bool, u64) {
     (left.is_zero(), secs)
 }
 
-/// What the page polls while no room is joined: the game, the room list and this profile's addons.
+/// What the page polls: the room list always, and the game and this profile's addons while no room is joined.
 #[derive(Default)]
 pub(crate) struct Lobby {
     pub(super) game: Option<GameStatus>,

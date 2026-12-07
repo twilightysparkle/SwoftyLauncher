@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14476efa0.c;xref:0x14466034f",
-  "notes": "Same queue pattern: 0x18 node, vtable 0x145c051a0, payload param_2+8/+0x10, list +0x58/+0x60 under CS +0x98, SetEvent(+0x90). Only caller 0x14466034f in 0x14465fdc0 (Car_FrontWing_OnCollision). (lane owner review requested)"
+  "notes": "Read in full. Same queue-post pattern as Ne_Bus_PostQueued_* siblings: queue byte +0x68==0 -> TLS errno 0x58 + trace ring, return 0x58. Else under CRITICAL_SECTION [+0x98] allocs 0x18-byte node, vtable 0x145c051a0, copies msg+8/+0x10, appends to list (+0x58/+0x60), SetEvent([+0x90]); GetLastError 6->3. Sole caller is Car_FrontWing_OnCollision; message name unproven, so named by address. Better name: Ne_Bus_PostQueued_Msg145c051a0 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.event_queue_post_front_wing_collision",

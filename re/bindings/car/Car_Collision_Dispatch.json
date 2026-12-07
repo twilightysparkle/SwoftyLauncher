@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14473f8e0.c;doc:re/db/subsystems/car.md;xref:0x14467c36f,0x14467c3c3",
-  "notes": "(car, report, side, p4): impulse f = report+0x50 / or * +0x54 (side 1 negates normal +0x30); other = report[1-side]; other without entity: f > 5 queues a 0x40 event vtable 0x1456353f0 into vector +0x160..+0x170; other with car component 0x146ce8a40: queues a 0x50 event 0x1456353e0 (other car id [comp+0x58]+0xe8) and sets [car+0x558]+0x3e8 = 1; then under CS +0xf0 calls the 15 listener slots +0x9db8.. with an info struct. (lane owner review requested)"
+  "notes": "Returns if param_2+0x50 is FLT_MAX. Value=[+0x50]*[+0x54] (side 1: negated vec +0x30, divided). If other side's [+0x10]==0 and value>5.0 allocates a 0x40-byte event (vtbl 0x1456353f0); else with component 0x146ce8a40 a 0x50-byte event (vtbl 0x1456353e0) and sets byte [[this+0x558]+1000]. Appends to vector +0x160..0x170, then under CS [this+0xf0] calls the 15 (fn,ctx) listeners at this+0x9db8 stride 0x10. Better name: Car_Collision_BroadcastContactEvent (bound record keeps its name)."
  },
  "signature": {
   "id": "car.collision_dispatch",

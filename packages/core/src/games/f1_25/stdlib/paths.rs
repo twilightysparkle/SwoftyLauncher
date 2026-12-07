@@ -181,7 +181,7 @@ const SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "track.per_package",
-        include_str!("../../../../../sdk/std/registries/track.per_package/1.0.json"),
+        include_str!("../../../../../sdk/std/registries/track.per_package/1.1.json"),
     ),
     (
         "track.sponsors",

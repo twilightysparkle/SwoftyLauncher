@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e2e150.c;pat:log-channel-THUMBNAIL_SYSTEM;xref:0x142e33df5,0x142e34c6b,0x142e37518",
-  "notes": "Regeneration for an existing set id param_2 (map +200): calls old callback(1), creates new car task like 0x142e2dc20, replaces the task in the set entry, stores new callback, logs 'Adding pending car thumbnail REgeneration', queues id. (lane owner review requested) Better name: Game_ThumbnailSystem_RegenerateCarThumbnail (bound record keeps its name)."
+  "notes": "Log 'Adding pending car thumbnail REgeneration for set ID %d' (THUMBNAIL_SYSTEM). (sys, u32* setId, req, desc, cb{fn,ctx}, user): sys+0x140==0 -> cb(ctx,4); set id not in tree sys+0xc8 -> cb(ctx,2); else fires previous cb(ctx,1) on node, allocates job object (0x6aa0 or 0x6af0 bytes), replaces node job (+0x40) and callback (+0x48..+0x58), appends id to vector sys+0xe0..0xf0. Better name: Game_ThumbnailSystem_QueueCarThumbnailRegeneration (bound record keeps its name)."
  },
  "signature": {
   "id": "game.thumbnail_system_adding_pending_car_thumbnail_2",

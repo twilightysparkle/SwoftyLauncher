@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/141d09430.c;pat:log-message-cxx;xref:0x141ceff76",
-  "notes": "PhotoModeViewModel handler (this, cmd): acts only when cmd+8 == 10, reads \"value\" from cmd+0x10 (int or float by type check), logs PHOTO-MODE; registered by lea in 0x141cef700. int tyre id; if != this+0x360: id 10 restores the saved per-car tyres (0x142bdd220 over system+0x3b8 list, stride 0x2c), else Game_PhotoMode_ApplyTyreSetToCar for every car (count 0x146ce86dc); dirty; fills this+0x308..+0x360 with the id. (lane owner review requested)"
+  "notes": "If arg count (param_2+8)==10 reads an int from the first property (type-checked), logs PhotoModeViewModel::setTyresAllCars: tyres = %d; when it differs from self+0x360: value 10 loops 0x2c-byte records of vec at +0x3b8..0x3c0 calling FUN_142bdd220, else for each car 0..count calls FUN_142bdce00(obj,i,value); sets obj+0x425=1 and writes value into 23 ints self+0x308..0x360."
  },
  "signature": {
   "id": "game.photo_mode_view_model_set_tyres_all_cars",

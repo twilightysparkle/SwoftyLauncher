@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14465e480.c;xref:0x14465cc0b,0x14465e2bf,0x14465e35d",
-  "notes": "(out,tyre<4,a,b): 'x0_tyre_' + name table 0x145c056b0[tyre], hashed 0x143a3d780 and normalised through the hash->string table [0x14618ce08]; appends '_skinning_' + sprintf('%d_splits_',a,b) + 'inv_dist'; *out = hash of the result. Callers 0x14465cc0b (Car_TyreDeformation_SetTyre), 0x14465e2bf/0x14465e35d (Car_TyreDeformation_CreateTyreBody). (lane owner review requested)"
+  "notes": "Builds 'x0_tyre_' + {bl,br,fl,fr}[param_2] (table 0x145c056b0), hashes with Game_Get_ModelNodeId 0x143a3d780, replaces it by the registered name from table 0x14618ce08 (lock 0x14618ce18), appends '_skinning_' + Ne_Vsnprintf('%d_splits_',param_3) + 'inv_dist', hashes again and stores the u32 id in *param_1 (returned). Better name: Car_TyreDeformation_BuildSkinningInvDistNodeId (bound record keeps its name)."
  },
  "signature": {
   "id": "car.tyre_deformation_build_model_key",

@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x141f58a20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/141f58a20.c;pat:log-channel-VEHICLE;xref:0x141f5832a",
-  "notes": "named from its log messages (channel VEHICLE): 'Fit component %I64u (exists: %hs), type: %hs'"
+  "notes": "Popup-result callback (lea in Game_VehicleManagementVM_HandleCommand 0x141f57b30). Dispatches UI event 'enable_components'; continues only if result string +9 == 'ok'. Finds selected entry (stride 0x2c8) and candidate sub-entry (0x1c8); returns if none or same as current. Logs 'Fit component %I64u (exists: %hs), type: %hs', calls Car_PuComponent_SetFittedId or SetPoolCount, then Sess_PuPanel_FillComponent, RefreshSummary, RefreshFlags. Better name: Game_PuComponentsVm_OnFitPopupResult (bound record keeps its name)."
  },
  "signature": {
   "id": "car.component_fit",

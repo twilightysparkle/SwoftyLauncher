@@ -43,7 +43,7 @@
    "item": "Game_GhostLapHandler_Update",
    "claimed": "L1",
    "verdict": "agree",
-   "evidence": "decomp:re/decomp/142f98320.c;xref:tail-called (no vtable)",
+   "evidence": "decomp:re/decomp/142f98320.c;xref:tail-called",
    "notes": "V2368 switch on finder+0xa0 cases 2-10; strings updatePersonalBestLap, applyPersonalBest, updateCorruptedTelemetry, findRival, startSessionRivalSearch, startLeaderboardEntryRead, startLeaderboardRankDiscovery, updateRacenet present; calls 142fa0a60, 142fa0320, 142f91dd0, 142f9f870, 142fa31e0."
   }
  ],

@@ -9,7 +9,7 @@
   "subsystem": "session",
   "proto": "-",
   "evidence": "decomp:re/decomp/142daa070.c;xref:0x142da41b2",
-  "notes": "WinnerSequence (vtable 0x1457e3fe0 slot 8) plays outro_finishline_seq; time limit fixed at 40 s (mov dword [rsi+0xdb0], 40.0f at 0x142da41b2). sb2-verify-b correction: the 40.0f store (rsi+0xdb0 = 0x42200000) is at 0x142daa7c2"
+  "notes": "Finish-line winner sequence entry; plays outro_finishline_seq. Driver celebration animation events driver_1st_place_celebration_01..06 are chosen elsewhere."
  },
  "signature": {
   "id": "session.winner_sequence_enter",

@@ -680,7 +680,8 @@ inline Result seat_request(const SwoftyCareerOps *t, const std::string &request)
 
 // The driver takes race seat `seat` (0 or 1) of career team slot `slot` (1-based, the loaded career's data
 // group's slot table): a race driver exchanges seats with the seat's driver; a free agent takes the seat and its
-// driver leaves the grid. Driver Career only; unavailable on a core without the call (table version 4).
+// driver leaves the grid. Driver Career and My Team (in My Team the player's team is never written); unavailable on
+// a core without the call (table version 4).
 inline Result set_seat(int slot, int seat, Ref<drivers::Identity> driver)
 {
     auto t = detail::live_ops();

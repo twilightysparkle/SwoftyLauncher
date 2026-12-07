@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void *Ui_Get_OptionValueNode_ByKind(void *vm, void *out_handle, uint8_t kind)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c2e200 (RacingPC lab re_groups/_decomp);xref:0x141c2db00",
-  "notes": "For kinds 0,2,3,4 looks the kind up in the map at vm+0x20 (FUN_141e5b3e0) and links the \"value\" child of that entry's node (+0x48) into out_handle; for kind 7 links the node at (vm+0x80)->+0x78 -> +0x1b8; any other kind leaves the handle null. Context from caller: instant race setup command."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c2e200 (RacingPC lab re_groups/_decomp);xref:0x141c2bf70,0x141c2c0cc",
+  "notes": "Whole body read. *out=0. Kinds 0,2,3,4: node=Ui_OptionValueNodeMap_FindOrInsert_ByKind(this+0x20,&kind), name=[node+0x48]+8 or default 0x146ca0e90, Vm_Resolve_RegistryNode(reg,\"value\",name,0) then Vm_Link_RegistryNode(reg,node,out). Kind 7: [[this+0x80]+0x78]+0x1b8 linked directly. Other kinds leave out=0. Both callers lie in Game_InstantRaceSetup_OnCommandRaised."
  },
  "signature": {
   "id": "ui.get_option_value_node_by_kind",

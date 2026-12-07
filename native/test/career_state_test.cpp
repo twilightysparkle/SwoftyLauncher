@@ -142,6 +142,41 @@ int main()
     }
 
     {
+        auto seat = [](uint32_t driver) {
+            Components c;
+            c.entity = c.career = c.player = true;
+            c.mode = SWOFTY_CAREER_MY_TEAM;
+            c.humans = 1;
+            c.team = 0x00000001u;
+            c.driver = driver;
+            c.seats[0] = 0x002e0000u;
+            c.seats[1] = 0x00920000u;
+            c.seat_count = 2;
+            return c;
+        };
+        Tracker t;
+        go(t, "StateTeamHQ", 0, 1, 10);
+        go(t, "StateTeamHQUpdate", 0, 2, 20);
+        t.components(seat(0x00920000u), 30);
+        t.settle();
+        std::string first = t.state().key;
+        char was[Components::MAX_SEATS][32];
+        size_t n = t.aliases(was);
+        expect(first == "mt-00000001-002e0000" && n == 1 && std::string(was[0]) == "mt-00000001-00920000",
+               "my team: the key is the team's lowest seat even when the human flag is on the teammate seat, the other seat is "
+               "an alias");
+        t.components(seat(0x002e0000u), 40);
+        Edges e = t.settle();
+        n = t.aliases(was);
+        expect(std::string(t.state().key) == first && quiet(e) && n == 1 && std::string(was[0]) == "mt-00000001-00920000",
+               "my team: the human flag moving to the other seat keeps the key and does not unload the career");
+        Components alone = seat(0x00110000u);
+        alone.seat_count = 0;
+        t.components(alone, 50);
+        expect(std::string(t.state().key) == "mt-00000001-00110000", "my team: no seat list, the human's own driver");
+    }
+
+    {
         Tracker t;
         go(t, "StateTeamHQ", 0, 1, 0);
         expect(t.flow_career() && t.loaded() && t.mode() == SWOFTY_CAREER_NONE, "flow only: loaded, mode unknown");

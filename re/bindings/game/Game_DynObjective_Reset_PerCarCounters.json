@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_DynObjective_Reset_PerCarCounters(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14118fae0 (RacingPC lab re_groups/_decomp);xref:0x14118f250",
-  "notes": "Frees the vector at self+0xd0/+0xd8/+0xe0 (allocator self+200) and refills it with one 8-byte entry {u32 car index, u32 0} for every index 0..N-1 where N = ((self+0xb8)+0xf8)+0x180, growing 1.5x. Context from caller: per-car counters for the legal overtake disruption objective."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14118fae0 (RacingPC lab re_groups/_decomp);xref:0x14118ec22,0x14118fe46,0x14119067b",
+  "notes": "Whole body read. Clears the vector at this+0xd0 (8-byte elements, allocator this[200]), reads N = u64 at ((this[0xb8])+0xf8)+0x180 and appends N elements {u32 index 0..N-1 (low byte), u32 0} with 1.5x growth. Callers include the tail-jump from Game_DynObjective_RebuildPerCarEntries 0x14118fe30 and Game_DynObjective_Deserialize 0x1411905c0. Better name: Game_DynObjective_ClearAndFillPerCarEntries (bound record keeps its name)."
  },
  "signature": {
   "id": "game.dyn_objective_reset_per_car_counters",

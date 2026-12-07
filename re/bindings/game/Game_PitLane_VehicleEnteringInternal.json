@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "pat:log-channel-PITLANE;decomp:re/decomp/1434cfc30.c;xref:0x142a4216d,0x1434cf9af,0x1434d0249,0x1434d1bba,0x1434d1ec0",
-  "notes": "Pit lane: car idx < 27 entering the pit lane. Only acts when the car's pit status ([self+0x68+idx*16]+4) is 1. Online: posts pit message (vtable 0x145843a50, 0x260000000a) when the lobby slot matches. Calls 0x1434cf650(self, idx, status+8). Then decides: pit-stop record state 99, or self+0x300 (forced box), or (car not in state 2 and no stop requested 0x142f294d0 and no request flag) -> either posts 'drive-through' msg 0x145845958 (when [self+0x298]+0x38) or releases the garage slot (0x142e96f30 on [self+0x2e0]) and sets pit status 2 (Game_Pitlane_SetVehicleStatus) plus, when forced, bus msg 0x145624020 payload idx|6<<32; otherwise sets pit status 15. Callers 0x142a4216d, 0x1434d0249 and tail jumps 0x1434cf9af, 0x1434d1bba, 0x1434d1ec0. (used by vmknolle race-start)"
+  "notes": "Args (sys, vehicle idx). Logs 'PitLaneSystem::vehicleEnteringPitLaneInternal(%d:%s)'. Requires idx<0x1b and state int [sys+0x68+idx*0x10]+4==1; if the session vehicle at [[sys+0x280]+0x148] has +0x18!=2 logs 'Vehicle is not active in the session'. Else, when (entry+0xe0==99 or sys+0x300 or inactive-and-flags) holds: either logs 'skipping crew animation' and posts message 0x145845958 via 0x1439876c0, or runs 0x142e96f30 + 0x1434bc540(idx,2) (and, if sys+0x300, logs 'prep garage crew' and posts 0x145624020); otherwise logs 'driving-through due to penalty or rule' and calls 0x1434bc540(idx,0xf). Better name: Game_PitLaneSystem_VehicleEnteringPitLaneInternal (bound record keeps its name)."
  },
  "signature": {
   "id": "game.pit_lane_vehicle_entering_internal",

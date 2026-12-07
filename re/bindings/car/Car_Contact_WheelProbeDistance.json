@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1446b87d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1446b87d0.c;xref:0x1446798d6,0x1446798fc,0x1446da12e",
-  "notes": "Per wheel side (+0x150 / +0x220 by index) distance of a point to the wheel probe segment (+0x70/+0xa0), iterations by 0x145faa624. Hypothesis. Callers: Car_Contact_QueryWheels, 0x1446788e0."
+  "notes": "Not a probe distance: finds the parameter of the point *param_3 nearest to a two-segment cubic Bezier (control points +0x70..+0xa0 and +0xa0..+0xd0 of block +0x150 for param_2 in {0,2}, else block +0x220). Loops the count in 0x145faa624 bisecting by de Casteljau and squared distances, then projects onto the final chord. Second segment adds 1.0 when block byte +0x150==0; result merged to 0..2. Callers use it on wheel points. Better name: Car_Contact_ClosestBezierParam2Seg (bound record keeps its name)."
  },
  "signature": {
   "id": "car.contact_wheel_probe_distance",

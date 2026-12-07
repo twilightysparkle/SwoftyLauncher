@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1419fdbe0.c;xref:0x145725b48",
-  "notes": "Slot 15 (OnDeactivate) of vt 0x145725ad0: unsubscribes MessageBroadcastSetViewVehicle / ResetViewVehicle, clears ThumbnailSystem reason 7 (+0x140 and 0x7f). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3205)"
+  "notes": "Vtable slot two after OnActivate 0x1419fd070. Releases 16-byte pairs at +0x2d8..+0x2e0 (vt+0x10 / vt+0x38) and clears; drops refcount of object +0x3c0 of +0x2c0 and frees it; unsubscribes via 0x143988350 the messages 'MessageBroadcastResetViewVehicle' (handler 0x1419fecf0) and 'MessageBroadcastSetViewVehicle' (handler 0x1419fed20, this as arg); calls 0x142e39a50(+0x2b0,3); if byte +0x144 of +0x2a8 object set clears bit 7 of +0x140 (logs 'Requesting Setting Thumbnail Generation Disabled'). KB name 1419fed20 StaticDtor looks wrong: used as a message handler here."
  },
  "signature": {
   "id": "game.broadcast_view_vehicle_v_m_on_deactivate",

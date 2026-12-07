@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143610f90.c;xref:0x143610e2f",
-  "notes": "Safety-car cinematic start (safety-car code area): ADDS HUD hide reason 9 (cinematic safety car) for both players. Pair of Game_CinematicSafetyCar_Stop. Addon: reason 9 = SC deployment cinematic. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2724)"
+  "notes": "Function-local statics: two dword hide-reason masks 0x14604e900 / 0x14604e904 (lazy TLS init, atexit 0x143680880). For each mask sets bit 0x200 (reason 9), logging HIDE_REASONS \"HUD hide reason added: %d, playerIndex: %u\" (9, 0/1) when it was clear. Then for the two HUD objects 0x14604e968 / 0x14604e988, after validity checks, calls 0x140973e20(hud,&(mask==0),0,0). Better name: Hud_AddHideReason9ToBothPlayers (bound record keeps its name)."
  },
  "signature": {
   "id": "game.cinematic_safety_car_hide_hud",

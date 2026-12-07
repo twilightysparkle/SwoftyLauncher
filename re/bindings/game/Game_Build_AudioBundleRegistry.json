@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1409f1b50.c;imm:0x14566e107;xref:0x14080a9e5",
-  "notes": "Walks every row of audio.audio_bundle_settings: bundle_name (\".bdl\" appended when missing), era, bools engine/exhaust/cabin -> flags 1/2/4; key = FNV-1a64 of the lowered name; registers via 0x1443e5f60(param_1, key, name, era, flags); failure logs. Caller 0x14080a720. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1409f1b50.c;imm:0x14566e107;xref:0x14080a9e6,0x1409f20bc",
+  "notes": "Reads gdb audio.audio_bundle_settings rows (count from _instancecount_): bundle_name, era, engine, exhaust, cabin (bools). Name gets '.bdl' appended when not present, lowered FNV-1a 64 of that string is the registry key; era hashed lowered; flags = engine + 2*exhaust + 4*cabin; entry added by 0x1443e5f60. Registry is a growable vector, no row cap seen."
  },
  "signature": {
   "id": "game.build_audio_bundle_registry",

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_VehicleCustomisationReplication_ClearEntryRefsForKey(void *mgr, void *key, int64_t *id)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1431474e0 (RacingPC lab re_groups/_decomp);xref:0x1431478e0,0x143147eb0,0x1431486f0",
-  "notes": "Lower-bound search of the std::map at mgr+0xb0 using comparator 0x143213cf0; if key found, scans the node's vector (+0x98..+0xa0, 0x38-byte elems) for elem+0x20 == *id, releases every shared_ptr in that elem's inner vector (+8..+0x10, 16-byte elems), resets its end pointer and clears byte elem+0x28, then returns."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1431474e0 (RacingPC lab re_groups/_decomp);xref:0x143145901,0x143146136,0x1431466d1",
+  "notes": "Whole body read. Searches the tree at this+0xb0 for key param_2 using 0x143211760 (Game_Compare_UserKeyHash_ThenU16_Less); on exact hit scans the 0x38-byte elements of the node vector (+0x98..+0xa0) for u64 at +0x20 == *param_3, releases every refcounted ptr of its 16-byte entry vector (+8..+0x10: atomic dec, vslot 0, then +8), sets end = begin and byte +0x28 = 0. Class from callers Game_VehicleCustomisationReplicationManager_HandleVehicleCust_*."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_clear_entry_refs_for_key",

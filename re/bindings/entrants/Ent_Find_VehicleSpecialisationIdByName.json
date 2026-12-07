@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "entrants",
   "proto": "void Ent_Find_VehicleSpecialisationIdByName(uint32_t *out_id, const char *name)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14250c650 (RacingPC lab re_groups/_decomp);xref:0x1411284f0,0x142772120,0x143872b40",
-  "notes": "Iterates gamedb table \"entrants.vehicles.vehicle_specialisations\" (row type \"vehicle_specialisation_group\"), opens each group's sub-table \"<table>.<row>\" with row type \"vehicle_specialisation\", XOR-decrypts each row's metadata name and strcmp's it with name. On a match writes the id {type byte 0 at +0, u16 \"stat_id\" at +2}; otherwise writes 0x3fff0000 (invalid)."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14250c650 (RacingPC lab re_groups/_decomp);xref:0x1411294c9,0x142773aec,0x143871b77,0x143871cd7,0x143871e37",
+  "notes": "Builds strings entrants.vehicles.vehicle_specialisations and vehicle_specialisation_group/vehicle_specialisation, iterates groups and entries, de-obfuscates each name (xor 4-byte key at 0x145890978), compares via 0x14535d850 with param_2; on hit stores u16 from a lookup at +8 into out+2, else out=0x3fff0000. Fully read."
  },
  "signature": {
   "id": "entrants.find_vehicle_specialisation_id_by_name",

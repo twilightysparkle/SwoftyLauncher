@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1401d0740.c;xref:0x14018d9fc,0x1401d0786,0x14038bedc,0x140c7610a",
-  "notes": "Recursive: stores the 16-byte value param_2 at node+0x568/+0x570, then repeats for every child in node+0x550..+0x558. From Game_Scene_RegisterPartCallbackAndTrack the value is a callback pair {0x14018d620, manager}; other callers in Game_GarageCrewModule_SpawnGarageCrew (0x14038bedc) and 0x140c74070 (0x140c7610a). (lane owner review requested)"
+  "evidence": "decomp:re/decomp/1401d0740.c;xref:0x14018d9fc,0x14038bedc,0x140c7610a,0x1401d0786",
+  "notes": "Stores the 16-byte pair *p2 at node+0x568/+0x570, then recurses over the child vector [node+0x550,+0x558). Callers build the pair on the stack as {code pointer, context}: 0x14018d980 uses {0x14018d620 (jmp thunk), p1}, 0x140c74070 uses {0x140c7caa0, ctx}, and loop over roots [[obj+0x78]+i*8], count [[obj+0xa0]+0x100]. Self-call at 0x1401d0786. Better name: Game_SceneNode_PropagateCallbackToChildren (bound record keeps its name)."
  },
  "signature": {
   "id": "game.scene_node_propagate_value_to_children",

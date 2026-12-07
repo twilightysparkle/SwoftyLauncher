@@ -322,7 +322,11 @@ static void declare_tracks(const std::string &regs)
     st.set_validator(&registry::schema_validator());
     const SwoftyRegistry *t = registry::table();
     for (const char *name : {"track", "track.venue", "track.data", "track.per_package"}) {
-        std::string schema = slurp(regs + "/" + name + (std::string_view(name) == "track" ? "/1.4.json" : "/1.0.json"));
+        std::string_view n(name);
+        std::string schema = slurp(regs + "/" + name +
+                                   (n == "track"               ? "/1.4.json"
+                                    : n == "track.per_package" ? "/1.1.json"
+                                                               : "/1.0.json"));
         t->declare(name, SwoftyText{schema.data(), schema.size()});
     }
 }

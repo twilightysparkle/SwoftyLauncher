@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/143517c50.c;xref:0x141242e62,0x141244adb,0x143514db4,0x14352f1b7,0x143530dc3,0x143531a6b",
-  "notes": "(upg,partId,parts,arg): parts != 0; mode upg+8 == 2 and id differs from last record [parts+0xc8]-0x10 -> 0x1435305d0 may replace parts; 0x1435230e0(parts,id,3,arg) (KB Career_Push_UpgradeState); parts+0xac = arg; last record state 3 + flag -> 0x14352fe00; mode 1..2 -> 0x14352f300, mode 0 -> upg+0x1aa8 = 0x3fff0000; posts bus msg 0x14584e360 (id upg+0xc) via 0x1439876c0. (lane owner review requested)"
+  "notes": "(this,u32 key,obj,u32 v): if obj: if byte this+8==2 and key differs from obj's last record key, tries 1435305d0; calls 1435230e0(obj,key,3,v,...), stores u16 v @obj+0xac, 14352fe00 conditionally, 14352f300 if mode 1/2, else for mode 0 sets @this+0x1aa8; posts bus message type 14584e360 via 1439876c0. Fit-upgrade meaning not shown. Better name: Car_Unk_143517c50 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.upgrades_fit_upgrade_state",

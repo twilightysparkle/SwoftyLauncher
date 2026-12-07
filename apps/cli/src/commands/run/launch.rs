@@ -53,7 +53,12 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     }
     {
         let lock = crate::session_lock::lock(store, &info)?;
-        crate::session_lock::stale(store, &lock, g, Scope::All, &info)?;
+        let scope = if args.apply && store.config().launch.keep_mods_applied {
+            Scope::BeforePlay
+        } else {
+            Scope::All
+        };
+        crate::session_lock::stale(store, &lock, g, scope, &info)?;
     }
     // Modded sessions run without EA AntiCheat: the terms are accepted once,
     // and declining means the game is not launched.
@@ -292,7 +297,9 @@ pub(crate) fn settle(
         }
         std::thread::sleep(Duration::from_millis(250));
     };
-    match swofty_core::game_folder::recovery::recover(&lock, &store.root, g, Scope::All) {
+    let keep = store.config().launch.keep_mods_applied;
+    let scope = if keep { Scope::BeforePlay } else { Scope::All };
+    match swofty_core::game_folder::recovery::recover(&lock, &store.root, g, scope) {
         Ok(r) => {
             if r.recovered() {
                 say("info", "the wrapper ended without rolling the session back");
@@ -300,7 +307,11 @@ pub(crate) fn settle(
             } else {
                 r.lines().iter().for_each(|l| info(l));
             }
-            if let Some(line) = settled(&r, ended) {
+            let retained = keep
+                && swofty_core::install::Installer::new(&store.root, g)
+                    .retained_session()
+                    .is_ok_and(|j| j.is_some());
+            if let Some(line) = settled(&r, ended && !retained) {
                 info(line);
             }
         }

@@ -8,8 +8,8 @@
   "level": "L1",
   "subsystem": "game",
   "proto": "void Game_CinematicSafetyCar_RestoreCameraAndHudFlags(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143613330 (RacingPC lab re_groups/_decomp);xref:0x1436131e0",
-  "notes": "Looks up camera entry index +0xf8 in list (+0x98)->+0x28, writes it to camera slot +200 of manager +0x20 (slot table +0x80) and calls Game_RacingCameraArbitrator_RequiresCrossfade mode 2; then Game_CinematicSafetyCar_HideHud, ORs bit 2 into global 0x146070c30 +0x144/+0x148, sets option-store bit for hash 0x2b94ebf8 and rebuilds merged bitset +0x650..+0x668, finally calls 0x144541d50(global,0x15). Class prefix from caller (EndSequence)."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143613330 (RacingPC lab re_groups/_decomp);xref:0x143610cef,0x143610d41",
+  "notes": "Callback: lea at 0x143610cef in Game_CinematicSafetyCar_EndSequence 0x143610c50 stores it as fn ptr (+8) of a 0x18-byte closure (vtable 0x1457552f0, +0x10=this) passed to 0x1438ac4f0. Body: 0x144533ed0(cam mgr), re-registers camera by byte [this+0xf8] in list [[this+0x98]+0x28] (Game_Camera_FindCameraTransformByOwner, RequiresCrossfade), HideHud 0x143610f90, sets bit 2 in +0x144/+0x148 of global 0x14606ec30, rebuilds bit set from hash entry key 0x2b94ebf8, calls 0x14453f4e0(0x146cc3a80,0x15). Better name: Game_CinematicSafetyCar_EndSequenceCb (bound record keeps its name)."
  },
  "signature": {
   "id": "game.cinematic_safety_car_restore_camera_and_hud_flags",

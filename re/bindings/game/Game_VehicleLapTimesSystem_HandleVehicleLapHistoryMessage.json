@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142f327a0.c;pat:log-message-cxx",
-  "notes": "Logs LAPTIMES 'VehicleLapTimesSystem::handleVehicleLapHistoryMessage : Vehicle %d' (msg+0x10), 0x142f32ee0 findOrCreateLapTimesData, bit reader over msg+0x28 (msg+0x20 bytes) -> 0x14098b3d0 deserialise, result into TLS error slot + backtrace ring, this+0x150 = 1."
+  "notes": "Reads vehicle id byte msg+0x10, logs \"VehicleLapTimesSystem::handleVehicleLapHistoryMessage : Vehicle %d\" when log id 0x135536fe enabled, finds vehicle FUN_142f32ee0, builds bit reader from msg+0x20 (bytes)/+0x28 (data), deserialises via FUN_14098b3d0, stores result in TLS error slots/ring, sets this+0x150=1. No call/lea/abs reference found (message handler, not statically reached)."
  },
  "signature": {
   "id": "game.vehicle_lap_times_system_handle_vehicle_lap_history_message",

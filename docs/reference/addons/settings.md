@@ -118,7 +118,7 @@ Open **Career → ADDON SETTINGS**. The **Sample Mod** tile shows a **Stop-go pe
 |---|---|---|
 | `toggle` | `true` or `false` | No `values`, `min`, `max` or `step`. |
 | `slider` | A number on the grid | Supply `min`, `max`, `step`. `max - min` must be a whole number of steps, at most 100. Choose a `default` on the grid. |
-| `choice` | One of `values` | Supply 1 to 16 values, each a string or `{ "value", "label" }`. Pick one as the `default`. |
+| `choice` | One of `values` | Supply 1 to 32 values, each a string or `{ "value", "label" }`. Pick one as the `default`. |
 
 Give each option an `id` that matches `[a-z][a-z0-9_]*`, is at most 40 characters and is unique within your addon. [The manifest reference](./manifest#options) has every field, including `label`, `description` and `hidden`.
 

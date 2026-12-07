@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "void Game_GarageCockpitVM_Show_ParcFermeWarning(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141bc3d00 (RacingPC lab re_groups/_decomp);xref:0x141bc6d30",
-  "notes": "Skipped when *(*(vm+800)+0x10)+0x38 is a non-empty string. Otherwise displays UI message \"garage_cockpit_parc_ferme_warning\" (when *(*(vm+0x2a8)+0x88)+0x260 is null) or a message id copied from *(*(0x140ac1530(vm+0x2d8)+0x70)+0x10), with callback FUN_141bc7e00; listener handle stored at vm+0x318."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141bc3d00 (RacingPC lab re_groups/_decomp);xref:0x141bc5f30,0x141bc61e1",
+  "notes": "Builds inline string garage_cockpit_parc_ferme_warning (or a name copied from an object via 0x140ac14e0) and calls FUN_1442d9bf0 with callback FUN_141bc6200, stores result at self+0x318; skipped if self+800 flag byte set. What 1442d9bf0 does is unread."
  },
  "signature": {
   "id": "game.garage_cockpit_vm_show_parc_ferme_warning",

@@ -94,6 +94,8 @@ content::Loaded loaded_lists(uintptr_t slot, int64_t id);
 bool bind_all(std::string &why);
 Action *route_entry(HomeItem *item, Action *out);
 bool gate_entry(const void *championship);
+void arm_my_team_predicate();
+bool my_team_content();
 bool predicate_entry(void *self, void *championship);
 
 inline void car_entries(uintptr_t customisation, const uint8_t *&begin, const uint8_t *&end)

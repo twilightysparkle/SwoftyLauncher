@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1409a1a10.c;pat:log-channel-SunOverrideComponent;xref:0x145663148",
-  "notes": "activate (vt cell 0x145663148): +0xf90=1; registers sun override data 0x1438c6ff0 -> index +0xf68 (<0x40, active check 0x145f96d2c/0x145f96d28, table 0x146106620); +0xf94 from weather data; maps weather preset name +0xf28 (0x14460e6d0) to a sun preset (0-4 ->3, 5->4, 6->5, 7-10 warn), forces weather state 9 and applies via 0x14461bb70. (lane owner review requested)"
+  "notes": "Logs 'SunOverrideComponent activate %p' (channel hash 0x32727096), sets +0xf90=1, compares weather preset name @+0x50 with the current one, derives preset id via 0x1438c6ff0 (+0xf68, <0x40) and a float @+0xf94 from the weather table, maps the preset category (switch 0-10, warns above 6), sets byte 9 at +0x26c4 of the object reached via p1+0xf80 (+0x1da8, +0x2d0) and finally calls 0x14461bb70 with the preset. Error string 'Invalid weather preset identifier in sun override'."
  },
  "signature": {
   "id": "game.sun_override_activate",

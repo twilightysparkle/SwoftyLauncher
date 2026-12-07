@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143b5bb00.c;xref:0x143b5ae2a,0x143b5c7e7,0x143d8877f,0x143f859d9,0x14478da1f",
-  "notes": "In-place constructor of a render scene object: zeroes header fields, sets 0x30 transform rows to identity patterns, misc defaults (+0x4a0 0x1000000000400, +0x4c0 1.0/20.0, -1 ids) and interns the name 'Unnamed Scene' (hash 0xc4e0605e6d31511b, Ne_StringPool_InternByHash) at +0x4f8/+0x500; returns it. Callers 0x143b5ad80, Render_GeometryPass_Parse, Game_Rtt_RttGenerator, Game_Bink_LoadSubtitles, 0x14478d9d0. (lane owner review requested) Better name: Game_RenderScene_InitDefault (bound record keeps its name)."
+  "notes": "Zero/default initialises a ~0x500B struct (rows of 1.0f / 0 float pairs, ids -1, 20.0f at 0x4c, mask -1), then registry lookup 0x14392a0c0(id 0xc4e0605e6d31511b, 'Unnamed Scene') and stores the id at *param_1[0x50] and the result at param_1[0x4f]+8. Callers: Render_GeometryPass_Ctor and _Parse, Game_Rtt_RttGenerator, Render_ApplyTrackConstantsPass_Create, 0x143f82d40. Better name: Render_SceneDesc_InitDefaults (bound record keeps its name)."
  },
  "signature": {
   "id": "game.rtt_create_scene_object",

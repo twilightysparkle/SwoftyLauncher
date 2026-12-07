@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141533a30",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "uint64_t Hud_Mfd_Step_SetupParam_Arg18_B(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141535020 (RacingPC lab re_groups/_decomp);xref:0x142a90430",
-  "notes": "Same body as 0x141534d60: gates on bool nodes +0x6c0/+0x6e0, reads int node +0x780, finds setup param by id +0xb40/+0xb42, calls Car_Setup_ResetParamToZeroStep(param, 0x12), publishes UNK_1456f8760, sets bool node +0xb68 true and state +0xb80 = 2. Better context needed: the call site in Game_GameMfdSystem_Update would say which input (up/down) maps to A vs B."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141535020 (RacingPC lab re_groups/_decomp);xref:0x142a8ec7c",
+  "notes": "Identical to the Incr variant except the step: v = -1, or *(int*)(widget +0x780 value)-1 if its type matches 0x146129f38. Same widget guards (+0x6c0,+0x6e0), same car-setup entry lookup by id (+0xb40/+0xb42), same clamp with G1/G2 from [0x14605a608]+8 and [0x14605a4b8]+8, FUN_140c11430(entry,0x12,result), message post, notify +0xb68, +0xb80=2. Caller Game_GameMfdSystem_Update. Better name: Hud_Mfd_Step_SetupParam18_Decr (bound record keeps its name)."
  },
  "signature": {
   "id": "hud.mfd_step_setup_param_arg18_b",

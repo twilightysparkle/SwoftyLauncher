@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/career/ops/seat_plan.hpp"
+#include "core/career/ops/teams_plan.hpp"
 #include "core/career/standings_read.hpp"
 #include "core/career/standings_snapshot.hpp"
 #include "core/runtime/build.hpp"
@@ -68,6 +69,14 @@ int api_set_slots(const char *group, const uint32_t *teams, size_t count)
 {
     if (!group || !*group || (count && !teams) || count > 64)
         return SWOFTY_ASSET_INVALID;
+    if (count >= static_cast<size_t>(career::ops::teams::kMaxSlots) && []() {
+            const SwoftyCareer *c = runtime::career_table();
+            SwoftyCareerState st{};
+            return c && c->state && c->state(&st) == SWOFTY_ASSET_OK && st.mode == SWOFTY_CAREER_MY_TEAM;
+        }()) {
+        swofty::log("[career-ops] set_slots %s: refused: %zu slots leave no room for the player's team in My Team", group, count);
+        return SWOFTY_REFUSED;
+    }
     std::vector<uint32_t> v(teams, teams + count);
     std::string list;
     for (size_t i = 0; i < count; ++i) {
@@ -143,9 +152,10 @@ int api_apply_lineup(SwoftyText request, char *out, size_t cap, size_t *len)
                 l.moves.push_back({m.driver, m.team, m.seat, -1, -1, -1});
             l.releases = p.releases;
             rep.refusals = p.refusals;
-            rep.refused = p.refusals.size();
             Report run;
             r = execute(l, run, summary);
+            rep.refusals.insert(rep.refusals.end(), run.refusals.begin(), run.refusals.end());
+            rep.refused = rep.refusals.size();
             rep.result = run.result;
             rep.written = run.written;
             rep.released = run.released;
@@ -799,7 +809,10 @@ int st_drivers(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count) { return 
 
 int st_constructors(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count) { return st_rows(false, out, cap, count); }
 
-const SwoftyStandings g_standings = {SWOFTY_STANDINGS_VERSION, st_available, st_season, st_drivers, st_constructors};
+int st_points_system(SwoftyPointsSystem *out) { return runtime::era_points_system(out); }
+
+const SwoftyStandings g_standings = {SWOFTY_STANDINGS_VERSION, st_available,    st_season, st_drivers,
+                                     st_constructors,          st_points_system};
 
 const SwoftyCareerOps g_table = {
     SWOFTY_CAREER_OPS_VERSION,

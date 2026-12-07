@@ -12,11 +12,8 @@ use gpui_kit::*;
 use swofty_i18n::{tr, trf, trn};
 
 impl Shell {
-    fn picks(&self) -> Vec<Pick> {
-        self.addons
-            .selection
-            .ids()
-            .iter()
+    fn picks(&self, ids: &[String]) -> Vec<Pick> {
+        ids.iter()
             .filter_map(|id| self.library.listed().find(|m| &m.manifest.id == id))
             .map(|m| Pick {
                 id: m.manifest.id.clone(),
@@ -91,9 +88,23 @@ impl Shell {
     }
 
     pub(super) fn bulk_apply(&mut self, action: Bulk, window: &mut Window, cx: &mut Context<Self>) {
-        let plan = plan(action, &self.picks());
+        let ids = self.addons.selection.ids().to_vec();
         self.addons.selection.clear();
         cx.notify();
+        self.bulk_apply_to(action, &ids, window, cx);
+    }
+
+    pub(super) fn bulk_apply_to(
+        &mut self,
+        action: Bulk,
+        ids: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.vanilla() {
+            return;
+        }
+        let plan = plan(action, &self.picks(ids));
         match action {
             Bulk::Uninstall => self.bulk_uninstall(plan, window, cx),
             Bulk::On | Bulk::Off => self.bulk_switch(action == Bulk::On, plan, window, cx),
@@ -127,9 +138,15 @@ impl Shell {
         let registry = self.library.registry.clone();
         let ids = plan.apply;
         let count = ids.len();
-        self.update_profile(window, cx, |p| {
+        let result = self.store.update_profile(&self.library.profile.name, |p| {
             ids.iter().try_for_each(|id| registry.set_enabled(p, id, on))
         });
+        self.reload(cx);
+        if let Err(e) = result {
+            crate::app::app_log::action("change the profile").failed(&e);
+            window.notify(Notification::error(e.to_string()), cx);
+            return;
+        }
         let text = match on {
             true => trn(count, "Turned on {count} addon", "Turned on {count} addons"),
             false => trn(count, "Turned off {count} addon", "Turned off {count} addons"),

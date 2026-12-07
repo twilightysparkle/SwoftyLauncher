@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14018df40.c;xref:0x14025505e,0x14026799e,0x141213285,0x14121545a,0x142895d88,0x142895ea8,0x142896f18,0x1428a6184,0x1428b7eb0,0x1428e050c,0x1428e0e19,0x14d1ba679",
-  "notes": "Under critical section [+200]: swap-removes scene param_2 from the list +0x28..+0x30 and from the list +0x68..+0x70; for each list where it is missing, records error 2 with a return address in the error ring 0x146107830. Callers include Game_CutSceneScript_EnableCamerasChainFirstNextScene (0x14026799e) and Game_FrontendSceneComponentDriver_SetAnimOverlay (0x1428e050c). (lane owner review requested)"
+  "notes": "Under critical section [+200] removes param_2 from the pointer vector +0x28..+0x30 (swap with last, shrink) and from +0x68..+0x70. When an entry is not found in a vector it only flags TLS debug state (Ne_Tls_GetValue, RtlCaptureStackBackTrace into a 5-entry ring at 0x146107830, code 2). Callers include AnimatedSceneManager_SwitchScene, CutSceneScript and FrontendSceneDriver functions. Better name: Game_AnimatedSceneManager_RemoveEntry (bound record keeps its name)."
  },
  "signature": {
   "id": "game.scene_manager_remove_scene",

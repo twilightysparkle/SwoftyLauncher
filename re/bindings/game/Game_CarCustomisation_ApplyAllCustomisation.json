@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1420123b0.c;xref:0x145764f30",
-  "notes": "Car customisation vfunc (slot 0x145764f30): applies livery, personal sticker and custom driver numbers (ComponentCar_*), clears dirty, posts bus message. Addon: full livery apply point. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2944)"
+  "notes": "Vtable cell 0x145764f30 (neighbours are code pointers). Handler on a message: takes list entry via 0x1417eea00, fetches car entry, calls 0x1428e64b0, 0x1428e6c30 (SetCarPersonalSticker), 0x1428e8cb0/0x1428e8d90, clears flags +0x50/+0x51 of 400-byte entries and posts a bus message via 0x1439876c0. Strings: FRONTEND_SCENE_MANAGER/CAR dirty-flag logs."
  },
  "signature": {
   "id": "game.car_customisation_apply_all_customisation",

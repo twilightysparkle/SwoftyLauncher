@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_Set_TwoUidbRefProperties(void *screen, void **node_handle)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141af5460 (RacingPC lab re_groups/_decomp);xref:0x141af0790,0x141af4540",
-  "notes": "Takes a temporary reference on *node_handle and, on the sub-object screen+0x330 (only when screen+0x11c0 is non-null), writes it to the two properties at +0xc28 and +0xb48 with Ne_Property_SetUIDBRefIfChanged, each only if valid, not flagged at +0x26 bit 1 and of the UIDB ref type (0x146ca7550). Releases the temporary reference afterwards."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141af5460 (RacingPC lab re_groups/_decomp);xref:0x141aef6f6,0x141aefba0,0x141af3632,0x141af3a6a",
+  "notes": "(this, handleRef): makes a local intrusive refcounted copy of the handle *handleRef; for the two property objects at (this+0x330 or 0 depending on this+0x11c0)+0xc28 and +0xb48: if non-null, not the null sentinel, flag +0x26&1 clear, vt+0x20 true and its type id (vt+0x10 of owner vt+8) equals the global type id 0x146ca5550, calls Ne_Property_SetUIDBRefIfChanged 0x140977b20(prop,&handle,0,0). Releases the local handle (Vm_Release_Node)."
  },
  "signature": {
   "id": "ui.set_two_uidb_ref_properties",

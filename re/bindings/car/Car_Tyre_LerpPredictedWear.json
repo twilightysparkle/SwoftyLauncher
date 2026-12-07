@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e7c990.c;xref:0x1414dcaae,0x1414dcb0b,0x14369df52,0x1436a0b4c,0x1436a0bd2,0x1436a1068",
-  "notes": "(tyre,cur,dLaps,ctx,t): 0 when the curve set ([+0x10] chain, +0x18) is empty; else v = Car_Tyre_SampleWearCurve2DAlt(tyre, Car_Tyre_SampleCurveSet2KeyLerp(tyre)+dLaps, ctx) and returns cur + t*(v-cur). Callers in 0x1414dbb20, 0x14369cd10, 0x14369f920. (lane owner review requested)"
+  "notes": "Guards (this+0x18 non-null, curve-set list non-empty) else returns param_2 =0. Otherwise s=Car_Tyre_SampleCurveSet2KeyLerp(this); w=Car_Tyre_SampleWearCurve2DAlt(this,s+param_3,param_4); returns param_2+param_5*(w-param_2). Callers incl. Sess_RaceStrategy_UpdateVehicle (0x14369cd10)."
  },
  "signature": {
   "id": "car.tyre_lerp_predicted_wear",

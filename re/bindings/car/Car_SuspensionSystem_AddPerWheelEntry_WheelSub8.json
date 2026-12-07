@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void Car_SuspensionSystem_AddPerWheelEntry_WheelSub8(void *registry, const char *group, const char *base_name, void *car, void *getter, uint32_t arg6, uint32_t arg7, uint8_t arg8)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446b5fa0 (RacingPC lab re_groups/_decomp);xref:0x1446b4de0",
-  "notes": "Same per-wheel naming loop as 0x1446b5870 (.front/.rear plus side suffix from wheel +0x2b8/+0x2b4) but the delegate context is wheel+8 (secondary base subobject) and two numeric args are forwarded to FUN_144772830 instead of a fixed 0."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1446b5fa0 (RacingPC lab re_groups/_decomp);xref:0x1446b2b70,0x1446b2c2d,0x1446b2c60,0x1446b2c97,0x1446b2cce,0x1446b2d05,0x1446b2d3c,0x1446b2d73,0x1446b2daa,0x1446b2de1,0x1446b2e18,0x1446b2e4f",
+  "notes": "Same loop as 0x1446b3000 (4 wheels at (param_4+0x580)+0x70+i*8, name + .front/.rear + .left/.right) but the ctx passed to Game_Tweakables_AddNamedEntry (0x14476fe70) holds wheel+8 (sub-object) instead of the wheel, and it forwards param_6,param_7,param_8. Called from RegisterChannels 0x1446b2570."
  },
  "signature": {
   "id": "car.suspension_system_add_per_wheel_entry_wheel_sub8",

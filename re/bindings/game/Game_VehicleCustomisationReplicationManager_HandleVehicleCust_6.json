@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143146890.c;pat:log-message-cxx;xref:0x14313f142",
-  "notes": "Read in full: logs 'Received VehicleCustomisationRemoveNetMessage for player' with pretty name handleVehicleCustomisationRemove (NETWORK-ENTRANTS-MESSAGES), then calls removePlayerVehicleCustomisationStatId 0x1431407d0(this, msg+0x10, u16 msg+0x70). Registered by lea at 0x14313f142 in 0x14313f030. (lane owner review requested)"
+  "evidence": "decomp:re/decomp/143146890.c;pat:log-message-cxx;xref:0x14313f145",
+  "notes": "Log string names network::VehicleCustomisationReplicationManager::handleVehicleCustomisationRemove; when log gate set formats 'Received VehicleCustomisationRemoveNetMessage for player' using msg+0x68 (byte, names table) and msg+0x6a (u16); then forwards FUN_1431407d0(this,msg+0x10,u16 msg+0x70). Better name: Game_VehCustomisationReplMgr_HandleCustomisationRemove (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_customisation_replication_manager_handle_vehicle_cust_6",

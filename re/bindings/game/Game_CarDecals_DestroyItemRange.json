@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/14211f560.c;xref:0x141ffeed2,0x141fff8dc,0x14200023d,0x142000482,0x1420017f2",
-  "notes": "Destroys the range [param_1,param_2) of 0x140-byte decal row items: releases the refcounted handle +0x120, then unlinks and frees the 9 tracked node refs (+0x100 down to +0, 0x20 each) via 0x1442b3d70. (lane owner review requested)"
+  "notes": "Range destructor over 0x140-byte elements [param_1,param_2): releases an atomic-refcounted handle at +0x120 (decrement via short at +4, frees through global 0x146ca54a8 vcall +0x38 at zero), then for nine intrusive-list members (byte offsets 0,0x20,0x40,...,0x100, stride 0x20): reset vtable to 0x145612e48, unlink from the doubly-linked list (fix prev/next, owner head +0x28) and free node via FUN_1442b3d70. Callers are the CarDecals list/VM code. Name kept."
  },
  "signature": {
   "id": "game.car_decals_build_decal_item_node",

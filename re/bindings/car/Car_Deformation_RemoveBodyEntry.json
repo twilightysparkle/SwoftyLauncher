@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1441082c0.c;xref:0x1440cc8a4",
-  "notes": "(list, body): erases the 16-byte entry {alloc, obj} of list+8..+0x10 whose obj equals body+8, shifting later entries down and destroying the removed obj (vcall 0, alloc +0x38); returns 0; not found -> error log code 2, returns 2. (lane owner review requested)"
+  "notes": "Body read: scans 16-byte entries (this+8..+0x10) for entry whose qword[1]==param_2+8, shifts later entries down (moving ptr pairs, releasing the replaced), pops last, returns 0; if not found records error code 2 in TLS slots and returns 2. Caller 0x1440cc8a4 (Car_Deformation_DestroyBody)."
  },
  "signature": {
   "id": "car.deformation_remove_body_entry",

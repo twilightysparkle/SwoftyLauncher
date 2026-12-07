@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1400fb180.c;xref:0x142f49025",
-  "notes": "HELPER getVehicleIndexByPositionInChampionship(helper, champPos): session [[helper+0x30]+0x88]+0x260, 0x141457ac0 maps championship position to participant id (lo u8 / hi u16, 0x3fff = none), finds the matching player entry (+0x50/+0x52 in list +0x2e0..+0x2e8 stride 0x88) and returns car index entry+0x82 or 0xff. Addon: championship standings -> car index. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V3172)"
+  "notes": "Name matches the game's own error text 'getVehicleIndexByPositionInChampionship'. Gets the standings object ([[[this+0x30]+0x88]+0x260]), calls Sess_Standings_GetEntryIdAtPosition(&id,standings,pos); unless id hi16 == 0x3fff scans the 0x88-byte records [+0x2e0,+0x2e8) for +0x52 == id>>16 and +0x50 == low byte and returns the byte at +0x82; otherwise returns 0xff and logs 'No vehicle could be found in position (%d)' when the log channel is on. Caller 0x142f49000 uses the byte as an index into the vehicle list."
  },
  "signature": {
   "id": "game.race_helper_get_vehicle_index_by_champ_pos",

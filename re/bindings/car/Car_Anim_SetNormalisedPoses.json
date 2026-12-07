@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1403a03d0.c;xref:0x142bde4b3,0x142c22410",
-  "notes": "Sets three anim scalars: +0x5d4 = lerp(min,max over clip set [[+0x5d8]+0x18][+0x5e0], param_2), +0x624 = same for +0x628/+0x630 with param_3, +0x1384 = same for [[+0x1390]][+0x137c] with param_2 (min/max via clip vcall +0x20); if [[0x14601f5c8]+0xc0]+0xeb: applies via 0x1403a6400, 0x1443b9930 and the +0x1270 vcalls. (lane owner review requested)"
+  "notes": "this=rcx, t0=xmm1, t1=xmm2. For three anim sets (index +0x5e0 via [this+0x5d8]+0x18; +0x630 via [this+0x628]+0x18; +0x137c via [this+0x1390]) takes the child list, calls each child vslot 0x20 for (min,max), keeps overall min/max and writes min+(max-min)*t into +0x5d4 (t0), +0x624 (t1), +0x1384 (t0). If [[g(0x14601f5c8)+0xc0]+0xeb] set: Ne_AnimClipPlayer_Sample_Thunk(this+0x1370,+0x1384), Ne_AnimLayer_ApplyChannels(+0x1318,+0x1398) and, if +0x12d0 != -1, Ne_Skeleton_ComputeWorldMatrices."
  },
  "signature": {
   "id": "car.anim_set_normalised_poses",

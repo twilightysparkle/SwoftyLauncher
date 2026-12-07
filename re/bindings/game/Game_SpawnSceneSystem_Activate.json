@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/140380d70.c;pat:log-message-cxx;xref:0x145619db0",
-  "notes": "Vtable cell 0x145619db0. (this, slot, transform[8 qwords], scene, sequence, name): copies the transform to actor [this+0x38][slot] +0x470..+0x4af, looks up NeActorSceneDataResource for scene and sequence names via [[0x14601db08]+0x70]+0x70 vcall +8 (logs ACTOR on failure), spawns via Game_CameraActorEnable_SpawnScene 0x14023f920, sets the actor name from the string table, 0x140240410, binds components (0x14018e420, 0x14018eb70, 0x14018eca0) under the actor lock, vcall +0x1c0, releases both resources. (lane owner review requested)"
+  "notes": "SpawnSceneSystem::activate (log strings). Picks sub-instance [this+0x38][param_2], stores the 64-byte transform param_3 at +0x470..+0x4a8, looks up the scene resource by name param_4 and the sequence resource by name param_5 in the registry; a miss logs 'failed to get NeActorSceneDataResource from scene/sequence name %s' (ACTOR). On success calls 0x14023f920 with param_6 name, copies the scene name string, under CS [+0x118] iterates the two lists with 0x14018e420, runs 0x14018eb70/0x14018eca0 and vt+0x1c0; releases both refs."
  },
  "signature": {
   "id": "game.spawn_scene_system_activate",

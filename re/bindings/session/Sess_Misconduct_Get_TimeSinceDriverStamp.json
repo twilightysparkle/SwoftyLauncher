@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "session",
   "proto": "float Sess_Misconduct_Get_TimeSinceDriverStamp(void *self, uint8_t vehicle_index)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143611a80 (RacingPC lab re_groups/_decomp);xref:0x143595b10",
-  "notes": "Resolves the per-driver state pointer from cache self+0x60[index] or by scanning vector self+0x48..+0x50 for a state whose vehicle index (state+0x18 -> +0x58 -> +0xe8) matches, caching it. If the global at 0x146100698 +0x108 is 1..3, returns current session clock (g_Game_VehicleRecordManager+0x1a8, with QPC interpolation when +0x98 is set) minus float state+0x50; otherwise 0. Index 0xff returns 0."
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143611a80 (RacingPC lab re_groups/_decomp);xref:0x14359363f,0x1435ac6df,0x1435b9193",
+  "notes": "param_2 = vehicle id byte (0xff -> 0.0). Resolves the vehicle in the vector this+0x48..0x50 by byte [[v+0x18]+0x58]+0xe8, cached at this+0x60+id*8. Only when byte [0x1460fe698]+0x108 is 1..3: now = double [+0x60] of the clock object [0x1460fe6a0+0x1a8], or (when its byte +0x98 is set) +0x70 plus a QueryPerformanceCounter-derived elapsed term; returns (float)now - float [v+0x50]. Caller 0x143593580 compares the result against 30.0. Better name: Sess_Vehicle_GetTimeSinceStamp (bound record keeps its name)."
  },
  "signature": {
   "id": "session.misconduct_get_time_since_driver_stamp",

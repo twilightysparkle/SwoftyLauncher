@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/143a9d650.c;xref:0x1406cc04c,0x1458a6e18",
-  "notes": "Thrustmaster wheel device (vt next to Game_Thrustmaster_GetInputState): if TM handle this+0xa00 != 0 formats VID/PID '%04X' (+0x286,+0x288) and firmware '%u:%u:%u:%u' (+0x28a..+0x290) into a property set, calls tm_api_set_properties(handle,0x1000000,...), logs 'Wheel Range set to %d', stores range param_2 at this+0x2b0. Addon: change Thrustmaster steering rotation range at runtime. | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2513)"
+  "evidence": "decomp:re/decomp/143a9d650.c;xref:0x1458a6e18",
+  "notes": "Read in full. Vtable cell 0x1458a6e18 (neighbours code ptrs). If handle this+0xa00 != 0: formats u16 +0x286/+0x288 (%04X) and u16 +0x28a,+0x28c,+0x290,+0x28e (%u:%u:%u:%u) into global block [0x145f96d68]+0x3e8/0x3f0/0x3f8 (non-printable and quote/backslash replaced by _); calls tm_api_set_properties(handle,0x1000000,{0x38,1,0,range=p2}); on return 0 and log flag logs 'Wheel Range set to %d'. Always stores p2 at this+0x2b0."
  },
  "signature": {
   "id": "game.thrustmaster_set_wheel_range",

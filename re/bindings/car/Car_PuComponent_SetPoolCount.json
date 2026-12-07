@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1411cff10.c;xref:0x1411cf467,0x141f58ec7",
-  "notes": "Same as Car_PuComponent_SetFittedId but slot +0x20 = pool count ((+0x10-+8)>>4 of the slot's vector, 0 if slot null) and +0x28 = 1, then the same per-vehicle code/value update in [mgr+0x2f8]+0x48. (lane owner review requested)"
+  "notes": "Sets count (+0x20 = (end-begin)>>4) and flag +0x28=1 on object at param_2+0x18+idx*0x10; if +0xf21 set, finds per-vehicle entry (key byte from +0x80 ->+0x58 ->+0xe8) in vector (+0x2f8)->0x48 stride 0x58 and inserts/updates {id=idx+9 (or 0x15), random value between two floats * scale (RNG fn 0x143929b90)}. Name SetPoolCount only covers the first half. Better name: Car_Unk_1411cff10 (bound record keeps its name)."
  },
  "signature": {
   "id": "car.pu_component_set_pool_count",

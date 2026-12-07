@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/143255870.c;xref:0x1432681b1,0x14326fb90,0x143274ea2",
-  "notes": "Read in full: if snapshot type param_2+8 < 4, pushes the 0xe0-byte snapshot (vec4s +0x10..+0x50, +0x60..+0x78, timestamp +0xd0) into ring this+car*0x15030+src*0x7010 (128 entries, head/tail +0x7000/+0x7004); drops if timestamp <= last entry; src names table 0x145839c70 = local/remote/prediction; optional CSV log 'PROGRESS' when this+0x2bd920. (lane owner review requested) Better name: Game_VehicleProgress_PushStateSnapshot (bound record keeps its name)."
+  "notes": "Read in full. param_2+8..+0xd9 = 0xe0-byte record (i64 timestamp at +0xd0); only if u32 at +8 <4. If byte +0x2bd920 set logs 'PROGRESS' CSV line. Ring buffer at param_1+param_3*0x15030+param_4*0x7010: 0x80 entries of 0xe0, head/tail at +0x7000/+0x7004; rejects timestamp <= last entry; stores at tail%0x80, advances, trims counters at >0x4ff. Old name ApplyChassisState not supported. Better name: Game_VehicleProgress_PushStateSnapshot (bound record keeps its name)."
  },
  "signature": {
   "id": "game.vehicle_progress_apply_chassis_state",

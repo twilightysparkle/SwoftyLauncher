@@ -345,9 +345,9 @@ impl Shell {
                 .gap(px(1.))
                 .text_size(px(12.))
                 .text_color(colour)
-                .child(div().min_w_0().truncate().child(line.headline))
+                .child(div().min_w_0().child(line.headline))
                 .when_some(line.reason, |d, reason| {
-                    d.child(div().min_w_0().truncate().text_color(p.text_muted).child(reason))
+                    d.child(div().min_w_0().text_color(p.text_muted).child(reason))
                 })
                 .into_any_element(),
         )

@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/141abd180.c;xref:0x141abc8b7",
-  "notes": "F1 World hub: on focus return (+0x867 == 0) uses selected tab +0x840 / sub index +0x838 and '#f1_world_flow.last_visited_activity_tile' / 'container_going_back' to reopen the last activity; when hub state +0x86c == 6 sets entry point 0 and routes 'activity' (or 'back'). | #587: L2 by lead-authorised promotion for lane owner re-career-teams (independent agree V2451)"
+  "evidence": "decomp:re/decomp/141abd180.c;xref:0x141abc8b6",
+  "notes": "Tail jmp from Game_F1WorldHub_HandleCommand at 0x141abc8b6. If +0x867==0: state(+0x840) 7 with +0x838==3 handles sub-state byte +0x86c (6 fires route 'activity'/'back' by +0x863; 5 walks tab list +0x2c8 and resolves My Team tab); other states call SelectTab(+0x838). Else branch fires route 'activity'/'back', then writes a hash chosen by tab index 0..5 into node '#f1_world_flow.last_visited_activity_tile'. It stores, not restores. Better name: Game_F1WorldHub_HandleBackNavigation (bound record keeps its name)."
  },
  "signature": {
   "id": "game.f1_world_hub_restore_last_activity",

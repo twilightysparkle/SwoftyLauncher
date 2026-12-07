@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "void Game_CarSetupVm_ShowParcFerme(void *vm, ...)",
   "evidence": "decomp:re/decomp/140c1bf00.c;doc:re/db/subsystems/game.md;xref:0x140c1b819,0x140c1bec9,0x140c1eba7",
-  "notes": "Parc ferme view: refreshes nodes +0x7680/+0x76a0/+0x76c0, rebuilds presets (0x140c15e10, category [[+0x268]+1]), sets the slot record (+0x76d8 + idx*0x120) title 'lng_cs_parc_ferme_title', description 'lng_cs_parc_ferme_desciption', icon '#overrides.tablet.cs_preset_icons.%s_parc_ferme_icon'; bool +0x7da0 = 0, +0x7dc0 = 1; then 0x140c17250. (lane owner review requested)"
+  "notes": "Builds three temporaries from 0x140c15b90/0x1442bc170 and releases them, then for slot s=byte [[+0x268]+1] sets (record array +0x76d8, stride 0x120) texts 'lng_cs_parc_ferme_title' (+0x40), 'lng_cs_parc_ferme_desciption' (+0x60) and an icon string from '#overrides.tablet.cs_preset_icons.%s_parc_ferme_icon' (+0x80); sets property at +0x7da0 to 0 and +0x7dc0 to 1 when widget type matches; calls 0x140c17250."
  },
  "signature": {
   "id": "game.car_setup_vm_show_parc_ferme",

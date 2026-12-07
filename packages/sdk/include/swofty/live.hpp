@@ -375,6 +375,20 @@ inline uint8_t hud_hidden_by(const Session &s)
     return has(s, SWOFTY_LIVE_SHAVE_HUD) ? s.hud_hidden_by : 0;
 }
 
+// The camera the game shows, SWOFTY_LIVE_CAMERA_*. Empty when the core cannot tell (no view state yet, or a core
+// without the field).
+inline std::optional<uint8_t> camera(const Session &s)
+{
+    return has(s, SWOFTY_LIVE_SHAVE_CAMERA) ? std::optional<uint8_t>(s.camera) : std::nullopt;
+}
+
+// Whether the player looks from inside the car: the cockpit camera. False for any other camera or when the bit is
+// clear.
+inline bool camera_in_cockpit(const Session &s)
+{
+    return has(s, SWOFTY_LIVE_SHAVE_CAMERA) && s.camera == SWOFTY_LIVE_CAMERA_COCKPIT;
+}
+
 // The panel open on the player's MFD, SWOFTY_LIVE_MFD_CLOSED while it is closed. Empty when the core cannot tell (the
 // game's UDP telemetry output is off, or a core without the read).
 inline std::optional<uint8_t> mfd_panel(const Session &s)
@@ -384,6 +398,16 @@ inline std::optional<uint8_t> mfd_panel(const Session &s)
 
 // Whether the player's MFD is open now; false when it is closed or the core cannot tell.
 inline bool mfd_open(const Session &s) { return has(s, SWOFTY_LIVE_SHAVE_MFD) && s.mfd_panel != SWOFTY_LIVE_MFD_CLOSED; }
+
+// The gear the game suggests to the player now, 1 to 8. Empty while it suggests none (between its suggestion zones,
+// or with a gearbox assist other than Manual and Suggested Gear) and when the core cannot tell (the game's UDP
+// telemetry output is off, or a core without the read).
+inline std::optional<uint8_t> suggested_gear(const Session &s)
+{
+    return has(s, SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && s.suggested_gear >= 1 && s.suggested_gear <= 8
+               ? std::optional<uint8_t>(s.suggested_gear)
+               : std::nullopt;
+}
 
 struct PitWindow {
     uint8_t ideal_lap, latest_lap, rejoin_position;

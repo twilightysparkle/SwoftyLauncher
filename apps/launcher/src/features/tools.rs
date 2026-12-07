@@ -475,7 +475,7 @@ impl Shell {
                     .on_click(cx.listener(|this, _, _, cx| this.tools_step(true, cx))),
             );
         v_flex()
-            .size_full()
+            .w_full()
             .child(self.header(
                 Page::Tools.label(),
                 tr("Tools that make or edit Swofty addons").to_owned(),

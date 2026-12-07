@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14039f630.c;xref:0x14039dd5e,0x1403a6b28",
-  "notes": "(vis,dt): car = [[+0x1248]+0x58]+0x530; smooths +0x1be4 toward car+0x2574 (2*dt) and +0x1be8 toward car+0x2548/XOR(car+0x2518) (6*dt); temperature car+0x253c K -303.15 mapped (x-20)/90 and (x-35)/90; rpm car+0x2538*9.55414 normalised by a per-car rev range (table stride 0x6780, +0xce0/+0xce4); lerps 9 ramps +0x17bc..+0x19fc (stride 0x48). Also rpm ramps, not only heat. Callers in 0x14039aa80, 0x1403a66d0. (lane owner review requested)"
+  "notes": "this=rcx, dt=xmm1. Needs [this+0x1248]->+0x58 and this+0x17c8. Reads car state at [car+0x530]: rpm=([+0x890]^[+0x898] etc.)*9.55414 (rad/s->rpm) normalised by min/max pair from session table; smooths two values into +0x1be4 (dt*2 step) and +0x1be8 (dt*6); temperatures (K-273.15-30-20)/90 and (-35)/90. Then lerps 9 (lo,hi) pairs (stride 0x48 from +0x17bc to +0x19fc) by those factors. Which visual effect the 9 outputs drive is not shown."
  },
  "signature": {
   "id": "car.visual_update_heat_effects",

@@ -83,6 +83,7 @@ pub(crate) fn play(
         &store.root,
         swofty_core::game::GameId::F1_25,
         game,
+        installed.map(|_| profile),
     );
     let laps = crate::commands::laps::begin(store, config, profile, g);
     let mut watch = LoaderWatch::new(store, g, &session, launched, placed_loader);

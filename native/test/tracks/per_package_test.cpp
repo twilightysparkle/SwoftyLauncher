@@ -199,6 +199,78 @@ int main()
         order.push_back(it->object);
     expect(order == std::vector<uintptr_t>{0x2000, 0x1000}, "writes are put back in reverse order");
 
+    // tyres per box (track.per_package 1.1): TrackDataTrack +0x48 / +0x50 / +0x58 hold physical compound row pointers
+    std::vector<std::pair<std::string, Value>> trecs = {
+        {"cs/f1_1950/melbourne",
+         Value::object({{"tyres", Value::object({{"softer", Value("harder")}, {"medium", Value("harder")}})}})},
+        {"cs/f1_1950/monaco", Value::object({{"tyres", Value::object({{"softer", Value("C1")}, {"harder", Value("")}})}})},
+        {"cs/f1_1950/bahrain", Value::object({{"tyres", Value::object({{"softer", Value("C 3")}, {"medium", Value(3)}})}})}};
+    trk::Entries te = trk::resolve_entries(base, trecs);
+    expect(te.of("game/melbourne")->tyres && (*te.of("game/melbourne")->tyres)[0] == "harder" &&
+               (*te.of("game/melbourne")->tyres)[2].empty() && te.of("game/monaco")->tyres &&
+               (*te.of("game/monaco")->tyres)[2].empty() && !te.of("game/bahrain")->tyres,
+           "tyres is read per entry: an empty, non-string or badly named slot keeps the track's own");
+    expect(trk::tyre_slot_named("softer") == 0 && trk::tyre_slot_named("harder") == 2 && trk::tyre_slot_named("C3") == -1 &&
+               trk::tyre_slot_named("Harder") == -1,
+           "the slot words are softer, medium and harder; anything else names a compound");
+    expect(trk::tyres_name_compounds(te) && !trk::tyres_name_compounds(trk::resolve_entries(base, {trecs[0]})),
+           "the core reads the seeded names only when an entry names a compound");
+    std::map<uintptr_t, uintptr_t> cmem = {{0x1000 + trk::kCompounds, 0xa050}, {0x1008 + trk::kCompounds, 0xa028},
+                                           {0x1010 + trk::kCompounds, 0xa000}, {0x2000 + trk::kCompounds, 0xa078},
+                                           {0x2008 + trk::kCompounds, 0xa050}, {0x2010 + trk::kCompounds, 0xa028}};
+    auto rc = [&](uintptr_t at, uintptr_t &v) {
+        auto it = cmem.find(at);
+        if (it == cmem.end())
+            return false;
+        v = it->second;
+        return true;
+    };
+    std::vector<trk::fuel::Set> live(1);
+    live[0].modes = 1u << trk::fuel::kModeF1;
+    live[0].seasons = 1u << trk::fuel::kSeason2025;
+    live[0].formats = 1u << trk::fuel::kFormatDefault;
+    live[0].tracks = set.tracks;
+    std::map<std::string, std::array<std::string, 3>> seeded = {{"f1_2025|melbourne", {"C3", "C2", "C1"}},
+                                                                {"f1_2025|monaco", {"SuperSoft", "C3", "C2"}}};
+    auto names = [&](std::string_view s, std::string_view t) -> const std::array<std::string, 3> * {
+        auto it = seeded.find(std::string(s) + "|" + std::string(t));
+        return it == seeded.end() ? nullptr : &it->second;
+    };
+    trk::CompoundRows rows = trk::compound_rows(live, names, rc);
+    expect(rows.by_name.size() == 4 && rows.by_name.at("C1") == 0xa000 && rows.by_name.at("SuperSoft") == 0xa078 &&
+               rows.dropped.empty(),
+           "the compound rows by name come from the stock tracks' seeded names and their live pointers");
+    std::set<std::string> missing;
+    std::vector<trk::TyreWrite> tplan = trk::plan_box_tyres(base, te, {&live[0], &live[0]}, "", rows, {}, rc, &missing);
+    expect(tplan.size() == 3 && tplan[0].object == 0x1000 && tplan[0].slot == 0 && tplan[0].before == 0xa050 &&
+               tplan[0].after == 0xa000 && tplan[1].slot == 1 && tplan[1].after == 0xa000 && tplan[2].object == 0x2000 &&
+               tplan[2].slot == 0 && tplan[2].before == 0xa078 && tplan[2].after == 0xa000 && missing.empty(),
+           "softer and medium take the track's own harder; a named compound takes its row; each slot once per object");
+    expect(trk::plan_box_tyres(base, te, {&live[0]}, "monaco", rows, {}, rc).size() == 1 &&
+               trk::plan_box_tyres(base, te, {&live[0]}, "melbourne", rows, {}, rc).size() == 2,
+           "only the session's track when it is known");
+    std::vector<trk::TyreWrite> held = {{0x1000, 2, "melbourne", "x", "C3", 0xa000, 0xa050}};
+    cmem[0x1010 + trk::kCompounds] = 0xa050;
+    std::vector<trk::TyreWrite> again = trk::plan_box_tyres(base, te, {&live[0]}, "melbourne", rows, held, rc);
+    expect(again.size() == 2 && again[0].after == 0xa000 && again[1].after == 0xa000,
+           "a slot word reads the slot's value from before the core's own writes");
+    cmem[0x1010 + trk::kCompounds] = 0xa000;
+    cmem[0x1000 + trk::kCompounds] = cmem[0x1008 + trk::kCompounds] = 0xa000;
+    expect(trk::plan_box_tyres(base, te, {&live[0]}, "melbourne", rows, {}, rc).empty(),
+           "a slot already at the box's compound is not written");
+    cmem.erase(0x1008 + trk::kCompounds);
+    cmem[0x1000 + trk::kCompounds] = 0xa050;
+    expect(trk::plan_box_tyres(base, te, {&live[0]}, "melbourne", rows, {}, rc).empty(),
+           "a track without three readable compounds is left alone");
+    cmem[0x1008 + trk::kCompounds] = 0xa028;
+    trk::CompoundRows none;
+    trk::plan_box_tyres(base, te, {&live[0]}, "", none, {}, rc, &missing);
+    expect(missing.size() == 1 && *missing.begin() == "C1", "a compound no stock track holds is reported, not written");
+    seeded["f1_2025|monaco"] = {"C3", "C2", "C1"};
+    trk::CompoundRows stale = trk::compound_rows(live, names, rc);
+    expect(stale.by_name.empty() && stale.dropped.size() == 3, "a name seen with two rows (or a row with two names) is dropped");
+    expect(trk::kCompounds == 0x48, "TyreData compounds at TrackDataTrack +0x48 (0x142e46301), read by the slot build");
+
     printf("%s\n", fails ? "per_package_test: FAILED" : "per_package_test: all passed");
     return fails ? 1 : 0;
 }

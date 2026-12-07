@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144776220.c;xref:0x14467c5f3",
-  "notes": "Thread-safe queue post: under CS +0x98 allocates a 0x60 node (allocator +0x70), vtable 0x145c05350, copies payload qwords param_2+8..+0x58, links into list +0x58/+0x60, SetEvent(+0x90); +0x68 == 0 logs code 0x58. Caller 0x14467c5f3 in Car_Collision_CarToCar 0x14467c280. (lane owner review requested)"
+  "notes": "Thread-safe enqueue: if this+0x68 == 0 sets error 0x58; else under critical section this+0x98 allocates 0x60 bytes (allocator this+0x70 vtable+0x18), sets vtable 0x145c05350, copies 0x58 bytes of param_2, links at tail (this+0x58/+0x60), SetEvent(this+0x90); failures recorded in error ring at 0x146107830. Only caller builds it from a pair of contact objects when exactly one side has a car owner. Better name: Car_EventQueue_PostCollisionMessage (bound record keeps its name)."
  },
  "signature": {
   "id": "car.event_queue_post_car_to_car_collision",

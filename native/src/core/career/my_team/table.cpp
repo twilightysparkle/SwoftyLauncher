@@ -29,6 +29,8 @@ constexpr SwoftyMyTeam table = {
     snapshot,
     skip_setup_question,
     setup_text,
+    switch_team,
+    offers,
 };
 
 }

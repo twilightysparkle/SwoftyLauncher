@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e9fe40.c;xref:0x142e90369,0x142e91936",
-  "notes": "vector<0x78-byte record>::emplace_back(key): fast path writes in place, else grows x1.5 (allocator vt+0x18, memcpy, free vt+0x38). New record: +0 key, +8 = 0xffffffff00000000, +0x10 = 0xff, eight zeroed 12-byte slots +0x12..+0x71, +0x74 = 0xffff. Callers 0x142e90369, 0x142e91936. (lane owner review requested)"
+  "notes": "Body read: vector push_back of 0x78-byte element (begin +8,end +0x10,cap +0x18, allocator vtable+0x18/+0x38), growth 1.5x (min size+1); new element = param_2, qword 0xffffffff00000000, 0xff, 0xffff at +0x74, remainder from uninitialised stack. Callers 0x142e90369 (Game_TyreSystem_HandleTyreSelectionNetMessage) and 0x142e91936 (Game_Tyres_Deserialise)."
  },
  "signature": {
   "id": "game.tyres_vector_grow_tyre_set_record",

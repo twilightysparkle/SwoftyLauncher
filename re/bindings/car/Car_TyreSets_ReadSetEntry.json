@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/142e897c0.c;xref:0x142e8c3b4,0x142ea0810",
-  "notes": "(set,stream): set+0 0..0x13; 5 bits into set+9: bit0 DAMAGED, bit1 SAVED DAMAGE, bit2 MANDATORY, bit3 HANDED BACK, bit4 USED OUTSIDE GARAGE; per wheel w<4: floats set+0xc+w*0xc (0..1, step 0.001) and +0x10+w*0xc (0..1, step 0.1), bool +0x14+w*0xc; second block +0x3c/+0x40/+0x44+w*0xc. Logs 'wheel ix: %d, ok: %d, position: %d'. Callers 0x142e8c270, 0x142ea0500. (lane owner review requested)"
+  "notes": "Bit-stream reader for one tyre-set entry (arg1 out, arg2 stream): ranged uint (bound 0x13) at +0, five single bits into byte +9 (DAMAGED, SAVED DAMAGE, MANDATORY, HANDED BACK, USED OUTSIDE GARAGE per the log strings), then 4 wheels: two quantised floats plus bit at +0xc/+0x10/+0x14 (12-byte stride) and two floats plus bit at +0x3c/+0x40/+0x44. Returns success; stream error flag +0x28."
  },
  "signature": {
   "id": "car.tyre_sets_read_set_entry",

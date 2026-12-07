@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/1402027f0.c;pat:log-message-cxx;xref:0x1455f5e38",
-  "notes": "Read in full; only ref vtable cell 0x1455f5e38. Stub: logs 'WorldActorProxyPropertyRegister::getSubgroupHandle %s' (name param_4) and returns a null handle (*out = 0). (lane owner review requested)"
+  "notes": "Vtable cell. Only logs WorldActorProxyPropertyRegister::getSubgroupHandle %s (gated) then *param_2 = 0 (null handle) and returns param_2; stub."
  },
  "signature": {
   "id": "game.world_actor_proxy_property_register_get_subgroup_handle",

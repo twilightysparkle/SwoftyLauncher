@@ -8,8 +8,8 @@
   "level": "L2",
   "subsystem": "car",
   "proto": "void (void *tank, float dt)",
-  "evidence": "decomp:re/decomp/14468edb0.c;xref:0x155406ea9,0x1409d53d2",
-  "notes": "FuelTank phase-4 callback, gated by CarLive+0x130 bit 6 (gate and lea citations 0x155406ea9/0x1409d53d2 corrected per V1213): d = hypot((torque - FuelOptimalTorque) x FuelTorqueLinear, (rad/s - FuelOptimalRevs) x FuelRevsLinear); bsfc = BsfcMin + (BsfcMax - BsfcMin) x d; fuel_flow +0x108 = rad/s x torque x bsfc x FuelECU active_burn_scale x 0.001; when CarLive+0x132 bit 2: fuel_mass +0x100 -= flow x dt, floor 0.05 (0.1 when car+0x124 == 1)"
+  "evidence": "decomp:re/decomp/14468edb0.c;xref:0x1409d53d2",
+  "notes": "Lea at 0x1409d53d2 inside 0x1409d50b0 (same registrar as Car_Engine_StepInput/UpdateWear). Gated by [[+8]+0x130]&0x40: computes a rate from engine [+8][0x530] fields (+0x2538,+0x2574,+0x8c0..) and curve calls 0x142e88290/0x144688ff0, stores rate at +0x108, and when [[+8]+0x132]&4 subtracts rate*dt from +0x100 clamping to 0.05/0.1. That +0x100 is fuel is not shown."
  },
  "signature": {
   "id": "car.fuel_tank_step",
