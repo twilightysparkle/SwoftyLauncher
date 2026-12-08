@@ -135,7 +135,7 @@ impl Pipeline<'_, '_> {
         run.cancel()?;
         crate::now_doing("saving the build");
         let saved = (!built.plan.is_vanilla())
-            .then(|| Saved::of(&built, lines_at, warnings_at))
+            .then(|| Saved::of(store, &built, lines_at, warnings_at))
             .transpose()?;
         caches.push(built.overlay.clone());
         caches.extend(

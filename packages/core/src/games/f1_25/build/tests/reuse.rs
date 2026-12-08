@@ -1,10 +1,10 @@
 use super::*;
 
-fn uncached_stamp(path: &Path) -> String {
+fn uncached_stamp(path: &Path, max: u64) -> String {
     let meta = std::fs::metadata(path).unwrap();
     if meta.is_dir() {
         "dir".to_owned()
-    } else if meta.len() <= 1 << 20 {
+    } else if meta.len() <= max {
         let data = std::fs::read(path).unwrap();
         format!(
             "{}|sha256 {}",
@@ -19,17 +19,21 @@ fn uncached_stamp(path: &Path) -> String {
 fn uncached_source_hash(hasher: &mut Sha256, store: &Store, ops: &[AssetOp]) {
     for src in ops.iter().flat_map(AssetOp::sources) {
         let path = src.resolve(&source_dir(store, "test.pack", src.root)).unwrap();
-        hasher.update(format!("{}|{}", src.path, uncached_stamp(&path)));
+        let max = match src.root {
+            Root::Addon => 1 << 20,
+            Root::Data | Root::Cache => 64 << 20,
+        };
+        hasher.update(format!("{}|{}", src.path, uncached_stamp(&path, max)));
         if path.is_dir() {
             for (rel, p) in loader_files(&path).unwrap() {
-                hasher.update(format!("{rel}|{}", uncached_stamp(&p)));
+                hasher.update(format!("{rel}|{}", uncached_stamp(&p, max)));
             }
         }
     }
 }
 
 #[test]
-fn a_source_rewritten_with_the_same_bytes_keeps_the_build_hash_and_a_large_one_keys_on_its_time() {
+fn a_source_rewritten_with_the_same_bytes_keeps_the_build_hash_and_a_large_addon_file_keys_on_its_time() {
     let root = std::env::temp_dir().join(format!("swofty-source-rewrite-{}", std::process::id()));
     let store = Store::new(&root);
     let dir = store.addon_cache_dir("test.pack").join("build");
@@ -65,7 +69,34 @@ fn a_source_rewritten_with_the_same_bytes_keeps_the_build_hash_and_a_large_one_k
     assert_ne!(before, digest());
     let before = digest();
     touch("big.bin", 3_000_000);
+    assert_eq!(
+        before,
+        digest(),
+        "a hook's output over 1 MB is keyed by its bytes too"
+    );
+    std::fs::write(dir.join("big.bin"), vec![8u8; (1 << 20) + 1]).unwrap();
     assert_ne!(before, digest());
+
+    let shipped = store.addons_dir().join("test.pack");
+    std::fs::create_dir_all(&shipped).unwrap();
+    std::fs::write(shipped.join("big.bin"), vec![7u8; (1 << 20) + 1]).unwrap();
+    let addon = [AssetOp::File(FileOp::Put {
+        source: Source::addon("big.bin"),
+        target: "out.bin".into(),
+    })];
+    let digest = || {
+        let mut h = BuildHash::new();
+        h.sources(&store, "test.pack", &addon).unwrap();
+        h.finalize()
+    };
+    let f = std::fs::File::options()
+        .write(true)
+        .open(shipped.join("big.bin"))
+        .unwrap();
+    f.set_modified(at(1_000_000)).unwrap();
+    let before = digest();
+    f.set_modified(at(2_000_000)).unwrap();
+    assert_ne!(before, digest(), "an addon's own file over 1 MB keys on its time");
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -659,8 +690,8 @@ fn a_reused_build_keeps_its_screens_assets_and_plugins() {
 
     let mut built = Built::default();
     built.plan.loader = kept.clone();
-    let saved = Saved::of(&built, 0, 0).unwrap();
     let store = Store::new(root.join("data"));
+    let saved = Saved::of(&store, &built, 0, 0).unwrap();
     let game = Game {
         identity: Identity {
             build_id: "1".into(),
@@ -671,7 +702,10 @@ fn a_reused_build_keeps_its_screens_assets_and_plugins() {
     };
     assert!(saved.usable(&store, &game));
     let mut reused = Built::default();
-    Saved::of(&built, 0, 0).unwrap().restore(&mut reused).unwrap();
+    Saved::of(&store, &built, 0, 0)
+        .unwrap()
+        .restore(&mut reused)
+        .unwrap();
     for rel in kept.keys() {
         assert_eq!(reused.plan.loader.get(rel), kept.get(rel), "{rel}");
     }
