@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::buildhash::small_file_digest;
+use super::buildhash::{hook_written, small_file_digest};
 use super::{Built, SAVED_FILE, SAVED_VERSION};
 use crate::addons::builtin::{loader_dir, loader_files};
 use crate::addons::settings::SessionSettings;
@@ -58,7 +58,7 @@ fn output_stamp(meta: &std::fs::Metadata) -> (u128, u64) {
 }
 
 impl Saved {
-    pub(super) fn of(built: &Built, lines: usize, warnings: usize) -> Result<Self> {
+    pub(super) fn of(store: &Store, built: &Built, lines: usize, warnings: usize) -> Result<Self> {
         let mut sizes = BTreeMap::new();
         let mut stamps = BTreeMap::new();
         let mut digests = BTreeMap::new();
@@ -69,7 +69,7 @@ impl Saved {
             let meta = std::fs::metadata(src).map_err(io_err(src))?;
             sizes.insert(src.clone(), meta.len());
             stamps.insert(src.clone(), output_stamp(&meta));
-            if let Some(sha) = small_file_digest(src, &meta)? {
+            if let Some(sha) = small_file_digest(src, &meta, hook_written(&store.root, src))? {
                 digests.insert(src.clone(), sha);
             }
         }
@@ -142,10 +142,13 @@ impl Saved {
             if output_stamp(&meta) == *stamp {
                 continue;
             }
-            let same = self
-                .digests
-                .get(p)
-                .is_some_and(|want| small_file_digest(p, &meta).ok().flatten().as_ref() == Some(want));
+            let same = self.digests.get(p).is_some_and(|want| {
+                small_file_digest(p, &meta, hook_written(&store.root, p))
+                    .ok()
+                    .flatten()
+                    .as_ref()
+                    == Some(want)
+            });
             if !same {
                 return Some(format!("{} was changed after the build", p.display()));
             }
