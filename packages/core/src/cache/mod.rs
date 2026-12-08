@@ -28,6 +28,14 @@ fn planned_sources(plan: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+fn older_than(path: &Path, age: std::time::Duration) -> bool {
+    path.metadata()
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|a| a > age)
+}
+
 pub fn latest_plan(profile_dir: &Path) -> Option<PathBuf> {
     children(profile_dir)
         .into_iter()
@@ -39,18 +47,31 @@ pub fn latest_plan(profile_dir: &Path) -> Option<PathBuf> {
         .map(|(_, plan)| plan)
 }
 
-pub fn prune(cache: &Path, profile: &str, used: &[PathBuf]) -> usize {
+/// Removes the cache folders no build uses: the builds of `profile` and the placed tracks, menus, ERS and
+/// livery folders that neither `used` (the current build of `profile`) nor another profile's latest build
+/// names. Another profile whose latest build is older than `other_age` keeps nothing: its builds and the
+/// folders only they named are removed too, and its next Play builds it again.
+pub fn prune(cache: &Path, profile: &str, used: &[PathBuf], other_age: std::time::Duration) -> usize {
     let overlays = cache.join("overlay");
     let mut used = used.to_vec();
+    let mut stamps = Vec::new();
     for dir in children(&overlays) {
-        if dir.file_name().is_some_and(|n| n != profile)
-            && let Some(plan) = latest_plan(&dir)
-        {
-            used.extend(planned_sources(&plan));
+        if dir.file_name().is_none_or(|n| n == profile) {
+            continue;
+        }
+        let latest = latest_plan(&dir);
+        let fresh = latest.as_ref().is_some_and(|plan| !older_than(plan, other_age));
+        match (latest, fresh) {
+            (Some(plan), true) => used.extend(planned_sources(&plan)),
+            // A build still being written has no plan yet, or is newer than the stale plan.
+            (Some(_), false) => {
+                stamps.extend(children(&dir).into_iter().filter(|b| older_than(b, other_age)))
+            }
+            (None, _) => {}
         }
     }
     let maps = cache.join("maps");
-    let mut stamps = children(&overlays.join(profile));
+    stamps.extend(children(&overlays.join(profile)));
     stamps.extend(children(&cache.join("menus")));
     stamps.extend(children(&cache.join("ers")));
     stamps.extend(children(&cache.join(LIVERIES_DIR)));
@@ -70,6 +91,9 @@ pub fn prune(cache: &Path, profile: &str, used: &[PathBuf]) -> usize {
 }
 
 pub const PACKED_DIR: &str = "zstd";
+
+/// The answers of the stock archive check kept between builds; see `stock_holders_cached`.
+pub const STOCK_HOLDERS_DIR: &str = "stock-holders";
 
 /// Livery archives with the handling of the car that wears them, one folder per archive and handling.
 pub const LIVERIES_DIR: &str = "liveries";
@@ -157,20 +181,34 @@ pub fn prune_files(dir: &Path, max_bytes: u64) -> usize {
     removed
 }
 
-pub fn prune_packed(dir: &Path, max_age: std::time::Duration) -> usize {
-    let mut removed = 0;
+/// Prunes the compressed frame cache in `dir`: drops frames not used within `max_age`, then the least
+/// recently used until the rest fit in `max_bytes`. A frame the cache serves has its modified time set to
+/// the time it was used, so that time is its last use.
+pub fn prune_packed(dir: &Path, max_age: std::time::Duration, max_bytes: u64) -> usize {
+    let mut frames: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
     for sub in children(dir) {
         for e in std::fs::read_dir(&sub).into_iter().flatten().flatten() {
-            let stale = e
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.elapsed().ok())
-                .is_some_and(|age| age > max_age);
-            if stale && std::fs::remove_file(e.path()).is_ok() {
+            let Ok(meta) = e.metadata() else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            let at = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            frames.push((at, meta.len(), e.path()));
+        }
+    }
+    frames.sort_by_key(|f| std::cmp::Reverse(f.0));
+    let (mut kept, mut removed) = (0u64, 0);
+    for (at, len, path) in frames {
+        let stale = at.elapsed().is_ok_and(|age| age > max_age);
+        if stale || kept + len > max_bytes {
+            if std::fs::remove_file(&path).is_ok() {
                 removed += 1;
             }
+        } else {
+            kept += len;
         }
+    }
+    for sub in children(dir) {
         std::fs::remove_dir(&sub).ok();
     }
     removed
@@ -250,6 +288,78 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    const WEEKS: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 3600);
+
+    fn age(path: &Path, hours: u64) {
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(hours * 3600);
+        let f = std::fs::File::options()
+            .write(true)
+            .open(path)
+            .or_else(|_| std::fs::File::open(path))
+            .unwrap();
+        f.set_modified(at).unwrap();
+    }
+
+    #[test]
+    fn a_profile_not_built_for_weeks_keeps_nothing_but_a_build_in_progress() {
+        let cache = std::env::temp_dir().join(format!("swofty-cache-stale-{}", std::process::id()));
+        std::fs::remove_dir_all(&cache).ok();
+        let track = stamp(&cache.join("maps/old_track/t1"));
+        let old_build = stamp(&cache.join("overlay/old/o1"));
+        crate::write_json(
+            &old_build.join(PLAN_FILE),
+            &serde_json::json!({ "add": { "t.erp": track.join("t.erp") } }),
+        )
+        .unwrap();
+        age(&old_build.join(PLAN_FILE), 24 * 30);
+        let writing = stamp(&cache.join("overlay/old/o2"));
+        let new_profile = stamp(&cache.join("overlay/new/n1"));
+        assert_eq!(
+            prune(&cache, "default", &[], WEEKS),
+            1,
+            "the track the old plan named goes"
+        );
+        assert!(!track.exists());
+        #[cfg(unix)]
+        {
+            age(&old_build, 24 * 30);
+            assert_eq!(prune(&cache, "default", &[], WEEKS), 1);
+            assert!(
+                !old_build.exists(),
+                "the old build goes once its folder is old too"
+            );
+        }
+        assert!(writing.is_dir(), "a build newer than the stale plan stays");
+        assert!(
+            new_profile.is_dir(),
+            "a profile without a plan yet keeps its build"
+        );
+        std::fs::remove_dir_all(&cache).ok();
+    }
+
+    #[test]
+    fn prune_packed_drops_old_frames_then_the_least_recently_used() {
+        let dir = std::env::temp_dir().join(format!("swofty-cache-packed-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("ab")).unwrap();
+        let frame = |name: &str, hours: u64| {
+            let path = dir.join("ab").join(name);
+            std::fs::write(&path, [0u8; 10]).unwrap();
+            age(&path, hours);
+            path
+        };
+        let (new, mid, old, stale) = (
+            frame("new", 1),
+            frame("mid", 2),
+            frame("old", 3),
+            frame("stale", 24 * 40),
+        );
+        let month = std::time::Duration::from_secs(30 * 24 * 3600);
+        assert_eq!(prune_packed(&dir, month, 25), 2);
+        assert!(new.exists() && mid.exists() && !old.exists() && !stale.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn keeps_the_current_build_and_other_profiles_latest_plans() {
         let cache = std::env::temp_dir().join(format!("swofty-cache-prune-{}", std::process::id()));
@@ -289,7 +399,7 @@ mod tests {
             livery_new.join("cars/redbull.erp"),
             mine_new.clone(),
         ];
-        assert_eq!(prune(&cache, "default", &used), 6);
+        assert_eq!(prune(&cache, "default", &used, WEEKS), 6);
         for kept in [
             &okayama_22,
             &okayama_24,
@@ -307,7 +417,7 @@ mod tests {
             assert!(!removed.exists(), "{} was kept", removed.display());
         }
         assert!(!cache.join("maps/gone").exists());
-        assert_eq!(prune(&cache, "default", &used), 0);
+        assert_eq!(prune(&cache, "default", &used, WEEKS), 0);
         std::fs::remove_dir_all(&cache).ok();
     }
 }

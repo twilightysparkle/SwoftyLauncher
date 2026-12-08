@@ -139,5 +139,14 @@ pub fn overlay_root(root: &std::path::Path) -> PathBuf {
     root.join("cache").join("overlay")
 }
 
+/// The folder whose files an install may hard-link straight into the game folder when both are on one
+/// drive: the launcher's own build output, the overlay and the placed tracks, archives, menus, ERS and
+/// livery caches beside it. Each is written by the launcher, never edited in place, and stamped in the
+/// saved build, which a game write through the link makes unusable. Addon folders stay outside it, so a
+/// file the game writes cannot change an addon's own files.
+pub fn linkable_root(root: &std::path::Path) -> PathBuf {
+    root.join("cache")
+}
+
 #[cfg(test)]
 mod tests;
