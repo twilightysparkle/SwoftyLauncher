@@ -23,6 +23,11 @@ pub struct Binding {
 }
 
 #[repr(C)]
+pub struct AssistProfile {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
 pub struct CarAssists {
     _opaque: [u8; 0],
 }
@@ -138,12 +143,27 @@ pub struct DepartmentData {
 }
 
 #[repr(C)]
+pub struct DifficultySystem {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
 pub struct DriverRecord {
     _opaque: [u8; 0],
 }
 
 #[repr(C)]
+pub struct ExpectedGear {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
 pub struct FEHomeViewModel {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct GameMfdSystem {
     _opaque: [u8; 0],
 }
 
@@ -154,6 +174,26 @@ pub struct GdbTableCursor {
 
 #[repr(C)]
 pub struct GdbValueSlot {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct MfdGroup {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct MfdInstance {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct MfdName {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct MfdPanel {
     _opaque: [u8; 0],
 }
 
@@ -22216,8 +22256,18 @@ pub mod bindings {
         kind: "data",
         status: Status::Experimental,
     };
+    pub const k_Live_DifficultySystemKey: Binding = Binding {
+        id: "k_Live_DifficultySystemKey",
+        kind: "data",
+        status: Status::Experimental,
+    };
     pub const k_Live_EntrantsSystemKey: Binding = Binding {
         id: "k_Live_EntrantsSystemKey",
+        kind: "data",
+        status: Status::Experimental,
+    };
+    pub const k_Live_GameMfdSystemKey: Binding = Binding {
+        id: "k_Live_GameMfdSystemKey",
         kind: "data",
         status: Status::Experimental,
     };
@@ -24213,6 +24263,11 @@ pub mod bindings {
     };
     pub const vt_Game_EntrantsDocumentOpenedMsg: Binding = Binding {
         id: "vt_Game_EntrantsDocumentOpenedMsg",
+        kind: "vtable",
+        status: Status::Experimental,
+    };
+    pub const vt_Game_ExpectedGear: Binding = Binding {
+        id: "vt_Game_ExpectedGear",
         kind: "vtable",
         status: Status::Experimental,
     };

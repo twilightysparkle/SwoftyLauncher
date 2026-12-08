@@ -20,6 +20,7 @@ bool armed();
 void set_armed(bool on);
 size_t rows();
 bool pressed(size_t index);
+void set_wizard_group_early(size_t row, const std::string &group, const std::string &suffix);
 bool target_set();
 bool take_target(bool my_team, Target &t);
 void route_ran(const std::string &route);

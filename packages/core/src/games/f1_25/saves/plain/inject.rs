@@ -19,6 +19,10 @@ pub struct Request {
     pub generation: u64,
     pub container: String,
     pub replace: bool,
+    /// Drop the container the splice keeps instead of putting anything back: `generation` is the one that holds
+    /// the copy the launcher backed up, and nothing is read from it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remove: bool,
     /// The sha-256 of the container in the generation the rewrite was made from; the core replaces only a
     /// loaded container that hashes the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -142,7 +146,30 @@ pub fn ask_based(
         generation,
         container: container.to_owned(),
         replace,
+        remove: false,
         base_sha256,
+    };
+    requests.push(request.clone());
+    std::fs::create_dir_all(root).map_err(crate::io_err(root))?;
+    write_json(&root.join(INJECT), &Requests { schema: 1, requests })?;
+    Ok(request)
+}
+
+/// Ask the core to drop the kept container `container` at the next profile load, so the splice does not write it
+/// back. `generation` is the one the launcher backed it up from.
+pub fn ask_remove(root: &Path, generation: u64, container: &str, now: i64) -> Result<Request> {
+    let mut requests = pending(root);
+    if let Some(same) = requests.iter().find(|r| r.remove && r.container == container) {
+        return Ok(same.clone());
+    }
+    requests.retain(|r| r.container != container);
+    let request = Request {
+        id: format!("x{now}-{container}"),
+        generation,
+        container: container.to_owned(),
+        replace: false,
+        remove: true,
+        base_sha256: None,
     };
     requests.push(request.clone());
     std::fs::create_dir_all(root).map_err(crate::io_err(root))?;

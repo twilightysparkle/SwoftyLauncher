@@ -100,6 +100,9 @@ pub struct CareerNeeds {
     /// no such mode to load the career into.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missing_mode: Option<String>,
+    /// The career's mode is one no loaded mode claimed and no installed addon gives, so the game cannot load it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unowned: bool,
 }
 
 const STOCK_MODES: [&str; 3] = ["", "driver_career", "my_team"];
@@ -182,6 +185,81 @@ pub fn mark_missing_modes(
                 key: key.clone(),
                 mode_label: name.clone(),
                 missing_mode: Some(name),
+                ..CareerNeeds::default()
+            }),
+        }
+    }
+}
+
+/// The mode suffixes an addon's career setup pages and hub tab name: `sw_progressive` for the route
+/// `career_wizard_driver_career_sw_progressive`, `career_wizard_my_team_sw_progressive` and the data group
+/// `f1_career_sw_progressive_mt`.
+fn claimed_suffixes(m: &AddonManifest) -> Vec<String> {
+    let routes = [&m.career_setup, &m.career_setup_my_team]
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            [
+                "career_wizard_driver_career_",
+                "career_wizard_my_team_career_",
+                "career_wizard_my_team_",
+            ]
+            .iter()
+            .find_map(|p| c.route.strip_prefix(p))
+            .map(str::to_owned)
+        });
+    let group = m.hub_tab.iter().filter_map(|h| {
+        let g = h.data_group.strip_prefix("f1_career_")?;
+        Some(g.strip_suffix("_mt").unwrap_or(g).to_owned())
+    });
+    routes.chain(group).collect()
+}
+
+/// The mode suffixes the installed addons give their careers: the ones their setup pages and hub tab name, and the
+/// ones the career index records an installed addon as the owner of (see [`unowned_mode`]).
+pub fn given_suffixes(
+    installed: &BTreeMap<String, AddonManifest>,
+    owners: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let recorded = owners
+        .iter()
+        .filter(|(_, id)| installed.contains_key(*id))
+        .map(|(suffix, _)| suffix.clone());
+    installed
+        .values()
+        .flat_map(claimed_suffixes)
+        .chain(recorded)
+        .collect()
+}
+
+/// Whether `mode` is an addon's mode (`driver_career_progressive`) that none of the `given` suffixes of the installed
+/// addons names. The two stock modes and the game's own year modes are never unowned.
+pub fn unowned_mode(mode: &str, given: &[String]) -> bool {
+    mode_suffix(mode)
+        .filter(|s| !is_stock_suffix(s))
+        .is_some_and(|s| !given.iter().any(|g| g == s))
+}
+
+/// Marks each career of `kept` (by save slot key and mode) whose mode the save holds as a container no loaded mode
+/// claimed, and that no installed addon gives, so the game has no mode to load it into. A mode an installed addon
+/// gives is left to [`mark_missing_modes`]: that addon is off.
+pub fn mark_unowned_modes(
+    needs: &mut Vec<CareerNeeds>,
+    kept: &[(String, String)],
+    installed: &BTreeMap<String, AddonManifest>,
+    owners: &BTreeMap<String, String>,
+) {
+    let given = given_suffixes(installed, owners);
+    for (key, mode) in kept {
+        if !unowned_mode(mode, &given) {
+            continue;
+        }
+        match needs.iter_mut().find(|n| &n.key == key) {
+            Some(n) if n.missing_mode.is_none() => n.unowned = true,
+            Some(_) => {}
+            None => needs.push(CareerNeeds {
+                key: key.clone(),
+                unowned: true,
                 ..CareerNeeds::default()
             }),
         }
@@ -293,6 +371,7 @@ pub fn resume_needs(
                 addons,
                 missing_rows: missing_rows(c, rows, installed),
                 missing_mode: None,
+                unowned: false,
             })
         })
         .collect()

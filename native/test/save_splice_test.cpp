@@ -301,6 +301,20 @@ int main()
     expect(by.count("driver_career_26") && *by["driver_career_26"] == *stock26, "a registered container is unchanged");
     expect(!owed.pending(), "the owed count was paid");
 
+    store.remove("driver_career_progressive");
+    expect(store.size() == 1 && store.total() == n.bytes.size(), "a removed container leaves the store and its total");
+    auto without = containers_block({{"driver_career_26", stock26.get()}}, store, owed, &result, true);
+    Bag after;
+    expect(read_block(without, after) && after.bags.size() == 2,
+           "the next save writes the registered and the one kept container only");
+    bool still = false;
+    for (auto &[k, v] : after.bags)
+        still |= k == "driver_career_progressive";
+    expect(!still, "a removed container is not written back");
+    store.remove("driver_career_progressive");
+    expect(store.size() == 1, "removing a container the store does not hold changes nothing");
+    expect(store.add("driver_career_progressive", p.bytes) == sp::Add::kept, "a removed container can be put back");
+
     auto plain = containers_block({{"driver_career_26", stock26.get()}}, store, owed, &result, false);
     Bag stock;
     expect(read_block(plain, stock) && stock.bags.size() == 1, "without the splice the block is the stock one");

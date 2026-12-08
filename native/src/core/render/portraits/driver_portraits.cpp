@@ -23,6 +23,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -52,7 +53,7 @@ std::map<std::string, uint64_t> versions;
 struct Image {
     ComPtr<ID3D12Resource> resource;
     unsigned width{}, height{}, format{};
-    uint64_t revision{}, serial{}, used{};
+    uint64_t revision{}, serial{}, used{}, at{};
     std::vector<uint8_t> rgba;
 };
 std::map<std::string, Image> images;
@@ -190,7 +191,7 @@ void poll()
                 image.serial = job.serial;
                 image.rgba = std::move(rgba);
                 image.revision = ++image_revision;
-                image.used = GetTickCount64();
+                image.used = image.at = GetTickCount64();
                 trace("captured '%s': %ux%u format=%u list=%u states=0x%x->0x%x serial=%llu cached=%zu alpha 0:%u 255:%u "
                       "other:%u mean rgb %llu %llu %llu",
                       job.name.c_str(), w, h, job.format, job.list_type, job.before, job.after, (unsigned long long)job.serial,
@@ -363,53 +364,98 @@ inline constexpr runtime::build_proof::Gate VM_GATE{"the driver portraits' view 
 struct Mapped {
     uint64_t at = 0, serial = 0;
     int status = SWOFTY_ASSET_UNAVAILABLE;
-    std::string reference;
+    std::string reference, why;
     uint32_t driver = 0;
+    bool absent = false;
 };
 std::mutex map_mu;
 Mapped mapped[SWOFTY_LIVE_MAX_CARS];
 std::map<uint64_t, std::string> map_logged;
+std::map<uint32_t, std::string> eliminated;
+std::set<std::string> miss_logged;
+uint64_t eliminated_serial = 0;
 
-int lookup(uint32_t vehicle, std::string &reference, uint32_t &driver_key)
+// A rundown portrait counts in the elimination when it was captured within this many ticks of another car's (the game
+// renders the grid's in one burst of about 20 s while the race loads; other 600 x 800 renders come minutes apart).
+constexpr uint64_t ELIMINATION_MARGIN_MS = 10000;
+
+// The car's driver and the view model leaf the game wrote its rundown portrait to; on a miss, m.why says which step
+// found nothing (m.absent when no session entrant drives the vehicle).
+void lookup(uint32_t vehicle, Mapped &m)
 {
     namespace ids = swofty_core::live::entrant_ids;
     namespace ur = frontend::ui_registry;
     ids::Ids car;
     std::string why;
     const auto read = ids::read_car(vehicle, car, &why);
-    if (read != ids::Read::ok || !car.driver_read || car.driver == ids::NONE)
-        return SWOFTY_ASSET_UNAVAILABLE;
-    driver_key = uint32_t(car.driver_domain) | uint32_t(car.driver) << 16;
-    if (!runtime::proven(VM_GATE) || !swofty::game::g_Vm_Registry.address())
-        return SWOFTY_ASSET_UNAVAILABLE;
+    if (read == ids::Read::no_entrant) {
+        m.absent = true;
+        m.why = "no session entrant drives it";
+        return;
+    }
+    if (read != ids::Read::ok) {
+        m.why = "its session entrant is not read" + (why.empty() ? std::string() : ": " + why);
+        return;
+    }
+    if (!car.driver_read || car.driver == ids::NONE) {
+        m.why = car.driver_read ? "its session entrant names no driver" : "its entrant's driver is not read on this build";
+        return;
+    }
+    m.driver = uint32_t(car.driver_domain) | uint32_t(car.driver) << 16;
+    char key[16];
+    std::snprintf(key, sizeof key, "0x%08x", m.driver);
+    if (!runtime::proven(VM_GATE) || !swofty::game::g_Vm_Registry.address()) {
+        m.why = std::string("driver ") + key + ": the view model lookup is not proven on this build";
+        return;
+    }
     const uint64_t base = swofty::api->module_base(), reg = uint64_t(*swofty::game::g_Vm_Registry);
     const ur::Layout lay = frontend::player_name::registry_layout(runtime::running_build(), base);
-    if (!lay.object_vt || !reg)
-        return SWOFTY_ASSET_UNAVAILABLE;
+    if (!lay.object_vt || !reg) {
+        m.why = std::string("driver ") + key + ": the view model registry is not up";
+        return;
+    }
     auto rd = [](uint64_t at, void *out, size_t n) { return frontend::player_name::registry_read(at, out, n); };
     struct Leaf {
         std::optional<data::Path> path;
         std::optional<std::string> name;
         bool srgb = false;
+        std::string miss;
     } leaves[2];
     for (size_t set = 0; set < 2; set++) {
         auto &leaf = leaves[set];
         leaf.path = data::path(car.driver_domain, car.driver, set);
-        if (!leaf.path)
-            return SWOFTY_ASSET_UNAVAILABLE;
+        if (!leaf.path) {
+            m.why = std::string("driver ") + key + ": no view model list for driver domain " + std::to_string(car.driver_domain) +
+                    " index " + std::to_string(car.driver);
+            return;
+        }
         const ur::Step steps[] = {{ur::djb2(leaf.path->list)},
                                   {0, true, leaf.path->index},
                                   {ur::djb2("textures")},
                                   {ur::djb2(leaf.path->set)},
                                   {ur::djb2("Thumbnail")}};
         std::string value;
-        if (ur::string_at(rd, reg, lay, steps, std::size(steps), value) == ur::Lookup::ok)
+        ur::Reach reach;
+        const auto found = ur::string_at(rd, reg, lay, steps, std::size(steps), value, {}, &reach);
+        if (found == ur::Lookup::ok) {
             leaf.name = data::resource(value, &leaf.srgb);
+            if (!leaf.name)
+                leaf.miss = data::leaf_path(*leaf.path) + " holds '" + value + "', not a render target pool name";
+        } else if (found == ur::Lookup::not_found || found == ur::Lookup::not_string)
+            leaf.miss = data::miss(*leaf.path, reach.steps, reach.list_size, reach.kind);
+        else
+            leaf.miss = found == ur::Lookup::no_root ? std::string("the view model has no root")
+                                                     : "a view model read failed on the way to " + data::leaf_path(*leaf.path);
     }
     const Leaf &use = leaves[0].name ? leaves[0] : leaves[1];
-    if (!use.name)
-        return SWOFTY_ASSET_UNAVAILABLE;
-    reference = *use.name;
+    if (!use.name) {
+        m.why = std::string("driver ") + key + ": " + leaves[0].miss +
+                (leaves[1].miss == leaves[0].miss ? std::string() : "; " + leaves[1].miss);
+        return;
+    }
+    m.status = SWOFTY_ASSET_OK;
+    m.reference = *use.name;
+    const uint32_t driver_key = m.driver;
     std::lock_guard guard(map_mu);
     auto &said = map_logged[uint64_t(vehicle) << 32 | driver_key];
     if (said != *use.name && map_logged.size() < 256) {
@@ -425,7 +471,103 @@ int lookup(uint32_t vehicle, std::string &reference, uint32_t &driver_key)
             trace("car %u: driver %s[%u] holds both GridRundownLeft '%s' and GridRundownRight '%s'; using GridRundownLeft",
                   vehicle, use.path->list, use.path->index, leaves[0].name->c_str(), leaves[1].name->c_str());
     }
-    return SWOFTY_ASSET_OK;
+}
+
+// The portrait the elimination gave this car earlier in the session, while its pixels are held. Called with map_mu held.
+bool kept(uint32_t vehicle, uint64_t serial, Mapped &m)
+{
+    if (eliminated_serial != serial) {
+        eliminated.clear();
+        eliminated_serial = serial;
+    }
+    auto it = eliminated.find(vehicle);
+    if (it == eliminated.end())
+        return false;
+    bool held;
+    {
+        std::lock_guard g(mu);
+        held = images.contains(it->second);
+    }
+    if (!held) {
+        eliminated.erase(it);
+        return false;
+    }
+    m.status = SWOFTY_ASSET_OK;
+    m.reference = it->second;
+    return true;
+}
+
+// The car's lookup (or the portrait the elimination gave it), at most a second old; refreshed tells whether this call ran it.
+Mapped current(uint32_t vehicle, uint64_t now, uint64_t serial, bool *refreshed = nullptr)
+{
+    Mapped m;
+    {
+        std::lock_guard guard(map_mu);
+        m = mapped[vehicle];
+    }
+    const bool stale = !m.at || m.serial != serial || now - m.at >= 1000;
+    if (refreshed)
+        *refreshed = stale;
+    if (stale) {
+        m = Mapped{};
+        m.at = now;
+        m.serial = serial;
+        lookup(vehicle, m);
+        std::lock_guard guard(map_mu);
+        if (m.status != SWOFTY_ASSET_OK && !m.absent)
+            kept(vehicle, serial, m);
+        mapped[vehicle] = m;
+    }
+    return m;
+}
+
+// A car whose driver leaf gives no portrait (a driver the player created has none on the view model path the others
+// use) takes the one rundown portrait of the race load that no other car names, and keeps it for the session. Once
+// there is a rundown to match against, the failed step is logged once per car and session, and the match once more.
+void eliminate(uint32_t vehicle, Mapped &m, uint64_t now, uint64_t serial)
+{
+    std::vector<data::Shot> shots;
+    {
+        std::lock_guard guard(mu);
+        for (auto &[name, image] : images)
+            if (data::rundown_shape(image.width, image.height))
+                shots.push_back({name, image.width, image.height, image.at});
+    }
+    if (shots.empty())
+        return;
+    std::vector<data::Car> cars;
+    for (uint32_t v = 0; v < SWOFTY_LIVE_MAX_CARS; v++) {
+        const Mapped o = v == vehicle ? m : current(v, now, serial);
+        if (o.absent)
+            continue;
+        data::Car c{v, std::nullopt};
+        if (o.status == SWOFTY_ASSET_OK)
+            c.reference = o.reference;
+        cars.push_back(std::move(c));
+    }
+    std::string why;
+    const auto found = data::by_elimination(vehicle, cars, shots, ELIMINATION_MARGIN_MS, why);
+    std::lock_guard guard(map_mu);
+    if (found) {
+        if (eliminated_serial != serial) {
+            eliminated.clear();
+            eliminated_serial = serial;
+        }
+        eliminated[vehicle] = *found;
+        m.status = SWOFTY_ASSET_OK;
+        m.reference = *found;
+    }
+    if (!found && why.empty())
+        return;
+    const std::string line = std::to_string(vehicle) + ": " + m.why + (found ? "; '" + *found + "'" : std::string());
+    if (miss_logged.size() < 256 && miss_logged.insert(line).second) {
+        if (found)
+            trace("car %u: no portrait on its driver's leaf (%s); the one rundown portrait of the race load no other car "
+                  "names, '%s', is its own",
+                  vehicle, m.why.c_str(), found->c_str());
+        else
+            trace("car %u: no portrait: %s; not matched by elimination: %s", vehicle, m.why.c_str(), why.c_str());
+    }
 }
 
 }
@@ -471,18 +613,15 @@ int driver_portrait(uint32_t vehicle, char *reference, uint32_t cap)
         return SWOFTY_ASSET_INVALID;
     reference[0] = 0;
     const uint64_t now = GetTickCount64(), serial = runtime::session_serial();
-    Mapped m;
-    {
-        std::lock_guard guard(map_mu);
-        m = mapped[vehicle];
-    }
-    if (!m.at || m.serial != serial || now - m.at >= 1000) {
-        m = Mapped{};
-        m.at = now;
-        m.serial = serial;
-        m.status = lookup(vehicle, m.reference, m.driver);
-        std::lock_guard guard(map_mu);
-        mapped[vehicle] = m;
+    bool refreshed = false;
+    Mapped m = current(vehicle, now, serial, &refreshed);
+    if (refreshed && m.status != SWOFTY_ASSET_OK && !m.absent) {
+        eliminate(vehicle, m, now, serial);
+        if (m.status == SWOFTY_ASSET_OK) {
+            std::lock_guard guard(map_mu);
+            if (mapped[vehicle].at == m.at)
+                mapped[vehicle] = m;
+        }
     }
     if (m.status != SWOFTY_ASSET_OK)
         return m.status;
@@ -519,6 +658,8 @@ void session_unloaded()
     for (auto &m : mapped)
         m = Mapped{};
     map_logged.clear();
+    eliminated.clear();
+    miss_logged.clear();
 }
 
 const SwoftyLiveImages *live_images()

@@ -42,6 +42,11 @@ static void groups()
     expect(rl::group_needs_write("f1_career_1990", "f1_career_2026"), "a differing group is written");
     expect(!rl::group_needs_write("f1_career_1990", "f1_career_1990"), "a matching group is left alone");
     expect(!rl::group_needs_write("", "f1_career_2026"), "an unknown career never writes the group");
+    expect(rl::group_needs_write("f1_career_2025", "f1_career_sw_progressive_mt"),
+           "a stock row after a my team tile's group writes the row's group before the continue screen's lookup");
+    expect(rl::group_needs_write("f1_career_2025", "f1_career_sw_progressive"),
+           "a stock row after a driver tile's group writes the row's group");
+    expect(rl::group_needs_write("f1_career_sw_progressive", ""), "an emptied wizard group is written");
     expect(rl::suffix_for("f1_career_2025", "x") == "25" && rl::suffix_for("f1_career_2026", "") == "26",
            "stock groups have their own suffix");
     expect(rl::suffix_for("f1_career_1990", "90") == "90" && rl::suffix_for("f1_career_1990", "").empty(),

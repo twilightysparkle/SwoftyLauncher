@@ -44,6 +44,15 @@
       "default": true,
       "binds": "native",
       "multiplayer": "cosmetic"
+    },
+    {
+      "id": "hud_editor",
+      "type": "toggle",
+      "label": "HUD editor",
+      "description": "Use SwoftyMod's HUD editor overlay in OSD Customisation. Off keeps the game's vanilla OSD Customisation untouched. Applies the next time you press Play.",
+      "default": true,
+      "binds": "native",
+      "multiplayer": "cosmetic"
     }
   ],
   "operations": {

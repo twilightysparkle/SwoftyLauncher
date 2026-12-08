@@ -240,6 +240,49 @@ impl Shell {
         cx.notify();
     }
 
+    pub(super) fn remove_kept_mode(
+        &mut self,
+        source: &str,
+        mode: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.saves.game_running {
+            return;
+        }
+        let root = self.store.root.clone();
+        let plain = swofty_core::saves::plain::Plain::of_source(&root, source);
+        let note = match plain
+            .newest()
+            .ok_or_else(|| swofty_core::Error::Other("the plain store has no generation".to_owned()))
+            .and_then(|m| plain.remove_mode(m.generation, mode, vault::now()))
+        {
+            Ok(asked) => {
+                crate::app::app_log::note(&format!(
+                    "saves: asked the core to remove {} at the next Play, after a backup in {}",
+                    asked
+                        .iter()
+                        .map(|r| r.container.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" and "),
+                    plain.root.join(swofty_core::saves::plain::REMOVED).display()
+                ));
+                Notification::success(trf!(
+                    "{mode} leaves the save the next time you press Play. A copy is kept in {folder}.",
+                    mode = swofty_core::saves::vault::careers::mode_label(Some(mode)),
+                    folder = plain.root.join(swofty_core::saves::plain::REMOVED).display()
+                ))
+            }
+            Err(e) => {
+                crate::app::app_log::action("remove a kept career").failed(&e);
+                Notification::warning(trf!("The career was not removed: {error}", error = e))
+            }
+        };
+        window.notify(note, cx);
+        super::SavesPage::refresh(self, cx);
+        cx.notify();
+    }
+
     pub(super) fn pin_version(&mut self, source: &str, id: &str, pinned: bool, cx: &mut Context<Self>) {
         let root = self.store.root.clone();
         let done = Vault::open(&root, source).and_then(|v| match pinned {

@@ -507,6 +507,21 @@ driver_career_progressive	0x0123456789abcdef	Jacob Nardella	2026-11-19 10:02 UTC
 $ swofty saves restore-career driver_career_progressive --generation 37
 ```
 
+### Remove a kept career
+
+A mode whose containers the newest generation holds as kept ones (no loaded mode claimed them) and that no installed addon gives (its setup pages, hub tab and the career index's recorded owner name no installed addon) shows the pill **From an add-on that isn't installed** and a **Remove** button. The splice keeps such containers forever, and the game's own Delete cannot reach them, so **Remove** is the way to drop one. The in-game Resume Career list marks the same careers **From an add-on that isn't installed** and does not load them (`loadable: false`).
+
+**Remove** does not need F1 25 to be closed once the game is not running, and it works like a restore. It pins the newest generation (`pins.json`, reason `removed`), copies both halves into `plain/removed/<time>-<mode>/` and writes a request for each half with `remove: true`; `generation` names the backed up one and nothing is read from it:
+
+```json
+{"schema":1,"requests":[
+  {"id":"x1795000000-gm_driver_career_progressive","generation":41,"container":"gm_driver_career_progressive","replace":false,"remove":true},
+  {"id":"x1795000000-driver_career_progressive_SaveSlotGameModeComponent","generation":41,"container":"driver_career_progressive_SaveSlotGameModeComponent","replace":false,"remove":true}
+]}
+```
+
+At the next profile load the core drops a container it holds as a kept one from the splice's store, so the next profile save does not write it back, and answers `removed the kept <name>; the next profile save does not write it back`. A container a loaded mode claims is refused (`only a kept container is removed`), and one the save no longer holds is answered as done. A removal is undone from the backup: `swofty saves restore-career driver_career_progressive --generation 41` puts both halves back at the next Play, as long as the pinned generation stays.
+
 The whole-save restore (`swofty saves restore`, and **Restore** on a version in the list) stays as the fallback: it needs F1 25 and Steam (or the EA app) closed, and replaces every container.
 
 ### Steam Cloud status

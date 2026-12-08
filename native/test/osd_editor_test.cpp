@@ -1202,8 +1202,22 @@ static void preview(const char *out_dir)
         std::printf("wrote %s\n", path.c_str());
 }
 
+static void editor_gate_test()
+{
+    expect(!std::strcmp(o::PLAYER_OPTION, "hud_editor"), "core toggle id is hud_editor");
+    expect(o::editor_gate(false, o::Toggle::unset).on, "editor defaults on when settings.json lacks hud_editor");
+    expect(o::editor_gate(false, o::Toggle::on).on, "editor stays on when hud_editor is on");
+    o::Gate off = o::editor_gate(false, o::Toggle::off);
+    expect(!off.on && std::strstr(off.why, "settings") != nullptr, "hud_editor=false disables the HUD editor");
+    o::Gate env = o::editor_gate(true, o::Toggle::on);
+    expect(!env.on && std::strstr(env.why, "SWOFTY_OSD_EDITOR=0") != nullptr,
+           "SWOFTY_OSD_EDITOR=0 disables the HUD editor even when hud_editor is on");
+    expect(!o::editor_gate(true, o::Toggle::off).on, "both off still disables the HUD editor");
+}
+
 int main(int argc, char **argv)
 {
+    editor_gate_test();
     keys();
     composition();
     saved_base();

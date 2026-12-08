@@ -126,6 +126,7 @@ bool pressed(size_t index)
     std::string group =
         group_choice(e->group, career::content::group_of_mode(e->game_mode), runtime::career_saves_content_for_slot(e->key));
     select_content(index, group);
+    set_wizard_group_early(index, group, suffix_for(group, career::content::suffix_of_group(group)));
     Selection sel;
     if (!select(runtime::career_listed_slots(), *e, sel)) {
         swofty::log("[career] resume screen: row %zu (%s, key %s): no such career in the save slots the core listed; the stock "

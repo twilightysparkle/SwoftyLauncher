@@ -453,7 +453,7 @@ fn the_page_groups_careers_by_mode_and_restores_both_halves_from_one_generation(
         Some("s1"),
         &halves(&[("0x0a", "Jacob"), ("0x0b", "Ada")]),
     );
-    let view = super::plain::build_plain(&d, "launcher-p").unwrap();
+    let view = super::plain::build_plain(&d, "launcher-p", &[]).unwrap();
     assert_eq!(view.generation, 2);
     assert_eq!(view.careers.len(), 3);
     let modes: Vec<&str> = view.modes.iter().map(|m| m.mode.as_str()).collect();
@@ -473,7 +473,7 @@ fn the_page_groups_careers_by_mode_and_restores_both_halves_from_one_generation(
         .unwrap();
     assert_eq!(asked.len(), 2);
     assert!(asked.iter().all(|r| r.generation == 1));
-    let view = super::plain::build_plain(&d, "launcher-p").unwrap();
+    let view = super::plain::build_plain(&d, "launcher-p", &[]).unwrap();
     assert!(view.modes[0].waiting && !view.modes[1].waiting);
     assert!(view.waiting_line().is_some());
     std::fs::write(
@@ -482,12 +482,59 @@ fn the_page_groups_careers_by_mode_and_restores_both_halves_from_one_generation(
     )
     .unwrap();
     assert!(
-        super::plain::build_plain(&d, "launcher-p")
+        super::plain::build_plain(&d, "launcher-p", &[])
             .unwrap()
             .answer_line()
             .unwrap()
             .contains("1 career(s)")
     );
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn a_kept_mode_no_addon_gives_can_be_removed_and_the_page_shows_the_removal_waiting() {
+    let d = std::env::temp_dir().join(format!("swofty-launcher-saves-remove-{}", std::process::id()));
+    std::fs::remove_dir_all(&d).ok();
+    let root = d.join("saves").join("p").join("plain");
+    let halves: Vec<(&'static str, &'static str, Slots<'static>)> = vec![
+        ("gm_driver_career_progressive", "kept", &[("0x0a", "Old")]),
+        ("driver_career_progressive_SaveSlotGameModeComponent", "kept", &[]),
+        ("gm_driver_career", "game", &[("0x01", "Stock")]),
+        ("driver_career_SaveSlotGameModeComponent", "game", &[]),
+    ];
+    write_generation(&root, 1, "save", Some("s1"), &halves);
+    let view = super::plain::build_plain(&d, "launcher-p", &[]).unwrap();
+    let old = view
+        .modes
+        .iter()
+        .find(|m| m.mode == "driver_career_progressive")
+        .unwrap();
+    let stock = view.modes.iter().find(|m| m.mode == "driver_career").unwrap();
+    assert!(
+        old.unowned && !old.removing,
+        "nothing gives the old Progressive mode"
+    );
+    assert!(!stock.unowned, "a mode the game claims is never removable");
+    let given = ["progressive".to_owned()];
+    let view = super::plain::build_plain(&d, "launcher-p", &given).unwrap();
+    assert!(
+        !view.modes.iter().any(|m| m.unowned),
+        "an installed addon that gives the mode keeps it"
+    );
+
+    let plain = swofty_core::saves::plain::Plain::of_source(&d, "launcher-p");
+    assert!(plain.remove_mode(1, "driver_career", 5).is_err());
+    let asked = plain.remove_mode(1, "driver_career_progressive", 6).unwrap();
+    assert_eq!(asked.len(), 2);
+    assert!(asked.iter().all(|r| r.remove));
+    let view = super::plain::build_plain(&d, "launcher-p", &[]).unwrap();
+    let old = view
+        .modes
+        .iter()
+        .find(|m| m.mode == "driver_career_progressive")
+        .unwrap();
+    assert!(old.removing && !old.waiting);
+    assert!(view.removing_line().is_some() && view.waiting_line().is_none());
     std::fs::remove_dir_all(&d).ok();
 }
 

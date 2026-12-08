@@ -66,7 +66,15 @@ pub(super) fn build_saves_untimed(
     let vault = loc.as_ref().and_then(|l| Vault::of(&root, l).ok());
     let game = crate::features::sections::game(store, install);
     let entries = card_careers(&root, store, game.as_ref(), &name);
-    let plain = loc.as_ref().and_then(|l| build_plain(&root, &l.source));
+    let given = {
+        let installed = store.addons().unwrap_or_default();
+        let index = swofty_core::stdlib::careers::read(&swofty_core::stdlib::careers::data_path(&root));
+        swofty_core::stdlib::careers::given_suffixes(
+            &installed,
+            &swofty_core::stdlib::careers::mode_owners(&index),
+        )
+    };
+    let plain = loc.as_ref().and_then(|l| build_plain(&root, &l.source, &given));
     let snaps = vault.as_ref().and_then(|v| v.list().ok()).unwrap_or_default();
     let has_save = loc.as_ref().is_some_and(launcher_saves::has_files);
     let imported = (has_save && entries.is_empty() && (vanilla || own_store)).then(|| match vanilla {

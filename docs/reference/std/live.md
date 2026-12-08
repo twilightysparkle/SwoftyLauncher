@@ -341,9 +341,9 @@ void on_frame(double)
 
 `camera` is the camera the game sets on its first viewport, the same value as the `[view] kind=…` log lines: while driving, the on-board camera the player picked (`SWOFTY_LIVE_CAMERA_COCKPIT`, `_TCAM` the TV pod, `_TCAM_OFFSET` the offset TV pod, `_CHASE_NEAR`, `_CHASE_FAR`, `_NOSE`, `_NOSE_ALT`, `_WING`), and `_TRACKSIDE`, `_REVERSE_POD` or `_OTHER` for the trackside, rear-view and cinematic cameras. It changes on the frame the game switches cameras, from the pause menu, the camera button or the game itself (the camera it starts a session on). An engine sound or an overlay that differs between the cockpit and the outside cameras reads `live::camera_in_cockpit(*s)`. `SWOFTY_LIVE_SHAVE_CAMERA` is clear in menus and before the core has seen a camera.
 
-The game's MFD sits in the bottom right of the screen, and its tallest pages (an addon page with many rows) reach up to the middle of the screen. An overlay drawn in that corner moves or hides while `live::mfd_open(*s)` is true, so the MFD stays readable. `mfd_panel` is the game's `m_mfdPanelIndex` from its UDP telemetry, so the bit is clear while the game's UDP output is off; in a race 0 is the car setup page, 1 pits, 2 damage, 3 engine, 4 temperatures, and the pages after those (addon pages among them) count on from 5.
+The game's MFD sits in the bottom right of the screen, and its tallest pages (an addon page with many rows) reach up to the middle of the screen. An overlay drawn in that corner moves or hides while `live::mfd_open(*s)` is true, so the MFD stays readable. `mfd_panel` is the value the game sends as `m_mfdPanelIndex` in its UDP telemetry. The core reads it from the game's MFD system where the MFD panel group reads ([When a group reads](#when-a-group-reads)), so it does not need the game's UDP output, and from the UDP packet where that group is off; the bit is clear only when neither source has it. In a race 0 is the car setup page, 1 pits, 2 damage, 3 engine, 4 temperatures, and the pages after those (addon pages among them) count on from 5.
 
-`suggested_gear` is the game's `m_suggestedGear` from the same packet: the gear its suggested gear HUD shows the player, 1 to 8, and 0 between the track's suggestion zones. The game suggests a gear only with the gearbox assist on Manual and Suggested Gear, so with any other gearbox assist the value stays 0 while the bit is set. Draw a suggested gear only while `live::suggested_gear(*s)` has a value.
+`suggested_gear` is the value the game sends as `m_suggestedGear` in the same packet, read from the game's suggested gear object and the player's gearbox assist where the suggested gear group reads, else from the packet: the gear its suggested gear HUD shows the player, 1 to 8, and 0 between the track's suggestion zones. The game suggests a gear only with the gearbox assist on Manual and Suggested Gear, so with any other gearbox assist the value stays 0 while the bit is set. Draw a suggested gear only while `live::suggested_gear(*s)` has a value.
 
 The watched car follows the spectator director only while the spectator HUD is up. The safety car cinematic and the winner sequence also switch the director on, and those do not count. A red flag is reported when the game's red flag system says so, or when every marshal zone reads red; the game's own byte stayed 0 through a red flag in a race, so the zones are the second witness. The safety car value is 0 while a red flag is out, because the game's byte also reads 1 then.
 
@@ -488,6 +488,11 @@ How a car finds its portrait:
   `GridRundownRight`, where `<driver>` is `preloaded_drivers`, `custom_drivers` or `network_drivers` at the driver's
   index. The leaf holds `eaid://game_rtt_tex_NNNN.srv` or `_srgb.srv`; the reference is the render target's name without
   the view suffix. The answer is kept for a second per car.
+- **By elimination.** A car whose driver leaf holds no portrait (a driver the player created for a career has none
+  there) takes the one 600 x 800 portrait of the race load that no other car names, when every other car names its own.
+  The game renders the grid's portraits in one burst, so only portraits captured within 10 seconds of the others count.
+  The car keeps that portrait until the session unloads. Two such cars (two created drivers) get none. The core logs
+  once per car which step of the driver leaf's path found nothing and what the elimination decided.
 - **The pixels.** Armed, the core follows the D3D12 names of the game's render target pool (`eaid://game_rtt_tex_NNNN`)
   and copies a target to a readback buffer when the game moves it from being written to being read by shaders, while a
   session loads or runs or when it is 600 x 800 or 400 x 400. It keeps up to 40 portraits, R8G8B8A8 or B8G8R8A8 at most
@@ -570,7 +575,7 @@ assert(swofty::live::driver_portrait_image(1)->height == 800);
 
 ## When a group reads
 
-The core reads each group (car systems, ERS, progress, classification, timing, pit, pit lane, penalties, tyres, flags, controllers, spectator, game mode, team badges, rendered badges, driver names, track, grid, lap times, tyre wear, tyre age, session clock, race laps and the game's message bus) only when every site it needs resolves on the running build and its KB rows are verified. The two tests are the same one: the generated bindings export a site only for a row that is L2 or better with an independent `agree`, and the generated game headers declare a struct field under the same rule, so a group turns on by itself when its rows land and the headers are regenerated. The offsets the reader uses are tied to the generated structs with `static_assert`s, so a header that declares a field somewhere else fails the build.
+The core reads each group (car systems, ERS, progress, classification, timing, pit, pit lane, penalties, tyres, flags, controllers, spectator, game mode, team badges, rendered badges, driver names, track, grid, lap times, tyre wear, tyre age, session clock, race laps, MFD panel, suggested gear and the game's message bus) only when every site it needs resolves on the running build and its KB rows are verified. The two tests are the same one: the generated bindings export a site only for a row that is L2 or better with an independent `agree`, and the generated game headers declare a struct field under the same rule, so a group turns on by itself when its rows land and the headers are regenerated. The offsets the reader uses are tied to the generated structs with `static_assert`s, so a header that declares a field somewhere else fails the build.
 
 A group also needs its layout proven for the running build. The Steam build is the one the knowledge base describes. The EA App build (PE timestamp 1789128892) runs every group but driver names and rendered badges, because each struct field the groups read was compared against the Steam code that reads it, and every site they need resolves in the EA bindings set. One displacement differs and the core applies it for you: the game manager's progress system is at `+0x2a0` on EA and at `+0x2d0` on Steam, so the progress group (and everything the core derives from lap distance) reads that field at the right place on each build. A build in neither column, such as a future patch, runs no group at all.
 
@@ -586,10 +591,13 @@ A group also needs its layout proven for the running build. The Steam build is t
 | rendered badges | yes | no |
 | grid, lap times, tyre wear, tyre age | yes | no, layout not compared yet |
 | session clock, race laps | Steam 26566308 only | no |
+| MFD panel, suggested gear | yes, on by default | yes, on by default |
 
 Grid, lap times, tyre wear and tyre age read on the KB Steam build and on Steam 26566308; both EA App builds (the older one and 1.0.145) leave them off. Tyre wear also needs the wheel chain proof that tyre damage reads through. The session clock and race laps were read in game on Steam 26566308 only (practice, qualifying, sprint shootout and race against the UDP Session packet); every other build leaves them off and reads the UDP values.
 
-A group that is yes still waits for its rows, as above, and the EA proof is static: it compares code, so run an EA race with `SWOFTY_TELEMETRY_VERIFY=1` once to compare the values with the game's UDP output. A group with any site that does not resolve stays off even with `SWOFTY_LIVE_FORCE=1`, which reads the groups whose sites resolve without waiting for verification, and on EA also without waiting for the layout proof; use it on a test machine to produce the evidence that verifies them, together with `SWOFTY_TELEMETRY_VERIFY=1` (see [Telemetry](./telemetry#memory-source)).
+The MFD panel and suggested gear groups read what the game's UDP Car Telemetry builder reads, the way it reads it: the first `osd_mfd` instance of the MFD system with an open panel group gives the panel index, and the suggested gear is the player's slot of the suggested gear object while the profile's gearbox assist is Manual and Suggested Gear (0 with any other). The builder is the same code on the KB Steam build, Steam 26566308, EA 1.0.145 and the older EA build, so both groups read by default on all four. That rests on static RE alone: the owner waived the independent `agree` and the in-game check on 2026-12-08, so their agree rows and field proofs record that waiver, not a second review, and neither group has been compared with UDP in game yet. While the game's UDP output is on, the core compares each value with the newest Car Telemetry packet; a value whose memory read disagrees with UDP for half a second reads UDP from then on until the game restarts. With the UDP output off, or a memory read that fails, the value comes from memory or UDP as the group allows. When an online lobby limits the gearbox assist, the builder clamps the profile's value through a call the memory read cannot repeat, so the read uses the profile's value.
+
+A group that is yes may still wait for its rows, and the EA proof is static: it compares code, so run an EA race with `SWOFTY_TELEMETRY_VERIFY=1` once to compare the values with the game's UDP output. A group with any site that does not resolve stays off even with `SWOFTY_LIVE_FORCE=1`, which reads the groups whose sites resolve without waiting for verification, and on EA also without waiting for the layout proof; use it on a test machine to produce the evidence that verifies them, together with `SWOFTY_TELEMETRY_VERIFY=1` (see [Telemetry](./telemetry#memory-source)).
 
 The player car comes from the controller system (the car whose active controller is the human one); `CarLive.is_ai` selects the physics rate and reads 1 for every car in a grid snapshot, so it is not used to find the player. With the controllers group off the player is unknown (`player` is -1) until it is.
 
@@ -610,8 +618,8 @@ The values below have no verified memory source. The core decodes them from the 
 | `safety_car_phase` | `SHAVE_SAFETY_CAR_PHASE` | Event `SCAR` `eventType` | yes | yes |
 | `drs_enabled`, `drs_reason` | `SHAVE_DRS` | Event `DRSE`, `DRSD` (`reason` in 2025) | yes | yes |
 | `start_lights` | `SHAVE_START_LIGHTS` | Event `STLG` `numLights`, `LGOT` | yes | yes |
-| `mfd_panel` | `SHAVE_MFD` | Car Telemetry (6) `m_mfdPanelIndex` | yes | yes |
-| `suggested_gear` | `SHAVE_SUGGESTED_GEAR` | Car Telemetry (6) `m_suggestedGear` | yes | yes |
+| `mfd_panel` | `SHAVE_MFD` | memory: the MFD system's `osd_mfd` panel (the MFD panel group); else Car Telemetry (6) `m_mfdPanelIndex` | yes | yes |
+| `suggested_gear` | `SHAVE_SUGGESTED_GEAR` | memory: the suggested gear object and the gearbox assist (the suggested gear group); else Car Telemetry (6) `m_suggestedGear` | yes | yes |
 | `fastest_lap_*` | `SHAVE_FASTEST_LAP` | memory: the lowest `best_lap_ms` of every car while lap times read (Steam); else Event `FTLP` | yes | yes |
 | `driver_status` | `HAVE_DRIVER_STATUS` | Lap Data (2) `m_driverStatus` | yes | yes |
 | `pit_lane_*`, `pit_stop_ms` | `HAVE_PIT_TIMING` | Lap Data (2) `m_pitLaneTimerActive`, `m_pitLaneTimeInLaneInMS`, `m_pitStopTimerInMS` | yes | yes |
@@ -629,6 +637,19 @@ The car index of a UDP packet is taken as the vehicle id, as for the telemetry f
 
 ```text
 [live] reading the session clock, lap count, race control messages, DRS, pit timing, identity, the MFD panel and the suggested gear from the game's UDP packets (format 2025)
+```
+
+The line leaves out the MFD panel or the suggested gear when its group reads memory. While the game's UDP output is on (a Car Telemetry packet at most 300 ms old, with paused time left out), the core compares the memory MFD panel and suggested gear with the newest Car Telemetry packet. A mismatch that lasts half a second (the packet trails the memory read by a frame at each change) switches that value to UDP and is logged once:
+
+```text
+[live] suggested gear: memory read 4 and UDP 3 for 500 ms; it reads UDP from now on
+```
+
+With `SWOFTY_TELEMETRY_VERIFY=1` the core also logs each value once the two agree on it:
+
+```text
+[live] verify mfd panel: memory and UDP read 255
+[live] verify mfd panel: memory and UDP read 3
 ```
 
 ## Not read yet

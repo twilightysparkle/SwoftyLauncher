@@ -24,14 +24,14 @@ pub use index_file::{
     data_path, forget, keep, kept_ids, migrate, parse, read, rename_profile, replace_profile, sync,
 };
 pub use list::{
-    ListSave, READY as SEVERITY_READY, ResumeRow, RowAddon, VERSION as SEVERITY_VERSION, date_text,
-    list_save, resume_list_for, resume_rows, save_file_careers, wanted as resume_list_wanted,
+    ListSave, READY as SEVERITY_READY, ResumeRow, RowAddon, UNOWNED_TEXT, VERSION as SEVERITY_VERSION,
+    date_text, list_save, resume_list_for, resume_rows, save_file_careers, wanted as resume_list_wanted,
 };
 pub use play::{in_save_of, missing, needing, play_line, stop_line, unowned_line};
 pub use record::{lost_cars, record_cars, record_session, refresh_versions};
 pub use resume::{
-    CareerNeeds, MissingRows, ResumeNeed, RowSet, mark_missing_modes, mode_owners, mode_suffix, of_profile,
-    resume_needs, session_needs,
+    CareerNeeds, MissingRows, ResumeNeed, RowSet, given_suffixes, mark_missing_modes, mark_unowned_modes,
+    mode_owners, mode_suffix, of_profile, resume_needs, session_needs, unowned_mode,
 };
 pub use rows::{Played, settle_rows, stock_max_for};
 

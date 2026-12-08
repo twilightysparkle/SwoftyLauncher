@@ -389,8 +389,8 @@ inline bool camera_in_cockpit(const Session &s)
     return has(s, SWOFTY_LIVE_SHAVE_CAMERA) && s.camera == SWOFTY_LIVE_CAMERA_COCKPIT;
 }
 
-// The panel open on the player's MFD, SWOFTY_LIVE_MFD_CLOSED while it is closed. Empty when the core cannot tell (the
-// game's UDP telemetry output is off, or a core without the read).
+// The panel open on the player's MFD, SWOFTY_LIVE_MFD_CLOSED while it is closed. Empty when the core cannot tell (its
+// memory read is off on this build and the game's UDP telemetry output is off, or a core without the read).
 inline std::optional<uint8_t> mfd_panel(const Session &s)
 {
     return has(s, SWOFTY_LIVE_SHAVE_MFD) ? std::optional<uint8_t>(s.mfd_panel) : std::nullopt;
@@ -400,8 +400,8 @@ inline std::optional<uint8_t> mfd_panel(const Session &s)
 inline bool mfd_open(const Session &s) { return has(s, SWOFTY_LIVE_SHAVE_MFD) && s.mfd_panel != SWOFTY_LIVE_MFD_CLOSED; }
 
 // The gear the game suggests to the player now, 1 to 8. Empty while it suggests none (between its suggestion zones,
-// or with a gearbox assist other than Manual and Suggested Gear) and when the core cannot tell (the game's UDP
-// telemetry output is off, or a core without the read).
+// or with a gearbox assist other than Manual and Suggested Gear) and when the core cannot tell (its memory read is off
+// on this build and the game's UDP telemetry output is off, or a core without the read).
 inline std::optional<uint8_t> suggested_gear(const Session &s)
 {
     return has(s, SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && s.suggested_gear >= 1 && s.suggested_gear <= 8

@@ -24,6 +24,8 @@ struct Added {
     bool injected_by_request = false;
     size_t careers = 0;
     uint64_t generation = 0;
+    // Drop the kept container `name` from the splice's store; bytes is empty.
+    bool remove = false;
 };
 
 // What a profile load works from: the newest save generation of a core session and the launcher's requests, taken at the start

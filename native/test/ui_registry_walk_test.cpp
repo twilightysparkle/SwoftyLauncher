@@ -282,6 +282,32 @@ void looks_up_one_path_without_walking()
     CHECK(snap == h.snapshot());
 }
 
+void says_how_far_a_path_got()
+{
+    Heap h;
+    uint64_t thumb = object(h, {{"Thumbnail", string_leaf(h, "eaid://game_rtt_tex_0365.srv")}});
+    uint64_t d0 = object(h, {{"textures", object(h, {{"GridRundownRight", thumb}})}});
+    uint64_t reg = registry(h, object(h, {{"custom_drivers", list(h, {d0})}, {"preloaded_drivers", list(h, {})}}));
+    auto rd = [&](uint64_t at, void *out, size_t n) { return h.read(at, out, n); };
+    std::string text;
+    Reach r;
+    Step steps[] = {{djb2("custom_drivers")}, {0, true, 3}, {djb2("textures")}, {djb2("GridRundownRight")}, {djb2("Thumbnail")}};
+    CHECK(string_at(rd, reg, LAY, steps, 5, text, {}, &r) == Lookup::not_found);
+    CHECK(r.steps == 1 && r.list_size == 1 && r.kind);
+    steps[1].index = 0;
+    CHECK(string_at(rd, reg, LAY, steps, 5, text, {}, &r) == Lookup::ok && r.steps == 5 &&
+          text == "eaid://game_rtt_tex_0365.srv");
+    steps[3].key = djb2("GridRundownLeft");
+    CHECK(string_at(rd, reg, LAY, steps, 5, text, {}, &r) == Lookup::not_found && r.steps == 3 && r.kind);
+    steps[0].key = djb2("network_drivers");
+    CHECK(string_at(rd, reg, LAY, steps, 5, text, {}, &r) == Lookup::not_found && r.steps == 0 && r.kind);
+    Step on_object[] = {{djb2("custom_drivers")}, {0, true, 0}, {0, true, 0}};
+    CHECK(string_at(rd, reg, LAY, on_object, 3, text, {}, &r) == Lookup::not_found && r.steps == 2 && !r.kind);
+    steps[0].key = djb2("preloaded_drivers");
+    steps[3].key = djb2("GridRundownRight");
+    CHECK(string_at(rd, reg, LAY, steps, 5, text, {}, &r) == Lookup::not_found && r.steps == 1 && r.list_size == 0);
+}
+
 int main()
 {
     finds_the_stock_name_with_its_path();
@@ -292,6 +318,7 @@ int main()
     stops_on_cycles_and_node_limits();
     empty_and_missing_registry();
     looks_up_one_path_without_walking();
+    says_how_far_a_path_got();
     if (failures)
         return 1;
     std::puts("ui registry walk: ok");

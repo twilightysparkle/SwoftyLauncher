@@ -40,6 +40,8 @@ pub const EA_DIR: &str = "ea-plain";
 pub const CURRENT: &str = "CURRENT";
 pub const GENERATIONS: &str = "generations";
 const PINS: &str = "pins.json";
+/// The folder of the plain store root that holds the containers of each mode a removal dropped.
+pub const REMOVED: &str = "removed";
 /// How many generations back from `CURRENT` the core looks for the one it puts containers back from
 /// (native/src/core/career/plain_saves_logic.hpp `MAX_SCAN`).
 pub const SCAN: usize = 4096;
@@ -290,6 +292,44 @@ impl Plain {
         names
             .iter()
             .map(|n| inject::ask(&self.root, generation, n, true, now))
+            .collect()
+    }
+
+    /// Ask the core to drop a mode the splice keeps (both halves) at the next profile load, so the next profile save
+    /// does not write it back. `generation` is backed up first: pinned so no prune removes it, and the two
+    /// containers are copied under `removed/<now>-<mode>/` with the manifest line that names them. Only a mode
+    /// whose containers the generation holds as kept ones, which no loaded mode claimed, can be removed.
+    pub fn remove_mode(&self, generation: u64, mode: &str, now: i64) -> Result<Vec<inject::Request>> {
+        let mode = mode_of(mode);
+        let m = self.manifest(generation).ok_or_else(|| {
+            crate::Error::Other(format!(
+                "generation {generation} is not complete in the plain store"
+            ))
+        })?;
+        let halves: Vec<&Container> = m.halves(&mode).collect();
+        if halves.is_empty() {
+            return Err(crate::Error::Other(format!(
+                "generation {generation} has no containers of mode {mode}"
+            )));
+        }
+        if let Some(c) = halves.iter().find(|c| c.source != Source::Kept) {
+            return Err(crate::Error::Other(format!(
+                "{} is not a container the launcher keeps for an add-on that is gone",
+                c.name
+            )));
+        }
+        let backup = self.root.join(REMOVED).join(format!("{now}-{mode}"));
+        std::fs::create_dir_all(&backup).map_err(io_err(&backup))?;
+        for c in &halves {
+            let to = backup.join(format!("{}.bag", c.name));
+            std::fs::copy(self.bag_path(generation, c), &to).map_err(io_err(&to))?;
+        }
+        let note = backup.join("generation");
+        std::fs::write(&note, generation.to_string()).map_err(io_err(&note))?;
+        self.pin(generation, "removed")?;
+        halves
+            .iter()
+            .map(|c| inject::ask_remove(&self.root, generation, &c.name, now))
             .collect()
     }
 }

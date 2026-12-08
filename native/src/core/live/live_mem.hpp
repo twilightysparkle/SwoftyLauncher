@@ -20,8 +20,8 @@ struct Sites {
     uintptr_t vt_car_systems = 0;
     uintptr_t key_results = 0, key_spectator = 0, key_timing = 0, key_pit = 0, key_safety_car = 0, key_penalty_log = 0,
               key_session_component = 0, key_tyres = 0, key_marshal = 0, key_red_flag = 0, key_game_mode = 0, key_team_tables = 0,
-              key_lap_times = 0;
-    uintptr_t controllers = 0, vt_controllers = 0, vt_human = 0, vt_race_ruleset = 0;
+              key_lap_times = 0, key_mfd = 0, key_difficulty = 0;
+    uintptr_t controllers = 0, vt_controllers = 0, vt_human = 0, vt_race_ruleset = 0, vt_expected_gear = 0;
     uintptr_t sector_block = 0, sector_count = 0, track_world = 0;
     uintptr_t bus_slot = 0, bus_subscribe = 0;
     uintptr_t image_lo = 0, image_hi = 0;
@@ -61,6 +61,8 @@ enum Group : unsigned {
     G_TYRE_AGE,
     G_SESSION_CLOCK,
     G_RACE_LAPS,
+    G_MFD,
+    G_SUGGESTED_GEAR,
     G_COUNT
 };
 
@@ -91,7 +93,8 @@ inline const char *group_name(Group g)
                                                "driver names",  "rendered badges",
                                                "grid",          "lap times",
                                                "tyre wear",     "tyre age",
-                                               "session clock", "race laps"};
+                                               "session clock", "race laps",
+                                               "mfd panel",     "suggested gear"};
     return names[g];
 }
 

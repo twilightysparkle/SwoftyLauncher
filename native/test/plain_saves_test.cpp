@@ -343,6 +343,22 @@ static void requests(const fs::path &tmp)
     q.container = std::string(70, 'x');
     expect(!ps::decide(q, Held::none, true).result.ok, "inject: an invalid name fails");
 
+    auto rm = ps::parse_requests(
+        R"({"schema":1,"requests":[{"id":"x1","generation":4,"container":"gm_driver_career_progressive","replace":false,"remove":true},{"id":"r2","generation":3,"container":"x"}]})");
+    expect(rm.size() == 2 && rm[0].remove && !rm[0].replace && !rm[1].remove, "inject: a request parses its remove flag");
+    ps::Request x{"x1", "gm_driver_career_progressive", 4, false, {}, true};
+    d = ps::decide(x, Held::kept, false);
+    expect(d.action == ps::Action::remove && d.result.ok,
+           "remove: a kept container is dropped, whether or not the backup generation still reads");
+    d = ps::decide(x, Held::registered, true);
+    expect(d.action == ps::Action::none && !d.result.ok && d.result.detail.find("only a kept container") != std::string::npos,
+           "remove: a loaded mode's container is refused");
+    d = ps::decide(x, Held::none, true);
+    expect(d.action == ps::Action::none && d.result.ok && d.result.detail.find("nothing to remove") != std::string::npos,
+           "remove: a container the save no longer holds is answered as done");
+    x.container = std::string(70, 'x');
+    expect(!ps::decide(x, Held::kept, true).result.ok, "remove: an invalid name fails");
+
     auto based = ps::parse_requests(
         R"({"schema":1,"requests":[{"id":"r3","generation":9,"container":"gm_driver_career_1990","replace":true,"base_sha256":"abc"}]})");
     expect(based.size() == 1 && based[0].base_sha256 == "abc",

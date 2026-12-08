@@ -18,6 +18,24 @@
 // the game's HUD customisation data with it; native/test/osd_editor_test.cpp tests it on the host.
 namespace hud::osd {
 
+inline constexpr char PLAYER_OPTION[] = "hud_editor";
+
+enum class Toggle : uint8_t { unset, off, on };
+
+struct Gate {
+    bool on;
+    const char *why;
+};
+
+constexpr Gate editor_gate(bool env_disabled, Toggle player)
+{
+    if (env_disabled)
+        return {false, "off: SWOFTY_OSD_EDITOR=0"};
+    if (player == Toggle::off)
+        return {false, "off: settings (hud_editor)"};
+    return {true, "on"};
+}
+
 inline constexpr int PROFILES = 5;
 
 struct ProfileInfo {

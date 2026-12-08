@@ -61,6 +61,7 @@ impl Shell {
                 v.answer_line()
                     .into_iter()
                     .chain(v.waiting_line().map(str::to_owned))
+                    .chain(v.removing_line().map(str::to_owned))
             })
             .map(|t| div().text_size(px(12.)).text_color(p.text_muted).child(t))
             .collect();
@@ -72,9 +73,30 @@ impl Shell {
     }
 
     fn mode_header(&self, source: &str, m: &PlainMode, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let chip = m
-            .waiting
-            .then(|| Pill::new(tr("Restore waits for Play")).tone(Tone::Warning));
+        let chip = match (m.removing, m.waiting, m.unowned) {
+            (true, _, _) => Some(Pill::new(tr("Removal waits for Play")).tone(Tone::Warning)),
+            (_, true, _) => Some(Pill::new(tr("Restore waits for Play")).tone(Tone::Warning)),
+            (_, _, true) => Some(Pill::new(tr("From an add-on that isn't installed")).tone(Tone::Warning)),
+            _ => None,
+        };
+        let remove = (m.unowned && !m.removing).then(|| {
+            let (source, mode) = (source.to_owned(), m.mode.clone());
+            let blocked = self.saves.game_running;
+            Button::new(SharedString::from(format!("plain-remove-{mode}")))
+                .ghost()
+                .tap_sm()
+                .label(tr("Remove"))
+                .disabled(blocked)
+                .tooltip(match blocked {
+                    true => close_game_first(),
+                    false => tr(
+                        "Take this career out of the save at the next Play. A copy is kept, and `swofty saves restore-career` brings it back.",
+                    ),
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.remove_kept_mode(&source, &mode, window, cx)
+                }))
+        });
         let restore = (!m.older.is_empty()).then(|| {
             let shell = cx.entity().downgrade();
             let older = m.older.clone();
@@ -120,6 +142,7 @@ impl Shell {
                     .child(mode_label(Some(&m.mode))),
             )
             .children(chip)
+            .children(remove)
             .children(restore)
             .into_any_element()
     }

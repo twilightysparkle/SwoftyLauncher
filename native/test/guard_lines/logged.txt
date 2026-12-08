@@ -107,6 +107,8 @@
 [career] resume screen: armed; Resume Career opens the list screen when the content select hooks are live
 [career] resume screen: not armed (the gate or the direct load is not available on this build)
 [career] resume gate %s; a career that needs add-ons this profile lacks asks before it loads (%s)
+[career] resume screen: row %zu: no running career wizard state to set the data group on; the continue screen opens with the group its last tile left
+[career] resume screen: row %zu: before the continue screen opens, the wizard data group was %s, set to %s (suffix %s); the screen's save lookup reads it
 
 [log career/rnd_suppliers_guard.cpp]
 [rnd] %s, vehicle %u (engine %s): %d team + %d supplier rows pass %d per tree (%d tree(s) of 384); each tree keeps %d rows with suppliers %s; left out of this team's trees: %s

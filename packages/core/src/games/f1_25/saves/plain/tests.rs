@@ -565,3 +565,47 @@ fn a_generation_without_registered_containers_or_with_only_records_is_a_profile_
     );
     std::fs::remove_dir_all(&d).ok();
 }
+
+#[test]
+fn removing_a_kept_mode_backs_both_halves_up_pins_the_generation_and_asks_the_core() {
+    let d = dir("remove");
+    let p = Plain::at(d.join("plain"));
+    write(&p, &career_gen(1, "save", Some("s1"), &[("0x0a", "Jacob")]));
+    current(&p, 1);
+    let r = p.remove_mode(1, "driver_career_progressive", 50).unwrap();
+    assert_eq!(r.len(), 2);
+    assert!(r.iter().all(|x| x.remove && !x.replace && x.generation == 1));
+    assert_eq!(
+        r.iter().map(|x| x.container.as_str()).collect::<Vec<_>>(),
+        [GM, SLOT]
+    );
+    assert_eq!(p.pending(), r);
+    assert_eq!(p.pins().get(&1).unwrap(), &["removed"]);
+    let backup = p.root.join(REMOVED).join("50-driver_career_progressive");
+    assert_eq!(
+        std::fs::read_to_string(backup.join(format!("{GM}.bag"))).unwrap(),
+        format!("bag {GM} 1")
+    );
+    assert!(backup.join(format!("{SLOT}.bag")).is_file());
+    let v: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(p.root.join("inject.json")).unwrap()).unwrap();
+    assert_eq!(v["requests"][0]["remove"], true);
+    assert!(v["requests"][0].get("replace").is_some());
+    let again = p.remove_mode(1, SLOT, 51).unwrap();
+    assert_eq!(again, r, "asking twice keeps the same requests");
+    assert!(p.remove_mode(1, "nope", 52).is_err());
+    assert!(p.remove_mode(7, "driver_career_progressive", 52).is_err());
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn a_mode_the_game_claims_cannot_be_removed() {
+    let d = dir("remove-game");
+    let p = Plain::at(d.join("plain"));
+    write(&p, &career_gen(1, "save", Some("s1"), &[("0x0a", "Jacob")]));
+    current(&p, 1);
+    assert!(p.remove_mode(1, "driver_career", 50).is_err());
+    assert!(p.pending().is_empty());
+    assert!(!p.root.join(REMOVED).exists());
+    std::fs::remove_dir_all(&d).ok();
+}

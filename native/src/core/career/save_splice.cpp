@@ -823,6 +823,14 @@ int *deserialise_entry(void *self, int *result, void *bag, uint8_t reset_on_erro
             std::vector<plain::Added> added = plain::at_load(plan, registered, kept);
             std::lock_guard<std::mutex> g(hooks.lock);
             for (auto &a : added) {
+                if (a.remove) {
+                    store.remove(a.name);
+                    injected_names.erase(a.name);
+                    swofty::log(
+                        "[saves] removed the kept %s at the launcher's request; the next profile save does not write it back",
+                        a.name.c_str());
+                    continue;
+                }
                 size_t size = a.bytes.size();
                 switch (store.add(a.name, std::move(a.bytes))) {
                 case sp::Add::kept:

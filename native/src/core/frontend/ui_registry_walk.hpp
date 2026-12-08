@@ -248,21 +248,36 @@ struct Step {
 
 enum class Lookup { ok, no_root, not_found, not_string, failed };
 
+// How far string_at got: the steps it resolved before it stopped; whether the node it stopped on was the kind the next
+// step needs (an object for a key, a list for an index); and for an index step on a list, the list's length.
+struct Reach {
+    size_t steps = 0, list_size = 0;
+    bool kind = true;
+};
+
 // The string leaf at the end of steps, without walking the rest of the registry: a handful of reads per step.
 template <class Read>
 Lookup string_at(Read &read, uint64_t registry, const Layout &lay, const Step *steps, size_t n, std::string &out,
-                 const Limits &lim = {})
+                 const Limits &lim = {}, Reach *reach = nullptr)
 {
+    Reach r;
+    auto done = [&](Lookup l) {
+        if (reach)
+            *reach = r;
+        return l;
+    };
     uint64_t node = 0;
     if (!u64_at(read, registry + 8, node) || !node)
-        return Lookup::no_root;
+        return done(Lookup::no_root);
     for (size_t s = 0; s < n; s++) {
+        r.steps = s;
         uint64_t vt = 0, next = 0;
         if (!u64_at(read, node, vt))
-            return Lookup::failed;
+            return done(Lookup::failed);
         Kids k = Kids::empty;
         if (steps[s].list && vt == lay.list_vt)
             k = list_kids(read, node, lim, [&](size_t i, uint32_t, uint64_t child) {
+                r.list_size = i + 1;
                 if (i == steps[s].index)
                     next = child;
             });
@@ -271,13 +286,16 @@ Lookup string_at(Read &read, uint64_t registry, const Layout &lay, const Step *s
                 if (key == steps[s].key && !next)
                     next = child;
             });
+        else
+            r.kind = false;
         if (k == Kids::failed)
-            return Lookup::failed;
+            return done(Lookup::failed);
         if (!next)
-            return Lookup::not_found;
+            return done(Lookup::not_found);
         node = next;
     }
-    return leaf_text(read, lay, node, lim.max_text, out) ? Lookup::ok : Lookup::not_string;
+    r.steps = n;
+    return done(leaf_text(read, lay, node, lim.max_text, out) ? Lookup::ok : Lookup::not_string);
 }
 
 using frontend::name_hash::djb2;

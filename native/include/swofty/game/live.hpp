@@ -475,7 +475,9 @@ inline constexpr data<"g_Live_ControllerSystem", ControllerSystem *> g_Live_Cont
 inline constexpr data<"g_Live_RacingVehicles", RacingVehicles *> g_Live_RacingVehicles{}; // L2 experimental
 inline constexpr data<"g_Live_SectorCount", uint32_t> g_Live_SectorCount{}; // L2 experimental
 inline constexpr data<"g_Live_SectorEnds", float[22]> g_Live_SectorEnds{}; // L2 experimental
+inline constexpr data<"k_Live_DifficultySystemKey", uint8_t> k_Live_DifficultySystemKey{}; // L2 experimental
 inline constexpr data<"k_Live_EntrantsSystemKey", uint8_t> k_Live_EntrantsSystemKey{}; // L2 experimental
+inline constexpr data<"k_Live_GameMfdSystemKey", uint8_t> k_Live_GameMfdSystemKey{}; // L2 experimental
 inline constexpr data<"k_Live_GameModeSystemKey", uint8_t> k_Live_GameModeSystemKey{}; // L2 experimental
 inline constexpr data<"k_Live_GameVehicleProgressSystemKey", uint8_t> k_Live_GameVehicleProgressSystemKey{}; // L2 experimental
 inline constexpr data<"k_Live_GarageSystemKey", uint8_t> k_Live_GarageSystemKey{}; // L2 experimental

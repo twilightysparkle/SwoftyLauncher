@@ -2050,9 +2050,10 @@ typedef struct SwoftyLiveSession {
        states and pause calls, not its HUD setting. */
     uint8_t hud_visible;
     uint8_t hud_hidden_by;
-    /* The player's MFD (SWOFTY_LIVE_SHAVE_MFD): the panel open on it, SWOFTY_LIVE_MFD_CLOSED while it is closed. From
-       the game's UDP Car Telemetry packet (m_mfdPanelIndex), so it needs the game's UDP telemetry output on. It takes
-       the first byte of what was pad2[2]. */
+    /* The player's MFD (SWOFTY_LIVE_SHAVE_MFD): the panel open on it, SWOFTY_LIVE_MFD_CLOSED while it is closed, the
+       value the game sends as m_mfdPanelIndex. From the game's MFD system where the core's MFD panel read is on for the
+       running build, else from the game's UDP Car Telemetry packet while its UDP telemetry output is on. It takes the
+       first byte of what was pad2[2]. */
     uint8_t mfd_panel;
     /* The camera the game shows (SWOFTY_LIVE_SHAVE_CAMERA): SWOFTY_LIVE_CAMERA_*, the player's on-board camera while
        driving (cockpit, T-cam, chase, nose, wing), else what the view state classifies (a trackside or replay
@@ -2061,8 +2062,9 @@ typedef struct SwoftyLiveSession {
     uint8_t camera;
     /* The gear the game suggests to the player (SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR): 1 to 8, or 0 while it suggests
        none. The game suggests a gear only with its gearbox assist on Manual and Suggested Gear; with any other
-       gearbox assist the value stays 0. From the game's UDP Car Telemetry packet (m_suggestedGear), so it needs the
-       game's UDP telemetry output on. It and pad3 take what was reserved[1]. */
+       gearbox assist the value stays 0. The value the game sends as m_suggestedGear: from the game's suggested gear
+       object where the core's suggested gear read is on for the running build, else from the game's UDP Car Telemetry
+       packet while its UDP telemetry output is on. It and pad3 take what was reserved[1]. */
     uint8_t suggested_gear;
     uint8_t pad3[3];
 } SwoftyLiveSession;

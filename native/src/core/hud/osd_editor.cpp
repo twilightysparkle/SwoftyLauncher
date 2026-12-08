@@ -7,6 +7,7 @@
 #include "core/runtime/build.hpp"
 #include "core/runtime/files.hpp"
 #include "core/runtime/runtime.hpp"
+#include "core/runtime/settings.hpp"
 
 #include <windows.h>
 
@@ -1192,11 +1193,20 @@ Model snapshot(uint64_t known_serial, bool &lib_changed)
     return m;
 }
 
+Toggle player_toggle()
+{
+    SwoftySettingValue v{};
+    if (!::settings_get(PLAYER_OPTION, SWOFTY_SETTING_TOGGLE, &v))
+        return Toggle::unset;
+    return v.toggle ? Toggle::on : Toggle::off;
+}
+
 void setup()
 {
     Flow &fl = flow();
-    if (env_off("SWOFTY_OSD_EDITOR")) {
-        swofty::log("[osd-editor] off: SWOFTY_OSD_EDITOR=0");
+    Gate gate = editor_gate(env_off("SWOFTY_OSD_EDITOR"), player_toggle());
+    if (!gate.on) {
+        swofty::log("[osd-editor] %s", gate.why);
         return;
     }
     if (!runtime::verified_build()) {

@@ -53,10 +53,13 @@ const Named SITE_NAMES[] = {
     {"k_Live_GameModeSystemKey", &lv::Sites::key_game_mode},
     {"k_Live_EntrantsSystemKey", &lv::Sites::key_team_tables},
     {"k_Live_VehicleLapTimesSystemKey", &lv::Sites::key_lap_times},
+    {"k_Live_GameMfdSystemKey", &lv::Sites::key_mfd},
+    {"k_Live_DifficultySystemKey", &lv::Sites::key_difficulty},
     {"g_Live_ControllerSystem", &lv::Sites::controllers},
     {"vt_Sess_ControllerSystem", &lv::Sites::vt_controllers},
     {"vt_Sess_HumanController", &lv::Sites::vt_human},
     {"vt_Sess_RaceRuleset", &lv::Sites::vt_race_ruleset},
+    {"vt_Game_ExpectedGear", &lv::Sites::vt_expected_gear},
     {"g_Live_SectorEnds", &lv::Sites::sector_block},
     {"g_Live_SectorCount", &lv::Sites::sector_count},
     {"g_Live_RacingVehicles", &lv::Sites::track_world},
@@ -105,6 +108,7 @@ lv::udp::Clock g_udp_clock;
 lv::hud::Bridge g_hud;
 std::mutex g_udp_lock;
 std::atomic<bool> g_udp_said;
+lv::udp::HudGuard g_hud_guard;
 
 double qpc_ms()
 {
@@ -243,6 +247,15 @@ void decide_gates(const lv::BuildProof &build)
             swofty::log("[live] %s off: needs %s", u.name, u.needs);
 }
 
+void say_guard(const char *what, const lv::udp::HudGuard::Value &v)
+{
+    if (v.dropped_now)
+        swofty::log("[live] %s: memory read %u and UDP %u for %llu ms; it reads UDP from now on", what, v.memory, v.udp,
+                    (unsigned long long)lv::udp::Agreement::HOLD_MS);
+    else if (g_verify && v.say == lv::udp::Agreement::Say::agree)
+        swofty::log("[live] verify %s: memory and UDP read %u", what, v.memory);
+}
+
 void publish()
 {
     lv::snap_begin(&g_snap);
@@ -253,14 +266,19 @@ void publish()
     std::memcpy(g_snap.cars, g_live->cars, sizeof g_snap.cars);
     std::memcpy(g_snap.details, g_live->details, sizeof g_snap.details);
     std::memcpy(g_snap.present, g_live->present, sizeof g_snap.present);
+    lv::udp::HudGuard::Result guard;
     {
         std::lock_guard<std::mutex> u(g_udp_lock);
         uint64_t now = g_udp_clock.step(GetTickCount64(), frontend::view::pause_reasons() != 0);
-        if (g_snap.valid)
+        if (g_snap.valid) {
+            guard = g_hud_guard.step(g_snap.ses, g_udp, now);
             g_udp.merge(g_snap.ses, g_snap.cars, g_snap.details, g_snap.present, now);
-        else
+        } else {
             g_udp.end();
+        }
     }
+    say_guard("mfd panel", guard.mfd);
+    say_guard("suggested gear", guard.gear);
     const frontend::view::State view_now = frontend::view::current();
     lv::hud::apply(g_snap.ses,
                    g_hud.step(lv::hud::from_view(frontend::view::flow_seen(), view_now.flags, frontend::view::pause_reasons()),
@@ -560,9 +578,14 @@ void live_udp(const uint8_t *buf, size_t len)
     }
     if (read && !g_udp_said.exchange(true)) {
         DWORD err = GetLastError();
-        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing, identity, "
-                    "the MFD panel and the suggested gear from the game's UDP packets (format %d)",
-                    buf[0] | buf[1] << 8);
+        bool mfd = g_gates[lv::G_MFD], gear = g_gates[lv::G_SUGGESTED_GEAR];
+        const char *tail = mfd && gear ? " and identity"
+                           : mfd       ? ", identity and the suggested gear"
+                           : gear      ? ", identity and the MFD panel"
+                                       : ", identity, the MFD panel and the suggested gear";
+        swofty::log("[live] reading the session clock, lap count, race control messages, DRS, pit timing%s from the game's UDP "
+                    "packets (format %d)",
+                    tail, buf[0] | buf[1] << 8);
         SetLastError(err);
     }
 }

@@ -252,6 +252,132 @@ static void test_suggested_gear()
     expect(!(s.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR), "a reset clears the suggested gear");
 }
 
+static void test_hud_inputs_from_memory()
+{
+    udp::Source u;
+    uint8_t mfd = 0, gear = 0;
+    expect(!u.hud_inputs(1000, mfd, gear), "no Car Telemetry packet: nothing to compare with");
+    Bytes t = packet(2025, 6, 1352);
+    t[29 + 22 * 60] = 5;
+    t[29 + 22 * 60 + 2] = 4;
+    feed(u, t);
+    lv::Snapshot s = snapshot();
+    s.ses.have |= SWOFTY_LIVE_SHAVE_MFD | SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR;
+    s.ses.mfd_panel = SWOFTY_LIVE_MFD_CLOSED;
+    s.ses.suggested_gear = 3;
+    merge(u, s);
+    expect(s.ses.mfd_panel == SWOFTY_LIVE_MFD_CLOSED && s.ses.suggested_gear == 3,
+           "the memory MFD panel and suggested gear are never overwritten by UDP");
+    s = snapshot();
+    s.ses.have |= SWOFTY_LIVE_SHAVE_MFD;
+    s.ses.mfd_panel = 1;
+    merge(u, s);
+    expect(s.ses.mfd_panel == 1 && (s.ses.have & SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR) && s.ses.suggested_gear == 4,
+           "with only the MFD panel read from memory, the suggested gear still comes from UDP");
+    expect(u.hud_inputs(1000, mfd, gear) && mfd == 5 && gear == 4, "the newest packet's values are there to compare");
+    expect(!u.hud_inputs(1000 + udp::STALE_MS + 1, mfd, gear), "a packet older than five seconds is not compared");
+}
+
+static void test_agreement()
+{
+    using Say = udp::Agreement::Say;
+    udp::Agreement a;
+    expect(a.step(255, 255, 0) == Say::agree, "the first agreement is reported, at time 0 too");
+    expect(a.step(255, 255, 10) == Say::none, "the same agreement is not repeated");
+    expect(a.step(3, 255, 20) == Say::none && a.step(3, 255, 20 + udp::Agreement::HOLD_MS - 1) == Say::none,
+           "a mismatch shorter than the hold is not reported (the packet trails memory by a frame)");
+    expect(a.step(3, 3, 600) == Say::agree, "the new agreed value is reported");
+    expect(a.step(3, 2, 700) == Say::none && a.step(3, 2, 700 + udp::Agreement::HOLD_MS) == Say::differ,
+           "a mismatch that lasts the hold is reported");
+    expect(a.step(3, 2, 5000) == Say::none, "once per mismatch");
+    expect(a.step(4, 2, 5100) == Say::none, "a mismatch that changes value is the same mismatch");
+    expect(a.step(3, 3, 5200) == Say::agree, "after a mismatch, the same value agreeing again is reported");
+    udp::Agreement b;
+    expect(b.step(1, 2, 0) == Say::none && b.step(1, 2, udp::Agreement::HOLD_MS) == Say::differ,
+           "a mismatch from the first frame is reported after the hold");
+}
+
+static lv::Snapshot hud_read(uint8_t mfd, uint8_t gear)
+{
+    lv::Snapshot s = snapshot();
+    s.ses.have |= SWOFTY_LIVE_SHAVE_MFD | SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR;
+    s.ses.mfd_panel = mfd;
+    s.ses.suggested_gear = gear;
+    return s;
+}
+
+static void test_hud_guard()
+{
+    using Say = udp::Agreement::Say;
+    const uint64_t hold = udp::Agreement::HOLD_MS;
+    const uint64_t mfd_bit = SWOFTY_LIVE_SHAVE_MFD, gear_bit = SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR;
+    Bytes t = packet(2025, 6, 1352);
+    t[29 + 22 * 60] = 2;
+    t[29 + 22 * 60 + 2] = 4;
+
+    udp::Source u;
+    udp::HudGuard g;
+    feed(u, t, 1000);
+    lv::Snapshot s = hud_read(2, 4);
+    udp::HudGuard::Result r = g.step(s.ses, u, 1000);
+    expect(r.mfd.say == Say::agree && r.gear.say == Say::agree && !r.mfd.dropped_now && !r.gear.dropped_now,
+           "memory agreeing with UDP is reported and kept");
+
+    feed(u, t, 1100);
+    s = hud_read(7, 4);
+    r = g.step(s.ses, u, 1100);
+    feed(u, t, 1099 + hold);
+    s = hud_read(7, 4);
+    r = g.step(s.ses, u, 1099 + hold);
+    merge(u, s, 1099 + hold);
+    expect(!r.mfd.dropped_now && (s.ses.have & mfd_bit) && s.ses.mfd_panel == 7,
+           "a mismatch shorter than the hold keeps the memory value");
+
+    feed(u, t, 1100 + hold);
+    s = hud_read(7, 4);
+    r = g.step(s.ses, u, 1100 + hold);
+    expect(r.mfd.dropped_now && r.mfd.say == Say::differ && r.mfd.memory == 7 && r.mfd.udp == 2,
+           "a mismatch that lasts the hold drops the memory value, once, with both values");
+    expect(!(s.ses.have & mfd_bit) && (s.ses.have & gear_bit) && !r.gear.dropped_now, "only the value that disagreed is dropped");
+    merge(u, s, 1100 + hold);
+    expect((s.ses.have & mfd_bit) && s.ses.mfd_panel == 2 && s.ses.suggested_gear == 4, "UDP fills the dropped value");
+
+    feed(u, t, 1200 + hold);
+    s = hud_read(2, 4);
+    r = g.step(s.ses, u, 1200 + hold);
+    expect(!r.mfd.dropped_now && r.mfd.say == Say::none && !(s.ses.have & mfd_bit),
+           "a dropped value stays on UDP and is not logged again, even when memory agrees again");
+    feed(u, t, 100000);
+    s = hud_read(2, 4);
+    r = g.step(s.ses, u, 100000);
+    expect(!(s.ses.have & mfd_bit) && (s.ses.have & gear_bit), "the drop lasts");
+
+    udp::Source quiet;
+    udp::HudGuard q;
+    feed(quiet, t, 1000);
+    for (uint64_t now = 1000 + udp::HudGuard::LIVE_MS + 1; now < 3000; now += 100) {
+        s = hud_read(9, 6);
+        r = q.step(s.ses, quiet, now);
+        expect(r.mfd.say == Say::none && r.gear.say == Say::none && (s.ses.have & (mfd_bit | gear_bit)) == (mfd_bit | gear_bit),
+               "a UDP packet older than LIVE_MS is not compared, so stopped UDP never drops memory");
+    }
+
+    udp::Source live;
+    udp::HudGuard off;
+    for (uint64_t now = 1000; now < 3000; now += 100) {
+        feed(live, t, now);
+        s = snapshot();
+        r = off.step(s.ses, live, now);
+        expect(r.mfd.say == Say::none && !r.mfd.dropped_now && !r.gear.dropped_now,
+               "with the memory read off or failed nothing is compared");
+    }
+    merge(live, s, 2900);
+    expect(s.ses.mfd_panel == 2 && s.ses.suggested_gear == 4, "and UDP fills both values");
+    s = hud_read(9, 6);
+    r = off.step(s.ses, live, 2900);
+    expect(!r.mfd.dropped_now && (s.ses.have & mfd_bit), "a memory read that comes back starts its own hold");
+}
+
 static void test_cars()
 {
     udp::Source u;
@@ -752,6 +878,9 @@ int main()
     test_session();
     test_mfd();
     test_suggested_gear();
+    test_hud_inputs_from_memory();
+    test_agreement();
+    test_hud_guard();
     test_cars();
     test_sector_bests();
     test_classification();

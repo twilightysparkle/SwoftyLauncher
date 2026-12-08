@@ -1,10 +1,12 @@
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // The driver portraits the race load renders for the grid rundown, as the game names and binds them.
 //
@@ -72,6 +74,100 @@ inline bool game_shape(unsigned width, unsigned height)
         if (s.width == width && s.height == height)
             return true;
     return false;
+}
+
+// The size the race load renders each grid rundown portrait at.
+inline bool rundown_shape(unsigned width, unsigned height) { return width == 600 && height == 800; }
+
+// The full view model path of a driver's thumbnail leaf, for the log.
+inline std::string leaf_path(const Path &p)
+{
+    return std::string(p.list) + "[" + std::to_string(p.index) + "].textures." + p.set + ".Thumbnail";
+}
+
+// Where a driver's walk to its thumbnail leaf stopped, for the log: reached is how many of the five steps (list, index,
+// "textures", set, "Thumbnail") resolved, kind whether the node it stopped on was the kind the next step needs, and
+// list_size the list's length when the index step found no element.
+inline std::string miss(const Path &p, size_t reached, size_t list_size, bool kind)
+{
+    const std::string list = p.list, element = list + "[" + std::to_string(p.index) + "]", textures = element + ".textures",
+                      set = textures + "." + p.set;
+    switch (reached) {
+    case 0:
+        return kind ? "no " + list + " in the view model" : "the view model root is not an object";
+    case 1:
+        return !kind ? list + " is not a list"
+                     : list + " has " + std::to_string(list_size) + " element(s), none at " + std::to_string(p.index);
+    case 2:
+        return kind ? element + " has no textures" : element + " is not an object";
+    case 3:
+        return kind ? textures + " has no " + p.set : textures + " is not an object";
+    case 4:
+        return kind ? set + " has no Thumbnail" : set + " is not an object";
+    default:
+        return set + ".Thumbnail is not a text leaf";
+    }
+}
+
+// A portrait the core holds pixels for: its pool name, size and the tick of its last capture.
+struct Shot {
+    std::string name;
+    unsigned width = 0, height = 0;
+    uint64_t at = 0;
+};
+
+// One car of the session, with the reference its driver's leaf gave or none.
+struct Car {
+    uint32_t vehicle = 0;
+    std::optional<std::string> reference;
+};
+
+// The rundown portrait of the one car whose driver leaf gives none, by elimination: the game renders one 600 x 800
+// portrait per grid slot in one burst while the race loads, so when every other car names its portrait, the one rundown
+// portrait captured in that burst (within margin ticks of the others) that no car names is this car's. None, with why,
+// when another car has no portrait either or the burst leaves no single portrait; none with an empty why when no other
+// car's rundown portrait is held (no race load to match against: qualifying, practice, a skipped rundown).
+inline std::optional<std::string> by_elimination(uint32_t vehicle, const std::vector<Car> &cars, const std::vector<Shot> &shots,
+                                                 uint64_t margin, std::string &why)
+{
+    auto named = [&](const std::string &name) {
+        for (const Car &c : cars)
+            if (c.reference && *c.reference == name)
+                return true;
+        return false;
+    };
+    uint64_t lo = UINT64_MAX, hi = 0;
+    for (const Shot &s : shots)
+        if (rundown_shape(s.width, s.height) && named(s.name)) {
+            lo = std::min(lo, s.at);
+            hi = std::max(hi, s.at);
+        }
+    if (lo > hi) {
+        why.clear();
+        return {};
+    }
+    size_t others = 0;
+    for (const Car &c : cars)
+        if (!c.reference && c.vehicle != vehicle)
+            others++;
+    if (others) {
+        why = std::to_string(others) + " other car(s) have no portrait either";
+        return {};
+    }
+    lo = lo > margin ? lo - margin : 0;
+    hi += margin;
+    std::optional<std::string> found;
+    size_t count = 0;
+    for (const Shot &s : shots)
+        if (rundown_shape(s.width, s.height) && s.at >= lo && s.at <= hi && !named(s.name)) {
+            found = s.name;
+            count++;
+        }
+    if (count != 1) {
+        why = std::to_string(count) + " rundown portrait(s) of the race load that no car names";
+        return {};
+    }
+    return found;
 }
 
 // DXGI formats by value, so the host test needs no D3D header: R8G8B8A8 TYPELESS/UNORM/UNORM_SRGB (27-29) and

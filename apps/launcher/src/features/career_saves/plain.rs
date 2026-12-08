@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use swofty_core::saves::plain::{Event, Plain, Source, inject, mode_of};
+use swofty_core::stdlib::careers::unowned_mode;
 use swofty_i18n::{tr, trf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +53,11 @@ pub(super) struct PlainMode {
     pub(super) mode: String,
     pub(super) containers: Vec<String>,
     pub(super) waiting: bool,
+    /// A removal of the mode's kept containers waits for Play.
+    pub(super) removing: bool,
+    /// The newest generation holds both halves as containers no loaded mode claimed, and no installed addon gives
+    /// the mode: the career can be removed from the launcher's keep.
+    pub(super) unowned: bool,
     pub(super) older: Vec<Older>,
 }
 
@@ -73,6 +79,13 @@ impl PlainView {
             .any(|m| m.waiting)
             .then(|| tr("A restore is waiting. The game applies it the next time you press Play."))
     }
+
+    pub(super) fn removing_line(&self) -> Option<&'static str> {
+        self.modes
+            .iter()
+            .any(|m| m.removing)
+            .then(|| tr("A removal is waiting. The game applies it the next time you press Play."))
+    }
 }
 
 fn place(season: Option<u32>, round: Option<u32>) -> Option<String> {
@@ -85,7 +98,7 @@ fn place(season: Option<u32>, round: Option<u32>) -> Option<String> {
 
 const OLDER: usize = 6;
 
-pub(super) fn build_plain(root: &Path, source: &str) -> Option<PlainView> {
+pub(super) fn build_plain(root: &Path, source: &str, given: &[String]) -> Option<PlainView> {
     let plain = Plain::of_source(root, source);
     let gens = plain.generations();
     let newest = gens.first()?;
@@ -118,8 +131,11 @@ pub(super) fn build_plain(root: &Path, source: &str) -> Option<PlainView> {
                 });
             }
             let containers: Vec<String> = newest.halves(&mode).map(|c| c.name.clone()).collect();
+            let kept = newest.halves(&mode).all(|c| c.source == Source::Kept);
             PlainMode {
-                waiting: pending.iter().any(|r| mode_of(&r.container) == mode),
+                waiting: pending.iter().any(|r| !r.remove && mode_of(&r.container) == mode),
+                removing: pending.iter().any(|r| r.remove && mode_of(&r.container) == mode),
+                unowned: kept && unowned_mode(&mode, given),
                 mode,
                 containers,
                 older,
@@ -130,7 +146,9 @@ pub(super) fn build_plain(root: &Path, source: &str) -> Option<PlainView> {
         .careers()
         .into_iter()
         .map(|row| PlainCareer {
-            waiting: pending.iter().any(|r| mode_of(&r.container) == row.mode),
+            waiting: pending
+                .iter()
+                .any(|r| !r.remove && mode_of(&r.container) == row.mode),
             place: place(row.slot.season, row.slot.round),
             last_played: row.slot.last_played,
             name: row.slot.name,

@@ -603,6 +603,8 @@ struct Request {
     // The sha-256 of the container the request was made from, as the launcher's source generation holds it. A request with
     // one replaces only a loaded container that hashes the same.
     std::string base_sha256;
+    // Drop the kept container instead of putting anything back; the launcher has backed it up. generation names that backup.
+    bool remove = false;
 };
 
 inline std::vector<Request> parse_requests(const std::string &text)
@@ -619,6 +621,7 @@ inline std::vector<Request> parse_requests(const std::string &text)
         q.generation = uint64_t(r["generation"].num(0));
         q.replace = r["replace"].type == json::Value::Bool && r["replace"].b;
         q.base_sha256 = r["base_sha256"].str();
+        q.remove = r["remove"].type == json::Value::Bool && r["remove"].b;
         out.push_back(std::move(q));
     }
     return out;
@@ -644,7 +647,7 @@ struct Result {
 // What the tree holds under a name at the end of the load.
 enum class Held { none, kept, registered };
 
-enum class Action { none, add, replace };
+enum class Action { none, add, replace, remove };
 
 struct Decision {
     Action action = Action::none;
@@ -659,6 +662,19 @@ inline Decision decide(const Request &q, Held held, bool source_ok)
     d.result.id = q.id;
     if (!sp::name_ok(q.container)) {
         d.result.detail = "the container name is not valid";
+        return d;
+    }
+    if (q.remove) {
+        if (held == Held::kept) {
+            d.action = Action::remove;
+            d.result.ok = true;
+            d.result.detail = "removed the kept " + q.container + "; the next profile save does not write it back";
+        } else if (held == Held::registered) {
+            d.result.detail = q.container + " is a loaded game mode's container; only a kept container is removed";
+        } else {
+            d.result.ok = true;
+            d.result.detail = q.container + " is not in the loaded save; nothing to remove";
+        }
         return d;
     }
     if (!source_ok) {

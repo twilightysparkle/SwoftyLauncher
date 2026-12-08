@@ -205,10 +205,12 @@ impl Walker<'_> {
         entry.rows += 1;
         for l in &leaves {
             let name = text(l);
-            if let Some(stem) = name.strip_suffix("_instancecount_")
-                && let Some((head, word)) = stem.rsplit_once("._")
-            {
-                entry.entries.insert(format!("+{head}.{word}"));
+            if let Some(stem) = name.strip_suffix("_instancecount_") {
+                if let Some((head, word)) = stem.rsplit_once("._") {
+                    entry.entries.insert(format!("+{head}.{word}"));
+                } else if let Some(word) = stem.strip_prefix('_') {
+                    entry.entries.insert(format!("+{word}"));
+                }
             }
             entry.entries.insert(name);
         }
@@ -228,10 +230,12 @@ impl Walker<'_> {
         let mut heads: Vec<(String, String)> = Vec::new();
         for l in &leaves {
             let name = text(l);
-            if let Some(stem) = name.strip_suffix("_instancecount_")
-                && let Some((head, word)) = stem.rsplit_once("._")
-            {
-                heads.push((format!("{path}.{head}"), word.to_owned()));
+            if let Some(stem) = name.strip_suffix("_instancecount_") {
+                if let Some((head, word)) = stem.rsplit_once("._") {
+                    heads.push((format!("{path}.{head}"), word.to_owned()));
+                } else if let Some(word) = stem.strip_prefix('_') {
+                    heads.push((path.to_owned(), word.to_owned()));
+                }
             }
         }
         for c in counted.iter().chain(&uncounted) {

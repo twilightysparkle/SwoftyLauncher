@@ -25,3 +25,20 @@ tyre_regulations.{allow_strategy_mandatory_stop_check,allow_strategy_valid_laps_
 # eyewear.Eyewear. Game_Build_CustomisationCatalogue (0x1414059c0) reads all four per row with Gdb_Get_FieldInt and
 # no null check, so a copy without them crashes boot.
 colour_{1,2,3,4}_default
+
+# 'time_between_sessions.%s' on the practice and qualifying repair times component: championships.Championship_N.ComPQRepairTimes_N,
+# its shared_components.SharedComponents_N and game_modes.ModeChampionship_N copies. The boot's walk over the game modes
+# (F1_25.exe+0xb88090) looks up the eight gaps of each championship's component with no check for a missing key: a failed
+# lookup returns the address after the value map's slots, so a championship copied from F1_myteam_career_26 without them faults
+# at F1_25.exe+0xb881b7 when the bytes there read as an unmapped pointer.
+time_between_sessions.{practice_1,practice_2,practice_3,practice_short,qualifying_1,qualifying_2,sprint_shootout_1,sprint_shootout_2}
+
+# career.my_team_sponsors.MyTeamSponsorsDataGroup_N holds three tables inside sub-objects, and no identifier in the exe
+# names the sub-objects or their counts. FUN_1411147a0 reads <row>.my_team_sponsors.{secondary,title}_sponsor_<k>.sponsor_type
+# for every k below the count with no null check, so a row copy that stops at the rows another addon had added by then,
+# while it copies the count, crashes boot (an engine supplier sponsor addon ahead of Progressive Career).
+my_team_sponsors._{secondary,title}_sponsor_instancecount_
+slot_unlocks._MyTeamSponsorsProjectionAreaSlotUnlocks_instancecount_
+team_primary_sponsors._team_primary_sponsor_instancecount_
+_sponsor_loyalty_track_instancecount_
+_sponsor_loyalty_level_instancecount_

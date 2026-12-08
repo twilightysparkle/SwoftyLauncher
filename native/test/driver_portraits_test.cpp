@@ -2,6 +2,7 @@
 #include "core/render/readback/pixels.hpp"
 
 #include <cstdio>
+#include <string>
 #include <vector>
 
 using namespace render::portraits;
@@ -46,6 +47,68 @@ void builds_the_view_model_path()
     CHECK(!data::path(3, 0, 0) && !data::path(0, 0x3fff, 0) && !data::path(0, 1, 3));
 }
 
+void says_where_the_walk_stopped()
+{
+    auto p = *data::path(1, 3, 1);
+    CHECK(data::leaf_path(p) == "custom_drivers[3].textures.GridRundownRight.Thumbnail");
+    CHECK(data::miss(p, 0, 0, true) == "no custom_drivers in the view model");
+    CHECK(data::miss(p, 1, 1, true) == "custom_drivers has 1 element(s), none at 3");
+    CHECK(data::miss(p, 1, 0, false) == "custom_drivers is not a list");
+    CHECK(data::miss(p, 2, 0, true) == "custom_drivers[3] has no textures");
+    CHECK(data::miss(p, 3, 0, true) == "custom_drivers[3].textures has no GridRundownRight");
+    CHECK(data::miss(p, 4, 0, true) == "custom_drivers[3].textures.GridRundownRight has no Thumbnail");
+    CHECK(data::miss(p, 5, 0, true) == "custom_drivers[3].textures.GridRundownRight.Thumbnail is not a text leaf");
+}
+
+// The race load of a 2026-12-07 report (case 1579582066134352033): 20 cars, the player's created driver in car 19 with no
+// leaf; the rundown portraits 0354-0373 captured from 20:02:17 to 20:02:38, 0365 (captured between 0364 and 0366) named
+// by no car; three 600 x 800 renders 0331-0333 at 19:58:51 and one 512 x 512 render beside them.
+void matches_the_one_portrait_no_car_names()
+{
+    using data::Car;
+    using data::Shot;
+    const uint64_t s = 1000000;
+    std::vector<Shot> shots{{"eaid://game_rtt_tex_0331", 600, 800, s - 206000},
+                            {"eaid://game_rtt_tex_0332", 600, 800, s - 205900},
+                            {"eaid://game_rtt_tex_0333", 600, 800, s - 205800},
+                            {"eaid://game_rtt_tex_0311", 512, 512, s - 20000}};
+    std::vector<Car> cars;
+    for (unsigned n = 354, v = 0; n <= 373; n++) {
+        char name[32];
+        std::snprintf(name, sizeof name, "eaid://game_rtt_tex_%04u", n);
+        shots.push_back({name, 600, 800, n < 356 ? s : s + 20000 + (n - 356) * 20});
+        if (n != 365)
+            cars.push_back({v++, std::string(name)});
+    }
+    cars.push_back({19, std::nullopt});
+    std::string why = "x";
+    auto found = data::by_elimination(19, cars, shots, 10000, why);
+    CHECK(found && *found == "eaid://game_rtt_tex_0365");
+
+    cars[3].reference.reset();
+    CHECK(!data::by_elimination(19, cars, shots, 10000, why) && why == "1 other car(s) have no portrait either");
+    cars[3].reference = "eaid://game_rtt_tex_0357";
+
+    auto two = shots;
+    two.push_back({"eaid://game_rtt_tex_0374", 600, 800, s + 20500});
+    CHECK(!data::by_elimination(19, cars, two, 10000, why) && why == "2 rundown portrait(s) of the race load that no car names");
+
+    auto none = shots;
+    std::erase_if(none, [](const Shot &x) { return x.name == "eaid://game_rtt_tex_0365"; });
+    CHECK(!data::by_elimination(19, cars, none, 10000, why) && why == "0 rundown portrait(s) of the race load that no car names");
+
+    auto first = shots;
+    for (auto &x : first)
+        if (x.name == "eaid://game_rtt_tex_0365")
+            x.at = s - 25;
+    found = data::by_elimination(19, cars, first, 10000, why);
+    CHECK(found && *found == "eaid://game_rtt_tex_0365");
+
+    std::vector<Car> quali{{0, std::nullopt}, {1, std::nullopt}};
+    why = "x";
+    CHECK(!data::by_elimination(0, quali, shots, 10000, why) && why.empty());
+}
+
 void accepts_the_game_shapes_and_formats()
 {
     CHECK(data::game_shape(600, 800) && data::game_shape(400, 400) && !data::game_shape(800, 600) && !data::game_shape(64, 64));
@@ -88,6 +151,8 @@ int main()
 {
     names_the_pool_texture();
     builds_the_view_model_path();
+    says_where_the_walk_stopped();
+    matches_the_one_portrait_no_car_names();
     accepts_the_game_shapes_and_formats();
     copies_and_scales_rows();
     if (failures)

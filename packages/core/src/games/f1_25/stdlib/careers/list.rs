@@ -7,13 +7,16 @@ use serde::{Deserialize, Serialize};
 
 use super::CareerNeeds;
 use crate::saves::bag::{Bag, Value as BagValue};
-use crate::saves::plain::{Manifest, Plain, SLOT_SUFFIX, Slot, mode_of};
+use crate::saves::plain::{Manifest, Plain, SLOT_SUFFIX, Slot, Source, mode_of};
 use crate::saves::vault::Location;
 use crate::saves::vault::career_names::Names;
 
 pub const READY: &str = "ready";
 pub const MISSING: &str = "missing";
 pub const VERSION: &str = "version";
+
+/// What a row says of a career whose mode no installed add-on gives.
+pub const UNOWNED_TEXT: &str = "From an add-on that isn't installed";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ResumeRow {
@@ -93,6 +96,10 @@ fn pill(n: &CareerNeeds) -> (String, &'static str) {
             }
         }
     }
+    if n.unowned {
+        parts.insert(0, UNOWNED_TEXT.to_owned());
+        severity = MISSING;
+    }
     if let Some(name) = &n.missing_mode {
         let text = format!("Missing: {name}");
         if !parts.contains(&text) {
@@ -137,6 +144,8 @@ pub struct SaveCareer {
     /// The mode's name: `driver_career_26`, `my_team_career_25`, `driver_career_1990`.
     pub mode: String,
     pub slot: Slot,
+    /// The newest generation of the plain store holds the mode's slot container as one no loaded mode claimed.
+    pub kept: bool,
 }
 
 /// The drivers and teams the player made, from the save's entrants container, by stat id.
@@ -302,6 +311,7 @@ fn read_save_file(path: &std::path::Path) -> Option<FileCareers> {
                 .extend(slots_of(c).into_iter().filter(is_career).map(|slot| SaveCareer {
                     mode: mode.clone(),
                     slot,
+                    kept: false,
                 }));
             out.modes.insert(mode);
         }
@@ -335,10 +345,11 @@ fn generation_careers(plain: &Plain, m: &Manifest) -> Vec<SaveCareer> {
                 true => c.slots.clone(),
                 false => kept_slots(plain, m.generation, c),
             };
-            slots
-                .into_iter()
-                .filter(is_career)
-                .map(|slot| SaveCareer { mode: c.mode(), slot })
+            slots.into_iter().filter(is_career).map(|slot| SaveCareer {
+                mode: c.mode(),
+                slot,
+                kept: c.source == Source::Kept,
+            })
         })
         .collect()
 }
@@ -465,7 +476,7 @@ pub fn resume_rows(
                 group: group_of(&c.mode),
                 game_mode: c.mode.clone(),
                 ready: severity == READY,
-                loadable: n.is_none_or(|n| n.missing_mode.is_none()),
+                loadable: n.is_none_or(|n| n.missing_mode.is_none() && !n.unowned),
                 severity: severity.into(),
                 status,
                 badge,
@@ -596,12 +607,28 @@ fn session_careers(file: Option<&std::path::Path>, plain: Option<&Plain>) -> Lis
             ));
         }
     }
+    let kept: BTreeSet<String> = plain
+        .and_then(Plain::newest)
+        .map(|m| kept_modes(&m))
+        .unwrap_or_default();
+    for c in read.careers.iter_mut().filter(|c| kept.contains(&c.mode)) {
+        c.kept = true;
+    }
     ListSave {
         careers: read.careers,
         created: read.created,
         source,
         ..ListSave::default()
     }
+}
+
+/// The modes whose slot container generation `m` holds as one no loaded mode claimed.
+pub fn kept_modes(m: &Manifest) -> BTreeSet<String> {
+    m.containers
+        .iter()
+        .filter(|c| c.source == Source::Kept && c.name.ends_with(SLOT_SUFFIX))
+        .map(|c| c.mode())
+        .collect()
 }
 
 /// The needs and rows of the list for the profile `order` loads: the careers of `saved`, named from the database the
@@ -629,6 +656,13 @@ pub fn resume_list_for(
         .map(|c| (key_of(&c.slot), c.mode.clone()))
         .collect();
     super::mark_missing_modes(&mut needs, &keyed, &super::mode_owners(&index), &on, &installed);
+    let kept: Vec<(String, String)> = saved
+        .careers
+        .iter()
+        .filter(|c| c.kept)
+        .map(|c| (key_of(&c.slot), c.mode.clone()))
+        .collect();
+    super::mark_unowned_modes(&mut needs, &kept, &installed, &super::mode_owners(&index));
     let rows = resume_rows(&saved.careers, &saved.created, &needs, &names);
     Some((needs, rows))
 }
@@ -718,6 +752,7 @@ mod tests {
             addons,
             missing_rows: rows,
             missing_mode: None,
+            unowned: false,
         }
     }
 
@@ -748,6 +783,7 @@ mod tests {
 
     fn saved(mode: &str, slot: Slot) -> SaveCareer {
         SaveCareer {
+            kept: false,
             mode: mode.into(),
             slot,
         }
@@ -1339,6 +1375,57 @@ mod tests {
             &BTreeMap::new(),
         );
         assert!(on.is_empty());
+    }
+
+    #[test]
+    fn a_kept_career_no_installed_addon_gives_says_so_and_does_not_load() {
+        use crate::stdlib::careers::mark_unowned_modes;
+        let addon = |id: &str, route: &str| -> crate::manifest::AddonManifest {
+            serde_json::from_value(serde_json::json!({
+                "schema_version": 1, "id": id, "name": id, "version": "1.0.0",
+                "author": "a", "compat": { "game": "f1_25" },
+                "career_setup": { "route": route, "options": [] }
+            }))
+            .unwrap()
+        };
+        let installed: BTreeMap<String, crate::manifest::AddonManifest> = [addon(
+            "swofty.swofty-seasons-progressive",
+            "career_wizard_driver_career_sw_progressive",
+        )]
+        .into_iter()
+        .map(|m| (m.id.clone(), m))
+        .collect();
+        let kept = |mode: &str, guid: &str| SaveCareer {
+            kept: true,
+            ..saved(mode, slot(5, guid, 478, 9, 0, 0, 1_793_205_412))
+        };
+        let list = vec![
+            kept("driver_career_progressive", "0x6507954a314cde85"),
+            kept("driver_career_sw_progressive", "0x68af7d0c5b7b3262"),
+            kept("driver_career_26", "0x00000000000000aa"),
+            saved(
+                "driver_career_other",
+                slot(6, "0x00000000000000bb", 478, 9, 0, 0, 1_793_205_000),
+            ),
+        ];
+        let keyed: Vec<(String, String)> = list
+            .iter()
+            .filter(|c| c.kept)
+            .map(|c| (key_of(&c.slot), c.mode.clone()))
+            .collect();
+        let mut needs = Vec::new();
+        mark_unowned_modes(&mut needs, &keyed, &installed, &BTreeMap::new());
+        assert_eq!(needs.len(), 1, "only the old Progressive mode has no addon");
+        let names = Names::from_db(db(), Some(&english()));
+        let rows = resume_rows(&list, &Created::default(), &needs, &names);
+        let old = rows.iter().find(|r| r.key == "6507954a314cde85").unwrap();
+        assert_eq!(old.status, UNOWNED_TEXT);
+        assert_eq!(old.severity, MISSING);
+        assert!(!old.ready && !old.loadable);
+        for key in ["68af7d0c5b7b3262", "00000000000000aa", "00000000000000bb"] {
+            let r = rows.iter().find(|r| r.key == key).unwrap();
+            assert!(r.ready && r.loadable, "{key} still loads");
+        }
     }
 
     #[test]

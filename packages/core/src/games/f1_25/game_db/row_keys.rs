@@ -102,6 +102,42 @@ mod tests {
         assert!(has(championship, "+ComInfluence"));
         assert!(has(championship, "_ComCareer_instancecount_"));
         assert!(has("championships.Championship_N.ComCareer_N", "save_data.group"));
+        for shape in [
+            "championships.Championship_N.ComPQRepairTimes_N",
+            "championships.shared_components.SharedComponents_N.ComPQRepairTimes_N",
+            "game_modes.ModeChampionship_N.ComPQRepairTimes_N",
+        ] {
+            for session in [
+                "practice_1",
+                "practice_2",
+                "practice_3",
+                "practice_short",
+                "qualifying_1",
+                "qualifying_2",
+                "sprint_shootout_1",
+                "sprint_shootout_2",
+            ] {
+                assert!(
+                    has(shape, &format!("time_between_sessions.{session}")),
+                    "{shape} {session}"
+                );
+            }
+        }
+        let group = "career.my_team_sponsors.MyTeamSponsorsDataGroup_N";
+        assert!(has(group, "+my_team_sponsors.secondary_sponsor"));
+        assert!(has(group, "+my_team_sponsors.title_sponsor"));
+        assert!(has(group, "+team_primary_sponsors.team_primary_sponsor"));
+        for kind in ["secondary_sponsor", "title_sponsor"] {
+            let sponsor = format!("{group}.my_team_sponsors.{kind}_N");
+            assert!(has(&sponsor, "sponsor_type"), "{kind}");
+            assert!(has(&sponsor, "+sponsor_loyalty_track"), "{kind}");
+            let track = format!("{sponsor}.sponsor_loyalty_track_N");
+            assert!(has(&track, "+sponsor_loyalty_level"), "{kind}");
+            assert!(
+                has(&format!("{track}.sponsor_loyalty_level_N"), "decal"),
+                "{kind}"
+            );
+        }
         let presets = "car_setup.presets.vehicle_package_setups_N";
         let setups = keys.get(presets).unwrap();
         assert_eq!(

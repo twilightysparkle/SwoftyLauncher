@@ -21,6 +21,7 @@
 #include "core/career/content_state.hpp"
 #include "core/career/resume_list.hpp"
 #include "core/career/resume_press_logic.hpp"
+#include "core/career/wizard_state.hpp"
 
 // Resume Career gate (re/db/globals.tsv vt_Game_CareerContinueDriverViewModel and vt_Game_CareerContinueMyTeamViewModel,
 // slot 10 = Game_CareerContinue_HandleCommand, 0x141a1db90 on the KB build).
@@ -271,6 +272,16 @@ bool write_suffix(void *wizard, const std::string &suffix)
     return true;
 }
 
+bool find_set_data_group()
+{
+    if (!set_data_group_tried) {
+        set_data_group_tried = true;
+        set_data_group = runtime::find(SIG_SET_DATA_GROUP, "resume screen", "career");
+        reserve_str = swofty::api->resolve("Ne_String_Reserve");
+    }
+    return set_data_group != 0;
+}
+
 void match_wizard(void *vm, const rl::Target &t, rl::Facts &f)
 {
     f.want_group = t.group;
@@ -278,12 +289,7 @@ void match_wizard(void *vm, const rl::Target &t, rl::Facts &f)
     f.wizard_group = wizard_group(wizard);
     if (!wizard || !rl::group_needs_write(t.group, f.wizard_group))
         return;
-    if (!set_data_group_tried) {
-        set_data_group_tried = true;
-        set_data_group = runtime::find(SIG_SET_DATA_GROUP, "resume screen", "career");
-        reserve_str = swofty::api->resolve("Ne_String_Reserve");
-    }
-    if (!set_data_group)
+    if (!find_set_data_group())
         return;
     const std::string was = f.wizard_group;
     reinterpret_cast<SetDataGroup *>(set_data_group)(wizard, t.group.c_str());
@@ -708,5 +714,34 @@ private:
 };
 
 ResumeGateGuard guard;
+
+}
+
+namespace career::resume_list {
+
+void set_wizard_group_early(size_t row, const std::string &group, const std::string &suffix)
+{
+    void *wizard = career::wizard::running_wizard();
+    auto at = reinterpret_cast<uintptr_t>(wizard);
+    if (!wizard || (at & 7) || !mem::readable(wizard, 0x200)) {
+        swofty::log("[career] resume screen: row %zu: no running career wizard state to set the data group on; the continue "
+                    "screen opens with the group its last tile left",
+                    row);
+        return;
+    }
+    const std::string was = wizard_group(wizard);
+    if (!group_needs_write(group, was))
+        return;
+    if (!find_set_data_group())
+        return;
+    reinterpret_cast<SetDataGroup *>(set_data_group)(wizard, group.c_str());
+    bool suffixed = write_suffix(wizard, suffix);
+    swofty::log("[career] resume screen: row %zu: before the continue screen opens, the wizard data group was %s, set to %s "
+                "(suffix %s); the screen's save lookup reads it",
+                row, group_text(was).c_str(), group_text(wizard_group(wizard)).c_str(),
+                suffix.empty() ? "kept"
+                : suffixed     ? suffix.c_str()
+                               : "not written");
+}
 
 }
