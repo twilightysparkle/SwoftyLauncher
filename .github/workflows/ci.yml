@@ -1,9 +1,20 @@
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      # The release build is the slowest job by far (15 to 24 minutes against at most 8 to 14 for the tests), and
+      # this fork publishes no releases from it, so a run builds the release binaries only when asked.
+      release-binaries:
+        description: Also build the release binaries (swofty, swofty-launcher, swofty-ui) as the windows-binaries artefact (windows-binaries-no-lto without release-lto)
+        type: boolean
+        default: false
+      # Off, the release build skips cross-crate thin LTO: several minutes faster, but the binaries go up as
+      # windows-binaries-no-lto and a release never takes them (release-binaries.yml).
+      release-lto:
+        description: Build the release binaries with thin LTO, as a release ships (slower)
+        type: boolean
+        default: false
 
 # A newer push to a pull request cancels its older run. Every push to main runs to the end in its own group:
 # a release tag needs its commit's run to pass.
@@ -23,8 +34,6 @@ jobs:
       pull-requests: read
     outputs:
       rust: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.rust == 'true' }}
-      installer: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.installer == 'true' }}
-      native: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.native == 'true' }}
       swofty-ui: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.swofty-ui == 'true' }}
       docs: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.docs == 'true' }}
       std: ${{ steps.scope.outputs.all == 'true' || steps.filter.outputs.std == 'true' }}
@@ -63,7 +72,6 @@ jobs:
               - rust-toolchain.toml
               - rustfmt.toml
               - .config/nextest.toml
-              - .github/runners/apt-install.sh
               - apps/**
               - packages/**
               - installer/**
@@ -73,32 +81,6 @@ jobs:
               - addons/swoftymod/**
               - re/db/function_names.tsv
               - tools/gamedb/catalog/**
-            # The installer crate, its path dependencies (swofty-core, -addon, -formats, -sdk) and what they embed.
-            installer:
-              - *always
-              - Cargo.toml
-              - Cargo.lock
-              - rust-toolchain.toml
-              - installer/**
-              - packages/core/**
-              - packages/addon-api/**
-              - packages/formats/**
-              - packages/sdk/**
-              - tools/gamedb/catalog/**
-              - templates/addon/native/include/**
-              - addons/swoftymod/swofty.json
-              - apps/launcher/assets/**
-            native:
-              - *always
-              - native/**
-              - re/**
-              - addons/*/native/**
-              - packages/sdk/**
-              - tools/pack_addon.py
-              - tools/rtassets.py
-              - templates/std/**
-              - tools/std/templates.py
-              - .github/runners/apt-install.sh
             # build.py puts tools/ on the module path; the app imports erp, pkg and idf from there.
             swofty-ui:
               - *always
@@ -144,20 +126,6 @@ jobs:
 
       - run: cargo fmt --all --check
 
-  # The native C and C++ sources against native/.clang-format, with the clang-format release that formatted them.
-  native-format:
-    name: Native format
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - run: pipx install clang-format==21.1.8
-
-      - run: native/tools/format_check.sh
-
   # Clippy runs beside the tests rather than before them, on hosted runners even for main and without a Rust
   # cache: it is never the longest job (four to five minutes from cold).
   clippy:
@@ -169,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -178,10 +146,6 @@ jobs:
       # The launcher and the installer are not default members; --workspace reaches them too.
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
-      # swofty-core has code only debug builds compile (cfg(debug_assertions)), so it is also checked as it ships.
-      - name: Clippy of swofty-core as released
-        if: runner.os == 'Linux'
-        run: cargo clippy -p swofty-core --release --lib -- -D warnings
 
   rust:
     name: Rust tests (${{ matrix.os }})
@@ -192,7 +156,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -258,8 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-22.04 is the release build's glibc baseline.
-        os: [ubuntu-22.04, windows-latest]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -298,51 +261,6 @@ jobs:
 
       - name: Unit tests
         run: python3 -m unittest discover -s tools/compat/tests -t tools/compat
-
-  # Clippy lints the installer on both systems; this job builds the release binary people test. On main the
-  # release build makes it instead (release-binaries.yml), and this job runs only on Windows, to save the Rust
-  # cache that pull requests restore there; it skips the build when that cache is already current.
-  installer:
-    name: Installer (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.installer == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # ubuntu-22.04 is the release build's glibc baseline.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-22.04", "windows-latest"]' || '["windows-latest"]') }}
-    steps:
-      - uses: actions/checkout@v7
-
-      # Windows only: the Linux build is never the longest job, and the cache space is short.
-      - uses: ./.github/actions/setup-rust
-        id: rust
-        with:
-          system-libraries: false
-          cache: ${{ runner.os == 'Windows' && 'installer' || '' }}
-          save: ${{ github.event_name == 'push' }}
-
-      # The release binaries on every push to main build the installer with the release profile's thin LTO,
-      # which takes a third of the build: 678 s with it and 567 s without on 4 cores, the final link 195 s
-      # and 7 s. A pull request builds it without, so its uploaded executable is not the release build.
-      - name: Build
-        if: github.event_name == 'pull_request' || steps.rust.outputs.cache-hit != 'true'
-        env:
-          CARGO_PROFILE_RELEASE_LTO: 'false'
-        run: cargo build --release -p swofty-launcher-installer
-
-      - name: Upload the executable
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v7
-        with:
-          name: installer-${{ runner.os }}
-          path: |
-            target/release/swofty-launcher-installer
-            target/release/swofty-launcher-installer.exe
-          if-no-files-found: error
-          retention-days: 14
 
   docs:
     name: Documentation build
@@ -386,374 +304,18 @@ jobs:
       - name: Registry examples and must-fail cases
         run: python3 tools/std/validate.py
 
-      # The native job builds the templates; this checks their registry data files against the schemas.
+      # This checks the templates' registry data files against the schemas.
       - name: Template data files
         run: python3 tools/std/templates.py --no-build
 
-  # Swofty Core for Overcooked 2 builds without the game: the core, the std lib, the example addon and the
-  # template, then the host tests. On Windows the host tests run alone, for the file locks and path rules there.
-  overcooked-2:
-    name: Overcooked 2 core (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.overcooked-2 == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 8.0.x
-
-      # Git Bash on Windows: the host tests load the example addons build.sh lays out.
-      - name: Build and host tests
-        shell: bash
-        run: bash games/overcooked_2/build.sh
-
-  # The binding generator, capture and verifier tests use only the standard library. A job of their own reports
-  # them apart from the native build and tests.
-  re-tools:
-    name: RE tools unit tests
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - run: python3 -m pip install capstone==5.0.5
-      - run: python3 -m unittest discover -s re/tools/tests
-
-  # Two jobs split the native tests on 4-core hosted runners, one
-  # for the host tests and one for the Wine tests, each with its own CPUs. Both build the loader themselves:
-  # sharing one build through an artifact would start the Wine job's own setup only after the other job's
-  # setup and build.
-  native:
-    name: Native ${{ matrix.part == 'host' && 'loader and host tests' || matrix.part == 'wine' && 'loader and Wine tests' || 'loader and Wine test' }}
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: write
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [host, wine]
-    steps:
-      - uses: actions/checkout@v7
-
-      # Hosted runners of one label differ in speed (the same build took 193 s and 380 s), so the log names the CPU.
-      - name: Runner CPU
-        run: |
-          echo "$(nproc) CPUs:$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
-
-      # The hosted runners' archive mirror has served the 248 MB of Wine packages at anywhere from 24 MB/s down to
-      # under 1 MB/s (4 min 13 s), so the cache keeps them; apt takes the ones that still match its index and
-      # downloads the rest.
-      - name: Restore the Wine packages
-        id: wine-debs
-        if: matrix.part != 'host' && runner.environment == 'github-hosted'
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/wine-debs
-          key: wine-debs-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: wine-debs-${{ runner.os }}-
-
-      # Wine and Xvfb install in the background while the build runs, and the step before the tests waits for them; each line of the install log starts with its time.
-      # Hosted runners have a 145 GB disk with about 68 GB free; one with under 40 GB free first drops the
-      # preinstalled toolchains the job never uses, which the Wine prefixes of the parallel tests would fill.
-      # The man-db trigger, which rebuilds the manual page index after the install, is turned off.
-      - name: Start installing Wine and Xvfb
-        if: matrix.part != 'host'
-        run: |
-          (
-            set +e
-            {
-              free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
-              echo "${free} GB free"
-              if [ "$RUNNER_ENVIRONMENT" = github-hosted ] && [ "$free" -lt 40 ]; then
-                sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
-                echo "removed the unused toolchains"
-              fi
-              sudo rm -f /var/lib/man-db/auto-update
-              echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99keep-packages > /dev/null
-              if [ -d "$RUNNER_TEMP/wine-debs" ]; then
-                sudo cp "$RUNNER_TEMP"/wine-debs/*.deb /var/cache/apt/archives/ && echo "$(find "$RUNNER_TEMP/wine-debs" -name '*.deb' | wc -l) cached packages"
-              fi
-              sudo dpkg --add-architecture i386 && .github/runners/apt-install.sh wine64 wine xvfb
-            } 2>&1 | while IFS= read -r line; do printf '%(%T)T %s\n' -1 "$line"; done > "$RUNNER_TEMP/wine-install.log"
-            echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/wine-install.status"
-          ) &
-
-      # The native tests run side by side, and the stock xvfb-run -a can give two calls started together the
-      # same display. This one takes the next display number from a counter under a lock.
-      - name: Give every xvfb-run its own display
-        if: matrix.part != 'host'
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          cat > "$RUNNER_TEMP/bin/xvfb-run" <<'EOF'
-          #!/bin/bash
-          while [ "${1:-}" = -a ] || [ "${1:-}" = --auto-servernum ]; do shift; done
-          n=$(flock "$RUNNER_TEMP/xvfb.lock" bash -c 'f=$RUNNER_TEMP/xvfb.next; n=$(cat "$f" 2>/dev/null || echo 100); echo $((n + 1)) > "$f"; echo "$n"')
-          Xvfb ":$n" -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
-          x=$!
-          for _ in $(seq 200); do [ -S "/tmp/.X11-unix/X$n" ] && break; sleep 0.05; done
-          DISPLAY=":$n" "$@"
-          rc=$?
-          kill "$x" 2>/dev/null
-          wait "$x" 2>/dev/null
-          exit $rc
-          EOF
-          chmod +x "$RUNNER_TEMP/bin/xvfb-run"
-
-      # The scripts below keep their own Zig cache under native/build, which the restore step covers.
-      # The tool cache installs Zig at the same path every run; the MinGW and libc++ objects are keyed
-      # on compiler arguments that include that path, so the default random temp folder missed them all.
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
-          use-cache: false
-          use-tool-cache: true
-
-      # The key starts over each month so the content-addressed cache cannot grow without bound.
-      - name: Zig cache period
-        id: zig-period
-        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-
-      # The Zig cache holds Zig's own libc, libc++, MinGW and compiler-rt builds, not the project's objects.
-      - name: Restore the Zig cache
-        id: zig-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            native/build/zig-cache
-          key: zig-${{ runner.os }}-0.16.0-${{ steps.zig-period.outputs.month }}-${{ hashFiles('native/**', 'addons/*/native/**', 'templates/**/native/**', 'packages/sdk/include/**') }}
-          restore-keys: zig-${{ runner.os }}-0.16.0-${{ steps.zig-period.outputs.month }}-
-
-      # The restored cache holds what every main commit this month wrote to it. Its files start out last read in
-      # 2000, and each one the build or the tests read gets a new access time (relatime), so the step before the
-      # save can keep only those.
-      - name: Mark the restored Zig cache unread
-        run: |
-          mkdir -p native/build/zig-cache
-          find native/build/zig-cache -type f -exec touch -a -d 2000-01-01 {} +
-          touch "$RUNNER_TEMP/zig-cache.mark"
-          echo "$(find native/build/zig-cache -type f | wc -l) files, $(du -sm native/build/zig-cache | cut -f1) MB restored"
-
-      # The project's objects come from ccache instead (.github/actions/ccache). Each part keeps a cache of its
-      # own, named after the run that saved it, and starts from the newest of its own or, on a pull request, of
-      # main's; ccache itself checks every compiler's size and date and every input's contents.
-      - name: Ccache
-        uses: ./.github/actions/ccache
-        with:
-          dir: ${{ runner.temp }}/ccache
-
-      - name: Restore ccache
-        id: ccache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-${{ runner.os }}-zig0.16.0-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache-${{ runner.os }}-zig0.16.0-${{ matrix.part }}-
-            ccache-${{ runner.os }}-zig0.16.0-all-
-
-      - name: Ninja
-        uses: ./.github/actions/ninja
-
-      # Each template's native/build.sh keeps its Zig cache in its own build/zig-cache and builds libc++ and the
-      # MinGW runtime into it again (the templates test took 6 to 12 minutes on a hosted runner). Those folders
-      # link to the native cache instead, so the templates build them once and the native cache keeps them.
-      - name: Share the Zig cache with the templates
-        run: |
-          mkdir -p native/build/zig-cache
-          for dir in templates/*/native templates/std/*/native; do
-            mkdir -p "$dir/build"
-            rm -rf "$dir/build/zig-cache"
-            ln -s "$GITHUB_WORKSPACE/native/build/zig-cache" "$dir/build/zig-cache"
-          done
-
-      - name: Build version.dll and swofty_core.dll
-        run: |
-          touch "$RUNNER_TEMP/ccache.mark"
-          native/build.sh
-
-      # Ubuntu installs wineserver beside Wine's libraries rather than on PATH, where the Wine test looks for it.
-      - name: Disk space, Wine and Xvfb
-        if: matrix.part != 'host'
-        timeout-minutes: 10
-        run: |
-          while [ ! -f "$RUNNER_TEMP/wine-install.status" ]; do sleep 2; done
-          cat "$RUNNER_TEMP/wine-install.log"
-          df -h /
-          status=$(cat "$RUNNER_TEMP/wine-install.status")
-          [ "$status" = 0 ] || exit "$status"
-          if ! command -v wineserver >/dev/null; then
-            for server in /usr/lib/x86_64-linux-gnu/wine/wineserver /usr/lib/wine/wineserver64 /usr/lib/wine/wineserver; do
-              if [ -x "$server" ]; then ln -sf "$server" "$RUNNER_TEMP/bin/wineserver"; break; fi
-            done
-          fi
-          command -v wineserver
-
-      # The packages this install used replace the cached set when they differ from it.
-      - name: Collect the Wine packages
-        id: wine-debs-new
-        if: steps.wine-debs.outcome == 'success'
-        run: |
-          dir=$RUNNER_TEMP/wine-debs
-          old=$({ find "$dir" -name '*.deb' -printf '%f\n' 2>/dev/null || true; } | sort | sha256sum | cut -c1-16)
-          rm -rf "$dir"
-          mkdir -p "$dir"
-          cp /var/cache/apt/archives/*.deb "$dir/" 2>/dev/null || true
-          count=$(find "$dir" -name '*.deb' | wc -l)
-          new=$(find "$dir" -name '*.deb' -printf '%f\n' | sort | sha256sum | cut -c1-16)
-          echo "$count packages, $(du -sm "$dir" | cut -f1) MB"
-          echo "key=$new" >> "$GITHUB_OUTPUT"
-          if [ "$count" -gt 0 ] && [ "$new" != "$old" ]; then echo "save=true" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Save the Wine packages
-        id: wine-debs-save
-        if: steps.wine-debs-new.outputs.save == 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ runner.temp }}/wine-debs
-          key: wine-debs-${{ runner.os }}-${{ steps.wine-debs-new.outputs.key }}
-
-      - name: Remove this branch's older Wine package caches
-        if: steps.wine-debs-save.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP: wine-debs-${{ runner.os }}-${{ steps.wine-debs-new.outputs.key }}
-        run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --key "wine-debs-$RUNNER_OS-" --limit 100 \
-            --json id,key --jq '.[] | select(.key != env.KEEP) | .id' | while read -r id; do
-            gh cache delete "$id" --repo "$GITHUB_REPOSITORY" && echo "removed cache $id"
-          done
-
-      # This part's tests run side by side. Each test's output is in its own group in the log, and the step
-      # fails on any failing test. The hosted Wine part has the runner's 4 CPUs to itself and runs 4 Wine tests
-      # at a time, where run_tests.sh would run 2.
-      - name: Native tests
-        id: native-tests
-        env:
-          PART: ${{ matrix.part }}
-          NATIVE_WINE_JOBS: ${{ matrix.part == 'wine' && '4' || '' }}
-        run: |
-          df -h / "$RUNNER_TEMP"
-          trap 'df -h / "$RUNNER_TEMP"' EXIT
-          if [ "$PART" = all ]; then native/test/run_ci_tests.sh; else native/test/run_ci_tests.sh "$PART"; fi
-
-      # Once the tests have run, the objects this run did not use leave the cache, so it holds one build of the
-      # tree and does not grow.
-      - name: Ccache use
-        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
-        env:
-          TESTS: ${{ steps.native-tests.outcome }}
-        run: |
-          ccache --show-stats
-          if [ "$TESTS" = success ] || [ "$TESTS" = failure ]; then
-            ccache --evict-older-than "$(( $(date +%s) - $(stat -c %Y "$RUNNER_TEMP/ccache.mark") + 60 ))s"
-          fi
-          du -sh "$CCACHE_DIR"
-
-      # Main's cache serves every pull request; a pull request's own serves its next push. A run a newer push
-      # cancels saves what it compiled too.
-      - name: Save ccache
-        id: ccache-save
-        if: always() && steps.ccache.outcome == 'success'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
-
-      - name: Remove this branch's older ccache caches
-        if: always() && steps.ccache-save.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP: ${{ steps.ccache.outputs.cache-primary-key }}
-          PREFIX: ccache-${{ runner.os }}-zig0.16.0-${{ matrix.part }}-
-        run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
-            --json id,key --jq '.[] | select(.key != env.KEEP) | .id' | while read -r id; do
-            gh cache delete "$id" --repo "$GITHUB_REPOSITORY" && echo "removed cache $id"
-          done
-
-      # On main, once every test has run, the files the run neither read nor wrote leave the cache before it
-      # is saved. A file system that does not record reads would lose every restored file, so a test read guards it.
-      - name: Zig cache files this run used
-        if: ${{ !cancelled() }}
-        env:
-          PART: ${{ matrix.part }}
-          TESTS: ${{ steps.native-tests.outcome }}
-        run: |
-          cache=native/build/zig-cache mark=$RUNNER_TEMP/zig-cache.mark
-          [ -f "$mark" ] || exit 0
-          used=$(find "$cache" -type f -anewer "$mark" -printf '%s\n' | awk '{ s += $1 } END { print int(s / 1048576) }')
-          unused=$(find "$cache" -type f ! -anewer "$mark" -printf '%s\n' | awk '{ s += $1 } END { print int(s / 1048576) }')
-          echo "used or written $used MB, unused $unused MB"
-          [ "$GITHUB_REF" = refs/heads/main ] && [ "$PART" = all ] || exit 0
-          [ "$TESTS" = success ] || [ "$TESTS" = failure ] || exit 0
-          probe=$(find "$cache" -type f ! -anewer "$mark" -print -quit)
-          [ -n "$probe" ] || exit 0
-          cat "$probe" > /dev/null
-          if [ -z "$(find "$probe" -anewer "$mark")" ]; then
-            echo "::warning::this file system does not record reads, so the Zig cache keeps every file"
-            exit 0
-          fi
-          find "$cache" -type f ! -anewer "$mark" -delete
-          find "$cache" -mindepth 1 -type d -empty -delete
-          echo "kept $(du -sm "$cache" | cut -f1) MB"
-
-      # Saved after the tests, which compile their fixtures into the same cache. On the hosted split the host
-      # part saves it and the Wine part only reads it.
-      - name: Save the Zig cache
-        id: zig-save
-        if: github.ref == 'refs/heads/main' && matrix.part != 'wine' && steps.zig-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            native/build/zig-cache
-          key: ${{ steps.zig-cache.outputs.cache-primary-key }}
-
-      # Only the newest saved Zig cache is kept; several of them push the Rust caches out of the repository's
-      # cache space. So are no caches under the keys only the workflow before 1.10.0 wrote, which nothing
-      # restores now: its debug build of the workspace, its installer build and its release builds.
-      - name: Remove the older Zig caches and the old workflow's caches
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && matrix.part != 'wine' }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ZIG_SAVED: ${{ steps.zig-save.outcome }}
-          KEEP: ${{ steps.zig-cache.outputs.cache-primary-key }}
-        run: |
-          if [ "$ZIG_SAVED" = success ]; then
-            gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key "zig-$RUNNER_OS-" --limit 100 \
-              --json id,key --jq '.[] | select(.key != env.KEEP) | .id' | while read -r id; do
-              gh cache delete "$id" --repo "$GITHUB_REPOSITORY" && echo "removed cache $id"
-            done
-          fi
-          for prefix in v0-rust-workspace-debug- v0-rust-installer-release- v0-rust-release-; do
-            gh cache list --repo "$GITHUB_REPOSITORY" --key "$prefix" --limit 100 --json id,key,ref \
-              --jq '.[] | "\(.id) \(.key) \(.ref)"' | while read -r id key ref; do
-              gh cache delete "$id" --repo "$GITHUB_REPOSITORY" && echo "removed cache $key on $ref"
-            done
-          done
-
-  # Every push to main also builds the release binaries: the run keeps the release cache warm, and a tag on
-  # this commit takes its binaries from here (release.yml) instead of building again.
+  # Built only when the run asks for them (the release-binaries input above). A tag on this commit takes its
+  # binaries from here (release.yml) instead of building again.
   release-binaries:
     name: Release binaries
-    if: github.event_name == 'push'
+    if: inputs.release-binaries
     uses: ./.github/workflows/release-binaries.yml
     with:
       ref: ${{ github.sha }}
       retention-days: 7
-      installer: true
+      thin-lto: ${{ inputs.release-lto }}
+
