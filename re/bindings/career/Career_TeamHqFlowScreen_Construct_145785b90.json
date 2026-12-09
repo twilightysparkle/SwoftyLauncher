@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142326000",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_TeamHqFlowScreen_Construct_145785b90(void *screen, void *arg2, void *owner, const char *screen_name, void *arg5, uint32_t mode)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142327c00 (RacingPC lab re_groups/_decomp);xref:0x141663570",
-  "notes": "Screen object constructor registered by the Team HQ My Team screen table: base ctor 0x14431f310, name strings screen_name and \"team_hq_flow\", vtables 0x145785b90/0x145785c20/0x145785c48, owner stored at +0x2a0, two empty VM property handles at +0x2c8 (string) and +0x2e8 (bool), mode value at +0x338. Better context needed: which Team HQ screen uses vtable 0x145785b90."
+  "evidence": "decomp:re/decomp/142326000.c;xref:0x141663570,0x1592ca0ec",
+  "notes": "Bound name. Constructor: base ctor func_0x14431cd40, sets vtables 0x145783a60/0x145783af0/0x145783b18, stores owner param_3 at +0x2a0, zeroes handles, stores mode param_6 at +0x338. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.team_hq_flow_screen_construct_145785b90",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142327c00",
   "twin": "made on steam-26566308; the target 0x142327c00 is KB 0x142326000: Career_MyTeamActivities_GetSelectedSlotRecord (0x2326d70) and Vm_Bind_TeamHqHubPage (0x2327de0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_TeamHqFlowScreen_Construct_145785b90",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142326000.c",
+   "notes": "V28373 Constructor: base ctor, sets vtables and zero-inits fields, stores param_3/param_6; TeamHq FlowScreen class part not provable from body"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

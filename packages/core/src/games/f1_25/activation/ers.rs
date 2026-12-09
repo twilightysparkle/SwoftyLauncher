@@ -7,6 +7,9 @@ use swofty_formats::erp::{Entry, ErpFile, Packer, Resource, ZSTD_LEVEL};
 use crate::{Error, Result, io_err};
 
 pub const TEAMS: &str = "2025_asset_groups/f1_2026_vehicle_package/teams";
+/// The 2025 cars. Their handling files have no TrackSettings at all, so a track gets an entry there only from the
+/// manifest's own 2025 keys ([`BARE_FIELDS`]).
+pub const TEAMS_2025: &str = "2025_asset_groups/f1_2025_vehicle_package/teams";
 const ERS: &[u8] = b"EnergyRecoverySystem";
 const SETTINGS: &[u8] = b"TrackSettings";
 const COUNT: &[u8] = b"numTrackSettingsTypes";
@@ -22,6 +25,16 @@ pub const FIELDS: &[&str] = &[
     "HarvestLimitMGUK",
     "HarvestLimitQualifyingMGUK",
     "HarvestTorqueFactor",
+];
+
+/// The manifest keys for a car whose handling file has no TrackSettings (the 2025 cars), each with the TrackSettings
+/// field it sets. The game reads every car's EnergyRecoverySystem with the same reader, and a TrackSettings entry for
+/// the track being loaded overrides the Common HarvestLimitMGUK and HarvestLimitQualifyingMGUK of that car; the per
+/// lap deploy limit (Common DeployLimitMGUK) has no per-track field. The 2025 cars harvest and deploy on another
+/// scale than the 2026 cars (2 MJ a lap against 8.5 MJ), so they never take the 2026 values: a manifest names theirs.
+pub const BARE_FIELDS: &[(&str, &str)] = &[
+    ("HarvestLimitMGUK2025", "HarvestLimitMGUK"),
+    ("HarvestLimitQualifyingMGUK2025", "HarvestLimitQualifyingMGUK"),
 ];
 
 pub struct ErsMap<'a> {
@@ -64,7 +77,90 @@ fn track_of(e: &Element) -> Option<&[u8]> {
     e.child(b"Track")?.attr(b"value")
 }
 
+fn has_bare_keys(map: &ErsMap) -> bool {
+    BARE_FIELDS.iter().any(|(key, _)| map.values.contains_key(*key))
+}
+
+fn bare_values(map: &ErsMap) -> Result<Vec<(&'static str, String)>> {
+    BARE_FIELDS
+        .iter()
+        .filter_map(|(key, field)| map.values.get(*key).map(|v| format_value(v).map(|v| (*field, v))))
+        .collect()
+}
+
+/// The EnergyRecoverySystem of a car without the 2026 cars' TrackSettings list: the handling file's own (a child of
+/// the root, not an upgrade's, with a Common HarvestLimitMGUK), without the list's count attribute, and without an
+/// entry for the track's base to clone. The entries [`add_bare_track`] adds leave the count attribute out (the game
+/// counts the elements), so the node is still this kind when a built file is edited again.
+fn bare_node<'e>(root: &'e mut Element, map: &ErsMap) -> Option<&'e mut Element> {
+    root.children.iter_mut().find(|c| {
+        c.name == ERS
+            && c.attr(COUNT).is_none()
+            && c.child(b"Common")
+                .is_some_and(|common| common.child(b"HarvestLimitMGUK").is_some())
+            && !(map.base != map.code
+                && c.children
+                    .iter()
+                    .any(|t| t.name == SETTINGS && track_of(t) == Some(map.base.as_bytes())))
+    })
+}
+
+/// Gives a car without TrackSettings an entry for the track, holding the track's name and the manifest's 2025 harvest
+/// limits and nothing else: the other TrackSettings fields keep the values the car has without an entry (the game
+/// starts an entry's deploy and derate factors at the same values as the set it uses when no entry matches).
+pub fn add_bare_track(root: &mut Element, map: &ErsMap) -> Result<bool> {
+    let values = bare_values(map)?;
+    if values.is_empty() {
+        return Ok(false);
+    }
+    let Some(ers) = bare_node(root, map) else {
+        return Ok(false);
+    };
+    let common = ers.child(b"Common").expect("checked");
+    let leaf = common.child(b"HarvestLimitMGUK").expect("checked").clone();
+    let code = map.code.as_bytes();
+    let at = match ers
+        .children
+        .iter()
+        .position(|c| c.name == SETTINGS && track_of(c) == Some(code))
+    {
+        Some(i) => i,
+        None => {
+            let count = ers.children_named(SETTINGS).count();
+            let mut entry = common.clone();
+            entry.name = SETTINGS.to_vec();
+            entry.attrs = vec![(b"name".to_vec(), count.to_string().into_bytes())];
+            let mut track = leaf.clone();
+            track.name = b"Track".to_vec();
+            track.attrs = vec![(b"value".to_vec(), code.to_vec())];
+            entry.children = vec![track];
+            let after = ers
+                .children
+                .iter()
+                .rposition(|c| c.name == SETTINGS || c.name == b"Mode" || c.name == b"Common")
+                .expect("has Common");
+            ers.children.insert(after + 1, entry);
+            after + 1
+        }
+    };
+    let entry = &mut ers.children[at];
+    for (field, value) in values {
+        if let Some(f) = entry.child_mut(field.as_bytes()) {
+            f.set_attr(b"value", value.as_bytes());
+            continue;
+        }
+        let mut new = leaf.clone();
+        new.name = field.as_bytes().to_vec();
+        new.attrs = vec![(b"value".to_vec(), value.into_bytes())];
+        entry.children.push(new);
+    }
+    Ok(true)
+}
+
 pub fn add_track(root: &mut Element, map: &ErsMap) -> Result<bool> {
+    if bare_node(root, map).is_some() {
+        return add_bare_track(root, map);
+    }
     let Some(ers) = ers_node(root) else {
         return Ok(false);
     };
@@ -149,15 +245,19 @@ thread_local! {
 
 /// Whether the ERS edit for `maps` can change the handling file `data`. A BXML file keeps its element names and
 /// attribute values as they are, so one without TrackSettings under EnergyRecoverySystem, or without a Track value
-/// naming a map's track or its base, has nothing [`add_track`] can change. A file that is not BXML is left to the
-/// parser.
+/// naming a map's track or its base, has nothing [`add_track`] can change, unless a map has 2025 keys
+/// ([`BARE_FIELDS`]) and the file has no count of TrackSettings entries, as a car without the list. A file that is not
+/// BXML is left to the parser.
 fn may_change(data: &[u8], maps: &[ErsMap]) -> bool {
     let has = |needle: &[u8]| data.windows(needle.len()).any(|w| w == needle);
     let value = |track: &str| [&b"value\0"[..], track.as_bytes(), b"\0"].concat();
     !data.starts_with(swofty_formats::bxml::MAGIC)
         || has(&[ERS, b"\0"].concat())
-            && has(&[SETTINGS, b"\0"].concat())
-            && maps.iter().any(|m| has(&value(m.code)) || has(&value(m.base)))
+            && (has(&[SETTINGS, b"\0"].concat())
+                && maps.iter().any(|m| has(&value(m.code)) || has(&value(m.base)))
+                || !has(&[COUNT, b"\0"].concat())
+                    && has(b"HarvestLimitMGUK\0")
+                    && maps.iter().any(has_bare_keys))
 }
 
 pub fn edit_vtf(res: &Resource, maps: &[ErsMap], packer: &Packer) -> Result<Option<Resource>> {
@@ -198,9 +298,11 @@ pub fn is_car_archive(rel: &str) -> bool {
 }
 
 pub fn in_teams(rel: &str) -> bool {
-    rel.len() >= TEAMS.len()
-        && rel.is_char_boundary(TEAMS.len())
-        && rel[..TEAMS.len()].eq_ignore_ascii_case(TEAMS)
+    [TEAMS, TEAMS_2025].iter().any(|teams| {
+        rel.len() >= teams.len()
+            && rel.is_char_boundary(teams.len())
+            && rel[..teams.len()].eq_ignore_ascii_case(teams)
+    })
 }
 
 /// Writes to `out` a copy of the archive at `src` with the tracks' entries in its handling files, and returns how
@@ -255,9 +357,14 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) -> Result<()> {
     Ok(())
 }
 
-pub fn car_archives(game: &Path) -> Result<Vec<String>> {
+/// The stock car archives the tracks' entries go into: the 2026 cars', and the 2025 cars' too when a track's manifest
+/// has 2025 keys ([`BARE_FIELDS`]).
+pub fn car_archives(game: &Path, maps: &[ErsMap]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     walk(&game.join(TEAMS), game, &mut out)?;
+    if maps.iter().any(has_bare_keys) {
+        walk(&game.join(TEAMS_2025), game, &mut out)?;
+    }
     out.sort();
     Ok(out)
 }
@@ -294,7 +401,7 @@ pub fn build_ers(
     if maps.is_empty() {
         return Ok(build);
     }
-    let archives = car_archives(game)?;
+    let archives = car_archives(game, maps)?;
     let out = cache.join(stamp(maps, &archives, original)?);
     build.dir = Some(out.clone());
     let done = out.join(".done");
@@ -468,6 +575,183 @@ mod tests {
         );
         assert!(add_track(&mut root, &m).unwrap());
         assert_eq!(root.children[0].children.len(), 2);
+    }
+
+    fn car_2025() -> Element {
+        el(
+            "VTF",
+            &[],
+            vec![
+                el(
+                    "EnergyRecoverySystem",
+                    &[("numCommonTypes", "1"), ("numModeTypes", "1")],
+                    vec![
+                        el(
+                            "Common",
+                            &[],
+                            vec![
+                                leaf("MaxDeployPower", "126.3e3"),
+                                leaf("HarvestLimitMGUK", "2.0e6"),
+                                leaf("DeployLimitMGUK", "4.0e6"),
+                            ],
+                        ),
+                        el("Mode", &[("name", "0")], vec![leaf("DeployFactor", "1.0")]),
+                    ],
+                ),
+                el(
+                    "Upgrade",
+                    &[],
+                    vec![el(
+                        "EnergyRecoverySystem",
+                        &[("numCommonTypes", "1")],
+                        vec![el("Common", &[], vec![leaf("BaseWearRateES", "0.5")])],
+                    )],
+                ),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_car_without_track_settings_gets_an_entry_from_the_2025_keys_only() {
+        let mut root = car_2025();
+        let values = BTreeMap::from([
+            ("HarvestLimitMGUK".to_owned(), serde_json::json!(43000000)),
+            ("MediumDeployFactor".to_owned(), serde_json::json!(0.8)),
+            ("HarvestLimitMGUK2025".to_owned(), serde_json::json!(9500000)),
+            (
+                "HarvestLimitQualifyingMGUK2025".to_owned(),
+                serde_json::json!(8000000.0),
+            ),
+        ]);
+        let m = ErsMap {
+            code: "nordschleife",
+            base: "spa",
+            values: &values,
+        };
+        assert!(add_track(&mut root, &m).unwrap());
+        let ers = &root.children[0];
+        assert_eq!(ers.attr(b"numTrackSettingsTypes"), None);
+        let names: Vec<&[u8]> = ers.children.iter().map(|c| c.name.as_slice()).collect();
+        assert_eq!(names, [&b"Common"[..], b"Mode", b"TrackSettings"]);
+        let new = &ers.children[2];
+        assert_eq!(new.attrs, [(b"name".to_vec(), b"0".to_vec())]);
+        let fields: Vec<(&[u8], &[u8])> = new
+            .children
+            .iter()
+            .map(|c| (c.name.as_slice(), c.attr(b"value").unwrap()))
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                (&b"Track"[..], &b"nordschleife"[..]),
+                (b"HarvestLimitMGUK", b"9500000"),
+                (b"HarvestLimitQualifyingMGUK", b"8000000"),
+            ]
+        );
+        assert_eq!(
+            ers.child(b"Common")
+                .unwrap()
+                .child(b"HarvestLimitMGUK")
+                .unwrap()
+                .attr(b"value"),
+            Some(&b"2.0e6"[..])
+        );
+        assert_eq!(root.children[1], car_2025().children[1]);
+
+        // Again, and a second track: the entry is updated in place, the next one follows it.
+        let once = root.clone();
+        assert!(add_track(&mut root, &m).unwrap());
+        assert_eq!(root, once);
+        let other = ErsMap {
+            code: "avus",
+            base: "spa",
+            values: &values,
+        };
+        assert!(add_track(&mut root, &other).unwrap());
+        let ers = &root.children[0];
+        assert_eq!(ers.children.len(), 4);
+        assert_eq!(ers.children[3].attr(b"name"), Some(&b"1"[..]));
+        assert_eq!(track_of(&ers.children[3]), Some(&b"avus"[..]));
+    }
+
+    #[test]
+    fn a_car_without_track_settings_is_left_alone_without_2025_keys() {
+        let mut root = car_2025();
+        let values = BTreeMap::from([("HarvestLimitMGUK".to_owned(), serde_json::json!(43000000))]);
+        let m = ErsMap {
+            code: "nordschleife",
+            base: "spa",
+            values: &values,
+        };
+        assert!(!add_track(&mut root, &m).unwrap());
+        assert_eq!(root, car_2025());
+        assert!(!may_change(
+            &Document {
+                root,
+                tail: Vec::new()
+            }
+            .to_bytes(),
+            &[m]
+        ));
+    }
+
+    #[test]
+    fn the_2025_keys_do_not_reach_a_car_with_track_settings() {
+        let mut root = el(
+            "VTF",
+            &[],
+            vec![el(
+                "EnergyRecoverySystem",
+                &[("numTrackSettingsTypes", "1")],
+                vec![
+                    el("Common", &[], vec![leaf("HarvestLimitMGUK", "8.5e6")]),
+                    el(
+                        "TrackSettings",
+                        &[("name", "0")],
+                        vec![leaf("Track", "spa"), leaf("HarvestLimitMGUK", "7400000")],
+                    ),
+                ],
+            )],
+        );
+        let values = BTreeMap::from([
+            ("HarvestLimitMGUK".to_owned(), serde_json::json!(43000000)),
+            ("HarvestLimitMGUK2025".to_owned(), serde_json::json!(9500000)),
+        ]);
+        let m = ErsMap {
+            code: "nordschleife",
+            base: "spa",
+            values: &values,
+        };
+        assert!(add_track(&mut root, &m).unwrap());
+        let new = &root.children[0].children[2];
+        assert_eq!(
+            new.child(b"HarvestLimitMGUK").unwrap().attr(b"value"),
+            Some(&b"43000000"[..])
+        );
+        assert!(new.child(b"HarvestLimitMGUK2025").is_none());
+        assert_eq!(new.children.len(), 2);
+    }
+
+    #[test]
+    fn the_2025_cars_are_walked_only_for_2025_keys() {
+        let dir = std::env::temp_dir().join(format!("swofty-ers-2025-{}", std::process::id()));
+        for teams in [TEAMS, TEAMS_2025] {
+            let d = dir.join(teams).join("ferrari/wep");
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("ferrari.erp"), b"").unwrap();
+        }
+        let plain = BTreeMap::from([("HarvestLimitMGUK".to_owned(), serde_json::json!(9000000))]);
+        let both = BTreeMap::from([("HarvestLimitMGUK2025".to_owned(), serde_json::json!(9000000))]);
+        let map = |values| ErsMap {
+            code: "a",
+            base: "spa",
+            values,
+        };
+        assert_eq!(car_archives(&dir, &[map(&plain)]).unwrap().len(), 1);
+        let all = car_archives(&dir, &[map(&plain), map(&both)]).unwrap();
+        assert_eq!(all.len(), 2);
+        assert!(all.iter().all(|rel| in_teams(rel)));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

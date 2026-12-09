@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14100b860",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_OwnerPerks_FindPerkByCategoryAndId(void *self, void *out_shared_ptr, uint8_t category, uint32_t perk_id)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14100c520 (RacingPC lab re_groups/_decomp);xref:0x14100c3f0",
-  "notes": "Looks up the byte key category in the hash map at self+0x2b0 (pointer slots +0x2b8, info +0x2c0, mask +0x2d0), holds the found entry's shared ref (+0x10), then queries the entry's sub-container (+8) with 0x1410cfb20(container, &tmp, perk_id) and promotes the resulting weak pointer to a shared pointer written to out_shared_ptr; out is zeroed when the category or perk is missing or expired. Better context needed: the key is assumed to be the perk category/tree byte."
+  "evidence": "decomp:re/decomp/14100b860.c;xref:0x15929cc0c",
+  "notes": "Record row: body matches - byte-key hash lookup at this+0x2b0.., holds entry shared ref (+0x10), queries the entry sub-container (+8) with Career_OwnerPerks_FindEntry(container,&tmp,perk_id) and promotes the weak result to a shared pointer in *param_2; zeros it otherwise."
  },
  "signature": {
   "id": "career.owner_perks_find_perk_by_category_and_id",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14100c520",
   "twin": "made on steam-26566308; the target 0x14100c520 is KB 0x14100b860: Career_OnlineNegotiationsB_ProcessContractRecv (0x10037f0) and Career_Get_BackgroundOutcomeField (0x1016bd0) on either side both sit 0xcc0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_OwnerPerks_FindPerkByCategoryAndId",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14100b860.c",
+   "notes": "V26993 Byte-key hash lookup of category node then calls Career_OwnerPerks_FindEntry(node,&out,id) and returns the shared pointer; FindPerkByCategoryAndId supported by callee and the two-level lookup."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

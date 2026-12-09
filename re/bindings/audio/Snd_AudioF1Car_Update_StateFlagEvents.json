@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140a00fc0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "audio",
-  "proto": "void Snd_AudioF1Car_Update_StateFlagEvents(void *self, uint8_t active)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140a01010 (RacingPC lab re_groups/_decomp);xref:0x142bebe60",
-  "notes": "Needs +0xf80, +0xf88 and audio object +0xe28. Latches bit 4 of +0xff9 when (+0xf80)+0x18 == 2 and its +0xa5 is 0 and posts event 0x14566940d (if +0x6c == 0); clears it when the state is < 2. Latches or clears bit 8 from ((+0xf88)+0x1988 & 1), setting a switch (0x146052910 to 0x146052918 or 0x146052914) and posting event 0x145669424. Finally sets or clears parameter 0x146052924 on +0xe20 (1.0 with 0.8 extra arg when active). Context from caller: Game_DRS_UpdateCars, so +0xf80 is likely the car DRS state."
+  "proto": "void f(void *audio, char flag)",
+  "evidence": "decomp:re/decomp/140a00fc0.c;xref:0x142beae58",
+  "notes": "Body read in full. Needs this[+0xf80], this[+0xf88], this[+0xe28] (event/switch object). Bit 4 of +0xff9: set when (+0xf80)->+0x18==2 and its byte +0xa5==0, then posts event 0x14566740d via vt+0x10 if +0x6c==0; cleared when +0x18<2. Bit 8: follows byte (+0xf88)+0x1988 bit0 (with +0x18>=2 clear logic); switch 0x146050910 set to 0x146050918 or 0x146050914 via vt+0x50, then event 0x145667424 (if +0x6c==0). Then on +0xe20: flag!=0 -> vt+0x58(0x146050924,1.0f,0,0.8f,0), else vt+0x68(0x146050924,0). Caller 0x142be98d0 passes state==4 of its element +0x18."
  },
  "signature": {
   "id": "audio.audio_f1_car_update_state_flag_events",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140a01010",
   "twin": "made on steam-26566308; the target 0x140a01010 is KB 0x140a00fc0: Ne_Vector_PushBack_Elem64_WithCallback (0x9ebf40) and Sess_Restart_ResetGridLineup (0xa12580) on either side both sit 0x50 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140a00fc0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140a00fc0.c;xref:0x142beae59",
+   "notes": "V13307 toggles flag bits 4/8 at +0xff9, posts play_hud_drs_available / play_mech_drs_wing events, sets param by char; caller 142be98d0"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

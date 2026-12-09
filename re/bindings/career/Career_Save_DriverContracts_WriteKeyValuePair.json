@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d9f790",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint32_t Career_Save_DriverContracts_WriteKeyValuePair(uint8_t *rec, void *writer)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140da0310 (RacingPC lab re_groups/_decomp);xref:0x140da4d50",
-  "notes": "Save writer for a small record: writes a u16 field holding the packed key (rec[0] << 14 | u16 at rec+2) and a second u16 field from rec+4, both with reflected type 0x14612be38, appending each field object to the writer child list. Returns 0 or an error code. Field names not visible in the decompile."
+  "evidence": "decomp:re/decomp/140d9f790.c;xref:0x1592956d0",
+  "notes": "Save writer: builds u16 packed key (byte0<<14 | u16 at +2), writes it as a reflected field (type 0x14612be38) via Gdb_Write_ReflectedFieldA, appends to writer child list (count at param_2+0x10), then writes a second u16 from rec+4. Two-field key/value record writer; matches name."
  },
  "signature": {
   "id": "career.save_driver_contracts_write_key_value_pair",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140da0310",
   "twin": "made on steam-26566308; the target 0x140da0310 is KB 0x140d9f790: Career_Set_DriverContractState (0xd9e9b0) and Game_DriverContractsMyTeamComponent_OpenContractWindow (0xdae9f0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Save_DriverContracts_WriteKeyValuePair",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d9f790.c",
+   "notes": "V26634 Writes two reflected fields (key: packed id (byte<<14|ushort), value at param_1+4) to a gdb writer; WriteKeyValuePair supported, DriverContracts qualifier only via ids"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

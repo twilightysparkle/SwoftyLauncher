@@ -12,16 +12,17 @@ use swofty_core::install::Game;
 use swofty_core::online::multiplayer::client::{self as diag, Local, Session};
 use swofty_core::online::multiplayer::matching::{self, Own, ROOM_PROFILE};
 use swofty_core::online::multiplayer::types::{
-    GameStatus, HostAddon, HostPrint, RoomSettings, RoomSummary, SessionState,
+    GameStatus, HostAddon, HostPrint, RoomMode, RoomSettings, RoomSummary, SessionState,
 };
 use swofty_core::platform::process::GameProcess;
 use swofty_core::store::Store;
 use swofty_i18n::{tr, trf};
 
+use super::career::Careers;
 use super::fix::RoomFix;
 use super::model::{
-    Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, leaves_on_exit, room_fit, room_focus,
-    room_tiles,
+    Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, is_coop_room, kept_form,
+    leaves_on_exit, room_fit, room_focus, room_tiles,
 };
 use super::preview::{self, RoomPreview};
 use super::room_game::RoomGame;
@@ -137,6 +138,13 @@ pub(crate) struct Multiplayer {
     pub(super) faces_asked: HashSet<String>,
     pub(super) _inputs: [Subscription; 2],
     pub(super) lobby: Lobby,
+    /// The player's saved careers, and the career room the Co-op page last asked for.
+    pub(super) careers: Careers,
+    /// The room being opened was asked for on the Co-op page, which is where its page goes until the room
+    /// itself says what it is.
+    pub(super) from_coop: bool,
+    /// The Online page the room's page was last under.
+    pub(super) home: Option<Page>,
     pub(super) steward: Steward,
     pub(super) preview: Option<RoomPreview>,
     pub(super) steps_scroll: ScrollHandle,
@@ -183,9 +191,22 @@ impl Multiplayer {
         let mut demo = false;
         let demo_marks = preview::marks(debug, std::env::var_os(preview::ROOMS_ENV).as_deref());
         if let Some(rooms) = preview::rooms(debug, std::env::var_os(preview::ROOMS_ENV).as_deref()) {
-            lobby.rooms = rooms;
+            lobby.rooms = listed_rooms(rooms);
             lobby.rooms_loaded = true;
             demo = true;
+        }
+        let mut careers = Careers::default();
+        // A previewed list of careers, or the sentence a room server refuses the list with.
+        let listed = preview::careers(debug, std::env::var_os(preview::CAREERS_ENV).as_deref())
+            .map(Ok)
+            .or_else(|| preview::refusal(debug, std::env::var(preview::LIST_REFUSED_ENV).ok()).map(Err));
+        if let Some(listed) = listed {
+            careers.took(listed, Instant::now());
+            careers.refused = preview::refusal(debug, std::env::var(preview::REFUSED_ENV).ok());
+            demo = true;
+        }
+        if let Some(state) = &state {
+            careers.saw(state);
         }
         Self {
             visible: false,
@@ -213,6 +234,9 @@ impl Multiplayer {
             faces_asked: HashSet::new(),
             _inputs: inputs,
             lobby,
+            careers,
+            from_coop: preview.as_ref().is_some_and(|p| p.coop),
+            home: None,
             steward: Steward::default(),
             preview,
             steps_scroll: ScrollHandle::new(),
@@ -229,8 +253,50 @@ impl Multiplayer {
         self.session.is_some() || self.preview.is_some()
     }
 
-    pub(crate) fn form_open(&self) -> bool {
-        self.dialog.is_some()
+    /// Whether `page` shows the rooms popup and the reason a room didn't open: the page that asked for the
+    /// room, not the other rooms page.
+    pub(crate) fn form_on(&self, page: Page) -> bool {
+        let asked = self.starting.is_some() || self.error.is_some();
+        form_on(page, self.from_coop, asked)
+    }
+
+    pub(crate) fn form_open(&self, page: Page) -> bool {
+        self.dialog.is_some() && self.form_on(page)
+    }
+
+    /// The reason a room didn't open, under the cards of the page that asked for it while no popup says it.
+    pub(super) fn error_on(&self, page: Page) -> Option<String> {
+        self.error
+            .clone()
+            .filter(|_| self.dialog.is_none() && self.form_on(page))
+    }
+
+    /// Reads the player's careers again at once, as they press Refresh.
+    pub(crate) fn refresh_careers(&mut self) {
+        self.careers.refresh();
+    }
+
+    /// Closes a popup nothing was asked of, as the player moves on from the page `left`. A room that is being
+    /// opened keeps its popup, and one that didn't open keeps its error, for the player to come back to. A
+    /// refusal the Co-op page hasn't shown yet waits for it.
+    pub(crate) fn leave_form(&mut self, left: Page) {
+        let (dialog, error) = kept_form(self.dialog.take(), self.error.take(), self.starting.is_some());
+        (self.dialog, self.error) = (dialog, error);
+        if left == Page::Coop {
+            self.careers.refused = None;
+        }
+    }
+
+    /// Forgets the careers once the sign-in they were read for isn't the one signed in any more.
+    pub(crate) fn follow_account(&mut self, token: Option<&str>) {
+        self.careers.belongs_to(token);
+    }
+
+    /// Whether the room this launcher is in, or is opening, is a co-op room: what the room says once there is
+    /// one, and until then where the player asked for it.
+    pub(crate) fn coop_room(&self) -> bool {
+        let room = self.state.as_ref().and_then(|s| s.room.as_ref());
+        is_coop_room(room, self.from_coop)
     }
 
     /// Ends a step out of the room, so the Multiplayer page shows the room again.
@@ -292,6 +358,23 @@ impl Multiplayer {
         self.starting.is_some() || self.session.is_some()
     }
 
+    /// Whether the launcher is opening a room or in one, a previewed one too: the rooms pages offer no second
+    /// room then.
+    pub(super) fn occupied(&self) -> bool {
+        self.busy() || self.in_room()
+    }
+
+    /// A career room the room server turned away leaves no room page behind: the Co-op page shows again,
+    /// with the server's sentence over its careers. True when it did.
+    pub(super) fn back_to_careers(&mut self) -> bool {
+        let Some(why) = self.state.as_ref().and_then(|s| self.careers.turned_away(s)) else {
+            return false;
+        };
+        self.finish_leaving();
+        self.careers.refuse(why);
+        true
+    }
+
     /// Whether `code` is the room this launcher is in.
     pub(super) fn is_own_room(&self, code: &str) -> bool {
         self.state
@@ -309,8 +392,13 @@ impl Multiplayer {
             Start::Create(_) => None,
         };
         let fixture = match (start, &listed) {
+            (Start::Create(settings), _) if settings.mode == RoomMode::Career => match settings.career_id {
+                Some(_) => "career-continue",
+                None => "career-host",
+            },
             (Start::Create(_), _) => "lobby-host",
             (Start::Join(_), Some(_)) => "addons-installing",
+            (Start::Join(code), None) if self.from_coop || self.careers.in_room(code) => "career-partner",
             (Start::Join(_), None) => "addons-missing",
         };
         let Some((mut state, preview)) = preview::room(true, Some(std::ffi::OsStr::new(fixture))) else {
@@ -326,6 +414,7 @@ impl Multiplayer {
                 (Start::Create(settings), _) => {
                     room.name = settings.name.clone().unwrap_or_default();
                     room.public = settings.public;
+                    room.career_id.clone_from(&settings.career_id);
                 }
             }
         }
@@ -353,6 +442,7 @@ impl Multiplayer {
                 }));
             }
         }
+        self.careers.saw(&state);
         self.state = Some(state);
         self.preview = Some(preview);
         self.dialog = None;
@@ -390,6 +480,7 @@ impl Multiplayer {
         self.dialog = None;
         self.away = false;
         self.lobby.refresh();
+        self.careers.left();
     }
 }
 
@@ -460,7 +551,7 @@ impl Lobby {
         self.rooms_at = Some(now);
         match result {
             Ok(rooms) => {
-                self.rooms = rooms;
+                self.rooms = listed_rooms(rooms);
                 self.rooms_loaded = true;
                 self.rooms_error = None;
             }
@@ -475,6 +566,13 @@ impl Lobby {
             Err(e) => eprintln!("swofty-launcher: couldn't read this profile's addons: {e}"),
         }
     }
+}
+
+/// The rooms the list shows. A career room is private, so the room server lists none; one listed all the same
+/// is left out, as whoever joined it would become the career's partner.
+pub(super) fn listed_rooms(mut rooms: Vec<RoomSummary>) -> Vec<RoomSummary> {
+    rooms.retain(|r| r.mode != RoomMode::Career);
+    rooms
 }
 
 /// The web avatars in `urls` not asked for yet, each once.
@@ -506,6 +604,7 @@ impl Multiplayer {
         if self.preview.take().is_some() {
             self.state = None;
             self.away = false;
+            self.careers.left();
             return true;
         }
         let Some(session) = &self.session else {
@@ -589,6 +688,10 @@ pub(crate) struct OnlineNeeds<'a> {
     pub(crate) busy: bool,
     /// The online page is open and the account may use it.
     pub(crate) shown: bool,
+    /// The account may list and play in race rooms.
+    pub(crate) rooms: bool,
+    /// The account may list and play its co-op careers.
+    pub(crate) coop: bool,
     pub(crate) token: Option<&'a str>,
 }
 
@@ -610,8 +713,12 @@ impl Host<Multiplayer> for Shell {
                 busy: self.launching.launch.is_some()
                     || self.game.build.is_some()
                     || self.launching.restoring,
-                shown: matches!(self.navigation.page, Page::Online | Page::Multiplayer)
-                    && self.account.allowed(),
+                shown: matches!(
+                    self.navigation.page,
+                    Page::Online | Page::Multiplayer | Page::Coop
+                ) && (self.account.allowed() || self.account.coop()),
+                rooms: self.account.allowed(),
+                coop: self.account.coop(),
                 token: self.account.session.as_ref().map(|m| m.token.as_str()),
             },
         )

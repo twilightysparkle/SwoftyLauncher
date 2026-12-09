@@ -93,6 +93,20 @@ inline size_t sector_time(int64_t ms, char *out, size_t cap)
     return n < 0 ? 0 : size_t(n);
 }
 
+// A session clock in whole seconds: "58:23", "1:00:00" from an hour up. A negative time prints nothing.
+inline size_t session_clock(int64_t seconds, char *out, size_t cap)
+{
+    if (seconds < 0) {
+        if (cap)
+            out[0] = 0;
+        return 0;
+    }
+    int n = seconds >= 3600 ? std::snprintf(out, cap, "%lld:%02lld:%02lld", (long long)(seconds / 3600),
+                                            (long long)(seconds / 60 % 60), (long long)(seconds % 60))
+                            : std::snprintf(out, cap, "%lld:%02lld", (long long)(seconds / 60), (long long)(seconds % 60));
+    return n < 0 ? 0 : size_t(n);
+}
+
 // The game's session type numbers: 1..4 practice, 5..9 qualifying, 10..14 sprint qualifying, 15..17 race, 18
 // time trial.
 inline const char *session_label(uint32_t type)

@@ -276,5 +276,7 @@ struct WeatherTypeRange;
 struct Weekend;
 struct WeekendSession;
 struct WeekendStructure;
+struct float4;
+struct uint;
 
 }

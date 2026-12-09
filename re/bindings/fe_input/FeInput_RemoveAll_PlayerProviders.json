@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1434d7850",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "fe_input",
-  "proto": "void(longlong player)",
-  "evidence": "str:s_Player_RemoveAllPlayerInputProviders;xref:0x1434d78f0;pat:sibling-of-FeInput_Add_PlayerProvider",
-  "notes": "cxx=game::Player::removeAllPlayerInputProviders"
+  "proto": "void f(longlong player)",
+  "evidence": "decomp:re/decomp/1434d7850.c;xref:0x1458449b0;str:s_Player_RemoveAllPlayerInputProviders",
+  "notes": "Vtable cell 0x1458449b0 (code neighbours). Optional INPUT log (provider counts from +0x38..+0x40 and +0x1a8..+0x1b0). Publishes bool false on the VM nodes at player+0x290/+0x2b0/+0x2d0 (0x140973e20), then for each entry of the vector +0x1a8..+0x1b0 with byte +0x50 set calls 0x1441144a0(player), then 0x1434e6870(player+0x4e8) and 0x1441159f0(player). [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "fe_input.remove_all_player_providers",
@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1434d7850.c",
    "notes": "V6062 name/log string and function size match the code; strings verified via cstr (no direct call site; vtable/indirect)"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1434d7850",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1434d7850.c;xref:0x1434c9fb4,0x1458449b0",
+   "notes": "V13376 log string removeAllPlayerInputProviders playerId inputProviders customInputProviders"
   }
  ],
  "proofs": []

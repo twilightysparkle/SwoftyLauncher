@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1412692d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Schedule_AddTodayEntry_Kind1B_ForId(void *sched, uint32_t ownerId, uint32_t time)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141269910 (RacingPC lab re_groups/_decomp);xref:0x140dae9f0",
-  "notes": "In today's day record (vector +0x410 stride 0x80, index +0x428) finds the owner slot (list +0x60..+0x68 stride 0xd8, id at +0xc0), looks up the activity definition with kind byte +0x10 == 0x1b in map +0x378, checks its game-mode mask +0x60 against Career_Is_MyTeamGameMode, creates an entry via slot vfunc+8 and inserts it time-ordered (ushort +0xa) into the slot entry vector +0x48, then re-sorts. Kind 0x1b meaning not shown; called when the My Team contract window opens."
+  "evidence": "decomp:re/decomp/1412692d0.c;xref:0x1592a3a64",
+  "notes": "Record row kept. Same flow over owner list +0x60..+0x68 (stride 0xd8) with def kind byte 0x1b. Matches name."
  },
  "signature": {
   "id": "career.schedule_add_today_entry_kind1_b_for_id",
@@ -40,7 +40,18 @@
   "made_on_target": "0x141269910",
   "twin": "made on steam-26566308; the target 0x141269910 is KB 0x1412692d0: Career_Calendar_IgnoreActivitiesInRange (0x1268910) and Career_Check_RecordSetContainsKind (0x126d820) on either side both sit 0x640 above their KB addresses; the match 0x140daf218 is KB 0x140dae698: Game_DriverContractsMyTeamComponent_OpenContractWindow (0xdae9f0) and Game_DriverContractsMyTeamComponent_ProgressDay (0xdaf7c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Schedule_AddTodayEntry_Kind1B_ForId",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1412692d0.c",
+   "notes": "V27258 Same as Kind10 variant but iterates vector +0x60 and requires def kind 0x1b; adds entry to sorted list by id and day."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

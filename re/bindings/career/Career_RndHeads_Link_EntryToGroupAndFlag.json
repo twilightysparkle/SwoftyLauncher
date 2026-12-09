@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14106d870",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_RndHeads_Link_EntryToGroupAndFlag(void *mgr, uint32_t *entry_id, uint8_t *group_id)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14106e530 (RacingPC lab re_groups/_decomp);xref:0x141072f10",
-  "notes": "Looks up group_id (packed type<<14|index) in the robin-hood map at mgr+0x2a8 (24-byte elems, value object with uint32 id vector at +0x18..+0x28) and appends entry_id if not already present (found flag 1 if present, else 0). Then queries the entity list via vfunc +0x1c8 of mgr+0x270 for entry_id; if its flags byte +0x4b has bit 0x10, stores the found flag in the per-entry object of the map at mgr+0x2e8 (creating a 0x10-byte object, vtable 0x1456bff30, via FUN_1410e7d30). Id index 0x3fff means invalid. Better context needed: exact meaning of the flag object."
+  "evidence": "decomp:re/decomp/14106d870.c;xref:0x141072f10",
+  "notes": "Looks up group id (type<<14|index) in the robin-hood map host+0x2b0 (24-byte elems), appends entry id to its u32 vector if absent (found flag), then finds the entrant via host+0x270 vcall 0x1c8 and, when entrant flag 0x10 is set, creates or updates the flag record in map host+0x2f8. Record row: name kept."
  },
  "signature": {
   "id": "career.rnd_heads_link_entry_to_group_and_flag",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14106e530",
   "twin": "made on steam-26566308; the target 0x14106e530 is KB 0x14106d870: Career_Save_UpgradeLevelFields (0x106d190) and Career_Save_RndHeads (0x1071c80) on either side both sit 0xcc0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_RndHeads_Link_EntryToGroupAndFlag",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/14106d870.c",
+   "notes": "V27061 Hash-looks up group by id and appends entry id to the group's vector, then looks up entrant record and sets/stores a flag in a second map; role right, RndHeads qualifier not provable from body (no strings)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

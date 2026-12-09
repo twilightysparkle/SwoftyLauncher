@@ -22,6 +22,7 @@ fmt::gap(65333, b, sizeof b, fmt::GapStyle::thousandths);   // "+1:05.333"
 fmt::lapped(3, b, sizeof b);                      // "+3 LAPS"   ("+1 LAP" for one, empty for none)
 fmt::lap_time(106123, b, sizeof b);               // "1:46.123"
 fmt::sector_time(28412, b, sizeof b);             // "28.412"
+fmt::session_clock(3503, b, sizeof b);            // "58:23" ("1:00:00" from an hour up)
 
 fmt::session_label(6);                            // "Q2"   (1..4 P, 5..9 Q, 10..14 SQ, 15..17 R, 18 TT)
 fmt::is_race(15);                                 // true

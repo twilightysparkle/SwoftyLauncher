@@ -25,6 +25,11 @@ impl Account {
         self.session.as_ref().is_some_and(|m| m.allowed)
     }
 
+    /// Whether the server cleared this account for co-op rooms.
+    pub(crate) fn coop(&self) -> bool {
+        self.session.as_ref().is_some_and(|m| m.coop)
+    }
+
     pub(crate) fn display_name(&self) -> Option<String> {
         self.session.as_ref().map(|s| s.name.clone()).or_else(|| {
             cfg!(debug_assertions)
@@ -62,6 +67,8 @@ impl Account {
                     self.toasts.push(Notification::success(tr(
                         "Your account has been granted access to: Multiplayer",
                     )));
+                }
+                if session.allowed || session.coop {
                     swofty_core::online::multiplayer::client::load_in_background(data, &session.token);
                 }
                 self.session = Some(session);
@@ -88,10 +95,12 @@ impl Account {
         match refreshed {
             Some(session) => {
                 let gained = session.allowed && !was_allowed;
-                if gained {
+                let was_rooms = was_allowed || self.coop();
+                let rooms = session.allowed || session.coop;
+                if gained || (rooms && !was_rooms) {
                     swofty_core::online::multiplayer::client::forget_failure();
                 }
-                if session.allowed {
+                if rooms {
                     swofty_core::online::multiplayer::client::load_in_background(data, &session.token);
                 }
                 self.session = Some(session);
@@ -372,6 +381,8 @@ impl Host<Account> for Shell {
         if matches!(change, AccountChange::Left) {
             self.room_leave(cx);
         }
+        let token = self.account.session.as_ref().map(|s| s.token.as_str());
+        self.rooms.follow_account(token);
         self.follow_online_access(cx);
     }
 }
@@ -400,6 +411,43 @@ mod account_tests {
         assert!(account.toasts.is_empty());
         assert!(account.locked_while(true));
         assert_eq!(account.toasts.len(), 1);
+    }
+
+    #[test]
+    fn the_co_op_page_shows_only_for_an_account_the_server_cleared_for_it() {
+        use crate::shell::Page;
+        use crate::shell::tabs::online_pages;
+        let signed_in = |said: serde_json::Value| {
+            let mut session = serde_json::json!({"token": "t", "name": "Ana"});
+            session
+                .as_object_mut()
+                .unwrap()
+                .extend(said.as_object().unwrap().clone());
+            Account {
+                session: Some(serde_json::from_value(session).unwrap()),
+                ..Account::default()
+            }
+        };
+        let pages = |account: &Account| online_pages(account.allowed(), account.coop(), false);
+
+        let out = Account::default();
+        assert!(!out.coop(), "signed out");
+        assert!(pages(&out) == vec![Page::Online]);
+
+        let unsaid = signed_in(serde_json::json!({"allowed": true}));
+        assert!(
+            !unsaid.coop(),
+            "a sign-in the server said nothing about co-op for"
+        );
+        assert!(pages(&unsaid) == vec![Page::Multiplayer, Page::Online]);
+        let refused = signed_in(serde_json::json!({"allowed": true, "coop": false}));
+        assert!(pages(&refused) == vec![Page::Multiplayer, Page::Online]);
+
+        let cleared = signed_in(serde_json::json!({"allowed": true, "coop": true}));
+        assert!(cleared.coop());
+        assert!(pages(&cleared) == vec![Page::Multiplayer, Page::Coop, Page::Online]);
+        let alone = signed_in(serde_json::json!({"allowed": false, "coop": true}));
+        assert!(pages(&alone) == vec![Page::Coop, Page::Online]);
     }
 
     #[test]

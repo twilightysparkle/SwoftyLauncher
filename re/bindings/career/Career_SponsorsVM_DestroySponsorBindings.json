@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1424da440",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_SponsorsVM_DestroySponsorBindings(void *bindings)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1424dc040 (RacingPC lab re_groups/_decomp);xref:0x1423f9390",
-  "notes": "Destructor for a sponsor detail binding block: releases holder +0x2d8, destroys the vector of 0x180-byte loyalty level items at +0x2c0..+0x2c8 (FUN_1424dc280, allocator +0x2b8), frees owned object +0x250 (allocator +0x248) and releases 21 node holders from +0x298 down to +0x8 at 0x20 spacing."
+  "evidence": "decomp:re/decomp/1424da440.c;xref:0x1592ce6d0",
+  "notes": "Bound name kept. Body releases many node holders via Vm_Release_Node, destroys the range of sponsor loyalty level items (Career_SponsorLoyaltyLevelItem_DestroyRange) at +0x2c0..+0x2c8, frees owned object at +0x250 via allocator +0x248; consistent with a sponsor binding block destructor. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.sponsors_vm_destroy_sponsor_bindings",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1424dc040",
   "twin": "made on steam-26566308; the target 0x1424dc040 is KB 0x1424da440: Game_Sort_SponsorEntries_MedianPivot (0x24d91a0) and Ne_Vector_InsertGrow_Elem40 (0x24de600) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_SponsorsVM_DestroySponsorBindings",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1424da440.c",
+   "notes": "V28368 Destroys many binding nodes and calls Career_SponsorLoyaltyLevelItem_DestroyRange on a vector; sponsor VM binding teardown supported."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

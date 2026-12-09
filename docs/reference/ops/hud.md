@@ -529,6 +529,8 @@ hud_spectator.erp  hud_spectator_2.ui with the same groups under its three dials
 
 Every element and template node name starts with the record's `prefix` (default: the addon id and the record key, lowercase, `_` between words, at most 24 characters), so two addons never share a name. The archives are ready `overlay` operations, so the runtime loader takes the grown scenes as they are.
 
+The game reads one `!pkg` through 23-bit chunk references, so a file past 8 MiB wraps to its start. When the composed `hud_dynamic_templates.ui` or `hud_spectator_2.ui` written the normal way is over that limit, the build writes identical leaf chunks (objects and arrays that hold only values) once and points every user at that copy; a file under the limit is written as it always was. `SWOFTY_PKG_SHARE_LEAVES=0` in the environment of the build never shares, `SWOFTY_PKG_SHARE_LEAVES=1` shares in every file.
+
 ## Composition order
 
 The composer is the last step that writes these resources, and it builds on what the others leave:

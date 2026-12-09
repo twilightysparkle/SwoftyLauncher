@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140cb4870",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_DeptEvent_Collect_MatchingRewards(void *self, void *out_vec, void *team_ctx, void *event_def)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140cb5330 (RacingPC lab re_groups/_decomp);xref:0x140caf350",
-  "notes": "Returns a pointer vector (allocator self+0x210) in out_vec. Looks up the event category byte event_def+0xd8 in a hash map of the data object from vtable+0x268, compares event_def+0x20 name against two type strings. Path A: gathers all definitions of that category, drops ones already used by the team's dept-event record (list at rec+0xb30, stride 0x58) or conflicting with active sponsor records (stride 0x160, +0xe0/+0x110 checks), picks one at random (LCG 0x343fd/0x269ec3 seeded by RNG service + Career_DeptEvent_GetDriverMagicOffset), and collects the +0xa0 objects whose team-attribute reward name matches; if fewer than 2 candidates remain it clears the used list and recurses. Path B: direct map lookups via rec+0xaf0 and FUN_140cb6a80. Better context needed: exact meaning of the two event type strings and of the returned objects."
+  "evidence": "decomp:re/decomp/140cb4870.c;xref:0x140cb4870",
+  "notes": "Record row: body gathers event definitions by category byte (def+0xd8) from hash in vtable+0x268 data, compares def+0x20 name to type strings, filters by sponsor/attribute records and uses an LCG (0x343fd/0x269ec3) seeded with Career_DeptEvent_GetDriverMagicOffset to pick one; recursive call on empty selection; returns pointer vector via Career_PtrVector_PushBack. Keeps name. No referencing site found (self cell)."
  },
  "signature": {
   "id": "career.dept_event_collect_matching_rewards",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140cb5330",
   "twin": "made on steam-26566308; the target 0x140cb5330 is KB 0x140cb4870: Career_DeptEvent_SimulateOutcomeInsert (0xcb4960) and Career_TeamHqAdvance_CheckContractedDriverActivities (0xcb6c10) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_DeptEvent_Collect_MatchingRewards",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140cb4870.c",
+   "notes": "V26513 Recursive collector over dept-event candidates (sponsor records, LCG-picked choice, hash lookups) that fills a result vector; the role is a matching collector but 'Rewards' is not provable from the body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

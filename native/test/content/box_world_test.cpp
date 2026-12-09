@@ -211,8 +211,9 @@ static void test_lowering_rows()
     content::lower_box_world("swofty.swofty-seasons-2013/sw_2013", "sw_2013", "swofty_f1", 11, "f1_2025", row2, d.reader(), none,
                              full);
     check(full.ops.size() == 0 && !row2["season"].is_string(), "no free season id: no rows, the list keeps its season");
-    check(!full.lines.empty() && full.lines.back().find("no free season id (0 to 31)") != std::string::npos,
+    check(!full.lines.empty() && full.lines.back().find("no free season id (9 to 31)") != std::string::npos,
           "and a line says so");
+    check(full.status.size() == 1 && full.status[0] == full.lines.back(), "the same line goes to the launcher-visible status");
 
     content::Plan own;
     Value row3 = Value::object({{"_metadata_", "sw_2012"}, {"season", "season_2026"}});

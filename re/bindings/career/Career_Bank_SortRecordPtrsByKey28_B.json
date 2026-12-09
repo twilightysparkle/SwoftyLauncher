@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d43820",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Bank_SortRecordPtrsByKey28_B(void **first, void **last, uint64_t depth_budget)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d443a0 (RacingPC lab re_groups/_decomp);xref:0x140c5f830",
-  "notes": "Byte-identical twin of 0x140d43a50 (second template instantiation): introsort over record pointers, ascending by the u16 key derived from the int at record+0x28."
+  "evidence": "decomp:re/decomp/140d43820.c;xref:0x140c5f830",
+  "notes": "Byte-identical second template instantiation of the pointer-array introsort keyed by the u16 derived from the int at record+0x28 (86 uses of +0x28 in the body). Caller 0x140c5f830."
  },
  "signature": {
   "id": "career.bank_sort_record_ptrs_by_key28_b",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d443a0",
   "twin": "made on steam-26566308; the target 0x140d443a0 is KB 0x140d43820: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140c609bd is KB 0x140c5fefd: Career_Bank_WriteSaveData (0xc5f830) and Career_Bank_UnregisterMessageHandlers (0xc65560) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Bank_SortRecordPtrsByKey28_B",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d43820.c",
+   "notes": "V26596 Byte-for-byte twin of the 0x140d42ed0 sort: introsort of record pointers by rotated u16 key of int at +0x28, self-recursive; Bank qualifier not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

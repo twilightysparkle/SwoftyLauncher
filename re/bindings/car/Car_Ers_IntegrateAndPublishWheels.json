@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1446e4330",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "void (void *dyn)",
   "evidence": "decomp:re/decomp/1446e4330.c;xref:0x145bff4f0",
-  "notes": "Vtable slot (cell 0x145bff4f0, neighbours 0x1446e42c0 and 0x1446d8cf0). Copies integrated per-wheel state (param_1+0x140.. etc, 4 wheels stride 4) into wheel objects, normalises accumulators by substep count +0xa4c, clamps +0x1a28 to +-5000.0. Not ERS: no ERS fields read. Exact owner class unproven. Better name: Car_Dynamics_FinalizeSubstepPublishWheels (bound record keeps its name)."
+  "notes": "Vtable cell 0x145bff4f0 (next to Car_Dynamics_StepSubstep 0x1446e42c0). Substep finalise: n=+0xa4c, dt=+0x40. Writes engine (car+0x530) +0x2538 rpm-like value and +0x2544/+0x2548, matrices to car+0x558 +0x170..+0x1c8, throttle to car+0x1bc, ERS system (car+0x5a8): energy +0x19f0, lap sums +0x19c8..+0x19d8, powers +0x1a00..+0x1a1c, +0x1a28 clamped +-5000. Then 4 wheels: per-wheel state /n, 0x1446b97d0/0x1446b8ce0; scales +0x960..+0x9bc by 1/n. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.suspension_publish_wheel_state",
@@ -35,6 +35,17 @@
   ],
   "used_by": []
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1446e4330",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1446e4330.c;xref:0x145bff4f0",
+   "notes": "V16732 Per-substep dynamics: clamps/accumulates an energy store (+0x19f0), publishes 4-wheel values, then averages by substep count. Wheel publish clear; 'Ers' unproven from body. Vtable cell only."
+  }
+ ],
  "proofs": []
 }

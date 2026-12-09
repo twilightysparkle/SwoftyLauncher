@@ -8,8 +8,9 @@ use gpui_kit::*;
 use swofty_core::online::multiplayer::types::{MemberState, Phase, Problem, RoomContent, SessionState};
 use swofty_i18n::{tr, trf};
 
+use super::career::{career_member_word, is_career};
 use super::model::*;
-use crate::shell::Shell;
+use crate::shell::{Page, Shell};
 use crate::ui::tag;
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
@@ -185,12 +186,14 @@ impl Shell {
         }
     }
 
-    /// The host's button that hides the room from the list while they race, and shows it again after.
+    /// The host's button that hides the room from the list while they race, and shows it again after. A career
+    /// room has no races to mark.
     pub(super) fn race_button(&self, state: &SessionState, cx: &mut Context<Self>) -> Option<Button> {
         let over = state.phase.is_over();
         let shown = state.host
             && !over
             && !self.rooms.leaving
+            && !is_career(state)
             && matches!(state.phase, Phase::InLobby | Phase::Racing);
         shown.then(|| {
             let started = state.room.as_ref().is_some_and(|r| r.started);
@@ -223,22 +226,30 @@ impl Shell {
         let closed = super::tracker::shows_closed(state, StepCard::of(state, m.leaving).as_ref());
         let listed = super::tracker::shows_players(state);
         let room = state.room.clone();
+        let home = self.room_home().unwrap_or(Page::Multiplayer);
         let title = room
             .as_ref()
-            .map_or_else(|| "Multiplayer".to_owned(), |r| r.name.clone());
+            .map_or_else(|| home.sub_label().to_owned(), |r| r.name.clone());
         let subtitle = match room.as_ref() {
             _ if closed => closed_subtitle(room.is_some(), state.host).to_owned(),
             None => tr("Setting up the room\u{2026}").to_owned(),
             Some(r) => {
-                let mut parts = vec![
-                    trf!("{count} in the lobby", count = joined(state)),
-                    trf!(
-                        "{joined}/{max} players",
-                        joined = state.members.len(),
-                        max = r.max_members
-                    ),
-                    if r.public { tr("Listed") } else { tr("Private") }.to_owned(),
-                ];
+                let mut parts = Vec::new();
+                if r.is_career() {
+                    parts.push(tr("Two Player Career").to_owned());
+                }
+                // Nobody is in a career that the host hasn't created yet.
+                match (r.is_career(), r.career_id.is_some()) {
+                    (true, true) => parts.push(trf!("{count} in the career", count = joined(state))),
+                    (true, false) => {}
+                    (false, _) => parts.push(trf!("{count} in the lobby", count = joined(state))),
+                }
+                parts.push(trf!(
+                    "{joined}/{max} players",
+                    joined = state.members.len(),
+                    max = r.max_members
+                ));
+                parts.push(if r.public { tr("Listed") } else { tr("Private") }.to_owned());
                 if state.host {
                     parts.push(tr("You're the host").into());
                 }
@@ -285,7 +296,7 @@ impl Shell {
                     .label(if m.leaving {
                         tr("Leaving…")
                     } else if over {
-                        tr("Back to rooms")
+                        back_word(home)
                     } else {
                         tr("Leave")
                     })
@@ -294,11 +305,17 @@ impl Shell {
             );
         let st = room_status(state);
         let status = self.status_card(&st, state, &subtitle, p, cx);
+        let career = self.room_career_card(state, p);
+        // A career room, and whether it has its career yet.
+        let career_room = room
+            .as_ref()
+            .filter(|r| r.is_career())
+            .map(|r| r.career_id.is_some());
         let players: Vec<AnyElement> = state
             .members
             .iter()
             .enumerate()
-            .map(|(i, member)| self.member_row(member, &state.content, i == 0, p))
+            .map(|(i, member)| self.member_row(member, &state.content, career_room, i == 0, p))
             .collect();
         let cars = content_check(state).filter(|_| listed).map(|(owns, text)| {
             v_flex()
@@ -351,6 +368,7 @@ impl Shell {
                     .pb(px(24.))
                     .gap(px(24.))
                     .children(status)
+                    .children(career)
                     .children(cars)
                     .when(listed, |d| {
                         d.child(
@@ -386,10 +404,15 @@ impl Shell {
         &self,
         m: &MemberState,
         content: &RoomContent,
+        career: Option<bool>,
         first: bool,
         p: Palette,
     ) -> AnyElement {
-        let (word, tone) = content_word(content, m).unwrap_or_else(|| member_word(m));
+        let (word, tone) = content_word(content, m).unwrap_or_else(|| {
+            let (word, tone) = member_word(m);
+            let career = career.and_then(|created| career_member_word(m, created));
+            (career.unwrap_or(word), tone)
+        });
         h_flex()
             .px(px(16.))
             .py(px(12.))

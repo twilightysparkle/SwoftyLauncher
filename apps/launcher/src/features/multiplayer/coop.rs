@@ -1,0 +1,238 @@
+//! The Co-op page's list: the two ways into a career room and the player's saved careers. What it says is worked
+//! out in [`super::career`].
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::{Disableable, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+use swofty_core::online::multiplayer::types::Career;
+use swofty_i18n::{tr, trf};
+
+use super::career::{Listing, Offer, Pick, career_meta, career_title, coop_about, outdated_lines, pickable};
+use super::rooms::{action_card, list_loading, list_note};
+use crate::shell::{Page, Shell};
+use crate::ui::format::capitalised;
+use crate::ui::scale::{Hit, px};
+use crate::ui::theme::Palette;
+use crate::ui::{Callout, badge};
+
+impl Shell {
+    /// The Co-op page's main column: starting a career and joining a partner's by its invite code, what Co-op
+    /// is, then the player's careers.
+    pub(crate) fn coop_column(&mut self, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let careers = &self.rooms.careers;
+        let listing = careers.listing();
+        let title = match &listing {
+            Listing::Careers(list) => trf!("YOUR CAREERS \u{00b7} {count}", count = list.len()),
+            _ => tr("YOUR CAREERS").to_owned(),
+        };
+        let head = self
+            .section_head(title, p)
+            .child(div().flex_1())
+            .when(width >= 900., |d| d.child(self.game_status(p)));
+        // In a race room the page offers no room of its own: the strip says where the player is.
+        let elsewhere = self.room_home().is_some_and(|home| home != Page::Coop);
+        let error = self.rooms.error_on(Page::Coop);
+        let refused = careers.refused.as_deref().map(capitalised);
+        // A read or a delete that failed with careers listed says why under them.
+        let failed = match listing {
+            Listing::Careers(_) => careers.error.as_deref().map(capitalised),
+            _ => None,
+        };
+        let about = v_flex()
+            .gap(px(2.))
+            .text_size(px(13.))
+            .line_height(px(19.))
+            .text_color(p.text_muted)
+            .children(coop_about());
+        v_flex()
+            .gap(px(12.))
+            .children(self.room_strip(Page::Coop, p, cx))
+            .when(!elsewhere, |d| d.child(self.coop_actions(p, cx)))
+            .child(about)
+            .when_some(self.rooms.notice.clone(), |d, n| {
+                d.child(div().text_size(px(13.)).text_color(p.text_muted).child(n))
+            })
+            .children(refused.map(Callout::error))
+            .when_some(error, |d, e| {
+                d.child(div().text_size(px(13.)).text_color(p.error).child(e))
+            })
+            .child(
+                v_flex()
+                    .gap(px(8.))
+                    .child(head)
+                    .child(self.coop_list(elsewhere, p, cx))
+                    .children(failed.map(Callout::error)),
+            )
+            .into_any_element()
+    }
+
+    /// The two ways into a co-op room that aren't a saved career: starting a new career, and joining a
+    /// partner's room by its code.
+    fn coop_actions(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        // Neither is offered until the session module is known to open career rooms.
+        let busy = self.rooms.occupied() || self.rooms.careers.offer() != Offer::Ready;
+        h_flex()
+            .gap(px(12.))
+            .flex_wrap()
+            .child(
+                action_card(
+                    "coop-new",
+                    IconName::Plus,
+                    tr("New career"),
+                    tr("Open a room, and create the career in F1 25"),
+                    (true, busy),
+                    p,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.coop_start(Pick::New, window, cx))),
+            )
+            .child(
+                action_card(
+                    "coop-code-open",
+                    IconName::KeyRound,
+                    tr("Join with code"),
+                    tr("Join your partner's room with its invite code"),
+                    (false, busy),
+                    p,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.rooms.careers.offer() == Offer::Ready {
+                        this.room_open_code(window, cx);
+                    }
+                })),
+            )
+    }
+
+    /// The player's careers, or what stands in for them: the first read, the room server's refusal in its own
+    /// words, or that there are none yet. `elsewhere` is a player in a race room, who can't continue one now.
+    fn coop_list(&self, elsewhere: bool, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let list = match self.rooms.careers.listing() {
+            Listing::Loading => return list_loading(tr("Loading careers\u{2026}"), p),
+            Listing::Outdated => {
+                let [title, body] = outdated_lines();
+                return list_note(IconName::Lock, title.to_owned(), body, p);
+            }
+            Listing::Refused(why) => {
+                return list_note(
+                    IconName::Lock,
+                    capitalised(why),
+                    tr("The page asks again by itself, and when you press Refresh."),
+                    p,
+                );
+            }
+            Listing::Empty => {
+                return list_note(
+                    IconName::Trophy,
+                    tr("No careers yet").to_owned(),
+                    tr("Start a new career, or join your partner's with its invite code."),
+                    p,
+                );
+            }
+            Listing::Careers(list) => list,
+        };
+        let now = crate::services::game::now_secs() as u64;
+        v_flex()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(p.border)
+            .overflow_hidden()
+            .children(
+                list.iter()
+                    .enumerate()
+                    .map(|(i, c)| self.coop_row(c, (i == 0, elsewhere), now, p, cx)),
+            )
+            .into_any_element()
+    }
+
+    /// A saved career in the list. The room server says which ones the player started, and only those have a
+    /// delete button; it refuses anyone else whatever the launcher offers. One that a room has open can't be
+    /// continued in a second room, so its row is greyed with the room first in its line.
+    fn coop_row(
+        &self,
+        career: &Career,
+        (first, elsewhere): (bool, bool),
+        now: u64,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let careers = &self.rooms.careers;
+        let id = career.career_id.as_str();
+        let open = !pickable(career);
+        let own = career
+            .room
+            .as_deref()
+            .is_some_and(|code| self.rooms.is_own_room(code));
+        let busy = self.rooms.occupied() || careers.offer() != Offer::Ready;
+        let starting = self.rooms.starting.is_some() && careers.pick == Pick::Saved(id.to_owned());
+        let delete = career.owned.then(|| {
+            let ask = id.to_owned();
+            Button::new(SharedString::from(format!("coop-delete-{id}")))
+                .ghost()
+                .tap_sm()
+                .icon(IconName::Trash)
+                .tooltip(tr("Delete this career"))
+                .loading(careers.deleting.as_deref() == Some(id))
+                .disabled(careers.deleting.is_some() || own)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.room_delete_career(ask.clone(), window, cx);
+                }))
+        });
+        let play = if own {
+            Button::new(SharedString::from(format!("coop-open-{id}")))
+                .primary()
+                .h(px(32.))
+                .px(px(18.))
+                .label(tr("Open room"))
+                .on_click(cx.listener(|this, _, _, cx| this.room_step_in(cx)))
+        } else {
+            let pick = Pick::Saved(id.to_owned());
+            Button::new(SharedString::from(format!("coop-continue-{id}")))
+                .outline()
+                .h(px(32.))
+                .px(px(18.))
+                .label(tr("Continue"))
+                .loading(starting)
+                .disabled(open || busy || elsewhere)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.coop_start(pick.clone(), window, cx);
+                }))
+        };
+        let icon = if open && !own {
+            IconName::Lock
+        } else {
+            IconName::Trophy
+        };
+        h_flex()
+            .px(px(16.))
+            .py(px(12.))
+            .gap(px(14.))
+            .items_center()
+            .when(!first, |d| d.border_t_1().border_color(p.border_variant))
+            .child(badge(icon, 36., p))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .when(open && !own, |d| d.text_color(p.text_placeholder))
+                            .truncate()
+                            .child(career_title(career)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.text_muted)
+                            .truncate()
+                            .child(career_meta(career, now)),
+                    ),
+            )
+            .children(delete)
+            .child(play)
+            .into_any_element()
+    }
+}

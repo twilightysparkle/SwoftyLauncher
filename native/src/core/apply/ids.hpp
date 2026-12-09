@@ -69,6 +69,10 @@ public:
                const std::string &label = {});
     Result recheck(const std::string &registry, const std::string &record, const std::string &label, const std::string &today);
 
+    // Every kept id of `registry` (only the records whose name starts with `prefix`, when given) that a database row
+    // holds moves to a free id of the pool; one line per move or per id with no free one to move to.
+    std::vector<std::string> recheck_kept(const std::string &registry, const std::string &prefix, const std::string &today);
+
     CareerMap map_for_career(const std::string &career);
     std::vector<Clash> adopt(const std::string &career, const CareerMap &map, const std::string &today);
     void forget_career(const std::string &career);

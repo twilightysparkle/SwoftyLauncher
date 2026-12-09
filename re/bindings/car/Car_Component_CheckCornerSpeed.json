@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x142f2a0d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
-  "evidence": "decomp:re/decomp/142f2a0d0.c;pat:log-channel-VEHICLE_COMPONENT;xref:0x142f2d186,0x142f2d206",
-  "notes": "Per-tick (dt param_2) lap/component stat updater: reads vector magnitude at +0x220 of a component, tracks a max with obfuscated (xor) fields at +0x9cc8..+0x9ce9, accumulates a running mean list at +0x9d20, posts messages. Name CheckCornerSpeed not supported by body. Better name: Car_Unk_142f2a0d0 (bound record keeps its name)."
+  "proto": "void f(void *comp, float dt, float p3)",
+  "evidence": "decomp:re/decomp/142f2a0d0.c;xref:0x142f2d185,0x142f2d205",
+  "notes": "Per-tick updater (gate: byte +0x18, ptr +0x28, window floats +0x9cf0/+0x9cf4, done flag +0x9cf8). In window with flag 0x20 at [+0x30]+0x32: speed=|vec4 ...+0x220|, xor-obfuscated max at +0x9cc8/+0x9cd8; on new max posts vtable 0x14566b9d8 (followed by string MessageSpeedTrapUpdated) and 0x145801570 via [0x14618b3b8+8]. Also running-mean float list +0x9d20 (posts 0x145801560) and xor time sums at +0xe8 stride 200. Callers 0x142f2d140, 0x142f2d1c0. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.component_check_corner_speed",
@@ -55,6 +55,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142f2a0d0.c;xref:0x142f2d185",
    "notes": "V6913 330 decomp lines, strings match current name"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x142f2a0d0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142f2a0d0.c;xref:0x142f2d186,0x142f2d206",
+   "notes": "V16733 Logs 'impossible speed for a corner' and accumulates average corner speed, but also tracks max speed record and time accumulators; broader than CheckCornerSpeed. Proto (comp,float,float) fits."
   }
  ],
  "proofs": []

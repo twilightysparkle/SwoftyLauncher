@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1422ffb40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Refresh_ContractHubDepartmentRow(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142301740 (RacingPC lab re_groups/_decomp);xref:0x1422fc6c0,0x1422fe600",
-  "notes": "Gets the career manager via (vm+0x288)->+0x88->+0x260 with a type-chain check, reads department key vm+0x2a8 and a bool node (view+0x28) to build a packed key, calls Career_Find_ContractRowByKey using manager fields [0x28d]/[0x28e], then scans records at row+0x460..+0x468 (stride 0x5c) for matching id and writes (int)float field[9] to view+0x670, then calls Ui_Update_ContractHubDepartmentRow, Ui_Update_ContractHubSecretUpgrades or Ui_Rnd_SetSecretSimultaneousUpgradesShort (flag view+0x2cc), FUN_1416e2ad0 and Ui_Bind_ContractHubDriverRow. View is vm+0x2c0 when vm+0x988 is set. Better context needed: exact meaning of the float at record+0x24."
+  "evidence": "decomp:re/decomp/1422ffb40.c;xref:0x1592c9c9c",
+  "notes": "Body matches the bound name: gets the career manager via (vm+0x288)->+0x88->+0x260 with type-chain check, builds a packed department key from vm+0x2a8 plus a bool node, calls Career_Find_ContractRowByKey with manager fields 0x28d/0x28e, scans stride-0x5c records for the department, then calls Ui_Update_ContractHubDepartmentRow, Ui_Update_ContractHubSecretUpgrades or Ui_Rnd_SetSecretSimultaneousUpgradesShort, Game_TeamSelect_PickBestTeamDriverExcluding and Ui_Bind_ContractHubDriverRow. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.refresh_contract_hub_department_row",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142301740",
   "twin": "made on steam-26566308; the target 0x142301740 is KB 0x1422ffb40: Career_Build_DepartmentUpgradeCounts (0x2300030) and Game_MyTeamDriverMarket_Open (0x2301ef0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Refresh_ContractHubDepartmentRow",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1422ffb40.c",
+   "notes": "V28360 Reads career component, finds contract row by key, calls Ui_Update_ContractHubDepartmentRow and Ui_Bind_ContractHubDriverRow with best team driver; refresh of department row."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

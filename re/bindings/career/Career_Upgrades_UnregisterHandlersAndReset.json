@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14352c260",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Upgrades_UnregisterHandlersAndReset(void *mgr)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14352e7f0 (RacingPC lab re_groups/_decomp);xref:0x141239730",
-  "notes": "Calls the message-bus routine 0x14398a8e0 four times with delegate {Career_Unk_14352e370, mgr} for message types 0x14565fd18, 0x14569a2ff, 0x14569a318, 0x14569a334 (sets errno 0x58 if bus not ready), then clears containers at +0x1ad0, +0x1a58, +0x1a30, the 0x58-byte array at +0x1970 (count +0x1a20) and per-owner 0xc40-byte blocks from +0xe0 (count +0x1960, each with a vector of 0xe0-byte upgrade models), and zeroes +0xc0. Unsubscribe direction is inferred from the following reset."
+  "evidence": "decomp:re/decomp/14352c260.c;xref:0x159303ddc,0x14a6d45bb",
+  "notes": "Bound name. Four unsubscribe calls (func_0x000143988350) on g_Game_MessageBus with delegate {Career_Unk_14352e370,self} for the same four message ids as the subscribe function, then clears containers at +0x1ad0,+0x1a58,+0x1a30, destructs 0x58-byte array at +0x1970 (count +0x1a20) and clears the 0xc40-byte records at +0xe0 (count +0x1960). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.upgrades_unregister_handlers_and_reset",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14352e7f0",
   "twin": "made on steam-26566308; the target 0x14352e7f0 is KB 0x14352c260: site_Career_UpgradeGraphRegularNode (0x352af9b) and Career_Set_UpgradesOwner (0x3530bb0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Upgrades_UnregisterHandlersAndReset",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/14352c260.c",
+   "notes": "V28378 Calls (unsubscribe-like) func on same 4 bus messages with same handler, then clears vectors/arrays and counters (reset); Unregister+Reset supported, 'Upgrades' qualifier unproven."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

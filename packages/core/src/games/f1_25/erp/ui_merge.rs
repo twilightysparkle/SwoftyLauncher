@@ -5,6 +5,41 @@ use super::pack;
 use super::{ErpBuild, addon_of, checked, fail};
 use crate::Result;
 
+const SHARE_LEAVES_ENV: &str = "SWOFTY_PKG_SHARE_LEAVES";
+
+#[derive(Clone, Copy, PartialEq)]
+enum Sharing {
+    Off,
+    WhenTooBig,
+    Always,
+}
+
+fn sharing() -> Sharing {
+    match std::env::var(SHARE_LEAVES_ENV).ok().as_deref().map(str::trim) {
+        Some("0") => Sharing::Off,
+        Some("1") => Sharing::Always,
+        _ => Sharing::WhenTooBig,
+    }
+}
+
+fn bytes_with(pkg: &Pkg, sharing: Sharing) -> swofty_formats::Result<Vec<u8>> {
+    if sharing == Sharing::Always {
+        return pkg.to_bytes_shared();
+    }
+    let plain = pkg.to_bytes()?;
+    if sharing == Sharing::Off || plain.len() <= crate::hud::walk::PKG_LIMIT {
+        return Ok(plain);
+    }
+    pkg.to_bytes_shared()
+}
+
+/// The bytes of a UI package the build writes: the normal form, or identical leaf chunks once when
+/// the normal form is over the game's 8 MiB package limit. `SWOFTY_PKG_SHARE_LEAVES=0` never shares,
+/// `=1` always does.
+pub fn ui_bytes(pkg: &Pkg) -> swofty_formats::Result<Vec<u8>> {
+    bytes_with(pkg, sharing())
+}
+
 /// Where two addons that replace the same whole UI resource were merged node by node, and the nodes
 /// they changed differently (the later addon's version is kept there).
 #[derive(Debug, Clone, PartialEq)]
@@ -105,10 +140,17 @@ impl ErpBuild<'_> {
         {
             let kind = crate::ui::merge::Kind::of(resource).expect("checked by the caller");
             let merged = crate::ui::merge::merge(kind, &base, &ours, &theirs)?;
-            let bytes = merged
-                .pkg
-                .to_bytes()
-                .map_err(|e| fail(format!("{erp}: {resource}: {e}")))?;
+            let bytes = ui_bytes(&merged.pkg).map_err(|e| fail(format!("{erp}: {resource}: {e}")))?;
+            if bytes.len() > crate::hud::walk::PKG_LIMIT {
+                let mut all: Vec<String> = earlier.iter().map(|(a, _)| a.clone()).collect();
+                all.push(id.clone());
+                return Err(fail(format!(
+                    "{erp}: {resource}: {} merged make it {} bytes, and the game can address only {} bytes of one UI file, so it stays on the health warning screen at start and never reaches the menu",
+                    all.join(", "),
+                    bytes.len(),
+                    crate::hud::walk::PKG_LIMIT
+                )));
+            }
             let target = self.erp(erp)?;
             let i = target.find(erp, resource)?;
             pack::set_fragment(&packer, target.owned(i)?, 0, &bytes)

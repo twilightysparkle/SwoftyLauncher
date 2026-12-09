@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14231fcf0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_Get_ActivityCategoryLabel(void *self, void *out_str, uint8_t kind)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1423218f0 (RacingPC lab re_groups/_decomp);xref:0x142317600",
-  "notes": "Initialises out_str empty. Kind 0 copies the ref-counted string at self+0x928; kinds 1..3 call the localiser at self+0x290 (vtable +0x18) with keys 0x145780e42, 0x145780e17, 0x145780e2e. Other kinds return the empty string."
+  "evidence": "decomp:re/decomp/14231fcf0.c;xref:0x142317600",
+  "notes": "Bound name. Body initialises the out string empty, case 0 copies the ref-counted string at this+0x928, cases 1..3 call the localiser at [this+0x290] vcall +0x18 with keys 0x14577ed12/0x14577ece7/0x14577ecfe, others return empty; used by SetActivityDetail as the category label. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.get_activity_category_label",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1423218f0",
   "twin": "made on steam-26566308; the target 0x1423218f0 is KB 0x14231fcf0: Career_MyTeamActivities_UpdateSlot (0x23211e0) and Career_MyTeamActivities_SetPanelFlagNodes (0x23221e0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Get_ActivityCategoryLabel",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14231fcf0.c",
+   "notes": "V27726 Switch on category byte 0..3 returns cached string at +0x928 or localised string via vslot 0x18 with distinct literals: returns activity category label."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

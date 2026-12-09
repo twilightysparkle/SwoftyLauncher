@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144743900",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "int Car_Parse_TyreModel(void *list, void *node)",
   "evidence": "decomp:re/decomp/144743900.c;xref:0x144747958",
-  "notes": "VTF tyre model reader (Wetness*, WearGrip, TemperatureGrip, Blister*, Pressure*, ...); builds ObfSplines (Car_ObfSpline_Ctor/AddVertex); caller 0x144747958 (fn 0x144747790)."
+  "notes": "Body read in full (2128 lines). For each 'Compound' child of node: allocs 0x1468-byte tyre model, reads name (+0xf8, 'wet'/'int' flags +0xf9/+0xfa), rates (WearRate, BlisterRate, Min/MaxBlisteringTemperature, WorkEnergyRate, HeatGradient, Pressure*, WearGrip, TemperatureGrip, Wetness*), ModelType PSN/NC/MNC/LMNC, ParametricData splines, ProTyreBinding; root-finds per-spline table values (step halving); pushes into vector list+0x10..0x20. Returns 5 if no child, 0xc on alloc fail. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.parse_tyre_model",
@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144743900.c;xref:0x144747958",
    "notes": "V6632 parses TyreModel/Compound: Wear*, Blister*, Wetness*, WearGrip, TemperatureGrip, Pressure*, RollingResistance*, Camber, LMNC ParametricData, ProTyreBinding, VCMPD asset factory"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144743900",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144743900.c;xref:0x144747959",
+   "notes": "V16700 Parses TyreModel node: Camber/Pressure/Wear*/Blister*/Compound(NC,MNC,LMNC)/ParametricData strings; (list,node) arity fits; real call at 0x144747959."
   }
  ],
  "proofs": []

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14431fb80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "bool Career_TeamHqLaptopVM_IsItemActionAllowed(void *vm, void *item_key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144322150 (RacingPC lab re_groups/_decomp);xref:0x141c464b0",
-  "notes": "Searches the 16-byte entry list at vm+0x270..+0x278 for the entry whose object has +0x20 == item_key, resolves the child node whose name pointer is stored at 0x145f9aa58 under that object's node (+8) and reads a byte flag value; returns false when item_key is null, the entry is missing or (flags & 3) != 0, else true. Better context needed: the node name and the meaning of the two flag bits."
+  "evidence": "decomp:re/decomp/14431fb80.c;xref:0x1593267f8",
+  "notes": "Scans the 16-byte entries at vm+0x270..0x278 for the one whose object +0x20 equals item_key, resolves the child node via Vm_Resolve_RegistryNode and reads a byte flag; returns 0 for null key or missing entry and 0 when (flags and 3) != 0 on a matching type, else 1. Matches the bound note. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.team_hq_laptop_vm_is_item_action_allowed",
@@ -39,7 +39,18 @@
   "made_on_target": "0x144322150",
   "twin": "made on steam-26566308; the target 0x144322150 is KB 0x14431fb80: Ui_Resolve_MyTeamTabNode (0x4321c80) and Ne_Hash_StringDjb2_Lookup (0x4322f20) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_TeamHqLaptopVM_IsItemActionAllowed",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14431fb80.c",
+   "notes": "V28374 Finds item node in list at +0x270, resolves registry node, checks type/flag bits and returns 0 if blocked else 1: item action allowed check; ViewModel fits Vm_ calls"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

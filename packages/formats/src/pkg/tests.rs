@@ -274,3 +274,145 @@ fn in_place_edits_write_the_pinned_bytes() {
         .push(Node::Val(Val::str("first")));
     assert_eq!(pin(&grown.to_bytes().unwrap()), (116, 0xed3e5421));
 }
+
+fn rows(n: usize) -> Pkg {
+    let row = || {
+        Node::Obj(Obj::new(vec![
+            (Val::str("type"), Node::Val(Val::u32(7))),
+            (Val::str("value"), Node::Val(Val::u32(1))),
+        ]))
+    };
+    let root = Obj::new(vec![(
+        Val::str("Rows"),
+        Node::Arr(Arr::new((0..n).map(|_| row()).collect())),
+    )]);
+    Pkg {
+        name: *b"rows",
+        root: Node::Obj(root),
+        vca: Vec::new(),
+        layout: None,
+    }
+}
+
+#[test]
+fn identical_leaf_chunks_are_written_once() {
+    let pkg = rows(50);
+    let plain = pkg.to_bytes().unwrap();
+    let shared = pkg.to_bytes_shared().unwrap();
+    assert_eq!(plain.len() - shared.len(), 49 * 32);
+    let back = Pkg::parse(&shared).unwrap();
+    assert_eq!(back.to_bytes().unwrap(), plain);
+    assert_eq!(back.to_bytes_shared().unwrap(), shared);
+    let items = &back
+        .root
+        .as_obj()
+        .unwrap()
+        .get("Rows")
+        .unwrap()
+        .as_arr()
+        .unwrap()
+        .items;
+    assert_eq!(items.len(), 50);
+    assert!(items.iter().all(|r| {
+        r.as_obj()
+            .unwrap()
+            .get("value")
+            .unwrap()
+            .as_val()
+            .unwrap()
+            .as_u32()
+            == Some(1)
+    }));
+}
+
+#[test]
+fn leaves_that_differ_are_not_merged() {
+    let mut pkg = rows(3);
+    let rows = pkg
+        .root
+        .as_obj_mut()
+        .unwrap()
+        .get_mut("Rows")
+        .unwrap()
+        .as_arr_mut()
+        .unwrap();
+    rows.items[1]
+        .as_obj_mut()
+        .unwrap()
+        .get_mut("value")
+        .unwrap()
+        .as_val_mut()
+        .unwrap()
+        .set_u32(2);
+    let shared = pkg.to_bytes_shared().unwrap();
+    assert_eq!(pkg.to_bytes().unwrap().len() - shared.len(), 32);
+    let back = Pkg::parse(&shared).unwrap();
+    let value = |i: usize| {
+        let rows = back.root.as_obj().unwrap().get("Rows").unwrap().as_arr().unwrap();
+        rows.items[i]
+            .as_obj()
+            .unwrap()
+            .get("value")
+            .unwrap()
+            .as_val()
+            .unwrap()
+            .as_u32()
+    };
+    assert_eq!((value(0), value(1), value(2)), (Some(1), Some(2), Some(1)));
+}
+
+#[test]
+fn leaves_of_another_kind_stay_apart() {
+    let mut list = Arr::new(Vec::new());
+    list.tag = *b"!ili";
+    let mut tags = Arr::new(Vec::new());
+    tags.tag = *b"!vca";
+    let root = Arr::new(vec![
+        Node::Arr(list.clone()),
+        Node::Arr(tags),
+        Node::Arr(list),
+        Node::Obj(Obj::new(Vec::new())),
+    ]);
+    let pkg = Pkg {
+        name: *b"kind",
+        root: Node::Arr(root),
+        vca: Vec::new(),
+        layout: None,
+    };
+    let shared = pkg.to_bytes_shared().unwrap();
+    assert_eq!(pkg.to_bytes().unwrap().len() - shared.len(), 8);
+    let back = Pkg::parse(&shared).unwrap();
+    let items = &back.root.as_arr().unwrap().items;
+    let tag = |i: usize| items[i].as_arr().map(|a| a.tag);
+    assert_eq!(
+        (tag(0), tag(1), tag(2)),
+        (Some(*b"!ili"), Some(*b"!vca"), Some(*b"!ili"))
+    );
+    assert!(items[3].as_obj().is_some());
+}
+
+#[test]
+fn a_layout_is_written_as_it_was_even_when_sharing_is_asked_for() {
+    let bytes = edited_in_place();
+    let pkg = Pkg::parse(&bytes).unwrap();
+    assert!(pkg.layout.is_some());
+    assert_eq!(pkg.to_bytes_shared().unwrap(), bytes);
+}
+
+#[test]
+fn a_package_with_a_kept_layout_and_added_repeated_leaves_writes_them_once() {
+    let mut pkg = Pkg::parse(&edited_in_place()).unwrap();
+    assert!(pkg.layout.is_some());
+    let leaf = || Node::Obj(Obj::new(vec![(Val::str("type"), Node::Val(Val::u32(7)))]));
+    let first = pkg.root.as_obj_mut().unwrap().get_mut("first").unwrap();
+    first.as_arr_mut().unwrap().items.extend((0..20).map(|_| leaf()));
+    let plain = pkg.to_bytes().unwrap();
+    let shared = pkg.to_bytes_shared().unwrap();
+    assert!(shared.len() < plain.len());
+    let back = Pkg::parse(&shared).unwrap();
+    assert_eq!(back.to_bytes().unwrap(), plain);
+    assert_eq!(
+        list(&back, "second"),
+        list(&Pkg::parse(&plain).unwrap(), "second")
+    );
+}

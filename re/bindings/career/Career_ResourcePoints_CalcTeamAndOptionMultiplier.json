@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14122b5c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "float Career_ResourcePoints_CalcTeamAndOptionMultiplier(void *self, char use_player_team, uint32_t team_key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14122bc00 (RacingPC lab re_groups/_decomp);xref:0x14122b840,0x1419c3680",
-  "notes": "Returns team factor times option factor. Team factor: when (self+0x620)+0x380 is set, looks the packed team key up in the hash map at (self+0x620)+0x2e0..+0x314 (float at entry+4; default 1.0); with use_player_team the key is replaced by the player's EntrantRecord team_stat_id found through g_Game_Manager and the entrant list at (self+0x278)+0x2e0. Option factor: reads a 3-state option bound at self+0x640 (or +0x660 for the player path) and picks self+0x630/+0x634 (or +0x638/+0x63c) for states 0/2, else 1.0."
+  "evidence": "decomp:re/decomp/14122b5c0.c;xref:0x14122b840,0x1419c3680",
+  "notes": "Record row, keep. Body consistent: team factor from hash map at (p+0x620)+0x2e0 keyed by packed team key (player team found via entrant list when param_2 set), float at entry+4 default 1.0; option factor from p+0x630..0x63c chosen by sponsor kind (Career_Sponsor_ResolveKindByNameHash); returns product."
  },
  "signature": {
   "id": "career.resource_points_calc_team_and_option_multiplier",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14122bc00",
   "twin": "made on steam-26566308; the target 0x14122bc00 is KB 0x14122b5c0: Career_ResourcePoints_OnRndChallengeAppliedMessage (0x122a6e0) and Career_Read_RndChallengesConfig (0x122c440) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_ResourcePoints_CalcTeamAndOptionMultiplier",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14122b5c0.c",
+   "notes": "V27213 Float multiplier: looks up per-team float in map (+0x2e0 table, ushort rotated key) times option multiplier selected by param_2 flag and sponsor kind (0/2) from members 0x630-0x63c."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

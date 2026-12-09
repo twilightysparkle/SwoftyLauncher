@@ -7,9 +7,9 @@
   "addr": "0x14039f960",
   "level": "L1",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "void f(void *vis, float dt)",
   "evidence": "decomp:re/decomp/14039f960.c;xref:0x14039dd6c,0x1403a6b18",
-  "notes": "(this,float dt): ten calls to 1403a0c40 with channels 1,2,4,5,6,7,9,3,8 (+ 8 again, picking idx 7/8 by byte this+0x10ac), per-channel state at this+0x10e8..0x1148 and gain from this+0x10c4..0x10e4 plus constant float tuning sets. Vibration meaning from name only."
+  "notes": "Whole body read. Nine calls to 0x1403a0c40 (ids 1,2,4,5,6,7,9,3,8) with part/slot pairs, state ptrs this+0x10e8..0x1148, gains from this+0x10c4..0x10e4 and float constants; final call (id 8) picks part 0xf/slot 8 or 0xe/7 by byte this+0x10ac, gain +0x10b0 or +0x10b4. Callers 0x14039aa80, 0x1403a66d0."
  },
  "signature": {
   "id": "car.visual_update_part_vibration",

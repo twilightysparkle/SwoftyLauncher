@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140c943f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "int32_t Career_Load_SaveNode_ValueAndBagList(void *self, void *save_node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140c94eb0 (RacingPC lab re_groups/_decomp);xref:0x140c9a490,0x1410fe030",
-  "notes": "Reads one field (name 0x145614a62) from the save node into self+0x20 via FUN_140d30990, clears the vector at self+0x08..+0x18, then finds a list field (name 0x145690492) and for each bag in it appends a zeroed 8-byte element and deserialises it with FUN_140c95030. Returns the last error code. Better context needed: field name strings would tell which record this is (shared by driver contract and sponsor record loaders)."
+  "evidence": "decomp:re/decomp/140c943f0.c;xref:0x159291848",
+  "notes": "Reads a string field via Ne_Doc_ReadStringField into self+0x20, resets the vector at +0x08..+0x18, finds a list field with Gdb_Find_ReflectedFieldB and for each bag (Ne_PropList_GetBagAtIndex) appends a zeroed 8-byte element (growing 1.5x) and calls Career_SaveNode_ReadValueAndType on it; returns the last error. Record row: kept."
  },
  "signature": {
   "id": "career.load_save_node_value_and_bag_list",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140c94eb0",
   "twin": "made on steam-26566308; the target 0x140c94eb0 is KB 0x140c943f0: Game_WonDriverChampionship_Initialise_2 (0xc936a0) and Career_Msg_SubscribeBankAccountValidTransaction_A (0xc9b550) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Load_SaveNode_ValueAndBagList",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140c943f0.c",
+   "notes": "V26496 Reads string field, finds reflected proplist and for each bag appends element to vector and calls Career_SaveNode_ReadValueAndType; value-and-bag-list load fits"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

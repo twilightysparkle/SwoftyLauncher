@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/144657290.c;pat:log-channel-DEFORMATION;xref:0x145bf8d10",
-  "notes": "F1TyreDamage data-class reader, vtable cell 0x145bf8d10; log channel DEFORMATION ('Loading node graph for tyre %d ...')."
+  "notes": "F1TyreDamage data-class reader, vtable cell 0x145bf8d10 (neighbours 0x144657280 and 0x144657040 are code pointers); log channel DEFORMATION ('Loading node graph for tyre %d ...')."
  },
  "signature": {
   "id": "car.tyre_deformation_load_node_graph",

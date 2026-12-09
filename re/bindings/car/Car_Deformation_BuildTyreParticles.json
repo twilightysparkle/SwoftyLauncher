@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144109f80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "void Car_Deformation_BuildTyreParticles(void *def, int tyreIdx, int maxNeighbours, uint32_t groupMask, void *cfg, char attachAnchor)",
   "evidence": "decomp:re/decomp/144109f80.c;xref:0x14465cb96,0x14465e157,0x14465e18e",
-  "notes": "(def, tyreIdx, splits, n, cfg*, flag) builds the tyre deformation particle graph (allocator +0x170, nodes +0x188, Car_Deformation_PushParticleSet). Callers: Car_TyreDeformation_SetTyre, Car_TyreDeformation_CreateTyreBody."
+  "notes": "Node list def+0x178..0x180; up to 0x32 tries: random seed (rng 0x143929b90), skips +0x164 set or tyreIdx missing from int list +0x170; gathers nearest <=maxNeighbours nodes whose group bit is in groupMask (vec4 +0xb0 distance or cfg[7] vt+0x10); needs >=2. Builds 0x120-byte set (vptr 0x145a5adb8, weights +0x150/+0x158, weighted vec4 +0xc0), pushes via 0x1441097c0. Then erases old sets of tyreIdx in def+0x198, inserts new via 0x144111290; attachAnchor adds nearest +0x164 node. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.deformation_build_tyre_particles",
@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144109f80.c;xref:0x14465cb96",
    "notes": "V6790 Allocator +0x170, nodes +0x188, PushParticleSet call confirmed."
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144109f80",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/144109f80.c;xref:0x14465cb97,0x14465e158,0x14465e18f",
+   "notes": "V16714 Builds neighbour/particle groups for group id param_2 (erases old same-id groups, 0x32 tries). Callers pass group 0/1 with 0x32, not a tyre idx; Tyre/tyreIdx unsupported."
   }
  ],
  "proofs": []

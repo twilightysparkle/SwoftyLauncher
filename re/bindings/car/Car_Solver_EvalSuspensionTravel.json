@@ -7,9 +7,9 @@
   "addr": "0x1446b9650",
   "level": "L1",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "float f(void *wheelObj, float dt)",
   "evidence": "decomp:re/decomp/1446b9650.c;xref:0x1446dbdaf,0x1446e5075",
-  "notes": "Whole body read. (wheelObj, dt): curve = [obj+0x140]+0xaf0 (non-empty check +0xaf8/+0xb00), x = obj+0x168 clamped into [lo+0.005, hi-0.005] with lo/hi at [+0x140]+0x15b8/+0x15bc; slope = (curve(x+0.005)-curve(x-0.005))/0.01 via 0x142e88290; m = min(|[[obj+8]+0x14]*(obj+0x188 - obj+0x3c*obj+0x3c4*dt/[[obj+8]+0x14])/dt|, obj+0x108 ^ obj+0x110); returns slope*m, negated when that velocity-like term is < 0."
+  "notes": "Whole body read. spline [obj+0x140]+0xaf0 (Car_Spline_EvalObfuscated 0x142e88290); x=obj+0x168 clamped to [lo+0.005,hi-0.005] (+0x15b8/+0x15bc of [obj+0x140]); slope=(f(x+0.005)-f(x-0.005))/0.01; m=min(|M*v/dt|, obj+0x108 xor obj+0x110), M=[[obj+8]+0x14], v=obj+0x188-obj+0x3c*obj+0x3c4*dt/M; returns slope*m, sign flipped when v<0. Callers 0x1446dbc50, 0x1446e4e80."
  },
  "signature": {
   "id": "car.solver_eval_suspension_travel",

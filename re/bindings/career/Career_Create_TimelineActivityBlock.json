@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14231ec30",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_Create_TimelineActivityBlock(void *self, void *out_shared, uint32_t arg, uint32_t index, void *parent_shared)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142320830 (RacingPC lab re_groups/_decomp);xref:0x142317600",
-  "notes": "Formats \"timeline_activity_block_%d\" with index, forwards to FUN_142320c20 (0x142320c20) with a copy of parent_shared, then sets the colour-type node at created view+0x170 to 0xff000000 and releases parent_shared. Returns out_shared."
+  "evidence": "decomp:re/decomp/14231ec30.c;xref:0x1592ca008",
+  "notes": "Body matches bound name: formats via site_Ne_Format_String_Entry (UNK_14577f091 with index param_4), copies parent_shared, forwards to Career_MyTeamActivities_CreateActivityBlockWidget, then sets colour-type node at created view+0x170 to 0xff000000 and releases refs; returns out_shared (param_2). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.create_timeline_activity_block",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142320830",
   "twin": "made on steam-26566308; the target 0x142320830 is KB 0x14231ec30: Career_MyTeamActivities_BindSelectedActivity (0x231eef0) and Ui_Dispatch_MyTeamActivitiesUiEvent (0x2320a00) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Create_TimelineActivityBlock",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14231ec30.c",
+   "notes": "V28351 Formats a string, calls Career_MyTeamActivities_CreateActivityBlockWidget, sets colour 0xff000000 on a child node, releases refs, returns param_2; creates timeline activity block."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

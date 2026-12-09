@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144688ff0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "float (void *engine, float x, float p3)",
   "evidence": "decomp:re/decomp/144688ff0.c;xref:0x14450e22f,0x14468ef3b",
-  "notes": "Body read: float math from two curve evaluations (0x142e88290 Car_Spline_EvalObfuscated on this+0x5d8 and this+0x28), obfuscated factors at (this->+8)->+0x538 and +0x548, clamp of 1 - p3/(a/(a+b)) to [0,1], returns a*that. One caller 0x14468ef3b lies in Car_FuelTank_StepBurn. Physical meaning of inputs/output not proven."
+  "notes": "Engine method, x in xmm1. a=curve 0x142e88290 at engine+0x5d8 (blended toward xor-pair +0x8c0 when [[eng+8]+0x538]+0x698>0, weight clamp((u32 +0x680 - 2)*0.5,0,1)*+0x252c). b=(curve at eng+0x28 at x/[[eng+8]+0x548]+0x150^0x158, times +0x140^0x148)/x if x>1e-6 else 0. Returns a*clamp(1-p3/(a/(a+b)),0,1). Callers 0x14450e22f (Snd_VehicleAudio_Update) and 0x14468ef3b (Car_FuelTank_StepBurn 0x14468edb0). [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.fuel_tank_compute_flow",
@@ -55,6 +55,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144688ff0.c;xref:0x14450e22f",
    "notes": "V7251 name fits, facts hold"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144688ff0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/144688ff0.c;xref:0x14450e230,0x14468ef3c",
+   "notes": "V16739 Torque-like computation: curve evals, lerp by engine params, result*clamp(1-p3/(...)). float(engine,x,p3) fits; 'Net' meaning not provable from body. Callers: audio 14450d5d0 and 14468edb0."
   }
  ],
  "proofs": []

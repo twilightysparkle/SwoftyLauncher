@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1446661f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "void (uint32_t *bones, void *pose, void *quat, void *target, char aim, char extra)",
   "evidence": "decomp:re/decomp/1446661f0.c;xref:0x144665370,0x14475d27e,0x14475d6b5,0x14475da8f,0x14475dec7,0x14475df19,0x14475df6e,0x14475e3c6",
-  "notes": "SIMD bone-pair helper; callers 0x144665370 (fn 0x144664080) and Car_Suspension_ResolveLinkGeometryFromBones."
+  "notes": "SIMD bone-pair re-aim: p1[0],p1[1] = bone indices (stride 0x30 in pose array *p2, both >=0). d = pos(b1)-pos(b0), t = p4-pos(b0), both need length >= 1.19e-7; scale = |t|/|d|; p3 = rotation quaternion; p5 adds an acos/sin/cos aim rotation. Writes the 0x30-byte transform of bone b0 back, sets its bit in the dirty bitset and clears flag bit 1 at p2+0x40. p6 adds offset (1-scale)*d*global 0x146ce88f0. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.suspension_compute_bone_pair_link_vector",
@@ -45,6 +45,16 @@
    "verdict": "partial",
    "evidence": "decomp:re/decomp/1446661f0.c;xref:0x144665370",
    "notes": "V8399 epsilons in code are 1.1920929e-07/2.6e-07 not 0x3638b88e/0x37cfb4c2; 0x30 transform stride ok"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1446661f0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1446661f0.c;xref:0x144665371,0x14475d27f,0x14475d6b6",
+   "notes": "V16715 Applies quat param_3 and target param_4 to a bone pair: rotates/scales 0x30 B pose matrices, sets dirty bit, writes pose. Not just a vector compute. Arity 6 fits; Suspension unverified."
   }
  ],
  "proofs": []

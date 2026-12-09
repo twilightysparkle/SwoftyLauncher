@@ -104,6 +104,28 @@ static void frontend_stall()
     other.flow(0xe4ef00ba, ls::Entering, "#e4ef00ba", 5);
     other.flow(ls::kStateIntro, ls::Updating, "#a4d3a4b2", 6);
     CHECK(other.due(ls::kFrontendMs, ls::kFrontendMs));
+
+    ls::FrontendStall hq;
+    hq.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 0);
+    hq.flow(ls::kStateIntro, ls::Entering, "#a4d3a4b2", 2200);
+    hq.flow(ls::kStateFrontendWorld, ls::Exiting, "#290b11ae", 90000);
+    hq.flow(0x77, ls::Entering, "StateLoadSession", 90001);
+    hq.flow(0x78, ls::Entering, "StateUnloadSession", 900000);
+    hq.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 905000);
+    CHECK(!hq.due(905000 + ls::kFrontendMs * 5, ls::kFrontendMs));
+
+    ls::FrontendStall direct_back;
+    direct_back.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 0);
+    direct_back.flow(0x77, ls::Entering, "StateLoadSession", 3000);
+    direct_back.flow(ls::kStateFrontendWorld, ls::Exiting, "#290b11ae", 4000);
+    direct_back.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 600000);
+    CHECK(!direct_back.due(600000 + ls::kFrontendMs * 5, ls::kFrontendMs));
+
+    ls::FrontendStall reentered;
+    reentered.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 0);
+    reentered.flow(ls::kStateFrontendWorld, ls::Exiting, "#290b11ae", 10);
+    reentered.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 20);
+    CHECK(reentered.due(20 + ls::kFrontendMs, ls::kFrontendMs));
 }
 
 int main()

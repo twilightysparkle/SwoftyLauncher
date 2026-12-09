@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140da61c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint32_t Career_Save_DriverContracts_WriteKeyListMap(void *self, void *writer)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140da6d40 (RacingPC lab re_groups/_decomp);xref:0x140da4d50",
-  "notes": "Writes a list field (type 0x14612bce0) sized from self+0x860, then iterates the hash map at self+0x850/+0x858 (0x28-byte entries): per entry a child object with the u16 key and a nested list of the u16 values in the entry vector at +0x10..+0x18. Sets errno 0xc in the trace ring on allocation failure."
+  "evidence": "decomp:re/decomp/140da61c0.c;xref:0x15929573c",
+  "notes": "Writes a list field sized from this+0x860, then walks the hash map at +0x850/+0x858 (0x28-byte entries); per entry writes a child with the u16 key and a nested list of u16 values from the entry vector (+0x10..+0x18) via Gdb_Get_ReflectedTypeInfo/Gdb_Write_ReflectedFieldA; sets errno 0xc on allocation failure. Map of key to u16 list writer; name fits."
  },
  "signature": {
   "id": "career.save_driver_contracts_write_key_list_map",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140da6d40",
   "twin": "made on steam-26566308; the target 0x140da6d40 is KB 0x140da61c0: Career_Set_DriverContractState (0xd9e9b0) and Game_DriverContractsMyTeamComponent_OpenContractWindow (0xdae9f0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Save_DriverContracts_WriteKeyListMap",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140da61c0.c",
+   "notes": "V26638 Writes a reflected array of map entries: per entry a key field plus a child list of objects from a vector (puVar15[2..3]); key-list-map writer is clear, DriverContracts qualifier not provable"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1419c9570",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_YoungDriversVM_AddDriverRow(void *list_vm, void *entry)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1419cad50 (RacingPC lab re_groups/_decomp);xref:0x1423fc800,0x1423fda20",
-  "notes": "Formats a child node name from format string +0x68 and counter +0x90 (djb2 hash -> Vm_GetOrCreate_ChildNode), appends a 0xff0-byte row to the vector at +0x30/+0x38/+0x40 (grow x1.5), writes entry+0x50 driver id to row+0x1c0, builds a nested 0xe00 slot at row+0x1d0 with the career mode ptr and entry+0x50/+0x54 ids, then calls Ui_TeamHq_Leverage_Refresh on it. Row field meanings beyond the driver id are inferred."
+  "evidence": "decomp:re/decomp/1419c9570.c;xref:0x1423fc800,0x1423fda20",
+  "notes": "Bound name. Formats child name, djb2-hashes it, appends a 0xff0-byte row built by Career_YoungDriverRow_Build to the vector at +0x30..+0x40 (grow x1.5), writes driver id to row+0x1c0, builds nested slot at row+0x1d0 and refreshes panel; consistent. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.young_drivers_vm_add_driver_row",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1419cad50",
   "twin": "made on steam-26566308; the target 0x1419cad50 is KB 0x1419c9570: Vm_TeamHqAdvanceCard_BindNodeRefs (0x19ca1d0) and Ui_Copy_ListElementOrEmpty (0x19cd7e0) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_YoungDriversVM_AddDriverRow",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1419c9570.c",
+   "notes": "V28379 snprintf-indexed child node, appends Career_YoungDriverRow_Build row (0xff0 stride) to vector with grow/copy, fills row fields from param_2, refreshes DriverInfoPanel; add driver row."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d79a90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint8_t *Career_ContractHub_GetDriverActionState(void *self, uint8_t *outState, uint32_t driverId)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d7a610 (RacingPC lab re_groups/_decomp);xref:0x1422fa4f0,0x1422fb3f0",
-  "notes": "Computes a state code for a driver in the contract hub: 2 if online (self+0x390) and lead player not participating co-op; 3 if the driver's active record (list *(self+0x350)+0x298, id at +0x50, active +0x2C) has status byte +0x12 in mask 0x6DFF; 5 if record +0x1C < driver overall rating; 6 if a range lookup of +0x18 in table self+0x318 equals +0x1C; else 4 when a count from vcall +0x100 exceeds roster size * float self+0x344, else 0. Better context needed: UI meaning of each code."
+  "evidence": "decomp:re/decomp/140d79a90.c;xref:0x15929510c",
+  "notes": "Confirmed: returns a state byte; 2 when online and lead player not co-op participating (Game_OnlineContract_IsLeadPlayerParticipatingCoOp), 3 when record status byte +0x12 in mask 0x6dff, 5 when record +0x1c below Career_Get_DriverOverallRating, 6 via rating-range lookup in this+0x318 list, else 4/0 from a count*factor (this+0x344) comparison. Record row kept."
  },
  "signature": {
   "id": "career.contract_hub_get_driver_action_state",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140d7a610",
   "twin": "made on steam-26566308; the target 0x140d7a610 is KB 0x140d79a90: Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) and Career_Build_DriverContract (0xd7a950) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_ContractHub_GetDriverActionState",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d79a90.c",
+   "notes": "V26612 Returns a state byte (0,2,3,4,5,6) for a driver from its contract entry (rating vs required, counter match, count vs config); logic is clear but the ContractHub class qualifier is not shown (offsets match the contracts manager)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140ccbe10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Read_DepartmentEventTriggerLink(void *cfg, void *event_name_str, void *row)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140ccc8d0 (RacingPC lab re_groups/_decomp);xref:0x140ca0fd0",
-  "notes": "Reads the XOR-obfuscated string field trigger_event from the row, looks the name up in the event map at cfg+0x110 (slots +0x138), takes its def (+0x60) and requires a department entry (vector cfg+0xf8, stride 0xe8, id +0x68) matching def+0x5c. Then looks up the event named by event_name_str (+0x10), computes a value with 0x140ccc690(row, dept) and inserts it into that event's map at def+0x60 keyed by the trigger def (+0x58), and sets byte +0x93=1 on the department entry matching the target def+0x5c."
+  "evidence": "decomp:re/decomp/140ccbe10.c;xref:0x140ccbe10",
+  "notes": "Record row: decodes trigger_event string, looks event up via Career_DeptTriggerMap_Find(cfg+0x110), requires a dept entry (cfg+0xf8, stride 0xe8, +0x68==def+0x5c), looks up the second event name, calls Career_DepartmentEventTrigger_ReadOutcome and stores via FUN_140d65ab0, then sets flag +0x93 on the dept entry. Keeps name. No referencing site found (self cell)."
  },
  "signature": {
   "id": "career.read_department_event_trigger_link",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140ccc8d0",
   "twin": "made on steam-26566308; the target 0x140ccc8d0 is KB 0x140ccbe10: Career_DeptEvent_ReadRandomParameters (0xccbd90) and Ne_Sort_IntrosortU16 (0xcda860) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Read_DepartmentEventTriggerLink",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140ccbe10.c",
+   "notes": "V26522 Reads GDB string, looks up trigger in map, finds both events, reads outcome and inserts link into trigger map, sets flag +0x93: reads event trigger link."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

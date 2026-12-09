@@ -117,6 +117,7 @@ impl Render for Shell {
             Page::Database => self.db_page(p, cx),
             Page::Careers => self.careers_page(p, wide, cx),
             Page::Multiplayer => self.multiplayer_page(p, window, cx),
+            Page::Coop => self.coop_page(p, window, cx),
             Page::Online => self.online_page(p, window, cx),
             Page::Moderation => self.time_trial_page(p, window, cx),
             Page::Store => self.store_page(p, window, cx),

@@ -477,12 +477,21 @@ static_assert(offsetof(CarWheel, wear) == 0x88);
 static_assert(offsetof(CarWheel, deflation) == 0x98);
 
 inline constexpr address<"Car_Assets_CreateSystemForPerformanceMode"> Car_Assets_CreateSystemForPerformanceMode{}; // L3 stable
+inline constexpr address<"Car_Assets_FindSpline"> Car_Assets_FindSpline{}; // L2 experimental
 inline constexpr address<"Car_BrakeEcu_ApplyBias"> Car_BrakeEcu_ApplyBias{}; // L2 experimental
 inline constexpr address<"Car_Build_VtfComponents"> Car_Build_VtfComponents{}; // L2 experimental
 inline constexpr address<"Car_Chassis_Build"> Car_Chassis_Build{}; // L3 stable
+using Car_Chassis_UpdateMassInertia_t = void(void *chassis);
+inline constexpr fn<"Car_Chassis_UpdateMassInertia", Car_Chassis_UpdateMassInertia_t> Car_Chassis_UpdateMassInertia{}; // L2 experimental
+inline constexpr address<"Car_Chassis_UpdateWheelVisibility"> Car_Chassis_UpdateWheelVisibility{}; // L2 experimental
+inline constexpr address<"Car_CollisionVfx_SpawnContactEffect"> Car_CollisionVfx_SpawnContactEffect{}; // L2 experimental
+using Car_Collision_ComputeConvexHull_t = uint(float4 *points, int count, float4 *outVerts, uint *outVertCount, int *outTriIdx);
+inline constexpr fn<"Car_Collision_ComputeConvexHull", Car_Collision_ComputeConvexHull_t> Car_Collision_ComputeConvexHull{}; // L2 experimental
+inline constexpr address<"Car_Collision_UpdateHullFilter"> Car_Collision_UpdateHullFilter{}; // L2 experimental
 using Car_Create_DetachablePart_t = void *(void *part_manager, void **cb, uint32_t *name_id, int32_t *params, float k);
 inline constexpr fn<"Car_Create_DetachablePart", Car_Create_DetachablePart_t> Car_Create_DetachablePart{}; // L2 experimental
 inline constexpr address<"Car_Deformation_AcquireParticles"> Car_Deformation_AcquireParticles{}; // L2 experimental
+inline constexpr address<"Car_Deformation_AssignParticleGroups"> Car_Deformation_AssignParticleGroups{}; // L2 experimental
 inline constexpr address<"Car_Deformation_ClearPool"> Car_Deformation_ClearPool{}; // L2 experimental
 inline constexpr address<"Car_Deformation_CreateBody"> Car_Deformation_CreateBody{}; // L2 experimental
 inline constexpr address<"Car_Deformation_DestroyBody"> Car_Deformation_DestroyBody{}; // L2 experimental
@@ -506,6 +515,8 @@ inline constexpr fn<"Car_GearBox_UpdateShiftTimersAndFaults", Car_GearBox_Update
 inline constexpr address<"Car_Load_Vtf"> Car_Load_Vtf{}; // L2 experimental
 inline constexpr address<"Car_Model_BindCockpitNodes"> Car_Model_BindCockpitNodes{}; // L2 experimental
 inline constexpr address<"Car_PadAssist_DriftAssist"> Car_PadAssist_DriftAssist{}; // L2 experimental
+using Car_Parse_TyreModel_t = int(void *list, void *node);
+inline constexpr fn<"Car_Parse_TyreModel", Car_Parse_TyreModel_t> Car_Parse_TyreModel{}; // L2 experimental
 inline constexpr address<"Car_Physics_AdvanceCar"> Car_Physics_AdvanceCar{}; // L2 experimental
 inline constexpr address<"Car_Physics_PostVehicleUpdate"> Car_Physics_PostVehicleUpdate{}; // L2 experimental
 using Car_PitStop_ApplyTyreAndWingVisuals_t = void(void *car_visual, float a2, bool a3);
@@ -530,6 +541,8 @@ inline constexpr address<"Car_Systems_Reset_Thunk"> Car_Systems_Reset_Thunk{}; /
 inline constexpr address<"Car_Tuning_SetChassisZCom"> Car_Tuning_SetChassisZCom{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetEngineBrakingAndRadiator"> Car_Tuning_SetEngineBrakingAndRadiator{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetFinalDrive"> Car_Tuning_SetFinalDrive{}; // L2 experimental
+using Car_TyreDeformation_CreateTyreBody_t = void(void *tyreDef, uint32_t tyre);
+inline constexpr fn<"Car_TyreDeformation_CreateTyreBody", Car_TyreDeformation_CreateTyreBody_t> Car_TyreDeformation_CreateTyreBody{}; // L2 experimental
 inline constexpr address<"Car_TyreSystem_PitstopComplete"> Car_TyreSystem_PitstopComplete{}; // L2 experimental
 using Car_Tyre_ChangeToNextCompound_t = uint64_t(void *tyre_component, uint8_t pit_stop);
 inline constexpr fn<"Car_Tyre_ChangeToNextCompound", Car_Tyre_ChangeToNextCompound_t> Car_Tyre_ChangeToNextCompound{}; // L2 experimental
@@ -549,16 +562,20 @@ inline constexpr fn<"Car_Tyre_SetWearFactor", Car_Tyre_SetWearFactor_t> Car_Tyre
 inline constexpr address<"Car_Tyre_Step"> Car_Tyre_Step{}; // L2 experimental
 inline constexpr address<"Car_Tyre_UpdateWear"> Car_Tyre_UpdateWear{}; // L2 experimental
 inline constexpr address<"Car_TyresPitstopComplete_ForCarPair"> Car_TyresPitstopComplete_ForCarPair{}; // L2 experimental
+inline constexpr address<"Car_Tyres_ApplySetToCar"> Car_Tyres_ApplySetToCar{}; // L2 experimental
 inline constexpr address<"Car_Tyres_ApplyStateToCarPair"> Car_Tyres_ApplyStateToCarPair{}; // L2 experimental
 inline constexpr address<"Car_Tyres_CompletePitstopForCarList"> Car_Tyres_CompletePitstopForCarList{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_ApplyToVehicle"> Car_Upgrades_ApplyToVehicle{}; // L3 experimental
 inline constexpr address<"Car_Upgrades_CalcNonLinearMass"> Car_Upgrades_CalcNonLinearMass{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_CalcTypeMass"> Car_Upgrades_CalcTypeMass{}; // L2 experimental
+inline constexpr address<"Car_Vte_WriteSessionReport"> Car_Vte_WriteSessionReport{}; // L2 experimental
 using Car_WheelPart_Detach_t = void(void *part, uint8_t notify);
 inline constexpr fn<"Car_WheelPart_Detach", Car_WheelPart_Detach_t> Car_WheelPart_Detach{}; // L2 experimental
 inline constexpr address<"Car_Write_Differential"> Car_Write_Differential{}; // L2 experimental
 inline constexpr address<"Car_Write_EnergyRecovery"> Car_Write_EnergyRecovery{}; // L2 experimental
 inline constexpr address<"Car_Write_Engine"> Car_Write_Engine{}; // L2 experimental
+using Car_Write_F1Tuning_t = void(void *tuning, void *writer);
+inline constexpr fn<"Car_Write_F1Tuning", Car_Write_F1Tuning_t> Car_Write_F1Tuning{}; // L2 experimental
 inline constexpr address<"Car_Write_FuelTank"> Car_Write_FuelTank{}; // L2 experimental
 inline constexpr address<"Car_Write_GearBox"> Car_Write_GearBox{}; // L2 experimental
 inline constexpr address<"Car_Write_Turbo"> Car_Write_Turbo{}; // L2 experimental

@@ -100,6 +100,7 @@ struct Plan {
     std::vector<GarageArt> garages;
     std::vector<std::pair<std::string, std::string>> texts;
     std::vector<std::string> lines;
+    std::vector<std::string> status;
     std::vector<std::string> virtual_lists;
     std::size_t keys = 0;
     std::size_t refused = 0;
@@ -712,9 +713,15 @@ inline void lower_box_world(const std::string &id, const std::string &list, cons
     auto season_id = stat_of(stat, box_world::SEASON_IDS, id, -1);
     auto layer_id = season_id ? stat_of(stat, box_world::LAYER_IDS, id, -1) : std::nullopt;
     if (!season_id || !layer_id) {
-        plan.lines.push_back("content.package " + id + ": no free " +
-                             std::string(season_id ? "track layer id (0 to 255)" : "season id (0 to 31)") + "; its " +
-                             std::to_string(teams) + " teams keep the world as it is");
+        std::string line = "content.package " + id + ": no free " +
+                           std::string(season_id ? "track layer id (" + std::to_string(box_world::LAYER_POOL_FIRST) + " to " +
+                                                       std::to_string(box_world::LAYER_ID_MAX) + ")"
+                                                 : "season id (" + std::to_string(box_world::SEASON_POOL_FIRST) + " to " +
+                                                       std::to_string(box_world::SEASON_ID_MAX) + ")") +
+                           ": every id is held by a database row, kept for another record or used by a career; its " +
+                           std::to_string(teams) + " teams keep the world as it is";
+        plan.lines.push_back(line);
+        plan.status.push_back(line);
         return;
     }
     push_row(plan, box_world::SEASONS,
@@ -1111,6 +1118,7 @@ inline void lower_box(const std::string &id, const Value &rec, const Lookup &loo
 struct PoolSpec {
     const char *registry, *table, *row, *field;
     int64_t cap;
+    int64_t first = 0;
 };
 
 // vehicle.package and scenario ids stop at 254: the game keeps them in a byte, and the launcher stops 1.5 operations there too.
@@ -1121,9 +1129,17 @@ inline constexpr PoolSpec POOLS[] = {
     {SCENARIO_IDS, "game_setup.scenarios", "scenario", "statId", 254},
     {LEADERBOARD_IDS, LEADERBOARD_TABLE, "leaderboard_descriptor", "stat_id", 255},
     {"team.identity", "entrants.teams", "team", "stat_id", TEAM_STAT_MAX},
-    {box_world::SEASON_IDS, box_world::SEASONS, box_world::SEASON_ROW, "statId", box_world::SEASON_ID_MAX},
-    {box_world::LAYER_IDS, box_world::LAYERS, box_world::LAYER_ROW, "statId", box_world::LAYER_ID_MAX},
-    {box_world::BRANDING_IDS, box_world::BRANDING, box_world::BRANDING_ROW, "stat_id", box_world::BRANDING_ID_MAX},
+    {box_world::SEASON_IDS, box_world::SEASONS, box_world::SEASON_ROW, "statId", box_world::SEASON_ID_MAX,
+     box_world::SEASON_POOL_FIRST},
+    {box_world::LAYER_IDS, box_world::LAYERS, box_world::LAYER_ROW, "statId", box_world::LAYER_ID_MAX,
+     box_world::LAYER_POOL_FIRST},
+    {box_world::BRANDING_IDS, box_world::BRANDING, box_world::BRANDING_ROW, "stat_id", box_world::BRANDING_ID_MAX,
+     box_world::BRANDING_POOL_FIRST},
+};
+
+struct DuplicateId {
+    int64_t id = -1;
+    std::string first, second, shared;
 };
 
 struct PoolScan {
@@ -1131,7 +1147,92 @@ struct PoolScan {
     int64_t lo = 0, hi = -1;
     std::map<int64_t, std::string> used;
     std::vector<std::pair<int64_t, int64_t>> holes;
+    std::vector<DuplicateId> duplicates;
 };
+
+struct StockTwin {
+    const char *table, *a, *b;
+};
+
+// The game ships these two rows with one stat id, so the scan does not call them a clash.
+inline constexpr StockTwin STOCK_TWINS[] = {{"game_setup.scenarios", "f1_world", "f1a_mp"}};
+
+inline bool stock_twin(std::string_view table, std::string_view x, std::string_view y)
+{
+    for (auto &t : STOCK_TWINS)
+        if (table == t.table && ((x == t.a && y == t.b) || (x == t.b && y == t.a)))
+            return true;
+    return false;
+}
+
+inline constexpr const char *CLASH_PREFIX = "stat-id clash: ";
+
+inline constexpr const char *TWIN_PREFIX = "stat-id twin: ";
+
+inline bool is_twin(const PoolScan &scan, const DuplicateId &d)
+{
+    return scan.registry == box_world::LAYER_IDS && d.shared.empty();
+}
+
+inline std::string duplicate_line(const PoolScan &scan, const DuplicateId &d)
+{
+    std::string rows =
+        "table " + scan.table + " holds stat id " + std::to_string(d.id) + " twice (rows " + d.first + ", " + d.second + ")";
+    if (is_twin(scan, d))
+        return std::string(TWIN_PREFIX) + rows + "; no mode and season finds both, so nothing is doubled";
+    return std::string(CLASH_PREFIX) + rows +
+           (d.shared.empty() ? std::string()
+                             : "; both answer " + d.shared + ", so one query finds both and that world is doubled");
+}
+
+inline std::vector<std::string> comma_items(const std::string &text)
+{
+    std::vector<std::string> out;
+    std::size_t at = 0;
+    while (at <= text.size()) {
+        std::size_t end = text.find(',', at);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string item = text.substr(at, end - at);
+        while (!item.empty() && item.front() == ' ')
+            item.erase(item.begin());
+        while (!item.empty() && item.back() == ' ')
+            item.pop_back();
+        if (!item.empty())
+            out.push_back(item);
+        at = end + 1;
+    }
+    return out;
+}
+
+using LabelIds = std::map<std::string, int64_t>;
+
+inline std::string shared_of(const std::string &modes_a, const std::string &seasons_a, const std::string &modes_b,
+                             const std::string &seasons_b, const LabelIds &mode_ids, const LabelIds &season_ids)
+{
+    auto bits = [](const std::string &list, const LabelIds &ids) {
+        std::map<int64_t, std::string> out;
+        for (auto &label : comma_items(list)) {
+            auto it = ids.find(label);
+            if (it == ids.end())
+                continue;
+            int64_t id = it->second;
+            auto &name = out[id];
+            name += (name.empty() ? "" : "/") + label;
+        }
+        return out;
+    };
+    auto common = [&bits](const std::string &a, const std::string &b, const LabelIds &ids, const char *what) {
+        std::string out;
+        auto other = bits(b, ids);
+        for (auto &[id, name] : bits(a, ids))
+            if (other.count(id))
+                out += (out.empty() ? "" : ", ") + std::string(what) + " id " + std::to_string(id) + " (" + name + ")";
+        return out;
+    };
+    std::string mode = common(modes_a, modes_b, mode_ids, "mode"), season = common(seasons_a, seasons_b, season_ids, "season");
+    return mode.empty() || season.empty() ? std::string() : mode + " and " + season;
+}
 
 inline void set_holes(PoolScan &scan, int64_t first, int64_t last, const std::function<bool(int64_t)> &usable)
 {
@@ -1153,25 +1254,55 @@ inline void set_holes(PoolScan &scan, int64_t first, int64_t last, const std::fu
 inline std::vector<PoolScan> scan_pools(const std::function<std::optional<std::string>(const std::string &)> &text)
 {
     std::vector<PoolScan> out;
+    auto label_ids = [&text](const std::string &table, const std::string &row, const char *field) {
+        LabelIds ids;
+        auto count = text(table + "._" + row + "_instancecount_");
+        int64_t rows = count ? std::strtoll(count->c_str(), nullptr, 10) : 0;
+        for (int64_t i = 0; i < rows; i++) {
+            std::string at = table + "." + row + "_" + std::to_string(i) + ".";
+            auto label = text(at + "_metadata_"), id = text(at + field);
+            if (label && id && !id->empty())
+                ids.emplace(*label, std::strtoll(id->c_str(), nullptr, 10));
+        }
+        return ids;
+    };
+    LabelIds season_ids = label_ids(box_world::SEASONS, box_world::SEASON_ROW, "statId");
+    LabelIds mode_ids = label_ids("game_setup.game_setup_modes", "game_setup_mode", "stat_id");
     for (auto &spec : POOLS) {
         PoolScan scan{spec.registry, spec.table, 0, -1, {}};
         std::string base = std::string(spec.table) + "." + spec.row + "_";
         auto count = text(std::string(spec.table) + "._" + spec.row + "_instancecount_");
         int64_t rows = count ? std::strtoll(count->c_str(), nullptr, 10) : 0;
         int64_t top = -1;
+        std::map<int64_t, int64_t> row_of;
         for (int64_t i = 0; i < rows; i++) {
             auto v = text(base + std::to_string(i) + "." + spec.field);
             if (!v || v->empty())
                 continue;
             int64_t id = std::strtoll(v->c_str(), nullptr, 10);
             auto label = text(base + std::to_string(i) + "._metadata_");
-            scan.used[id] = label ? *label : base + std::to_string(i);
+            std::string name = label ? *label : base + std::to_string(i);
+            if (auto held = row_of.find(id); held != row_of.end()) {
+                if (stock_twin(spec.table, scan.used[id], name))
+                    continue;
+                DuplicateId d{id, scan.used[id], name, {}};
+                std::string at = base + std::to_string(held->second) + ".", now = base + std::to_string(i) + ".";
+                auto field = [&text](const std::string &path) { return text(path).value_or(std::string()); };
+                d.shared = shared_of(field(at + "game_setup_modes"), field(at + "seasons"), field(now + "game_setup_modes"),
+                                     field(now + "seasons"), mode_ids, season_ids);
+                scan.duplicates.push_back(std::move(d));
+            } else {
+                row_of[id] = i;
+                scan.used[id] = name;
+            }
             top = std::max(top, id);
         }
         scan.lo = top + 1;
         scan.hi = spec.cap;
         if (std::string_view(spec.registry) == "vehicle.package")
             set_holes(scan, VEHICLE_PACKAGE_POOL_FIRST, spec.cap, [](int64_t) { return true; });
+        else if (spec.first > 0)
+            set_holes(scan, spec.first, spec.cap, [](int64_t) { return true; });
         out.push_back(std::move(scan));
     }
     return out;

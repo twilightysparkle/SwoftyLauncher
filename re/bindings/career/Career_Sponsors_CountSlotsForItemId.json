@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14142a460",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "int64_t Career_Sponsors_CountSlotsForItemId(void *self, uint32_t *packed_id)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14142ac40 (RacingPC lab re_groups/_decomp);xref:0x141104bd0,0x141ffa710",
-  "notes": "Derives a u16 key from the packed id (id>>16 with type bits), scans the 0x60-byte group list at (+0x250)->+0x230..+0x238 for the group whose FNV-1a hashed set contains it, then looks the group u32 id up in the hash map at self +0xc0..+0xf4 (0x28-byte entries) and returns the element count of that entry u32 vector (+0x10..+0x18). Returns 0 when not found. Used for decal slot counting."
+  "evidence": "decomp:re/decomp/14142a460.c;xref:0x1592a91b8",
+  "notes": "Derives u16 key from packed id, scans 0x60-byte group list at (this+0x250)+0x230..0x238 via FNV hash set, then looks the group id up in hash map at this+0xc0..0xf4 (0x28-byte entries) and returns (end-begin)>>2 of the entry vector; 0 if none. Bound name. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.sponsors_count_slots_for_item_id",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14142ac40",
   "twin": "made on steam-26566308; the target 0x14142ac40 is KB 0x14142a460: Game_CustomisationDecals_DeleteFiles (0x142a500) and Game_CustomisationDecals_OpenFile (0x1434060) on either side both sit 0x7e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Sponsors_CountSlotsForItemId",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/14142a460.c",
+   "notes": "V28369 Hash lookup by u32 key (two nested maps) returning (end-begin)>>2 of a u32 vector, i.e. element count for an id; counting role right, 'Sponsors/slots' qualifier unproven."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

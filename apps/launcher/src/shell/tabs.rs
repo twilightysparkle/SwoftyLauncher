@@ -89,7 +89,7 @@ impl Page {
             Self::News => Some(Tab::Home),
             Self::Browser | Self::Modpacks => Some(Tab::Discover),
             Self::Levels => Some(Tab::Levels),
-            Self::Online | Self::Multiplayer | Self::Moderation => Some(Tab::Online),
+            Self::Online | Self::Multiplayer | Self::Coop | Self::Moderation => Some(Tab::Online),
             Self::Store => Some(Tab::Store),
             Self::Settings | Self::Tools => None,
             Self::Addons
@@ -112,19 +112,35 @@ impl Page {
     }
 }
 
-/// The two pages of the Online tab with a trail bar: Time Trial, and Multiplayer for a player with access.
+/// The pages of the Online tab with a trail bar: Time Trial, and Multiplayer and Co-op for a player with access
+/// to them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OnlineTab {
     Multiplayer,
+    Coop,
     TimeTrial,
 }
 
-/// The pages under the Online tab: Multiplayer first with access, then Time Trial, and Moderation for a Time
-/// Trial admin.
-pub fn online_pages(access: bool, admin: bool) -> Vec<Page> {
+impl OnlineTab {
+    /// The page the tab is.
+    pub fn page(self) -> Page {
+        match self {
+            Self::Multiplayer => Page::Multiplayer,
+            Self::Coop => Page::Coop,
+            Self::TimeTrial => Page::Online,
+        }
+    }
+}
+
+/// The pages under the Online tab: Multiplayer first with access to the rooms, Co-op after it with access to
+/// that, then Time Trial, and Moderation for a Time Trial admin.
+pub fn online_pages(access: bool, coop: bool, admin: bool) -> Vec<Page> {
     let mut pages = Vec::new();
     if access {
         pages.push(Page::Multiplayer);
+    }
+    if coop {
+        pages.push(Page::Coop);
     }
     pages.push(Page::Online);
     if admin {
@@ -133,12 +149,22 @@ pub fn online_pages(access: bool, admin: bool) -> Vec<Page> {
     pages
 }
 
-/// Where the Online tab stands once access to the rooms is given or taken away: off the Multiplayer page without
-/// it.
-pub fn after_access(access: bool, page: Page) -> Page {
+/// Where the Online tab stands once access to the rooms or to Co-op is given or taken away: off the page that
+/// went with it.
+pub fn after_access(access: bool, coop: bool, page: Page) -> Page {
     match page {
         Page::Multiplayer if !access => Page::Online,
+        Page::Coop if !coop => Page::Online,
         page => page,
+    }
+}
+
+/// The Online page a room's page lives under: Co-op for a co-op room and Multiplayer for a race room. A player
+/// who can open only one of the two has the room there, so a room always has one page and never two.
+pub fn room_home(coop_room: bool, access: bool, coop: bool) -> Page {
+    match (coop_room, access, coop) {
+        (true, _, true) | (false, false, true) => Page::Coop,
+        _ => Page::Multiplayer,
     }
 }
 
@@ -260,20 +286,77 @@ mod tests {
 
     #[test]
     fn multiplayer_is_the_first_online_page_with_access() {
-        assert!(online_pages(false, false) == vec![Page::Online]);
-        assert!(online_pages(false, true) == vec![Page::Online, Page::Moderation]);
-        assert!(online_pages(true, false) == vec![Page::Multiplayer, Page::Online]);
-        assert!(online_pages(true, true) == vec![Page::Multiplayer, Page::Online, Page::Moderation]);
+        assert!(online_pages(false, false, false) == vec![Page::Online]);
+        assert!(online_pages(false, false, true) == vec![Page::Online, Page::Moderation]);
+        assert!(online_pages(true, false, false) == vec![Page::Multiplayer, Page::Online]);
+        assert!(online_pages(true, false, true) == vec![Page::Multiplayer, Page::Online, Page::Moderation]);
+    }
+
+    #[test]
+    fn co_op_comes_after_multiplayer_and_only_with_its_own_access() {
+        assert!(online_pages(true, true, false) == vec![Page::Multiplayer, Page::Coop, Page::Online]);
+        assert!(online_pages(false, true, false) == vec![Page::Coop, Page::Online]);
+        assert!(
+            online_pages(true, true, true)
+                == vec![Page::Multiplayer, Page::Coop, Page::Online, Page::Moderation]
+        );
+        for admin in [false, true] {
+            assert!(
+                !online_pages(true, false, admin).contains(&Page::Coop),
+                "access to the rooms alone shows no Co-op page"
+            );
+        }
+        assert_eq!(Page::Coop.tab(), Some(Tab::Online));
+        assert_eq!(Page::Coop.sub_label(), "Co-op");
+        assert!(OnlineTab::Coop.page() == Page::Coop);
+        assert!(
+            Tab::Online.home_with(false) == Page::Online,
+            "the Online tab opens Time Trial for a player with Co-op alone"
+        );
     }
 
     #[test]
     fn losing_access_leaves_the_multiplayer_page() {
-        assert!(after_access(false, Page::Multiplayer) == Page::Online);
-        assert!(after_access(false, Page::Online) == Page::Online);
-        assert!(after_access(false, Page::News) == Page::News);
-        assert!(after_access(false, Page::Moderation) == Page::Moderation);
-        assert!(after_access(true, Page::Multiplayer) == Page::Multiplayer);
-        assert!(after_access(true, Page::Online) == Page::Online);
+        assert!(after_access(false, false, Page::Multiplayer) == Page::Online);
+        assert!(after_access(false, false, Page::Online) == Page::Online);
+        assert!(after_access(false, false, Page::News) == Page::News);
+        assert!(after_access(false, false, Page::Moderation) == Page::Moderation);
+        assert!(after_access(true, false, Page::Multiplayer) == Page::Multiplayer);
+        assert!(after_access(true, false, Page::Online) == Page::Online);
+    }
+
+    #[test]
+    fn losing_co_op_access_leaves_the_co_op_page_and_nothing_else() {
+        assert!(after_access(true, false, Page::Coop) == Page::Online);
+        assert!(after_access(true, true, Page::Coop) == Page::Coop);
+        assert!(after_access(false, true, Page::Coop) == Page::Coop);
+        assert!(after_access(false, true, Page::Multiplayer) == Page::Online);
+        assert!(after_access(true, false, Page::Multiplayer) == Page::Multiplayer);
+    }
+
+    #[test]
+    fn a_rooms_page_lives_under_co_op_or_multiplayer_by_its_mode() {
+        assert!(room_home(true, true, true) == Page::Coop);
+        assert!(room_home(false, true, true) == Page::Multiplayer);
+        assert!(
+            room_home(true, true, false) == Page::Multiplayer,
+            "a co-op room joined by its code without the Co-op page still has a page"
+        );
+        assert!(
+            room_home(false, false, true) == Page::Coop,
+            "and a race room without the Multiplayer page"
+        );
+        assert!(room_home(true, false, true) == Page::Coop);
+        assert!(room_home(false, true, false) == Page::Multiplayer);
+        for coop_room in [false, true] {
+            for (access, coop) in [(true, true), (true, false), (false, true)] {
+                let home = room_home(coop_room, access, coop);
+                assert!(
+                    online_pages(access, coop, false).contains(&home),
+                    "the room's page is one the player can open"
+                );
+            }
+        }
     }
 
     #[test]

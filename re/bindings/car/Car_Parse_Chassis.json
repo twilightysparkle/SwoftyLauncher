@@ -7,9 +7,9 @@
   "addr": "0x14462e6d0",
   "level": "L1",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "void (void *self)",
   "evidence": "decomp:re/decomp/14462e6d0.c;xref:0x143648944,0x145bf7420,0x145bf7a30",
-  "notes": "VTF Chassis/ChassisComposite reader (vtable slot cells 0x145bf7420 and 0x145bf7a30, plus jmp 0x143648944); calls Car_RigidBody_IntegrateState."
+  "notes": "Per-frame chassis visual update, not a VTF parser: self[0xb]=CarLive, self[7]+0x80=render node. Builds 4x4 from CarLive+0x558 (+0x1d0..+0x2dc) via 0x14467ccb0, calls vt+0x90/+0xb0/+0xb8/+0xa0, 0x144630450, 0x144633400, SetTransform 0x143fa44d0; wheel slip ratios to wheel+0x3d4/+0x3dc, spin/steer angle accumulators (2pi wrap), brake temp 1090.15..1478.15 K to bytes +0xe0c; render flags +0x13c/+0x12c; ends 0x144631a50. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]  DISPUTE(V16729): blind verifier disagreed with the claimed name/role, back to L1 (bound name kept)"
  },
  "signature": {
   "id": "car.parse_chassis",
@@ -55,6 +55,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/14462e6d0.c;xref:0x143648944",
    "notes": "V7239 name fits, facts hold"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14462e6d0",
+   "claimed": "L2",
+   "verdict": "disagree",
+   "evidence": "decomp:re/decomp/14462e6d0.c;xref:0x143648945,0x145bf7420,0x145bf7a30",
+   "notes": "V16729 Not a parser: per-frame chassis update (transform compose, ChassisComposite/Chassis part visibility+LOD toggle, calls vtable updates). No data parsing in body."
   }
  ],
  "proofs": []

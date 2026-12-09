@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d40f20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_AutoContracts_SortIdsByScore_Flag1(uint32_t *first, uint32_t *last, uint64_t depth_budget, void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d41aa0 (RacingPC lab re_groups/_decomp);xref:0x140c588b0",
-  "notes": "std::sort style introsort (insertion sort under 33 elems, heapsort when budget exhausted, median via FUN_140d42240) over a uint32 id array. Comparator calls FUN_140c5db10(ctx, id, 1) which returns a float score; result is ordered by descending score. Better context needed: what FUN_140c5db10 scores (team or driver rating)."
+  "evidence": "decomp:re/decomp/140d40f20.c;xref:0x140c588b0",
+  "notes": "Introsort (insertion sort below 0x84 bytes = 33 uint32, heapsort fallback, median via Career_AutoContracts_Sort3ByScore_Flag1) over a uint32 id array; every comparison calls Career_AutoContracts_GetDriverScoreForSort(ctx,id,1) and orders by float score. Matches the name; caller 0x140c588b0."
  },
  "signature": {
   "id": "career.auto_contracts_sort_ids_by_score_flag1",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d41aa0",
   "twin": "made on steam-26566308; the target 0x140d41aa0 is KB 0x140d40f20: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140c59b3d is KB 0x140c5907d: Career_Auction_ResolveAiOffer (0xc4b630) and Career_Load_PendingDriverContract (0xc5bae0) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_AutoContracts_SortIdsByScore_Flag1",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140d40f20.c",
+   "notes": "V26590 Introsort (heap fallback, insertion below 0x84 bytes) of u32 ids ordered by Career_AutoContracts_GetDriverScoreForSort(ctx,id,1) ascending; calls Sort3ByScore_Flag1 and recurses on itself."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

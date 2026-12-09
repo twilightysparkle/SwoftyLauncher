@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d42ed0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Bank_SortRecordPtrsByKey28_A(void **first, void **last, uint64_t depth_budget)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d43a50 (RacingPC lab re_groups/_decomp);xref:0x140c5f830",
-  "notes": "Introsort (insertion sort under 33 elems, heapsort fallback, ninther pivot) over an array of record pointers. Ascending key is a 16-bit value built from the int at record+0x28: (v << 14) | (v >> 16) truncated to u16. Better context needed: the record type whose +0x28 packed field is the sort key."
+  "evidence": "decomp:re/decomp/140d42ed0.c;xref:0x140c5f830",
+  "notes": "Introsort over an array of record pointers: key is the u16 (v<<14)|(v>>16) of the int at record+0x28, ascending; insertion sort for small ranges, heap fallback. Matches the name; the record type is not proven from the body. Caller 0x140c5f830."
  },
  "signature": {
   "id": "career.bank_sort_record_ptrs_by_key28_a",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d43a50",
   "twin": "made on steam-26566308; the target 0x140d43a50 is KB 0x140d42ed0: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140c5ffbd is KB 0x140c5f4fd: Career_Bank_WriteSaveData (0xc5f830) and Career_Bank_UnregisterMessageHandlers (0xc65560) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Bank_SortRecordPtrsByKey28_A",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d42ed0.c",
+   "notes": "V26595 Introsort of record pointers keyed by a rotated u16 of the int at +0x28 (ascending); sort role certain, the Bank qualifier is not visible in the body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -33,6 +33,12 @@ inline constexpr const char *SEASON_IDS = "content.package.season";
 inline constexpr const char *LAYER_IDS = "content.package.layer";
 // The game keeps a season id in a bit of a u32 mask (0x142a0ddb0) and a layer's in a u8 its world's name takes.
 inline constexpr int64_t SEASON_ID_MAX = 31;
+// The first id of each pool: one above the highest id the stock database holds (seasons 5 to 8, layers 0 to 13,
+// branding 0 to 12 in the baseline database), so a pool takes every id above that no row, kept id or career holds,
+// including the gaps under an addon's pinned ids.
+inline constexpr int64_t SEASON_POOL_FIRST = 9;
+inline constexpr int64_t LAYER_POOL_FIRST = 14;
+inline constexpr int64_t BRANDING_POOL_FIRST = 13;
 inline constexpr int64_t LAYER_ID_MAX = 255;
 // The setup mode whose boxes get a world of their own; an addon's own setup mode loads its own layers.
 inline constexpr const char *SETUP_MODE = "swofty_f1";

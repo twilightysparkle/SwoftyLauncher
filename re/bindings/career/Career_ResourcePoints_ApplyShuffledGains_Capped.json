@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435078e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_ResourcePoints_ApplyShuffledGains_Capped(void *ctx, uint64_t *gain_list)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143509e70 (RacingPC lab re_groups/_decomp);xref:0x143509280",
-  "notes": "Shuffles the (type byte, int value) pairs in gain_list (count at [0x20]) with a seeded MT19937, then applies each: types 0..0xb go through Career_ResourcePoints_CollectForTypePair with their even/odd partner type, types >= 0xc add the value to the matching 0x30-byte entry (+0x20 count, +0x24 dirty) of the session record from Career_ResourcePoints_FindSessionRecord. After each one it recomputes the record total (round(count*scale+0x10 + offset+0x14) clamped to +0x18..+0x1c, types < 0xe) and if it exceeds the cap at ctx+0x30 it reverts or zeroes that entry; types 0xc/0xd under the cap queue bus message 0x1458504f0."
+  "evidence": "decomp:re/decomp/1435078e0.c;xref:0x143509280",
+  "notes": "Shuffles the (type byte,int value) gain list with seeded MT19937, applies each: types 0..0xb via Career_ResourcePoints_CollectForTypePair with partner type, types >= 0xc add value to matching 0x30-byte session record entry; recomputes the total and resets entries when it exceeds the cap at ctx+0x30. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.resource_points_apply_shuffled_gains_capped",
@@ -39,7 +39,18 @@
   "made_on_target": "0x143509e70",
   "twin": "made on steam-26566308; the target 0x143509e70 is KB 0x1435078e0: Career_ResourcePointsAward_ReadSaveData (0x35058a0) and Career_Adjust_RpTeamWallet (0x350aad0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_ResourcePoints_ApplyShuffledGains_Capped",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1435078e0.c",
+   "notes": "V28361 Seeds mt19937, Fisher-Yates shuffles the gain entries, applies each per type (add/subtract to session record entries 0x30 stride), compares summed total against cap field +0x30 and resets/clamps entries when exceeded."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

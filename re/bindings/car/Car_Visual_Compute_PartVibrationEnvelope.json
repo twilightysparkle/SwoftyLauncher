@@ -39,7 +39,18 @@
   "made_on_target": "0x1403a0c80",
   "twin": "made on steam-26566308; the target 0x1403a0c80 is KB 0x1403a0c40: Car_Model_BindCockpitNodes (0x393ef0) and Game_InCarDriver_EvaluateAnimLayers (0x3a33e0) on either side both sit 0x40 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1403a0c40",
+   "claimed": "L1",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1403a0c40.c;xref:0x14039f9f9,0x14039fa7e,0x14039fb03",
+   "notes": "V16717 Per-part time advance with cosine-eased ramp windows, writes 3 amplitude outputs per side (0x1b60/0x1b70); called 9x per frame with small amps. Vibration meaning inferred. Arity 17 fits."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

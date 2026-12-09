@@ -2,10 +2,14 @@ use swofty_core::online::multiplayer::client::Local;
 use swofty_core::online::multiplayer::matching::{self, Blocker, Need, Own, Plan, Unlisted};
 use swofty_core::online::multiplayer::types::FixStep;
 use swofty_core::online::multiplayer::types::{
-    GameStatus, MemberStage, MemberState, Phase, Problem, Progress, RoomAddon, RoomContent, RoomSettings,
-    RoomSummary, Screen, SessionState, SessionStep, Step, StepState,
+    GameStatus, MemberStage, MemberState, Phase, Problem, Progress, RoomAddon, RoomContent, RoomInfo,
+    RoomSettings, RoomSummary, Screen, SessionState, SessionStep, Step, StepState,
 };
 use swofty_i18n::{tr, trf, trn};
+
+use super::career::{career_step_title, is_career, keeps_detail, skips_step};
+use crate::shell::Page;
+use crate::shell::tabs::after_access;
 
 /// Where the game is, in the page header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,7 +244,8 @@ pub(crate) struct JoinStep {
 }
 
 /// What joining `room` does, as [`room_fit`] judges it: download what the host's addons need, play them in a
-/// profile of the room's own, and start F1 25 in the host's lobby, restarting it when it is `running`.
+/// profile of the room's own, and start F1 25 in the host's lobby, restarting it when it is `running`. Every
+/// listed room is a race room: a career room is joined by its code.
 pub(crate) fn join_steps(room: &RoomSummary, fit: &Fit, running: bool) -> Vec<JoinStep> {
     let plain = room.addons.as_ref().is_some_and(|a| a.count == 0);
     let download = match fit {
@@ -413,11 +418,14 @@ pub(crate) struct StepCard {
 }
 
 impl StepCard {
-    /// `None` from a module that reports no steps, whose card shows its phase and progress as before.
+    /// `None` from a module that reports no steps, whose card shows its phase and progress as before. A career
+    /// room's card has no race step ([`skips_step`]), its own titles ([`career_step_title`]) and no line about
+    /// a LAN lobby ([`keeps_detail`]).
     pub(crate) fn of(state: &SessionState, leaving: bool) -> Option<Self> {
         if state.steps.is_empty() {
             return None;
         }
+        let career = is_career(state);
         let failed = state.steps.iter().position(|s| s.state == StepState::Failed);
         let warned = state.steps.iter().any(SessionStep::warns);
         let stray = failed.is_none() && !warned && state.problem.is_some();
@@ -432,7 +440,8 @@ impl StepCard {
                 .steps
                 .iter()
                 .enumerate()
-                .map(|(i, step)| StepRow::of(step, state, failed.is_some_and(|f| i > f), hint))
+                .filter(|(_, step)| !(career && skips_step(step)))
+                .map(|(i, step)| StepRow::of(step, state, failed.is_some_and(|f| i > f), hint, career))
                 .collect()
         };
         Some(Self { rows })
@@ -440,7 +449,13 @@ impl StepCard {
 }
 
 impl StepRow {
-    fn of(step: &SessionStep, state: &SessionState, dimmed: bool, hint: Option<&'static str>) -> Self {
+    fn of(
+        step: &SessionStep,
+        state: &SessionState,
+        dimmed: bool,
+        hint: Option<&'static str>,
+        career: bool,
+    ) -> Self {
         let shown = match step.state {
             StepState::Unknown => StepState::Pending,
             known => known,
@@ -468,17 +483,21 @@ impl StepRow {
         let detail = (warning || matches!(shown, StepState::Active | StepState::Failed | StepState::Skipped))
             .then(|| step.detail.as_deref().map(crate::ui::format::capitalised))
             .flatten()
+            .filter(|_| !career || keeps_detail(step))
             .filter(|d| problem.as_ref().is_none_or(|p| !repeats(d, &p.text)));
         Self {
             id: step.id.clone(),
-            title: step_title(&step.id, state.host),
+            title: career
+                .then(|| career_step_title(&step.id))
+                .flatten()
+                .map_or_else(|| step_title(&step.id, state.host), str::to_owned),
             state: shown,
             warning,
             detail,
             dimmed,
             problem,
             fixes,
-            hint: hint.filter(|_| step.id == "race"),
+            hint: hint.filter(|_| step.id == "race" && !career),
             missing: shown == StepState::Failed
                 && step
                     .problem
@@ -681,6 +700,91 @@ pub(crate) fn room_focus(in_room: bool, away: bool) -> RoomFocus {
         RoomFocus::InRoom
     } else {
         RoomFocus::List
+    }
+}
+
+/// The room the Multiplayer page's create popup asks for: a race room. The popup has no room mode to choose; a
+/// co-op room is opened from the Co-op page.
+pub(crate) fn race_settings(name: String, public: bool, max: u8) -> RoomSettings {
+    RoomSettings {
+        name: Some(name),
+        public,
+        max_members: max,
+        ..RoomSettings::default()
+    }
+}
+
+/// Whether the room this launcher is in, or is opening, is a co-op room: what the `room` says once there is
+/// one, and until then whether the player asked for it on the Co-op page.
+pub(crate) fn is_coop_room(room: Option<&RoomInfo>, from_coop: bool) -> bool {
+    room.map_or(from_coop, RoomInfo::is_career)
+}
+
+/// Where the player goes when the Online page their room lives under changes from `was` to `home` while they
+/// look at the room on `page`: to its new page. Nowhere when they stepped out of the room (`away`) or are on
+/// another page.
+pub(crate) fn followed(was: Option<Page>, home: Option<Page>, page: Page, away: bool) -> Option<Page> {
+    match (was, home) {
+        (Some(was), Some(home)) if was != home && page == was && !away => Some(home),
+        _ => None,
+    }
+}
+
+/// Where a player on `page` goes when access to the rooms or to Co-op is given or taken away (`access`, `coop`
+/// are what the account has now): nowhere from a page that is still theirs. From one that went with the access
+/// they go with the room they were looking at there, to the page it lives under now (`was` and `home` are its
+/// page before and after), and without one to Time Trial.
+pub(crate) fn after_access_change(
+    (access, coop): (bool, bool),
+    page: Page,
+    (was, home): (Option<Page>, Option<Page>),
+    away: bool,
+) -> Page {
+    let allowed = |page: Page| after_access(access, coop, page);
+    match allowed(page) {
+        same if same == page => page,
+        gone => followed(was, home, page, away).map_or(gone, allowed),
+    }
+}
+
+/// The strip over a page's list while this launcher is in a room: its headline and what its button says. On the
+/// page the room lives under (`home`) it names the `room`; on the other one it says which page has it.
+pub(crate) fn strip_words(here: Page, home: Page, room: &str) -> (String, &'static str) {
+    match home {
+        home if home == here => (trf!("You're in {room}", room = room), tr("Open room")),
+        Page::Coop => (tr("You're in a Co-op room").to_owned(), tr("Open Co-op")),
+        _ => (
+            tr("You're in a Multiplayer room").to_owned(),
+            tr("Open Multiplayer"),
+        ),
+    }
+}
+
+/// What moving to another page leaves of the rooms popup and of the error under it. A popup nothing was asked
+/// of closes. One whose room is still being opened (`starting`) stays, and so does the reason a room didn't
+/// open, with its popup: the player who comes back sees how it ended, wherever they were when it did.
+pub(crate) fn kept_form<D>(
+    dialog: Option<D>,
+    error: Option<String>,
+    starting: bool,
+) -> (Option<D>, Option<String>) {
+    let asked = starting || error.is_some();
+    (dialog.filter(|_| asked), error)
+}
+
+/// Whether the Online page `here` shows the rooms popup and the reason a room didn't open. Once a room was asked
+/// for (`asked`: it is being opened, or it didn't open), both belong to the page that asked, which `from_coop`
+/// says is the Co-op page, and the other page shows neither: it asked for nothing. A popup nothing was asked of
+/// is on the page that opened it, the only one it lives on ([`kept_form`]).
+pub(crate) fn form_on(here: Page, from_coop: bool, asked: bool) -> bool {
+    !asked || (here == Page::Coop) == from_coop
+}
+
+/// What the button that leaves a room that is over says, on the page the room lives under (`home`).
+pub(crate) fn back_word(home: Page) -> &'static str {
+    match home {
+        Page::Coop => tr("Back to Co-op"),
+        _ => tr("Back to rooms"),
     }
 }
 

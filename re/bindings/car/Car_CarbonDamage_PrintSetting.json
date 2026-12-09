@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x142f19ad0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
-  "evidence": "decomp:re/decomp/142f19ad0.c;pat:log-channel-CARBON_DAMAGE;xref:0x142f1ac74,0x142f1aca0,0x142f1accc",
-  "notes": "Log channel CARBON_DAMAGE: '%s = %s' | '%s = %f'"
+  "proto": "void Car_CarbonDamage_PrintSetting(void *obj, void *cfg, const char *prefix, uint32_t idx, void *a5, float maxDefault)",
+  "evidence": "decomp:re/decomp/142f19ad0.c;xref:0x142f1ac74,0x142f1aca0,0x142f1accc",
+  "notes": "Reads four config values keyed prefix+suffix into obj+0xcc+idx*0x10: '.material' string (4-byte value if length 4) -> +0xcc via 0x143a44b80; '.impulseThresholdMin' float default 25.0 -> +0xd0; '.impulseScale' default 1.0 -> +0xd4; '.maxMagnitude' default param_6 -> +0xd8 via 0x143a44090. When log channel 0x53c73c2 is on, logs '%s = %s' / '%s = %f'. Returns void. Called 3x from 0x142f1a700. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.carbon_damage_print_setting",
@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142f19ad0.c;xref:0x142f1ac74",
    "notes": "V5591 name/log strings and body scale match"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x142f19ad0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142f19ad0.c;xref:0x142f1ac75,0x142f1aca1,0x142f1accd",
+   "notes": "V16716 Reads cfg keys prefix.material/.impulseThresholdMin/.impulseScale/.maxMagnitude into slot idx*0x10 (+0xcc..) and logs under debug flag: load+log, not print only. CarbonDamage unproven."
   }
  ],
  "proofs": []

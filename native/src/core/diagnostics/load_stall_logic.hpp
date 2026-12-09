@@ -345,16 +345,19 @@ constexpr uint64_t kFrontendMs = 60000;
 // The front end entered StateFrontendWorld and the title (StateIntro) never followed: healthy boots reach it 7 to 33 s
 // later, while a boot stuck on seizure_warning keeps drawing and so never trips the load-stall watch. Armed by
 // StateFrontendWorld Entering, disarmed by StateIntro Entering, by any later front-end state or by a session load
-// (a direct start skips the title), and due once after ms.
+// (a direct start skips the title), and due once after ms. Only the boot's front end counts: once the title, the
+// first-run flow, the online front end or a session has been reached, a later return to the front-end world (Team HQ
+// after a session) never arms it again.
 struct FrontendStall {
     bool armed = false;
     bool fired = false;
+    bool past_boot = false;
     uint64_t since = 0;
 
     void flow(uint32_t hash, uint32_t to, const char *name, uint64_t now)
     {
         if (hash == kStateFrontendWorld) {
-            if (to == Entering && !armed && !fired) {
+            if (to == Entering && !armed && !fired && !past_boot) {
                 armed = true;
                 since = now;
             } else if (to == Exiting || to == None)
@@ -364,8 +367,10 @@ struct FrontendStall {
         if (to != Entering)
             return;
         if (hash == kStateIntro || hash == kStateFtue || hash == kStateOnlineFrontend ||
-            (name && (!std::strcmp(name, "StateLoadSession") || !std::strcmp(name, "StateSession"))))
+            (name && (!std::strcmp(name, "StateLoadSession") || !std::strcmp(name, "StateSession")))) {
             armed = false;
+            past_boot = true;
+        }
     }
 
     bool due(uint64_t now, uint64_t ms)

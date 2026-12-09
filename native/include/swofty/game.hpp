@@ -8,6 +8,7 @@
 #include <swofty/game/entrants.hpp>
 #include <swofty/game/fe_flow.hpp>
 #include <swofty/game/fe_home.hpp>
+#include <swofty/game/fe_input.hpp>
 #include <swofty/game/fe_tiles.hpp>
 #include <swofty/game/game.hpp>
 #include <swofty/game/gamedb.hpp>

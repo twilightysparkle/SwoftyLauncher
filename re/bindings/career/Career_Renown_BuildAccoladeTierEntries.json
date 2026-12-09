@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140c3ff80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_Renown_BuildAccoladeTierEntries(void *self, void *out_vec, uint32_t key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140c40a40 (RacingPC lab re_groups/_decomp);xref:0x140c3b190",
-  "notes": "Finds the group in the 0x28-byte vector at self+0x2a0 whose key matches (type byte plus id in high word; types 1/2 match a group of type 1), then for each 0x18-byte item (name ptr, int, three tier ids at +0xc/+0x10/+0x14) finds the accolade definition by strcmp in the 0x50-byte vector at self+0x2e0, resolves its handle through the hash at (self+0x290)+800, and for each 0x20-byte tier of the definition whose id equals one of the three tier ids appends a record (64-char name copy, running index, tier values, flag = not the first tier id) via FUN_140c41050. Output vector allocator from self+0x210."
+  "evidence": "decomp:re/decomp/140c3ff80.c;xref:0x159290e58",
+  "notes": "Record row kept: finds the group in the 0x28-byte vector at self+0x2a0 by type byte/id, then for each 0x18-byte item strcmp-matches the accolade definition in the 0x50-byte vector at self+0x2e0, looks it up in the hash map at +0x290, and for items whose tier id equals one of the three tier ids pushes a 0xb8 entry via Career_Renown_Vector_PushBack_TierEntry0xB8. Body supports the name."
  },
  "signature": {
   "id": "career.renown_build_accolade_tier_entries",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140c40a40",
   "twin": "made on steam-26566308; the target 0x140c40a40 is KB 0x140c3ff80: Career_Find_RenownLevelEntryForTeam (0xc40910) and Career_Find_EntryByStatKey_388 (0xc40f20) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Renown_BuildAccoladeTierEntries",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140c3ff80.c",
+   "notes": "V26448 Builds a vector of 0xB8-byte entries (via PushBack_TierEntry0xB8): finds record in +0x2a0 by id, matches accolade by Ne_Crt_Strcmp in +0x2e0, emits one entry per tier node whose threshold matches one of three values. Renown/Accolade qualifiers not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

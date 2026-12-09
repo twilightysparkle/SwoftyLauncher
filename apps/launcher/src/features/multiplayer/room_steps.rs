@@ -35,6 +35,7 @@ impl Shell {
             launching: m.game.launching || self.launching.launch.is_some(),
             held: m.game.held.is_some(),
             taken: m.game.ask_seq,
+            entered: m.game.entered,
         }
     }
 

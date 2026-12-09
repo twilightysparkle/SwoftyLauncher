@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/1409e3fb0.c;xref:0x145665c20",
-  "notes": "second R&D aggregate consumer (decompiled at entry 0x1409e6000); re-reads upgrade_type + bhp_adjustment/mass_adjustment by name and copies ~5-byte enum arrays; data/string-driven, not a dept[4] index"
+  "notes": "Vtable cell 0x145665c20 (neighbours code). Partly read (2163 lines, mostly inlined XOR string decode, shared_ptr refcount, vector growth): definition loader. Per element reads default_value, min_value, max_value, use_clamp_min/max, upgrade_type, restriction, statId, network_serialisable into 0x30-byte records; EffectDefinition (attributes, default_effects, upgrade_fitter_adjustment/_ratio); UpgradeData/AIUpgradeData (mass/bhp_adjustment_fully_upgraded)."
  },
  "signature": {
   "id": "car.aggregate_upgrade_stats",

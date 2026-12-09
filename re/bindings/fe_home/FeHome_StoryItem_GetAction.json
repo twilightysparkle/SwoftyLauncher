@@ -9,7 +9,7 @@
   "subsystem": "fe_home",
   "proto": "-",
   "evidence": "decomp:work/exe/decomp/14172f1d0_item_story_getaction.c;xref:0x145704c18;pat:vt_FeHome_StoryItem-slot5;decomp:re/decomp/14172f1d0.c",
-  "notes": ";m1-verify: bare jmp to 0x14b6fc0d0 | #563 proposed the name FeHome_StoryItem_GetAction_Thunk"
+  "notes": "Bare 5-byte jmp to 0x14b6fc0d0 (obfuscated block; decompile shows only a bogus indirect call). Cell 0x145704c18 holds this thunk, neighbours are code pointers. Role GetAction only from slot position. Better name: FeHome_StoryItem_GetAction_Thunk (bound record keeps its name)."
  },
  "signature": {
   "id": "fe_home.story_item_get_action",

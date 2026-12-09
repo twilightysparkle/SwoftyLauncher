@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1413d16a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint32_t *Career_DriverStats_CalcAvgPosAndFirsts_Kind1(uint32_t *out, void *career, uint32_t driverId)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1413d1ce0 (RacingPC lab re_groups/_decomp);xref:0x141c580a0,0x14209bd20",
-  "notes": "Loops seasons 0..current (career+0x1030 vfunc +0xf8 / +0xd8) and each completed weekend (+0x288 list, +0x23c != 0 and FUN_140af8900). In the weekend session map +0x488 it takes the node with key 1 and calls Sess_Find_GroupRowPosition for the driver. out[0] = average position (0xffffffff if none), out[1] = number of position-0 results. Session kind 1 is not named in the code."
+  "evidence": "decomp:re/decomp/1413d16a0.c;xref:0x1592a8a5c",
+  "notes": "Loops seasons via career+0x1030 vfuncs 0xf8/0xd8 and completed weekends (+0x288 list), looks up map node key<2 in +0x488, Sess_Find_GroupRowPosition for the driver; param_1[0]=avg position (0xffffffff none), param_1[1]=count of position==0 (wins). Bound name. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.driver_stats_calc_avg_pos_and_firsts_kind1",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1413d1ce0",
   "twin": "made on steam-26566308; the target 0x1413d1ce0 is KB 0x1413d16a0: Game_StoryModeObjective_Update (0x13bc200) and Sess_Get_CurrentContentSetName (0x13e2310) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_DriverStats_CalcAvgPosAndFirsts_Kind1",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1413d16a0.c",
+   "notes": "V28357 Iterates group rows, sums positions and counts position==0 (firsts), outputs avg = sum/count and firsts count; role matches, 'Career_DriverStats' and 'Kind1' (kind<2 filter) only weakly supported."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

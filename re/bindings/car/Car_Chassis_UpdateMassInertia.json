@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144678300",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "void Car_Chassis_UpdateMassInertia(void *chassis)",
   "evidence": "decomp:re/decomp/144678300.c;doc:re/db/subsystems/car.md;xref:0x144677745",
-  "notes": "Every frame (from 0x144677720): m0 = sqrtMass^2 + Engine+0x2534 + GearBox+0x67c (fault masses) + fuel FuelTank+0x100 as box (sizes +0xc8/+0xd8/+0xe8, centre Y +0xa8 Z +0xb8) + chassis +0x32c..+0x338; mass-weighted COM, inertia with parallel axis; then 0x144676a80 (agents car-chassis, car-pu, static)"
+  "notes": "Every frame (from 0x144677720): m0 = sqrtMass^2 + Engine+0x2534 + GearBox+0x67c (fault masses) + fuel FuelTank+0x100 as box (sizes +0xc8/+0xd8/+0xe8, centre Y +0xa8 Z +0xb8) + chassis +0x32c..+0x338; mass-weighted COM, inertia with parallel axis; then 0x144676a80 (agents car-chassis, car-pu, static) L2 2026-12-08 (engine-re S1a): body read in the decomp, claims in the note checked against it (offsets, callees); refs from the evidence list; name kept, any better name left to the lane owner. raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)"
  },
  "signature": {
   "id": "car.chassis_update_mass_inertia",
@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144678300.c;xref:0x144677747",
    "notes": "V6742 +0x2534,+0x67c,+0x32c..+0x338, call 0x144676a80 verified"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144678300",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144678300.c",
+   "notes": "V13083 blind re-read of the cached decomp: combines masses/COMs (weighted averages), builds inertia tensor with exp2f and plank shape, writes matrices to +0x170..0x1cc; update mass/inertia"
   }
  ],
  "proofs": []

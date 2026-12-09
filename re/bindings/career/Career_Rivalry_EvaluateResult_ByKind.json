@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1412583c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint8_t *Career_Rivalry_EvaluateResult_ByKind(void *ctx, uint8_t *outResult, void *rivalObj, uint8_t kind)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141258a00 (RacingPC lab re_groups/_decomp);xref:0x1422b0fa0",
-  "notes": "Dispatch by kind: kind<3 requires rivalObj type derived from type node 0x146064e50 and calls Career_Unk_1412551e0; kind==3 requires type 0x146064e70 and calls FUN_141255f00; otherwise writes *outResult=3 (not applicable). Result byte 0/1 is consumed by the rivalry row builder. Better context needed: exact meaning of result codes."
+  "evidence": "decomp:re/decomp/1412583c0.c;xref:0x1592a3794",
+  "notes": "Record row kept. Kind<3 with rival object type derived from 0x146062e50 calls Career_Unk_1412551e0; kind==3 with type 0x146062e70 calls FUN_1412558c0; else *out=3. Matches name."
  },
  "signature": {
   "id": "career.rivalry_evaluate_result_by_kind",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141258a00",
   "twin": "made on steam-26566308; the target 0x141258a00 is KB 0x1412583c0: site_Career_UpgradeAutoFitBody (0x1248cfe) and Career_Remove_ActivitiesByKindUpToLevel (0x1266480) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Rivalry_EvaluateResult_ByKind",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1412583c0.c",
+   "notes": "V27240 Type-checks param_3 against two class chains depending on kind (<3 or ==3), forwards to other helper, else writes 3 to out byte; evaluate-by-kind shape ok but Rivalry/result semantics not visible."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

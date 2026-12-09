@@ -9,7 +9,7 @@
   "subsystem": "ai",
   "proto": "void Ai_Unk_1406427e0(uint32_t *job)",
   "evidence": "decomp:re/decomp/1406427e0.c;xref:0x1405ee5b7",
-  "notes": "Not called directly: lea at 0x1405ee5b7 stores it as a job function in 0x1405ee110 (job data {0, float, rsi, r14}, i.e. a parallel per-car job). Per car it resets/rebuilds a look-ahead record (lists at rec+0x38/+0x58/+0x78, entries 0x28 bytes, flags +0x157/+0x158 from thresholds 0.9/0.95, +0x164 = track-type match against 4 globals 0x14604842c..438) and resolves the participant record (list +0x88, byte +0xe8 == ..."
+  "notes": "Not called directly: lea at 0x1405ee5b7 stores it as a job function in 0x1405ee110 (job data {0, float, rsi, r14}, parallel per-car job). Per car it resets/rebuilds a look-ahead record (lists at rec+0x38/+0x58/+0x78, entries 0x28 bytes, flags +0x157/+0x158 from thresholds 0.9/0.95, +0x164 track-type match against globals 0x14604842c..438) and resolves the participant record (list +0x88). Body of 2017 lines not read to the end."
  },
  "signature": {
   "id": "ai.unk_1406427e0",

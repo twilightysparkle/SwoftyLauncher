@@ -270,6 +270,11 @@ inline std::vector<Pin> pins(registry::Store &st)
 // operations') are held in the store. A record pinned on one of them, or kept on one in ids.json, for a row with
 // another label takes the next free id of its pool. The pins that land on nothing are placed first, so a moved
 // record never takes another record's pin. Returns the lines to log.
+inline const std::pair<const char *, const char *> KEPT_RECHECKS[] = {
+    {box_world::SEASON_IDS, ""},         {box_world::LAYER_IDS, ""}, {box_world::BRANDING_IDS, ""}, {UNLOCK_IDS, ""},
+    {"content.package", "swofty.core/"},
+};
+
 inline std::vector<std::string> settle_ids(ids::Store &ids, registry::Store &st, const std::map<std::string, PoolScan> &scans,
                                            const std::string &day)
 {
@@ -293,6 +298,9 @@ inline std::vector<std::string> settle_ids(ids::Store &ids, registry::Store &st,
         if (!r.line.empty())
             lines.push_back(r.line);
     }
+    for (auto &[registry, prefix] : KEPT_RECHECKS)
+        for (auto &line : ids.recheck_kept(registry, prefix, day))
+            lines.push_back(line);
     return lines;
 }
 
@@ -820,6 +828,8 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
             x.owners.insert(owner);
             for (auto &l : plan.lines)
                 lines.push_back(l);
+            for (auto &l : plan.status)
+                x.status["swofty.core"].push_back(l);
             for (auto &rd : plan.redirects)
                 x.redirects.push_back(rd);
             x.groups.insert(x.groups.end(), plan.groups.begin(), plan.groups.end());
