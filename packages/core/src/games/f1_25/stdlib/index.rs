@@ -130,6 +130,18 @@ impl Index {
         Ok(out)
     }
 
+    /// One placed file's share of [`Self::stamp`].
+    pub fn stamp_file(rel: &str, src: &std::path::Path) -> crate::Result<Vec<u8>> {
+        let mut out = format!("std {rel};").into_bytes();
+        if rel.ends_with(".json") {
+            out.extend(std::fs::read(src).map_err(crate::io_err(src))?);
+        } else {
+            let meta = std::fs::metadata(src).map_err(crate::io_err(src))?;
+            out.extend(format!("{}|{:?};", meta.len(), meta.modified().ok()).bytes());
+        }
+        Ok(out)
+    }
+
     pub fn to_json(&self) -> String {
         let mut text = serde_json::to_string_pretty(self).expect("serialisable");
         text.push('\n');

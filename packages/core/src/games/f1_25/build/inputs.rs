@@ -79,6 +79,16 @@ pub(super) fn stamp_resume_list(
     };
     let launcher_saves = profile.launcher_saves && !profile.is_vanilla();
     let saved = crate::stdlib::careers::list_save(data, &profile.name, launcher_saves, game);
+    {
+        use sha2::Digest;
+        let st = crate::game_folder::baseline::hex(&sha2::Sha256::digest(saved.state().as_bytes()));
+        crate::diagnostics::phases::note(format!(
+            "hash part resume.careers {} resume.ids {} resume.state {}",
+            &stamp[..12.min(stamp.len())],
+            &ids[..12.min(ids.len())],
+            &st[..12]
+        ));
+    }
     hash.update(format!("resume list|{stamp}|{ids}|{};", saved.state()));
     Ok(Some(saved))
 }
@@ -215,6 +225,13 @@ impl Inputs {
                 .iter()
                 .map(PathBuf::as_path),
         );
+        if let Ok(serde_json::Value::Object(fields)) = serde_json::to_value(&session) {
+            let mut parts = BuildHash::with_digests(super::digests::Digests::default());
+            for (k, v) in &fields {
+                parts.json(v);
+                parts.mark(&format!("session.{k}"));
+            }
+        }
         hash.json(&session);
         hash.mark("session");
         let menus = loader_dir().is_some();
@@ -248,6 +265,14 @@ impl Inputs {
             })
             .flatten();
         if let Some(placed) = &std_index {
+            hash.mark("before std index");
+            hash.update(placed.index.to_json());
+            hash.mark("std index");
+            for (rel, src) in &placed.files {
+                let mut part = BuildHash::with_digests(super::digests::Digests::default());
+                part.update(crate::stdlib::index::Index::stamp_file(rel, src)?);
+                part.mark(&format!("std {rel}"));
+            }
             hash.update(crate::stdlib::index::Index::stamp(placed)?);
             for id in run.order {
                 for path in std16.get(id).into_iter().flat_map(|s| &s.files.missing) {
@@ -273,6 +298,7 @@ impl Inputs {
         if let Some(asked) = room_asked {
             hash.update(format!("room {asked};"));
         }
+        hash.mark("room");
         let core_left_out = crate::stdlib::reports::Conflicts::read(&store.root, Some(&game.dir))
             .map(|c| c.left_out)
             .unwrap_or_default();
