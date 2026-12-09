@@ -253,7 +253,7 @@ impl Pipeline<'_, '_> {
                 ));
                 if menus && crate::stdlib::careers::resume_list_wanted(&store.config().launch.env) {
                     let aliases = edits.id_aliases.clone();
-                    let pending = pending_english(store, planner);
+                    let pending = crate::diagnostics::phases::time_part("t.loader.pending_english", || pending_english(store, planner));
                     let saved = inputs.resume_save.clone().unwrap_or_else(|| {
                         crate::stdlib::careers::list_save(
                             &store.root,
@@ -262,7 +262,7 @@ impl Pipeline<'_, '_> {
                             run.game,
                         )
                     });
-                    match crate::stdlib::careers::resume_list_for(
+                    match crate::diagnostics::phases::time_part("t.loader.resume_list", || crate::stdlib::careers::resume_list_for(
                         store,
                         run.game,
                         &saved,
@@ -270,7 +270,7 @@ impl Pipeline<'_, '_> {
                         order.as_slice(),
                         aliases,
                         pending.as_ref(),
-                    ) {
+                    )) {
                         Some((needs, rows)) => {
                             built.lines.push(format!(
                                 "ui: the Resume Career list screen has {} career(s); {} need something this build lacks",
@@ -306,7 +306,7 @@ impl Pipeline<'_, '_> {
                         ];
                         planner.last_writer(&targets).map(|o| name(&o.to_string()))
                     };
-                    for (key, value) in build_menus(built, session, &resolve, &writer, lang, &archives)? {
+                    for (key, value) in crate::diagnostics::phases::time_part("t.loader.menus", || build_menus(built, session, &resolve, &writer, lang, &archives))? {
                         planner.push(Op {
                             op: AssetOp::Lang(LangOp::Set {
                                 language: "*".into(),
@@ -320,7 +320,7 @@ impl Pipeline<'_, '_> {
                         });
                     }
                 }
-                let files = screen_files(&order, &store.addons_dir(), &built.overlay)?;
+                let files = crate::diagnostics::phases::time_part("t.loader.screens", || screen_files(&order, &store.addons_dir(), &built.overlay))?;
                 if !files.is_empty() {
                     built.lines.push(format!("ui: {} screen(s) under {LOADER_DIR}/ui", files.len()));
                 }
@@ -336,7 +336,7 @@ impl Pipeline<'_, '_> {
                     .filter(|n| n.ends_with(".dll") && !n.contains('/'))
                     .map(str::to_owned)
                     .collect();
-                let plugins = plugin_files(store, order.iter().copied(), taken)?;
+                let plugins = crate::diagnostics::phases::time_part("t.loader.plugins", || plugin_files(store, order.iter().copied(), taken))?;
                 if !plugins.dlls.is_empty() {
                     built.lines.push(format!(
                         "native: {} plugin(s), {} file(s) under {LOADER_DIR}/{ADDONS_DIR}",
@@ -372,14 +372,14 @@ impl Pipeline<'_, '_> {
                         let now = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map_or(0, |d| d.as_secs() as i64);
-                        built.lines.extend(crate::saves::plain::rewrite::prepare(
+                        built.lines.extend(crate::diagnostics::phases::time_part("t.loader.saves_rewrite", || crate::saves::plain::rewrite::prepare(
                             &store.root,
                             run.profile,
                             session.launcher_saves.is_some(),
                             crate::install::Source::detect(&run.game.dir),
                             id_aliases,
                             now,
-                        ));
+                        )));
                     }
                     built.lines.push(format!(
                         "database: {LOADER_DIR}/{} maps {n} earlier row id(s) to the ids the rows have now, so saves made under the earlier ids load",
@@ -405,13 +405,13 @@ impl Pipeline<'_, '_> {
                     std::fs::create_dir_all(&built.overlay).map_err(io_err(&built.overlay))?;
                     std::fs::write(&index, placed.index.to_json()).map_err(io_err(&index))?;
                     let addon_dir = |id: &str| run.addon_dir(id);
-                    let worn = handling::build_liveries(
+                    let worn = crate::diagnostics::phases::time_part("t.loader.liveries", || handling::build_liveries(
                         &inputs.liveries,
                         &inputs.handling_maps,
                         &addon_dir,
                         &store.root.join("cache").join(crate::cache::LIVERIES_DIR),
                         &packer,
-                    );
+                    ));
                     caches.extend(worn.dirs.iter().cloned());
                     for line in worn.lines.iter().cloned() {
                         match line.strip_prefix(crate::activation::wheel_check::WARNING_PREFIX) {

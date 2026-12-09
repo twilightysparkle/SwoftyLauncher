@@ -38,15 +38,16 @@ pub(super) fn hook_written(root: &Path, path: &Path) -> bool {
     path.starts_with(root.join("addon-data")) || path.starts_with(root.join("cache").join("addons"))
 }
 
+/// The largest file keyed by its bytes: [`HOOK_CONTENT_STAMP_MAX`] for one a build hook wrote, else
+/// [`CONTENT_STAMP_MAX`].
+pub(super) fn digest_max(hook: bool) -> u64 {
+    if hook { HOOK_CONTENT_STAMP_MAX } else { CONTENT_STAMP_MAX }
+}
+
 /// The SHA-256 of a file small enough to be keyed by its bytes rather than its modified time; None for a
 /// larger file or a folder. `hook` raises the limit for a file a build hook wrote, as [`content_stamp_max`].
 pub(super) fn small_file_digest(path: &Path, meta: &std::fs::Metadata, hook: bool) -> Result<Option<String>> {
-    let max = if hook {
-        HOOK_CONTENT_STAMP_MAX
-    } else {
-        CONTENT_STAMP_MAX
-    };
-    if !meta.is_file() || meta.len() > max {
+    if !meta.is_file() || meta.len() > digest_max(hook) {
         return Ok(None);
     }
     let data = std::fs::read(path).map_err(io_err(path))?;
