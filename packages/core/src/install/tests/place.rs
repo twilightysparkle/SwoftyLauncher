@@ -709,3 +709,18 @@ fn a_play_the_drive_cannot_hold_is_refused_with_the_drive_what_it_needs_and_what
     inst.apply(&plan).unwrap();
     assert_eq!(f.read(SECOND).as_deref(), Some("second"));
 }
+
+#[test]
+fn launcher_caches_on_the_game_drive_are_linked_and_addon_files_go_through_the_link_cache() {
+    let data = Path::new("/data");
+    let root = crate::store::linkable_root(data);
+    let placed =
+        data.join("cache/maps/track/abc/2025_asset_groups/environment_package/tracks/track/track.erp");
+    let overlay = data.join("cache/overlay/default/0123/game_package/x.bin");
+    let addon = data.join("addons/some.addon/track/mipmaps/a.mipmaps");
+    assert!(!crate::install::copy::through_cache(Some(false), &root, &placed));
+    assert!(!crate::install::copy::through_cache(Some(false), &root, &overlay));
+    assert!(crate::install::copy::through_cache(Some(false), &root, &addon));
+    assert!(crate::install::copy::through_cache(Some(true), &root, &placed));
+    assert!(crate::install::copy::through_cache(None, &root, &addon));
+}

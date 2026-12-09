@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1419e67e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void *Ui_Reset_AndConstruct_ExpiryPanelSlot(void *slots, void *node_handle, void *alloc, uint8_t *flag_a, uint8_t *flag_b)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1419e7fc0 (RacingPC lab re_groups/_decomp);xref:0x1419e0950",
-  "notes": "Whole body read: destroys all existing 0x530-byte elements of an inline array (count at +0x530; per element 3 optionals at +0x68/+0x200/+0x398 with flags +0x1f8/+0x390/+0x528 and node handles at +0/+0x30), zeroes count, then constructs element 0: node handle from *(node_handle+8), +0x20=alloc, +0x28=*flag_a, +0x29=*flag_b, sets VM bool \"visible\" = !(*(0x146050a28)+0x38) and keeps that handle at +0x30, calls 0x1419d1dc0, count=1. Context from caller: Ui_ShopItem_Bind uses vm+0x1be0 with child node hash 0x4052e0ca (flags 0,1) then calls 0x1419d1f40(slot, vm+0xf38, vm+0xf40); Caller 0x141f66c80: binds a second VM the same way at +0x360 with the same node hash (flags 0,1). Kept at L1 because the noun ExpiryPanel is not confirmed by anything in the body or the call sites (only \"visible\" is). Better context needed: string at 0x1456fa756 / hash 0x4052e0ca. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/1419e67e0.c;xref:0x1419e0950,0x1592b5a88",
+  "notes": "BOUND name. Body read: destroys existing 0x530-byte elements (count at +0x530) releasing node handles via Vm_Release_Node, zeroes the count, then constructs element 0 (node handle from param_2+8, Vm_Set_Bool of a bool node, vtable 0x14565f3d8) and calls 0x1419d05e0, count becomes 1. Consistent with the bound name. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.reset_and_construct_expiry_panel_slot",

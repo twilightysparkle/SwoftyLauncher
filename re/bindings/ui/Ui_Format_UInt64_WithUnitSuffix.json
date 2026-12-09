@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1441ed830",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void *Ui_Format_UInt64_WithUnitSuffix(void *fmt_cfg, void *out_str, uint64_t value, char flag_a, char flag_b, uint8_t unit_kind, uint32_t *compact_cfg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1441efe00 (RacingPC lab re_groups/_decomp);xref:0x1420caf30,0x1442bc680",
-  "notes": "Number-to-text formatter: plain path uses \"%0*I64u\" with width cfg+0x10, optional thousands grouping (cfg+8, value>=1000) and cfg+0xc padding chars; compact path (compact_cfg[2] byte set) scales by a power of 10 chosen from compact_cfg bytes +4/+5 and builds \"%s%s%.*s\" with the decimal separator global 0x146ca3bb8, trimming trailing zeros. Then wraps with a unit template from table 0x145a871c0 (unit_kind 1..31, mask 0xffbfffbe) via Ui_Format_NumberText_Compact, or special case kind 6. Sign/prefix string chosen from flags."
+  "evidence": "decomp:re/decomp/1441ed830.c;xref:0x1593237b0",
+  "notes": "Bound name. Plain path formats the uint64 with a printf-style digits format, optional group separator for >=1000, pad characters; compact path scales by a power of 10, builds fraction and appends a magnitude suffix (Ui_Get_NumberMagnitudeSuffix_ByLanguage), then concatenates prefix and text via Ne_Str_Concat. Supports the name. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.format_u_int64_with_unit_suffix",

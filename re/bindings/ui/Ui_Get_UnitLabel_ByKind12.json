@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1414b9140",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "const char *Ui_Get_UnitLabel_ByKind12(uint32_t kind, void *options_owner)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1414b9920 (RacingPC lab re_groups/_decomp);xref:0x14209bd20",
-  "notes": "Switch on kind 0..11 returning a constant string pointer (strings not visible in decompile); kind 10 reads option \"speed_unit\" from the options store at owner+0x270 and returns one of two strings depending on value index 1 (metric vs imperial). Default returns a fallback string. Better context needed: the string contents at 0x1456eadad etc. decide whether these are loc keys or format names."
+  "evidence": "decomp:re/decomp/1414b9140.c;xref:0x1592aa8c8",
+  "notes": "Bound name. Switch on kind 0..11 returning constant string pointers; case 10 reads the speed_unit option (Game_OptionsStore_FindOption, Game_Option_ClampValueIndex) and returns one of two strings by value index 1; default returns a fallback string. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.get_unit_label_by_kind12",

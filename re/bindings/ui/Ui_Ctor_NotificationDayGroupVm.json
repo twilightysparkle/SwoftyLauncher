@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1422b69f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void *Ui_Ctor_NotificationDayGroupVm(void *self, void *owner, void *parentNode, uint32_t dayIndex, void *tmDate, void *notifTypeTable, void *notifList, void *statNodeList)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1422b85f0 (RacingPC lab re_groups/_decomp)",
-  "notes": "Constructor of a view-model for one day of grouped notifications: binds VM nodes day_str (+0x40), show_minor_header (+0x88), show_major_header (+0xa8), show_critical_header (+0xc8), current_notification_set (+0x120), visible (+0x148) plus two child lists (+0x60, +0xe0); formats the date via localtime into day_str. Loops notifList (+8..+0x10), matches each entry id against child nodes by \"statId\", files it into sets of max 5 or into a header set for kinds 3/0xc/0xd/0xe, then picks critical/major/minor header from byte tables 0x145786bf8/0x145786c1b indexed by notification type (<0x23). Caller not identified. Better context needed: the owning screen (career inbox/calendar vs. stats) would fix the exact feature."
+  "evidence": "decomp:re/decomp/1422b69f0.c;xref:0x1592c95ac",
+  "notes": "Bound name. Body is a constructor: builds VM nodes (token node, empty string, three bool nodes, node ref, bool true), formats a local date via Ne_Crt_Localtime64 into a string node, then builds per-notification child nodes from the list in param_7 filtered by param_8, and sets header-visibility bools from item categories. Consistent with a day-group notification view-model. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.ctor_notification_day_group_vm",

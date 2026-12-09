@@ -44,6 +44,7 @@ struct Package {                                   // a GP/TT season build: an e
     std::string setup_mode = "swofty_f1";          // shared by every box; your own only for a different shape at boot
     std::string leaderboard = "box";               // since 1.2: the list's Time Trial leaderboard (see Leaderboards)
     bool virtual_list = false;                     // since 1.3: the list takes no stat id and no setup mode slot (see Virtual lists)
+    std::vector<std::string> from_lists;           // since 1.10: the virtual lists read into this one on a press (see Composed lists)
     StatId stat_id = StatId::automatic;            // the entrant list's id
 };
 
@@ -563,6 +564,26 @@ The game loads every entrant list below the table's count, keeps its stat id in 
 - The database op is [`virtual-list`](/reference/ops/database#virtual-list).
 - **Older cores.** A core before 1.9.10 ignores `virtual_list` and loads the list as usual. Declare `content.package` 1.3 when the box depends on it.
 - **Past 32 lists.** Once a setup mode names 32 lists (31 in `swofty_f1` while a virtual package needs `swofty_virtual_list` there), the core leaves out each further `content.package` that would add one, in load order. Its box stays hidden, and the launcher lists `entrant list <list> left out` under the addon. Lists that database ops added past 32 are cut to the first 32 at boot, and the launcher lists them under the core.
+
+### Composed lists
+
+A virtual list can be made, at each press of its box, of the entrants of other virtual lists: `from_lists` (`content.package` 1.10) names them in order. The core reads the record when the box is pressed, so a layer that changes `from_lists` while the game runs (an option-bound one, say) changes the next press's grid without a restart.
+
+```cpp
+// One virtual list per team, lowered at boot; none takes a stat id or a setup mode slot.
+for (auto &[key, team] : catalog)
+    content::packages.add("pick_" + key, {.entrant_list = "pick_" + key, .season = 2026, .teams = {team}, .virtual_list = true});
+// The box's list: the picked teams' lists, in garage order, read at the press.
+auto mix = content::packages.add("mix", {.title = Text::literal("Mix"), .entrant_list = "mix", .season = 2026,
+                                         .teams = default_teams, .virtual_list = true});
+content::packages.layer(mix, [](content::Package &p) { p.from_lists = picked_lists(); });
+```
+
+- The core runs the game's entrant list parser (`Sess_Parse_EntrantList`) once per named list on one list, so the entrants come out exactly as the game reads any list. It checks after each list that the entrants grew and none were dropped; otherwise it reads the box's own row instead and logs why.
+- A named list that is not a virtual list is left out (logged). With none left, or `from_lists` empty, the box reads its own row as before.
+- Each composed set is read once and kept for the session, like a virtual list's own row.
+- Keep the box's own `teams` matching the composed grid (the same layer can set both): the seat count, garages and the box's rules still come from the box's record.
+- **Older cores** ignore `from_lists` and read the box's own row.
 
 ## Career seasons race in boxes
 

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142238c60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "uint32_t Vm_Read_U32Property_FromNode48(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14223a860 (RacingPC lab re_groups/_decomp);xref:0x142237230,0x142239480",
-  "notes": "Same pattern as the bool reader but for the node handle at self+0x48 and a fixed property name string at 0x14575601e; returns the 32-bit value when the value type id equals the type object at 0x14612bd40, else 0. Better context needed: the string at 0x14575601e and whether the type is int, uint or enum."
+  "evidence": "decomp:re/decomp/142238c60.c;xref:0x1592c8a84",
+  "notes": "Resolves node handle at self+0x48 (child walk up to 0x62 steps), Ne_Property_ResolveBindingChain with name UNK_145753eee, returns the u32 when the value type id equals the type object at DAT_146129d40 else 0, then releases the temp node. Bound name kept. lane: vm Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.read_u32_property_from_node48",

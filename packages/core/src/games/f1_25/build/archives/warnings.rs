@@ -82,39 +82,131 @@ pub(in crate::games::f1_25::build) fn stray_asset_group_line(name: &str, folder:
 // The game loads a resource from whichever archive reads it first, so a
 // resized resource that another stock archive also carries can still show
 // the stock copy. Each name is matched as it sits in an archive index.
+#[cfg(test)]
 pub(in crate::games::f1_25::build) fn stock_holders(game_dir: &Path, resized: &[Resized]) -> Vec<String> {
-    let mut by_root: BTreeMap<String, Vec<&str>> = BTreeMap::new();
-    let mut written = std::collections::BTreeSet::new();
-    for r in resized {
-        let root: Vec<&str> = r.erp.splitn(3, '/').take(2).collect();
-        for (uri, _) in &r.resources {
-            written.insert((r.erp.to_ascii_lowercase(), uri.as_str()));
-            by_root.entry(root.join("/")).or_default().push(uri);
-        }
+    let query = Query::new(resized);
+    let files = query.files(game_dir);
+    query.scan(game_dir, &files)
+}
+
+/// [`stock_holders`], answered from `cache` when the same resized names were checked against the same
+/// stock archives before. Reading the index of every stock archive under each touched folder takes
+/// seconds on every build although those archives only change with a game update, so the answer is kept
+/// under a key of the names and each archive's size and modified time; only the newest answers are kept.
+pub(in crate::games::f1_25::build) fn stock_holders_cached(
+    game_dir: &Path,
+    resized: &[Resized],
+    cache: &Path,
+) -> Vec<String> {
+    let query = Query::new(resized);
+    if query.by_root.is_empty() {
+        return Vec::new();
     }
-    let mut out = Vec::new();
-    for (root, mut uris) in by_root {
-        uris.sort_unstable();
-        uris.dedup();
-        let mut files = Vec::new();
-        crate::erp::erp_files(&game_dir.join(&root), &root, &mut files);
-        files.sort();
-        let names: Vec<(&str, crate::erp::IndexName)> = uris
-            .iter()
-            .map(|uri| (*uri, crate::erp::IndexName::new(uri)))
-            .collect();
-        for rel in files {
-            let Some(index) = crate::erp::index_of(&game_dir.join(&rel)) else {
-                continue;
-            };
-            for (uri, name) in &names {
-                if name.in_index(&index) && !written.contains(&(rel.to_ascii_lowercase(), *uri)) {
-                    out.push(format!(
-                        "erp: {uri} is resized, but {rel} also carries it and keeps the stock copy; replace it there too, or the game may show either one"
-                    ));
+    let files = query.files(game_dir);
+    let key = query.key(game_dir, &files);
+    let path = cache.join(format!("{key}.json"));
+    if let Ok(found) = crate::read_json::<Vec<String>>(&path) {
+        if let Ok(f) = std::fs::File::options().write(true).open(&path) {
+            f.set_modified(std::time::SystemTime::now()).ok();
+        }
+        return found;
+    }
+    let found = query.scan(game_dir, &files);
+    if std::fs::create_dir_all(cache).is_ok() && crate::write_json(&path, &found).is_ok() {
+        crate::cache::prune_files(cache, STOCK_HOLDERS_BYTES);
+    }
+    found
+}
+
+/// Room for the kept [`stock_holders_cached`] answers; each is a few hundred bytes.
+const STOCK_HOLDERS_BYTES: u64 = 1 << 20;
+
+/// The resized names of a build by the folder of archives they are looked for in.
+struct Query<'a> {
+    by_root: BTreeMap<String, Vec<&'a str>>,
+    written: BTreeSet<(String, &'a str)>,
+}
+
+impl<'a> Query<'a> {
+    fn new(resized: &'a [Resized]) -> Self {
+        let mut by_root: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+        let mut written = BTreeSet::new();
+        for r in resized {
+            let root: Vec<&str> = r.erp.splitn(3, '/').take(2).collect();
+            for (uri, _) in &r.resources {
+                written.insert((r.erp.to_ascii_lowercase(), uri.as_str()));
+                by_root.entry(root.join("/")).or_default().push(uri);
+            }
+        }
+        for uris in by_root.values_mut() {
+            uris.sort_unstable();
+            uris.dedup();
+        }
+        Self { by_root, written }
+    }
+
+    /// The archives under each root, sorted.
+    fn files(&self, game_dir: &Path) -> BTreeMap<&str, Vec<String>> {
+        self.by_root
+            .keys()
+            .map(|root| {
+                let mut files = Vec::new();
+                crate::erp::erp_files(&game_dir.join(root), root, &mut files);
+                files.sort();
+                (root.as_str(), files)
+            })
+            .collect()
+    }
+
+    /// A key that changes with the names, the archives they are kept in, and each stock archive's size and
+    /// modified time.
+    fn key(&self, game_dir: &Path, files: &BTreeMap<&str, Vec<String>>) -> String {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(b"stock-holders 1\n");
+        for (root, uris) in &self.by_root {
+            h.update(format!("root {root}\n"));
+            for uri in uris {
+                h.update(format!("uri {uri}\n"));
+            }
+        }
+        for (erp, uri) in &self.written {
+            h.update(format!("written {erp} {uri}\n"));
+        }
+        for rel in files.values().flatten() {
+            let stamp = std::fs::metadata(game_dir.join(rel)).ok().map(|m| {
+                let at = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                (m.len(), at)
+            });
+            h.update(format!("file {rel} {stamp:?}\n"));
+        }
+        crate::game_folder::baseline::hex(&h.finalize())
+    }
+
+    fn scan(&self, game_dir: &Path, files: &BTreeMap<&str, Vec<String>>) -> Vec<String> {
+        let mut out = Vec::new();
+        for (root, uris) in &self.by_root {
+            let names: Vec<(&str, crate::erp::IndexName)> = uris
+                .iter()
+                .map(|uri| (*uri, crate::erp::IndexName::new(uri)))
+                .collect();
+            for rel in files.get(root.as_str()).into_iter().flatten() {
+                let Some(index) = crate::erp::index_of(&game_dir.join(rel)) else {
+                    continue;
+                };
+                for (uri, name) in &names {
+                    if name.in_index(&index) && !self.written.contains(&(rel.to_ascii_lowercase(), *uri)) {
+                        out.push(format!(
+                            "erp: {uri} is resized, but {rel} also carries it and keeps the stock copy; replace it there too, or the game may show either one"
+                        ));
+                    }
                 }
             }
         }
+        out
     }
-    out
 }

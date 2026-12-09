@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141782e10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "int64_t Vm_Get_BoundIntProperty_OrCached(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141784590 (RacingPC lab re_groups/_decomp);xref:0x141c355a0",
-  "notes": "If flag +0x88 is clear returns the cached value at +0x90. Otherwise follows the node handle at +0x30 through up to 0x62 redirect links (vcall +0x30 / +0x38), takes a temporary intrusive node ref, resolves a property binding by name (string at 0x1456603b6, not readable here), checks the value type id equals the int type descriptor 0x14612bd40 and returns the int value, else 0; releases the node. Context from caller: used by invitational event setup to read the difficulty value."
+  "evidence": "decomp:re/decomp/141782e10.c;xref:0x141782e10",
+  "notes": "Body confirms: flag +0x88 clear returns cached +0x90; else follows redirect chain (up to 0x62 links, vcalls +0x30/+0x38), resolves named property with Ne_Property_ResolveBindingChain, checks type id against int type desc, returns the int value; bound name kept. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.get_bound_int_property_or_cached",

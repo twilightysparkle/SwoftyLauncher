@@ -72,6 +72,7 @@ UNITS = [
     Unit('ai_line_set', 'AI line set guard unit test'),
     Unit('ai_marker_cap', 'AI marker cap guard unit test'),
     Unit('collision_pool', 'Collision tile pool unit test'),
+    Unit('trackinfo_tiles', 'TrackInfo height tiles unit test'),
     Unit('audio_queue', 'Audio job queue fix unit test'),
     Unit('badge_keys', 'Badge key map unit test'),
     Unit('direct_start', 'Direct start unit test'),
@@ -114,8 +115,10 @@ UNITS = [
     Unit('main_menu', 'Main menu logic unit test'),
     Unit('mem_scan', 'Memory scan helpers unit test'),
     Unit('my_team_adopt', 'My Team adoption line-up plan unit test'),
+    Unit('my_team_season_move', 'My Team season-end driver move guard unit test'),
     Unit('my_team_switch', 'My Team Team Principal move unit test'),
     Unit('myteam_partrates', 'My Team part rates guard unit test'),
+    Unit('driver_head_miss', 'Driver head guard unit test'),
     Unit('team_move_sort', 'AI team-move sort guard unit test'),
     Unit('myteam_vehicle_guard', 'My Team vehicle base guard unit test'),
     Unit('myteam_vehicle_heal', 'My Team vehicle heal unit test'),
@@ -162,6 +165,7 @@ UNITS = [
     Unit('session_job_probe', 'Session job list scan probe unit test'),
     Unit('part_pool', 'Model part pool log unit test'),
     Unit('session_loader', 'Load-stall report session loader section unit test'),
+    Unit('unload_unstick', 'Unload unstick decision unit test'),
     Unit('boot_route', 'Load-stall report front end boot route section unit test'),
     Unit('setup_vm', 'Setup screen car guard unit test'),
     Unit('srv_clamp', 'Shader resource view clamp unit test'),
@@ -321,7 +325,8 @@ CAREER_OPS_FLAGS = ['-Isrc', '-std=c++23', '-O1', '-Wall', '-Wextra', '-Werror',
 SDK_OPS_FLAGS = ['-std=c++23', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness',
                  '-Wno-missing-designated-field-initializers', SDK]
 CAREER_OPS = [Program(t, [Objects([f'test/career_ops/{t}.cpp'], CAREER_OPS_FLAGS)])
-              for t in ('lineup_plan_test', 'teams_plan_test', 'ops_logic_test', 'finalise_chunks_test', 'my_team_plan_test')] + [
+              for t in ('lineup_plan_test', 'teams_plan_test', 'ops_logic_test', 'finalise_chunks_test', 'my_team_plan_test',
+               'power_units_test')] + [
     Program(f'{t}{ext}', [Objects([f'test/career_ops/{t}.cpp'], SDK_OPS_FLAGS, target)])
     for t in ('sdk_ops_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test', 'sdk_ops_v7_test', 'sdk_ops_v8_test')
     for ext, target in (('', LINUX), ('.exe', WINDOWS))]
@@ -408,7 +413,7 @@ SCRIPTS = [
            ['bash', 'native/test/run_content_test.sh', '{out}'], programs=CONTENT),
     Script('bind', 'Binding resolver Wine test', ['bash', 'native/test/run_bind_test.sh'], wine=True),
     Script('career_ops', 'Career operations planner and SDK calls host test', each(
-        'lineup_plan_test', 'teams_plan_test', 'finalise_chunks_test', 'my_team_plan_test', 'sdk_ops_test', 'ops_logic_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test',
+        'lineup_plan_test', 'teams_plan_test', 'finalise_chunks_test', 'my_team_plan_test', 'power_units_test', 'sdk_ops_test', 'ops_logic_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test',
         'sdk_ops_v7_test', 'sdk_ops_v8_test'), cwd='test', programs=CAREER_OPS),
     Script('json', 'swofty::json unit test', ['bash', 'native/test/run_json_test.sh', '{out}'], programs=JSON),
     Script('build_gate', 'Loader build gate unit test', ['bash', 'native/test/run_build_gate_test.sh']),

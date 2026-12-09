@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1441fc940",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "uint64_t Ui_Node_HandleSignal_Base(void *node, void *signal, void *a3, void *a4, void *a5)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1441fef10 (RacingPC lab re_groups/_decomp);xref:0x143804420,0x143810790,0x143825190,0x143832480,0x143845630,0x144230cd0,0x1442514f0,0x144259df0",
-  "notes": "Base signal dispatcher: first offers the signal to each behaviour in +0x30..+0x38 (vfunc 0x78, stop if handled), then compares pin hash signal+8 against a table of global hashes (146ca47b4..146ca4848) and calls own vfuncs 0x98/0xa0/0xa8/0xc0/0xc8/0xd0/0xd8/0xe0 with 0/1, sets or clears flag bits at +8 (0x20) and +9 (0x40), reads string/int args to set properties (+0x48, +0x4c on a sub-object), and forwards g_Vm_RaiseCommandPinHash to parent +0x20 vfunc 400. Derived HandleSignal functions fall back to this. Decompile has a merged tail, so details are partial."
+  "evidence": "decomp:re/decomp/1441fc940.c;xref:0x1441fc940",
+  "notes": "Bound name. Body offers the signal to each behaviour in node+0x30..0x38 via vfunc 0x78, then compares pin hash signal+8 against global hash cells and calls own vfuncs 0x98/0xa0/0xa8/0xc0/0xc8/0xd0/0xd8/0xe0, sets/clears flag bits, and handles context-binding signals; matches a base signal dispatcher. lane: ui. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.node_handle_signal_base",

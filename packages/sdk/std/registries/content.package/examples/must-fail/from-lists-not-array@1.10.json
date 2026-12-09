@@ -1,0 +1,10 @@
+{
+  "content.package": {
+    "mix": {
+      "entrant_list": "mix",
+      "season": 2026,
+      "virtual_list": true,
+      "from_lists": "mix_garage_1"
+    }
+  }
+}

@@ -8,8 +8,10 @@ mod warnings;
 #[cfg(test)]
 pub(super) use self::merges::kept_menus_line;
 pub(super) use self::merges::{carries_handling, merged_later, slice_merges};
+#[cfg(test)]
+pub(super) use self::warnings::stock_holders;
 pub(super) use self::warnings::{
-    missing_archives, stock_holders, stray_asset_group_line, stray_asset_groups,
+    missing_archives, stock_holders_cached, stray_asset_group_line, stray_asset_groups,
 };
 
 use self::merges::{contested_in, keep_menus, record_merge, ui_merge_notes};
@@ -139,7 +141,13 @@ impl Pipeline<'_, '_> {
         })?;
         self.built.warnings.extend(crate::diagnostics::phases::time_part(
             "build.apply.stock_holders",
-            || stock_holders(&run.game.dir, &resized),
+            || {
+                stock_holders_cached(
+                    &run.game.dir,
+                    &resized,
+                    &run.store.root.join("cache").join(crate::cache::STOCK_HOLDERS_DIR),
+                )
+            },
         ));
         archives.built_over = self.built_over(&puts, &bases.staged);
         Ok(archives)

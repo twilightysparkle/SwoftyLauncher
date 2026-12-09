@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143850e90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void **Vm_Get_NodeRefOrDefault(void *holder, void **out_ref)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143853420 (RacingPC lab re_groups/_decomp);xref:0x142d7f6b0",
-  "notes": "If holder+8 is null, sets *out_ref to the global default object at 0x146ca7590 and increments its int16 refcount at +4; otherwise zeroes *out_ref and calls Vm_Link_RegistryNode(g_Vm_Registry, holder+8, out_ref). Returns out_ref. Context from caller: Game_Garage_ReturnAllVehiclesToGarage calls it on the property bound to '#ui_menu_data.frontend_transition_state' and logs the result as text at result+9 ('was %s'), then releases the refcount, so the returned object behaves like a refcounted string holding the property's current value. Better context needed: what Vm_Link_RegistryNode writes to out_ref (node or value string) decides whether NodeRef is the right noun. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143850e90.c;xref:0x15930b018",
+  "notes": "Bound name. If holder+8 is null stores global default object 0x146ca5590 into *out with refcount +1 (releasing any previous ref); otherwise zeroes *out and calls Vm_Link_RegistryNode(g_Vm_Registry, holder+8, out). Returns out. lane: vm Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.get_node_ref_or_default",

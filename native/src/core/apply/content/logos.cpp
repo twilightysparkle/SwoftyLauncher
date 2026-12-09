@@ -574,6 +574,8 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
     step(steps.lap_ms(),
          "list and hash (" + std::to_string(keyed_files.size()) + " archive(s), " + std::to_string(keyed.hashed) + " hashed)");
     std::string manifest_name = "logos_" + id + ".manifest";
+    std::wstring parts_path = runtime::under_swofty(dir + logo_cache::PARTS);
+    std::string parts_before_text = runtime::read_file(parts_path, size_t(4) << 20);
     std::string manifest = runtime::read_file(runtime::under_swofty(dir + manifest_name), size_t(1) << 20);
     logo_cache::Routes routes;
     logo_cache::Sources sources;
@@ -637,20 +639,32 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
             manifest_name = "logos_" + id + ".manifest";
         }
         layered = false;
+        size_t reused = 0;
         for (auto &[rel, changes] : res.changes) {
             auto src = env.open(rel);
             std::string why;
-            std::string file = "logos_" + id + "_" + flat(rel);
             uint64_t whole = 0;
             bool hashed = rel == logo_build::DATABASES && hash_file(rel, whole);
+            auto state = keyed.parts.find(rel);
+            std::string file = "logos_" + id + "_" + flat(rel);
+            bool reusable = rel != logo_build::DATABASES && state != keyed.parts.end();
+            if (reusable)
+                file = "logos_" +
+                       runtime::hex16(logo_cache::archive_key(rel, state->second, logo_cache::changes_hash(changes))).substr(2) +
+                       "_" + flat(rel);
             uint32_t error = 0;
-            bool ok = write_copy(
-                runtime::under_swofty(dir + file),
-                [&](const erpfile::Sink &sink, std::string &w) {
-                    erpfile::Archive arc;
-                    return src && erpfile::open(*src, arc, w) && erpfile::rewrite(*src, arc, changes, sink, w);
-                },
-                why, &error);
+            uint64_t have = 0;
+            bool ok = reusable && runtime::file_size(runtime::under_swofty(dir + file), &have) && have > 0;
+            if (ok)
+                reused++;
+            else
+                ok = write_copy(
+                    runtime::under_swofty(dir + file),
+                    [&](const erpfile::Sink &sink, std::string &w) {
+                        erpfile::Archive arc;
+                        return src && erpfile::open(*src, arc, w) && erpfile::rewrite(*src, arc, changes, sink, w);
+                    },
+                    why, &error);
             a.arrays[rel] = logo_deliver::arrays_of(changes, logo_build::ARRAY_URI);
             if (!ok) {
                 made.lines.push_back("team.logo: " + rel + " could not be rewritten" + (why.empty() ? "" : ": " + why) +
@@ -664,7 +678,8 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
             if (hashed)
                 made.sources[rel] = whole;
         }
-        step(build_steps.lap_ms(), "archive rewrite (" + std::to_string(res.changes.size()) + " archive(s))");
+        step(build_steps.lap_ms(),
+             "archive rewrite (" + std::to_string(res.changes.size()) + " archive(s), " + std::to_string(reused) + " reused)");
         return a;
     };
     logo_deliver::Sink sink;
@@ -744,6 +759,20 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
         first = make({});
     steps.lap_ms();
     logo_deliver::Outcome done = logo_deliver::deliver(std::move(first), make, sink);
+    logo_cache::Parts parts_now = keyed.parts;
+    {
+        char hex[17];
+        std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(key));
+        parts_now[logo_cache::LOGOS_PART] = hex;
+    }
+    std::string miss;
+    if (!done.last.cached) {
+        logo_cache::Parts parts_before;
+        miss = logo_cache::parts_parse(parts_before_text, parts_before) ? logo_cache::miss_reason(parts_before, parts_now)
+                                                                        : "no earlier build is recorded";
+        if (miss.empty())
+            miss = "the cached copies are missing";
+    }
     step(steps.lap_ms(), done.last.cached ? "deliver (cached archives)" : "build and deliver");
     routes = done.last.routes;
     report.archives = routes.size();
@@ -752,6 +781,7 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
         report.built = cached_built;
         report.lines.push_back("team.logo: " + std::to_string(routes.size()) + " cached archive(s) of " + id + " reused");
     } else {
+        report.lines.push_back("team.logo: cache miss: " + miss);
         for (auto &l : made.lines)
             report.lines.push_back(l);
         for (auto &l : done.lines)
@@ -776,6 +806,9 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
     empties.keep_only(listing);
     if (!(empties == empties_before))
         runtime::write_file(empties_path, empties.text());
+    std::string parts_after = logo_cache::parts_text(parts_now);
+    if (parts_after != parts_before_text)
+        runtime::write_file(parts_path, parts_after);
     std::string stamps_after = logo_cache::text(keyed.stamps);
     if (stamps_after != stamps_before)
         runtime::write_file(stamps_path, stamps_after);

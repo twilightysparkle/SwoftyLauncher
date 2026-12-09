@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142fc2980",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_RankedListVM_Refresh_VisibleRows(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142fc4f10 (RacingPC lab re_groups/_decomp)",
-  "notes": "Refreshes a paged ranked list view-model (leaderboard-style): data source self+0x340 (+0x10 local player entry, +0x20..+0x28 vector of entry ptrs with rank at entry+8 and user id at +0x18, +0x38 total rows, +0x3c mode byte, 2 = contiguous page), visible row count self+0x3a8, first-row offset self+0x3b0, per-row rank cache int array at self+0x150 (-1 = empty row), list node self+0x138. Sets three bool VM nodes via Vm_NodeSet_Bool (+0xd8 has local entry, +0xf8 local entry flag from FUN_142fba600, +0x118 list not empty), then fills each row through virtuals (vt+0 row from entry, vt+8 row from converted entry via FUN_1418998d0, vt+0x20 empty row with rank, vt+0x10/+0x18 begin/end, vt+0x28 finish); the byte self+0x3b4 selects the converted-entry path, and in non-page mode it pins the local player's row at top or bottom when its rank is outside the window (Ne_UserId_Equals match). Better context needed: the concrete VM class (no named callers)."
+  "evidence": "decomp:re/decomp/142fc2980.c;xref:0x1592f1620",
+  "notes": "Bound name. Body sets bool nodes (has-local-entry, scope filter via Ui_RankedListVM_Get_ScopeFilter, list non-empty) then fills visible row slots from data source +0x340 entry vector starting at row offset +0x3b0 (page mode byte +0x3c==2), constructs rows via virtual calls, pads remaining rows with empties. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.ranked_list_vm_refresh_visible_rows",

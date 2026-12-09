@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141d92eb0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void *Vm_Make_StringHandle_DefaultFrontend(void *out_handle, const char **path)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141d94ab0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x141d93e30",
-  "notes": "Renamed from Vm_Make_StringHandle_FrontendPath: the node path is *path (arg 3), while \"frontend\" is passed in the value slot of Game_VmBinding_ResolveStringNode (same position as the value in Vm_Set_String), so it is the default string and not a path. Resolves the string node *path under the g_Vm_Registry root (+8), links out_handle+8..+0x18 into the node's handle list (+0x28) with a refcount bump at +0x24, sets vtable 0x1456616e0 and returns out_handle. Context from caller: Game_SessionResultsContainerViewModel_SetupNextState builds the handle for path 0x14565ff30 and at once overwrites it with Vm_Holder_SetCStr(0x1456140ab) when a feature flag and *(sys+0x291) are set. Better context needed: the exact meaning of arg 4 of Game_VmBinding_ResolveStringNode. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/141d92eb0.c;xref:0x1592bd5f4",
+  "notes": "Bound name kept. Body builds a string from literal at 0x1456120ab, resolves the string node on the g_Vm_Registry root via Game_VmBinding_ResolveStringNode with *param_2 as path, then returns a node-handle wrapper (intrusive link, refcount +1) in param_1; temp string released. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.make_string_handle_frontend_path",

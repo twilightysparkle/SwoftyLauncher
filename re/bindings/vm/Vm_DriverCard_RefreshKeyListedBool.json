@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1416a1040",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void Vm_DriverCard_RefreshKeyListedBool(void *card)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1416a2630 (RacingPC lab re_groups/_decomp);xref:0x142308150",
-  "notes": "If key short +0xd94 is valid (not 0x3fff) and source ptr +0xdb8 is set, finds the 0x30-byte entry in source +0x4b8..+0x4c0 whose key (+0x8) matches +0xd92/+0xd94, then checks whether key +0xd78/+0xd7a is in that entry's u32 list +0x18..+0x20 and writes the result to bool node +0x1b8 via Vm_NodeSet_Bool. Better context needed: what the list represents (shortlist/approached drivers)."
+  "evidence": "decomp:re/decomp/1416a1040.c;xref:0x1416a1040",
+  "notes": "Bound name kept. Body: returns if key short +0xd94 is 0x3fff or source +0xdb8 is null; scans 0x30-byte entries in source +0x4b8..+0x4c0 for key at +8 matching +0xd92/+0xd94, then scans that entry's 4-byte list +0x18..+0x20 for key +0xd78/+0xd7a and writes the found-flag to the bool node at +0x1b8 via Vm_NodeSet_Bool after a _g_Vm_BoolTypeDesc type check. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.driver_card_refresh_key_listed_bool",

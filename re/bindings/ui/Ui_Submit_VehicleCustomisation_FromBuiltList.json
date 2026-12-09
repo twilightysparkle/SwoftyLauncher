@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1416c84a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_Submit_VehicleCustomisation_FromBuiltList(void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1416c9a90 (RacingPC lab re_groups/_decomp);xref:0x141ff64f0",
-  "notes": "Large stack frame (Ne_Crt_Chkstk). FUN_1416c8ce0 builds a local list of vehicle customisations (elements of 0x68a0 bytes), passing the flag (global 0x146068be8 != -1). If the list is not empty: func 0x1416c8700 builds a small ref-counted header, the first customisation is copied with Game_VehicleCustomisation_Copy into a request struct (flag byte set to 1), and the request is passed to func 0x1428e8730(*(ctx+0x18), request); then the temporaries and every list element are destroyed with Game_VehicleCustomisation_Destroy. Callers: Ui_MyTeamDecalEditor_Page (self+0x428) and 0x141fed950, a car customisation page init (param+0x568); both call it right after Game_MyTeamCarCustomisation_GetVideoWallContext on the same object. Context from caller: ctx is the video-wall context, so this pushes the current car look to the garage preview. Stays L1: the stack offsets are chkstk-relative and the receiver 0x1428e8730 is unknown. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/1416c84a0.c;xref:0x1592aee64",
+  "notes": "Bound name. Builds a vehicle customisation list with Game_SponsorLoadout_BuildVehicleCustomisation (0x68a0-byte elements), copies the first with Game_VehicleCustomisation_Copy, passes it to func 0x1428e6370, then destroys all elements with Game_VehicleCustomisation_Destroy. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.submit_vehicle_customisation_from_built_list",

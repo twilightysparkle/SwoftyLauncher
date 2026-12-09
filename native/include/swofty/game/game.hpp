@@ -1577,6 +1577,10 @@ inline constexpr site<"site_Game_TimeTrial_SetReferenceListBoard"> site_Game_Tim
 inline constexpr site<"site_Game_TimeTrial_SetReferenceLogBoard"> site_Game_TimeTrial_SetReferenceLogBoard{}; // L2 experimental
 inline constexpr site<"site_Game_TimeTrial_SetReferenceLogDone"> site_Game_TimeTrial_SetReferenceLogDone{}; // L2 experimental
 inline constexpr site<"site_Game_TimeTrial_SetReferenceNoList"> site_Game_TimeTrial_SetReferenceNoList{}; // L2 experimental
+inline constexpr site<"site_Game_TrackInfoBin_HeightTileCopy"> site_Game_TrackInfoBin_HeightTileCopy{}; // L2 experimental
+inline constexpr site<"site_Game_TrackInfoHeightBlockAlloc"> site_Game_TrackInfoHeightBlockAlloc{}; // L2 experimental
+inline constexpr site<"site_Game_TrackInfoHeightBlockClear"> site_Game_TrackInfoHeightBlockClear{}; // L2 experimental
+inline constexpr site<"site_Game_TrackInfoHeightTileGrowLimit"> site_Game_TrackInfoHeightTileGrowLimit{}; // L2 experimental
 inline constexpr vtable<"vt_Game_CarSetupVm", 17> vt_Game_CarSetupVm{}; // L2 experimental
 inline constexpr vtable<"vt_Game_CareerContinueDriverViewModel", 28> vt_Game_CareerContinueDriverViewModel{}; // L2 experimental
 inline constexpr vtable<"vt_Game_CareerContinueMyTeamViewModel", 28> vt_Game_CareerContinueMyTeamViewModel{}; // L2 experimental

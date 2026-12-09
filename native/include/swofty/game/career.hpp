@@ -1044,6 +1044,8 @@ inline constexpr fn<"Career_Adjust_RpDriverWallet", Career_Adjust_RpDriverWallet
 using Career_Adjust_RpTeamWallet_t = void(void *wallets, uint32_t team_key, int32_t delta);
 inline constexpr fn<"Career_Adjust_RpTeamWallet", Career_Adjust_RpTeamWallet_t> Career_Adjust_RpTeamWallet{}; // L2 experimental
 inline constexpr address<"Career_Apply_RnDChallengerIconsLayout"> Career_Apply_RnDChallengerIconsLayout{}; // L2 experimental
+using Career_Assign_EntrantTeamSlot_t = void(void *ctx, void *entrant, uint32_t team_key);
+inline constexpr fn<"Career_Assign_EntrantTeamSlot", Career_Assign_EntrantTeamSlot_t> Career_Assign_EntrantTeamSlot{}; // L2 experimental
 using Career_Auction_ResolveAiOffer_t = void(void *self, void *teams, uint32_t a3, void *a4, bool a5, bool a6);
 inline constexpr fn<"Career_Auction_ResolveAiOffer", Career_Auction_ResolveAiOffer_t> Career_Auction_ResolveAiOffer{}; // L2 experimental
 using Career_AutoContracts_SortIdsByScore_Flag0_t = void(uint32_t *first, uint32_t *last, uint64_t depth_budget, void *ctx);

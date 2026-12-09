@@ -115,8 +115,9 @@ pub(super) fn copy_report(c: &Copied, copy_only: bool) -> String {
     format!("installing: {mode}; {linked} file(s) linked, {copied} copied")
 }
 
-/// Whether the file from `src` is placed from the link cache: every file when the build output in `built` is
-/// on another drive than the game folder (`apart`), else the ones from outside it.
+/// Whether the file from `src` is placed from the link cache: every file when the launcher's cache in `built`
+/// ([`crate::store::linkable_root`]) is on another drive than the game folder (`apart`), else the ones from
+/// outside it, such as loose addon files.
 pub(super) fn through_cache(apart: Option<bool>, built: &Path, src: &Path) -> bool {
     apart == Some(true) || !src.starts_with(built)
 }
@@ -154,7 +155,7 @@ impl<'a> Installer<'a> {
         registry: Option<&RegistryEdit<'a>>,
     ) -> Result<Copied> {
         let (mut n, mut told) = (0, std::time::Instant::now());
-        let built = crate::store::overlay_root(self.data);
+        let built = crate::store::linkable_root(self.data);
         let LinkCache {
             via,
             synced: cached,

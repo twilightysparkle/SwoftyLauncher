@@ -4,7 +4,10 @@ use super::run::Run;
 use super::saved::Saved;
 use super::setup::Setup;
 use super::tracks::track_files;
-use super::{ARCHIVE_AGE, ARCHIVE_BYTES, Built, PACKED_AGE, PLAN_FILE, Pipeline, SAVED_FILE, source_dir};
+use super::{
+    ARCHIVE_AGE, ARCHIVE_BYTES, Built, OTHER_PROFILE_AGE, PACKED_AGE, PACKED_BYTES, PLAN_FILE, Pipeline,
+    SAVED_FILE, source_dir,
+};
 use crate::addons::builtin::CORE_ID;
 use crate::asset::{Op, Source};
 use crate::online::multiplayer::fingerprint;
@@ -132,7 +135,7 @@ impl Pipeline<'_, '_> {
         run.cancel()?;
         crate::now_doing("saving the build");
         let saved = (!built.plan.is_vanilla())
-            .then(|| Saved::of(&built, lines_at, warnings_at))
+            .then(|| Saved::of(store, &built, lines_at, warnings_at))
             .transpose()?;
         caches.push(built.overlay.clone());
         caches.extend(
@@ -140,13 +143,13 @@ impl Pipeline<'_, '_> {
                 .into_iter()
                 .flat_map(|m| m.values().cloned()),
         );
-        let removed = crate::cache::prune(&store.root.join("cache"), profile, &caches);
+        let removed = crate::cache::prune(&store.root.join("cache"), profile, &caches, OTHER_PROFILE_AGE);
         if removed > 0 {
             built
                 .lines
                 .push(format!("cache: {removed} stale build folder(s) removed"));
         }
-        crate::cache::prune_packed(packed, PACKED_AGE);
+        crate::cache::prune_packed(packed, PACKED_AGE, PACKED_BYTES);
         crate::cache::prune_archives(
             &store.root.join("cache").join(crate::cache::ARCHIVES_DIR),
             ARCHIVE_AGE,

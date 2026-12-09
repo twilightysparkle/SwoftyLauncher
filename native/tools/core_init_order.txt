@@ -13,6 +13,7 @@
 init
   src/core/frontend/showroom_tiles.cpp
   src/core/audio/radio.cpp
+  src/core/guards/tracks/trackinfo_tiles_guard.cpp
   src/core/guards/tracks/collision_pool_guard.cpp
   src/core/guards/ai/ai_marker_cap_guard.cpp
   src/core/guards/engine/phys_nonfinite_guard.cpp
@@ -23,6 +24,7 @@ init
   src/core/guards/engine/anim_clip_time_guard.cpp
   src/core/guards/cars/tyre_curve_guard.cpp
   src/core/guards/career/resume_gate_guard.cpp
+  src/core/guards/career/driver_head_miss_guard.cpp
   src/core/guards/career/team_move_sort_guard.cpp
   src/core/guards/career/myteam_partrates_guard.cpp
   src/core/guards/garage/pit_garage_state.cpp
@@ -393,6 +395,7 @@ exit
   src/core/guards/garage/pit_garage_state.cpp
   src/core/guards/career/myteam_partrates_guard.cpp
   src/core/guards/career/team_move_sort_guard.cpp
+  src/core/guards/career/driver_head_miss_guard.cpp
   src/core/guards/career/resume_gate_guard.cpp
   src/core/guards/cars/tyre_curve_guard.cpp
   src/core/guards/engine/anim_clip_time_guard.cpp
@@ -403,9 +406,11 @@ exit
   src/core/guards/engine/phys_nonfinite_guard.cpp
   src/core/guards/ai/ai_marker_cap_guard.cpp
   src/core/guards/tracks/collision_pool_guard.cpp
+  src/core/guards/tracks/trackinfo_tiles_guard.cpp
   src/core/audio/radio.cpp
   src/core/frontend/showroom_tiles.cpp
 mixins
+  src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss)
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort)
   src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates)
   src/core/guards/garage/pit_garage_state.cpp  SWOFTY_HOOK_GUARD(pit_garage_state)
@@ -433,6 +438,7 @@ mixins
   src/core/frontend/home_tiles.cpp  SWOFTY_WRAP(FeHome_Handle_Command)
   src/core/frontend/home_tiles.cpp  SWOFTY_ON_LOAD
 on-load
+  src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss), arms driver_head_miss
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort), arms team_move_sort
   src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates), arms myteam_partrates
   src/core/guards/garage/pit_garage_state.cpp  SWOFTY_HOOK_GUARD(pit_garage_state), arms pit_garage_state
@@ -461,6 +467,7 @@ bindings
   src/core/assets/entitlements.cpp
   src/core/frontend/home_tiles.cpp
 explicit
+  driver_head_miss  src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss), arms driver_head_miss
   team_move_sort  src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort), arms team_move_sort
   myteam_partrates  src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates), arms myteam_partrates
   pit_garage_state  src/core/guards/garage/pit_garage_state.cpp  SWOFTY_HOOK_GUARD(pit_garage_state), arms pit_garage_state

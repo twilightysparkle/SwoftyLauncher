@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141803ab0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "uint64_t Ui_Rnd_Populate_UpgradeCardEntry(void *screen, void *ctx, uint64_t slot_index, void *career, void *team, void *upgrade, int32_t prior_discount_pct, int32_t discount_pct)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141805290 (RacingPC lab re_groups/_decomp)",
-  "notes": "Builds one R&D upgrade card for the UI: creates VM child node \"entry_%u\" under the list node at screen+0xAF8, runs Ui_Rnd_BuildUpgradeCardBinding, then Career_Update_RnDUpgradeCardText (MyTeam, also sets a bool node true) or Career_Update_RnDProgressPausedText. Cost = Career_Get_EffectiveUpgradeCost(career, upgrade_id, team, 1); writes cost - cost*discount_pct/100 and -discount_pct into two s32 card nodes and VM ints \"prior_cost\", \"prior_discount_percent\", \"display_cost\", \"display_discount\" (from prior_discount_pct). If slot_index < 15 it copies the 37 node handles into screen+0xB10+slot*0x4A0 and 21 detail handles into screen+0x5090+slot*0x2A0 (Career_Bind_UpgradeCard with k_Career_UpgradesComponentDesc from screen+0x7828). Called from 0x141800ff0. Hook here to change displayed R&D prices/discounts."
+  "evidence": "decomp:re/decomp/141803ab0.c;xref:0x1592b1f6c",
+  "notes": "Bound name. Formats 'entry_%u' child node under list node at screen+0xAF8 (Vm_GetOrCreate_ChildNode), Ui_Rnd_BuildUpgradeCardBinding, then Career_Update_RnDUpgradeCardText (MyTeam mode) or Career_Update_RnDProgressPausedText, sets cost and delta int properties from Career_Get_EffectiveUpgradeCost with percent params, Career_Bind_UpgradeCard and stores node handles into per-index slots (index < 15). Fits R&D upgrade card entry population. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.rnd_populate_upgrade_card_entry",

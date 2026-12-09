@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1407b1190",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "uint64_t Format(void **fmt, void *key, void *args, void *out_variant)",
   "evidence": "decomp:re/decomp/1407b1190.c;xref:0x1407a70b4,0x1414b1294,0x1414fd61d,0x1414ff16f,0x1414ff419,0x1414ff541,0x1417090c0,0x1418591b1",
-  "notes": "Builds a local variant from a3 (Game_VmValue_AssignVariant 0x140972140); with translator a4: a4 vt+0x18(a4,(*a1)+9,&tmp,0,0) then Ne_InternedString_Manage(variant,&tmp,a2,0), else Ne_InternedString_Manage(variant,a1,a2,0); releases tmp and the variant."
+  "notes": "Bound name; body matches: builds local variant via Game_VmValue_AssignVariant from a3, with translator a4 calls vt+0x18 with string chars (+9) into temp, then Ne_InternedString_Manage on variant, releases temp and variant. lane: vm Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.format_localised_text_to_variant",

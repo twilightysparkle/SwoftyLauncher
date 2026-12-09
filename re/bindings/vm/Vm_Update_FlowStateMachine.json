@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144423ce0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "-",
-  "evidence": "decomp:re/decomp/144423ce0.c;doc:research/ui-native.md#9;xref:0x142ceae66,0x1444218b9",
-  "notes": "Strings: '[machine=%s] State [%s] onUpdate returned LinkRoute [name=%s,hash=%d]', 'State Change [%s] -> [%s]', substate m_nextState, sub task activate/deactivate (FLOW channel); callee FeFlow_Set_StateStatus. Callers 0x142ceae66, 0x1444218b9; recursive self calls 0x144424683, 0x144425169. Input xref 0x144424e27 is inside the body (log site)."
+  "evidence": "decomp:re/decomp/144423ce0.c;xref:0x15932b2e0,0x142ceae66,0x1444218b9;doc:research/ui-native.md#9",
+  "notes": "Bound name kept. Flow state machine update: status states 1-3 via FeFlow_Set_StateStatus, sub-task activate/deactivate lists, link route tokens split by Ne_Str_SplitTokens, recursion into sub machine, log strings. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.flow_update",

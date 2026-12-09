@@ -53,6 +53,11 @@ pub const PLAN_FILE: &str = "plan.json";
 pub const SAVED_FILE: &str = "built.json";
 const SAVED_VERSION: u32 = 3;
 const PACKED_AGE: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 3600);
+/// The compressed frames kept between builds, least recently used dropped first. With the age limit alone the
+/// cache grew past 6 GB on a PC that rebuilds many track addons; the frames a build reuses are the recent ones.
+const PACKED_BYTES: u64 = 3 << 30;
+/// How long another profile's latest build keeps its cache folders after it was last built.
+const OTHER_PROFILE_AGE: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 3600);
 const ARCHIVE_AGE: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 3600);
 const ARCHIVE_BYTES: u64 = 10 << 30;
 pub const ADDONS_DIR: &str = "addons";

@@ -2,6 +2,7 @@
 
 #include "core/career/career_entity.hpp"
 #include "core/career/my_team/my_team.hpp"
+#include "core/career/ops/power_units.hpp"
 
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
@@ -144,6 +145,7 @@ void publish(const career::state::Edges &e, const SwoftyCareerState &s, const st
         swofty::log("[career] career.hub entered (mode %s)", mode_name(s.mode));
         runtime::hub_calendar_team_hq();
         career::my_team::hub_entered();
+        career::ops::live::repair_power_units_on_hub();
         fire(SWOFTY_EVENT_CAREER_HUB, 1, s.mode, &s);
     }
 }

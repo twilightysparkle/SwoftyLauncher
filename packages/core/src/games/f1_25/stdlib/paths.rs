@@ -69,7 +69,7 @@ const SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "content.package",
-        include_str!("../../../../../sdk/std/registries/content.package/1.9.json"),
+        include_str!("../../../../../sdk/std/registries/content.package/1.10.json"),
     ),
     (
         "driver.head",
@@ -542,7 +542,15 @@ mod tests {
                 .map(|f| f.file_name().to_string_lossy().into_owned())
                 .filter(|f| f.ends_with(".json") && f.chars().next().is_some_and(|c| c.is_ascii_digit()))
                 .collect();
-            versions.sort();
+            // By number: as text, 1.10.json sorts before 1.9.json.
+            versions.sort_by_key(|f| {
+                let v = f.trim_end_matches(".json");
+                let (major, minor) = v.split_once('.').unwrap_or((v, "0"));
+                (
+                    major.parse::<u32>().unwrap_or(0),
+                    minor.parse::<u32>().unwrap_or(0),
+                )
+            });
             let newest = std::fs::read_to_string(e.path().join(versions.last().unwrap())).unwrap();
             assert_eq!(*text, newest, "{name}");
             assert!(schema(&name).is_some(), "{name}");

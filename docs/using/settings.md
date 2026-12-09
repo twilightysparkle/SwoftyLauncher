@@ -109,7 +109,7 @@ When `SWOFTY_DATA_DIR` sets the folder, **Use them** refuses and says so.
 A hard link joins two names for one file and only works inside one drive. Play keeps copies in `swofty-cache/overlay` in the game folder and hard-links the game's files to them. Which files it keeps there depends on where your addons and saves are:
 
 - On another drive than F1 25, every file Play places.
-- On F1 25's drive, the loose files that Play would otherwise copy, such as addon files. Built output still links straight from your addons and saves. A game that writes to a linked file changes the cached copy and never the addon's original.
+- On F1 25's drive, only the loose files that Play would otherwise copy, such as addon files. Everything the launcher builds itself (the build output, placed tracks, rebuilt archives, menus, ERS and liveries in its cache) links straight from the data folder. A game that writes to a linked file changes the cached copy and never the addon's original.
 
 The first Play copies every file; later Plays copy only files that are new or whose size or modified time changed, and delete files that are no longer placed. A cached copy the game wrote to is copied again.
 

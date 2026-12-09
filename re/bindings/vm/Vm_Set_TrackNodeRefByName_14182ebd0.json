@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14182d3f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void Vm_Set_TrackNodeRefByName_14182ebd0(void *ctx, void *parent_node, const char *name)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14182ebd0 (RacingPC lab re_groups/_decomp);xref:0x141bc8880",
-  "notes": "When ctx[0] is nonzero: takes the track data service at (ctx+8 obj)+0xf58 and the track ref at (ctx+0x10)+0x30, calls Game_TrackData_GetTrack with the id block from obj vfunc +200, and sets the node-ref child called name under parent_node (+8) to the track's node (+0x10) via Vm_Set_NodeRef."
+  "evidence": "decomp:re/decomp/14182d3f0.c;xref:0x1592b2344",
+  "notes": "If ctx[0] set: takes service plVar4[0x1eb], track ref at (ctx+0x10)+0x30, calls vfunc +200 for id block then Game_TrackData_GetTrack, and sets node-ref child under param_2 parent via Vm_Set_NodeRef to the track's node (+0x10) with refcount handling. Matches bound name. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.set_track_node_ref_by_name_14182ebd0",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1419218d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void Vm_RnDUpgradeCardArray_ReleaseNodes_9230b0(void *cards)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1419230b0 (RacingPC lab re_groups/_decomp)",
-  "notes": "Array destructor for 15 R&D upgrade card bindings of 0x4A0 bytes each: calls FUN_141809640 on elements 14..1 (offsets +0x40C0 down to +0x4A0) and releases the 37 node handles of element 0 inline (same unlink + Vm_Release_Node pattern). Called from 0x141803880 on bindings+0xB08."
+  "evidence": "decomp:re/decomp/1419218d0.c;xref:0x1592b409c",
+  "notes": "Bound name. Body confirms: 14 calls of Vm_RnDUpgradeCard_ReleaseNodes_809640 at stride 0x94 qwords (0x4a0 bytes) elements 14..1, then 37 node handles of element 0 released inline via Vm_Release_Node. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.rn_d_upgrade_card_array_release_nodes_9230b0",

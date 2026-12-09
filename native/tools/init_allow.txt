@@ -118,6 +118,7 @@ src/core/guards/tracks/collision_pool_guard.cpp: CollisionPool guard;
 src/core/guards/tracks/track_acclim.cpp: guards::SiteGuard guard{guards::CoreSetId::track_acclim,
 src/core/guards/tracks/track_list_guard.cpp: TrackListGuard guard;
 src/core/guards/tracks/track_select.cpp: TrackSelectGuard guard;
+src/core/guards/tracks/trackinfo_tiles_guard.cpp: TrackInfoTiles guard;
 src/core/hooks/car_live.cpp: static loader::FunctionSet car_levers_core_set{loader::CoreSetId::car_levers, car_levers_mixins, car_levers_commit};
 src/core/loading/game_settings.cpp: static loader::FunctionSet loading_core_set{loader::CoreSetId::loading, loading_mixins, loading_commit};
 src/core/services/lap_host.cpp: static loader::FunctionSet lap_host_core_set{loader::CoreSetId::lap_host, lap_host_mixins, lap_host_commit};

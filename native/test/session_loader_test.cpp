@@ -901,6 +901,40 @@ static void world_unreadable()
     CHECK(has(g_out, "  world tasks not decoded: proven on Steam only\n"));
 }
 
+static void world_loose()
+{
+    WorldFixture f(0x7d2, 0, "SECONDARY_A");
+    uint64_t zero[2] = {};
+    sl::WorldSet set;
+    sl::capture_worlds(f.m.reader(), f.at, f.base, zero, set, true);
+    CHECK(set.read && set.loose && set.total == 4 && set.got == 4);
+    CHECK(set.task[0].world_task && set.task[0].raw_read && set.task[0].busy == 1 && set.task[0].kind == 0);
+    CHECK(set.task[1].world_task && set.task[2].world_task && set.task[1].kind == 1 && set.task[2].kind == 1);
+    CHECK(sl::same_name_tasks(set, set.task[1]) == 2 && sl::same_name_tasks(set, set.task[2]) == 2);
+    CHECK(set.task[3].world_task && !set.task[3].raw_read);
+
+    sl::Snapshot &s = fresh(f.at);
+    s.world_proven = false;
+    s.world_loose = true;
+    s.image_base = f.base;
+    std::snprintf(s.world_proof, sizeof s.world_proof, "layout proven on Steam only");
+    sl::capture(f.m.reader(), s);
+    CHECK(s.worlds.read && s.worlds.loose && s.worlds.got == 4);
+    sl::text(s, g_out, sizeof g_out, namer);
+    CHECK(has(g_out, "world tasks read as is (layout proven on Steam only)"));
+    CHECK(has(g_out, "object bytes +0x00..+0xdf at 0x"));
+    CHECK(has(g_out, "this name is in the +0xf0 list 1 time(s), 2 task(s) in the +0x200 list carry it"));
+    CHECK(!has(g_out, "world tasks not decoded"));
+
+    char line[640];
+    sl::entering_line(set, 2, line, sizeof line);
+    CHECK(has(line, "kind 1 name \"SECONDARY_A\" busy 1") && has(line, "[layout read as is, proven on Steam only]"));
+
+    sl::capture_worlds(f.m.reader(), f.at, f.base, f.vts, set);
+    sl::entering_line(set, 2, line, sizeof line);
+    CHECK(!has(line, "read as is"));
+}
+
 static void world_names()
 {
     Mem m;
@@ -951,6 +985,7 @@ int main()
     unload_unreadable();
     world_tasks();
     world_unreadable();
+    world_loose();
     world_names();
     if (g_fail) {
         std::printf("session_loader: %d failure(s)\n", g_fail);

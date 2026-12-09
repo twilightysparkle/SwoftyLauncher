@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14385c700",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "uint32_t Ui_Check_TeamPresetItem_Selectable(void *preset_ctx, void *owner, void *item_map_owner)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14385ec90 (RacingPC lab re_groups/_decomp);xref:0x141a2dc70",
-  "notes": "Whole body read. Builds a 4-byte preset key with Ui_CareerWizard_BuildTeamPresetNames(&key,1,preset_ctx), walks the dense map at p3+0x130/+0x138 (count +0x140) for the item whose +0xca key matches and tests vcall +0x40 == 1; also scans the 0x1e0-byte array at [p2+0x230] (count +0x7870) for an entry with int +0x70 == 0x6f. Returns (state_ok OR has_0x6f) only when feature flag bit 43 is set, else 0. Context from caller: Ui_MyTeamTeamIcons_Select uses the result to pick between two prompt string sets; Caller 0x140dc7d10: when the result is 0 it builds a 256-bit option mask from g_Game_OptionsStore+0x340. Better context needed: meaning of vcall +0x40 == 1 and of id 0x6f (0x6e..0x71 are upsell item ids in 0x142429d90), so 'Selectable' is not proven. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/14385c700.c;xref:0x15930b1d4",
+  "notes": "Bound name. Builds a team preset key with Ui_CareerWizard_BuildTeamPresetNames, walks the dense map at param_3+0x130/+0x138 for the item whose key at +0xca matches and requires vcall +0x40 == 1, also scans the 0x1e0-byte array at [param_2+0x230] (count +0x7870) for an entry with value 0x6f, and combines with feature-flag bit 0x2b of Ne_Get_FeatureFlags. lane: career Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.check_team_preset_item_selectable",

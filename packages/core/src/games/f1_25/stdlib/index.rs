@@ -115,17 +115,33 @@ impl Index {
     }
 
     /// What the build hash counts for the index: the index itself, each data file and
-    /// `registry.json` whole, and each other placed file by its size and modification time.
+    /// `registry.json` whole, and each other placed file as [`Self::stamp_file`] has it.
     pub fn stamp(placed: &Placed) -> crate::Result<Vec<u8>> {
         let mut out = placed.index.to_json().into_bytes();
         for (rel, src) in &placed.files {
-            out.extend(format!("std {rel};").bytes());
-            if rel.ends_with(".json") {
-                out.extend(std::fs::read(src).map_err(crate::io_err(src))?);
-            } else {
-                let meta = std::fs::metadata(src).map_err(crate::io_err(src))?;
-                out.extend(format!("{}|{:?};", meta.len(), meta.modified().ok()).bytes());
-            }
+            out.extend(Self::stamp_file(rel, src)?);
+        }
+        Ok(out)
+    }
+
+    /// One placed file's share of [`Self::stamp`]: a data file whole, another file of at most
+    /// [`CONTENT_STAMP_MAX`] bytes by its SHA-256 and a larger one by its size and modified time. A build
+    /// hook that writes the same logos on every build moves their modified times, which gave every build a
+    /// new hash, so no build was ever reused.
+    pub fn stamp_file(rel: &str, src: &std::path::Path) -> crate::Result<Vec<u8>> {
+        use sha2::Digest;
+        let mut out = format!("std {rel};").into_bytes();
+        if rel.ends_with(".json") {
+            out.extend(std::fs::read(src).map_err(crate::io_err(src))?);
+            return Ok(out);
+        }
+        let meta = std::fs::metadata(src).map_err(crate::io_err(src))?;
+        if meta.is_file() && meta.len() <= CONTENT_STAMP_MAX {
+            let data = std::fs::read(src).map_err(crate::io_err(src))?;
+            let sha = crate::game_folder::baseline::hex(&sha2::Sha256::digest(&data));
+            out.extend(format!("{}|sha256 {sha};", meta.len()).bytes());
+        } else {
+            out.extend(format!("{}|{:?};", meta.len(), meta.modified().ok()).bytes());
         }
         Ok(out)
     }
@@ -136,6 +152,9 @@ impl Index {
         text
     }
 }
+
+/// The largest placed file [`Index::stamp_file`] keys by its bytes.
+const CONTENT_STAMP_MAX: u64 = 4 << 20;
 
 struct Ordered<'a, F>(&'a [Entry], F);
 
@@ -353,6 +372,17 @@ mod tests {
         assert!(!placed.index.to_json().contains("v10_screamer.bdl"));
         let before = Index::stamp(&placed).unwrap();
         assert_eq!(before, Index::stamp(&placed).unwrap());
+        // A build hook that writes the same bytes again leaves the stamp as it was.
+        let bundle = root.join("mod.esp/sounds/v10_screamer.bdl");
+        let bytes = std::fs::read(&bundle).unwrap();
+        std::fs::remove_file(&bundle).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&bundle, &bytes).unwrap();
+        assert_eq!(before, Index::stamp(&placed).unwrap());
+        let mut flipped = bytes.clone();
+        flipped[0] ^= 1;
+        std::fs::write(&bundle, &flipped).unwrap();
+        assert_ne!(before, Index::stamp(&placed).unwrap());
         put("mod.esp/sounds/v10_screamer.bdl", "a longer second bundle");
         assert_ne!(before, Index::stamp(&placed).unwrap());
         std::fs::remove_dir_all(&root).ok();

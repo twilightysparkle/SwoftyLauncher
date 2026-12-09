@@ -143,6 +143,7 @@ constexpr uint64_t kWorldStopPending = 0x218;
 constexpr uint32_t kWorldStateStopFirst = 0x7d4;
 constexpr uint32_t kWorldStateStopLast = 0x7d6;
 constexpr size_t kMaxWorldTasks = 8;
+constexpr size_t kTaskRaw = 0xe0;
 constexpr size_t kMaxWorlds = 8;
 constexpr size_t kNameMax = 48;
 constexpr size_t kMaxModules = 32;
@@ -385,6 +386,8 @@ struct WorldTask {
     uint64_t module = 0, name_at = 0;
     bool name_read = false;
     char name[kNameMax] = {};
+    bool raw_read = false;
+    uint8_t raw[kTaskRaw] = {};
     bool module_read = false;
     World primary;
     WorldList active, stopping;
@@ -393,6 +396,7 @@ struct WorldTask {
 
 struct WorldSet {
     bool read = false;
+    bool loose = false;
     uint64_t loader = 0, base = 0, list_begin = 0, list_end = 0;
     size_t total = 0, got = 0;
     WorldTask task[kMaxWorldTasks];
@@ -475,7 +479,8 @@ template <class Read> void read_world_list(Read &&read, uint64_t module, uint64_
     }
 }
 
-template <class Read> void read_world_task(Read &&read, uint64_t object, const uint64_t (&vtables)[2], WorldTask &t)
+template <class Read>
+void read_world_task(Read &&read, uint64_t object, const uint64_t (&vtables)[2], WorldTask &t, bool any = false)
 {
     uint64_t keep_index = t.index;
     t = WorldTask{};
@@ -484,9 +489,11 @@ template <class Read> void read_world_task(Read &&read, uint64_t object, const u
     t.read = fetch(read, object + kModuleVtable, t.vtable);
     if (!t.read)
         return;
-    t.world_task = t.vtable == vtables[0] || t.vtable == vtables[1];
+    t.world_task = any || t.vtable == vtables[0] || t.vtable == vtables[1];
     if (!t.world_task)
         return;
+    if (any)
+        t.raw_read = read(object, t.raw, kTaskRaw);
     t.fields_read = fetch(read, object + kTaskBusy, t.busy) && fetch(read, object + kTaskKind, t.kind) &&
                     fetch(read, object + kTaskStopFlag, t.stop_flag) && fetch(read, object + kTaskModule, t.module) &&
                     fetch(read, object + kTaskWorldName, t.name_at);
@@ -510,9 +517,10 @@ template <class Read> void read_world_task(Read &&read, uint64_t object, const u
 }
 
 template <class Read>
-void capture_worlds(Read &&read, uint64_t loader, uint64_t base, const uint64_t (&vtables)[2], WorldSet &set)
+void capture_worlds(Read &&read, uint64_t loader, uint64_t base, const uint64_t (&vtables)[2], WorldSet &set, bool any = false)
 {
     set = WorldSet{};
+    set.loose = any;
     set.loader = loader;
     set.base = base;
     if (!loader || !fetch(read, loader + kListABegin, set.list_begin) || !fetch(read, loader + kListAEnd, set.list_end))
@@ -527,7 +535,7 @@ void capture_worlds(Read &&read, uint64_t loader, uint64_t base, const uint64_t 
         if (!fetch(read, set.list_begin + i * kListAStride, object))
             break;
         set.task[i].index = i;
-        read_world_task(read, object, vtables, set.task[i]);
+        read_world_task(read, object, vtables, set.task[i], any);
         set.got = i + 1;
     }
 }
@@ -572,6 +580,7 @@ struct Snapshot {
     char unload_proof[320] = {};
     uint64_t spawn_vtable = 0;
     bool world_proven = false;
+    bool world_loose = false;
     char world_proof[320] = {};
     uint64_t world_vtable[2] = {};
     uint64_t image_base = 0;
@@ -678,8 +687,8 @@ template <class Read> void capture_unload(Read &read, Snapshot &s)
     s.list_a_total = s.list_c_total = s.list_a_read = s.list_c_read = 0;
     s.spawning = Spawning{};
     s.worlds = WorldSet{};
-    if (s.world_proven)
-        capture_worlds(read, s.at, s.image_base, s.world_vtable, s.worlds);
+    if (s.world_proven || s.world_loose)
+        capture_worlds(read, s.at, s.image_base, s.world_vtable, s.worlds, !s.world_proven);
     if (!s.unload_proven)
         return;
     u.read = fetch(read, s.at + kGate0c, u.gate_0c) && fetch(read, s.at + kGate10, u.gate_10) &&
@@ -1061,7 +1070,7 @@ inline void world_list_text(stall_order::Out &o, const char *label, const WorldL
 
 inline void world_tasks_text(stall_order::Out &o, const Snapshot &s)
 {
-    if (!s.world_proven) {
+    if (!s.world_proven && !s.world_loose) {
         o.put("  world tasks not decoded: %s\n", s.world_proof);
         return;
     }
@@ -1070,7 +1079,11 @@ inline void world_tasks_text(stall_order::Out &o, const Snapshot &s)
         o.put("  world tasks: the +0x200 list is not readable\n");
         return;
     }
-    o.put("  world tasks in the +0x200 list (the busy byte +0x88 is cleared only by the world stop callback):\n");
+    if (w.loose)
+        o.put("  world tasks read as is (%s), every module of the +0x200 list is shown as one, with its raw bytes:\n",
+              s.world_proof);
+    else
+        o.put("  world tasks in the +0x200 list (the busy byte +0x88 is cleared only by the world stop callback):\n");
     for (size_t i = 0; i < w.got; i++) {
         const WorldTask &t = w.task[i];
         char v[48], n[kNameMax + 4];
@@ -1092,6 +1105,13 @@ inline void world_tasks_text(stall_order::Out &o, const Snapshot &s)
               "module +0x60 0x%llx\n",
               i, (unsigned long long)t.object, v, t.busy, t.kind, kind_text(t.kind), t.stop_flag, n,
               (unsigned long long)t.module);
+        if (t.raw_read) {
+            bool ok[kTaskRaw / kRow];
+            for (bool &b : ok)
+                b = true;
+            o.put("      object bytes +0x00..+0x%zx at 0x%llx:\n", kTaskRaw - 1, (unsigned long long)t.object);
+            rows_text(o, t.raw, ok, kTaskRaw);
+        }
         if (!t.module_read) {
             o.put("    module not set\n");
             continue;
@@ -1163,8 +1183,9 @@ inline size_t entering_line(const WorldSet &w, size_t i, char *out, size_t cap)
                       own->stop_pending);
     return size_t(std::snprintf(out, cap,
                                 "unload entering: module #%zu vtable %s kind %u name %s busy %u, stop flag %u, %s, "
-                                "%zu active and %zu stopping world(s)",
-                                i, v, t.kind, n, t.busy, t.stop_flag, st, t.active.total, t.stopping.total));
+                                "%zu active and %zu stopping world(s)%s",
+                                i, v, t.kind, n, t.busy, t.stop_flag, st, t.active.total, t.stopping.total,
+                                w.loose ? " [layout read as is, proven on Steam only]" : ""));
 }
 
 inline size_t text(const Snapshot &s, char *out, size_t cap, Namer name)

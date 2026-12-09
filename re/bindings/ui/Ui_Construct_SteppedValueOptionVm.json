@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141c13a40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void *Ui_Construct_SteppedValueOptionVm(void *self, void *parent, void *a3, float value, uint8_t flag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c15640 (RacingPC lab re_groups/_decomp);xref:0x141c10250",
-  "notes": "View-model constructor: base ctor 0x144241240 on parent node, then creates and links child node handles: bool can_move_left (+0x20), bool can_move_right (+0x40), three token nodes with unreadable names at +0x60 (init value), +0x80 (init flag byte) and +0xa0 (init 100.0f), and string value_formatted (+0xc0, empty). Returns self. Context from caller: HUD customisation screen option row."
+  "evidence": "decomp:re/decomp/141c13a40.c;xref:0x141c10250",
+  "notes": "Bound name. Base ctor on parent node, then creates child node handles: Vm_Set_Bool at +0x20 and +0x40 (two bool flags), three token nodes via Ui_Resolve_TokenNodeByName_C at +0x60 (param_4), +0x80, +0xa0 (100.0f), and a string node at +0xc0 (empty). Matches a view-model constructor. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.construct_stepped_value_option_vm",

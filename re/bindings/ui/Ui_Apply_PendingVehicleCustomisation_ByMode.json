@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143875580",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ui",
   "proto": "void Ui_Apply_PendingVehicleCustomisation_ByMode(void *wizard)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143877b10 (RacingPC lab re_groups/_decomp);xref:0x1438775a0",
-  "notes": "Runs only when wizard+0xd0 is set and byte +0x1e4 (pending) is nonzero; calls 0x143878d30, reads [[wizard+0x28]+0x88]+0x260 +0xe68 == 1 as a flag, then switches on byte +0x1e6: 1 walks the map at [+0xd0]+0x20 with ids from +0x50, 2 walks +0x98 with ids from +0xb0 (entry via 0x14246f790, handle at +0x15e), 3 walks +0xe0 with ids from +0xf8 (entity from table [wizard+0x38]+0x230). Per item: Sess_ResolveEntityHandle(wizard+0x40), Game_SceneSpawnParams_CopyConstruct, Game_VehicleSpawnDesc_Ctor, Game_VehicleCustomisation_Copy, name string from table 0x14588eb30[idx < 3], then 0x1428ec610([wizard+0x30], u16 id). Clears +0x1e4 and +0x1e7 at the end; throws via Ne_Std_ThrowExceptionNoReturn when an id is missing. Caller Ui_CareerWizard_ReleaseItemWidgets calls it first, before releasing the pooled widget ids. Better context needed: what 0x1428ec610 does with the built desc (apply customisation vs request a vehicle spawn). (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143875580.c;xref:0x15930b4b0",
+  "notes": "Body runs only when param+0xd0 set and byte +0x1e4 nonzero; switches on byte +0x1e6 (1,2,3), each branch walks a std-map-like container of vehicle ids, resolves the entity via Sess_ResolveEntityHandle, builds Game_SceneSpawnParams/Game_VehicleSpawnDesc and copies Game_VehicleCustomisation, then applies it via 0x1428ea250 and destroys temporaries. Supports the bound name. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "ui.apply_pending_vehicle_customisation_by_mode",

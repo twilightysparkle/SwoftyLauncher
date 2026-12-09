@@ -139,7 +139,7 @@ impl<'a> Installer<'a> {
         if self.copy_only {
             return None;
         }
-        let built = crate::store::overlay_root(self.data);
+        let built = crate::store::linkable_root(self.data);
         let apart = crate::cache::link::apart((self.volume)(&built), (self.volume)(&self.game.dir))?;
         let cached: Vec<(&str, &Path)> = sources(plan)
             .into_iter()

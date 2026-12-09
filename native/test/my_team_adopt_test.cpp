@@ -71,9 +71,53 @@ int main()
           "a requested teammate the game unseated for the player comes back and the other real driver leaves");
     std::vector<Seat> elsewhere = {
         {ferrari, leclerc, ferrari_car, false}, {mclaren, hamilton, 3u << 16, false}, {ferrari, player, ferrari_car, true}};
-    CHECK(plan(elsewhere, ferrari, hamilton, created_car).recruit < 0 &&
-              same_driver(plan(elsewhere, ferrari, hamilton, created_car).keep, leclerc),
-          "a requested teammate who drives for another team is not taken from it");
+    Plan e = plan(elsewhere, ferrari, hamilton, created_car);
+    CHECK(e.recruit == 1 && e.seated_elsewhere && same_driver(e.keep, hamilton) && e.seat == 0 && e.release.size() == 1 &&
+              released(e, leclerc),
+          "a requested teammate who drives for another team moves to the adopted team and the other real driver leaves");
+    CHECK(!released(e, hamilton), "the moved teammate is not released");
+    CHECK(!d.seated_elsewhere, "a teamless recruit is not marked as seated elsewhere");
+
+    const uint32_t mclaren_race = 3u << 16;
+    std::vector<Seat> both = {
+        {mclaren, hamilton, mclaren_race, false, true}, {mclaren, driver_key(21), mclaren_race, false},
+        {mclaren, hamilton, mclaren_race, false},       {ferrari, leclerc, ferrari_car, false},
+        {ferrari, player, ferrari_car, true},
+    };
+    Plan race_first = plan(both, ferrari, hamilton, created_car);
+    CHECK(race_first.recruit == 2, "a race row is taken before a reserve row of the same driver");
+    std::vector<Seat> reserve_only = {
+        {mclaren, hamilton, no_team, false, true}, {ferrari, leclerc, ferrari_car, false}, {ferrari, player, ferrari_car, true}};
+    Plan from_reserve = plan(reserve_only, ferrari, hamilton, created_car);
+    CHECK(from_reserve.recruit == 0 && from_reserve.seated_elsewhere,
+          "a reserve row on another team is taken when it is the only row");
+
+    std::vector<Seat> own_and_elsewhere = {{ferrari, leclerc, ferrari_car, false},
+                                           {ferrari, hamilton, ferrari_car, false},
+                                           {mclaren, hamilton, mclaren_race, false},
+                                           {ferrari, player, ferrari_car, true}};
+    Plan own = plan(own_and_elsewhere, ferrari, hamilton, created_car);
+    CHECK(own.recruit < 0 && !own.seated_elsewhere && same_driver(own.keep, hamilton) && own.seat == 0,
+          "a teammate who already has a row on the team keeps it and nothing is taken from another team");
+
+    std::vector<Seat> teamless_and_elsewhere = {{ferrari, leclerc, ferrari_car, false},
+                                                {no_team, hamilton, no_team, false},
+                                                {mclaren, hamilton, mclaren_race, false},
+                                                {ferrari, player, ferrari_car, true}};
+    Plan teamless_first = plan(teamless_and_elsewhere, ferrari, hamilton, created_car);
+    CHECK(teamless_first.recruit == 1 && !teamless_first.seated_elsewhere,
+          "a teamless row is preferred to a row on another team");
+
+    std::vector<Seat> human_elsewhere = {
+        {ferrari, leclerc, ferrari_car, false}, {mclaren, hamilton, mclaren_race, true}, {ferrari, player, ferrari_car, true}};
+    CHECK(plan(human_elsewhere, ferrari, hamilton, created_car).recruit < 0, "another team's human row is never taken");
+
+    std::vector<Seat> unknown = {{ferrari, leclerc, ferrari_car, false},
+                                 {mclaren, driver_key(20), mclaren_race, false},
+                                 {ferrari, player, ferrari_car, true}};
+    Plan none_there = plan(unknown, ferrari, hamilton, created_car);
+    CHECK(none_there.recruit < 0 && same_driver(none_there.keep, leclerc),
+          "a teammate with no row at all falls back to the seat row's driver");
 
     std::vector<Seat> reserves = {
         {ferrari, leclerc, ferrari_car, false},
@@ -190,6 +234,47 @@ int main()
           "a tier's title sponsors the team has no record of can be discovered");
     CHECK(discoverable(sponsors, 3.0f, {22}).empty() && discoverable(sponsors, 4.0f, {}).empty(),
           "a tier the team has all of, or one with no sponsor, has none to discover");
+
+    const uint32_t forceindia = 30u << 16, created = (0x2au << 16) | 1u, real_row = 0u, no_row = NO_KEY;
+    KitState adopted_live;
+    adopted_live.live_read = adopted_live.live_existing = true;
+    adopted_live.live_team = forceindia;
+    adopted_live.latched = true;
+    adopted_live.latched_team = forceindia;
+    adopted_live.row_read = true;
+    adopted_live.human_customisation = real_row;
+    CHECK(kit_skip(adopted_live, forceindia) == KitSkip::adopted, "the adopted team's livery pass is skipped by the live read");
+    CHECK(kit_skip(adopted_live, created) == KitSkip::none,
+          "another team's pass in an adopted career runs when the player's row holds a customisation");
+    KitState building = adopted_live;
+    building.building = true;
+    building.live_read = false;
+    CHECK(kit_skip(building, created) == KitSkip::building, "any team's pass is skipped while an adopted career is created");
+    KitState transition = adopted_live;
+    transition.live_read = false;
+    transition.live_existing = false;
+    CHECK(kit_skip(transition, forceindia) == KitSkip::latched,
+          "the latched adoption skips the adopted team's pass when the live read fails");
+    CHECK(kit_skip(transition, created) == KitSkip::none, "the latched adoption does not skip another team's pass");
+    transition.row_read = false;
+    CHECK(kit_skip(transition, created) == KitSkip::unread,
+          "an adopted career whose player's row does not read skips a pass for any team");
+    KitState season2 = adopted_live;
+    season2.human_customisation = no_row;
+    CHECK(kit_skip(season2, created) == KitSkip::no_customisation && kit_skip(season2, forceindia) == KitSkip::adopted,
+          "a row with no customisation skips the pass whatever key the game passes");
+    KitState stock;
+    stock.live_read = true;
+    stock.live_team = created;
+    stock.row_read = true;
+    stock.human_customisation = real_row;
+    CHECK(kit_skip(stock, created) == KitSkip::none, "a stock My Team career with a customisation keeps the game's own pass");
+    KitState stock_unread = stock;
+    stock_unread.row_read = false;
+    CHECK(kit_skip(stock_unread, created) == KitSkip::none, "a stock career whose row does not read keeps the game's pass");
+    stock.human_customisation = no_row;
+    CHECK(kit_skip(stock, created) == KitSkip::no_customisation,
+          "a stock career row with none customisation would fault, so it is skipped");
 
     if (failures)
         printf("%d failure(s)\n", failures);

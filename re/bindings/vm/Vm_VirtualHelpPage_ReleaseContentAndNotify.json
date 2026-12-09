@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141c5f110",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "uint64_t Vm_VirtualHelpPage_ReleaseContentAndNotify(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c60d10 (RacingPC lab re_groups/_decomp);xref:0x141c60b00,0x141c60e70",
-  "notes": "Destroys owned object at self+0x338 (dtor then free via allocator +0x330), if flag +0x3F8 is set tears down sub-object +0x368 and releases node handle +0x350, zeroes +0x308, then dispatches a named UI event (string 0x1457413e2) with an empty type-4 argument through Ne_UiEvent_DispatchByName. Better context needed: event name string."
+  "evidence": "decomp:re/decomp/141c5f110.c;xref:0x1592bb650",
+  "notes": "Bound name; body matches: frees the owned object at +0x338 through allocator +0x330, if flag +0x3f8 set tears down sub-object +0x368 and releases node handle +0x350, zeroes +0x308 and dispatches UI event 0x14573f2b2 via Ne_UiEvent_DispatchByName. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.virtual_help_page_release_content_and_notify",

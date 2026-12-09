@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141807e60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void Vm_RnDUpgradeCard_ReleaseNodes_809640(void *card)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141809640 (RacingPC lab re_groups/_decomp)",
-  "notes": "Destructor of one R&D upgrade card binding (0x4A0 bytes = 37 node handles of 0x20 at +0x00..+0x480, the struct filled by Ui_Rnd_BuildUpgradeCardBinding): for each handle resets vtbl 0x145614e48, unlinks it from the node's intrusive ref list (node+0x28 head) and calls Vm_Release_Node(g_Vm_Registry, node). Called from 0x141805290, 0x1419230b0 and 0x142387b20."
+  "evidence": "decomp:re/decomp/141807e60.c;xref:0x1592b1fa8",
+  "notes": "Pure destructor: repeated per-handle block (reset vtbl 0x145612e48, unlink from node+0x28 intrusive ref list, Vm_Release_Node(g_Vm_Registry,node), null) over 4-qword handles from +0x480 down to +0x00; supports the bound name (old note vtbl address differs slightly, behaviour matches). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.rn_d_upgrade_card_release_nodes_809640",

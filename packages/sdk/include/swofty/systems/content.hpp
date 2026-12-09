@@ -67,12 +67,13 @@ struct Package {
     std::string setup_mode = "swofty_f1";
     std::string leaderboard = "box";
     bool virtual_list = false;
+    std::vector<std::string> from_lists;           // content.package 1.10: virtual lists read into this one on a press
     std::optional<World> world;                    // content.package 1.7, with SWOFTY_BOX_OWN_WORLDS=1
     StatId stat_id = StatId::automatic;
     json::Value extra;
 };
 SWOFTY_RECORD(Package, title, entrant_list, season, calendar, teams, rules, setup_mode, leaderboard, virtual_list,
-              world, stat_id)
+              from_lists, world, stat_id)
 
 struct TimeTrial {
     std::string entrant_list;

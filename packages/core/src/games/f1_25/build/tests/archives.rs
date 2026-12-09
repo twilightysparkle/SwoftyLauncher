@@ -66,6 +66,29 @@ fn warns_about_stock_archives_that_still_carry_a_resized_resource() {
         )
         .is_empty()
     );
+    let cache = dir.join("cache");
+    let once = [resized("flow_career_hub.erp"), resized("screens/laptop.erp")];
+    let fresh = stock_holders(&dir, &once);
+    assert_eq!(stock_holders_cached(&dir, &once, &cache), fresh);
+    assert_eq!(
+        std::fs::read_dir(&cache).unwrap().count(),
+        1,
+        "the answer is kept"
+    );
+    assert_eq!(
+        stock_holders_cached(&dir, &once, &cache),
+        fresh,
+        "and served again"
+    );
+    std::fs::write(
+        dir.join(ui).join("flow_team_hq.erp"),
+        archive(&["eaid://ui_package/x.idf"]),
+    )
+    .unwrap();
+    assert!(
+        stock_holders_cached(&dir, &once, &cache).is_empty(),
+        "a changed stock archive is read again"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 

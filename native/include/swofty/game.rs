@@ -4165,6 +4165,8 @@ pub type Career_Add_TrackSetToSeason_t =
 pub type Career_Adjust_RpDriverWallet_t =
     unsafe extern "C" fn(wallets: *mut c_void, driver_key: u32, delta: i32);
 pub type Career_Adjust_RpTeamWallet_t = unsafe extern "C" fn(wallets: *mut c_void, team_key: u32, delta: i32);
+pub type Career_Assign_EntrantTeamSlot_t =
+    unsafe extern "C" fn(ctx: *mut c_void, entrant: *mut c_void, team_key: u32);
 pub type Career_Auction_ResolveAiOffer_t = unsafe extern "C" fn(
     self_: *mut c_void,
     teams: *mut c_void,
@@ -6450,6 +6452,11 @@ pub mod bindings {
     };
     pub const Career_Apply_RnDChallengerIconsLayout: Binding = Binding {
         id: "Career_Apply_RnDChallengerIconsLayout",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Career_Assign_EntrantTeamSlot: Binding = Binding {
+        id: "Career_Assign_EntrantTeamSlot",
         kind: "func",
         status: Status::Experimental,
     };
@@ -24115,6 +24122,26 @@ pub mod bindings {
     };
     pub const site_Game_TimeTrial_SetReferenceNoList: Binding = Binding {
         id: "site_Game_TimeTrial_SetReferenceNoList",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_TrackInfoBin_HeightTileCopy: Binding = Binding {
+        id: "site_Game_TrackInfoBin_HeightTileCopy",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_TrackInfoHeightBlockAlloc: Binding = Binding {
+        id: "site_Game_TrackInfoHeightBlockAlloc",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_TrackInfoHeightBlockClear: Binding = Binding {
+        id: "site_Game_TrackInfoHeightBlockClear",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_TrackInfoHeightTileGrowLimit: Binding = Binding {
+        id: "site_Game_TrackInfoHeightTileGrowLimit",
         kind: "site",
         status: Status::Experimental,
     };

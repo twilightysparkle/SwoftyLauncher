@@ -965,7 +965,10 @@ fn a_build_output_on_another_volume_than_the_game_is_copied() {
 }
 
 fn two_drives(p: &Path) -> Option<swofty_core::platform::disk::Volume> {
-    let id = if p.components().any(|c| c.as_os_str() == "overlay") {
+    let id = if p
+        .components()
+        .any(|c| c.as_os_str() == "overlay" || c.as_os_str() == "cache")
+    {
         "data"
     } else {
         "game"

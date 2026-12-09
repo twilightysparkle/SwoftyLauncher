@@ -5,6 +5,7 @@
 #include "core/apply/content/appliers.hpp"
 
 #include <iterator>
+#include <optional>
 
 namespace era_picker {
 
@@ -54,47 +55,96 @@ void unfill_virtual()
     filled = {};
 }
 
-// Parses `row` (once) and swaps its entrants into `host`; false leaves the host as it was.
-bool fill_virtual(void *host, const std::string &row)
+// Parses `rows` into one entrant vector, in order: the game's parser pushes each row's entrants onto the list it is
+// given, so a composed list (content.package from_lists) is the parser run once per row on the same list. Each call
+// must add entrants and keep the ones before; otherwise `why` says what happened and nothing is returned.
+std::optional<std::array<uint8_t, LIST_VECTOR_SIZE>> parse_rows(const std::vector<std::string> &rows, std::string &why)
 {
-    if (!host || !virtual_lists.parse_list_orig)
-        return false;
-    auto it = virtual_lists.parsed_lists.find(row);
-    if (it == virtual_lists.parsed_lists.end()) {
-        uintptr_t slot = swofty::api->resolve("g_Ne_DefaultAllocator"), heap = 0;
-        if (!slot || !mem::read(slot, heap) || !heap)
-            return false;
-        alignas(16) uint8_t list[0x40] = {};
-        alignas(16) uint8_t no_registry[0x20] = {}; // read as an empty {_, begin +8, end +0x10} vector
-        memcpy(list + LIST_VECTOR, &heap, sizeof heap);
+    uintptr_t slot = swofty::api->resolve("g_Ne_DefaultAllocator"), heap = 0;
+    if (!slot || !mem::read(slot, heap) || !heap) {
+        why = "the game's default allocator is not found";
+        return std::nullopt;
+    }
+    alignas(16) uint8_t list[0x40] = {};
+    alignas(16) uint8_t no_registry[0x20] = {}; // read as an empty {_, begin +8, end +0x10} vector
+    memcpy(list + LIST_VECTOR, &heap, sizeof heap);
+    int ordinal = 1;
+    void *registry = virtual_lists.boot_registry.load();
+    int64_t had = 0;
+    for (auto &row : rows) {
         // row is "entrants.entrant_lists.entrant_list_<n>": container and row name of the key the parser joins
         alignas(16) uint8_t key[KEY_SIZE] = {};
         size_t dot = row.rfind('.');
-        if (dot == std::string::npos || dot >= KEY_ROW || row.size() - dot - 1 >= KEY_ROW)
-            return false;
+        if (dot == std::string::npos || dot >= KEY_ROW || row.size() - dot - 1 >= KEY_ROW) {
+            why = row + " is not a row path";
+            return std::nullopt;
+        }
         memcpy(key, row.data(), dot);
         memcpy(key + KEY_ROW, row.data() + dot + 1, row.size() - dot - 1);
         int32_t uncounted = -1;
         memcpy(key + KEY_COUNT, &uncounted, sizeof uncounted);
         key[KEY_COUNT + 4] = 1;
-        int ordinal = 1;
-        void *registry = virtual_lists.boot_registry.load();
         virtual_lists.parse_list_orig(&ordinal, key, list, registry ? registry : no_registry);
         uintptr_t begin = 0, end = 0;
         memcpy(&begin, list + LIST_VECTOR + 8, 8);
         memcpy(&end, list + LIST_VECTOR + 16, 8);
-        if (!begin || end <= begin)
+        int64_t now = logic::entrant_count(begin, end);
+        if (now <= had) {
+            why = row + (now < had ? " cleared the entrants read before it" : " added no entrants");
+            return std::nullopt;
+        }
+        had = now;
+    }
+    if (!had) {
+        why = "no rows";
+        return std::nullopt;
+    }
+    std::array<uint8_t, LIST_VECTOR_SIZE> v{};
+    memcpy(v.data(), list + LIST_VECTOR, LIST_VECTOR_SIZE);
+    return v;
+}
+
+// Parses `rows` (once per row set) and swaps their entrants into `host`; false leaves the host as it was.
+bool fill_virtual(void *host, const std::vector<std::string> &rows, std::string &why)
+{
+    if (!host || !virtual_lists.parse_list_orig || rows.empty()) {
+        why = "nothing to read";
+        return false;
+    }
+    std::string key;
+    for (auto &row : rows)
+        key += (key.empty() ? "" : "+") + row;
+    auto it = virtual_lists.parsed_lists.find(key);
+    if (it == virtual_lists.parsed_lists.end()) {
+        auto v = parse_rows(rows, why);
+        if (!v)
             return false;
-        std::array<uint8_t, LIST_VECTOR_SIZE> v{};
-        memcpy(v.data(), list + LIST_VECTOR, LIST_VECTOR_SIZE);
-        it = virtual_lists.parsed_lists.emplace(row, v).first;
+        it = virtual_lists.parsed_lists.emplace(key, *v).first;
     }
     unfill_virtual();
     filled.host = host;
-    filled.row = row;
+    filled.row = key;
     memcpy(filled.own.data(), static_cast<uint8_t *>(host) + LIST_VECTOR, LIST_VECTOR_SIZE);
     memcpy(static_cast<uint8_t *>(host) + LIST_VECTOR, it->second.data(), LIST_VECTOR_SIZE);
     return true;
+}
+
+// The rows a press of the virtual list `label` (whose own row is `row`) reads: the rows of the lists its
+// content.package names in from_lists, as the record is now, else its own row. A named list that is not a virtual
+// list is left out (logged); if none is left, the box's own row is read.
+std::vector<std::string> press_rows(const char *label, const std::string &row)
+{
+    std::vector<std::string> rows;
+    for (auto &name : swofty_core::apply::content::composed_lists(label)) {
+        std::string piece = virtual_row(name.c_str());
+        if (!piece.empty())
+            rows.push_back(piece);
+        else if (virtual_lists.virtual_lines.note())
+            swofty::log("[era] %s pressed: from_lists names %s, which is not a virtual list; left out", label, name.c_str());
+    }
+    if (rows.empty())
+        rows.push_back(row);
+    return rows;
 }
 
 // The list a press of `label` selects in the game: VIRTUAL_HOST for a virtual list, else the label itself.
@@ -139,10 +189,20 @@ void narrow(void *mode, const char *list)
         if (!hit)
             return;
         if (!row.empty() && filled.host != hit) {
-            bool ok = fill_virtual(hit, row);
+            std::vector<std::string> rows = press_rows(list, row);
+            std::string why;
+            bool ok = fill_virtual(hit, rows, why);
+            if (!ok && (rows.size() > 1 || rows[0] != row)) {
+                if (virtual_lists.virtual_lines.note())
+                    swofty::log("[era] %s pressed: its from_lists could not be read (%s); its own row is read", list,
+                                why.c_str());
+                rows = {row};
+                ok = fill_virtual(hit, rows, why);
+            }
             if (virtual_lists.virtual_lines.note())
-                swofty::log("[era] %s pressed: virtual list %s %s %s", list, row.c_str(),
-                            ok ? "read into" : "could not be read into", VIRTUAL_HOST);
+                swofty::log("[era] %s pressed: virtual list %s %s %s%s%s", list,
+                            filled.row.empty() ? row.c_str() : filled.row.c_str(), ok ? "read into" : "could not be read into",
+                            VIRTUAL_HOST, ok ? "" : ": ", ok ? "" : why.c_str());
             if (!ok)
                 return;
             filled.label = list;

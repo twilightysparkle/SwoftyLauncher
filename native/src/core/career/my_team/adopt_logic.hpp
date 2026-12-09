@@ -30,6 +30,7 @@ struct Plan {
     int player = -1;
     int seat = -1;
     int recruit = -1;
+    bool seated_elsewhere = false;
     uint32_t player_driver = NO_KEY;
     uint32_t keep = NO_KEY;
     std::vector<uint32_t> release;
@@ -38,8 +39,10 @@ struct Plan {
 // player: the team's human row. seat: the first other row on the team that holds a game database car (kind 0), not the
 // created My Team car the game added for the career: its car, livery and badge become the team's. keep: the requested
 // teammate's row when the team has one, else his teamless row (recruit: the game seated the player in his place), else
-// the seat row's driver. Every other race row on the team is released; a reserve row (no car, team position 2 or more)
-// stays.
+// his row on another team (recruit, seated_elsewhere: line_up moves him to the adopted team, the way a teamless
+// recruit is; a race row is taken before a reserve row, and the other team's seat stays empty until the season's own
+// line-up fills it), else the seat row's driver. Every other race row on the team is released; a reserve row (no car,
+// team position 2 or more) stays.
 inline Plan plan(const std::vector<Seat> &rows, uint32_t team, uint32_t teammate, uint32_t created_vehicle)
 {
     Plan p;
@@ -67,6 +70,16 @@ inline Plan plan(const std::vector<Seat> &rows, uint32_t team, uint32_t teammate
                 p.keep = rows[i].driver;
                 break;
             }
+    if (teammate != NONE && none(p.keep))
+        for (int pass = 0; pass < 2 && none(p.keep); pass++)
+            for (size_t i = 0; i < rows.size(); i++)
+                if (!rows[i].human && !none(rows[i].team) && !same_team(rows[i].team, team) &&
+                    same_driver(rows[i].driver, teammate) && (pass == 1 || !rows[i].reserve)) {
+                    p.recruit = int(i);
+                    p.seated_elsewhere = true;
+                    p.keep = rows[i].driver;
+                    break;
+                }
     if (none(p.keep) && p.seat >= 0)
         p.keep = rows[size_t(p.seat)].driver;
     for (auto &r : rows)
@@ -218,6 +231,39 @@ constexpr uint8_t DRIVER_SIGNING_BONUS = 16;
 inline bool waived(uint8_t type, uintptr_t account, uintptr_t from, uintptr_t to)
 {
     return type == DRIVER_SIGNING_BONUS && from && account >= from && account < to;
+}
+
+// The sponsor's livery pass (Career_MyTeam_ApplyLiveryDriverCustomisations) reads the human row's vehicle customisation
+// and faults on one that is none. It is skipped while an adopted career is created (building), for the adopted team's key
+// by the live read, for that key by the answer latched when the adoption was known while the live read fails (the season
+// transition rebuilds the rows), for any key in an adopted career whose human row cannot be read, and for any career whose
+// human row holds no customisation.
+enum class KitSkip { none, building, adopted, latched, unread, no_customisation };
+
+struct KitState {
+    bool building = false;
+    bool live_read = false;
+    bool live_existing = false;
+    uint32_t live_team = NO_KEY;
+    bool latched = false;
+    uint32_t latched_team = NO_KEY;
+    bool row_read = false;
+    uint32_t human_customisation = NO_KEY;
+};
+
+inline KitSkip kit_skip(const KitState &s, uint32_t key)
+{
+    if (s.building)
+        return KitSkip::building;
+    if (s.live_read && s.live_existing && same_team(s.live_team, key))
+        return KitSkip::adopted;
+    if (!s.live_read && s.latched && same_team(s.latched_team, key))
+        return KitSkip::latched;
+    if (!s.row_read && (s.latched || (s.live_read && s.live_existing)))
+        return KitSkip::unread;
+    if (s.row_read && none(s.human_customisation))
+        return KitSkip::no_customisation;
+    return KitSkip::none;
 }
 
 constexpr uint32_t CATCH_UP_TRIES = 7;

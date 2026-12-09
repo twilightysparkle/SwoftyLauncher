@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141b6a4a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void Vm_Release_NodeRowsElem200_141b6c070(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141b6c070 (RacingPC lab re_groups/_decomp);xref:0x141a28bf0",
-  "notes": "Destructor-style release: for every 200-byte row in the vector at self+0x48..+0x50 unlinks and releases its six VM node handles (+0x00..+0xa0), frees the vector storage through the allocator at self+0x40, then releases the two node handles at self+0x20 and self+0x00. Better context needed: the row type (caller updates acclaim and facility level)."
+  "evidence": "decomp:re/decomp/141b6a4a0.c;xref:0x141b6a4a0",
+  "notes": "BOUND name kept. Body loops over 200-byte (0x19 qword) rows in the vector idx 9..10, unlinking and releasing the six node handles of each row, frees vector storage via the allocator at idx 8, then releases two handles at idx 4 and 0: node-row release as named. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.release_node_rows_elem200_141b6c070",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1418d0aa0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void Vm_Unsubscribe_NodeChangedByPath(const char *path, void *delegate)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1418d2280 (RacingPC lab re_groups/_decomp);xref:0x1414b4670,0x141c25640",
-  "notes": "Mirror of the subscribe-by-path helper at 0x1418d1fe0: resolves the VM node for path via Game_UiBinding_ResolveA and, if found and the delegate is non-null, calls func_0x1442323b0(delegate target, &node, delegate), then releases the temporary handles. Unsubscribe role inferred from the callers (session exit, screen deactivated) and from the unnamed callee replacing Ne_BusMessage_SubscribeHandlerUnique."
+  "evidence": "decomp:re/decomp/1418d0aa0.c;xref:0x1414b4670,0x141c25640",
+  "notes": "Bound name kept: if path non-empty resolves node via Game_UiBinding_ResolveA, links a local handle, then if delegate param_2 is null or func_0x14422fde0(target,&node,delegate) is called, releases handles with Vm_Release_Node; consistent with a path-based node delegate removal helper. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.unsubscribe_node_changed_by_path",

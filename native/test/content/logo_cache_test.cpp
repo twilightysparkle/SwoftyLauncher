@@ -6,6 +6,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -394,6 +395,58 @@ int main()
               "malformed index lines are skipped");
         check(lc::Empties::parse(std::string(lc::CARRIERS_FORMAT) + "\nui/c.erp\t5\t6\n").known("ui/c.erp", {5, 6}),
               "a well-formed line after the format line is read");
+    }
+
+    {
+        Disk d;
+        d.put("ui/a.erp", "aaaa", 10 * SECOND);
+        d.put("ui/b.erp", "bb", 10 * SECOND);
+        d.put(DATABASES, "db", 10 * SECOND);
+        auto k = lc::key_archives(7, d.list(), {"ui/a.erp", DATABASES}, d.env(), {});
+        check(k.parts.count("ui/b.erp") && k.parts["ui/b.erp"] == "s2", "an unread archive is a size part");
+        check(k.parts.count("ui/a.erp") && k.parts["ui/a.erp"][0] == 'h', "a read archive is a hash part");
+    }
+
+    {
+        lc::Parts was = {
+            {"ui/a.erp", "s100"}, {"ui/b.erp", "h00000000000000aa"}, {"ui/gone.erp", "s5"}, {lc::LOGOS_PART, "0000000000000001"}};
+        lc::Parts back;
+        check(lc::parts_parse(lc::parts_text(was), back) && back == was, "the key parts come back from their text");
+        check(!lc::parts_parse("", back) && back.empty() && !lc::parts_parse("a\tb\n", back),
+              "text with no format line reads as no parts");
+        lc::Parts now = was;
+        check(lc::miss_reason(was, now).empty(), "equal parts name no change");
+        now["ui/a.erp"] = "s140";
+        check(lc::miss_reason(was, now) == "ui/a.erp size 100 -> 140", "a grown archive is named with its sizes");
+        now["ui/b.erp"] = "h00000000000000bb";
+        check(lc::miss_reason(was, now) == "ui/a.erp size 100 -> 140; ui/b.erp content changed",
+              "a rehashed input is named as changed content");
+        now.erase("ui/gone.erp");
+        now["ui/new.erp"] = "s9";
+        now[lc::LOGOS_PART] = "0000000000000002";
+        std::string many = lc::miss_reason(was, now);
+        check(many.find("and 2 more") != std::string::npos, "a long list is cut with a count of the rest: " + many);
+        check(lc::miss_reason(was, now, 9).find("ui/gone.erp is gone") != std::string::npos &&
+                  lc::miss_reason(was, now, 9).find("ui/new.erp is new") != std::string::npos &&
+                  lc::miss_reason(was, now, 9).find("logo set") != std::string::npos,
+              "added, removed and logo set changes are named");
+    }
+
+    {
+        std::map<std::string, std::vector<std::optional<std::string>>> a = {{"arr", {std::nullopt, std::string("xy")}}};
+        auto b = a;
+        check(lc::changes_hash(a) == lc::changes_hash(b), "the same changes hash the same");
+        b["arr"][1] = "xz";
+        check(lc::changes_hash(a) != lc::changes_hash(b), "a different slice hashes differently");
+        b = a;
+        b["arr"][0] = std::string();
+        check(lc::changes_hash(a) != lc::changes_hash(b), "an empty slice is not an absent one");
+        uint64_t h = lc::changes_hash(a);
+        check(lc::archive_key("ui/a.erp", "s1", h) == lc::archive_key("ui/a.erp", "s1", h), "an archive key is stable");
+        check(lc::archive_key("ui/a.erp", "s1", h) != lc::archive_key("ui/a.erp", "s2", h) &&
+                  lc::archive_key("ui/a.erp", "s1", h) != lc::archive_key("ui/b.erp", "s1", h) &&
+                  lc::archive_key("ui/a.erp", "s1", h) != lc::archive_key("ui/a.erp", "s1", h + 1),
+              "an archive key moves with its own state, its name and its changes");
     }
 
     std::printf("%s\n", failures ? "FAILED" : "all logo cache checks passed");

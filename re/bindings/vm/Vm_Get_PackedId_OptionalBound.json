@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1418973e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "vm",
   "proto": "void *Vm_Get_PackedId_OptionalBound(void *obj, void *out_opt)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141898bc0 (RacingPC lab re_groups/_decomp);xref:0x142239480",
-  "notes": "Optional variant of 0x141898960: when obj+100 flag is clear writes has_value=0 (out+4); otherwise resolves the same bound u16 property through the node chain at obj+0x48 and writes (low14 << 16) | top2 with has_value=1. Context from caller: hot-load setup selection."
+  "evidence": "decomp:re/decomp/1418973e0.c;xref:0x1592b2d58",
+  "notes": "Bound name. If byte self+100 is clear writes has_value=0 at out+4 and returns; otherwise walks the same node chain from self+0x48, resolves the same bound u16 property, writes out=(value&0x3fff)<<16 | value>>14 and has_value=1, then releases the refs. Body matches the binding record (optional variant of the packed-id getter). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "vm.get_packed_id_optional_bound",

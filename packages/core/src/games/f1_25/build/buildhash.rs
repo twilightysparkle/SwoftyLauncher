@@ -18,23 +18,53 @@ use crate::{Result, io_err};
 /// build, which moves their modified time without changing them.
 const CONTENT_STAMP_MAX: u64 = 1 << 20;
 
+/// Sources a build hook wrote, in an addon's data or cache folder, are stamped by their bytes up to this size:
+/// a hook that writes a texture or archive of a few MB on every build would otherwise give every build a new
+/// hash, so no build was ever reused. Reading them is cheap next to building again, and an unchanged file's
+/// digest is kept between builds.
+const HOOK_CONTENT_STAMP_MAX: u64 = 64 << 20;
+
+/// The largest source of `root` stamped by its bytes rather than its size and modified time.
+fn content_stamp_max(root: crate::asset::Root) -> u64 {
+    match root {
+        crate::asset::Root::Addon => CONTENT_STAMP_MAX,
+        crate::asset::Root::Data | crate::asset::Root::Cache => HOOK_CONTENT_STAMP_MAX,
+    }
+}
+
+/// Whether `path` is in an addon's data or cache folder of the launcher's data folder at `root`, where build
+/// hooks write.
+pub(super) fn hook_written(root: &Path, path: &Path) -> bool {
+    path.starts_with(root.join("addon-data")) || path.starts_with(root.join("cache").join("addons"))
+}
+
+/// The largest file keyed by its bytes: [`HOOK_CONTENT_STAMP_MAX`] for one a build hook wrote, else
+/// [`CONTENT_STAMP_MAX`].
+pub(super) fn digest_max(hook: bool) -> u64 {
+    if hook {
+        HOOK_CONTENT_STAMP_MAX
+    } else {
+        CONTENT_STAMP_MAX
+    }
+}
+
 /// The SHA-256 of a file small enough to be keyed by its bytes rather than its modified time; None for a
-/// larger file or a folder.
-pub(super) fn small_file_digest(path: &Path, meta: &std::fs::Metadata) -> Result<Option<String>> {
-    if !meta.is_file() || meta.len() > CONTENT_STAMP_MAX {
+/// larger file or a folder. `hook` raises the limit for a file a build hook wrote, as [`content_stamp_max`].
+pub(super) fn small_file_digest(path: &Path, meta: &std::fs::Metadata, hook: bool) -> Result<Option<String>> {
+    if !meta.is_file() || meta.len() > digest_max(hook) {
         return Ok(None);
     }
     let data = std::fs::read(path).map_err(io_err(path))?;
     Ok(Some(hex(&Sha256::digest(&data))))
 }
 
-/// What a source contributes to the build hash: a small file's digest, else its size and modified time. A
-/// folder is its files, which the caller stamps one by one.
-fn source_stamp(path: &Path, meta: &std::fs::Metadata, digests: &mut Digests) -> Result<Vec<u8>> {
+/// What a source contributes to the build hash: the digest of a file of at most `max` bytes, else its size and
+/// modified time. A folder is its files, which the caller stamps one by one.
+fn source_stamp(path: &Path, meta: &std::fs::Metadata, max: u64, digests: &mut Digests) -> Result<Vec<u8>> {
     if meta.is_dir() {
         return Ok(b"dir".to_vec());
     }
-    Ok(match meta.is_file() && meta.len() <= CONTENT_STAMP_MAX {
+    Ok(match meta.is_file() && meta.len() <= max {
         true => format!("{}|sha256 {}", meta.len(), digests.sha256(path, meta)?),
         false => format!("{}|{:?}", meta.len(), meta.modified().ok()),
     }
@@ -105,14 +135,15 @@ impl BuildHash {
         for src in ops.iter().flat_map(AssetOp::sources) {
             let path = src.resolve(&super::source_dir(store, addon, src.root))?;
             if !stamps.contains_key(&path) {
+                let max = content_stamp_max(src.root);
                 let meta = std::fs::metadata(&path).map_err(io_err(&path))?;
-                let mut stamp = source_stamp(&path, &meta, &mut self.1)?;
+                let mut stamp = source_stamp(&path, &meta, max, &mut self.1)?;
                 if meta.is_dir() {
                     for (rel, p) in loader_files(&path)? {
                         let meta = std::fs::metadata(&p).map_err(io_err(&p))?;
                         stamp.extend_from_slice(rel.as_bytes());
                         stamp.extend_from_slice(b"|");
-                        stamp.extend_from_slice(&source_stamp(&p, &meta, &mut self.1)?);
+                        stamp.extend_from_slice(&source_stamp(&p, &meta, max, &mut self.1)?);
                     }
                 }
                 stamps.insert(path.clone(), stamp);

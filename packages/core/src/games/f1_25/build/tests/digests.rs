@@ -155,8 +155,8 @@ fn kept_digests_leave_the_build_hash_as_reading_every_source_makes_it() {
     let (plain, _) = hashed(false);
     assert_eq!(
         hashed(true),
-        (plain, 1),
-        "a.json is read once, though two ops name it"
+        (plain, 2),
+        "a.json is read once, though two ops name it, and big.bin, a hook's output, is keyed by its bytes"
     );
     assert_eq!(hashed(true), (plain, 0));
     std::thread::sleep(Duration::from_millis(50));
