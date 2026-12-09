@@ -111,6 +111,26 @@ pub fn end_step() {
     }
 }
 
+/// Times consecutive steps of one function: each [`Laps::lap`] adds the time since the last one to the phase
+/// it names, as [`time_part`] does. Temporary, for finding slow build steps.
+pub struct Laps(Instant);
+
+impl Laps {
+    pub fn start() -> Self {
+        Self(Instant::now())
+    }
+
+    pub fn lap(&mut self, name: &'static str) {
+        let took = self.0.elapsed();
+        self.0 = Instant::now();
+        let mut sums = SUMS.lock().unwrap_or_else(|e| e.into_inner());
+        match sums.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, t)) => *t += took,
+            None => sums.push((name, took)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,25 +183,5 @@ mod tests {
             step_phase("applying kizi.ai-tweaks")
         );
         assert_eq!(step_phase("writing a.erp"), "build.write");
-    }
-}
-
-/// Times consecutive steps of one function: each [`Laps::lap`] adds the time since the last one to the phase
-/// it names, as [`time_part`] does. Temporary, for finding slow build steps.
-pub struct Laps(Instant);
-
-impl Laps {
-    pub fn start() -> Self {
-        Self(Instant::now())
-    }
-
-    pub fn lap(&mut self, name: &'static str) {
-        let took = self.0.elapsed();
-        self.0 = Instant::now();
-        let mut sums = SUMS.lock().unwrap_or_else(|e| e.into_inner());
-        match sums.iter_mut().find(|(n, _)| *n == name) {
-            Some((_, t)) => *t += took,
-            None => sums.push((name, took)),
-        }
     }
 }
