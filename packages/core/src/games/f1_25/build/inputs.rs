@@ -70,7 +70,7 @@ pub(super) fn stamp_resume_list(
     }
     let careers = crate::stdlib::careers::data_path(data);
     let stamp = match careers.is_file() {
-        true => sha256_file(&careers)?,
+        true => careers_stamp(&careers)?,
         false => "absent".to_owned(),
     };
     let ids = match crate::stdlib::reports::found(data, Some(&game.dir), crate::stdlib::reports::IDS) {
@@ -91,6 +91,29 @@ pub(super) fn stamp_resume_list(
     }
     hash.update(format!("resume list|{stamp}|{ids}|{};", saved.state()));
     Ok(Some(saved))
+}
+
+/// Fields of a career in the careers file that the core rewrites at the end of every session, even when no
+/// career was played: they say when the list was last read, which no build output shows.
+const CAREER_LISTING_FIELDS: [&str; 2] = ["listed_at", "listed_session"];
+
+/// The SHA-256 of the careers file without [`CAREER_LISTING_FIELDS`], so a session that only listed the
+/// careers leaves the build hash as it was; the file's bytes when it isn't the JSON expected.
+fn careers_stamp(path: &std::path::Path) -> Result<String> {
+    use sha2::Digest;
+    let bytes = std::fs::read(path).map_err(crate::io_err(path))?;
+    let Ok(mut doc) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return Ok(crate::game_folder::baseline::hex(&sha2::Sha256::digest(&bytes)));
+    };
+    if let Some(careers) = doc.get_mut("careers").and_then(serde_json::Value::as_array_mut) {
+        for career in careers.iter_mut().filter_map(serde_json::Value::as_object_mut) {
+            for field in CAREER_LISTING_FIELDS {
+                career.remove(field);
+            }
+        }
+    }
+    let canonical = serde_json::to_vec(&doc).expect("serialisable");
+    Ok(crate::game_folder::baseline::hex(&sha2::Sha256::digest(&canonical)))
 }
 
 impl Inputs {
@@ -374,4 +397,44 @@ pub(super) fn source_digests_path(store: &crate::store::Store, profile: &str) ->
         .join("profiles")
         .join(profile)
         .join("source-digests.json")
+}
+
+#[cfg(test)]
+mod careers_stamp_tests {
+    use super::careers_stamp;
+
+    fn stamp_of(text: &str) -> String {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "swofty-careers-stamp-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("index.json");
+        std::fs::write(&path, text).unwrap();
+        let stamp = careers_stamp(&path).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        stamp
+    }
+
+    #[test]
+    fn a_session_that_only_listed_the_careers_keeps_the_stamp() {
+        let before = r#"{"version":1,"careers":[{"career":"a","last_played":5,"listed_at":100,"listed_session":"90"}]}"#;
+        let after = r#"{"version":1,"careers":[{"career":"a","last_played":5,"listed_at":200,"listed_session":"190"}]}"#;
+        assert_eq!(stamp_of(before), stamp_of(after));
+    }
+
+    #[test]
+    fn a_career_played_again_changes_the_stamp() {
+        let before = r#"{"version":1,"careers":[{"career":"a","last_played":5,"listed_at":100}]}"#;
+        let after = r#"{"version":1,"careers":[{"career":"a","last_played":6,"listed_at":100}]}"#;
+        assert_ne!(stamp_of(before), stamp_of(after));
+    }
+
+    #[test]
+    fn a_file_that_isnt_json_is_stamped_by_its_bytes() {
+        assert_ne!(stamp_of("not json"), stamp_of("not json!"));
+    }
 }
