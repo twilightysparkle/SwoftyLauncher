@@ -597,18 +597,7 @@ inline std::vector<PoolScan> scan_wear_pools(const std::function<std::optional<s
     out.push_back(std::move(looks));
     PoolScan drivers{"driver.identity", DRIVERS, 208, 16382, {}, {}};
     top_of(drivers, std::string(DRIVERS) + ".driver_", count(DRIVERS, "driver"), "stat_id");
-    int64_t run = -1;
-    for (int64_t i = 208; i <= 16383; i++) {
-        bool free = i <= 16382 && i != 254 && (i & 0xff) != 0xff && !drivers.used.count(i);
-        if (free && run < 0)
-            run = i;
-        if (!free && run >= 0) {
-            drivers.holes.push_back({run, i - 1});
-            run = -1;
-        }
-    }
-    drivers.lo = drivers.holes.empty() ? 16383 : drivers.holes.front().first;
-    drivers.hi = drivers.holes.empty() ? 16382 : drivers.holes.back().second;
+    set_holes(drivers, 208, 16382, [](int64_t i) { return i != 254 && (i & 0xff) != 0xff; });
     out.push_back(std::move(drivers));
     PoolScan kits{"wearable.season_set", KIT_YEARS, 0, 255, {}, {}};
     int64_t ktop = -1;

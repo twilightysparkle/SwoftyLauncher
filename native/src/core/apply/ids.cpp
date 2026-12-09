@@ -422,7 +422,7 @@ std::string Store::pool_text_locked(const std::string &registry) const
     if (it == pools_.end())
         return "no pool";
     if (it->second.ranges.empty())
-        return "pool (no id above the highest the game database holds)";
+        return "pool (no free id the game database leaves)";
     std::string s = "pool ";
     bool first = true;
     for (auto &[lo, hi] : it->second.ranges) {

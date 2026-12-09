@@ -28,6 +28,26 @@ inline rows::Base base_over(const gvdb::File &file, std::shared_ptr<const OlderE
     };
 }
 
+inline std::string pool_text(const PoolScan &scan)
+{
+    if (scan.holes.empty())
+        return (scan.lo <= scan.hi ? std::to_string(scan.lo) + "-" + std::to_string(scan.hi) : std::string("none")) + " (" +
+               scan.table + " holds ids to " + std::to_string(scan.lo - 1) + ")";
+    std::string ranges;
+    int64_t free = 0;
+    std::size_t shown = 0;
+    for (auto &[lo, hi] : scan.holes) {
+        free += hi - lo + 1;
+        if (shown++ < 6)
+            ranges +=
+                (ranges.empty() ? "" : ", ") + (lo == hi ? std::to_string(lo) : std::to_string(lo) + "-" + std::to_string(hi));
+    }
+    if (shown > 6)
+        ranges += ", +" + std::to_string(shown - 6) + " more";
+    return ranges + " (" + std::to_string(free) + " free; " + scan.table + " holds " + std::to_string(scan.used.size()) +
+           " ids, highest " + std::to_string(scan.used.empty() ? -1 : scan.used.rbegin()->first) + ")";
+}
+
 // The pools the database leaves for stat ids, the pinned and settled ids, and the records each pooled registry
 // holds now. The pool lines are for the report; the settle lines go to `log` as they come.
 inline std::map<std::string, PoolScan> boot_ids(registry::Store &st, ids::Store &ids, const rows::Base &base,
@@ -51,9 +71,7 @@ inline std::map<std::string, PoolScan> boot_ids(registry::Store &st, ids::Store 
             if (scan.registry == spec.registry)
                 pool.cap = spec.cap;
         ids.define_pool(scan.registry, pool);
-        lines.push_back("stat-id pool for " + scan.registry + ": " +
-                        (scan.lo <= scan.hi ? std::to_string(scan.lo) + "-" + std::to_string(scan.hi) : std::string("none")) +
-                        " (" + scan.table + " holds ids to " + std::to_string(scan.lo - 1) + ")");
+        lines.push_back("stat-id pool for " + scan.registry + ": " + pool_text(scan));
         scans[scan.registry] = std::move(scan);
     }
     lines.push_back(box_worlds ? "box worlds on: a box with more teams than its world has garages gets a season and a "

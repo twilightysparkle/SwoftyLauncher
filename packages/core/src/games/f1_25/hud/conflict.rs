@@ -82,6 +82,13 @@ pub enum Kind {
         slots: usize,
         off: Vec<String>,
     },
+    /// The composed UI file `Conflict::resource` is past what the game can address in one `!pkg`
+    /// (`walk::PKG_LIMIT`): it holds `bytes`. `off` are the addons that bring it inside on their own.
+    Package {
+        bytes: usize,
+        parts: Vec<(String, usize)>,
+        off: Vec<String>,
+    },
     /// The anim string table of `scene`, sorted, ends at `last`, past every name a record can add:
     /// another addon's copy of the scene added anim names of its own.
     Clips { scene: String, last: String },
@@ -109,7 +116,7 @@ impl Conflict {
     pub fn node(&self) -> Option<&str> {
         match &self.kind {
             Kind::Shown { node, .. } => Some(node),
-            Kind::Preview { .. } | Kind::Walk { .. } | Kind::Clips { .. } => None,
+            Kind::Preview { .. } | Kind::Walk { .. } | Kind::Package { .. } | Kind::Clips { .. } => None,
         }
     }
 
@@ -136,6 +143,16 @@ impl Conflict {
                 screens::board_of(screen),
                 super::walk::SLOT_LIMIT
             ),
+            Kind::Package { bytes, .. } => format!(
+                "{ours} {} {} too big for the game: {bytes} bytes, and the game can address only {} bytes of one UI file, so it stays on the health warning screen at start and never reaches the menu",
+                if self.addons.len() > 1 {
+                    "together make"
+                } else {
+                    "makes"
+                },
+                file_of(&self.resource),
+                super::walk::PKG_LIMIT
+            ),
             Kind::Clips { scene, .. } => format!(
                 "{theirs} and {ours} both animate {}, and {theirs}'s animation names leave none after them for {ours}",
                 match shown_on(&uipre_of(scene)) {
@@ -154,6 +171,10 @@ impl Conflict {
             Kind::Walk { board, instances, .. } => {
                 format!("the board holds {instances} host scenes, {board} walk slots in all")
             }
+            Kind::Package { .. } => format!(
+                "{} is made of every HUD add-on's templates",
+                short(&self.resource)
+            ),
             Kind::Clips { last, .. } => format!("{theirs}'s anim string table ends at {last}"),
         }
     }
@@ -167,6 +188,15 @@ impl std::fmt::Display for Conflict {
         };
         let theirs = "another addon";
         write!(f, "{} ({})", self.text(&ours, theirs), self.detail(theirs))
+    }
+}
+
+/// What the player calls the composed UI file `resource`.
+fn file_of(resource: &str) -> String {
+    match resource {
+        super::dials::TEMPLATE => "the HUD's template file".into(),
+        super::dials::SPECTATOR => "the spectator HUD's template file".into(),
+        other => format!("the UI file {}", short(other)),
     }
 }
 

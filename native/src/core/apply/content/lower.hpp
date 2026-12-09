@@ -242,6 +242,7 @@ inline std::optional<int64_t> stat_of(const StatIds &stat, const char *registry,
 }
 
 inline constexpr int64_t VEHICLE_PACKAGE_MAX = 254;
+inline constexpr int64_t VEHICLE_PACKAGE_POOL_FIRST = 59;
 // The game keeps a vehicle id in the high word of its (id << 16) | kind keys and in 14 bits where it packs one
 // (0x3fff means none), as it does a driver id, so vehicle ids run to 16382 like driver ids.
 inline constexpr int64_t VEHICLE_STAT_MAX = 16382;
@@ -1104,7 +1105,9 @@ inline void lower_box(const std::string &id, const Value &rec, const Lookup &loo
 }
 
 // The stat-id pools of the content registries: the ids above every row the table holds when the game loads, up to
-// the table's ceiling, and the rows that hold each id below it.
+// the table's ceiling, and the rows that hold each id below it. The vehicle.package pool is instead every id from
+// VEHICLE_PACKAGE_POOL_FIRST (above the game's own packages, so below it stays untouched) up to the ceiling that no row
+// holds, so an addon that pins ids at the top (ByDaniX 2010 holds 230 to 254) leaves the ids under them.
 struct PoolSpec {
     const char *registry, *table, *row, *field;
     int64_t cap;
@@ -1130,6 +1133,23 @@ struct PoolScan {
     std::vector<std::pair<int64_t, int64_t>> holes;
 };
 
+inline void set_holes(PoolScan &scan, int64_t first, int64_t last, const std::function<bool(int64_t)> &usable)
+{
+    scan.holes.clear();
+    int64_t run = -1;
+    for (int64_t i = first; i <= last + 1; i++) {
+        bool free = i <= last && usable(i) && !scan.used.count(i);
+        if (free && run < 0)
+            run = i;
+        if (!free && run >= 0) {
+            scan.holes.push_back({run, i - 1});
+            run = -1;
+        }
+    }
+    scan.lo = scan.holes.empty() ? last + 1 : scan.holes.front().first;
+    scan.hi = scan.holes.empty() ? last : scan.holes.back().second;
+}
+
 inline std::vector<PoolScan> scan_pools(const std::function<std::optional<std::string>(const std::string &)> &text)
 {
     std::vector<PoolScan> out;
@@ -1150,6 +1170,8 @@ inline std::vector<PoolScan> scan_pools(const std::function<std::optional<std::s
         }
         scan.lo = top + 1;
         scan.hi = spec.cap;
+        if (std::string_view(spec.registry) == "vehicle.package")
+            set_holes(scan, VEHICLE_PACKAGE_POOL_FIRST, spec.cap, [](int64_t) { return true; });
         out.push_back(std::move(scan));
     }
     return out;

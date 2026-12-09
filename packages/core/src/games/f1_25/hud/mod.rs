@@ -85,6 +85,8 @@ pub struct Output {
     pub lines: Vec<String>,
     /// The standings board makes HUD customisation's tree too big.
     pub editor: Option<walk::EditorOver>,
+    /// The bytes of the composed `hud_dynamic_templates.ui`.
+    pub template_bytes: usize,
 }
 
 impl Output {

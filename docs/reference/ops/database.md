@@ -345,7 +345,7 @@ When the next id above the table's highest would pass it, the copy gets the lowe
 swofty.classic-seasons-2021: add-row entrants.vehicles.vehicle_packages.vehicle_package_122 (from entrants.vehicles.vehicle_packages.vehicle_package[_metadata_=f1_2025]): stat_id 83 (the source's is 24; 255 is above 254, the highest the game reads)
 ```
 
-When no id is free and no addon the build leaves out keeps one, the `add-row` fails like any op that can't apply. The core allocates registry vehicle packages and entrant lists above the highest id the database ops leave in the table, and registry drivers from the free ids in 208 to 16382, never 254, 255 or an id whose low byte is 0xff ([Stat ids](/std/registry#stat-ids)). An explicit `stat_id` near the ceiling leaves the registry fewer ids.
+When no id is free and no addon the build leaves out keeps one, the `add-row` fails like any op that can't apply. The core allocates registry vehicle packages from the free ids in 59 to 254 (the ids under 59 are the game's own and stay untouched, so a package that sits at 254, as ByDaniX 2010's do, leaves the ids below it), registry entrant lists above the highest id the database ops leave in the table, and registry drivers from the free ids in 208 to 16382, never 254, 255 or an id whose low byte is 0xff ([Stat ids](/std/registry#stat-ids)). An explicit `stat_id` near the ceiling leaves the registry fewer ids.
 
 A `stat_id` in `set` wins, unless a row an addon added earlier in the build holds that id. The copy then gets an id of its own ([Kept ids](#kept-ids)) that no addon later in the load order sets on a row it adds, references to it by label follow, a `[stat_id=<id>]` selector later in the same file finds the copy, and the build warns with both addons and both ids:
 

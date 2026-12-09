@@ -29,6 +29,12 @@ pub const RACE_REST: usize = 17_500;
 /// slots, three boards of two 10,915-slot host scene instances and 816 more.
 pub const EDITOR_BOARDS: usize = 3;
 pub const EDITOR_REST: usize = 816;
+/// The most bytes of one `!pkg` UI file the game can address: a chunk reference keeps 23 bits of
+/// offset (`ui_system.md` section 11.4), so a file past 8 MiB wraps to its own start. Field logs show
+/// boots stopping on the health warning screen with composed HUD template files past this size
+/// (8,760,000 bytes of `hud_dynamic_templates.ui` on the box's repro); that this size is what the game
+/// waits on is a reading of those logs and the 23-bit reference, not a traced fault.
+pub const PKG_LIMIT: usize = 0x80_0000;
 
 /// What a subtree costs the walk.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -1,3 +1,4 @@
+#include "core/apply/content/boot_ahead.hpp"
 #include "core/apply/content/boot.hpp"
 #include "core/apply/ids.hpp"
 
@@ -47,7 +48,9 @@ static void load_pool(const content::PoolScan &scan)
 {
     ids::store().clear();
     ids::Pool pool;
-    if (scan.lo <= scan.hi)
+    if (!scan.holes.empty())
+        pool.ranges = scan.holes;
+    else if (scan.lo <= scan.hi)
         pool.ranges.push_back({scan.lo, scan.hi});
     ids::store().define_pool(scan.registry, pool);
     ids::store().hold(scan.registry, scan.used);
@@ -94,7 +97,7 @@ int main()
         load_pool(scan);
         ids::Result r = ids::store().allocate("vehicle.package", id, "2026-11-06");
         check(r.id < 0 && r.how == "full", "an unpinned package finds no id in the empty pool");
-        check(r.line.find("the pool  is") == std::string::npos && r.line.find("no id above the highest") != std::string::npos,
+        check(r.line.find("the pool  is") == std::string::npos && r.line.find("no free id") != std::string::npos,
               "and the refusal names the pool instead of printing an empty name");
         content::Plan p;
         content::lower_vehicle_package(id, package(), p, allocator());
@@ -105,11 +108,71 @@ int main()
     }
     {
         content::PoolScan scan = scan_of(table_with({0, 1, 2, 70, 138}));
-        check(scan.lo == 139 && scan.hi == 254, "a table with room leaves the ids above its highest");
+        check(scan.lo == 59 && scan.hi == 254 && scan.holes.size() == 3,
+              "a table with room leaves the ids from 59 up that no row holds");
         load_pool(scan);
         content::Plan p;
         content::lower_vehicle_package(id, package(), p, allocator());
-        check(p.refused == 0 && p.ops.size() == 2 && wrote_stat_id(p, 139), "an unpinned package takes the first free id, 139");
+        check(p.refused == 0 && p.ops.size() == 2 && wrote_stat_id(p, 59), "an unpinned package takes the first free id, 59");
+    }
+    std::vector<int64_t> stock;
+    for (int64_t i = 2; i <= 58; i++)
+        stock.push_back(i);
+    {
+        content::PoolScan scan = scan_of(table_with(stock));
+        check(scan.holes.size() == 1 && scan.holes[0] == std::make_pair<int64_t, int64_t>(59, 254),
+              "the stock table leaves 59 to 254, as before");
+        load_pool(scan);
+        ids::Result a = ids::store().allocate("vehicle.package", id, "2026-11-06");
+        ids::Result b = ids::store().allocate("vehicle.package", id + "2", "2026-11-06");
+        check(a.id == 59 && b.id == 60, "and a fresh profile gets 59, 60 in order");
+    }
+    {
+        std::vector<int64_t> pinned = stock;
+        for (int64_t i = 230; i <= 254; i++)
+            pinned.push_back(i);
+        content::PoolScan scan = scan_of(table_with(pinned));
+        check(scan.holes.size() == 1 && scan.holes[0] == std::make_pair<int64_t, int64_t>(59, 229),
+              "ids pinned at 230 to 254 leave 59 to 229");
+        check(scan.lo == 59 && scan.hi == 229, "and the pool's bounds say so");
+        load_pool(scan);
+        content::Plan p;
+        content::lower_vehicle_package(id, package(), p, allocator());
+        check(p.refused == 0 && wrote_stat_id(p, 59), "a package then takes 59 instead of being refused");
+        check(apply::content::pool_text(scan).find("59-229 (171 free;") == 0 &&
+                  apply::content::pool_text(scan).find("highest 254") != std::string::npos,
+              "and the pool line gives the free count and the table's highest id");
+    }
+    {
+        content::PoolScan scan = scan_of(table_with({2, 3, 6, 58}));
+        check(scan.holes.size() == 1 && scan.holes[0].first == 59, "a hole inside the stock range (4, 5, 7 to 57) is not used");
+    }
+    {
+        content::PoolScan scan = scan_of(table_with({2, 58, 60, 61, 70}));
+        check(scan.holes.size() == 3 && scan.holes[0] == std::make_pair<int64_t, int64_t>(59, 59) &&
+                  scan.holes[1] == std::make_pair<int64_t, int64_t>(62, 69) && scan.holes[2].first == 71,
+              "holes above 58 between rows are used");
+        load_pool(scan);
+        ids::Result a = ids::store().allocate("vehicle.package", id, "2026-11-06");
+        ids::Result b = ids::store().allocate("vehicle.package", id + "2", "2026-11-06");
+        check(a.id == 59 && b.id == 62, "and are handed out lowest first");
+    }
+    {
+        load_pool(scan_of(table_with(stock)));
+        ids::store().pin("vehicle.package", "other/pkg", 59, "2026-11-06");
+        ids::Result r = ids::store().allocate("vehicle.package", id, "2026-11-06");
+        check(r.id == 60, "an id ids.json already gave to another record is skipped");
+    }
+    {
+        std::vector<int64_t> top;
+        for (int64_t i = 59; i <= 254; i++)
+            top.push_back(i);
+        content::PoolScan scan = scan_of(table_with(top));
+        check(scan.holes.empty() && scan.lo == 255 && scan.hi == 254,
+              "a table that holds every id from 59 up leaves no pool, whatever is free below");
+        load_pool(scan);
+        ids::Result r = ids::store().allocate("vehicle.package", id, "2026-11-06");
+        check(r.id < 0 && r.how == "full" && r.line.find("refused") != std::string::npos, "and a package is refused as before");
     }
     {
         std::map<std::string, std::string> db = table_with({0, 1, 2, 150});

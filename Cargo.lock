@@ -8234,7 +8234,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-addon"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "semver",
  "serde",
@@ -8245,7 +8245,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-ads"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "open",
  "serde",
@@ -8257,7 +8257,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-ads-helper"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "gtk",
  "swofty-ads",
@@ -8266,14 +8266,14 @@ dependencies = [
 
 [[package]]
 name = "swofty-builtins"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "swofty-addon",
 ]
 
 [[package]]
 name = "swofty-cli"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "anyhow",
  "clap",
@@ -8289,7 +8289,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-core"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "aes 0.9.4",
  "aws-lc-rs",
@@ -8319,7 +8319,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-formats"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "aes 0.9.4",
  "bcdec_rs",
@@ -8330,14 +8330,14 @@ dependencies = [
 
 [[package]]
 name = "swofty-i18n"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "swofty-launcher"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8377,7 +8377,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-preview"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "image",
  "pollster 1.0.3",
@@ -8393,11 +8393,11 @@ dependencies = [
 
 [[package]]
 name = "swofty-sdk"
-version = "1.10.124"
+version = "1.10.125"
 
 [[package]]
 name = "swofty-shaders"
-version = "1.10.124"
+version = "1.10.125"
 dependencies = [
  "serde",
  "serde_json",
