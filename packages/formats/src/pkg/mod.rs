@@ -52,10 +52,18 @@ pub fn is_pkg(data: &[u8]) -> bool {
 
 impl Pkg {
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        if let Some(out) = self.write(self.layout.as_ref())? {
+        self.to_bytes_with(false)
+    }
+
+    pub fn to_bytes_shared(&self) -> Result<Vec<u8>> {
+        self.to_bytes_with(true)
+    }
+
+    fn to_bytes_with(&self, share: bool) -> Result<Vec<u8>> {
+        if let Some(out) = self.write(self.layout.as_ref(), share)? {
             return Ok(out);
         }
-        Ok(self.write(None)?.expect("a canonical layout always fits"))
+        Ok(self.write(None, share)?.expect("a canonical layout always fits"))
     }
 }
 

@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::fingerprint::{self, Fingerprint};
-use super::types::{FixStep, GameStatus, HostPrint, RoomSettings, RoomSummary, SessionState};
+use super::types::{Career, FixStep, GameStatus, HostPrint, RoomSettings, RoomSummary, SessionState};
 use crate::catalog::{self, Addon};
 use crate::install::Game;
 use crate::online::modules::library::{Hooks, Library};
@@ -233,6 +233,29 @@ fn read<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Stri
 /// The public sessions, for the signed-in session `token`.
 pub fn rooms(token: &str) -> Result<Vec<RoomSummary>, String> {
     read("rooms.list", json!({ "token": token }))
+}
+
+/// The signed-in player's 2-player careers. A module from before career rooms has no such request and a server
+/// from before them has no such list: both answer with an error, which is how the launcher tells.
+pub fn careers(token: &str) -> Result<Vec<Career>, String> {
+    read("careers.list", json!({ "token": token })).map(listed_careers)
+}
+
+/// The careers of a `careers.list` answer. An entry that doesn't read is left out.
+fn listed_careers(listed: Vec<Value>) -> Vec<Career> {
+    listed
+        .into_iter()
+        .filter_map(|career| serde_json::from_value(career).ok())
+        .collect()
+}
+
+/// Deletes a career the signed-in player started. The server refuses anyone else, and the error is its sentence.
+pub fn delete_career(token: &str, career_id: &str) -> Result<(), String> {
+    call(
+        "careers.delete",
+        json!({ "token": token, "career_id": career_id }),
+    )
+    .map(|_| ())
 }
 
 /// What the game last reported; with `ask`, the game is asked when it has reported nothing.
@@ -807,6 +830,114 @@ mod tests {
         broken["steps"] = json!([{"state": "done"}]);
         let view = View::read(broken).expect("steps that don't read leave the state readable");
         assert!(view.state.steps.is_empty());
+    }
+
+    #[test]
+    fn a_race_room_is_asked_for_as_before_and_a_career_room_names_its_mode_and_career() {
+        use super::super::types::{CAREER_PLAYERS, RoomMode};
+        let race = RoomSettings {
+            name: Some("Sunday league".into()),
+            ..RoomSettings::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&race).unwrap(),
+            json!({"name": "Sunday league", "public": true, "max_members": 20, "category": "f1-2026"}),
+            "a module from before career rooms reads these settings"
+        );
+        let new = RoomSettings::career(Some("Co-op".into()), None);
+        assert_eq!(
+            serde_json::to_value(&new).unwrap(),
+            json!({"name": "Co-op", "public": false, "max_members": 2, "category": "f1-2026", "mode": "career"})
+        );
+        assert_eq!(new.max_members, CAREER_PLAYERS);
+        let resumed = serde_json::to_value(RoomSettings::career(None, Some("4411".into()))).unwrap();
+        assert_eq!(resumed["career_id"], json!("4411"));
+        assert_eq!(resumed["mode"], json!("career"));
+        assert_eq!(resumed["public"], json!(false), "a career room is never listed");
+        let read: RoomSettings = serde_json::from_value(serde_json::to_value(&race).unwrap()).unwrap();
+        assert_eq!((read.mode, read.career_id), (RoomMode::Race, None));
+    }
+
+    #[test]
+    fn a_room_reads_its_mode_and_career_and_is_a_race_room_without_them() {
+        use super::super::types::{RoomInfo, RoomMode};
+        let listed = |extra: Value| {
+            let mut doc = json!({"code": "F1-7KQ2MX", "name": "Sunday league", "host": {"id": "u1", "name": "Ana"},
+                                 "members": 1, "max_members": 2, "category": "f1-2026"});
+            for (key, value) in extra.as_object().unwrap() {
+                doc[key.as_str()] = value.clone();
+            }
+            serde_json::from_value::<RoomSummary>(doc).unwrap().mode
+        };
+        assert_eq!(
+            listed(json!({})),
+            RoomMode::Race,
+            "a module from before career rooms"
+        );
+        assert_eq!(listed(json!({"mode": "race"})), RoomMode::Race);
+        assert_eq!(listed(json!({"mode": "career"})), RoomMode::Career);
+        assert_eq!(
+            listed(json!({"mode": "league"})),
+            RoomMode::Race,
+            "a mode this launcher doesn't know"
+        );
+        assert_eq!(listed(json!({"mode": null})), RoomMode::Race);
+
+        let room = |extra: Value| {
+            let mut doc = json!({"code": "F1-7KQ2MX", "name": "Co-op", "public": false, "category": "f1-2026",
+                                 "max_members": 2, "started": false, "host": "u1"});
+            for (key, value) in extra.as_object().unwrap() {
+                doc[key.as_str()] = value.clone();
+            }
+            serde_json::from_value::<RoomInfo>(doc).unwrap()
+        };
+        let old = room(json!({}));
+        assert!(!old.is_career() && old.career_id.is_none());
+        let new = room(json!({"mode": "career", "career_id": null}));
+        assert!(new.is_career() && new.career_id.is_none());
+        assert_eq!(
+            room(json!({"mode": "career", "career_id": "4411"}))
+                .career_id
+                .as_deref(),
+            Some("4411")
+        );
+        assert_eq!(
+            room(json!({"mode": "career", "career_id": 4411}))
+                .career_id
+                .as_deref(),
+            Some("4411"),
+            "the game's own number"
+        );
+        assert_eq!(room(json!({"mode": "career", "career_id": ""})).career_id, None);
+    }
+
+    #[test]
+    fn the_listed_careers_read_with_what_the_server_leaves_out_and_skip_what_does_not_read() {
+        let careers = listed_careers(vec![
+            json!({"career_id": "4411", "created_at": 1796000000, "updated_at": 1796700000,
+                   "version": 12, "owner": "u1", "owned": true, "room": "F1-7KQ2MX", "type": "contracts",
+                   "later": true,
+                   "members": [{"user_id": "u1", "name": "Ana", "avatar": "https://a/1.png"},
+                               {"user_id": "u2", "name": "Max"}]}),
+            json!({"career_id": "7", "owner": "u2", "members": []}),
+            json!({"owner": "u1"}),
+            json!("not a career"),
+        ]);
+        assert_eq!(careers.len(), 2);
+        let first = &careers[0];
+        assert_eq!((first.career_id.as_str(), first.version), ("4411", 12));
+        assert_eq!(first.kind.as_deref(), Some("contracts"));
+        assert_eq!(first.room.as_deref(), Some("F1-7KQ2MX"));
+        assert_eq!(first.members[1].name, "Max");
+        assert_eq!(first.members[1].avatar, None);
+        assert!(first.owned);
+        let bare = &careers[1];
+        assert_eq!(
+            (bare.updated_at, bare.version, bare.kind.as_deref()),
+            (0, 0, None)
+        );
+        assert!(bare.room.is_none() && bare.members.is_empty());
+        assert!(!bare.owned, "a server that doesn't say");
     }
 
     #[test]

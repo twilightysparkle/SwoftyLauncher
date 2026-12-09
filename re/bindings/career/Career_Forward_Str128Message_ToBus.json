@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1416737a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Forward_Str128Message_ToBus(void *self, const void *msg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141674d90 (RacingPC lab re_groups/_decomp);xref:0x1416752d0",
-  "notes": "Copies a message object (vtable 0x14565c070, two qwords at +8/+0x10, an inline 128-char string at +0x30..+0xc4, and an optional vector of shared pointers at +0xd0..+0xe0 guarded by flag +0xe8) to the stack and posts it with Ne_Post_BusMessage on the bus at self+8, then releases the copied shared pointers."
+  "evidence": "decomp:re/decomp/1416737a0.c;xref:0x1592ae51c",
+  "notes": "Bound name. Body copies a message (vtable 0x14565a070, qwords at +8/+0x10, inline 128-char string +0x30..+0xc4, optional shared-ptr vector +0xd0..) to the stack, calls Ne_Post_BusMessage on bus at this+8, then releases the copied shared pointers. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.forward_str128_message_to_bus",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141674d90",
   "twin": "made on steam-26566308; the target 0x141674d90 is KB 0x1416737a0: Ne_InternedString_ManageB (0x16689d0) and Career_Bind_FacilityUpgradeNameStrings (0x16752d0) on either side both sit 0x15f0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Forward_Str128Message_ToBus",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1416737a0.c",
+   "notes": "V28358 Copies message fields incl. inline str128 and optional vector, posts via Ne_Post_BusMessage, releases refs."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

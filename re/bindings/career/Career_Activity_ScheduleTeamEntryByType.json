@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141269420",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Activity_ScheduleTeamEntryByType(void *activity_mgr, uint32_t team_id, uint32_t day, char type)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141269a60 (RacingPC lab re_groups/_decomp);xref:0x1411050f0",
-  "notes": "In the current activity record (array +0x410 stride 0x80, index +0x428) finds the 0xd8-byte team block at +0x60..+0x68 matching team_id, finds the entry definition in the hash map +0x378/+0x380 whose byte +0x10 == type, checks def flags +0x60 against (isMyTeam+1), creates an entry (team vt+0x8 / vt+0x10 with def id +0x8 and day) and inserts it into the team list at +0x50..+0x58 before the first entry whose day (u16 +0xa) >= day, then re-sorts the list."
+  "evidence": "decomp:re/decomp/141269420.c;xref:0x1592a3a70",
+  "notes": "Record row kept. Same flow as Kind1B twin but def kind byte is param_4 (type). Matches name."
  },
  "signature": {
   "id": "career.activity_schedule_team_entry_by_type",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141269a60",
   "twin": "made on steam-26566308; the target 0x141269a60 is KB 0x141269420: Career_Calendar_IgnoreActivitiesInRange (0x1268910) and Career_Check_RecordSetContainsKind (0x126d820) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Activity_ScheduleTeamEntryByType",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141269420.c",
+   "notes": "V27259 Same body with kind passed as param_4 (vector +0x60); finds def of that kind and adds team entry for the id."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

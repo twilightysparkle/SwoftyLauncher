@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1405effa0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ai",
   "proto": "void Ai_Update_CarPairRecords_Parallel(void *cars)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1405effe0 (RacingPC lab re_groups/_decomp);xref:0x140605410",
-  "notes": "For each car i < count (+8): for every entry in the two lists of car object (+0x48)[i] at +0x38..+0x40 and +0x58..+0x60 (elem 0x28, first byte = other car index) copies field +0xc of pair record (+0x160)[(+0x150)*i + other] into entry+0x20. If count > 1 rebuilds bitmask +0x140 (bit per car, set when flag byte +0x19 bit 0x80 is set, +0x185 is 0 and state id is neither DAT_14604a418 nor DAT_14604a41c; car stride 0x508 from +0xa8), then runs two job batches on the job system at +0x198: Ai_Job_ForEachCarCall_140680610 and Ai_Job_UpdatePairSpeedRecords, and waits. Hook point for per-pair AI data refresh."
+  "evidence": "decomp:re/decomp/1405effa0.c;xref:0x1406056d5",
+  "notes": "For each car i < count (+8): for every entry in the two lists of car object (+0x48)[i] at +0x38..+0x40 and +0x58..+0x60 (elem 0x28, first byte = other car index) copies field +0xc of pair record (+0x160)[(+0x150)*i + other] into entry+0x20. If count > 1 rebuilds bitmask +0x140 (bit per car, set when flag byte +0x19 bit 0x80 is set, +0x185 is 0 and state id is neither DAT_14604a418 nor DAT_14604a41c; car stride 0x508 from +0xa8), then runs two job batches on the job system at +0x198: Ai_Job_ForEachCarCall_140680610 (0x1406426f0) and Ai_Job_UpdatePairSpeedRecords (0x140645790), and waits. Called from 0x1406053d0. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "ai.update_car_pair_records_parallel",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1405effe0",
   "twin": "made on steam-26566308; the target 0x1405effe0 is KB 0x1405effa0: Ai_Car_CaptureVehicleState (0x5ee6a0) and Ai_Build_BehaviourSystem (0x5f11f0) on either side both sit 0x40 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1405effa0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1405effa0.c;xref:0x1406056d6",
+   "notes": "V16705 Copies pair table [car*stride+idx] into per-car 0x28 records, builds bitmask, dispatches parallelForEach job (processLocalViewGeneratePredictionJob). Real call 0x1406056d6. Ai_ prefix plausible."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

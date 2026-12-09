@@ -76,12 +76,16 @@ pub enum Refreshed {
 }
 
 /// A persisted sign-in. `allowed` is whether the server cleared this user for
-/// multiplayer (beta-tester role); it is re-checked on each launch via [`refresh`].
+/// multiplayer (beta-tester role), and `coop` whether it cleared them for co-op
+/// rooms; both are re-checked on each launch via [`refresh`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Session {
     pub token: String,
     pub name: String,
     pub allowed: bool,
+    /// False from a server that doesn't say, and in a sign-in saved before it did.
+    #[serde(default)]
+    pub coop: bool,
     #[serde(default)]
     pub avatar: Option<String>,
     #[serde(default)]
@@ -262,6 +266,7 @@ impl Pending {
                         token,
                         name: get("name").unwrap_or_else(|| "Player".into()),
                         allowed: get("allowed").as_deref() == Some("1"),
+                        coop: false,
                         avatar: avatar_link(get("id").as_deref(), get("avatar").as_deref()),
                         admin: false,
                         email: None,
@@ -353,6 +358,10 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
         allowed: match body.multiplayer_known {
             Some(false) => session.allowed,
             _ => body.multiplayer_allowed,
+        },
+        coop: match body.multiplayer_known {
+            Some(false) => session.coop,
+            _ => body.coop_allowed,
         },
         avatar: match body.user.email {
             Some(_) => avatar_link(body.user.id.as_deref(), body.user.avatar.as_deref()),
@@ -447,6 +456,7 @@ fn email_auth_at(url: &str, data_dir: &Path, payload: &serde_json::Value) -> Res
                 token: parsed.token,
                 name: parsed.user.name,
                 allowed: parsed.multiplayer_allowed,
+                coop: parsed.coop_allowed,
                 avatar: avatar_link(parsed.user.id.as_deref(), parsed.user.avatar.as_deref()),
                 admin: parsed.admin,
                 email: parsed.user.email.or(typed),
@@ -590,6 +600,8 @@ struct EmailAuthResponse {
     #[serde(default)]
     multiplayer_allowed: bool,
     #[serde(default)]
+    coop_allowed: bool,
+    #[serde(default)]
     admin: bool,
 }
 
@@ -597,6 +609,9 @@ struct EmailAuthResponse {
 struct MeResponse {
     user: MeUser,
     multiplayer_allowed: bool,
+    /// Servers before this field leave it out, which reads as no access.
+    #[serde(default)]
+    coop_allowed: bool,
     #[serde(default)]
     admin: bool,
     /// Whether the server could look up the role; servers before this field
@@ -744,6 +759,7 @@ mod tests {
             token: "t".into(),
             name: "xsoul".into(),
             allowed: true,
+            coop: false,
             avatar: None,
             admin: false,
             email: None,
@@ -788,6 +804,53 @@ mod tests {
 
         assert!(refresh_at(&serve("401 Unauthorized", "not signed in"), &dir, &session).is_none());
         assert!(load(&dir).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn co_op_access_comes_from_the_server_and_a_server_that_does_not_say_gives_none() {
+        let dir = std::env::temp_dir().join(format!("swofty-mpauth-coop-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let saved_before: Session =
+            serde_json::from_str(r#"{"token":"t","name":"xsoul","allowed":true}"#).unwrap();
+        assert!(!saved_before.coop, "a sign-in saved before the server said");
+        save(&dir, &saved_before).unwrap();
+
+        let with = |extra: &str| {
+            format!(
+                r#"{{"user":{{"id":"1","name":"xsoul","avatar":null}},"multiplayer_allowed":true{extra}}}"#
+            )
+        };
+        let granted = refresh_at(
+            &serve("200 OK", &with(r#","coop_allowed":true"#)),
+            &dir,
+            &saved_before,
+        )
+        .unwrap();
+        assert!(granted.coop);
+        assert!(load(&dir).unwrap().coop, "it is saved with the sign-in");
+        let unknown = with(r#","coop_allowed":false,"multiplayer_known":false"#);
+        assert!(
+            refresh_at(&serve("200 OK", &unknown), &dir, &granted)
+                .unwrap()
+                .coop,
+            "a server that couldn't look the role up keeps the last answer"
+        );
+        assert!(
+            !refresh_at(&serve("200 OK", &with("")), &dir, &granted)
+                .unwrap()
+                .coop,
+            "a server that doesn't say gives none"
+        );
+        assert!(
+            !refresh_at(
+                &serve("200 OK", &with(r#","coop_allowed":false"#)),
+                &dir,
+                &granted
+            )
+            .unwrap()
+            .coop
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -933,6 +996,7 @@ mod tests {
             token: "t".into(),
             name: "Domi".into(),
             allowed: false,
+            coop: false,
             avatar: Some("https://api.f1.swofty.net/v1/avatars/0123456789abcdef01234567.png".into()),
             admin: false,
             email: Some("domi@example.com".into()),

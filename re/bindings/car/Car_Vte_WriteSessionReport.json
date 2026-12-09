@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x14473a9a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "void f(void *vte, int event, void *a3, void *a4, void *results)",
   "evidence": "decomp:re/decomp/14473a9a0.c;xref:0x145c035b8",
-  "notes": "VTESystem end-of-session export: lap_analysis.csv, final_classification.csv, tyre_strategies.csv, overtakes.csv, report.txt; calls Car_Vte_CreateOutputFolder (0x14473aa0e, 0x14473aa69, 0x14473aacc, 0x14473b2ed, 0x14473b3e6) and Car_Vte_SortReportEntries 0x14473bbaf. Only ref: vtable cell 0x145c035b8."
+  "notes": "Vtable cell 0x145c035b8 (neighbours code). Only for event param_2==8 and flag +0xe648==0. Output dir via FUN_14473a400 (+0x122). Writes lap_analysis.csv (24 cars, stride 0x5b4 at +0x2b58), final_classification.csv, tyre_strategies.csv (results param_5, 0x2e/car), overtakes.csv (+0xe608, 0x28 each), report.txt. Mean/stddev into +0xe628..+0xe63c, FNV-1a stint groups at +0xdcf0 sorted by 0x144769c90. Sets +0xe648=1. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.vte_write_session_report",
@@ -35,6 +35,17 @@
   ],
   "used_by": []
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14473a9a0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14473a9a0.c;xref:0x145c035b8",
+   "notes": "V16701 Event 8 only; writes lap_analysis.csv, final_classification.csv, tyre_strategies.csv (CarId,CarNo,Lap,LapTime..). Vtable cell 0x145c035b8; 5 args fit. Vte prefix unverified."
+  }
+ ],
  "proofs": []
 }

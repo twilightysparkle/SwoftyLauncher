@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x140d82400",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "bool Check(void *comp, uint8_t *team_key, uint16_t slot, char flag)",
-  "evidence": "decomp:re/decomp/140d82400.c;xref:0x140c581a1,0x140d79692,0x140d796a9,0x140d95c53,0x140d95c70,0x140dca147,0x140dd1efe",
-  "notes": "Body read fully: key (byte+u16) in list comp[0x97..0x98] (0x30 entries, key +8): returns +0xc != -1 when param_3==0xffff. Else walks comp[0x54..0x55] (0x10 entries): u16 date +0x18 must lie in [min(0x14111c9a0,now), min(0x1410f5a80,now)] (minutes/1440 = days, [comp[0x9d]+0x2d8]+0x290); hash map comp[0xd2..0xd8] gives u16 for vt+0x2b8; result <= param_3 (and <= today unless param_4) -> returns vt+0x268()."
+  "evidence": "decomp:re/decomp/140d82400.c;xref:0x159295280",
+  "notes": "Record row: matches key in list comp[0x97] (+0xc != -1 when param_3 == 0xffff), otherwise walks comp[0x54] entries, bounds the u16 date by Career_Calendar_GetMinuteOffsetOfEntry and Career_Calc_CalendarEntryStartMinutes / career length days (x /1440), hash-looks up the key and compares against vcall +0x2b8 result and param_3; ends with vcall +0x268."
  },
  "signature": {
   "id": "career.driver_contracts_is_driver_in_age_range",
@@ -45,6 +45,16 @@
    "verdict": "partial",
    "evidence": "decomp:re/decomp/140d82400.c",
    "notes": "V9535 Structure right (team entry +0xc != -1, calendar-derived min/max days via 0x5b05b06 divide, driver hash comp[0xd2..]) but compares a ushort at +0x18 to the range; age is a guess."
+  },
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_DriverContracts_IsDriverInAgeRange",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d82400.c",
+   "notes": "V26618 Checks a driver is in a day/age window: entry list lookup, calendar start and length limits, hash lookup of a ushort, vcall 0x2b8 result compared with param_3 and current time; range check role fits, but that the value is age is inferred."
   }
  ],
  "proofs": []

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143510bb0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_DepartmentSchedules_SetEntry(void *schedules, uint8_t outer_key, uint8_t inner_key, void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143513140 (RacingPC lab re_groups/_decomp);xref:0x143514780",
-  "notes": "Two-level robin-hood map insert: get-or-create the outer node for u8 outer_key in the map at self+0x20..+0x54 (node pool free list at +0x08, allocator +0x18, 0x60-byte nodes each holding an inner map), then get-or-create the inner node for u8 inner_key (node = key, FixedString64 with cap 0x40 at +0x10, buffer at +0x20) and copy 64 bytes from src+0x18 into it. Rehash/grow via FUN_1435e8400 / FUN_1435e8bd0 at 80 percent load; aborts after 256 failed probes. Better context needed: caller Career_Read_DepartmentSchedules decides whether keys are department id and schedule slot."
+  "evidence": "decomp:re/decomp/143510bb0.c;xref:0x159303950",
+  "notes": "Bound name. Two-level robin-hood map: get-or-create outer node for u8 key param_2 (node pool at self+8, 0x60-byte node with inner map), then get-or-create inner node for u8 key param_3 holding a 0x40-capacity fixed string/blob copied from param_4+0x18..+0x58 (second hash lookup writes the copy). Consistent with department schedule set entry. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.department_schedules_set_entry",
@@ -39,7 +39,18 @@
   "made_on_target": "0x143513140",
   "twin": "made on steam-26566308; the target 0x143513140 is KB 0x143510bb0: Career_Read_RegulationAdaptRange_Alt (0x3511fd0) and Career_Write_DepartmentSchedules (0x3514250) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_DepartmentSchedules_SetEntry",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/143510bb0.c",
+   "notes": "V28352 Nested byte-keyed hash map insert: map[param2 byte] -> inner map[param3 byte] = copied 0x40-byte value; set-entry role fits, but 'DepartmentSchedules' not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

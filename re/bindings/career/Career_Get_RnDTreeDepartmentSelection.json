@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x141c7f9a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint32_t *Get(void *tree_vm, int dept_index)",
   "evidence": "decomp:re/decomp/141c7f9a0.c;xref:0x141c7b80d,0x141c7fe69",
-  "notes": "Walks [this+0x6d0]+0x858..+0x860 departments, their +0x2b0 lists and +0x1d0 property objects (type 0x146129f38 value == param_2), then resolves a child chain (<0x62 steps) and returns entry+0x830. Decomp contains label code_r0x0001414c70f0 and reads lVar11+0x838 after the loop: merged tail-jump target, not checked against disassembly."
+  "notes": "Bound name. Walks departments in [this+0x6d0]+0x858..+0x860, their +0x2b0 lists and +0x1d0 property objects (type 0x146129f38) comparing the value to param_2, resolves the child chain (<0x62 steps), and returns pointer to entry +0x830 after updating +0x838; consistent with a selection getter. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.get_rn_dtree_department_selection",
@@ -45,6 +45,16 @@
    "verdict": "partial",
    "evidence": "decomp:re/decomp/141c7f9a0.c;xref:0x141c7b80d;xref:0x141c7fe69",
    "notes": "V9993 Same pattern as the row writer but at vm+0x6d0: finds the row matching dept index and writes an S64 property at +0x838; return value is incidental, it is a setter not a getter."
+  },
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Get_RnDTreeDepartmentSelection",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/141c7f9a0.c",
+   "notes": "V27728 Iterates departments comparing a UID to param_2, resolves node, sets UIDB ref property; selection role plausible, RnDTree wording unprovable."
   }
  ],
  "proofs": []

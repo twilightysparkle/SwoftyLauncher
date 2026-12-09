@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141c60bb0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_Sync_RnDDriverUpgradesFocusNode(void *vm, char on_back)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c627b0 (RacingPC lab re_groups/_decomp);xref:0x141c60e70",
-  "notes": "Gets the view via Career_Unk_141c609f0 and compares the focus holder at view+0xb70 with node holders view+0x110 and view+0x650 (Ui_Compare_NodeHandles). With on_back set and focus on +0x110 it writes 0 to the s32 focus property and dispatches a named UI event (name at 0x145741591, arg type 4); otherwise, gated by bool nodes view+0x670 and +0x690, it copies the s32 value or relinks the +0xb70 holder to the other node. Return value is incidental. Better context needed: which panels +0x110 and +0x650 are."
+  "evidence": "decomp:re/decomp/141c60bb0.c;xref:0x141c60e70",
+  "notes": "Bound name. Body gets the view via Career_Unk_141c609f0, compares focus holder at view+0xb70 with node holders view+0x110 and view+0x650 using Ui_Compare_NodeHandles, writes s32 0 via Ne_Property_SetS32IfChanged and dispatches a named UI event (Ne_UiEvent_DispatchByName, arg type 4) when param_2 (on_back) is set; otherwise relinks the focus holder (Vm_Release_Node). Matches a focus sync routine. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.sync_rn_d_driver_upgrades_focus_node",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141c627b0",
   "twin": "made on steam-26566308; the target 0x141c627b0 is KB 0x141c60bb0: Career_Update_RnDDriverUpgradeRow (0x1c61f30) and Career_Update_RnDNumEquippedUpgrades (0x1c62dc0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Sync_RnDDriverUpgradesFocusNode",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/141c60bb0.c",
+   "notes": "V28371 Syncs a focus node handle (+0xb70) with node at +0x110/+0x650, sets S32 property and dispatches UI event by name; Sync/focus role fits, DriverUpgrades qualifier unprovable."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

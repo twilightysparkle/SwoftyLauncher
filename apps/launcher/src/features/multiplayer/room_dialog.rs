@@ -10,6 +10,7 @@ use gpui_kit::*;
 use swofty_core::online::multiplayer::types::RoomSummary;
 use swofty_i18n::{tr, trf, trn};
 
+use super::career::career_code_hint;
 use super::model::*;
 use super::state::*;
 use crate::shell::{Page, Shell};
@@ -18,19 +19,23 @@ use crate::ui::tokens::Tone;
 use crate::ui::{Callout, Field, Overlay, Pill, badge, label, monogram, side_scroll_on};
 
 impl Shell {
-    /// The Multiplayer page's popup over the list of rooms: creating a room, joining one by its invite code, or
-    /// joining an open room.
+    /// The popup over a rooms page's list: creating a room, joining one by its invite code, or joining an open
+    /// room on the Multiplayer page, and joining by code on the Co-op page.
     pub(crate) fn multiplayer_dialog(
         &mut self,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
-        if self.navigation.page != Page::Multiplayer || self.rooms.focus() == RoomFocus::InRoom {
+        let page = self.navigation.page;
+        let rooms = matches!(page, Page::Multiplayer | Page::Coop);
+        if !rooms || self.room_on(page) || !self.rooms.form_on(page) {
             return None;
         }
         let card = match self.rooms.dialog.clone()? {
+            RoomDialog::Code => self.code_dialog(page == Page::Coop, p, cx),
+            // The Co-op page has no popup but the code's.
+            _ if page == Page::Coop => return None,
             RoomDialog::Create => self.create_dialog(p, cx),
-            RoomDialog::Code => self.code_dialog(p, cx),
             RoomDialog::Join(code) => match self.rooms.lobby.rooms.iter().find(|r| r.code == code).cloned() {
                 Some(room) => self.join_dialog(&room, p, cx),
                 None => self.closed_dialog(p, cx),
@@ -140,7 +145,9 @@ impl Shell {
             .child(h_flex().child(div().flex_1()).child(close))
     }
 
-    fn code_dialog(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+    /// Joining a private room by its invite code. On the Co-op page (`coop`) it is the partner's way into a
+    /// career, and says what the game does there.
+    fn code_dialog(&self, coop: bool, p: Palette, cx: &mut Context<Self>) -> Div {
         let typed = !self.rooms.code.read(cx).value().trim().is_empty();
         let joining = self
             .rooms
@@ -156,11 +163,25 @@ impl Shell {
             .loading(joining)
             .disabled(!typed || self.rooms.busy())
             .on_click(cx.listener(|this, _, window, cx| this.room_join_code(window, cx)));
+        let about = if coop {
+            tr("Your partner's room isn't listed. Ask them for its invite code.")
+        } else {
+            tr("Private rooms aren't listed. Ask the host for the invite code.")
+        };
+        let addons = if coop {
+            tr(
+                "The room can use addons that aren't on the Addon Browser. The ones in your Library turn on for it by themselves, and if any are missing you'll see which to get from your partner.",
+            )
+        } else {
+            tr(
+                "A private room can use addons that aren't on the Addon Browser. The ones in your Library turn on for the room by themselves, and if any are missing you'll see which to get from the host.",
+            )
+        };
         dialog_card(480., p)
             .child(self.dialog_head(
                 badge(IconName::KeyRound, 44., p).into_any_element(),
                 tr("Join with code").to_owned(),
-                Some(tr("Private rooms aren't listed. Ask the host for the invite code.").to_owned()),
+                Some(about.to_owned()),
                 p,
                 cx,
             ))
@@ -168,12 +189,8 @@ impl Shell {
                 tr("Invite code"),
                 Input::new(&self.rooms.code).large().disabled(self.rooms.busy()),
             ))
-            .child(
-                Callout::info(tr(
-                    "A private room can use addons that aren't on the Addon Browser. The ones in your Library turn on for the room by themselves, and if any are missing you'll see which to get from the host.",
-                ))
-                .icon(IconName::Lock),
-            )
+            .children(coop.then(|| Callout::info(career_code_hint()).icon(IconName::Trophy)))
+            .child(Callout::info(addons).icon(IconName::Lock))
             .children(self.rooms.error.clone().map(Callout::error))
             .child(self.dialog_foot(join, cx))
     }
@@ -486,7 +503,7 @@ fn dialog_card(width: f32, p: Palette) -> Div {
         .text_color(p.text)
 }
 
-fn join_step(n: usize, step: &JoinStep, p: Palette) -> Div {
+pub(super) fn join_step(n: usize, step: &JoinStep, p: Palette) -> Div {
     h_flex()
         .gap(px(12.))
         .items_start()

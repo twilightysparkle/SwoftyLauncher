@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140ab4950",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "bool Career_Query_PlayerTeamOwnerListContainsField(void *self, void *outcome)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140ab49a0 (RacingPC lab re_groups/_decomp);xref:0x140a952e0",
-  "notes": "Resolves the career object at ((self+8)+0x88)+0x260, rejects one runtime type, fetches the component described by k_Career_OwnerSetupComponentDesc, gets the local player identity from g_Game_Manager (+0x140 -> +0x198 -> +0x1c0 vfunc 0x38), finds the matching EntrantRecord in +0x2e0..+0x2e8, asks 0x14101c4f0 for a u32 list for that entrant's team_stat_id and returns 1 if Career_Get_BackgroundOutcomeField(outcome) is in it; otherwise records errno-trace code 2 and returns 0. Better context needed: what list 0x14101c4f0 returns (owner perk/unlock ids)."
+  "evidence": "decomp:re/decomp/140ab4950.c;xref:0x15928c6f4",
+  "notes": "Record row. Gets OwnerSetupComponentDesc, player entrant, Career_MyTeamFacilities_BuildListForTeamKey, Career_Get_BackgroundOutcomeField(param_2), scans the int list for equality and returns 1/0. Consistent with the record name."
  },
  "signature": {
   "id": "career.query_player_team_owner_list_contains_field",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140ab49a0",
   "twin": "made on steam-26566308; the target 0x140ab49a0 is KB 0x140ab4950: Career_GameValue_GetBankBalance (0xaa0e70) and Game_GridRundown_ShouldPlay (0xac6b80) on either side both sit 0x50 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Query_PlayerTeamOwnerListContainsField",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140ab4950.c",
+   "notes": "V26406 OwnerSetup component, BuildListForTeamKey for local team, scans list of ints for Career_Get_BackgroundOutcomeField(param_2); returns 1/0."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

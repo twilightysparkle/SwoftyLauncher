@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14122d670",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Post_RnDFilteredListMessage(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14122dcb0 (RacingPC lab re_groups/_decomp);xref:0x141f4c360",
-  "notes": "Filters the 8-byte entry vector at +0x2d8..+0x2e0 keeping entries whose low u32 is >= the value returned by (+0x270)->vt+0xf8, copies the result and posts a bus message (vtable 0x1456d1800) carrying that u32 value, allocator +0x210 and the filtered vector via Ne_Post_BusMessage on g_Game_MessageBus. Better context needed: what vt+0xf8 returns (current day/season index) and the message type name."
+  "evidence": "decomp:re/decomp/14122d670.c;xref:0x1592a31dc",
+  "notes": "Record row, keep. Body matches: filters the 8-byte entry vector at +0x2d8..+0x2e0 keeping entries whose low u32 >= value from (+0x270)->vt+0xf8, copies it and posts a bus message (vtable 0x1456cf6e0) via Ne_Post_BusMessage on g_Game_MessageBus; same filter/post body as the neighbour at 0x14122d620 minus the active-flag refresh."
  },
  "signature": {
   "id": "career.post_rn_d_filtered_list_message",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14122dcb0",
   "twin": "made on steam-26566308; the target 0x14122dcb0 is KB 0x14122d670: Career_Pick_RandomUpgrade (0x122d540) and Career_Save_RndChallengeState (0x122e3d0) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Post_RnDFilteredListMessage",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/14122d670.c",
+   "notes": "V27216 Same filter-list-by-current-day then post bus message as the previous function, minus the flag loop; RnD/Challenges qualifier not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

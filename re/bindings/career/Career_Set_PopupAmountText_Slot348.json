@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142386f90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint64_t Career_Set_PopupAmountText_Slot348(void *ctx, int32_t amount)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142388b90 (RacingPC lab re_groups/_decomp);xref:0x1422e9250",
-  "notes": "Zeroes formatter+0xc, sets the bool node at view+0x348 to true, formats amount with Ui_Format_ResourcePointsAmountText (flags 1,1, style 0) and writes the string node at view+0x368."
+  "evidence": "decomp:re/decomp/142386f90.c;xref:0x1422e9250",
+  "notes": "Bound name kept. Zeroes formatter+0xc, sets bool node view+0x348, formats amount (flags 1,1,style 0) and writes string node view+0x368. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.set_popup_amount_text_slot348",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142388b90",
   "twin": "made on steam-26566308; the target 0x142388b90 is KB 0x142386f90: Vm_TeamHqAdvanceItem_ReleaseNodes_383760 (0x2385360) and Career_Bind_DepartmentEventRewardArrows (0x2388d00) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Set_PopupAmountText_Slot348",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142386f90.c",
+   "notes": "V27734 Same pattern: bool node at +0x348, Ui_Format_ResourcePointsAmountText, string node at +0x368; amount-text setter, 'Popup' unproven."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

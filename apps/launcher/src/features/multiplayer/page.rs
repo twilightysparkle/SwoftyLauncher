@@ -11,8 +11,8 @@ use super::state::outro_wait;
 const RAIL_RANKS: usize = 5;
 use crate::features::ads::Unit;
 use crate::features::online::Online;
-use crate::shell::Shell;
-use crate::shell::tabs::{OnlineTab, rooms_label};
+use crate::shell::tabs::{OnlineTab, room_home, rooms_label};
+use crate::shell::{Page, Shell};
 use crate::ui::Overlay;
 use crate::ui::label;
 use crate::ui::theme::Palette;
@@ -80,29 +80,37 @@ impl Shell {
         )
     }
 
-    /// The room page, while the Multiplayer page shows a room rather than the list of rooms.
-    pub(crate) fn room_page(&mut self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
-        match self.rooms.focus() {
-            RoomFocus::InRoom => {
-                let state = self.rooms.state.clone()?;
-                Some(self.room(&state, p, cx))
-            }
-            RoomFocus::List => None,
-        }
+    /// The Online page the room's page lives under, while this launcher is in a room or opening one.
+    pub(crate) fn room_home(&self) -> Option<Page> {
+        self.rooms
+            .in_room()
+            .then(|| room_home(self.rooms.coop_room(), self.nav_mp(), self.nav_coop()))
     }
 
-    /// The room the Multiplayer page's trail names while it shows the room page.
-    pub(crate) fn room_crumb(&self) -> Option<String> {
-        match self.rooms.focus() {
-            RoomFocus::InRoom => Some(
-                self.rooms
-                    .state
-                    .as_ref()
-                    .and_then(|s| s.room.as_ref())
-                    .map_or_else(|| tr("Room").to_owned(), |r| r.name.clone()),
-            ),
-            RoomFocus::List => None,
+    /// Whether `page` shows the room's page now: it is the page the room lives under, and the player hasn't
+    /// stepped out to its list.
+    pub(crate) fn room_on(&self, page: Page) -> bool {
+        self.rooms.focus() == RoomFocus::InRoom && self.room_home() == Some(page)
+    }
+
+    /// The room page, while `page` shows a room rather than its list.
+    pub(crate) fn room_page(&mut self, page: Page, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.room_on(page) {
+            return None;
         }
+        let state = self.rooms.state.clone()?;
+        Some(self.room(&state, p, cx))
+    }
+
+    /// The room `page`'s trail names while it shows the room page.
+    pub(crate) fn room_crumb(&self, page: Page) -> Option<String> {
+        self.room_on(page).then(|| {
+            self.rooms
+                .state
+                .as_ref()
+                .and_then(|s| s.room.as_ref())
+                .map_or_else(|| tr("Room").to_owned(), |r| r.name.clone())
+        })
     }
 
     /// The Multiplayer page: the room page while it shows a room, else the open rooms with the ad under them, and
@@ -114,18 +122,13 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.online_prepare(window, cx);
-        let crumbs = self.crumb_bar(OnlineTab::Multiplayer, self.room_crumb(), p, cx);
-        let body = match self.room_page(p, cx) {
+        let crumbs = self.crumb_bar(OnlineTab::Multiplayer, self.room_crumb(Page::Multiplayer), p, cx);
+        let body = match self.room_page(Page::Multiplayer, p, cx) {
             Some(room) => room,
             None => {
                 let width = self.online_main_width();
                 let column = self.room_column(width, p, cx);
-                let ad = self.page_ad(self.rooms.form_open(), width, p);
-                let card = self.trial_card(p, cx);
-                Online::rank_ensure(self, "all", cx);
-                let ranking = self.rank_compact("all", tr("GLOBAL RANKING"), RAIL_RANKS, p, cx);
-                let main = v_flex().gap(px(20.)).child(column).children(ad);
-                self.online_frame("online-rooms", main, card, ranking)
+                self.rooms_frame(Page::Multiplayer, column, width, p, cx)
             }
         };
         v_flex()
@@ -135,11 +138,58 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The Multiplayer tab's name with the player's room or how many rooms are open.
+    /// The Co-op page: the room page while it shows a co-op room, else the two ways into one and the player's
+    /// careers, with the same rail as the Multiplayer page.
+    pub(crate) fn coop_page(
+        &mut self,
+        p: Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.online_prepare(window, cx);
+        let crumbs = self.crumb_bar(OnlineTab::Coop, self.room_crumb(Page::Coop), p, cx);
+        let body = match self.room_page(Page::Coop, p, cx) {
+            Some(room) => room,
+            None => {
+                let width = self.online_main_width();
+                let column = self.coop_column(width, p, cx);
+                self.rooms_frame(Page::Coop, column, width, p, cx)
+            }
+        };
+        v_flex()
+            .size_full()
+            .child(crumbs)
+            .child(v_flex().flex_1().min_h_0().child(body))
+            .into_any_element()
+    }
+
+    /// The frame of the rooms page `page`: its main `column` with the ad under it, and the Time Trial card above
+    /// a short global ranking in the rail.
+    fn rooms_frame(
+        &mut self,
+        page: Page,
+        column: AnyElement,
+        width: f32,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = match page {
+            Page::Coop => "online-coop",
+            _ => "online-rooms",
+        };
+        let ad = self.page_ad(self.rooms.form_open(page), width, p);
+        let card = self.trial_card(p, cx);
+        Online::rank_ensure(self, "all", cx);
+        let ranking = self.rank_compact("all", tr("GLOBAL RANKING"), RAIL_RANKS, p, cx);
+        let main = v_flex().gap(px(20.)).child(column).children(ad);
+        self.online_frame(id, main, card, ranking)
+    }
+
+    /// The Multiplayer tab's name with the player's race room or how many rooms are open.
     pub(crate) fn rooms_tab_label(&self) -> String {
         let lobby = &self.rooms.lobby;
         rooms_label(
-            self.rooms.in_room(),
+            self.room_home() == Some(Page::Multiplayer),
             lobby.rooms_loaded.then_some(lobby.rooms.len()),
         )
     }

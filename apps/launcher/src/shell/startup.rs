@@ -200,6 +200,7 @@ impl Shell {
                 shell.open_page(page, cx);
             }
             Ok("multiplayer") => shell.open_page(Page::Multiplayer, cx),
+            Ok("coop") => shell.open_page(Page::Coop, cx),
             Ok("time-trial" | "timetrial") => shell.open_page(Page::Online, cx),
             Ok("browser") => shell.open_page(Page::Browser, cx),
             Ok("modpacks") => shell.open_page(Page::Modpacks, cx),
@@ -376,7 +377,7 @@ impl Shell {
         let mp = swofty_core::online::server::sign_in::load(&store.root);
         if let Some(current) = mp.clone() {
             let dir = store.root.clone();
-            if current.allowed {
+            if current.allowed || current.coop {
                 swofty_core::online::multiplayer::client::load_in_background(&dir, &current.token);
             }
             let token = current.token.clone();

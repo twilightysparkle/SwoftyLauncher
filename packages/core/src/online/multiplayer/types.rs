@@ -84,6 +84,34 @@ pub struct User {
     pub avatar: Option<String>,
 }
 
+/// What a room is for: races, or one 2-player career.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomMode {
+    #[default]
+    Race,
+    Career,
+}
+
+impl RoomMode {
+    pub fn is_race(&self) -> bool {
+        *self == Self::Race
+    }
+}
+
+impl<'de> Deserialize<'de> for RoomMode {
+    /// A mode this launcher doesn't know reads as a race room, as does a module or a server that names none.
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match Value::deserialize(d)?.as_str() {
+            Some("career") => Self::Career,
+            _ => Self::Race,
+        })
+    }
+}
+
+/// How many players a career room holds.
+pub const CAREER_PLAYERS: u8 = 2;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +119,12 @@ pub struct RoomSettings {
     pub public: bool,
     pub max_members: u8,
     pub category: Category,
+    /// A race room leaves it out, so a module from before career rooms takes its settings.
+    #[serde(default, skip_serializing_if = "RoomMode::is_race")]
+    pub mode: RoomMode,
+    /// The career a career room continues; `None` starts a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub career_id: Option<String>,
 }
 
 impl Default for RoomSettings {
@@ -100,8 +134,71 @@ impl Default for RoomSettings {
             public: true,
             max_members: 20,
             category: Category::F12026,
+            mode: RoomMode::Race,
+            career_id: None,
         }
     }
+}
+
+impl RoomSettings {
+    /// A career room's settings: two players, continuing `career_id` or starting a new career. It is never
+    /// listed: whoever joined a listed one would become the career's partner for good.
+    pub fn career(name: Option<String>, career_id: Option<String>) -> Self {
+        Self {
+            name,
+            public: false,
+            max_members: CAREER_PLAYERS,
+            mode: RoomMode::Career,
+            career_id,
+            ..Self::default()
+        }
+    }
+}
+
+/// A career's id as text, from a module that sends it as text or as the game's number.
+fn id_text<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::String(id) => Some(id).filter(|id| !id.is_empty()),
+        Value::Number(id) => Some(id.to_string()),
+        _ => None,
+    })
+}
+
+/// A member of a [`Career`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CareerMember {
+    pub user_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub avatar: Option<String>,
+}
+
+/// One of the player's 2-player careers, as the room server lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Career {
+    pub career_id: String,
+    /// When it was created and last saved, in Unix seconds.
+    #[serde(default)]
+    pub created_at: u64,
+    #[serde(default)]
+    pub updated_at: u64,
+    /// One higher with each save.
+    #[serde(default)]
+    pub version: u64,
+    /// The kind of career, from a server that names it.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The user id of the member who started it, who alone can delete it.
+    #[serde(default)]
+    pub owner: String,
+    /// Whether the signed-in player is that member. A server that doesn't say leaves it false.
+    #[serde(default)]
+    pub owned: bool,
+    #[serde(default)]
+    pub members: Vec<CareerMember>,
+    /// The code of the open room that plays it now.
+    #[serde(default)]
+    pub room: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +209,8 @@ pub struct RoomSummary {
     pub members: u32,
     pub max_members: u32,
     pub category: String,
+    #[serde(default)]
+    pub mode: RoomMode,
     #[serde(default)]
     pub digest: Option<String>,
     #[serde(default)]
@@ -326,6 +425,17 @@ pub struct RoomInfo {
     pub max_members: u32,
     pub started: bool,
     pub host: String,
+    #[serde(default)]
+    pub mode: RoomMode,
+    /// A career room's career: `None` until the game creates it, unless the room continues one.
+    #[serde(default, deserialize_with = "id_text")]
+    pub career_id: Option<String>,
+}
+
+impl RoomInfo {
+    pub fn is_career(&self) -> bool {
+        self.mode == RoomMode::Career
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

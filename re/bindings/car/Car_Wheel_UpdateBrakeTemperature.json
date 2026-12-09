@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14466e2f0.c;xref:0x1409d5361,0x1446b57fd",
-  "notes": "Brake/tyre style thermal step: when flag 0x40 of +0x132 set, computes heat from drag-like coefficients (+0x20/+0x24/+0x28), ambient (+273.15 K) and updates temperatures at +8 and +0xc by dt param_4. Component not proven. Better name: Car_Unk_14466e2f0 (bound record keeps its name)."
+  "notes": "When flag 0x40 of param2+0x132 set: heat from |param3+0x188|*(+0x28 xor +0x30 fields), convection a+b*v+c*v^2 (coeffs +0x20/+0x24/+0x28, v from dot of vectors at +0x558), ambient + 273.15 K, updates temps at +8 and +0xc by dt; rain branch when param2+0x9f40==100. Component not proven. Bound record keeps its name."
  },
  "signature": {
   "id": "car.wheel_update_brake_temperature",

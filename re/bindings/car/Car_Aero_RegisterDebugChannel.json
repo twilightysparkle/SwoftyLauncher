@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1446c9f00",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
-  "evidence": "decomp:re/decomp/1446c9f00.c;xref:0x1446c9aa0,0x1446c9ad6,0x1446c9b0c,0x1446c9b42,0x1446c9b78,0x1446c9bae,0x1446c9be4,0x1446c9c1a,0x1446c9c50,0x1446c9c86,0x1446c9cc3,0x1446c9cf9,0x1446c9d2f,0x1446c9d65,0x1446c9d9b,0x1446c9dd1,0x1446c9e0e,0x1446c9e44,0x1446c9e81,0x1446c9eb7,0x1446c9eed",
-  "notes": "Same body as 0x1446a5800 (diff only in label/goto); registration of a named entry. Called from a run of registration stubs. Better name: Car_Unk_1446c9f00 (bound record keeps its name)."
+  "proto": "void f(void *reg, const char *group, const char *label, uint64_t a, uint64_t b, uint32_t c, float d, uint8_t e)",
+  "evidence": "decomp:re/decomp/1446c9f00.c;xref:0x1446c9a9f,0x1446c9ad5,0x1446c9b0b,0x1446c9b41,0x1446c9b77,0x1446c9bad,0x1446c9be3,0x1446c9c19,0x1446c9c4f,0x1446c9c85,0x1446c9cc2,0x1446c9cf8,0x1446c9d2e,0x1446c9d64,0x1446c9d9a,0x1446c9dd0,0x1446c9e0d,0x1446c9e43,0x1446c9e80,0x1446c9eb6,0x1446c9eec",
+  "notes": "Body read in full. Copies group string (max 31 chars) to stack; scans group vector reg+0x28..0x30 (0x38 stride, name at +0x10) by compare 0x14535d850; if missing, logs backtrace bookkeeping and appends a group (0x1436823b0 on reg+0x20). Then builds entry via 0x144727d90 (label, args, reg+0x60/+0x68) and registers with 0x14476c110. All 21 callers (stub 0x1446c9a50) pass group 'aero' and labels like 'CL.A', 'CL.A front', 'CL.A rear'. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.aero_register_debug_channel",
@@ -46,6 +46,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1446c9f00.c;xref:0x1446c9a9f",
    "notes": "V8180 decomp body and callers match claim"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1446c9f00",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1446c9f00.c;xref:0x1446c9aa0,0x1446c9ad6,0x1446c9b0c",
+   "notes": "V16748 Registers a named debug channel (dedupe by name, 0x38 entries). 21 calls from 0x1446c9a50 pass aero and also 'suspension'/'rideHeight' labels: generic, not Aero only."
   }
  ],
  "proofs": []

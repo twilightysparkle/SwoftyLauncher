@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143515360",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_UpgradesRegChanges_ApplyPercentForTeam(void *mgr, char team, void *upgrade_list, int percent)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435178f0 (RacingPC lab re_groups/_decomp);xref:0x1412465fd",
-  "notes": "Whole body read. Looks up byte key arg2 in a hash map at this+0x30..0x60, walks the bitset-indexed set at entry+0x180, per element filters pointer array arg3 (count at arg3+0xc00) by bytes +0x7c and +0x72, sorts (FUN_1435e8920), takes count=(float)arg4/100*n and calls FUN_1435157d0(obj,0x3fff0000,2) on entries whose [obj+200]-7==1 and -8 in {3,8}."
+  "evidence": "decomp:re/decomp/143515360.c;xref:0x1412465fd",
+  "notes": "Bound name. Looks up team byte key in map this+0x30, walks bitset set at entry+0x180, filters pointer array arg3 (count +0xc00) by bytes +0x7c and +0x72, sorts (FUN_1435e8920), takes (float)arg4/100*n items and calls FUN_1435157d0(obj,0x3fff0000,2) for those with state 8/3. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.upgrades_reg_changes_apply_percent_for_team",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1435178f0",
   "twin": "made on steam-26566308; the target 0x1435178f0 is KB 0x143515360: Career_Read_DepartmentSchedules (0x3514780) and site_Career_UpgradeSetFittedDeptGate (0x3517d70) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_UpgradesRegChanges_ApplyPercentForTeam",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/143515360.c",
+   "notes": "V27737 Finds team by byte, filters list by type/dept bytes, takes param_4/100 fraction of the count, calls Career_Set_UpgradeFitted on those in state 8 or 3. Percent per team supported; RegChanges qualifier not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

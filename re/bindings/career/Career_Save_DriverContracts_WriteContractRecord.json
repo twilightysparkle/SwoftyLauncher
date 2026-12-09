@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140da53b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint32_t Career_Save_DriverContracts_WriteContractRecord(uint8_t *rec, void *writer)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140da5f30 (RacingPC lab re_groups/_decomp);xref:0x140da4d50",
-  "notes": "Save writer for a 5-field record: packed key A (rec[0] << 14 | u16 +2), packed key B (rec[4] << 14 | u16 +6), u16 at +8, u16 at +0xa (all type 0x14612be38) and the byte at +0xc widened to u32 (type 0x14612b7c8). Likely driver key, team key, two numeric terms and a status byte; field names not visible."
+  "evidence": "decomp:re/decomp/140da53b0.c;xref:0x159295724",
+  "notes": "Save writer for a 5-field contract record: packed key A (byte0<<14|u16+2), packed key B (byte+4<<14|u16+6), u16 at +8, u16 at +0xa (type 0x14612be38) and byte +0xc widened to u32 (type 0x14612b7c8), each via Gdb_Write_ReflectedFieldA and appended to the writer child list. Record row; name fits."
  },
  "signature": {
   "id": "career.save_driver_contracts_write_contract_record",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140da5f30",
   "twin": "made on steam-26566308; the target 0x140da5f30 is KB 0x140da53b0: Career_Set_DriverContractState (0xd9e9b0) and Game_DriverContractsMyTeamComponent_OpenContractWindow (0xdae9f0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Save_DriverContracts_WriteContractRecord",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140da53b0.c",
+   "notes": "V26637 Writes 5 reflected fields: two packed (byte<<14|ushort) ids, two ushorts at +8/+10 and a byte at +0xc; contract-record writer shape fits but DriverContracts qualifier not provable from body"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

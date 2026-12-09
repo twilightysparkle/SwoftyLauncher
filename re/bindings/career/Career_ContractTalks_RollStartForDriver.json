@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14106bf60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_ContractTalks_RollStartForDriver(void *comp, uint32_t driverId, uint8_t tier, uint16_t day)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14106cc20 (RacingPC lab re_groups/_decomp);xref:0x140d80a00",
-  "notes": "Finds the per-driver record (vector +0x460, stride 0x5c), seeds MT19937 from comp+0x280 and rolls 1..100; threshold is float table comp+0x2f0 indexed by tier 0..2. If threshold > roll it sets stage 0 flag +0x38=1 with day +0x3a, clears stages +0x3c/+0x40/+0x44, calls FUN_14106ae70 and copies message key comp+0x3b8 to string +0x478; otherwise copies key comp+0x3b0. Sets dirty flag +0x4a0. The three floats at +0x2f0 are percent chances and a good tuning point. Better context needed: owning component."
+  "evidence": "decomp:re/decomp/14106bf60.c;xref:0x140d80a00",
+  "notes": "Finds the per-driver record (host+0x460), seeds an MT19937 state from host+0x280 and draws a roll 1..100; threshold is float table host+0x2f0 indexed by tier param_3 (0..2); if roll >= threshold sets stage 0 flag +0x38 with day +0x3a (param_4), clears later stages and copies message key host+0x3b8 else host+0x3b0 into string host+0x478. Record row: name kept."
  },
  "signature": {
   "id": "career.contract_talks_roll_start_for_driver",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14106cc20",
   "twin": "made on steam-26566308; the target 0x14106cc20 is KB 0x14106bf60: Career_UpgradeRef_CreateFromConfig (0x105d500) and Career_Save_UpgradeLevelFields (0x106d190) on either side both sit 0xcc0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_ContractTalks_RollStartForDriver",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/14106bf60.c",
+   "notes": "V27059 Seeds MT19937-style RNG from +0x280, rolls 1..100 against per-mode threshold (+0x2f0), sets entry started flags or copies other string; ContractTalks qualifier not provable."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

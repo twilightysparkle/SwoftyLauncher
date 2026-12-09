@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14352b3f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Subscribe_DriverMoveMsgs_And_UpgradeHooks(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14352d980 (RacingPC lab re_groups/_decomp);xref:0x14123d080",
-  "notes": "Subscribes handler Career_Unk_14352e370 (delegate {fn,self}) on g_Game_MessageBus to MessageDriverMoveConfirmed, MessageDriversMovedTeams, MessageDriverMovesFinalised and DriverRetired. Then finds the entry for team id self+0xc in (self+0x1ab0)+0x2c8 (stride 0x30), and for keys 0..3 looks up a name in the byte-key map at self+0x1ac0, strcmp-matches it against the team object list (+0x28..+0x30) and pushes callback FUN_143539840 {key,self} into the matched object vector at +0x88. Good hook point for driver transfer events."
+  "evidence": "decomp:re/decomp/14352b3f0.c;xref:0x159303dd0,0x14123ccb9",
+  "notes": "Bound name. Four times allocates a 0x10-byte delegate {Career_Unk_14352e370,self} and Ne_Subscribe_BusMessage on g_Game_MessageBus (message ids UNK_14565dd18/14569829f/1456982b8/1456982d4; errno 0xc/0x58 on failure), then finds team entry by id (self+0xc) in (self+0x1ab0)+0x2c8 and for keys 0..3 looks up a name and pushes a Career_TeamStat_Get callback into a vector. Caller 0x14123ccb9. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.subscribe_driver_move_msgs_and_upgrade_hooks",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14352d980",
   "twin": "made on steam-26566308; the target 0x14352d980 is KB 0x14352b3f0: site_Career_UpgradeGraphRegularNode (0x352af9b) and Career_Set_UpgradesOwner (0x3530bb0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Subscribe_DriverMoveMsgs_And_UpgradeHooks",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/14352b3f0.c",
+   "notes": "V28370 Subscribes handler Career_Unk_14352e370 to 4 bus messages, then for 4 stat indices pushes Career_TeamStat_Get callbacks; subscribe role right, 'DriverMove'/'UpgradeHooks' qualifiers not provable."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

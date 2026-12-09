@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144ce2e20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "audio",
-  "proto": "void Snd_Job_AllocAndCreate(void **out_data, int64_t *out_handle, size_t size, size_t align, void *job_fn_table, uint32_t arg5, uint32_t arg6)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144ce57e0 (RacingPC lab re_groups/_decomp);xref:0x144d18c80,0x144d1a140",
-  "notes": "Allocates a job data block with FUN_144ce5fd0(size,align), creates a job for it with FUN_144ce58e0(&handle,data,table,arg5,arg6) and returns both the data pointer and the handle. Role as job creation is inferred from the scheduling callers."
+  "proto": "void(void** data,int64* handle,size,align,tag,a6,a7)",
+  "evidence": "decomp:re/decomp/144ce2e20.c;xref:0x144d17b0c,0x144d19dcd,0x144dc031c,0x144cf8b94",
+  "notes": "Block = 0x144ce3610(size,align); handle = 0x144ce2f20(&tmp,block,tag,a6,a7); *param_1 = block; *param_2 = tmp. Returns the data block and a new job handle bound to it."
  },
  "signature": {
   "id": "audio.job_alloc_and_create",
@@ -39,7 +39,18 @@
   "made_on_target": "0x144ce57e0",
   "twin": "made on steam-26566308; the target 0x144ce57e0 is KB 0x144ce2e20: Ne_Wwise_ConvolutionReverb_InitImpl (0x4cb1df0) and Ne_Debug_RecordTraceEvent5 (0x4d568c0) on either side both sit 0x29c0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144ce2e20",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144ce2e20.c;xref:0x1449efcd2,0x144cf46ba,0x144cf4732",
+   "notes": "V13447 Allocs via ce3610 then creates handle ce2f20; writes ptr and handle to out params; 7 args fit"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

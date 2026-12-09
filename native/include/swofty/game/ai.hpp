@@ -272,6 +272,8 @@ using Ai_Build_DriverProfiles_t = void(void *builder);
 inline constexpr fn<"Ai_Build_DriverProfiles", Ai_Build_DriverProfiles_t> Ai_Build_DriverProfiles{}; // L2 experimental
 using Ai_Build_SpeedProfileAhead_t = void(void *alloc, void *ai_car_record, float lookahead, int vehicle_index, bool flag, void *out_vec_float);
 inline constexpr fn<"Ai_Build_SpeedProfileAhead", Ai_Build_SpeedProfileAhead_t> Ai_Build_SpeedProfileAhead{}; // L2 experimental
+using Ai_Build_TeamPerformanceCurves_t = void(void **builder);
+inline constexpr fn<"Ai_Build_TeamPerformanceCurves", Ai_Build_TeamPerformanceCurves_t> Ai_Build_TeamPerformanceCurves{}; // L2 experimental
 using Ai_Calc_GripLimitBlend_t = float(float x, float y, uint64_t vehicle_key, uint8_t flags, void *zone_a, float t_a, void *zone_b, float t_b);
 inline constexpr fn<"Ai_Calc_GripLimitBlend", Ai_Calc_GripLimitBlend_t> Ai_Calc_GripLimitBlend{}; // L2 experimental
 inline constexpr address<"Ai_Calc_GripLimitScaleA"> Ai_Calc_GripLimitScaleA{}; // L2 experimental
@@ -372,6 +374,8 @@ inline constexpr fn<"Ai_Parse_RaceStartConfig", Ai_Parse_RaceStartConfig_t> Ai_P
 using Ai_Parse_TrackConfig_t = void(void **slots, void *track_db_node);
 inline constexpr fn<"Ai_Parse_TrackConfig", Ai_Parse_TrackConfig_t> Ai_Parse_TrackConfig{}; // L2 experimental
 inline constexpr address<"Ai_RaceStart_ReactionTime"> Ai_RaceStart_ReactionTime{}; // L2 experimental
+using Ai_Race_ComputeLapTargets_t = void(void *self, uint8_t *car_ctx);
+inline constexpr fn<"Ai_Race_ComputeLapTargets", Ai_Race_ComputeLapTargets_t> Ai_Race_ComputeLapTargets{}; // L2 experimental
 using Ai_Read_AlongsideConfig_t = void(AiDriverConfig *cfg, void *row_key);
 inline constexpr fn<"Ai_Read_AlongsideConfig", Ai_Read_AlongsideConfig_t> Ai_Read_AlongsideConfig{}; // L2 experimental
 using Ai_Resolve_HashedSettingBlocks_t = void(void **out16);
@@ -419,6 +423,10 @@ using Ai_TrackLine_FindNextSideMarker_t = void(void *result, float car_dist, flo
 inline constexpr fn<"Ai_TrackLine_FindNextSideMarker", Ai_TrackLine_FindNextSideMarker_t> Ai_TrackLine_FindNextSideMarker{}; // L2 experimental
 using Ai_TrackLine_FindSideMarkerInCorner_t = void(void *result, float car_dist, float query_dist, void *spline_data, int route_idx);
 inline constexpr fn<"Ai_TrackLine_FindSideMarkerInCorner", Ai_TrackLine_FindSideMarkerInCorner_t> Ai_TrackLine_FindSideMarkerInCorner{}; // L2 experimental
+using Ai_Unk_140662de0_t = void(void *self, AiCarRecord *rec, void *unused, void *span);
+inline constexpr fn<"Ai_Unk_140662de0", Ai_Unk_140662de0_t> Ai_Unk_140662de0{}; // L2 experimental
+using Ai_Update_CarPairRecords_Parallel_t = void(void *cars);
+inline constexpr fn<"Ai_Update_CarPairRecords_Parallel", Ai_Update_CarPairRecords_Parallel_t> Ai_Update_CarPairRecords_Parallel{}; // L2 experimental
 inline constexpr address<"Ai_Update_CompoundPaceCurves"> Ai_Update_CompoundPaceCurves{}; // L2 experimental
 using Ai_Update_DriverTick_t = void(void *ai_driver, float dt, void *ai_ctx);
 inline constexpr fn<"Ai_Update_DriverTick", Ai_Update_DriverTick_t> Ai_Update_DriverTick{}; // L2 experimental

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1414019c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Apply_DriverCustomisationToEntrantTeam(void *self, char *entrant_key, uint8_t *custom_key, uint8_t flag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141402000 (RacingPC lab re_groups/_decomp);xref:0x141401750,0x141402410",
-  "notes": "Runs only when entrant_key[0]==1 and custom_key[0]==1 and Wear_Get_DriverCustomisation_Thunk(*(self+0x28), custom_key) returns a record. Resolves a team slot id via 0x14246f660; if the id is 0x3fff it builds a fresh team customisation and calls Ent_EntrantsSystem_AddTeamCustomisation, otherwise it finds the existing team record (id at +0x100/+0x102), copies its 128-char name block (+0x78..+0xf0) and calls Ent_EntrantsSystem_ReplaceTeam_2. In both paths the two colour/decal blocks come from the customisation record at +0x48..+0x64 and +0x78..+0x94."
+  "evidence": "decomp:re/decomp/1414019c0.c;xref:0x141401750,0x141402410",
+  "notes": "Bound name. Runs only when both keys have byte0==1 and 0x14246d940 returns a driver customisation record; resolves team slot via 0x14246da60; if id 0x3fff builds a fresh team record and calls FUN_142473670 (add), else copies existing team customisation fields (+0x78..+0xf0) and calls FUN_142473f80 (replace), overlaying the driver record fields. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.apply_driver_customisation_to_entrant_team",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141402000",
   "twin": "made on steam-26566308; the target 0x141402000 is KB 0x1414019c0: Ne_CrowdPlugin_FindZoneIndex (0x13f3f30) and Ne_StdMap_At_141403b30 (0x1404170) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Apply_DriverCustomisationToEntrantTeam",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1414019c0.c",
+   "notes": "V27722 Copies customisation record into new team record then AddTeamCustomisation or ReplaceTeam_2; role fits, 'Driver' source not proven"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1422dcf30",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "-",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1422deb30 (RacingPC lab re_groups/_decomp);xref:0x1422dd270",
-  "notes": "Builds one driver row for the contract perks screen: creates the row with Vm_Build_AcclaimBadgeRow using a name string, applies row data, sets Bool node team_mate_human, looks the driver id up in the entrant list (stride 0x88, id at +0x50) to fetch customisation info, requests a driver thumbnail via Game_UIThumbnailSystem_FindDriverCustomisationWill and pushes the returned handle into the u32 vector at +0x6d8..+0x6e8. Early-outs if career data (+0x6c0)->+0x88->+0x260 is missing or of an excluded type. Stack-probe frame makes arg mapping unreliable."
+  "evidence": "decomp:re/decomp/1422dcf30.c;xref:0x1422dd270",
+  "notes": "Bound name. Body checks the player entrant list (stride 0x88, id at +0x50/+0x52), builds a row with Vm_Build_AcclaimBadgeRow, Vm_Apply_SponsorRowData, sets a bool node, reads PlayerCustomisationInfo when feature flag set, requests a driver thumbnail through Game_UIThumbnailSystem_FindDriverCustomisation and appends the id to the vector at this+0x6d8; large spliced frame cleanup. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.contract_perks_vm_build_driver_row",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1422deb30",
   "twin": "made on steam-26566308; the target 0x1422deb30 is KB 0x1422dcf30: Career_ContractPerksVM_OnActivate (0x22dd270) and Ui_Bind_PopupLevelRow (0x22e1910) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_ContractPerksVM_BuildDriverRow",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1422dcf30.c",
+   "notes": "V28350 Builds a driver row: AcclaimBadgeRow + sponsor row data, customisation thumbnail request, appends handle to vector; role right, ContractPerksVM class part not provable from body (only callers/refs)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

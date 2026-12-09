@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1429bd5d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint16_t *Career_Get_PlayerUpgradeCardEntryValue(void *self, uint16_t *out_opt)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1429bf990 (RacingPC lab re_groups/_decomp);xref:0x1417f9870",
-  "notes": "Same player entrant lookup as 0x1429bf800, then func 0x1429bd780(self, id). If an entry exists copies the u16 at entry+2 into out_opt, otherwise clears the has-value byte out_opt+1. Returns out_opt."
+  "evidence": "decomp:re/decomp/1429bd5d0.c;xref:0x1417f9870",
+  "notes": "Same player entrant lookup then 0x1429bb3c0(self,id); copies u16 at entry+2 into out param_2, else clears has-value byte param_2+1; returns param_2. Consistent with bound name. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.get_player_upgrade_card_entry_value",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1429bf990",
   "twin": "made on steam-26566308; the target 0x1429bf990 is KB 0x1429bd5d0: Career_Read_AwardedUpgradeReward (0x29be0c0) and Game_SaveSlotManager_SelectSlot (0x29d2f50) on either side both sit 0x23c0 above their KB addresses; the match 0x1417f9abd is KB 0x1417f82dd: Game_FrontendScenePreview_UpdateTick (0x17e8520) and site_Career_UpgradeCardTypeLabel (0x17f9afd) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Get_PlayerUpgradeCardEntryValue",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1429bd5d0.c",
+   "notes": "V27727 Same entry lookup then copies 16-bit value at entry+2 into out param (or clears valid byte); getter role right, 'UpgradeCard' not provable."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

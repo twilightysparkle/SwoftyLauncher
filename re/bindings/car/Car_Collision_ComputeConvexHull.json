@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x144649140",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "uint Car_Collision_ComputeConvexHull(float4 *points, int count, float4 *outVerts, uint *outVertCount, int *outTriIdx)",
   "evidence": "decomp:re/decomp/144649140.c;xref:0x14464cd82,0x14464d2be,0x1446635fb",
-  "notes": "(points, count, outBuf, outCounts) -> ok: builds a convex hull (quickhull, uses sqrtf) from a vertex cloud for car collision shapes; 0 on failure. Caller: Car_Collision_BuildHullShapes (2 sites)."
+  "notes": "Incremental 3D convex hull of vec4 points. Returns triangle count, 0 if count<4 or degenerate. Start tetrahedron from farthest/extreme points, then adds points, removes visible faces (0x30-byte face records, max 255) and rebuilds horizon. Writes used vertices to outVerts (+*outVertCount) and 3 int indices per face to outTriIdx (5th stack arg). Calls 0x14464a660, sqrt fallback 0x14535d734. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.collision_compute_convex_hull",
@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144649140.c;xref:0x14464cd82",
    "notes": "V3684 name, offsets and callers match decompile"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144649140",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144649140.c;xref:0x14464cd83,0x14464d2bf,0x1446635fc",
+   "notes": "V16713 3D convex hull: float4 points (count>=4), farthest-point seed, compacted vert count to *param_4, 3-int tri indices via stack 5th arg, returns tri count. Car_Collision scope unverified."
   }
  ],
  "proofs": []

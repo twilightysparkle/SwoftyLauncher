@@ -61,6 +61,11 @@ impl Shell {
         self.account.allowed() || (cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_MP").is_some())
     }
 
+    /// Whether the Co-op page shows: the server cleared the account for it.
+    pub(crate) fn nav_coop(&self) -> bool {
+        self.account.coop() || (cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_COOP").is_some())
+    }
+
     pub(crate) fn tab_home(&self, tab: Tab) -> Page {
         tab.home_with(self.nav_mp())
     }
@@ -85,7 +90,7 @@ impl Shell {
                 2,
             ),
             Some(Tab::Online) => {
-                let links: Vec<Link> = online_pages(self.nav_mp(), self.tt_admin())
+                let links: Vec<Link> = online_pages(self.nav_mp(), self.nav_coop(), self.tt_admin())
                     .into_iter()
                     .map(|page| match page {
                         Page::Multiplayer => Link::named(page, self.rooms_tab_label()),

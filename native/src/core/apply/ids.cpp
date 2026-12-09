@@ -611,6 +611,34 @@ Result Store::recheck(const std::string &registry, const std::string &record, co
     return r;
 }
 
+std::vector<std::string> Store::recheck_kept(const std::string &registry, const std::string &prefix, const std::string &today)
+{
+    std::lock_guard g(mu_);
+    std::vector<std::string> lines;
+    auto it = ids_.find(registry);
+    if (it == ids_.end())
+        return lines;
+    std::vector<std::string> records;
+    for (auto &[record, en] : it->second)
+        if (en.pin < 0 && !en.lent && record.compare(0, prefix.size(), prefix) == 0)
+            records.push_back(record);
+    for (auto &record : records) {
+        generation_++;
+        Entry &e = it->second[record];
+        std::string row;
+        if (!db_locked(registry, e.id, {}, &row))
+            continue;
+        int64_t was = e.id;
+        int64_t to = next_free_locked(registry, record);
+        lines.push_back(moved_line(registry, record, "kept", was, row, to));
+        if (to < 0)
+            continue;
+        e = Entry{to, today};
+        dirty_ = true;
+    }
+    return lines;
+}
+
 CareerMap Store::map_for_career(const std::string &career)
 {
     std::lock_guard g(mu_);

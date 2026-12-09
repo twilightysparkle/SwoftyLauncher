@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142341860",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_MyTeamContract_Get_SelectedTalksEntry(void *vm, void *out_shared_ptr)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142343460 (RacingPC lab re_groups/_decomp);xref:0x142343670",
-  "notes": "Resolves the node bound under vm+0x6e0 (following up to 0x62 redirect links), reads a byte property (name 0x1456143de, type desc 0x14612bda0), converts it to an index (v-1, plus 1 when v<3) and returns a copy of the shared pointer at vm+0x700[index] (16-byte elems, strong count incremented), or null when out of range."
+  "evidence": "decomp:re/decomp/142341860.c;xref:0x142343670,0x1592ca440",
+  "notes": "Bound name. Resolves node at vm+0x6e0, reads byte property, maps to index, returns shared-pointer copy from vector at vm+0x700 (16-byte elems, refcount incremented) or null. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.my_team_contract_get_selected_talks_entry",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142343460",
   "twin": "made on steam-26566308; the target 0x142343460 is KB 0x142341860: Career_MyTeamDriverComms_RefreshDriverCards (0x2340ae0) and Career_MyTeamContract_OnStopTalksPressed (0x2343670) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_MyTeamContract_Get_SelectedTalksEntry",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142341860.c",
+   "notes": "V28359 Walks node chain to selected index, returns refcounted vector element (param_1+0x700) at that index; selected entry getter"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

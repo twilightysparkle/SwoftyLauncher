@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d7d070",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Post_PlayerDriverMsg_145698d40(void *self, uint32_t driver_id, uint32_t value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d7dbf0 (RacingPC lab re_groups/_decomp);xref:0x1422ed950",
-  "notes": "Finds the local player's EntrantRecord in the component at self+0x278 (+0x2e0..+0x2e8) by identity match; if its id (id_lo byte, id_hi u16) equals driver_id it posts a bus message with vtable 0x145698d40 and payload {driver_id, value} on g_Game_MessageBus. Better context needed: the message type name."
+  "evidence": "decomp:re/decomp/140d7d070.c;xref:0x159295154",
+  "notes": "Record row: Ne_Make_RandomIdBlock, finds local player entrant (key 0x10000000) with Sess_Match_EntrantIdentity_Thunk over 0x88-byte records, and if its id matches param_2 posts a bus message {id, param_3} with Ne_Post_BusMessage. Name kept (message vtable constant differs in decompile from name but record is not renamable)."
  },
  "signature": {
   "id": "career.post_player_driver_msg_145698d40",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d7dbf0",
   "twin": "made on steam-26566308; the target 0x140d7dbf0 is KB 0x140d7d070: Career_Sign_DriverContract (0xd7ab70) and Career_Sign_DriverContractIfNotTeam (0xd7df30) on either side both sit 0xb80 above their KB addresses; the match 0x1422f085f is KB 0x1422eec5f: Career_TeamHqContractsVM_RebuildRows (0x22ed950) and Career_TeamHqContractsVM_ClearRows (0x22f3760) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Post_PlayerDriverMsg_145698d40",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d7d070.c",
+   "notes": "V26614 Finds the entrant matching the local player identity (Sess_Match_EntrantIdentity) and posts bus message type UNK_145696ce0 with id and value; role right, but the claimed suffix 145698d40 does not match the posted type 145696ce0."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

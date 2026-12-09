@@ -39,6 +39,9 @@ static_assert(offsetof(SpeechSystem, speakers) == 0x728);
 static_assert(offsetof(SpeechSystem, speaker_count) == 0x7cc);
 static_assert(offsetof(SpeechSystem, radio_delay) == 0xb90);
 
+inline constexpr address<"Snd_AudioF1Car_Update_StateFlagEvents"> Snd_AudioF1Car_Update_StateFlagEvents{}; // L2 experimental
+inline constexpr address<"Snd_Job_AllocAndCreate"> Snd_Job_AllocAndCreate{}; // L2 experimental
+inline constexpr address<"Snd_Job_ScheduleWithDependency"> Snd_Job_ScheduleWithDependency{}; // L2 experimental
 using Snd_Request_JobWorker_t = void(void *worker, uint32_t job_type, uint32_t count);
 inline constexpr fn<"Snd_Request_JobWorker", Snd_Request_JobWorker_t> Snd_Request_JobWorker{}; // L2 experimental
 inline constexpr data<"g_Snd_JobWorkerLock", void *> g_Snd_JobWorkerLock{}; // L2 experimental

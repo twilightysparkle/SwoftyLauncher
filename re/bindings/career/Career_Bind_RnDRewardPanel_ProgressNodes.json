@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14191ff90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_Bind_RnDRewardPanel_ProgressNodes(void *self, void *parent_vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141921770 (RacingPC lab re_groups/_decomp);xref:0x141800d50",
-  "notes": "VM sub-panel constructor: attaches to a child of parent_vm (name string 0x1456f8917), creates int nodes \"current\" (+0x20) and \"max\" (+0x40), builds a nested panel at +0x60 via FUN_141806b50 (name 0x14571a890) and resolves three token nodes at +0x120/+0x140/+0x160 (names 0x14571a8a5/0x14571a8ba/0x14571a8ce). Better context needed: the unnamed node strings would give the exact widget name."
+  "evidence": "decomp:re/decomp/14191ff90.c;xref:0x141800d50",
+  "notes": "Bound name. Constructor: attaches to parent child node, creates int nodes at +0x20 and +0x40 (Vm_Set_Int), nested row via Ui_PlayerTeammateRow_BindNodes at +0x60 and three token nodes via Ui_Resolve_TokenNodeByName_B at +0x120/+0x140/+0x160. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.bind_rn_d_reward_panel_progress_nodes",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141921770",
   "twin": "made on steam-26566308; the target 0x141921770 is KB 0x14191ff90: Ui_Purchase_SelectTierButton (0x18e10c0) and Ui_Rnd_SetUpgradeRewards (0x1921af0) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Bind_RnDRewardPanel_ProgressNodes",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/14191ff90.c",
+   "notes": "V28346 Binds property nodes (int via Vm_Set_Int, token nodes by name, teammate row) into fields +0x20..+0x178; bind-nodes role right but RnD reward panel / progress qualifier cannot be proven from body (only unnamed string constants)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

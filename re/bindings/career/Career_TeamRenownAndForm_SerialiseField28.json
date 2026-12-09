@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fc6a10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "uint32_t Career_TeamRenownAndForm_SerialiseField28(void *self, void *writer)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fc7590 (RacingPC lab re_groups/_decomp);xref:0x140f95c70",
-  "notes": "Calls Gdb_Write_ReflectedFieldA(writer, name at 0x1456be690, type desc *0x14612be08, &field); on success binds the field object to the writer, calls field vfunc +0x40 with self+0x28 as the data pointer and appends the field to writer's array (+8, count u16 +0x10). Returns the error code (0 ok)."
+  "evidence": "decomp:re/decomp/140fc6a10.c;xref:0x15929be08",
+  "notes": "Record row: matches decompile - Gdb_Write_ReflectedFieldA with name table 0x1456bc5e0 and reflected type, binds field to writer (vt+0x50), vt+0x40 with this+0x28, appends field to writer array. Keep."
  },
  "signature": {
   "id": "career.team_renown_and_form_serialise_field28",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140fc7590",
   "twin": "made on steam-26566308; the target 0x140fc7590 is KB 0x140fc6a10: Career_MyTeamRewards_GetRewardName (0xfc6a70) and Career_Deserialise_ClaimedFlag (0xfc7620) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_TeamRenownAndForm_SerialiseField28",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140fc6a10.c",
+   "notes": "V26955 Serialises field at this+0x28 through Gdb_Write_ReflectedFieldA with reflected-type string; Field28 serialise role fits, TeamRenownAndForm class qualifier unprovable."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1434d7340",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "fe_input",
-  "proto": "undefined4(longlong player,longlong provider)",
-  "evidence": "str:s_Player_RemovePlayerInputProvider;xref:0x1434d73cd;pat:sibling-of-FeInput_Add_PlayerProvider",
-  "notes": "cxx=game::Player::removePlayerInputProvider"
+  "proto": "int f(longlong player, longlong provider)",
+  "evidence": "decomp:re/decomp/1434d7340.c;xref:0x1458449a8;str:s_Player_RemovePlayerInputProvider",
+  "notes": "Vtable cell 0x1458449a8 (next to Add/RemoveAll, code neighbours). Optional INPUT log, then r = 0x144115280(player,provider); only when r == 0: for every remaining provider in vector [player+0x38,+0x40) whose ids (+0x28..+0x48) differ from the removed one, recomputes three device-present flags (0x143a86980, 0x1434d6cb0, 0x1434d6e40) and publishes them as bool on the VM nodes player+0x290/+0x2b0/+0x2d0 (0x140973e20), then calls 0x142a6a990([[player+0x580]+0x58],player,provider). Returns r. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "fe_input.remove_player_provider",
@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1434d7340.c",
    "notes": "V6061 name/log string and function size match the code; strings verified via cstr (no direct call site; vtable/indirect)"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1434d7340",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1434d7340.c;xref:0x1458449a8",
+   "notes": "V13375 log string game::Player::removePlayerInputProvider - device playerId"
   }
  ],
  "proofs": []

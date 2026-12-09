@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "uint32_t Car_Read_VehicleAttribute(CarPerfVehicle *vehicle, uint32_t driverStatId, void *effectDef, int zero)",
   "evidence": "decomp:re/decomp/14351df60.c;xref:0x141241dbb,0x141241e65,0x141241eb6,0x141242776,0x1418177db,0x1418179bb,0x141c51167,0x141c5119a,0x142387673,0x14351748d,0x143517b3e,0x14351c887,0x143531dc4",
-  "notes": "Huge-frame function: filters a list by comparing short/char fields at entry+0xc8 minus 0x10/0xe/8, then looks up FUN_1434fb4b0(+0x18 obj, param_2) and calls FUN_143525b60(list,param_3,res,param_4|2). Vehicle-attribute semantics not proven. Better name: Car_Unk_14351df60 (bound record keeps its name)."
+  "notes": "Read in full. Huge stack frame (probe 0x144c897d0). Calls 0x1435188d0 to build a list, keeps entries whose short/char at entry+0xc8-0x10/0xe/8 pass the compare with param_2, then those with byte +0x7c == -1; looks up 0x1434fb4b0([param_1+0x18], param_2) and, if found, returns 0x143525b60(list, param_3, found, param_4|2), else 0. Attribute semantics not proven."
  },
  "signature": {
   "id": "car.read_vehicle_attribute",

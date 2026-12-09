@@ -45,27 +45,30 @@ impl Shell {
         self.db.list_motion.cancel();
     }
 
-    /// Follows access to the rooms being given or taken away: off the Multiplayer page without it.
+    /// Follows access to the rooms or to Co-op being given or taken away: off the page that went with it, to
+    /// the page the room the player was looking at there lives under now, else to Time Trial.
     pub(crate) fn follow_online_access(&mut self, cx: &mut Context<Self>) {
-        let page = after_access(self.nav_mp(), self.navigation.page);
+        let page = self.page_after_access();
         if page != self.navigation.page {
             self.open_page(page, cx);
         }
     }
 
     pub(crate) fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
-        let page = super::games::page_for(self.games.active, after_access(self.nav_mp(), page));
+        let allowed = after_access(self.nav_mp(), self.nav_coop(), page);
+        let page = super::games::page_for(self.games.active, allowed);
         if self.navigation.page != page {
             self.cancel_scroll();
             self.navigation.transition = self.navigation.transition.wrapping_add(1);
+            self.rooms.leave_form(self.navigation.page);
         }
         self.db_page_change(page, cx);
         let was = self.navigation.page;
         self.navigation.page = page;
-        if page == Page::Multiplayer && was.tab() != Some(Tab::Online) {
+        if self.room_home() == Some(page) && was.tab() != Some(Tab::Online) {
             self.rooms.show_room();
         }
-        if matches!(page, Page::Online | Page::Multiplayer) {
+        if matches!(page, Page::Online | Page::Multiplayer | Page::Coop) {
             crate::features::online::Online::enter(self, cx);
         }
         if page == Page::Shaders {

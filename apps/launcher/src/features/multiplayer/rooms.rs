@@ -8,7 +8,7 @@ use swofty_core::online::multiplayer::types::RoomSummary;
 use swofty_i18n::{tr, trf, trn};
 
 use super::model::*;
-use crate::shell::Shell;
+use crate::shell::{Page, Shell};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::Tone;
 use crate::ui::{Pill, badge};
@@ -27,11 +27,13 @@ impl Shell {
             .section_head(title, p)
             .child(div().flex_1())
             .when(width >= 900., |d| d.child(self.game_status(p)));
-        let error = self.rooms.error.clone().filter(|_| self.rooms.dialog.is_none());
+        let error = self.rooms.error_on(Page::Multiplayer);
+        // In a co-op room the page offers no room of its own: the strip says where the player is.
+        let elsewhere = self.room_home().is_some_and(|home| home != Page::Multiplayer);
         v_flex()
             .gap(px(12.))
-            .children(self.room_strip(p, cx))
-            .child(self.room_actions(p, cx))
+            .children(self.room_strip(Page::Multiplayer, p, cx))
+            .when(!elsewhere, |d| d.child(self.room_actions(p, cx)))
             .when_some(self.rooms.notice.clone(), |d, n| {
                 d.child(div().text_size(px(13.)).text_color(p.text_muted).child(n))
             })
@@ -44,96 +46,44 @@ impl Shell {
 
     /// The two ways into a room that aren't on the list: creating one, and joining a private one by its code.
     fn room_actions(&self, p: Palette, cx: &mut Context<Self>) -> Div {
-        let busy = self.rooms.busy();
-        let action =
-            |id: &'static str, icon: IconName, title: &'static str, body: &'static str, primary: bool| {
-                h_flex()
-                    .id(id)
-                    .flex_1()
-                    .min_w(px(260.))
-                    .gap(px(14.))
-                    .px(px(16.))
-                    .py(px(14.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(if primary { p.accent } else { p.border })
-                    .when(primary, |d| d.bg(p.selected))
-                    .when(busy, |d| d.opacity(0.5))
-                    .when(!busy, |d| {
-                        d.cursor_pointer().hover(move |s| s.border_color(p.accent))
-                    })
-                    .child(
-                        div()
-                            .size(px(40.))
-                            .flex_shrink_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(10.))
-                            .bg(if primary { p.accent } else { p.elevated })
-                            .child(Icon::new(icon).size(px(20.)).text_color(if primary {
-                                p.on_accent
-                            } else {
-                                p.text
-                            })),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(title),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .text_color(p.text_muted)
-                                    .truncate()
-                                    .child(body),
-                            ),
-                    )
-                    .child(
-                        Icon::new(IconName::ChevronRight)
-                            .size(px(16.))
-                            .text_color(p.text_placeholder),
-                    )
-            };
+        let busy = self.rooms.occupied();
         h_flex()
             .gap(px(12.))
             .flex_wrap()
             .child(
-                action(
+                action_card(
                     "mp-create-open",
                     IconName::Plus,
                     tr("Create room"),
                     tr("Host a lobby, public or private"),
-                    true,
+                    (true, busy),
+                    p,
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.room_open_create(window, cx))),
             )
             .child(
-                action(
+                action_card(
                     "mp-code-open",
                     IconName::KeyRound,
                     tr("Join with code"),
                     tr("Join a private room with its invite code"),
-                    false,
+                    (false, busy),
+                    p,
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.room_open_code(window, cx))),
             )
     }
 
-    /// The room this launcher is in, while its player is on the list of rooms.
-    fn room_strip(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let state = self.rooms.state.as_ref().filter(|_| self.rooms.in_room())?;
+    /// The room this launcher is in, over the list of the page `here`: the room by name on the page it lives
+    /// under while the player is on its list, and on the other rooms page which page has it.
+    pub(super) fn room_strip(&self, here: Page, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let home = self.room_home()?;
+        let state = self.rooms.state.as_ref()?;
         let name = state
             .room
             .as_ref()
             .map_or_else(|| tr("Room").to_owned(), |r| r.name.clone());
+        let (title, open) = strip_words(here, home, &name);
         let line = self.room_strip_line(state);
         Some(
             h_flex()
@@ -156,7 +106,7 @@ impl Shell {
                                 .text_size(px(14.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .truncate()
-                                .child(trf!("You're in {room}", room = name)),
+                                .child(title),
                         )
                         .child(
                             div()
@@ -170,7 +120,7 @@ impl Shell {
                     Button::new("mp-back-to-room")
                         .primary()
                         .tap_sm()
-                        .label(tr("Open room"))
+                        .label(open)
                         .on_click(cx.listener(|this, _, _, cx| this.room_step_in(cx))),
                 )
                 .into_any_element(),
@@ -187,56 +137,14 @@ impl Shell {
                 .into_any_element();
         }
         if !lobby.rooms_loaded && lobby.rooms_error.is_none() {
-            return v_flex()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(p.border)
-                .children((0..2).map(|i| {
-                    h_flex()
-                        .h(px(64.))
-                        .px(px(16.))
-                        .gap(px(14.))
-                        .items_center()
-                        .when(i > 0, |d| d.border_t_1().border_color(p.border_variant))
-                        .child(div().size(px(32.)).rounded_full().bg(p.elevated))
-                        .child(div().h(px(14.)).w(px(220.)).rounded(px(4.)).bg(p.elevated))
-                        .when(i == 0, |d| {
-                            d.child(div().flex_1()).child(
-                                div()
-                                    .text_size(px(13.))
-                                    .text_color(p.text_muted)
-                                    .child(tr("Loading rooms\u{2026}")),
-                            )
-                        })
-                }))
-                .into_any_element();
+            return list_loading(tr("Loading rooms\u{2026}"), p);
         }
         if lobby.rooms.is_empty() {
             let body = match &lobby.rooms_error {
                 Some(_) => tr("The room list didn't load. It tries again in a few seconds."),
                 None => tr("Create one, or join a private room with its invite code."),
             };
-            return h_flex()
-                .px(px(16.))
-                .py(px(16.))
-                .gap(px(14.))
-                .items_center()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(p.border)
-                .child(badge(IconName::Users, 36., p))
-                .child(
-                    v_flex()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(tr("No open rooms")),
-                        )
-                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(body)),
-                )
-                .into_any_element();
+            return list_note(IconName::Users, tr("No open rooms").to_owned(), body, p);
         }
         v_flex()
             .rounded(px(6.))
@@ -347,7 +255,7 @@ impl Shell {
                             .h(px(32.))
                             .px(px(18.))
                             .label(tr("Join"))
-                            .disabled(self.rooms.busy())
+                            .disabled(self.rooms.occupied())
                             .on_click(cx.listener(move |this, _, _, cx| this.room_open(code.clone(), cx)))
                     }),
             )
@@ -363,4 +271,121 @@ impl Shell {
             })
             .into_any_element()
     }
+}
+
+/// One of a rooms page's ways in, as a card: `primary` for the page's main one, and `busy` dims it while the
+/// launcher is opening a room or in one. Its click is the caller's.
+pub(super) fn action_card(
+    id: &'static str,
+    icon: IconName,
+    title: &'static str,
+    body: &'static str,
+    (primary, busy): (bool, bool),
+    p: Palette,
+) -> Stateful<Div> {
+    h_flex()
+        .id(id)
+        .flex_1()
+        .min_w(px(260.))
+        .gap(px(14.))
+        .px(px(16.))
+        .py(px(14.))
+        .rounded(px(10.))
+        .border_1()
+        .border_color(if primary { p.accent } else { p.border })
+        .when(primary, |d| d.bg(p.selected))
+        .when(busy, |d| d.opacity(0.5))
+        .when(!busy, |d| {
+            d.cursor_pointer().hover(move |s| s.border_color(p.accent))
+        })
+        .child(
+            div()
+                .size(px(40.))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(10.))
+                .bg(if primary { p.accent } else { p.elevated })
+                .child(
+                    Icon::new(icon)
+                        .size(px(20.))
+                        .text_color(if primary { p.on_accent } else { p.text }),
+                ),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(p.text_muted)
+                        .truncate()
+                        .child(body),
+                ),
+        )
+        .child(
+            Icon::new(IconName::ChevronRight)
+                .size(px(16.))
+                .text_color(p.text_placeholder),
+        )
+}
+
+/// A rooms page's list while its first read is out: two placeholder rows and what is loading.
+pub(super) fn list_loading(what: &'static str, p: Palette) -> AnyElement {
+    v_flex()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(p.border)
+        .children((0..2).map(|i| {
+            h_flex()
+                .h(px(64.))
+                .px(px(16.))
+                .gap(px(14.))
+                .items_center()
+                .when(i > 0, |d| d.border_t_1().border_color(p.border_variant))
+                .child(div().size(px(32.)).rounded_full().bg(p.elevated))
+                .child(div().h(px(14.)).w(px(220.)).rounded(px(4.)).bg(p.elevated))
+                .when(i == 0, |d| {
+                    d.child(div().flex_1())
+                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(what))
+                })
+        }))
+        .into_any_element()
+}
+
+/// What stands where a rooms page's list would be when it has nothing to list: a headline and one line under
+/// it.
+pub(super) fn list_note(icon: IconName, title: String, body: &'static str, p: Palette) -> AnyElement {
+    h_flex()
+        .px(px(16.))
+        .py(px(16.))
+        .gap(px(14.))
+        .items_center()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(p.border)
+        .child(badge(icon, 36., p))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title),
+                )
+                .child(div().text_size(px(13.)).text_color(p.text_muted).child(body)),
+        )
+        .into_any_element()
 }

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14111b490",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Reset_AndSubscribeContractMessages_14111bad0(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14111bad0 (RacingPC lab re_groups/_decomp);xref:0x143702070",
-  "notes": "Clears byte +0x294, calls Career_Unk_14111b550, then once only (guard byte +0x2a8) subscribes three bus handlers on g_Game_MessageBus: FUN_1411b8f80 with 0x14111b540, DriverContractChanged with FUN_14111b560, CareerSelectConfirmed with 0x14111b710. Better context needed: the owning class of self is not shown."
+  "evidence": "decomp:re/decomp/14111b490.c;xref:0x15929ff18",
+  "notes": "Record row: clears byte +0x294, calls Career_Unk_14111b550 (state code selector), then once (guard +0x2a8) subscribes three handlers on the game message bus: Career_TeamHq_SubscribeExit, Game_MessageBus_SubscribeDriverContractChanged, Game_MessageBus_SubscribeCareerSelectConfirmed. Name suffix 14111bad0 differs from this address 14111b490; behaviour matches reset plus subscribe."
  },
  "signature": {
   "id": "career.reset_and_subscribe_contract_messages_14111bad0",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14111bad0",
   "twin": "made on steam-26566308; the target 0x14111bad0 is KB 0x14111b490: Career_Sponsors_DeserialiseGoals (0x1119cb0) and Career_Calendar_AdvanceDays (0x111d110) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Reset_AndSubscribeContractMessages_14111bad0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/14111b490.c",
+   "notes": "V27144 Clears flag +0x294, calls state update, then once subscribes TeamHqExit, DriverContractChanged and CareerSelectConfirmed bus handlers; reset+subscribe right, 'Contract' covers only one of three messages."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

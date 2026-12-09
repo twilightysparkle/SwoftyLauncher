@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14110bfb0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "float Career_SponsorGoal_GetNumericTargetValue(void *unused, void *goal)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14110c5f0 (RacingPC lab re_groups/_decomp);xref:0x14185fe90,0x141cc5140",
-  "notes": "Reads object at goal+0x80 and by runtime type (type nodes 0x14605df00..0x14605dfa0) returns either the float at obj+0x74 or a value fetched through vcall +0xF0 on obj+0x70; first two type pairs return the first non-zero float, last pair returns the value truncated to int. Returns 0 when no object or no type matches. Better context needed: which goal condition classes these types are."
+  "evidence": "decomp:re/decomp/14110bfb0.c;xref:0x15929fd68",
+  "notes": "Record row: reads goal object at param_2+0x80 and by runtime type node (0x14605bf00..0x14605bfa0) returns either the float at obj+0x74 or a value from a vcall +0xF0 on obj+0x70 (first two pairs return the first non-zero float, last pair truncates to int); returns 0.0 when no object or no type matches. Body supports the name."
  },
  "signature": {
   "id": "career.sponsor_goal_get_numeric_target_value",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14110c5f0",
   "twin": "made on steam-26566308; the target 0x14110c5f0 is KB 0x14110bfb0: Ne_Vector_PushBack_Elem16 (0x1108ac0) and Gdb_Load_SponsorGoalDefinitions (0x1112600) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_SponsorGoal_GetNumericTargetValue",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14110bfb0.c",
+   "notes": "V27140 Type-checks goal object at +0x80 against several class types and returns a float target value from +0x74 (or cast int, or reflected property), 0.0 if none; matches numeric target value."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

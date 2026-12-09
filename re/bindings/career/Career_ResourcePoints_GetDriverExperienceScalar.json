@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143507380",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "float Career_ResourcePoints_GetDriverExperienceScalar(void **ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143509910 (RacingPC lab re_groups/_decomp);xref:0x143509280",
-  "notes": "Finds a named stat in the DriverStatistics component (16-byte list +0x2d0..+0x2d8, strcmp against 0x14570eb42), evaluates it through vfunc +0x280 with career progress fraction (days elapsed / career length, clamped to 1) and returns (stat/100) * (gamedb \"resource_points.practice_programme_overrides.per_team_mode.driver_experience_scalar\" / 100), or per_driver_mode when component byte +0x4a0 is 0. Returns 0 if the stat is missing."
+  "evidence": "decomp:re/decomp/143507380.c;xref:0x143509280",
+  "notes": "Finds a named stat in the DriverStatistics component, evaluates it via vfunc +0x280 with career progress fraction (days elapsed / career length clamped to 1), then multiplies stat/100 by a gamedb key resource_points.practice_programme_overrides.<driver_mode|team_mode>/100 and returns the float. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.resource_points_get_driver_experience_scalar",
@@ -39,7 +39,18 @@
   "made_on_target": "0x143509910",
   "twin": "made on steam-26566308; the target 0x143509910 is KB 0x143507380: Career_ResourcePointsAward_ReadSaveData (0x35058a0) and Career_Adjust_RpTeamWallet (0x350aad0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_ResourcePoints_GetDriverExperienceScalar",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/143507380.c",
+   "notes": "V28363 Looks up DriverStatisticsComponent and ResourcePointsComponent, career-length ratio, builds key resource_points...driver_experience_scalar, returns (value/100)*(key/100) float scalar."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

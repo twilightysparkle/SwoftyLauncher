@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1446d4470",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
+  "proto": "void Car_Write_F1Tuning(void *tuning, void *writer)",
   "evidence": "decomp:re/decomp/1446d4470.c;xref:0x145bfe048",
-  "notes": "F1Tuning serialiser: setup range Min/Max pairs (ChassisCOMZ, differential, engine braking, radiator, camber/toe, heights, springs, third spring, ARB, BrakePressure...); body has inlined assert/backtrace blocks per pair. Only ref: vtable cell 0x145bfe048."
+  "notes": "Vtable cell 0x145bfe048 (neighbours code). Serialiser of the F1Tuning struct (param_1) to writer param_2 (vfuncs +0x28 field name, +0x68 float 'value', +0x78 end field, +0x98 section name). Sections 'Chassis COM constants', 'Differential constants', 'Engine constants'...; ~120 floats at +0x10..+0x1f4 as <Name>Min/Max pairs. 18 inlined Min>Max checks set TLS flag 0x16 and push RtlCaptureStackBackTrace into a ring at 0x146107830. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.parse_f1_tuning",
@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1446d4470.c",
    "notes": "V6833 Serialiser with F1Tuning ranges confirmed. (vtable/indirect, no direct call site)"
+  },
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1446d4470",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1446d4470.c;xref:0x145bfe048",
+   "notes": "V16728 Writes 'F1Tuning' node with Min/Max value pairs (ChassisCOM, Differential, Suspension, Brake, Tyre pressure, Aero, GearBox bounds) via writer vtable; (tuning, writer) fits. xref is vtable cell."
   }
  ],
  "proofs": []

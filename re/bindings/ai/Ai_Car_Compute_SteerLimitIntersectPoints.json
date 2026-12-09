@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140607ca0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "ai",
   "proto": "void Ai_Car_Compute_SteerLimitIntersectPoints(void *state, void *car)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140607ce0 (RacingPC lab re_groups/_decomp);xref:0x1405ee6a0",
-  "notes": "Reads speed at state+0x3c, normalises with table from **(car+0x4c8) (+0x14 offset, +0x10 scale), samples a 64-entry byte curve at +0x2c (scale +0x18, bias +0x24, fallback +0x1c) and multiplies by min(abs(+0x328),abs(+0x32c)) to get an angle. Rotates the XZ direction between points +0x2c0/+0x2d0 by +angle and -angle (inline sin/cos polynomials), intersects the resulting lines with the line through +0x2a0/+0x2b0 (2D line-line, 1e7 fallback when parallel) and stores the two points at +0x170 and +0x180 plus their distances to +0x100 and +0xf0 in +0xc4 and +0xc8. Looks like left/right turning-circle centres and radii at the speed-limited steer angle. Context from caller: Ai_Car_CaptureVehicleState."
+  "evidence": "decomp:re/decomp/140607ca0.c;xref:0x1405ef212",
+  "notes": "Reads speed at state+0x3c, normalises with table **(car+0x4c8) (+0x14 offset, +0x10 scale), samples a 64-entry byte curve at +0x2c (scale +0x18, bias +0x24, fallback +0x1c) and multiplies by min(abs(+0x328),abs(+0x32c)) to get an angle. Rotates the XZ direction between points +0x2c0/+0x2d0 by +angle and -angle (inline sin/cos polynomials), intersects the resulting lines with the line through +0x2a0/+0x2b0 (2D line-line, 1e7 fallback when parallel) and stores the two points at +0x170 and +0x180 plus their distances to +0x100 and +0xf0 in +0xc4 and +0xc8. Called from 0x1405ee660. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "ai.car_compute_steer_limit_intersect_points",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140607ce0",
   "twin": "made on steam-26566308; the target 0x140607ce0 is KB 0x140607ca0: Ai_TestGraph_EvalAtSpeed (0x607000) and Ai_Car_ComputeLateralLimitMargins (0x60a4c0) on either side both sit 0x40 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140607ca0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140607ca0.c;xref:0x1405ef212",
+   "notes": "V16747 Speed->steer-lock table, sin/cos, builds 2 points at +0x170/+0x180 and dists +0xc4/+0xc8: steer-limit intersect fits. 'Ai_' prefix not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

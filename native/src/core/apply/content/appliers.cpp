@@ -1048,8 +1048,11 @@ public:
         if (first)
             run_boot(st);
         if (first)
-            for (auto &l : s.boot_lines)
+            for (auto &l : s.boot_lines) {
                 report.lines.push_back(l);
+                if (l.rfind(CLASH_PREFIX, 0) == 0)
+                    moments::status("", l);
+            }
         Expansion &x = *s.boot;
         std::size_t staged = 0;
         for (auto &w : x.engine.writes()) {

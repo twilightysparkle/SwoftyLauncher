@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1422e42c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Destroy_DepartmentEventIconsView(void *view)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1422e5ec0 (RacingPC lab re_groups/_decomp);xref:0x1422e76f0",
-  "notes": "Destructor for a view struct: unlinks and releases 21 Vm node holders (0x20 bytes each, at +0x00..+0x1e0 and +0x220..+0x2a0, via Vm_Release_Node) and destroys the vector of owned {allocator,object} pairs at +0x208..+0x210 (calls FUN_142387b20 on each then frees)."
+  "evidence": "decomp:re/decomp/1422e42c0.c;xref:0x1422e76f0",
+  "notes": "Bound name. Body unlinks 21 Vm node holders (set vtable 0x145612e48, unlink from the parent list, FUN_1442b3d70 release) and destroys the owned {allocator,object} pair vector at +0x208..+0x210 (FUN_142385f20 + vcall +0x38). Consistent with a view-struct destructor. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.destroy_department_event_icons_view",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1422e5ec0",
   "twin": "made on steam-26566308; the target 0x1422e5ec0 is KB 0x1422e42c0: Career_Build_DepartmentEventOutcomeView (0x22e22a0) and Career_Bind_DepartmentEventIcons (0x22e76f0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Destroy_DepartmentEventIconsView",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1422e42c0.c",
+   "notes": "V27723 Destructor: releases VM node holders, destroys vector of elements via Career_Destroy_DepartmentEventOutcomeView; supports DepartmentEventIconsView destroy."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

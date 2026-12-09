@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141269180",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_Schedule_AddTodayEntry_Kind10_ForId(void *sched, uint32_t ownerId, uint32_t time)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1412697c0 (RacingPC lab re_groups/_decomp);xref:0x140d800b0",
-  "notes": "Same shape as 0x141269910 but uses the owner list at day record +0x40..+0x48 (stride 200, id at +0xc0) and the activity definition with kind byte 0x10 from map +0x378. Checks the mode mask +0x60, creates the entry via slot vfunc +8, inserts it ordered by ushort time +0xa into the slot vector +0x48 and re-sorts. Called when a secret meeting is offered."
+  "evidence": "decomp:re/decomp/141269180.c;xref:0x1592a3a58",
+  "notes": "Record row kept. Finds owner slot id in list +0x40..+0x48 (stride 200) of today's record, looks up def with kind byte 0x10 in map +0x378, checks mask +0x60 vs IsMyTeamGameMode, creates entry via vt+8, inserts ordered by u16 time and sorts. Matches name."
  },
  "signature": {
   "id": "career.schedule_add_today_entry_kind10_for_id",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1412697c0",
   "twin": "made on steam-26566308; the target 0x1412697c0 is KB 0x141269180: Career_Calendar_IgnoreActivitiesInRange (0x1268910) and Career_Check_RecordSetContainsKind (0x126d820) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Schedule_AddTodayEntry_Kind10_ForId",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141269180.c",
+   "notes": "V27257 Finds entry in vector +0x40 by id, looks up def with kind 0x10 in hash set, checks mode mask, adds entry to sorted entry list for given day; add today entry kind 0x10 for id."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140dc9f20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_DriverMarket_BuildCandidateSet_ByTeamAndAge(void *self, void *outMap, uint32_t *teamId)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140dcaaa0 (RacingPC lab re_groups/_decomp);xref:0x140d993d0,0x140dca020",
-  "notes": "Initialises a robin-hood hash map at outMap (allocator self+0x210, seed 0xc4ceb9fe1a85ec53), fetches records via ((self+0x278)+0x1030) virtual +0x1c8, keeps those whose id at +0x58 equals *teamId, then for each one passing virtual +0x268 gets an age limit from virtual +0x2b8 (arg ((self+0x4e0)->+0x2b0 >> 5)/45) and tests Career_DriverContracts_IsDriverInAgeRange; accepted driver ids (+0x50) are inserted keyed by packed u16 id and the value dword gets bit 0 set. Returns outMap."
+  "evidence": "decomp:re/decomp/140dc9f20.c;xref:0x159295a84,0x140dca020",
+  "notes": "Initialises a robin-hood hash set at the out param (allocator this+0x210, seed 0xc4ceb9fe1a85ec53), fetches entrant pointers via vfunc +0x1c8 of this+0x278+0x1030, keeps those whose team id (+0x58/+0x5a) equals *param_3, then per entrant asks vfunc +0x268 and vfunc +0x2b8 (day = counter >> 5 / 0x2d) and keeps drivers passing Career_DriverContracts_IsDriverInAgeRange; inserts each packed key (byte<<14 | u16) into the set. Record row; name fits."
  },
  "signature": {
   "id": "career.driver_market_build_candidate_set_by_team_and_age",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140dcaaa0",
   "twin": "made on steam-26566308; the target 0x140dcaaa0 is KB 0x140dc9f20: Career_MyTeamSetup_CopyOptionIdList (0xdc9940) and Career_DriverContracts_HasTeamForDriver (0xdcb380) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_DriverMarket_BuildCandidateSet_ByTeamAndAge",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140dc9f20.c",
+   "notes": "V26654 Collects entrants of the given team, filters via vslot 0x268, vslot 0x2b8 and Career_DriverContracts_IsDriverInAgeRange, builds a hash set of packed driver ids as candidate set"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

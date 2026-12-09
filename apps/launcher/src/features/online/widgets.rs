@@ -419,8 +419,8 @@ impl Shell {
     }
 
     /// The trail over an Online page. Time Trial keeps 1.10's trail, from `Time Trial` and at its root too. The
-    /// Multiplayer page has none at its root, and `Online › Multiplayer › <room>` with a back arrow while it shows
-    /// the room `room`.
+    /// Multiplayer and Co-op pages have none at their root, and `Online › Multiplayer › <room>` with a back arrow
+    /// while they show the room `room`.
     pub(crate) fn crumb_bar(
         &self,
         tab: OnlineTab,
@@ -439,7 +439,7 @@ impl Shell {
                 .into_iter()
                 .map(|(d, l)| (d, l.to_owned()))
                 .collect(),
-            (OnlineTab::Multiplayer, None) => Vec::new(),
+            (OnlineTab::Multiplayer | OnlineTab::Coop, None) => Vec::new(),
         };
         let last = crumbs.len();
         let refresh = (!in_room).then(|| {
@@ -448,7 +448,10 @@ impl Shell {
                 .tap_sm()
                 .icon(IconName::RefreshCw)
                 .label(tr("Refresh"))
-                .on_click(cx.listener(|this, _, _, cx| Online::reload(this, cx)))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.rooms.refresh_careers();
+                    Online::reload(this, cx);
+                }))
         });
         let row = h_flex()
             .px(px(28.))
@@ -461,13 +464,10 @@ impl Shell {
             return row.child(div().flex_1()).children(refresh).into_any_element();
         }
         let to_root = move |this: &mut Shell, cx: &mut Context<Shell>| match tab {
-            OnlineTab::Multiplayer => this.room_step_out(cx),
+            OnlineTab::Multiplayer | OnlineTab::Coop => this.room_step_out(cx),
             OnlineTab::TimeTrial => Online::jump(this, 1, cx),
         };
-        let tab_name = match tab {
-            OnlineTab::Multiplayer => tr("Multiplayer"),
-            OnlineTab::TimeTrial => tr("Time Trial"),
-        };
+        let tab_name = tab.page().sub_label();
         let root_crumb = |id: &'static str, label: &'static str, current: bool| {
             div()
                 .id(id)
@@ -502,7 +502,7 @@ impl Shell {
                 .icon(IconName::ChevronLeft)
                 .disabled(classic && self.online.trail.depth() <= 1)
                 .on_click(cx.listener(move |this, _, _, cx| match tab {
-                    OnlineTab::Multiplayer => this.room_step_out(cx),
+                    OnlineTab::Multiplayer | OnlineTab::Coop => this.room_step_out(cx),
                     OnlineTab::TimeTrial => Online::back(this, cx),
                 })),
         )

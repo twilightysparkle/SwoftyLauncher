@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1423345d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_TeamHqMyTeamVM_RefreshTab5c006bf2Status(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1423361d0 (RacingPC lab re_groups/_decomp);xref:0x142330180",
-  "notes": "Only acts fully when the bound tab id (Vm_TeamHqMyTeam_FindBoundIndexA on vm+0x2b0) is 0x5c006bf2: finds the player team's activity record for the current day (Career_Get_ActivityRecordByIndex, Career_Find_ActivityForDriverStage kind 3), collects active entries (Career_Collect_ActiveEntriesAt), maps the first entry's record type byte +0x10 (values 5, 10, 11, 12) to a string via the table at 0x145786e90 and writes it to string node (vm+0x400)+0x5a8 (empty string otherwise). Always writes bool node (vm+0x400)+0x588 = !tab vfunc +0x70 (false for other tabs). Better context needed: the tab name behind 0x5c006bf2."
+  "evidence": "decomp:re/decomp/1423345d0.c;xref:0x142330180,0x1592ca29c",
+  "notes": "Bound name. Body checks bound tab id == 0x5c006bf2, looks up activity record (Career_Get_ActivityRecordByIndex, Career_Find_ActivityForDriverStage, Career_Collect_ActiveEntriesAt), writes a status string (Vm_NodeSet_String) and a bool (Vm_NodeSet_Bool). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.team_hq_my_team_vm_refresh_tab5c006bf2_status",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1423361d0",
   "twin": "made on steam-26566308; the target 0x1423361d0 is KB 0x1423345d0: Career_TeamHqMyTeamVM_OnTimer (0x2334920) and Career_TeamHqMyTeamVM_Update (0x2336ad0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_TeamHqMyTeamVM_RefreshTab5c006bf2Status",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1423345d0.c",
+   "notes": "V28375 Matches bound index type id 0x5c006bf2, looks up activity record, writes status string and bool node; refresh of tab status"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

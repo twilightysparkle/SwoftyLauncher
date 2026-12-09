@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140dbb120",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_DriverContractsMyTeam_ApplyMeetingOutcome(void *comp, void *offer)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140dbbca0 (RacingPC lab re_groups/_decomp);xref:0x140dbc7c0",
-  "notes": "Resolves player team id from entrant list (owner +0x278 -> +0x2e0..+0x2e8), stamps offer+0x5a with current day (minutes at +0x2a8->+0x2b0 /1440), posts bus msg vtable 0x145699000 with driver id offer+0x5c and team. Seeds MT19937 from vfunc+0x90(2)+packed driver id+0x1ca3; if roll < float comp+0x41c sets offer+0x67=1 and posts msg 0x145699010 for every other non-departing driver. Then binds team record (list +0x2c8, stride 0x30) into attribute set offer+0x10 (+0xa78/+0xa80), flags attribute kinds 10 and 11 (+0x70=1) and calls Career_AttributeSet_RollRandomEffects. comp+0x41c is a tunable chance."
+  "evidence": "decomp:re/decomp/140dbb120.c;xref:0x1592958e0",
+  "notes": "Looks up player team id from entrants (this+0x278 -> +0x2e0..+0x2e8, Sess_Match_EntrantIdentity_Thunk), stamps offer+0x5a with the current day (minutes at +0x2a8/+0x2b0 /1440), posts bus msg 0x145696fa0 with driver id, seeds an MT19937 from the packed driver id; if roll < float this+0x41c sets offer+0x67 and posts bus msg 0x145696fb0 for each other active entrant. Then stores attribute set pointer from +0x2c8 into the offer owner and flags entries '\\n'/'\\v' (+0x70) and calls Career_AttributeSet_RollRandomEffects. Record row; name fits."
  },
  "signature": {
   "id": "career.driver_contracts_my_team_apply_meeting_outcome",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140dbbca0",
   "twin": "made on steam-26566308; the target 0x140dbbca0 is KB 0x140dbb120: Career_DriverContractsMyTeam_PostApproachMessages (0xdb81e0) and Career_DriverContracts_BuildDriverContractQuote (0xdbc210) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_DriverContractsMyTeam_ApplyMeetingOutcome",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140dbb120.c",
+   "notes": "V26643 Posts bus messages, stamps meeting date into param_2, rolls seeded RNG against probability at +0x41c to flag and notify other drivers, marks effect entries 10/11 and calls AttributeSet_RollRandomEffects; applies meeting outcome in MyTeam"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

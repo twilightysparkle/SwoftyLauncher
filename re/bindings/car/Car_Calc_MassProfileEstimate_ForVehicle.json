@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142f5a5d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "float Car_Calc_MassProfileEstimate_ForVehicle(void *ctx, uint8_t vehicle_idx, uint32_t arg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142f5cb60 (RacingPC lab re_groups/_decomp);xref:0x1411830e0,0x14118b860,0x141198bd0,0x14119a400",
-  "notes": "Looks up vehicle entity (ctx+0x38 -> +0x28 array) and its component (type DAT_146ceab00), picks a profile entry from the bitmap-slot table at ctx+0x40 whose +0x60 id equals component+0xab8, else the one named \"default\". Sums mass terms: car+0x540->+0x100, Car_Upgrades_CalcNonLinearMass for the matching upgrade, XOR-obfuscated floats at +0x558->+0x98/+0xa0 squared and a table value (ctx+0x48->+0x38->+0x178->+0x50[idx]); passes the total plus tyre compound (tyre component +0x9c98 -> -0x6c) to FUN_142904cb0 and scales by the XOR-decoded float at +0x548->+0x38/+0x40. Returns 0 for vehicle 0xff or missing data. Context from caller: fuel relevance criterion / fuel dynamic objective. Better context needed: what FUN_142904cb0 evaluates."
+  "evidence": "decomp:re/decomp/142f5a5d0.c;xref:0x141182b52,0x141182c1c,0x14118b2d2,0x14118b39c,0x14119889b,0x1411988be,0x14119a0b5,0x14119a0d8,0x14119a1e6",
+  "notes": "Body read in full. Returns 0 for idx 0xff/missing entity ([[ctx+0x38]+0x28][idx], component type 0x146ce8b00). Profile = entry of bitmap table ctx+0x40 with +0x60 == comp+0xab8, else the one named 'default'. Sum = fuel mass [car+0x540]+0x100 + upgrade value (0x143535480) + v^2 + v^2*(table[ctx+0x48...+0x50][clamped idx]-1), v = xor float car+0x558+0x98/0xa0; passes to Car_Calc_InterpolateCurvePair_ByModeAndIndex(profile, tyre mode, 1, sum, arg), times xor float [car+0x548]+0x38/0x40. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
  },
  "signature": {
   "id": "car.calc_mass_profile_estimate_for_vehicle",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142f5cb60",
   "twin": "made on steam-26566308; the target 0x142f5cb60 is KB 0x142f5a5d0: Sess_SafetyCar_IsVehicleInDeltaWindow (0x2f59da0) and Ai_SuggestedGear_ComputeForZone (0x2f5e0e0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x142f5a5d0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142f5a5d0.c;xref:0x141182b53,0x141182c1d,0x14118b2d3",
+   "notes": "V16719 Per-vehicle (byte idx) estimate: base + term + v^2 + v^2*(table[idx]-1), through FUN_1429028f0, scaled by a car value. Mass role not shown; returns float (decomp shows ulonglong)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

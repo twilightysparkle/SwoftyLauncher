@@ -480,7 +480,8 @@ private:
 
 // Live adapter. A field the live layer does not give (its have bit clear, or no source yet) is left empty:
 // names (code), lap total, lap and sector times, best laps and the purple and green flags stay at their
-// defaults; the tower shows the gap of those as unavailable.
+// defaults; the tower shows the gap of those as unavailable. In a timed session (practice and qualifying)
+// update_from_live() also reads live::car_detail() for best_lap_ms, last_lap_ms and the sector bests.
 
 inline Session::Flag header_flag(const live::Session &s)
 {
@@ -543,6 +544,22 @@ inline void from_live(const live::Car &c, Car &out, std::string_view team_key = 
     std::snprintf(out.team_key, sizeof out.team_key, "%.*s", int(team_key.size()), team_key.data());
 }
 
+// Lap and sector times of a car, from live::car_detail(); a value the live layer does not have stays at -1. The
+// personal sector bests are used when the car has no valid lap yet.
+inline void from_live(const live::CarDetail &d, Car &out)
+{
+    if (auto b = live::best_lap_ms(d))
+        out.best_lap_ms = int32_t(*b);
+    if (auto l = live::last_lap_ms(d))
+        out.last_lap_ms = int32_t(*l);
+    if (live::has(d, SWOFTY_LIVE_HAVE_LAP_TIMES) && d.best_lap_ms)
+        for (int i = 0; i < 3; i++)
+            out.best_sector_ms[i] = d.best_sector_ms[i] ? int32_t(d.best_sector_ms[i]) : -1;
+    else if (auto sb = live::sector_bests(d))
+        for (int i = 0; i < 3; i++)
+            out.best_sector_ms[i] = (*sb)[size_t(i)] ? int32_t((*sb)[size_t(i)]) : -1;
+}
+
 // Reads the live session and classification and updates the tower; false (and the tower cleared to off) while the
 // live state is unavailable. The subject is the watched car when spectating, else the player's.
 inline bool update_from_live(Tower &tower, double now, const Config &cfg)
@@ -561,7 +578,11 @@ inline bool update_from_live(Tower &tower, double now, const Config &cfg)
         if (!c)
             continue;
         auto badge = live::team_badge(id);
-        from_live(*c, cars[n++], badge ? std::string_view(*badge) : std::string_view());
+        from_live(*c, cars[n], badge ? std::string_view(*badge) : std::string_view());
+        if (hud::format::is_timed(session.type))
+            if (auto d = live::car_detail(id))
+                from_live(*d, cars[n]);
+        n++;
     }
     tower.update(session, std::span<const Car>(cars.data(), n), s->subject, now, cfg);
     return true;

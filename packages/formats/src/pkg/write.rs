@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use crate::bytes::put_u32;
 use crate::hash::fnv1a32;
@@ -9,12 +9,13 @@ use crate::pkg::{Pkg, STRI, align_of, default_bpd};
 use crate::{Error, Result};
 
 impl Pkg {
-    pub(super) fn write(&self, layout: Option<&Layout>) -> Result<Option<Vec<u8>>> {
+    pub(super) fn write(&self, layout: Option<&Layout>, share: bool) -> Result<Option<Vec<u8>>> {
         let mut w = Writer {
             out: Vec::new(),
             vca: self.vca.clone(),
             layout,
             emitted: 0,
+            leaves: share.then(HashMap::new),
         };
         w.out.extend_from_slice(b"!pkg");
         w.out.extend_from_slice(&self.name);
@@ -78,6 +79,7 @@ struct Writer<'l> {
     vca: Vec<Table>,
     layout: Option<&'l Layout>,
     emitted: usize,
+    leaves: Option<HashMap<Vec<u8>, usize>>,
 }
 
 impl Writer<'_> {
@@ -133,6 +135,7 @@ impl Writer<'_> {
         let Some(start) = self.place(size) else {
             return Ok(None);
         };
+        let queued = queue.len();
         let table = start + 8;
         match node {
             Node::Obj(obj) => {
@@ -182,6 +185,23 @@ impl Writer<'_> {
             }
             Node::Val(_) => {}
         }
-        Ok(Some(start))
+        Ok(Some(self.share(start, size, queue.len() == queued)))
+    }
+
+    fn share(&mut self, start: usize, size: usize, leaf: bool) -> usize {
+        let sharing = leaf && self.layout.is_none();
+        let Some(leaves) = self.leaves.as_mut().filter(|_| sharing) else {
+            return start;
+        };
+        match leaves.get(&self.out[start..start + size]) {
+            Some(&first) => {
+                self.out.truncate(start);
+                first
+            }
+            None => {
+                leaves.insert(self.out[start..start + size].to_vec(), start);
+                start
+            }
+        }
     }
 }

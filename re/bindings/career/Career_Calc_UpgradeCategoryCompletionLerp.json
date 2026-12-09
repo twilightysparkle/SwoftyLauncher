@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1409c3b90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "float Career_Calc_UpgradeCategoryCompletionLerp(void *self, const char *category_list, void *entrant, void *career)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1409c3be0 (RacingPC lab re_groups/_decomp);xref:0x1409b9af0",
-  "notes": "If career (param_4) is null: looks up an option in the options store at (*(self+8)+0x60)+0x270 and returns 1.0 when its value index is 0. Otherwise maps entrant+0x50 id to a team via career+0x278 table (elem 0x88, +0x50/+0x52 id, +0x58 team), finds the team object in career+0x298..+0x2a0, calls Career_Query_EnabledUpgrades, and for each category byte in the list (count at list+0x20) counts upgrades with +0x70 == category and those whose state byte *(+200)-8 == 3. Returns lerp(min, max, completed/total) using two stack float args. Context from caller: Ai_CannedEvents_ScheduleRace."
+  "evidence": "decomp:re/decomp/1409c3b90.c;xref:0x15928a690",
+  "notes": "RECORD-ROW kept. Without career (param_4==0) reads an option via Game_OptionsStore_FindOption/Game_Option_ClampValueIndex and returns 1.0 when its index is 0. With career maps the entrant id (param_3+0x50) to a team through the table at career+0x278 (0x88 stride), finds the team object in career+0x298..0x2a0, runs Career_Query_EnabledUpgrades, then over each category byte of param_2 counts upgrades whose category (+0x70) matches and those whose state byte is 3, and returns a linear interpolation between two floats scaled by completed/total. Decompile is stack-mangled but all pieces support..."
  },
  "signature": {
   "id": "career.calc_upgrade_category_completion_lerp",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1409c3be0",
   "twin": "made on steam-26566308; the target 0x1409c3be0 is KB 0x1409c3b90: Ai_CannedEvents_LoadPerRaceDnfs (0x9c2b60) and Ne_Timer_GetElapsedSeconds (0x9d2b10) on either side both sit 0x50 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Calc_UpgradeCategoryCompletionLerp",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1409c3b90.c",
+   "notes": "V26383 Queries enabled upgrades (Career_Query_EnabledUpgrades) for a category, counts total vs type-3 entries per category char, returns a + (b-a)*done/total; matches UpgradeCategoryCompletionLerp."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

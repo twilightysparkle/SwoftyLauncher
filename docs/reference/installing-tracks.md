@@ -150,6 +150,8 @@ You won't find your manifest's `ers` values in the database. They go into per-tr
 
 An addon that changes a 2026 handling file gets the same entry in its copy, and so does every handling file with `TrackSettings` in a car archive an addon puts whole, such as a Classic Seasons season's cars. The manifest's `OverrideDetectionLapProgress` and `OverrideActivationLapProgress` set where overtake mode is detected and where it can be used, as fractions of the lap.
 
+The 2025 cars have no `TrackSettings`: their handling files carry one harvest limit for every track. A manifest that gives `HarvestLimitMGUK2025` (and, optionally, `HarvestLimitQualifyingMGUK2025`) gets a `TrackSettings` entry with only those limits in every 2025 handling file; without these keys the 2025 cars are left alone. The energy a 2025 car may deploy per lap is not read per track, so it stays at the car's own value.
+
 ## Checking a build
 
 ```sh

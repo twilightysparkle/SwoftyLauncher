@@ -72,6 +72,8 @@ inline std::map<std::string, PoolScan> boot_ids(registry::Store &st, ids::Store 
                 pool.cap = spec.cap;
         ids.define_pool(scan.registry, pool);
         lines.push_back("stat-id pool for " + scan.registry + ": " + pool_text(scan));
+        for (auto &d : scan.duplicates)
+            lines.push_back(duplicate_line(scan, d));
         scans[scan.registry] = std::move(scan);
     }
     lines.push_back(box_worlds ? "box worlds on: a box with more teams than its world has garages gets a season and a "

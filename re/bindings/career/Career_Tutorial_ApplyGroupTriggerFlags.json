@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142e6f8c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_Tutorial_ApplyGroupTriggerFlags(void *self, void **group_name_str, char set)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142e71e50 (RacingPC lab re_groups/_decomp);xref:0x141023620",
-  "notes": "Walks gamedb table tutorial_steps.triggers (tutorialTrigger), decodes each row's tutorial_grouping string and compares it to the NeStr in *group_name_str; for matching rows takes the row label and, on the container at *(self+0x148)+0x228, either find-or-inserts it with flag 1 (set!=0) or calls 0x14096c240 with an inline 128-char copy (set==0, looks like erase). Used when reading My Team save sections to restore seen tutorial triggers. Better context needed: exact meaning of the +0x228 container and of 0x14096c240."
+  "evidence": "decomp:re/decomp/142e6f8c0.c;xref:0x1592ee17c",
+  "notes": "Bound name. Opens gamedb table tutorial_steps.triggers (Gdb_Init_TableCursor, Gdb_Get_RowByIndex), decodes each row's tutorial_grouping string, compares with the NeStr in *param_2 (Ne_Crt_Strcmp), and for matches takes the row label and either inserts it (param_3!=0, Ui_Get_ListItemWidgetByIndex) or removes it (param_3==0) on the container at self+0x148+0x228. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.tutorial_apply_group_trigger_flags",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142e71e50",
   "twin": "made on steam-26566308; the target 0x142e71e50 is KB 0x142e6f8c0: Gdb_Index_TutorialStepTable (0x2e715f0) and Car_Tyre_CurveMap_FindBracketB (0x2e7e2e0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Tutorial_ApplyGroupTriggerFlags",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142e6f8c0.c",
+   "notes": "V28377 Iterates gdb table 'tutorial_steps.triggers', decodes row strings, compares trigger name with param_2 and sets a UI list item widget (param_3 selects variant); applies per-group triggers but flags semantics not proven."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

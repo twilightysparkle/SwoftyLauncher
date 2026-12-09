@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140f88060",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void Career_FacilityPerkTree_BindTeamResources(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140f88be0 (RacingPC lab re_groups/_decomp);xref:0x140f7db60",
-  "notes": "Finds the team entry (stride 0x30 at (self+0x20)+0x2c8, id match against self+0x18), locks its weak pointer (+0x20/+0x28), looks up a named entry (name self+0x78) in the list at (self+0x38)+0x48 and creates a handle via 0x1409ecad0 stored at self+0x68/+0x70 with a change callback. Then finds the entry named self+0xb8 in the hash set at (self+0x40)+0xb8, creates an object via 0x142aa5710 stored at self+0xd8/+0xe0 and subscribes Career_Calc_FacilityWorkforceShortfall on every child (+0x18..+0x20, slot child+0x30). Better context needed: the types behind 0x1409ecad0 and 0x142aa5710."
+  "evidence": "decomp:re/decomp/140f88060.c;xref:0x15929a908",
+  "notes": "Record row: finds the team entry (stride 0x30 at (self+0x20)+0x2c8, id match against self+0x18), locks its weak pointer, looks up the named entry (self+0x78) in the list at (self+0x38)+0x48 and creates a handle via FUN_1409eca80 stored at +0x68/+0x70, then creates a mod-instance one-shot (Game_ModInstanceOneShot_CreateForOwner) at +0xd8/+0xe0 and installs Career_Calc_FacilityWorkforceShortfall as per-child callback. Binding of team resources fits."
  },
  "signature": {
   "id": "career.facility_perk_tree_bind_team_resources",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140f88be0",
   "twin": "made on steam-26566308; the target 0x140f88be0 is KB 0x140f88060: Career_Facilities_ReadSaveData (0xf85aa0) and Career_Eval_FacilityNodeEffectCurve (0xf894b0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_FacilityPerkTree_BindTeamResources",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140f88060.c",
+   "notes": "V26905 Finds team record by team id, looks up named resource vectors, creates a modifier instance (Game_ModInstanceOneShot_CreateForOwner) and applies Career_Calc_FacilityWorkforceShortfall to its entries; binds team resources, but 'PerkTree' qualifier is not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -38,7 +38,7 @@ pub(crate) use self::slices::view_mismatch;
 pub use self::stats::{
     ArchiveRepair, StatsRepair, repair_stats_in, repaired_note, stale_stats_in, unrepairable_message,
 };
-pub use self::ui_merge::{UiConflict, UiMerge};
+pub use self::ui_merge::{UiConflict, UiMerge, ui_bytes};
 pub use self::write::{BuiltIn, Resized};
 
 const SCENE: &str = "UILayout";

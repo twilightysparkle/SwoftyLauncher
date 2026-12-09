@@ -9,7 +9,7 @@
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14470d760.c;doc:re/research/fuel_mix_five.md#sites;xref:0x142f50a80",
-  "notes": "Per-car snapshot deserializer (punctures, tyre deformation, damage, fuel mix, ERS mode, DRS flags); caller 0x142f50a80 (fn 0x142f50a00)."
+  "notes": "Per-car snapshot deserializer (punctures, tyre deformation, damage, fuel mix, ERS mode, DRS flags); only caller 0x142f50a80 in Car_State_ReadSnapshotAllVehicles 0x142f50a00 with (obj+0x230, stream, float)."
  },
  "signature": {
   "id": "car.tyre_damage_update",

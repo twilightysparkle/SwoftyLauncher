@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1422ae6b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "career",
   "proto": "void *Career_TeamHqRivalriesScreen_Construct(void *screen, void *arg2, void *owner, const char *screen_name, uint8_t flag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1422b02b0 (RacingPC lab re_groups/_decomp);xref:0x141663570",
-  "notes": "Screen object constructor: runs the base ctor 0x14431f310, builds the name strings \"rivalries\", screen_name and \"team_hq_flow\", installs vtables 0x14577bcd0/0x14577bd50/0x14577bd78, stores owner at +0x270, +0x288 and +0x310, flag at +0x340, -1 at +0x360 and zeroes the remaining state up to +0x710. Better context needed: the exact class behind vtable 0x14577bcd0."
+  "evidence": "decomp:re/decomp/1422ae6b0.c;xref:0x141663570",
+  "notes": "Constructor: base ctor call, builds three strings via Ne_Make_StrFromCStr (including param_4), installs vtables at +0 / +0x4c*8 / +0x4d*8, stores param_3 owner at several offsets, zeroes state, sets -1 at +0x360. Bound name kept. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "career.team_hq_rivalries_screen_construct",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1422b02b0",
   "twin": "made on steam-26566308; the target 0x1422b02b0 is KB 0x1422ae6b0: Game_SessionDirectorContainerViewModel_AddTabPitStopsScreen (0x22a28b0) and Vm_TeamHqMyTeam_FindBoundStatId (0x22b8430) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_TeamHqRivalriesScreen_Construct",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1422ae6b0.c",
+   "notes": "V28376 Constructor: calls base ctor, sets vtables, builds strings, zero-inits fields; construct role clear, 'TeamHqRivalriesScreen' not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
