@@ -41,7 +41,11 @@ pub(super) fn hook_written(root: &Path, path: &Path) -> bool {
 /// The largest file keyed by its bytes: [`HOOK_CONTENT_STAMP_MAX`] for one a build hook wrote, else
 /// [`CONTENT_STAMP_MAX`].
 pub(super) fn digest_max(hook: bool) -> u64 {
-    if hook { HOOK_CONTENT_STAMP_MAX } else { CONTENT_STAMP_MAX }
+    if hook {
+        HOOK_CONTENT_STAMP_MAX
+    } else {
+        CONTENT_STAMP_MAX
+    }
 }
 
 /// The SHA-256 of a file small enough to be keyed by its bytes rather than its modified time; None for a

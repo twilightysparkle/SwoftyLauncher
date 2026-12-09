@@ -292,8 +292,12 @@ fn build_inner(
     let archives = pipeline.apply_archives(&inputs, &ers_maps, &menu_kept)?;
     run.cancel()?;
     crate::now_doing("placing files");
-    crate::diagnostics::phases::time_part("t.place_files", || pipeline.place_files(&inputs, archives, &ers_maps))?;
-    crate::diagnostics::phases::time_part("t.loader_files", || pipeline.loader_files(&inputs, &edits, &std16))?;
+    crate::diagnostics::phases::time_part("t.place_files", || {
+        pipeline.place_files(&inputs, archives, &ers_maps)
+    })?;
+    crate::diagnostics::phases::time_part("t.loader_files", || {
+        pipeline.loader_files(&inputs, &edits, &std16)
+    })?;
     crate::diagnostics::phases::time_part("t.finish", || pipeline.finish(inputs, edits, &setup)).map(Some)
 }
 

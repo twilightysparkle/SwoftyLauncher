@@ -48,7 +48,9 @@ impl Pipeline<'_, '_> {
                 |op: &Op, s: &Source| Ok(s.resolve(&source_dir(store, &op.origin.addon, s.root))?);
             runtime.push(op, &resolve)?;
         }
-        if let Some(runtime) = crate::diagnostics::phases::time_part("t.finish.runtime", || runtime.finish(&built.overlay))? {
+        if let Some(runtime) =
+            crate::diagnostics::phases::time_part("t.finish.runtime", || runtime.finish(&built.overlay))?
+        {
             built.lines.push(runtime.summary());
             for (rel, src) in runtime.files {
                 built.place_loader(rel, src)?;
@@ -99,7 +101,9 @@ impl Pipeline<'_, '_> {
                     .and_then(|c| crate::profile::conflicts::record_name(c, key))
             })
         };
-        let (report, within) = crate::diagnostics::phases::time_part("t.finish.summarise", || crate::profile::conflicts::summarise(profile, &planned.conflicts, &record));
+        let (report, within) = crate::diagnostics::phases::time_part("t.finish.summarise", || {
+            crate::profile::conflicts::summarise(profile, &planned.conflicts, &record)
+        });
         built.warnings.extend(report.pairs.iter().map(|p| p.line(&name)));
         built.warnings.extend(within);
         built.report = Report {
@@ -130,12 +134,18 @@ impl Pipeline<'_, '_> {
                 "add": built.plan.added,
                 "loader": built.plan.loader,
             });
-            crate::diagnostics::phases::time_part("t.finish.plan_json", || crate::write_json(&built.overlay.join(PLAN_FILE), &listing))?;
+            crate::diagnostics::phases::time_part("t.finish.plan_json", || {
+                crate::write_json(&built.overlay.join(PLAN_FILE), &listing)
+            })?;
         }
         run.cancel()?;
         crate::now_doing("saving the build");
         let saved = (!built.plan.is_vanilla())
-            .then(|| crate::diagnostics::phases::time_part("t.finish.saved_of", || Saved::of(store, &built, lines_at, warnings_at)))
+            .then(|| {
+                crate::diagnostics::phases::time_part("t.finish.saved_of", || {
+                    Saved::of(store, &built, lines_at, warnings_at)
+                })
+            })
             .transpose()?;
         caches.push(built.overlay.clone());
         caches.extend(
@@ -143,13 +153,17 @@ impl Pipeline<'_, '_> {
                 .into_iter()
                 .flat_map(|m| m.values().cloned()),
         );
-        let removed = crate::diagnostics::phases::time_part("t.finish.prune", || crate::cache::prune(&store.root.join("cache"), profile, &caches, OTHER_PROFILE_AGE));
+        let removed = crate::diagnostics::phases::time_part("t.finish.prune", || {
+            crate::cache::prune(&store.root.join("cache"), profile, &caches, OTHER_PROFILE_AGE)
+        });
         if removed > 0 {
             built
                 .lines
                 .push(format!("cache: {removed} stale build folder(s) removed"));
         }
-        crate::diagnostics::phases::time_part("t.finish.prune_packed", || crate::cache::prune_packed(packed, PACKED_AGE, PACKED_BYTES));
+        crate::diagnostics::phases::time_part("t.finish.prune_packed", || {
+            crate::cache::prune_packed(packed, PACKED_AGE, PACKED_BYTES)
+        });
         crate::diagnostics::phases::time_part("t.finish.prune_archives", || {
             crate::cache::prune_archives(
                 &store.root.join("cache").join(crate::cache::ARCHIVES_DIR),
@@ -160,10 +174,14 @@ impl Pipeline<'_, '_> {
         // A check keeps no row ids, so a build that reused this one would never keep them
         // either, and a later build could give those rows other ids than a career holds.
         if let Some(saved) = saved.filter(|_| !row_ids_unsaved) {
-            crate::diagnostics::phases::time_part("t.finish.saved_json", || crate::write_json(&built.overlay.join(SAVED_FILE), &saved))?;
+            crate::diagnostics::phases::time_part("t.finish.saved_json", || {
+                crate::write_json(&built.overlay.join(SAVED_FILE), &saved)
+            })?;
         }
         crate::write_json(&crate::profile::conflicts::path(store, profile), &built.report)?;
-        crate::diagnostics::phases::time_part("t.finish.record_build", || record_build(run, &mut built, &mut inputs));
+        crate::diagnostics::phases::time_part("t.finish.record_build", || {
+            record_build(run, &mut built, &mut inputs)
+        });
         Ok(built)
     }
 }

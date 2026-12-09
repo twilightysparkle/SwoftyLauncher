@@ -100,9 +100,6 @@ pub(super) fn call(
         None => entry.addon.build(&cx).map(|batch| (batch, None)),
     }
     .map_err(|e| Error::Other(format!("building {id}: {e}")));
-    crate::diagnostics::phases::note(format!(
-        "hook {id} took {} ms",
-        started.elapsed().as_millis()
-    ));
+    crate::diagnostics::phases::note(format!("hook {id} took {} ms", started.elapsed().as_millis()));
     reply
 }

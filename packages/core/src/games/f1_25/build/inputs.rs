@@ -113,7 +113,9 @@ fn careers_stamp(path: &std::path::Path) -> Result<String> {
         }
     }
     let canonical = serde_json::to_vec(&doc).expect("serialisable");
-    Ok(crate::game_folder::baseline::hex(&sha2::Sha256::digest(&canonical)))
+    Ok(crate::game_folder::baseline::hex(&sha2::Sha256::digest(
+        &canonical,
+    )))
 }
 
 impl Inputs {
@@ -159,7 +161,7 @@ impl Inputs {
             let added =
                 crate::game_db::heads::ops(&head_puts.new_heads(&stock), &stock, head_puts.registered());
             hash.json(&added.ops);
-        hash.mark("heads");
+            hash.mark("heads");
             built
                 .lines
                 .extend(added.lines.iter().map(|(id, l)| format!("{}: {l}", run.name(id))));
