@@ -126,6 +126,7 @@ impl Inputs {
             let added =
                 crate::game_db::heads::ops(&head_puts.new_heads(&stock), &stock, head_puts.registered());
             hash.json(&added.ops);
+        hash.mark("heads");
             built
                 .lines
                 .extend(added.lines.iter().map(|(id, l)| format!("{}: {l}", run.name(id))));
@@ -161,7 +162,9 @@ impl Inputs {
             })
             .collect();
         fitted.take_slots(&planner, setup.exe_dir.as_deref(), setup.loader.is_some())?;
+        hash.mark("after gather");
         fitted.hash(&mut hash)?;
+        hash.mark("fitted");
         let resolve = |rel: &str| run.original(rel);
         let addon_dir = |id: &str| run.addon_dir(id);
         let handling::Read {
@@ -183,10 +186,12 @@ impl Inputs {
         if !handling_maps.is_empty() {
             let sources = handling::sources(&handling_maps, &resolve, &addon_dir);
             hash.update(handling::stamp(&handling_maps, &sources)?);
+            hash.mark("handling");
         }
         let ui_maps: Vec<MapUi> = fitted.ui_maps();
         if !ui_maps.is_empty() {
             hash.update(ui_stamp(&ui_maps, &resolve)?);
+            hash.mark("ui maps");
         }
         let record_ui = record_ui_lists(&ui_maps, &fitted, &resolve, &mut built.warnings);
         let caches = Vec::new();
@@ -211,6 +216,7 @@ impl Inputs {
                 .map(PathBuf::as_path),
         );
         hash.json(&session);
+        hash.mark("session");
         let menus = loader_dir().is_some();
         let mut resume_save = None;
         if menus {
@@ -219,6 +225,7 @@ impl Inputs {
                 let meta = std::fs::metadata(&p).map_err(io_err(&p))?;
                 hash.update(format!("{rel}|{}|{:?}", meta.len(), meta.modified().ok()));
             }
+            hash.mark("menus");
             resume_save = stamp_resume_list(
                 &mut hash,
                 &store.root,
@@ -227,10 +234,13 @@ impl Inputs {
                 crate::stdlib::careers::resume_list_wanted(&store.config().launch.env),
             )?;
         }
+        hash.mark("resume list");
         let db_src = run.original(GVDB);
         hash.update(sha256_file(&db_src)?);
         let order = run.manifests();
+        hash.mark("database");
         hash.unread(store, game, &order, planner.erp_ops(), &resolve)?;
+        hash.mark("unread");
         let std_index = loader_dir()
             .is_some()
             .then(|| {
@@ -276,6 +286,7 @@ impl Inputs {
         if let Some(stamp) = lent_ids.as_ref().and_then(|o| o.stamp(run.order)) {
             hash.update(stamp);
         }
+        hash.mark("rest");
         hash.save_digests();
         built.buildhash = hash.finish();
         built.overlay = store.overlay_dir(profile, &built.buildhash);

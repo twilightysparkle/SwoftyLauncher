@@ -59,8 +59,10 @@ struct AddonOps {
 impl Gather<'_, '_, '_> {
     pub fn gather(mut self) -> Result<Gathered> {
         let mut gathered = Gathered::default();
+        self.hash.mark("before addons");
         for id in self.run.order {
             self.addon(id, &mut gathered)?;
+            self.hash.mark(&format!("addon {id}"));
         }
         for input in &gathered.hud_inputs {
             if let Some(t) = &input.record.template {

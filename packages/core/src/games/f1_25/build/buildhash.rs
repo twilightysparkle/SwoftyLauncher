@@ -67,7 +67,7 @@ fn source_stamp(path: &Path, meta: &std::fs::Metadata, max: u64, digests: &mut D
 }
 
 /// The digest of everything a build reads; two builds with the same hash make the same overlay.
-pub(super) struct BuildHash(Sha256, Digests);
+pub(super) struct BuildHash(Sha256, Digests, Sha256);
 
 impl BuildHash {
     #[cfg(test)]
@@ -77,7 +77,7 @@ impl BuildHash {
 
     /// A build hash that reuses the small sources' digests in `digests`.
     pub fn with_digests(digests: Digests) -> Self {
-        Self(Sha256::new(), digests)
+        Self(Sha256::new(), digests, Sha256::new())
     }
 
     /// Keeps the small sources' digests for the next build.
@@ -91,11 +91,20 @@ impl BuildHash {
     }
 
     pub fn update(&mut self, data: impl AsRef<[u8]>) {
-        self.0.update(data);
+        self.0.update(data.as_ref());
+        self.2.update(data.as_ref());
     }
 
     pub fn json(&mut self, value: &impl Serialize) {
-        self.0.update(serde_json::to_vec(value).expect("serialisable"));
+        self.update(serde_json::to_vec(value).expect("serialisable"));
+    }
+
+    /// Notes in the Play log the digest of what went into the hash since the last mark, so two Plays'
+    /// logs show which input gave them different build hashes.
+    pub fn mark(&mut self, label: &str) {
+        use sha2::digest::FixedOutputReset;
+        let part = hex(&self.2.finalize_fixed_reset());
+        crate::diagnostics::phases::note(format!("hash part {label} {}", &part[..12]));
     }
 
     /// The file at `path` by its size and modified time, or as missing.
