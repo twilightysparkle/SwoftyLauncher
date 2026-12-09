@@ -76,7 +76,9 @@ pub(super) fn write_archive_copying(
     archives: &ArchiveWriter,
 ) -> Result<()> {
     let packer = archives.packer;
+    let mut laps = crate::diagnostics::phases::Laps::start();
     let file = ErpFile::open(src)?;
+    laps.lap("t.erp.open");
     if let Some(r) = copied
         .iter()
         .find(|r| file.erp.resources.iter().any(|s| s.name == r.name))
@@ -89,13 +91,18 @@ pub(super) fn write_archive_copying(
             Some(r) => r,
             None => file.load(file.erp.find(name)?)?,
         };
+        laps.lap("t.erp.load");
         let frag = res
             .fragments
             .get(index)
             .ok_or_else(|| err(format!("{name} has no fragment {index}")))?;
-        let data = f(&frag.data()?)?;
+        let input = frag.data()?;
+        laps.lap("t.erp.frag_data");
+        let data = f(&input)?;
+        laps.lap("t.erp.patch_fn");
         res.set_fragment_with(packer, index, &data)?;
         res.repair_stats_with(packer)?;
+        laps.lap("t.erp.set_fragment");
         owned.insert(name.to_owned(), res);
     }
     let mut extra = Vec::new();
@@ -131,11 +138,14 @@ pub(super) fn write_archive_copying(
         })
         .chain(extra.into_iter().chain(copied).map(Slot::Owned))
         .collect();
+    laps.lap("t.erp.added");
     let archive = Archive::new(file, slots);
     let dir = dst.parent().expect("has parent");
     std::fs::create_dir_all(dir).map_err(io_err(dir))?;
     let entry = archives.cache.and_then(|c| archive.cache_entry(c));
+    laps.lap("t.erp.key");
     if entry.as_ref().is_some_and(|e| e.link_to(dst)) {
+        laps.lap("t.erp.link");
         return Ok(());
     }
     #[cfg(test)]
@@ -144,6 +154,7 @@ pub(super) fn write_archive_copying(
     if let Some(e) = entry {
         e.keep(dst);
     }
+    laps.lap("t.erp.write");
     Ok(())
 }
 

@@ -155,6 +155,7 @@ pub fn build(
     lang: bool,
     archives: &ArchiveWriter,
 ) -> Result<MenuBuild> {
+    let mut laps = crate::diagnostics::phases::Laps::start();
     let flow_options = input(&ui_file("flow_options.erp"));
     let flow_frontend = input(&ui_file("flow_frontend.erp"));
     let src = Sources::parse(
@@ -163,13 +164,19 @@ pub fn build(
         &read_frag(&flow_frontend, FE_HOME, 0)?,
         &read_frag(&flow_options, CONTAINER, 0)?,
     )?;
+    laps.lap("t.ui.sources");
     let flow = pages::entries(&settings.addons, &settings.maps, &settings.mods);
     let mut built = pages::build_all(&src, &TILES, &flow)?;
+    laps.lap("t.ui.build_all");
     let generated = options_pages(settings, &src, &flow, &mut built)?;
+    laps.lap("t.ui.options_pages");
     let (setups, setup_lines) = career_setups(input, &src, &flow, &mut built)?;
+    laps.lap("t.ui.career_setups");
     let resume = resume_screen(settings, input, &src, &mut built)?;
+    laps.lap("t.ui.resume_screen");
     let routing = Routing::of(settings, &built, &generated, &setups)?;
     let mut problems = screen_problems(&built)?;
+    laps.lap("t.ui.routing_problems");
     let targets = Targets::of(&flow, &setups, resume.as_ref());
     let mfd_rows = mfd_rows(settings);
     let page_rows = page_rows(settings);
@@ -190,6 +197,7 @@ pub fn build(
         pit,
         archives,
     )?;
+    laps.lap("t.ui.persistent");
     check_setup_routes(&setups, &persistent.placed)?;
     check_resume_routes(resume.as_ref(), &persistent.placed)?;
     problems.extend(route_problems(
@@ -207,7 +215,9 @@ pub fn build(
     }
 
     write_databases(&erp("databases.erp"), state, archives)?;
+    laps.lap("t.ui.databases");
     write_flow_persistent(&erp("flow_persistent.erp"), lang, archives)?;
+    laps.lap("t.ui.flow_persistent");
     let frontend = write_frontend(
         &erp("flow_frontend.erp"),
         input,
@@ -216,8 +226,10 @@ pub fn build(
         &settings.tile_images,
         archives,
     )?;
+    laps.lap("t.ui.frontend");
     write_leaderboard(&erp(LEADERBOARD_ARCHIVE), archives)?;
     write_playercard(&erp(home_rows::PLAYERCARD_ARCHIVE), archives)?;
+    laps.lap("t.ui.leaderboard_playercard");
 
     let mut build = MenuBuild::default();
     build
@@ -236,9 +248,11 @@ pub fn build(
         frontend.rows_built,
         frontend.tile_images_built,
     )?;
+    laps.lap("t.ui.flags");
     if !mfd_rows.is_empty() || !page_rows.is_empty() || pit {
         write_mfd_templates(input, out, &mfd_rows, &page_rows, pit, &mut build, archives)?;
     }
+    laps.lap("t.ui.mfd");
     let eras = picker_rows(
         season_picker_split(settings),
         input,
@@ -248,6 +262,7 @@ pub fn build(
         &mut build.warnings,
         archives,
     )?;
+    laps.lap("t.ui.picker_rows");
     let mut hubs = hub_tabs(
         settings,
         input,
@@ -257,6 +272,7 @@ pub fn build(
         &mut build.warnings,
         archives,
     )?;
+    laps.lap("t.ui.hub_tabs");
     hubs.extend(track_select::write_screen(
         input,
         writer,
@@ -266,6 +282,7 @@ pub fn build(
         &mut build.warnings,
         archives,
     )?);
+    laps.lap("t.ui.track_select");
     hubs.extend(track_select_gp::write_container(
         input,
         writer,
@@ -281,7 +298,9 @@ pub fn build(
             .strings
             .push((patch::FRIENDS_TAB_LABEL.into(), patch::FRIENDS_TAB_TEXT.into()));
     }
+    laps.lap("t.ui.track_select_gp");
     register(out, &mut build, &eras, hubs, &built)?;
+    laps.lap("t.ui.register");
     Ok(build)
 }
 
