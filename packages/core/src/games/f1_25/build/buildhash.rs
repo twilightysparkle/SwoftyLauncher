@@ -67,7 +67,7 @@ fn source_stamp(path: &Path, meta: &std::fs::Metadata, max: u64, digests: &mut D
 }
 
 /// The digest of everything a build reads; two builds with the same hash make the same overlay.
-pub(super) struct BuildHash(Sha256, Digests, Sha256);
+pub(super) struct BuildHash(Sha256, Digests, Sha256, std::time::Instant);
 
 impl BuildHash {
     #[cfg(test)]
@@ -77,7 +77,7 @@ impl BuildHash {
 
     /// A build hash that reuses the small sources' digests in `digests`.
     pub fn with_digests(digests: Digests) -> Self {
-        Self(Sha256::new(), digests, Sha256::new())
+        Self(Sha256::new(), digests, Sha256::new(), std::time::Instant::now())
     }
 
     /// Keeps the small sources' digests for the next build.
@@ -104,7 +104,9 @@ impl BuildHash {
     pub fn mark(&mut self, label: &str) {
         use sha2::digest::FixedOutputReset;
         let part = hex(&self.2.finalize_fixed_reset());
-        crate::diagnostics::phases::note(format!("hash part {label} {}", &part[..12]));
+        let took = self.3.elapsed().as_millis();
+        self.3 = std::time::Instant::now();
+        crate::diagnostics::phases::note(format!("hash part {label} {} {took} ms", &part[..12]));
     }
 
     /// The file at `path` by its size and modified time, or as missing.

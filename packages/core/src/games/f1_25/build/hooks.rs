@@ -56,8 +56,7 @@ impl Hooks {
     /// call to be made in place.
     pub fn take(&mut self, id: &str, features: &Features) -> Option<Result<Reply>> {
         let worker = self.calls.remove(id)?;
-        let reply = worker
-            .join()
+        let reply = crate::diagnostics::phases::time_part("build.hooks.wait", || worker.join())
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
         (self.features == *features).then_some(reply)
     }
@@ -95,9 +94,15 @@ pub(super) fn call(
         options,
         features,
     };
-    match &entry.plugin {
+    let started = std::time::Instant::now();
+    let reply = match &entry.plugin {
         Some(plugin) => plugin.build_kept(&cx, kept),
         None => entry.addon.build(&cx).map(|batch| (batch, None)),
     }
-    .map_err(|e| Error::Other(format!("building {id}: {e}")))
+    .map_err(|e| Error::Other(format!("building {id}: {e}")));
+    crate::diagnostics::phases::note(format!(
+        "hook {id} took {} ms",
+        started.elapsed().as_millis()
+    ));
+    reply
 }
