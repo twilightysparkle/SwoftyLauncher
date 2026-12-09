@@ -255,9 +255,9 @@ fn build_inner(
     built.warnings.extend(start::career_warnings(run, &shipped));
     drop(shipped);
     built.report = start::report(run);
-    check_originals(&store.root, game)?;
+    crate::diagnostics::phases::time_part("t.check_originals", || check_originals(&store.root, game))?;
     crate::now_doing("reading the addons");
-    let setup = Setup::read(run, &mut built)?;
+    let setup = crate::diagnostics::phases::time_part("t.setup_read", || Setup::read(run, &mut built))?;
     let (mut pipeline, inputs) = Inputs::read(
         run,
         &setup,
@@ -292,9 +292,9 @@ fn build_inner(
     let archives = pipeline.apply_archives(&inputs, &ers_maps, &menu_kept)?;
     run.cancel()?;
     crate::now_doing("placing files");
-    pipeline.place_files(&inputs, archives, &ers_maps)?;
-    pipeline.loader_files(&inputs, &edits, &std16)?;
-    pipeline.finish(inputs, edits, &setup).map(Some)
+    crate::diagnostics::phases::time_part("t.place_files", || pipeline.place_files(&inputs, archives, &ers_maps))?;
+    crate::diagnostics::phases::time_part("t.loader_files", || pipeline.loader_files(&inputs, &edits, &std16))?;
+    crate::diagnostics::phases::time_part("t.finish", || pipeline.finish(inputs, edits, &setup)).map(Some)
 }
 
 #[cfg(test)]
