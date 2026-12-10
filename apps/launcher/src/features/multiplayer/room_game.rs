@@ -276,6 +276,7 @@ mod tests {
                     restart: false,
                     why: String::new(),
                     direct_start: "lobby".into(),
+                    profile: None,
                 }),
                 ..Self::default()
             }

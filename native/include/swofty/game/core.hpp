@@ -3,6 +3,21 @@
 
 namespace swofty::game {
 
+struct CarCollisionObject {
+    uint8_t _pad_0x0[0xe0];
+    void *material; // L2 experimental
+    uint8_t _pad_0xe8[0x20];
+    void *body; // L2 experimental
+    uint8_t _pad_0x110[0x40];
+    void *owner; // L2 experimental
+    uint8_t _pad_0x158[0xc];
+    uint8_t group; // L2 experimental
+};
+static_assert(offsetof(CarCollisionObject, material) == 0xe0);
+static_assert(offsetof(CarCollisionObject, body) == 0x108);
+static_assert(offsetof(CarCollisionObject, owner) == 0x150);
+static_assert(offsetof(CarCollisionObject, group) == 0x164);
+
 struct NeAllocator {
     NeAllocatorVtbl *vtable; // L2 experimental
 };
@@ -73,6 +88,65 @@ static_assert(offsetof(NeOptionalVec, count) == 0x18);
 static_assert(offsetof(NeOptionalVec, engaged) == 0x20);
 static_assert(sizeof(NeOptionalVec) == 0x28);
 
+struct NePhysBody {
+    uint8_t _pad_0x0[0x180];
+    float centre[4]; // L2 experimental
+    uint8_t _pad_0x190[0x80];
+    float angular_velocity[4]; // L2 experimental
+    float linear_velocity[4]; // L2 experimental
+    uint8_t _pad_0x230[0x148];
+    float *com_ptr; // L2 experimental
+    uint8_t _pad_0x380[0xb8];
+    float inverse_mass; // L2 experimental
+    uint8_t _pad_0x43c[0x1c];
+    void *handle; // L2 experimental
+};
+static_assert(offsetof(NePhysBody, centre) == 0x180);
+static_assert(offsetof(NePhysBody, angular_velocity) == 0x210);
+static_assert(offsetof(NePhysBody, linear_velocity) == 0x220);
+static_assert(offsetof(NePhysBody, com_ptr) == 0x378);
+static_assert(offsetof(NePhysBody, inverse_mass) == 0x438);
+static_assert(offsetof(NePhysBody, handle) == 0x458);
+
+struct NePhysInnerWorld {
+    uint8_t _pad_0x0[0x8];
+    uint32_t worker_count; // L2 experimental
+    uint8_t _pad_0xc[0x14];
+    void **workers; // L2 experimental
+    void *materials; // L2 experimental
+};
+static_assert(offsetof(NePhysInnerWorld, worker_count) == 0x8);
+static_assert(offsetof(NePhysInnerWorld, workers) == 0x20);
+static_assert(offsetof(NePhysInnerWorld, materials) == 0x28);
+
+struct NePhysMaterialArray {
+    uint8_t _pad_0x0[0x8];
+    void *base; // L2 experimental
+    uint32_t count; // L2 experimental
+    uint8_t _pad_0x14[0x4];
+    uint64_t stride; // L2 experimental
+};
+static_assert(offsetof(NePhysMaterialArray, base) == 0x8);
+static_assert(offsetof(NePhysMaterialArray, count) == 0x10);
+static_assert(offsetof(NePhysMaterialArray, stride) == 0x18);
+
+struct NePhysMaterialLibrary {
+    uint8_t _pad_0x0[0x8];
+    uint64_t ext_bytes; // L2 experimental
+    void *ext_entries; // L2 experimental
+    uint8_t _pad_0x18[0x10];
+    void *world; // L2 experimental
+};
+static_assert(offsetof(NePhysMaterialLibrary, ext_bytes) == 0x8);
+static_assert(offsetof(NePhysMaterialLibrary, ext_entries) == 0x10);
+static_assert(offsetof(NePhysMaterialLibrary, world) == 0x28);
+
+struct NePhysSolverWorkerCtx {
+    uint8_t _pad_0x0[0x20];
+    void *cache_mat[2]; // L2 experimental
+};
+static_assert(offsetof(NePhysSolverWorkerCtx, cache_mat) == 0x20);
+
 struct NePropertyTypeVtbl {
     uint8_t _pad_0x0[0x10];
     void *id; // L3 stable
@@ -107,6 +181,35 @@ struct NeStreamVtbl {
 };
 static_assert(offsetof(NeStreamVtbl, write) == 0x48);
 static_assert(offsetof(NeStreamVtbl, write_length) == 0x50);
+
+struct PhysJointDesc {
+    uint8_t _pad_0x0[0x20];
+    float linear_limit_min[4]; // L2 experimental
+    float linear_limit_max[4]; // L2 experimental
+    uint8_t _pad_0x40[0x104];
+    float rotation_limit_angle; // L2 experimental
+    uint8_t _pad_0x148[0x4];
+    float rotation_spring_k; // L2 experimental
+    uint8_t _pad_0x150[0x10];
+    float twist_limit_angle; // L2 experimental
+    uint8_t _pad_0x164[0x4];
+    float twist_spring_k; // L2 experimental
+    uint8_t _pad_0x16c[0x8];
+    float break_linear_impulse; // L2 experimental
+    uint8_t _pad_0x178[0x10];
+    float rest_length; // L2 experimental
+    uint8_t _pad_0x18c[0x14];
+    uint8_t rope; // L2 experimental
+};
+static_assert(offsetof(PhysJointDesc, linear_limit_min) == 0x20);
+static_assert(offsetof(PhysJointDesc, linear_limit_max) == 0x30);
+static_assert(offsetof(PhysJointDesc, rotation_limit_angle) == 0x144);
+static_assert(offsetof(PhysJointDesc, rotation_spring_k) == 0x14c);
+static_assert(offsetof(PhysJointDesc, twist_limit_angle) == 0x160);
+static_assert(offsetof(PhysJointDesc, twist_spring_k) == 0x168);
+static_assert(offsetof(PhysJointDesc, break_linear_impulse) == 0x174);
+static_assert(offsetof(PhysJointDesc, rest_length) == 0x188);
+static_assert(offsetof(PhysJointDesc, rope) == 0x1a0);
 
 struct SaveDataContainer {
     void **vtable; // L3 stable
@@ -629,6 +732,8 @@ inline constexpr address<"Ne_PhysBody_SetLinearVelocity"> Ne_PhysBody_SetLinearV
 inline constexpr address<"Ne_PhysBody_SetTransform"> Ne_PhysBody_SetTransform{}; // L2 experimental
 inline constexpr address<"Ne_PhysCollision_FreeIntersectionUnits"> Ne_PhysCollision_FreeIntersectionUnits{}; // L2 experimental
 inline constexpr address<"Ne_PhysDeform_BuildTyreWallSoftBody"> Ne_PhysDeform_BuildTyreWallSoftBody{}; // L2 experimental
+using Ne_PhysMaterial_CombinePair_t = const void *(const void *matA, const void *matB, void *pairCache);
+inline constexpr fn<"Ne_PhysMaterial_CombinePair", Ne_PhysMaterial_CombinePair_t> Ne_PhysMaterial_CombinePair{}; // L2 experimental
 inline constexpr address<"Ne_PhysMesh_RaycastTriangles"> Ne_PhysMesh_RaycastTriangles{}; // L2 experimental
 inline constexpr address<"Ne_PhysPool_AllocZeroed"> Ne_PhysPool_AllocZeroed{}; // L2 experimental
 inline constexpr address<"Ne_PhysShape_BuildConvexFromPoints"> Ne_PhysShape_BuildConvexFromPoints{}; // L2 experimental

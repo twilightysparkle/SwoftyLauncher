@@ -30,7 +30,7 @@ fn every_c_type_keeps_its_size_alignment_and_field_offsets() {
     layout!(SwoftyDbCursor, 32, 8, [table: 0, index: 8, count: 16, row: 24]);
     layout!(SwoftyDb, 96, 8, [available: 0, get: 8, get_hash: 16, int_at: 24, float_at: 32, string_at: 40, bool_at: 48, open: 56, row: 64, step: 72, cell: 80, row_name: 88]);
     layout!(SwoftyText, 16, 8, [data: 0, size: 8]);
-    layout!(SwoftyCareerSaves, 80, 8, [version: 0, available: 8, index: 16, current: 24, describe: 32, need: 40, data_get: 48, data_set: 56, data_remove: 64, missing: 72]);
+    layout!(SwoftyCareerSaves, 104, 8, [version: 0, available: 8, index: 16, current: 24, describe: 32, need: 40, data_get: 48, data_set: 56, data_remove: 64, missing: 72, data_list: 80, data_export: 88, data_import: 96]);
     layout!(SwoftyStorage, 56, 8, [available: 0, read: 8, write: 16, append: 24, remove: 32, size: 40, list: 48]);
     layout!(SwoftyFlowState, 88, 8, [hash: 0, from: 4, to: 8, named: 12, transitions: 16, name: 24]);
     layout!(SwoftyCareerState, 80, 4, [loaded: 0, mode: 4, hub: 8, humans: 12, player_driver: 16, player_team: 20, has_player: 24, components: 28, component_mode: 32, team_hq_mode: 36, flow_career: 40, reserved: 44, key: 48]);

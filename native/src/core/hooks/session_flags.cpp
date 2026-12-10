@@ -6,6 +6,7 @@
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
+#include <atomic>
 #include <cstring>
 
 #include "core/boxes/options_store.hpp"
@@ -20,6 +21,8 @@ namespace {
 
 namespace mem = swofty::mem;
 namespace store = runtime::options_store;
+
+std::atomic<bool> place_armed{false};
 
 struct CoreTag {};
 using Flags = Logic<CoreTag>;
@@ -107,6 +110,7 @@ Env make_env()
     e.call = call;
     e.player_pit = player_pit;
     e.fire_leave = [](GarageLeave &payload) { return events::session_garage_leave(payload); };
+    e.place_site = [] { return place_armed.load(); };
     e.popup = [](const std::string &title, const std::string &body) { runtime::popup_show(title, body, "swofty.core"); };
     e.hud_open = runtime::hud_message_open;
     e.hud_live = runtime::hud_message_live;
@@ -126,13 +130,24 @@ constexpr const char *MIXIN = "swofty_core.dll (garage exit)";
 using Handler = char *(void *vm, uint32_t **cmd, void *data);
 Handler *cockpit_orig;
 
+constexpr size_t COMMAND_COPY = 0x20;
+
 char *cockpit_entry(void *vm, uint32_t **cmd, void *data)
 {
     uintptr_t p = 0;
-    uint32_t hash = 0;
-    if (cmd && mem::read(reinterpret_cast<uintptr_t>(cmd), p) && p && mem::read(p, hash) && !garage_command(hash))
+    uint32_t hash = 0, run = 0;
+    if (!cmd || !mem::read(reinterpret_cast<uintptr_t>(cmd), p) || !p || !mem::read(p, hash))
+        return cockpit_orig(vm, cmd, data);
+    if (!garage_command(hash, run))
         return nullptr;
-    return cockpit_orig(vm, cmd, data);
+    if (run == hash)
+        return cockpit_orig(vm, cmd, data);
+    alignas(16) uint8_t copy[COMMAND_COPY] = {};
+    if (mem::readable(p, COMMAND_COPY))
+        std::memcpy(copy, reinterpret_cast<const void *>(p), COMMAND_COPY);
+    std::memcpy(copy, &run, sizeof run);
+    uint32_t *swapped = reinterpret_cast<uint32_t *>(copy);
+    return cockpit_orig(vm, &swapped, data);
 }
 
 guards::SiteGuard guard{guards::CoreSetId::garage_exit,
@@ -146,6 +161,29 @@ guards::SiteGuard guard{guards::CoreSetId::garage_exit,
                                      "while the garage exit is held",
                         }};
 
+constexpr const char *PLACE_VEHICLE = "Game_RollingStartSystem_PlaceVehicle";
+constexpr const char *PLACE_MIXIN = "swofty_core.dll (rolling start)";
+
+using PlaceFn = void(void *sys, uint8_t car, bool skip_gap, bool charge, bool place);
+PlaceFn *place_orig;
+
+void place_entry(void *sys, uint8_t car, bool skip_gap, bool charge, bool place)
+{
+    rolling_start_place(reinterpret_cast<uintptr_t>(sys), car, place);
+    place_orig(sys, car, skip_gap, charge, place);
+}
+
+guards::SiteGuard place_guard{guards::CoreSetId::rolling_start,
+                              {
+                                  .set = PLACE_MIXIN,
+                                  .name = "[pitlane] rolling start",
+                                  .env = "SWOFTY_ROLLING_START",
+                                  .needs = {PLACE_VEHICLE},
+                                  .mixins = {{PLACE_VEHICLE, SWOFTY_MIXIN_WRAP, 100, (void *)&place_entry, (void **)&place_orig}},
+                                  .armed = "a garage leave placed at the pit exit starts there through the game's rolling start",
+                                  .on_armed = [] { place_armed = true; },
+                              }};
+
 bool env_switch(const char *name, bool unset)
 {
     char value[16] = {};
@@ -156,7 +194,9 @@ bool env_switch(const char *name, bool unset)
 
 }
 
-bool garage_command(uint32_t hash) { return Flags::leave(hash); }
+bool garage_command(uint32_t hash, uint32_t &run) { return Flags::leave(hash, run); }
+
+void rolling_start_place(uintptr_t sys, uint32_t car, bool place) { Flags::placing(sys, car, place); }
 
 bool hud_message_refused(const char *id) { return Flags::refuses(id); }
 
@@ -190,6 +230,9 @@ int op_garage_exit_held() { return Flags::op_exit_held(); }
 int op_clock_pause() { return Flags::op_pause(); }
 int op_clock_resume() { return Flags::op_resume(); }
 int op_clock_paused() { return Flags::op_paused(); }
+int op_garage_return(uint32_t car) { return Flags::op_return(car); }
+int op_restriction_lift(uint32_t restrictions, int lifted) { return Flags::op_lift(restrictions, lifted); }
+int op_restrictions_lifted() { return Flags::op_lifted(); }
 
 }
 

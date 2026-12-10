@@ -672,14 +672,14 @@ void boot_without_database(room::Report report)
         window();
 }
 
-void career_loaded(const char *key, unsigned mode)
+void career_loaded(const char *key, unsigned mode, bool online)
 {
     attach();
     char group[128] = {};
     if (auto t = runtime::career_content_table())
         if (t->data_group && t->data_group(nullptr, group, sizeof group) != SWOFTY_ASSET_OK)
             group[0] = 0;
-    scheduler().career_loaded(key ? key : "", mode_name(mode), group);
+    scheduler().career_loaded(key ? key : "", online ? "online_career" : mode_name(mode), group);
 }
 
 void career_renamed(const char *from, const char *to)
@@ -865,6 +865,13 @@ bool session_entrants(SessionEntrants &out)
 }
 
 std::string current_mode(const char *where) { return game::mode_of(game::current_context(), where); }
+
+std::string current_mode_label()
+{
+    swofty::mem::Trust trust(runtime::HEAP_TRUST_MS);
+    uintptr_t ctx = game::current_context();
+    return ctx ? game::mode_name(game::holder_of(ctx)) : std::string();
+}
 
 std::string cached_track_label(int stat_id) { return game::cached_track_label(stat_id); }
 

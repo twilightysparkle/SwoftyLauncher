@@ -713,7 +713,7 @@ struct Store::Impl {
                 continue;
             for (auto &[key, provs] : it->second.provs)
                 for (auto &p : provs) {
-                    if (p.addon != addon || p.variant || !p.value.is_object())
+                    if (p.addon != addon || p.variant || !p.value.is_object() || p.value["kind"].as_string() == "online_career")
                         continue;
                     const Value *g = p.value.find("data_group");
                     if (g && g->is_string() && !g->as_string().empty())
@@ -1173,7 +1173,7 @@ struct Engine {
             std::string sv(v.as_string());
             bool ok;
             if (k == "mode")
-                ok = ctx.mode == sv;
+                ok = ctx.mode == sv || (sv == "driver_career" && ctx.mode == "online_career");
             else if (k == "content")
                 ok = std::find(ctx.content.begin(), ctx.content.end(), sv) != ctx.content.end();
             else if (k == "content_exact")

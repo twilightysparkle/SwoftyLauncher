@@ -809,6 +809,64 @@ const _: () = assert!(core::mem::offset_of!(CarChassisLive, g_vert) == 0x328);
 const _: () = assert!(core::mem::offset_of!(CarChassisLive, body) == 0x340);
 
 #[repr(C)]
+pub struct CarCollisionInfo {
+    _pad_0x0: [u8; 0x20],
+    pub normal: *mut f32,
+    _pad_0x28: [u8; 0x10],
+    pub impulse: f32,
+}
+const _: () = assert!(core::mem::offset_of!(CarCollisionInfo, normal) == 0x20);
+const _: () = assert!(core::mem::offset_of!(CarCollisionInfo, impulse) == 0x38);
+
+#[repr(C)]
+pub struct CarCollisionObject {
+    _pad_0x0: [u8; 0xe0],
+    pub material: *mut c_void,
+    _pad_0xe8: [u8; 0x20],
+    pub body: *mut c_void,
+    _pad_0x110: [u8; 0x40],
+    pub owner: *mut c_void,
+    _pad_0x158: [u8; 0xc],
+    pub group: u8,
+}
+const _: () = assert!(core::mem::offset_of!(CarCollisionObject, material) == 0xe0);
+const _: () = assert!(core::mem::offset_of!(CarCollisionObject, body) == 0x108);
+const _: () = assert!(core::mem::offset_of!(CarCollisionObject, owner) == 0x150);
+const _: () = assert!(core::mem::offset_of!(CarCollisionObject, group) == 0x164);
+
+#[repr(C)]
+pub struct CarCollisionVfx {
+    _pad_0x0: [u8; 0x5a0],
+    pub scrape_threshold: f32,
+    pub scrape_cooldown: f32,
+}
+const _: () = assert!(core::mem::offset_of!(CarCollisionVfx, scrape_threshold) == 0x5a0);
+const _: () = assert!(core::mem::offset_of!(CarCollisionVfx, scrape_cooldown) == 0x5a4);
+
+#[repr(C)]
+pub struct CarContactRecord {
+    _pad_0x0: [u8; 0x8],
+    pub bodies: [*mut c_void; 2],
+    _pad_0x18: [u8; 0x1a],
+    pub flags: u8,
+    _pad_0x33: [u8; 0x5],
+    pub objects: [*mut c_void; 2],
+    pub tags: [*mut c_void; 2],
+    _pad_0x58: [u8; 0xc],
+    pub mass_ratio: f32,
+    _pad_0x68: [u8; 0x8],
+    pub point: [f32; 4],
+    pub normal: [f32; 4],
+}
+const _: () = assert!(core::mem::offset_of!(CarContactRecord, bodies) == 0x8);
+const _: () = assert!(core::mem::offset_of!(CarContactRecord, flags) == 0x32);
+const _: () = assert!(core::mem::offset_of!(CarContactRecord, objects) == 0x38);
+const _: () = assert!(core::mem::offset_of!(CarContactRecord, tags) == 0x48);
+const _: () = assert!(core::mem::offset_of!(CarContactRecord, mass_ratio) == 0x64);
+const _: () = assert!(core::mem::offset_of!(CarContactRecord, point) == 0x70);
+const _: () = assert!(core::mem::offset_of!(CarContactRecord, normal) == 0x80);
+
+#[repr(C)]
 pub struct CarDamageFrontWing {
     _pad_0x0: [u8; 0x28],
     pub speed_threshold: f32,
@@ -846,6 +904,13 @@ pub struct CarDamageSuspension {
     _pad_0x6c: [u8; 0xc],
     pub linear_fracture_limit: f32,
     pub angular_fracture_limit: f32,
+    _pad_0x80: [u8; 0xa8],
+    pub damage_multiplier: f32,
+    _pad_0x12c: [u8; 0x4],
+    pub rear_left_damage: f32,
+    pub rear_right_damage: f32,
+    pub front_left_damage: f32,
+    pub front_right_damage: f32,
 }
 const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, speed_threshold_obf) == 0x28);
 const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, front_damage_scale_obf) == 0x38);
@@ -854,6 +919,11 @@ const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, wheel_detach_sc
 const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, parts_detach_scale_obf) == 0x68);
 const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, linear_fracture_limit) == 0x78);
 const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, angular_fracture_limit) == 0x7c);
+const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, damage_multiplier) == 0x128);
+const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, rear_left_damage) == 0x130);
+const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, rear_right_damage) == 0x134);
+const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, front_left_damage) == 0x138);
+const _: () = assert!(core::mem::offset_of!(CarDamageSuspension, front_right_damage) == 0x13c);
 
 #[repr(C)]
 pub struct CarDifferential {
@@ -2196,6 +2266,15 @@ pub struct GameModeSystem {
 const _: () = assert!(core::mem::offset_of!(GameModeSystem, mode) == 0x88);
 
 #[repr(C)]
+pub struct GameRacingVehicles {
+    _pad_0x0: [u8; 0x120],
+    pub material_library: *mut c_void,
+    pub mechanics_ext: i32,
+}
+const _: () = assert!(core::mem::offset_of!(GameRacingVehicles, material_library) == 0x120);
+const _: () = assert!(core::mem::offset_of!(GameRacingVehicles, mechanics_ext) == 0x128);
+
+#[repr(C)]
 pub struct GameSetupMode {
     _pad_0x0: [u8; 0x1e0],
     pub drs_allowed_lap_group: *mut c_void,
@@ -2510,6 +2589,70 @@ const _: () = assert!(core::mem::offset_of!(NeOptionalVec, engaged) == 0x20);
 const _: () = assert!(core::mem::size_of::<NeOptionalVec>() == 0x28);
 
 #[repr(C)]
+pub struct NePhysBody {
+    _pad_0x0: [u8; 0x180],
+    pub centre: [f32; 4],
+    _pad_0x190: [u8; 0x80],
+    pub angular_velocity: [f32; 4],
+    pub linear_velocity: [f32; 4],
+    _pad_0x230: [u8; 0x148],
+    pub com_ptr: *mut f32,
+    _pad_0x380: [u8; 0xb8],
+    pub inverse_mass: f32,
+    _pad_0x43c: [u8; 0x1c],
+    pub handle: *mut c_void,
+}
+const _: () = assert!(core::mem::offset_of!(NePhysBody, centre) == 0x180);
+const _: () = assert!(core::mem::offset_of!(NePhysBody, angular_velocity) == 0x210);
+const _: () = assert!(core::mem::offset_of!(NePhysBody, linear_velocity) == 0x220);
+const _: () = assert!(core::mem::offset_of!(NePhysBody, com_ptr) == 0x378);
+const _: () = assert!(core::mem::offset_of!(NePhysBody, inverse_mass) == 0x438);
+const _: () = assert!(core::mem::offset_of!(NePhysBody, handle) == 0x458);
+
+#[repr(C)]
+pub struct NePhysInnerWorld {
+    _pad_0x0: [u8; 0x8],
+    pub worker_count: u32,
+    _pad_0xc: [u8; 0x14],
+    pub workers: *mut *mut c_void,
+    pub materials: *mut c_void,
+}
+const _: () = assert!(core::mem::offset_of!(NePhysInnerWorld, worker_count) == 0x8);
+const _: () = assert!(core::mem::offset_of!(NePhysInnerWorld, workers) == 0x20);
+const _: () = assert!(core::mem::offset_of!(NePhysInnerWorld, materials) == 0x28);
+
+#[repr(C)]
+pub struct NePhysMaterialArray {
+    _pad_0x0: [u8; 0x8],
+    pub base: *mut c_void,
+    pub count: u32,
+    _pad_0x14: [u8; 0x4],
+    pub stride: u64,
+}
+const _: () = assert!(core::mem::offset_of!(NePhysMaterialArray, base) == 0x8);
+const _: () = assert!(core::mem::offset_of!(NePhysMaterialArray, count) == 0x10);
+const _: () = assert!(core::mem::offset_of!(NePhysMaterialArray, stride) == 0x18);
+
+#[repr(C)]
+pub struct NePhysMaterialLibrary {
+    _pad_0x0: [u8; 0x8],
+    pub ext_bytes: u64,
+    pub ext_entries: *mut c_void,
+    _pad_0x18: [u8; 0x10],
+    pub world: *mut c_void,
+}
+const _: () = assert!(core::mem::offset_of!(NePhysMaterialLibrary, ext_bytes) == 0x8);
+const _: () = assert!(core::mem::offset_of!(NePhysMaterialLibrary, ext_entries) == 0x10);
+const _: () = assert!(core::mem::offset_of!(NePhysMaterialLibrary, world) == 0x28);
+
+#[repr(C)]
+pub struct NePhysSolverWorkerCtx {
+    _pad_0x0: [u8; 0x20],
+    pub cache_mat: [*mut c_void; 2],
+}
+const _: () = assert!(core::mem::offset_of!(NePhysSolverWorkerCtx, cache_mat) == 0x20);
+
+#[repr(C)]
 pub struct NePropertyTypeVtbl {
     _pad_0x0: [u8; 0x10],
     pub id: *mut c_void,
@@ -2588,6 +2731,36 @@ pub struct PenaltyRecord {
 const _: () = assert!(core::mem::offset_of!(PenaltyRecord, vehicle_id) == 0x8);
 const _: () = assert!(core::mem::offset_of!(PenaltyRecord, penalty_type) == 0x9);
 const _: () = assert!(core::mem::offset_of!(PenaltyRecord, infringement) == 0xa);
+
+#[repr(C)]
+pub struct PhysJointDesc {
+    _pad_0x0: [u8; 0x20],
+    pub linear_limit_min: [f32; 4],
+    pub linear_limit_max: [f32; 4],
+    _pad_0x40: [u8; 0x104],
+    pub rotation_limit_angle: f32,
+    _pad_0x148: [u8; 0x4],
+    pub rotation_spring_k: f32,
+    _pad_0x150: [u8; 0x10],
+    pub twist_limit_angle: f32,
+    _pad_0x164: [u8; 0x4],
+    pub twist_spring_k: f32,
+    _pad_0x16c: [u8; 0x8],
+    pub break_linear_impulse: f32,
+    _pad_0x178: [u8; 0x10],
+    pub rest_length: f32,
+    _pad_0x18c: [u8; 0x14],
+    pub rope: u8,
+}
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, linear_limit_min) == 0x20);
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, linear_limit_max) == 0x30);
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, rotation_limit_angle) == 0x144);
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, rotation_spring_k) == 0x14c);
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, twist_limit_angle) == 0x160);
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, twist_spring_k) == 0x168);
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, break_linear_impulse) == 0x174);
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, rest_length) == 0x188);
+const _: () = assert!(core::mem::offset_of!(PhysJointDesc, rope) == 0x1a0);
 
 #[repr(C)]
 pub struct PhysicalCompound {
@@ -4111,6 +4284,7 @@ pub type Ai_Write_AdaptiveAiSessionRecord_t =
     unsafe extern "C" fn(rec: *mut c_void, json_writer: *mut c_void);
 pub type Ai_ZoneMap_Find_t =
     unsafe extern "C" fn(zone: *mut c_void, vehicle_key: u64, flags: u8) -> *mut c_void;
+pub type Car_BodyDamage_OnCollision_t = unsafe extern "C" fn(ctx: *mut c_void, ...);
 pub type Car_Chassis_UpdateMassInertia_t = unsafe extern "C" fn(chassis: *mut c_void);
 pub type Car_Collision_ComputeConvexHull_t = unsafe extern "C" fn(
     points: *mut float4,
@@ -4119,6 +4293,9 @@ pub type Car_Collision_ComputeConvexHull_t = unsafe extern "C" fn(
     outVertCount: *mut uint,
     outTriIdx: *mut c_int,
 ) -> uint;
+pub type Car_Collision_Dispatch_t =
+    unsafe extern "C" fn(car: *mut c_void, report: *mut c_void, side: u32, p4: f32);
+pub type Car_Contact_ModifyVehicle_t = unsafe extern "C" fn(contact: *mut c_void);
 pub type Car_Create_DetachablePart_t = unsafe extern "C" fn(
     part_manager: *mut c_void,
     cb: *mut *mut c_void,
@@ -4715,6 +4892,8 @@ pub type Game_Apply_PresetWeather_t = unsafe extern "C" fn(game_mode: *mut c_voi
 pub type Game_AudioF1Car_Setup_t = unsafe extern "C" fn(car_audio: *mut c_void, init: *mut c_void) -> c_int;
 pub type Game_BaseGameModeSetupDataContract_UpdateSelectedTrackContextual_t =
     unsafe extern "C" fn(contract: *mut c_void);
+pub type Game_Breakable_ParseActivation_t =
+    unsafe extern "C" fn(comp: *mut c_void, props: *mut c_void) -> c_int;
 pub type Game_Build_CustomisationCatalogue_t = unsafe extern "C" fn(catalogue: *mut c_void);
 pub type Game_Build_PassiveObjectiveKeyName_t =
     unsafe extern "C" fn(out: *mut c_void, index: c_int) -> *mut c_void;
@@ -4907,11 +5086,19 @@ pub type Game_OnlineLogInTask_Init_t = unsafe extern "C" fn(
     serviceProvider: *mut c_void,
     componentMap: *mut c_void,
 ) -> c_int;
+pub type Game_OptionRestriction_Register_t = unsafe extern "C" fn(restriction: *mut c_void);
 pub type Game_OptionsStore_FindOption_t =
     unsafe extern "C" fn(map: *mut c_void, name: *mut *const c_char) -> u64;
 pub type Game_PauseAvailabilityVM_OnActivate_t = unsafe extern "C" fn(vm: *mut c_void);
 pub type Game_PhotoMode_InitDependencies_t =
     unsafe extern "C" fn(self_: *mut c_void, serviceProvider: *mut c_void) -> c_int;
+pub type Game_PhysicsObjects_LoadResource_t = unsafe extern "C" fn(
+    loader: *mut c_void,
+    a2: *mut c_void,
+    a3: *mut c_void,
+    chunks: *const c_void,
+    chunk_count: u64,
+) -> *mut c_void;
 pub type Game_PitLane_ApplyPitstopTyres_t = unsafe extern "C" fn(mgr: *mut c_void, car: u8);
 pub type Game_PitLane_AssignGarageIndices_t = unsafe extern "C" fn(pit_lane_manager: *mut c_void);
 pub type Game_PitLane_GetDistanceToBox_t =
@@ -5138,6 +5325,8 @@ pub type Ne_Map_InsertUnique_StringKey_t =
 pub type Ne_Parse_Long_t = unsafe extern "C" fn(text: *const c_char, end: *mut *mut c_char, base: i32) -> i32;
 pub type Ne_PhysBody_ApplyImpulse_t =
     unsafe extern "C" fn(body: *mut c_void, J: *const f32, worldPoint: *const f32);
+pub type Ne_PhysMaterial_CombinePair_t =
+    unsafe extern "C" fn(matA: *const c_void, matB: *const c_void, pairCache: *mut c_void) -> *const c_void;
 pub type Ne_PhysUpdateStage_FinishStepNotifyBodies_t = unsafe extern "C" fn(stage: *mut c_void);
 pub type Ne_Play_FullscreenVideo_t = unsafe extern "C" fn(
     feature_system: *mut c_void,
@@ -6015,6 +6204,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Car_BodyDamage_OnCollision: Binding = Binding {
+        id: "Car_BodyDamage_OnCollision",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Car_BrakeEcu_ApplyBias: Binding = Binding {
         id: "Car_BrakeEcu_ApplyBias",
         kind: "func",
@@ -6040,6 +6234,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Car_CollisionVfx_OnContact: Binding = Binding {
+        id: "Car_CollisionVfx_OnContact",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Car_CollisionVfx_SpawnContactEffect: Binding = Binding {
         id: "Car_CollisionVfx_SpawnContactEffect",
         kind: "func",
@@ -6050,8 +6249,18 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Car_Collision_Dispatch: Binding = Binding {
+        id: "Car_Collision_Dispatch",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Car_Collision_UpdateHullFilter: Binding = Binding {
         id: "Car_Collision_UpdateHullFilter",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_Contact_ModifyVehicle: Binding = Binding {
+        id: "Car_Contact_ModifyVehicle",
         kind: "func",
         status: Status::Experimental,
     };
@@ -9615,6 +9824,26 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_Breakable_Activate: Binding = Binding {
+        id: "Game_Breakable_Activate",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_Breakable_ActivateCore: Binding = Binding {
+        id: "Game_Breakable_ActivateCore",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_Breakable_OnContact: Binding = Binding {
+        id: "Game_Breakable_OnContact",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_Breakable_ParseActivation: Binding = Binding {
+        id: "Game_Breakable_ParseActivation",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_Breakable_SpawnPieceRenderModel: Binding = Binding {
         id: "Game_Breakable_SpawnPieceRenderModel",
         kind: "func",
@@ -12740,6 +12969,16 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_OptionBinding_Detach: Binding = Binding {
+        id: "Game_OptionBinding_Detach",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_OptionRestriction_Register: Binding = Binding {
+        id: "Game_OptionRestriction_Register",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_OptionsColourCorrectionVM_OnScreenActivated: Binding = Binding {
         id: "Game_OptionsColourCorrectionVM_OnScreenActivated",
         kind: "func",
@@ -12847,6 +13086,11 @@ pub mod bindings {
     };
     pub const Game_PhotoMode_InitDependencies: Binding = Binding {
         id: "Game_PhotoMode_InitDependencies",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_PhysicsObjects_LoadResource: Binding = Binding {
+        id: "Game_PhysicsObjects_LoadResource",
         kind: "func",
         status: Status::Experimental,
     };
@@ -17037,6 +17281,11 @@ pub mod bindings {
     };
     pub const Ne_PhysDeform_BuildTyreWallSoftBody: Binding = Binding {
         id: "Ne_PhysDeform_BuildTyreWallSoftBody",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Ne_PhysMaterial_CombinePair: Binding = Binding {
+        id: "Ne_PhysMaterial_CombinePair",
         kind: "func",
         status: Status::Experimental,
     };
@@ -22265,6 +22514,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const g_Car_Contact_LastRecord: Binding = Binding {
+        id: "g_Car_Contact_LastRecord",
+        kind: "data",
+        status: Status::Experimental,
+    };
     pub const g_Car_FfbForceWetMultiple: Binding = Binding {
         id: "g_Car_FfbForceWetMultiple",
         kind: "data",
@@ -23738,6 +23992,21 @@ pub mod bindings {
     pub const site_Game_AcclimPenalty_Return: Binding = Binding {
         id: "site_Game_AcclimPenalty_Return",
         kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_Breakable_ChainJointCreate: Binding = Binding {
+        id: "site_Game_Breakable_ChainJointCreate",
+        kind: "call",
+        status: Status::Experimental,
+    };
+    pub const site_Game_Breakable_RopeJointCreate_A: Binding = Binding {
+        id: "site_Game_Breakable_RopeJointCreate_A",
+        kind: "call",
+        status: Status::Experimental,
+    };
+    pub const site_Game_Breakable_RopeJointCreate_B: Binding = Binding {
+        id: "site_Game_Breakable_RopeJointCreate_B",
+        kind: "call",
         status: Status::Experimental,
     };
     pub const site_Game_CareerContinue_DriverSlotTitle: Binding = Binding {

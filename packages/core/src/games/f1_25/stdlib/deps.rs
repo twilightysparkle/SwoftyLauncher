@@ -37,7 +37,7 @@ pub const CORE_REGISTRIES: &[(&str, &str)] = &[
     ("career.content", "1.1"),
     ("career.driver_ratings", "1.0"),
     ("career.market", "1.0"),
-    ("career.mode", "1.0"),
+    ("career.mode", "1.1"),
     ("career.rnd.tree", "1.0"),
     ("career.season", "1.1"),
     ("career.wizard", "1.1"),

@@ -124,6 +124,9 @@ pub struct AddonManifest {
     /// [`AddonManifest::multiplayer`] for the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiplayer: Option<Multiplayer>,
+    /// Whether the addon is marked for online careers; see [`AddonManifest::coop`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coop: Option<bool>,
     /// What the addon adds to the race HUD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hud: Option<Hud>,
@@ -192,5 +195,11 @@ impl AddonManifest {
         } else {
             Multiplayer::Gameplay
         }
+    }
+
+    /// Whether an online career may use the addon: one that declares `coop: true`, or a cosmetic one, which each
+    /// player keeps as their own.
+    pub fn coop(&self) -> bool {
+        self.coop == Some(true) || self.multiplayer() == Multiplayer::Cosmetic
     }
 }

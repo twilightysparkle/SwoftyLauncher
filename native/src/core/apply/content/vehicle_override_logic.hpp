@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -59,19 +60,22 @@ inline bool when_matches(const When &w, const Session &s)
     return false;
 }
 
-// Why the overrides do not run in this game mode, or empty when they do: Grand Prix, and the two careers while the
-// save splice fires career.saving (so a save never stores an override). Time Trial fills its cars elsewhere; online
-// modes (an "unknown" mode, as facts::mode_of maps every *_online label) and a shared session would desync the other
-// players' copies; the other modes are not checked.
-inline std::string mode_refusal(const std::string &mode, bool room, const std::string &save_blocked)
+// Why the overrides do not run in this game mode, or empty when they do: Grand Prix, and the careers while the save
+// splice fires career.saving (so a save never stores an override). Time Trial fills its cars elsewhere; online modes
+// (online_career, and "unknown" for every other *_online label) and a shared session would desync the other players'
+// copies, but for a room whose addon set is known (room_set): there the room's online career is a career, and each
+// record is checked against the set (room_refusal). The other modes are not checked.
+inline std::string mode_refusal(const std::string &mode, bool room, bool room_set, const std::string &save_blocked)
 {
-    if (room)
+    if (room && !room_set)
         return "this is a shared session (room): a car only this game swaps would differ from the other players' cars";
+    if (mode == "online_career" && !room)
+        return "an online career: a car only this game swaps would differ from the other players' copies";
     if (mode == "time_trial")
         return "Time Trial fills its cars from whole lists of its own (Sess_TimeTrialMode_FillDescriptor)";
     if (mode == "grand_prix")
         return {};
-    if (mode == "my_team" || mode == "driver_career") {
+    if (mode == "my_team" || mode == "driver_career" || mode == "online_career") {
         if (!save_blocked.empty())
             return "a career needs the save splice's career.saving to put the team's car back before each save (" + save_blocked +
                    ")";
@@ -79,6 +83,22 @@ inline std::string mode_refusal(const std::string &mode, bool room, const std::s
     }
     return "game mode " + (mode.empty() ? std::string("unknown") : mode) +
            " is not Grand Prix or a career (online modes are refused)";
+}
+
+// In a room with a known addon set, why one override record does not run, or empty when it does: its owner and every
+// addon that edits it are in the set, which both games run (the core and the standard library always are).
+inline std::string room_refusal(const std::string &owner, const std::vector<std::string> &editors,
+                                const std::set<std::string> &set)
+{
+    auto in = [&](const std::string &a) {
+        return a.empty() || a == "game" || a == "swofty.core" || a == "swofty.std" || set.count(a);
+    };
+    if (!in(owner))
+        return owner + " is not one of the room career's addons, so the other game may not have this override";
+    for (const std::string &a : editors)
+        if (!in(a))
+            return a + " edits it and is not one of the room career's addons";
+    return {};
 }
 
 // The seats (team positions) of a package team that the override's drivers name: each driver's index in the team's

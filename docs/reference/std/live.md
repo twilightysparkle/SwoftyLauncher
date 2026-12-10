@@ -59,7 +59,7 @@ SWOFTY_ADDON()
 ```
 
 - **Header:** `swofty/live.hpp`, namespace `swofty::live`; host test fake `swofty/fake_live.hpp`
-- **Table:** the core export `SwoftyCoreLive` (`SwoftyLive`, table version 7 appends `driver_portrait`; version 6 appends `car_detail`; version 5 appends `tyre_icon_texture`; version 4 appends image access; version 2 adds `driver_name` and version 1 ends at `seq`; version 3 adds `team_badge_texture`); `SWOFTY_API_VERSION` is unchanged
+- **Table:** the core export `SwoftyCoreLive` (`SwoftyLive`, table version 9 appends `driver_name_code`; version 8 appends `weather`; version 7 appends `driver_portrait`; version 6 appends `car_detail`; version 5 appends `tyre_icon_texture`; version 4 appends image access; version 2 adds `driver_name` and version 1 ends at `seq`; version 3 adds `team_badge_texture`); `SWOFTY_API_VERSION` is unchanged
 - **Feature:** `telemetry`, experimental, off by default (the live state is the memory source of std telemetry)
 - **Thread:** any thread; car/session calls copy the core's per-frame snapshot. Badge/name getters read the game's memory at the call; `tyre_icon_texture` resolves the snapshot's fitted visual compound through the loaded GameDB.
 
@@ -541,6 +541,9 @@ if (auto path = live::team_badge_texture(car.vehicle))
 if (auto name = live::driver_name(car.vehicle)) // "Charles Leclerc", UTF-8
     label = *name; // e.g. the text leaf of this standings row
 
+if (auto code = live::name_code(car.vehicle)) // "LEC", what the stock key driver.name_code shows
+    tag = *code;
+
 auto f = live::frame(); // changes on every core refresh; poll it to skip unchanged frames
 ```
 
@@ -557,6 +560,8 @@ The badge table name is `ePreLoaded`, `eUserDefined` or `eNetworkReplicated`. Bo
 `team_badge` answers empty for My Team and for teams the game draws a rendered badge for. On the locally verified Steam 26566308 build, `team_badge_texture` resolves a My Team career badge from the current mode and loaded save slot in `playerCustomisationInfoSystem`'s saved assignments. It reads the checked SaveSlotGameModeComponent metadata and slot without invoking game functions. A missing slot, assignment or verified layout returns unavailable instead of using the entrant's potentially different fallback badge. Outside a My Team career, user-defined teams retain the entrant-badge path. The badge's own table and index select the resource independently of the team index. The rendered path reads in the group `rendered badges`, which is on for the Steam build. Older cores may return empty for My Team; cores older than table version 3 have no texture callback.
 
 `driver_name` is the name the game itself shows for the car (`Sess_Get_CarDriverName`): the player's name for a car a human drives, else the display name of the driver record the car's session entrant points at, so a tower with one text leaf per row can fill each row from the classification order instead of carrying a copy of every car. The C call `driver_name(vehicle, out, cap)` writes at most `cap - 1` bytes, cut at a UTF-8 character boundary, then a NUL; it answers `SWOFTY_ASSET_INVALID` for a null buffer, `cap < 2` or a vehicle id of 32 or more, and `SWOFTY_ASSET_UNAVAILABLE` for a car the game has no name for. The C++ wrapper asks with a 128-byte buffer and answers empty on a core whose table is older than version 2. It reads the driver names group, which is off on the EA App build until its layout is compared there.
+
+`name_code` (table version 9) is the driver's three-letter code, the one the stock view-model key `driver.name_code` shows for a session car: the initials string of the same driver record `driver_name` reads (the record the car's session entrant points at, not the one-byte `driver_id`, which is ambiguous for drivers an add-on adds). It answers empty for a car a human drives (the game takes the player's name from elsewhere, and the code for that case is not read), on a core whose table is older than version 9, while the driver names group is off, and when the string read is empty, longer than 8 bytes or holds a control character. `timing::from_live` fills `timing::Car::code` from it, so a tower that binds one text leaf per row to the row's `rNN_code` leaf shows the same code the per-car `driver.name_code` text would. The C call `driver_name_code(vehicle, out, cap)` follows `driver_name`: `SWOFTY_ASSET_INVALID` for a null buffer, `cap < 2` or a vehicle id of 32 or more, `SWOFTY_ASSET_UNAVAILABLE` otherwise when there is no code or it does not fit `cap`. The offset of the initials string in the driver record is inferred from the record's layout and has not been read in the game yet.
 
 ## Test it on the host
 

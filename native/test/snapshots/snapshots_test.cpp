@@ -9,6 +9,7 @@
 // every fixture there loads and reads as its .json says. run_snapshots_test.sh builds and runs it.
 #include "core/career/ops/report_queue.hpp"
 #include "core/career/save_splice_logic.hpp"
+#include "core/career/online_career_logic.hpp"
 #include "core/career/snapshots/clock.hpp"
 #include "core/career/snapshots/snapshots.hpp"
 #include "core/career/snapshots/bag.hpp"
@@ -596,6 +597,36 @@ static void clock_tests()
         expect(sn::is_provisional(sn::provisional_id("x.driver_career", 3)) && !sn::is_provisional(sn::career_id("x", 3, 0xaa)),
                "provisional ids are told apart from slot ids");
     }
+    {
+        sn::Clock data;
+        sn::Season d{"sy-1", "f1_career_2025", "tails.data-only", 0, true, "", true, true};
+        m = data.hub(d, stock);
+        expect(m.fire && m.year == 2025 && m.index == 0 && said(m, "which tails.data-only owns with no native module"),
+               "a career whose owner has no native module takes its year from the records");
+        m = data.hub(d, stock);
+        expect(!m.fire && m.dated, "and starts it once");
+        d.index = 1;
+        m = data.hub(d, stock);
+        expect(!m.fire && m.dated && m.year == 2025 && m.index == 1,
+               "a later season keeps the last year when the content holds the last year");
+        d.index = 7;
+        m = data.hub(d, stock);
+        expect(m.dated && m.year == 2025, "however late the season");
+        sn::Season ends = d;
+        ends.hold_last = false;
+        ends.index = 1;
+        sn::Clock end_clock;
+        m = end_clock.hub(ends, stock);
+        expect(!m.fire && !m.dated && said(m, "past the 1 career.season record(s)"),
+               "after_last end holds no year past the records");
+        r = data.report("tails.data-only", d, 2025, stock, m);
+        expect(r == sn::Report::refused && said(m, "has no native module"), "a data-only owner's report is refused");
+        sn::Season native{"sy-2", "f1_career_2025", "tails.data-only", 0, true, "", false, true};
+        sn::Clock waits;
+        m = waits.hub(native, stock);
+        expect(!m.fire && said(m, "takes its year from tails.data-only's career::report_season"),
+               "an owner with a native module still reports its own years");
+    }
     r = clock.report("swofty.progressive", p, 1900, pg, m);
     expect(r == sn::Report::invalid, "a year out of range is invalid");
     r = clock.report("swofty.progressive", p, 2016, pg, m);
@@ -788,6 +819,31 @@ static void career_id_tests()
     expect(!next.rename("dc-45", id), "an id that already has an entry is never overwritten");
     fmt::Bytes again;
     expect(next.saving(again), "the moved entry is due at the next save");
+
+    namespace co = career::online;
+    std::string online = co::career_id("f1_career_2025", "4058973787346496");
+    expect(online == "f1_career_2025.online:4058973787346496" && co::career_id("", "7") == "online:7",
+           "an online career's id is its data group and the shared id, the same on every game of the room");
+    expect(!sn::rekeys_at_save(online, "dc-44", false, true) && !sn::rekeys_at_save(online, online, false, true),
+           "a profile save never re-keys an online career to its save slot");
+    std::string prov = co::career_id("f1_career_2025", "new1");
+    expect(sn::is_provisional(prov) && !sn::rekeys_at_save(prov, "dc-44", true, true),
+           "a new online career's provisional id waits for its shared id, not for a save slot");
+    expect(sn::rekeys_at_save("f1_career_2025.driver_career:new1", "", true, false) &&
+               sn::rekeys_at_save("f1_career_2025.driver_career:00000000000000aa", "dc-44", false, false) &&
+               !sn::rekeys_at_save("dc-44", "dc-44", false, false) && !sn::rekeys_at_save("", "", false, false),
+           "an offline career re-keys at a save as before: a provisional or slot id does, the tracker's own key does not");
+    sn::Clock clock;
+    clock.starting(true);
+    expect(clock.loaded(prov), "a new online career fires career.created at its load");
+    clock.rename(prov, online);
+    expect(!clock.loaded(online), "and not again once its shared id re-keys it");
+    snap::Book shared(st, [](const std::string &l) { logs.push_back(l); });
+    shared.loaded(nullptr);
+    shared.career_loaded(prov, career_ctx());
+    shared.season_start(2016, career_ctx());
+    expect(shared.rename(prov, online) && shared.has_career(online) && !shared.has_career(prov) && shared.started(online, 2016),
+           "the provisional id's frozen seasons move to the shared id");
 }
 
 static void fuzz_tests()

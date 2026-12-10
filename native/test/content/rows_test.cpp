@@ -737,6 +737,8 @@ int main(int argc, char **argv)
     if (argc > 1)
         career_registry_tests(argv[1]);
     if (argc > 1)
+        online_mode_tests(argv[1]);
+    if (argc > 1)
         shared_switch_tests(argv[1]);
     if (argc > 1)
         id_clash_tests(argv[1]);

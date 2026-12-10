@@ -197,6 +197,7 @@ int main()
         fake.set_turns({turn(1, 500.f), turn(2, 1200.f)});
         fake.set_badge(1, "ferrari_2026");
         fake.set_driver_name(1, "Charles Leclerc");
+        fake.set_name_code(1, "LEC");
         fake.install();
         (void)b;
 
@@ -214,6 +215,11 @@ int main()
         CHECK(live::track_turns().size() == 2);
         CHECK(live::team_badge(1) == std::string("ferrari_2026") && !live::team_badge(0));
         CHECK(live::driver_name(1) == std::string("Charles Leclerc") && !live::driver_name(0));
+        static_assert(offsetof(SwoftyLive, driver_name_code) == offsetof(SwoftyLive, weather) + sizeof(void *));
+        CHECK(live::name_code(1) == std::string("LEC") && !live::name_code(0) && !live::name_code(40));
+        fake.set_table_version(8);
+        CHECK(!live::name_code(1) && live::driver_name(1));
+        fake.set_table_version(SWOFTY_LIVE_VERSION);
         CHECK(live::team_badge_texture(1) == std::string("#overrides.osd.timing_tower.team_badges_hud.ferrari_2026"));
         fake.set_badge_texture(2, "eaid://ui_package/art/textures/render_badge_ePreLoaded 7");
         CHECK(live::team_badge_texture(2) == std::string("eaid://ui_package/art/textures/render_badge_ePreLoaded 7"));

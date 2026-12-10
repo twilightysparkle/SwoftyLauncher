@@ -4,9 +4,11 @@ use std::time::{Duration, Instant};
 
 use swofty_core::catalog;
 use swofty_core::online::multiplayer::client::Local;
-use swofty_core::online::multiplayer::matching::{self, Blocker, Own, Progress, ROOM_PROFILE, Unlisted};
+use swofty_core::online::multiplayer::matching::{
+    self, Blocker, CAREER_PROFILE, Own, Progress, ROOM_PROFILE, Unlisted,
+};
 use swofty_core::online::multiplayer::types::{
-    FixStep, HostPrint, Phase, SessionState, StepProblem, StepState,
+    CareerKind, CareerProfile, CareerTerms, FixStep, HostPrint, Phase, SessionState, StepProblem, StepState,
 };
 use swofty_core::store::Store;
 use swofty_i18n::{tr, trf, trn};
@@ -14,8 +16,8 @@ use swofty_i18n::{tr, trf, trn};
 use super::model::{blocker_line, repeats, replace_lines};
 use super::state::read_local;
 
-/// Matching the host's addons for a room launch: the Addon Browser installs, then the room profile, for the
-/// host's fingerprint `for_digest`. The room launch waits until it is done.
+/// Matching the host's addons for a room launch, or a career's set: the Addon Browser installs, then the room
+/// or career profile, for the target `for_digest` ([`Target::key`]). The room launch waits until it is done.
 #[derive(Default)]
 pub(crate) struct RoomFix {
     pub(super) for_digest: Option<String>,
@@ -38,7 +40,55 @@ pub(crate) enum FixFailure {
     /// The host's addons the Addon Browser doesn't have and this player's Library lacks, as "name version":
     /// a private room's own addons, which the player gets from the host.
     Missing(Vec<String>),
+    /// A career set's addons that neither the Addon Browser nor the career rooms' list has and this player's
+    /// Library lacks, as "name version".
+    Needs(Vec<String>),
     Other(String),
+}
+
+/// What the room's game is built for: the host's addons for a joiner, or the career's set for every player of
+/// a career that has one.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Target {
+    Host(HostPrint),
+    Career {
+        set: CareerProfile,
+        /// The ids the career's set leaves out, which stay off whatever this launcher makes of them.
+        left_out: Vec<String>,
+        host: bool,
+    },
+}
+
+impl Target {
+    /// What a match is for: the host's fingerprint, or the set's revision.
+    pub(crate) fn key(&self) -> String {
+        match self {
+            Self::Host(print) => print.digest.clone(),
+            Self::Career { set, .. } => format!("career:{}", set.rev),
+        }
+    }
+}
+
+/// What the room's game is built for in `state`: the set of the launch ask, else the career's terms, else for
+/// a joiner the host's addons. A career from before sets has none, and plays as a race room does.
+pub(crate) fn target(state: Option<&SessionState>, host_print: Option<&HostPrint>) -> Option<Target> {
+    let state = state?;
+    let terms = state.career.as_ref();
+    let set = state
+        .launch
+        .as_ref()
+        .and_then(|l| l.profile.as_ref())
+        .or_else(|| terms.and_then(|t| t.profile.as_ref()));
+    if let Some(set) = set {
+        let kind = CareerKind::of(terms.and_then(|t| t.kind.as_deref())).unwrap_or_default();
+        let setup = terms.and_then(|t| t.setup.as_ref());
+        return Some(Target::Career {
+            set: matching::with_setup(set.clone(), kind, setup),
+            left_out: terms.map(CareerTerms::left_out).unwrap_or_default(),
+            host: state.host,
+        });
+    }
+    host_print.filter(|_| !state.host).cloned().map(Target::Host)
 }
 
 impl From<String> for FixFailure {
@@ -50,7 +100,9 @@ impl From<String> for FixFailure {
 impl std::fmt::Display for FixFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Missing(names) => write!(f, "not in the Library: {}", names.join(", ")),
+            Self::Missing(names) | Self::Needs(names) => {
+                write!(f, "not in the Library: {}", names.join(", "))
+            }
             Self::Other(why) => f.write_str(why),
         }
     }
@@ -82,23 +134,23 @@ pub(crate) enum FixView {
 }
 
 impl RoomFix {
-    /// Whether the room launch waits at `now`: the host's addons are in and the room profile isn't built for
-    /// them, or was built less than [`SETTLE`] ago.
-    pub(crate) fn holds(&self, host: Option<&HostPrint>, now: Instant) -> bool {
+    /// Whether the room launch waits at `now` for the target with `key` ([`Target::key`]): the profile isn't
+    /// built for it, or was built less than [`SETTLE`] ago.
+    pub(crate) fn holds(&self, key: Option<&str>, now: Instant) -> bool {
         let settled = self
             .finished_at
             .is_some_and(|at| now.saturating_duration_since(at) >= SETTLE);
-        host.is_some_and(|h| !(self.done && settled && self.for_digest.as_deref() == Some(h.digest.as_str())))
+        key.is_some_and(|k| !(self.done && settled && self.for_digest.as_deref() == Some(k)))
     }
 
-    /// Whether a match should start for `host`: one isn't running or failed, it isn't for these addons
-    /// already, and the room's game isn't starting or running (`launched`).
-    pub(crate) fn due(&self, host: Option<&HostPrint>, launched: bool) -> bool {
-        host.is_some_and(|h| {
+    /// Whether a match should start for the target with `key`: one isn't running or failed, it isn't for this
+    /// target already, and the room's game isn't starting or running (`launched`).
+    pub(crate) fn due(&self, key: Option<&str>, launched: bool) -> bool {
+        key.is_some_and(|k| {
             self.running.is_none()
                 && self.failed.is_none()
                 && !launched
-                && self.for_digest.as_deref() != Some(h.digest.as_str())
+                && self.for_digest.as_deref() != Some(k)
         })
     }
 
@@ -143,7 +195,7 @@ const MB: f64 = 1024.0 * 1024.0;
 
 pub(crate) fn progress_line(p: &Progress) -> String {
     if p.total == 0 {
-        return tr("Turning on the host's addons").to_owned();
+        return tr("Turning on the room's addons").to_owned();
     }
     let at = match &p.replacing {
         Some(mine) => trf!(
@@ -189,6 +241,28 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
                 ),
                 detail: Some(
                     tr("They aren't on the Addon Browser, so get them from the host. The rest of the host's addons are already on in this room's profile.")
+                        .to_owned(),
+                ),
+                retry: Some(true),
+                fix_plan: names
+                    .iter()
+                    .map(|line| FixStep::Manual { line: line.clone() })
+                    .collect(),
+                warning: false,
+            });
+        }
+        FixView::Failed(FixFailure::Needs(names)) => {
+            step.state = StepState::Failed;
+            step.detail = None;
+            let text = match names.as_slice() {
+                [one] => trf!("This career needs {addon}", addon = one),
+                _ => trf!("This career needs these {count} addons", count = names.len()),
+            };
+            step.problem = Some(StepProblem {
+                code: ADDONS_MISSING.into(),
+                text,
+                detail: Some(
+                    tr("Neither the Addon Browser nor the Co-op addons have them. Add them to your Library, then check again.")
                         .to_owned(),
                 ),
                 retry: Some(true),
@@ -307,4 +381,91 @@ pub(crate) fn run(
         .map_err(|e| e.to_string())?;
     let local = read_local(store, ROOM_PROFILE, dir)?;
     Ok((local, replace_lines(&plan)))
+}
+
+/// Where a career profile's saves come from the first time it is played: the store this player last played a
+/// room career on, then their own profile's. The host played their own profile, a partner the room profile.
+pub(crate) fn seed_sources(host: bool, own_profile: &str) -> [&str; 2] {
+    if host {
+        [own_profile, ROOM_PROFILE]
+    } else {
+        [ROOM_PROFILE, own_profile]
+    }
+}
+
+/// Installs what a career's `set` needs from the Addon Browser and the career rooms' list (`room_addons`),
+/// builds the career profile, fills its empty saves store from the one this player last played a room career
+/// on, and reads its fingerprint, off the UI thread. `own_profile` gives only the player's cosmetic addons.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_career(
+    store: &Store,
+    own_profile: &str,
+    dir: &Path,
+    set: &CareerProfile,
+    left_out: &[String],
+    host: bool,
+    room_addons: Vec<catalog::Addon>,
+    progress: &Mutex<Progress>,
+) -> Result<(Local, Vec<String>), FixFailure> {
+    let fetched = catalog::fetch(&store.root)
+        .ok()
+        .or_else(|| catalog::cached(&store.root));
+    if fetched.is_none() && room_addons.is_empty() {
+        return Err(tr("the Addon Browser can't be reached").to_owned().into());
+    }
+    let latest = matching::with_room_addons(fetched.unwrap_or_default(), room_addons);
+    let game =
+        swofty_core::install::Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
+    let mut own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
+    own.catalog = latest.clone();
+    let plan = matching::career_plan(set, &own);
+    let needs = missing_addons(&plan.blockers)?;
+    if !needs.is_empty() {
+        return Err(FixFailure::Needs(needs));
+    }
+    let launcher = swofty_core::updates::release::current_version();
+    matching::install_all(
+        &plan,
+        &latest,
+        &launcher,
+        &|addon, v, bytes| matching::install_listed(store, &latest, addon, v, bytes),
+        &|p| {
+            if let Ok(mut now) = progress.lock() {
+                *now = p.clone();
+            }
+        },
+    )?;
+    matching::write_career_profile(store, set, left_out, own_profile).map_err(|e| e.to_string())?;
+    let mut lines = replace_lines(&plan);
+    lines.extend(seed_saves(store, own_profile, host, &game));
+    let local = read_local(store, CAREER_PROFILE, dir)?;
+    Ok((local, lines))
+}
+
+/// Fills the career profile's saves store once, from the first of [`seed_sources`] that holds a save, so a
+/// career played before keeps the driver it was played with. A store with files is never touched, and with
+/// no source the game session fills it from the game's own save.
+fn seed_saves(
+    store: &Store,
+    own_profile: &str,
+    host: bool,
+    game: &swofty_core::install::Game,
+) -> Option<String> {
+    use swofty_core::saves::launcher::{Seeded, seed_from_stores};
+    let copy = swofty_core::install::Source::detect(&game.dir);
+    let sources: Vec<&str> = seed_sources(host, own_profile)
+        .into_iter()
+        .filter(|name| *name == ROOM_PROFILE || store.profile(name).is_ok_and(|p| p.launcher_saves))
+        .collect();
+    let now = swofty_core::catalog::now_secs();
+    match seed_from_stores(&store.root, CAREER_PROFILE, &sources, copy, now) {
+        Ok((Some(from), Seeded::Copied { files, .. })) => Some(trf!(
+            "The career's saves start from {profile}'s ({files} files)",
+            profile = from,
+            files = files
+        )),
+        Ok((_, Seeded::NotEmpty)) => None,
+        Ok(_) => Some(tr("The career's saves start from the game's own save").to_owned()),
+        Err(e) => Some(trf!("The career's saves couldn't be filled: {error}", error = e)),
+    }
 }

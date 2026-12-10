@@ -72,6 +72,16 @@
    "verdict": "agree",
    "evidence": "decomp:own capstone disasm 0x142f065d0-0x142f073b2 Car_Contact_ModifyVehicle, Steam 1.0.145 (KB 0x142f04040 plus 0x2590);xref:0x142f06621,0x142f06628,0x142f0662e,0x142f07361",
    "notes": "gh:Swofty-Developments gh:Swofty-Developments agree at L2. Early out cmp 0x142f06621 (KB 0x142f04091), je 0x142f06628 (KB 0x142f04098) to 0x142f07361, mov rsi,rcx at 0x142f0662e (KB 0x142f0409e) is the only write to rsi in the function. Exit 0x142f07361 is vmovaps xmm6,[rsp+0x40] then the xmm7 and xmm8 restores (and xmm9-14) and the epilogue. Signature 48 8D 54 24 30 4C 8D 44 24 20 E8 ?? ?? ?? ?? C5 F8 28 74 24 40 matches at 0x142f07352, anchor 0xf gives 0x142f07361"
+  },
+  {
+   "date": "2026-12-07",
+   "verifier": "rp-v1",
+   "kind": "global",
+   "item": "site_Car_ContactModify_Exit",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142f04040.c;xref:0x142f04098,0x142f0409e",
+   "notes": "V220002 rsi is written once (0x142f0409e) after the only branch that skips it (je 0x142f04098); 14 branches reach 0x142f04dd1, a 6-byte vmovaps, so no branch lands in the patch window. On the early-out path rsi is RunSolveJobs' world object, rcx the record. Steam 26566308 0x142f07361 (hint)"
   }
  ],
  "proofs": [

@@ -20,6 +20,45 @@ struct CarChassis {
 static_assert(offsetof(CarChassis, tyre_physics_group) == 0x118);
 static_assert(offsetof(CarChassis, mass) == 0x150);
 
+struct CarCollisionInfo {
+    uint8_t _pad_0x0[0x20];
+    float *normal; // L2 experimental
+    uint8_t _pad_0x28[0x10];
+    float impulse; // L2 experimental
+};
+static_assert(offsetof(CarCollisionInfo, normal) == 0x20);
+static_assert(offsetof(CarCollisionInfo, impulse) == 0x38);
+
+struct CarCollisionVfx {
+    uint8_t _pad_0x0[0x5a0];
+    float scrape_threshold; // L2 experimental
+    float scrape_cooldown; // L2 experimental
+};
+static_assert(offsetof(CarCollisionVfx, scrape_threshold) == 0x5a0);
+static_assert(offsetof(CarCollisionVfx, scrape_cooldown) == 0x5a4);
+
+struct CarContactRecord {
+    uint8_t _pad_0x0[0x8];
+    void *bodies[2]; // L2 experimental
+    uint8_t _pad_0x18[0x1a];
+    uint8_t flags; // L2 experimental
+    uint8_t _pad_0x33[0x5];
+    void *objects[2]; // L2 experimental
+    void *tags[2]; // L2 experimental
+    uint8_t _pad_0x58[0xc];
+    float mass_ratio; // L2 experimental
+    uint8_t _pad_0x68[0x8];
+    float point[4]; // L2 experimental
+    float normal[4]; // L2 experimental
+};
+static_assert(offsetof(CarContactRecord, bodies) == 0x8);
+static_assert(offsetof(CarContactRecord, flags) == 0x32);
+static_assert(offsetof(CarContactRecord, objects) == 0x38);
+static_assert(offsetof(CarContactRecord, tags) == 0x48);
+static_assert(offsetof(CarContactRecord, mass_ratio) == 0x64);
+static_assert(offsetof(CarContactRecord, point) == 0x70);
+static_assert(offsetof(CarContactRecord, normal) == 0x80);
+
 struct CarDamageFrontWing {
     uint8_t _pad_0x0[0x28];
     float speed_threshold; // L2 experimental
@@ -56,6 +95,13 @@ struct CarDamageSuspension {
     uint8_t _pad_0x6c[0xc];
     float linear_fracture_limit; // L2 experimental
     float angular_fracture_limit; // L2 experimental
+    uint8_t _pad_0x80[0xa8];
+    float damage_multiplier; // L2 experimental
+    uint8_t _pad_0x12c[0x4];
+    float rear_left_damage; // L2 experimental
+    float rear_right_damage; // L2 experimental
+    float front_left_damage; // L2 experimental
+    float front_right_damage; // L2 experimental
 };
 static_assert(offsetof(CarDamageSuspension, speed_threshold_obf) == 0x28);
 static_assert(offsetof(CarDamageSuspension, front_damage_scale_obf) == 0x38);
@@ -64,6 +110,11 @@ static_assert(offsetof(CarDamageSuspension, wheel_detach_scale_obf) == 0x58);
 static_assert(offsetof(CarDamageSuspension, parts_detach_scale_obf) == 0x68);
 static_assert(offsetof(CarDamageSuspension, linear_fracture_limit) == 0x78);
 static_assert(offsetof(CarDamageSuspension, angular_fracture_limit) == 0x7c);
+static_assert(offsetof(CarDamageSuspension, damage_multiplier) == 0x128);
+static_assert(offsetof(CarDamageSuspension, rear_left_damage) == 0x130);
+static_assert(offsetof(CarDamageSuspension, rear_right_damage) == 0x134);
+static_assert(offsetof(CarDamageSuspension, front_left_damage) == 0x138);
+static_assert(offsetof(CarDamageSuspension, front_right_damage) == 0x13c);
 
 struct CarDifferential {
     uint8_t _pad_0x0[0x8];
@@ -478,16 +529,23 @@ static_assert(offsetof(CarWheel, deflation) == 0x98);
 
 inline constexpr address<"Car_Assets_CreateSystemForPerformanceMode"> Car_Assets_CreateSystemForPerformanceMode{}; // L3 stable
 inline constexpr address<"Car_Assets_FindSpline"> Car_Assets_FindSpline{}; // L2 experimental
+using Car_BodyDamage_OnCollision_t = void(void *ctx, ...);
+inline constexpr fn<"Car_BodyDamage_OnCollision", Car_BodyDamage_OnCollision_t> Car_BodyDamage_OnCollision{}; // L2 experimental
 inline constexpr address<"Car_BrakeEcu_ApplyBias"> Car_BrakeEcu_ApplyBias{}; // L2 experimental
 inline constexpr address<"Car_Build_VtfComponents"> Car_Build_VtfComponents{}; // L2 experimental
 inline constexpr address<"Car_Chassis_Build"> Car_Chassis_Build{}; // L3 stable
 using Car_Chassis_UpdateMassInertia_t = void(void *chassis);
 inline constexpr fn<"Car_Chassis_UpdateMassInertia", Car_Chassis_UpdateMassInertia_t> Car_Chassis_UpdateMassInertia{}; // L2 experimental
 inline constexpr address<"Car_Chassis_UpdateWheelVisibility"> Car_Chassis_UpdateWheelVisibility{}; // L2 experimental
+inline constexpr address<"Car_CollisionVfx_OnContact"> Car_CollisionVfx_OnContact{}; // L2 experimental
 inline constexpr address<"Car_CollisionVfx_SpawnContactEffect"> Car_CollisionVfx_SpawnContactEffect{}; // L2 experimental
 using Car_Collision_ComputeConvexHull_t = uint(float4 *points, int count, float4 *outVerts, uint *outVertCount, int *outTriIdx);
 inline constexpr fn<"Car_Collision_ComputeConvexHull", Car_Collision_ComputeConvexHull_t> Car_Collision_ComputeConvexHull{}; // L2 experimental
+using Car_Collision_Dispatch_t = void(void *car, void *report, uint32_t side, float p4);
+inline constexpr fn<"Car_Collision_Dispatch", Car_Collision_Dispatch_t> Car_Collision_Dispatch{}; // L2 experimental
 inline constexpr address<"Car_Collision_UpdateHullFilter"> Car_Collision_UpdateHullFilter{}; // L2 experimental
+using Car_Contact_ModifyVehicle_t = void(void *contact);
+inline constexpr fn<"Car_Contact_ModifyVehicle", Car_Contact_ModifyVehicle_t> Car_Contact_ModifyVehicle{}; // L2 experimental
 using Car_Create_DetachablePart_t = void *(void *part_manager, void **cb, uint32_t *name_id, int32_t *params, float k);
 inline constexpr fn<"Car_Create_DetachablePart", Car_Create_DetachablePart_t> Car_Create_DetachablePart{}; // L2 experimental
 inline constexpr address<"Car_Deformation_AcquireParticles"> Car_Deformation_AcquireParticles{}; // L2 experimental
@@ -579,6 +637,7 @@ inline constexpr fn<"Car_Write_F1Tuning", Car_Write_F1Tuning_t> Car_Write_F1Tuni
 inline constexpr address<"Car_Write_FuelTank"> Car_Write_FuelTank{}; // L2 experimental
 inline constexpr address<"Car_Write_GearBox"> Car_Write_GearBox{}; // L2 experimental
 inline constexpr address<"Car_Write_Turbo"> Car_Write_Turbo{}; // L2 experimental
+inline constexpr data<"g_Car_Contact_LastRecord", void *> g_Car_Contact_LastRecord{}; // L2 experimental
 inline constexpr data<"g_Car_FfbForceWetMultiple", float> g_Car_FfbForceWetMultiple{}; // L2 experimental
 inline constexpr data<"g_Car_FfbFrictionWetMultiple", float> g_Car_FfbFrictionWetMultiple{}; // L2 experimental
 inline constexpr site<"site_Car_AeroStoreRearDownforce"> site_Car_AeroStoreRearDownforce{}; // L2 experimental

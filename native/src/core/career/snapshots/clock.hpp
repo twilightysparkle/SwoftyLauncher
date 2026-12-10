@@ -79,8 +79,10 @@ inline YearMap year_map(reg::Store &store, const std::string &data_group)
     return year_map(data_group, std::move(years));
 }
 
-inline int year_at(const YearMap &m, int index, std::string &why)
+inline int year_at(const YearMap &m, int index, std::string &why, bool hold_last = false)
 {
+    if (hold_last && m.why.empty() && !m.years.empty() && index >= 0 && size_t(index) >= m.years.size())
+        return m.years.back();
     if (!m.why.empty()) {
         why = m.why;
         return 0;
@@ -112,6 +114,8 @@ struct Season {
     int index = -1;
     bool ready = false;
     std::string not_ready;
+    bool data_only = false;
+    bool hold_last = false;
 };
 
 // Whether a profile save writes the entry when SWOFTY_REGISTRY_SAVE is unset.
@@ -159,6 +163,13 @@ inline std::string provisional_id(const std::string &mode, unsigned n) { return 
 inline bool is_provisional(const std::string &id)
 {
     return id.find(":new") != std::string::npos && id.find(':') != std::string::npos;
+}
+
+// Whether a profile save re-keys the loaded career to its save slot's id: a provisional id or one the save slot gave
+// does, the career tracker's own key does not, and neither does an online career, which its shared id keys for good.
+inline bool rekeys_at_save(const std::string &id, const std::string &tracker_key, bool provisional, bool online)
+{
+    return !online && !id.empty() && (provisional || id != tracker_key);
 }
 
 // The bytes an entry of body bytes adds to the profile save: its root child (name length byte, name, bag
@@ -214,8 +225,8 @@ public:
         if (r != reported_.end() && r->second == s.index)
             return m;
         std::string why;
-        int computed = year_at(map, s.index, why);
-        if (!s.owner.empty()) {
+        int computed = year_at(map, s.index, why, s.data_only && s.hold_last);
+        if (!s.owner.empty() && !s.data_only) {
             once(m, head + ": data group " + s.data_group + " is " + s.owner + "'s; the core takes its year from " + s.owner +
                         "'s career::report_season (" +
                         (computed ? "the records put " + std::to_string(computed) + " here" : why) + ")");
@@ -237,7 +248,8 @@ public:
         started_.insert({s.career, computed});
         m.fire = m.dated = true, m.year = computed, m.index = s.index;
         m.lines.push_back(head + " is " + std::to_string(computed) + " (season " + std::to_string(s.index + 1) +
-                          " of the career.season records of data group " + s.data_group + ", " +
+                          " of the career.season records of data group " + s.data_group +
+                          (s.data_only ? ", which " + s.owner + " owns with no native module" : std::string()) + ", " +
                           std::to_string(map.years.front()) + "-" + std::to_string(map.years.back()) + "); career.season.start");
         return m;
     }
@@ -259,6 +271,11 @@ public:
             m.lines.push_back(head + ": invalid (a year " + std::to_string(FIRST_YEAR) + "-" + std::to_string(LAST_YEAR) +
                               " and a season index from 0 are needed)");
             return Report::invalid;
+        }
+        if (s.data_only) {
+            m.lines.push_back(head + ": refused (" + s.owner + " owns data group " + s.data_group +
+                              " and has no native module; the core takes its years from the career.season records)");
+            return Report::refused;
         }
         if (s.owner.empty()) {
             m.lines.push_back(head + ": refused (no addon owns data group " +

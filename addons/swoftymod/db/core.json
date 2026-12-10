@@ -669,6 +669,292 @@
    "select": "{f45d51b256daa3b1}",
    "field": "game_setup_modes",
    "value": "swofty_f1"
+  },
+  {
+   "op": "add-row",
+   "table": "entrants.entrant_setup_modes",
+   "from": "entrants.entrant_setup_modes.entrant_setup_mode[_metadata_=f1_26]",
+   "set": {
+    "_metadata_": "swofty_career",
+    "stat_id": "23",
+    "max_entrants": "24",
+    "entrant_lists": "f1_2026,f1_2026_equal_performance",
+    "selectable_entrant_lists": ""
+   }
+  },
+  {
+   "op": "add-row",
+   "table": "game_setup.game_setup_modes",
+   "from": "game_setup.game_setup_modes.game_setup_mode[_metadata_=f1_26]",
+   "set": {
+    "_metadata_": "swofty_career",
+    "stat_id": "23",
+    "entrant_setup_modes": "swofty_career"
+   }
+  },
+  {
+   "op": "add-row",
+   "table": "track_data.track_layers",
+   "from": "track_data.track_layers.TrackLayer[_metadata_=f1_26]",
+   "set": {
+    "_metadata_": "swofty_career",
+    "statId": "16",
+    "game_setup_modes": "swofty_career"
+   }
+  },
+  {
+   "op": "add-row",
+   "table": "showroom.scene_data",
+   "from": "showroom.scene_data.game_setup_mode_scene_data[_metadata_=f1_26_scene_data]",
+   "set": {
+    "_metadata_": "swofty_career_scene_data",
+    "game_setup_mode": "swofty_career"
+   }
+  },
+  {
+   "op": "list-append",
+   "select": "track_data.game_setup.TrackDataSet_16",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "track_data.game_setup.TrackDataSet_17",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "tyres.compound_classes.CompoundClass_9",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "tyres.compound_classes.CompoundClass_10",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "entrants.drivers.seasonal_infos.seasonal_info_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "entrants.entrant_specialisation.specialisation_sets.specialisation_set_5",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "game_setup.branding.game_setup_branding_10",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "tracks.ibl_probes.IblProbes_0",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_1.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_2.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_3.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_4.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_5.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_6.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_7.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_8.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_9.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_10.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_11.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_12.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_13.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_14.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_15.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_16.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_17.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_18.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_19.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_20.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_28.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_30.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_35.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "list-append",
+   "select": "driver_statistics.driver_statistics.DriverStatisticsHolder_96.StatisticsDataSet_1",
+   "field": "game_setup_modes",
+   "value": "swofty_career"
+  },
+  {
+   "op": "add-row",
+   "table": "schedule.track_lists",
+   "from": "schedule.track_lists.track_event_list[_metadata_=F1_2026_full_plus]",
+   "set": {
+    "_metadata_": "swofty_career_calendar",
+    "sort_by_date": "False"
+   }
+  },
+  {
+   "op": "add-row",
+   "table": "schedule.dynamic_event_data.default_ui_track_list_data",
+   "from": "schedule.dynamic_event_data.default_ui_track_list_data.custom_dynamic_available_track_list_data[_metadata_=F1_2026_Long]",
+   "set": {
+    "_metadata_": "swofty_career_Long",
+    "game_setup_modes": "swofty_career",
+    "track_list_name": "swofty_career_calendar",
+    "max_num_tracks": "24"
+   }
+  },
+  {
+   "op": "add-row",
+   "table": "schedule.dynamic_event_data.default_ui_track_list_data",
+   "from": "schedule.dynamic_event_data.default_ui_track_list_data.custom_dynamic_available_track_list_data[_metadata_=F1_2026_Medium]",
+   "set": {
+    "_metadata_": "swofty_career_Medium",
+    "game_setup_modes": "swofty_career",
+    "track_list_name": "swofty_career_calendar",
+    "max_num_tracks": "16"
+   }
+  },
+  {
+   "op": "add-row",
+   "table": "schedule.dynamic_event_data.default_ui_track_list_data",
+   "from": "schedule.dynamic_event_data.default_ui_track_list_data.custom_dynamic_available_track_list_data[_metadata_=F1_2026_Short]",
+   "set": {
+    "_metadata_": "swofty_career_Short",
+    "game_setup_modes": "swofty_career",
+    "track_list_name": "swofty_career_calendar",
+    "max_num_tracks": "10"
+   }
+  },
+  {
+   "op": "add-row",
+   "table": "schedule.dynamic_event_data.default_ui_track_list_data.track_selections",
+   "from": "schedule.dynamic_event_data.default_ui_track_list_data.track_selections.tracks_selection[_metadata_=F1_2026]",
+   "set": {
+    "_metadata_": "swofty_career",
+    "game_setup_modes": "swofty_career",
+    "default": "swofty_career_calendar",
+    "season_0.track_event_list": "swofty_career_calendar"
+   }
   }
  ]
 }

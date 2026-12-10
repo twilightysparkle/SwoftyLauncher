@@ -321,11 +321,59 @@ public:
     bool read_driver_name(uint32_t vehicle, char *out, size_t cap)
     {
         namespace D = L::driver;
-        if (!active() || !g_[G_DRIVER_NAMES] || !s_.key_game_mode || !s_.key_team_tables || !s_.key_session_component ||
-            vehicle >= MAX_CARS || cap < 2)
+        uintptr_t vh = 0, record = 0, name = 0;
+        bool human = false;
+        if (cap < 2 || !locate_driver(vehicle, vh, human, record) ||
+            !m_.get(human ? vh + D::player_name : record + D::record_name, name))
             return false;
-        uintptr_t vh = find(c_s1_, s_.key_session_component), pv[2];
+        char buf[D::max_name];
+        size_t len = 0;
+        if (!name || !read_text(name, buf, sizeof buf, len) || !len)
+            return false;
+        size_t keep = utf8_prefix(buf, len, cap - 1);
+        if (keep == ~size_t(0) || !keep)
+            return false;
+        std::memcpy(out, buf, keep);
+        out[keep] = 0;
+        return true;
+    }
+
+    // The 3-letter code of the driver record the car's session entrant points at (the record's initials string, the one
+    // the stock view-model key driver.name_code is filled from). Only for a car the game fills from a driver record: a
+    // human-driven car answers false. UTF-8, at most max_code bytes; false when it does not fit cap or looks unread.
+    bool read_driver_name_code(uint32_t vehicle, char *out, size_t cap)
+    {
+        namespace D = L::driver;
+        uintptr_t vh = 0, record = 0, code = 0;
+        bool human = false;
+        if (cap < 2 || !locate_driver(vehicle, vh, human, record) || human || !m_.get(record + D::record_initials, code))
+            return false;
+        char buf[D::max_code + 1];
+        size_t len = 0;
+        if (!code || !read_text(code, buf, sizeof buf, len) || !len || len > D::max_code || len >= cap)
+            return false;
+        for (size_t i = 0; i < len; i++)
+            if (uint8_t(buf[i]) < 0x20 || buf[i] == 0x7f)
+                return false;
+        if (utf8_prefix(buf, len, len) != len)
+            return false;
+        std::memcpy(out, buf, len);
+        out[len] = 0;
+        return true;
+    }
+
+private:
+    // Finds the VehicleHelperSystem and the car's participant; for a human-driven car human is set and record stays 0, else
+    // record is the driver record of the car's session entrant.
+    bool locate_driver(uint32_t vehicle, uintptr_t &vh, bool &human, uintptr_t &record)
+    {
+        namespace D = L::driver;
+        if (!active() || !g_[G_DRIVER_NAMES] || !s_.key_game_mode || !s_.key_team_tables || !s_.key_session_component ||
+            vehicle >= MAX_CARS)
+            return false;
+        uintptr_t pv[2];
         size_t pn = 0;
+        vh = find(c_s1_, s_.key_session_component);
         if (!vh || !m_.read(vh + D::participants, pv, sizeof pv) || !vec_ok(pv[0], pv[1], 8, D::max_participants, pn) ||
             vehicle >= pn)
             return false;
@@ -342,45 +390,31 @@ public:
         uint8_t flags = 0;
         if (!participant || !m_.get(participant + D::participant_flags, flags))
             return false;
-        uintptr_t name = 0;
-        if (flags & D::human_flag) {
-            if (!m_.get(vh + D::player_name, name))
-                return false;
-        } else {
-            uintptr_t gmc = find(c_mode_, s_.key_game_mode), mode = 0, game = 0, ev[2];
-            size_t n = 0;
-            if (!gmc || !m_.get(gmc + L::badge::mode, mode) || !mode || !m_.get(mode + L::badge::game, game) || !game ||
-                !m_.read(game + L::badge::entrants, ev, sizeof ev) || !vec_ok(ev[0], ev[1], L::badge::entrant_stride, 512, n))
-                return false;
-            uintptr_t entrant = 0;
-            for (size_t i = 0; i < n && !entrant; i++) {
-                uint8_t vid = 0xff;
-                if (m_.get(ev[0] + i * L::badge::entrant_stride + L::badge::entrant_vid, vid) && vid == vehicle)
-                    entrant = ev[0] + i * L::badge::entrant_stride;
-            }
-            uint32_t ref = 0;
-            if (!entrant || !m_.get(entrant + D::entrant_ref, ref) || (ref & 0xff) > D::max_domain)
-                return false;
-            uintptr_t es = find(c_teams_, s_.key_team_tables), table = 0, vec[2], rec = 0;
-            size_t count = 0, id = ref >> 16;
-            if (!es || !m_.get(es + D::sets + (ref & 0xff) * D::set_stride, table) || !table ||
-                !m_.read(table + D::table_vec, vec, sizeof vec) || !vec_ok(vec[0], vec[1], 16, 0x10000, count) || id >= count ||
-                !m_.get(vec[0] + id * 16 + D::slot_record, rec) || !rec || !m_.get(rec + D::record_name, name))
-                return false;
+        human = flags & D::human_flag;
+        record = 0;
+        if (human)
+            return true;
+        uintptr_t gmc = find(c_mode_, s_.key_game_mode), mode = 0, game = 0, ev[2];
+        size_t n = 0;
+        if (!gmc || !m_.get(gmc + L::badge::mode, mode) || !mode || !m_.get(mode + L::badge::game, game) || !game ||
+            !m_.read(game + L::badge::entrants, ev, sizeof ev) || !vec_ok(ev[0], ev[1], L::badge::entrant_stride, 512, n))
+            return false;
+        uintptr_t entrant = 0;
+        for (size_t i = 0; i < n && !entrant; i++) {
+            uint8_t vid = 0xff;
+            if (m_.get(ev[0] + i * L::badge::entrant_stride + L::badge::entrant_vid, vid) && vid == vehicle)
+                entrant = ev[0] + i * L::badge::entrant_stride;
         }
-        char buf[D::max_name];
-        size_t len = 0;
-        if (!name || !read_text(name, buf, sizeof buf, len) || !len)
+        uint32_t ref = 0;
+        if (!entrant || !m_.get(entrant + D::entrant_ref, ref) || (ref & 0xff) > D::max_domain)
             return false;
-        size_t keep = utf8_prefix(buf, len, cap - 1);
-        if (keep == ~size_t(0) || !keep)
-            return false;
-        std::memcpy(out, buf, keep);
-        out[keep] = 0;
-        return true;
+        uintptr_t es = find(c_teams_, s_.key_team_tables), table = 0, vec[2];
+        size_t count = 0, id = ref >> 16;
+        return es && m_.get(es + D::sets + (ref & 0xff) * D::set_stride, table) && table &&
+               m_.read(table + D::table_vec, vec, sizeof vec) && vec_ok(vec[0], vec[1], 16, 0x10000, count) && id < count &&
+               m_.get(vec[0] + id * 16 + D::slot_record, record) && record;
     }
 
-private:
     // Copies the NUL-terminated string at p into out (at most cap - 1 bytes before the NUL); false when it is unreadable or
     // has no NUL within cap bytes.
     bool read_text(uintptr_t p, char *out, size_t cap, size_t &len)

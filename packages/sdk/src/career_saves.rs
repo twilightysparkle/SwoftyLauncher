@@ -1,6 +1,7 @@
 use std::ffi::{c_char, c_int};
 
-pub const CAREER_SAVES_VERSION: u32 = 1;
+pub const CAREER_SAVES_VERSION: u32 = 2;
+pub const CAREER_DATA_REPLACE: u32 = 1;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -40,4 +41,12 @@ pub struct SwoftyCareerSaves {
     >,
     pub data_remove: Option<unsafe extern "C" fn(career: *const c_char, addon: *const c_char) -> c_int>,
     pub missing: Option<unsafe extern "C" fn(json: *mut c_char, cap: usize, len: *mut usize) -> c_int>,
+    pub data_list: Option<
+        unsafe extern "C" fn(career: *const c_char, json: *mut c_char, cap: usize, len: *mut usize) -> c_int,
+    >,
+    pub data_export: Option<
+        unsafe extern "C" fn(career: *const c_char, json: *mut c_char, cap: usize, len: *mut usize) -> c_int,
+    >,
+    pub data_import:
+        Option<unsafe extern "C" fn(career: *const c_char, json: SwoftyText, flags: u32) -> c_int>,
 }

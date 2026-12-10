@@ -106,6 +106,7 @@ struct Ahead {
     uint64_t store_generation = 0, ids_generation = 0;
     bool box_worlds = false, own_worlds = false;
     box_world::WorldTracks world_tracks;
+    std::set<std::string> owned_content;
     std::string day;
     std::shared_ptr<const OlderEdits> edits;
     std::unique_ptr<Expansion> boot;
@@ -125,6 +126,7 @@ inline void boot_ahead(registry::Store &st, const ids::Store &live, rows::Base b
     a.boot->box_worlds = a.box_worlds;
     a.boot->own_worlds = a.own_worlds;
     a.boot->world_tracks = a.world_tracks;
+    a.boot->owned_content = a.owned_content;
     LogLine hold = [&a](const std::string &line) { a.logs.push_back(line); };
     boot_ids(st, *a.ids, base, a.day, a.box_worlds, a.lines, hold);
     expand(st, *a.boot, boot_stat_ids(*a.ids, a.day, hold));
@@ -134,6 +136,7 @@ inline void boot_ahead(registry::Store &st, const ids::Store &live, rows::Base b
 struct AheadNow {
     uint64_t store_generation = 0;
     bool box_worlds = false, own_worlds = false;
+    std::set<std::string> owned_content;
     std::string day;
     const OlderEdits *edits = nullptr;
     Admission admitted;
@@ -157,6 +160,8 @@ inline std::string ahead_refusal(const Ahead &a, const AheadNow &now)
                (a.own_worlds ? "on" : "off") + " ahead";
     if (now.day != a.day)
         return "the date changed after the expansion ahead started";
+    if (now.owned_content != a.owned_content)
+        return "swofty\\entitlements.json changed after the expansion ahead started";
     if (!now.edits || !a.edits || *now.edits != *a.edits)
         return "the older addons' database edits changed after the expansion ahead started";
     if (!now.admitted.skip.empty())

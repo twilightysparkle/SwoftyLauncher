@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -282,9 +283,12 @@ public:
                                        "installed (see the [vehicle-override] line at the window stage)");
             return;
         }
-        bool in_career = ctx.mode == "my_team" || ctx.mode == "driver_career";
+        std::set<std::string> room_set;
+        bool room = moments::room_boot() || runtime::online_career_in_room();
+        bool set_known = room && runtime::online_career_room_set(room_set);
+        bool in_career = ctx.mode == "my_team" || ctx.mode == "driver_career" || (set_known && ctx.mode == "online_career");
         std::string blocked = in_career ? ::career::save_splice::entry_blocked() : std::string();
-        std::string why = vo::mode_refusal(ctx.mode, moments::room_boot(), blocked);
+        std::string why = vo::mode_refusal(ctx.mode, room, set_known, blocked);
         if (!why.empty()) {
             report.refused += int(ids.size());
             report.lines.push_back(n + " not applied: " + why);
@@ -311,6 +315,18 @@ public:
                 continue;
             if (!vo::when_matches(when_of(rec), s))
                 continue;
+            if (set_known) {
+                std::vector<std::string> editors;
+                for (auto &[path, addon] : r.origins)
+                    editors.push_back(addon);
+                std::string outside =
+                    vo::room_refusal(r.owner.empty() ? ids[i].substr(0, ids[i].find('/')) : r.owner, editors, room_set);
+                if (!outside.empty()) {
+                    report.refused++;
+                    report.lines.push_back(ids[i] + ": not armed: " + outside);
+                    continue;
+                }
+            }
             vo::Target t;
             std::string fail;
             if (!resolve(st, ids[i], rec, i, t, fail)) {

@@ -218,14 +218,18 @@ constexpr const char *table_names[] = {"ePreLoaded", "eUserDefined", "eNetworkRe
 // Driver names, as Sess_Get_CarDriverName (0x142f28c10) resolves them: the car's VehicleHelperSystem participant (found
 // by [[p+0x18]+0x58]+0xe8 == vehicle id) with bit 7 of its flags byte set is a human and gets the system's player name;
 // any other car gets the name of the driver record its session entrant (badge:: chain) points at through the
-// EntrantsSystem driver tables (Ent_Get_Driver_Thunk 0x1423dbcf0).
+// EntrantsSystem driver tables (Ent_Get_Driver_Thunk 0x1423dbcf0). The record's initials string (the driver loader
+// 0x142463b40 reads first_name, last_name, full_name, last_name_standard, initials in that order) is a char pointer at
+// +0x290: the string pointers sit 0x98 apart from first_name +0x30 and last_name +0xc8 (Wear_Serialise_DriverIdentityRecord),
+// and CreateDriverInfoFromNameInfo sets the initials string at +0x290. Inferred, not read in the game.
 namespace driver {
 constexpr uintptr_t player_name = 0x60, participants = 0x88;
 constexpr uintptr_t participant_physics = 0x18, participant_flags = 0x32, physics_car = 0x58;
 constexpr uint8_t human_flag = 0x80;
-constexpr uintptr_t entrant_ref = 0x50, sets = 0x268, set_stride = 0x10, table_vec = 0x8, slot_record = 0x8, record_name = 0xc8;
+constexpr uintptr_t entrant_ref = 0x50, sets = 0x268, set_stride = 0x10, table_vec = 0x8, slot_record = 0x8, record_name = 0xc8,
+                    record_initials = 0x290;
 constexpr unsigned max_domain = 2;
-constexpr size_t max_participants = 64, max_name = 128;
+constexpr size_t max_participants = 64, max_name = 128, max_code = 8;
 }
 
 namespace track {

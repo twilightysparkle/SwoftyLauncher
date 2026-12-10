@@ -36,6 +36,8 @@ Launcher 1.10.99 adds the schema of `hud.slot` (stable, no feature), the addon H
 
 Launcher 1.10.109 adds `ui.tile` 1.1 (still experimental): the `showroom` place, a series tile after the Showroom's stock tiles that shows an entrant list's cars under a game setup mode (`description`, `entrant_list`, `game_setup_mode`, `scene`; docs/std/systems/ui.md).
 
+Launcher 1.10.128 adds `career.mode` 1.1: `kind` `online_career`, with `row`, `stat_id`, `from`, `like` and `needs`. The core adds that game mode row at boot: a copy of the online row `from` under the record's `stat_id` (one record per id), running the season of the offline row `like` and offered where `like` is; with `needs`, only on a game that owns that content.
+
 ## A schema file
 
 A schema describes one record's value: the JSON form of the record struct, as data files write it and as the core's validation reads it. It uses a subset of JSON Schema:

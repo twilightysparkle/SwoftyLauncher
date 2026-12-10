@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::shell::notices::{Notification, Notify};
@@ -10,7 +9,7 @@ use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::*;
 use swofty_core::catalog;
 use swofty_core::online::multiplayer::client::{self as diag, Session, Setup};
-use swofty_core::online::multiplayer::matching::{self, ROOM_PROFILE};
+use swofty_core::online::multiplayer::matching;
 use swofty_i18n::{tr, trf};
 
 use super::career::{Pick, coop_room_name, delete_question, delete_warning};
@@ -173,8 +172,13 @@ impl Shell {
         self.room_play(Start::Create(settings), window, cx);
     }
 
-    /// Opens the private room that plays `pick`: a new career, or a saved one that no room has open.
+    /// Opens the private room that plays `pick`: a saved career that no room has open, or for a new one the
+    /// popup that picks its kind first.
     pub(super) fn coop_start(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
+        if pick == Pick::New {
+            self.career_new_open(cx);
+            return;
+        }
         let name = coop_room_name(self.account.display_name().as_deref());
         if let Some(settings) = self.rooms.careers.settings(name, &pick) {
             self.room_play(Start::Create(settings), window, cx);
@@ -458,6 +462,32 @@ impl Multiplayer {
         .detach();
     }
 
+    /// Reads the addons only career rooms list for this account off the UI thread, for the Co-op page to offer.
+    pub(super) fn poll_room_addons<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
+        let (m, needs) = host.split();
+        let Some(token) = needs.token.map(str::to_owned) else {
+            return;
+        };
+        m.room_addons.belongs_to(Some(&token));
+        m.room_addons.reading = true;
+        let asked = token.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { diag::room_addons(&token) })
+                .await;
+            this.update(cx, |host, cx| {
+                let list = &mut host.split().0.room_addons;
+                if list.account.as_deref() == Some(asked.as_str()) {
+                    list.took(result, Instant::now());
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Deletes the saved career with `id` off the UI thread. The room server refuses anyone but the player who
     /// started it, and the page shows why, while the account that asked is still the one signed in.
     pub(super) fn delete_career<H: Host<Self>>(host: &mut H, id: String, cx: &mut Context<H>) {
@@ -549,8 +579,8 @@ impl Multiplayer {
             Start::Create(settings) => Some(settings),
             Start::Join(_) => None,
         });
-        let flag = Arc::new(AtomicBool::new(false));
-        m.roomed = flag.clone();
+        let played = Played::default();
+        m.played = played.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -572,16 +602,13 @@ impl Multiplayer {
                         .map_err(|e| trf!("Couldn't read your addons: {e}", e = e).to_string())?;
                     let mut setup = Setup::new(&token, &dir, local);
                     setup.room_launch = true;
-                    flag.store(roomed, Ordering::Relaxed);
+                    if roomed {
+                        played.room();
+                    }
                     let (refresh_store, refresh_profile, refresh_dir) =
                         (store.clone(), profile.clone(), dir.clone());
                     setup.refresh = Some(Arc::new(move || {
-                        let played = if flag.load(Ordering::Relaxed) {
-                            ROOM_PROFILE
-                        } else {
-                            refresh_profile.as_str()
-                        };
-                        read_local(&refresh_store, played, &refresh_dir).ok()
+                        read_local(&refresh_store, played.profile(&refresh_profile), &refresh_dir).ok()
                     }));
                     match start {
                         Start::Create(settings) => Session::create(setup, &settings),
@@ -718,6 +745,10 @@ impl Multiplayer {
         if needs.coop && m.careers.due(now) {
             Self::poll_careers(host, cx);
         }
+        let (m, needs) = <H as Host<Self>>::split(host);
+        if needs.coop && m.careers.available() && m.room_addons.due(now) {
+            Self::poll_room_addons(host, cx);
+        }
         let m = <H as Host<Self>>::split(host).0;
         if m.session.is_none() && m.lobby.print_due() {
             Self::read_print(host, cx);
@@ -725,8 +756,10 @@ impl Multiplayer {
         Self::load_shown_faces(host, cx);
     }
 
-    /// Matches the host's addons once the session has them: installs from the Addon Browser, then the room
-    /// profile, off the UI thread. The room launch waits for it ([`super::fix::RoomFix::holds`]).
+    /// Matches what the room's game is built for once the session has it ([`fix::target`]): for a joiner the
+    /// host's addons, and for every player of a career with a set the career's addons. Installs from the Addon
+    /// Browser (and the career rooms' list), then the room or career profile, off the UI thread. The room
+    /// launch waits for it ([`super::fix::RoomFix::holds`]).
     pub(super) fn match_host<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
         let (m, needs) = host.split();
         let Some(session) = &m.session else {
@@ -734,40 +767,85 @@ impl Multiplayer {
         };
         m.host_print = session.host_print();
         let launched = m.game.launching || needs.running;
-        let joiner = m.state.as_ref().is_some_and(|s| !s.host);
-        if !joiner || !m.fix.due(m.host_print.as_ref(), launched) {
+        let target = fix::target(m.state.as_ref(), m.host_print.as_ref());
+        let key = target.as_ref().map(fix::Target::key);
+        if !m.fix.due(key.as_deref(), launched) {
             return;
         }
-        let (Some(print), Some(dir)) = (m.host_print.clone(), needs.game_dir.map(Path::to_path_buf)) else {
+        let (Some(target), Some(key), Some(dir)) = (target, key, needs.game_dir.map(Path::to_path_buf))
+        else {
             return;
         };
-        let progress = m.fix.begin(&print.digest);
-        diag::line(format!(
-            "launcher: matching the host's {} addon(s) for the room",
-            print.addons.len()
-        ));
+        let progress = m.fix.begin(&key);
+        let career = matches!(target, fix::Target::Career { .. });
+        match &target {
+            fix::Target::Host(print) => diag::line(format!(
+                "launcher: matching the host's {} addon(s) for the room",
+                print.addons.len()
+            )),
+            fix::Target::Career { set, left_out, .. } => diag::line(format!(
+                "launcher: building the career's {} addon(s) (set {}), {} left out",
+                set.addons.len(),
+                set.rev,
+                left_out.len()
+            )),
+        }
         let (store, profile) = (needs.store.clone(), needs.profile.to_owned());
+        let token = needs.token.map(str::to_owned);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { fix::run(&store, &profile, &dir, &print, &progress) })
+                .spawn(async move {
+                    match &target {
+                        fix::Target::Host(print) => fix::run(&store, &profile, &dir, print, &progress),
+                        fix::Target::Career { set, left_out, host } => {
+                            let room_addons = token
+                                .as_deref()
+                                .map(|t| {
+                                    diag::room_addons(t)
+                                        .inspect_err(|e| {
+                                            diag::line(format!(
+                                                "launcher: couldn't read the career rooms' addons: {e}"
+                                            ));
+                                        })
+                                        .unwrap_or_default()
+                                })
+                                .unwrap_or_default();
+                            fix::run_career(
+                                &store,
+                                &profile,
+                                &dir,
+                                set,
+                                left_out,
+                                *host,
+                                room_addons,
+                                &progress,
+                            )
+                        }
+                    }
+                })
                 .await;
             this.update(cx, |host, cx| {
                 let m = host.split().0;
                 let result = match result {
-                    Ok((local, replaces)) => {
-                        diag::line("launcher: the room profile has the host's addons");
-                        for line in &replaces {
+                    Ok((local, lines)) => {
+                        if career {
+                            diag::line("launcher: the career profile has the career's addons");
+                            m.played.career();
+                        } else {
+                            diag::line("launcher: the room profile has the host's addons");
+                            m.played.room();
+                        }
+                        for line in &lines {
                             diag::line(format!("launcher: {line}"));
                         }
-                        m.roomed.store(true, Ordering::Relaxed);
                         if let Some(session) = &m.session {
                             session.update_local(&local);
                         }
                         Ok(())
                     }
                     Err(why) => {
-                        diag::line(format!("launcher: couldn't match the host's addons: {why}"));
+                        diag::line(format!("launcher: couldn't build the room's addons: {why}"));
                         Err(why)
                     }
                 };
@@ -919,7 +997,8 @@ impl Multiplayer {
         let Some(session) = &m.session else {
             return;
         };
-        if m.fix.holds(m.host_print.as_ref(), Instant::now()) {
+        let key = fix::target(m.state.as_ref(), m.host_print.as_ref()).map(|t| t.key());
+        if m.fix.holds(key.as_deref(), Instant::now()) {
             return;
         }
         let Some(ask) = m.game.due(session, needs.busy || needs.running) else {
@@ -931,8 +1010,8 @@ impl Multiplayer {
         let Some(mut room) = m.game.begin(session, ask, &needs.store.root) else {
             return;
         };
-        if m.roomed.load(Ordering::Relaxed) {
-            room.profile = Some(ROOM_PROFILE.to_owned());
+        if let Some(built) = m.played.built() {
+            room.profile = Some(built.to_owned());
         }
         let started = Launching::play_for(host, Some(room), window, cx);
         if !started {

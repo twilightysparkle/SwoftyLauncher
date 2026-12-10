@@ -29,6 +29,11 @@ void declare_game_points(Table &t);
 void arm_game_points();
 // Keeps team.logo.resolve's sites hooked for a teams::set_logo override (game_points.cpp).
 void keep_logo_point();
+// Runs every front wing collision through around(wing, info, game), which must call game(wing, info) once, and keeps
+// car.damage's detour on Car_FrontWing_OnCollision installed for it (car_live.cpp). False when the point is not
+// declared on this build.
+using WingAround = void (*)(void *wing, void *info, void (*game)(void *wing, void *info));
+bool keep_front_wing_hits(WingAround around);
 void declare_ui_hot_points(Table &t);
 void declare_ui_points(Table &t);
 void declare_session_points(Table &t);

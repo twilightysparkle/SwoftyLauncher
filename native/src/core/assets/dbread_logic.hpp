@@ -50,9 +50,13 @@ struct TableKeys {
     bool ok;
 };
 
-inline TableKeys table_keys(const std::string &table)
+// A table whose rows are not named by its last segment less an 's' is written "<table>#<row word>":
+// schedule.track_lists#track_event_list.
+inline TableKeys table_keys(const std::string &spec)
 {
-    std::string stem = row_stem(table);
+    size_t hash = spec.find('#');
+    std::string table = hash == std::string::npos ? spec : spec.substr(0, hash);
+    std::string stem = hash == std::string::npos ? row_stem(table) : spec.substr(hash + 1);
     if (table.empty() || stem.empty())
         return {0, 0, false};
     uint64_t base = fnv64(table);

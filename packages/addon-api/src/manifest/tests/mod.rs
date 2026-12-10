@@ -80,3 +80,30 @@ fn rejects_unknown_fields() {
     let bad = GRID24.replace("\"kind\"", "\"kinds\"");
     assert!(AddonManifest::parse(&bad).is_err());
 }
+
+#[test]
+fn coop_is_optional_and_round_trips() {
+    let m = AddonManifest::parse(GRID24).unwrap();
+    assert_eq!((m.coop, m.coop()), (None, false));
+    assert!(serde_json::to_value(&m).unwrap().get("coop").is_none());
+    let with = |extra: &str| {
+        GRID24.replace(
+            r#""author": "swofty","#,
+            &format!(r#""author": "swofty", {extra},"#),
+        )
+    };
+    let m = AddonManifest::parse(&with(r#""coop": true"#)).unwrap();
+    assert_eq!((m.coop, m.coop()), (Some(true), true));
+    assert_eq!(serde_json::to_value(&m).unwrap()["coop"], true);
+    assert_eq!(
+        AddonManifest::parse(&serde_json::to_value(&m).unwrap().to_string()).unwrap(),
+        m
+    );
+    assert!(!AddonManifest::parse(&with(r#""coop": false"#)).unwrap().coop());
+    assert!(
+        AddonManifest::parse(&with(r#""coop": false, "category": "helmets""#))
+            .unwrap()
+            .coop()
+    );
+    assert!(AddonManifest::parse(&with(r#""coop": "yes""#)).is_err());
+}

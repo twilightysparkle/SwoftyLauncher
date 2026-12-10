@@ -49,7 +49,7 @@ const SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "career.mode",
-        include_str!("../../../../../sdk/std/registries/career.mode/1.0.json"),
+        include_str!("../../../../../sdk/std/registries/career.mode/1.1.json"),
     ),
     (
         "career.rnd.tree",

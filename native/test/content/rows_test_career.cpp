@@ -922,3 +922,162 @@ void box_videos_tests()
     check(!content::video_redirect(p.redirects, "f1_swipe_short.bk2"), "other videos are left alone");
     check(!content::video_redirect({}, "track_map/26/silverstone.bk2"), "no redirects, no change");
 }
+
+static void stock_mode_rows(Db &db)
+{
+    auto mode = [&](int i, const char *name, const char *stat, const char *champ, const char *event_list,
+                    const char *setup_modes) {
+        std::string r = "game_modes.ModeChampionship_" + std::to_string(i);
+        db.put(r + "._metadata_", 2, name);
+        db.put(r + ".statId", 0, stat);
+        db.put(r + ".save_data.name", 2, name);
+        db.put(r + ".event_list", 4, i ? event_list : "default_season");
+        db.put(r + ".game_setup_modes", 2, setup_modes);
+        db.put(r + ".championships._ChampionshipReference_instancecount_", 0, "1");
+        db.put(r + ".championships.ChampionshipReference_0._metadata_", 2, "ChampionshipReference_0");
+        db.put(r + ".championships.ChampionshipReference_0.Championship", 4, champ);
+        db.put(r + ".championship_setups._ChampionshipSetupList_instancecount_", 0, "1");
+        std::string list = r + ".championship_setups.ChampionshipSetupList_0";
+        db.put(list + "._metadata_", 2, "ChampionshipSetupList_0");
+        db.put(list + "._ChampionshipSetup_instancecount_", 0, "1");
+        db.put(list + ".ChampionshipSetup_0._metadata_", 2, "ChampionshipSetup_0");
+        db.put(list + ".ChampionshipSetup_0.championship", 4, champ);
+        db.put(list + ".ChampionshipSetup_0.event_list", 4, event_list);
+    };
+    db.put("game_modes._ModeChampionship_instancecount_", 0, "2");
+    mode(0, "career_25_online", "29", "F1_driver_career_25_online", "F1_career_25", "");
+    db.put("game_modes.ModeChampionship_0.optionRestrictions", 2, "no_flying_lap,no_return_to_garage");
+    db.put("game_modes.ModeChampionship_0._ComCareerOnlineManager_instancecount_", 0, "1");
+    db.put("game_modes.ModeChampionship_0.ComCareerOnlineManager_0._metadata_", 2, "ComCareerOnlineManager");
+    mode(1, "driver_career_26", "78", "F1_driver_career_26", "F1_career_26", "f1_swp");
+    db.put("game_modes._GameMode_instancecount_", 0, "1");
+    db.put("game_modes.GameMode_0._metadata_", 2, "benchmark");
+    db.put("game_modes.GameMode_0.statId", 0, "127");
+    auto champ = [&](int i, const char *name, const char *stat, const char *shared, const char *year, const char *com) {
+        std::string c = "championships.Championship_" + std::to_string(i);
+        bool online = i == 0;
+        db.put(c + "._metadata_", 2, name);
+        db.put(c + ".statId", 0, stat);
+        db.put(c + ".shared_components", 2, shared);
+        db.put(c + ".event_list", 4, online ? "F1_career_25" : "F1_career_26");
+        db.put(c + ".game_setup_modes", 2, online ? "f1" : "f1_26");
+        db.put(c + "._ComCareerSetup_instancecount_", 0, "1");
+        db.put(c + ".ComCareerSetup_0._metadata_", 2, "ComCareerSetup");
+        db.put(c + ".ComCareerSetup_0.entrant_list", 4, std::string("f1_career_") + year);
+        db.put(c + ".ComCareerSetup_0.setup_data", 4, std::string("f1_career_") + year);
+        db.put(c + "._" + com + "_instancecount_", 0, "1");
+        db.put(c + "." + com + "_0._metadata_", 2, com);
+    };
+    db.put("championships._Championship_instancecount_", 0, "2");
+    champ(0, "F1_driver_career_25_online", "28",
+          "shared_driver_career_components,shared_driver_career_online_components,shared_driver_career_25_components", "2025",
+          "ComCareerOnlineTrackList");
+    champ(1, "F1_driver_career_26", "27",
+          "shared_driver_career_components,shared_driver_career_offline_components,shared_driver_career_26_components", "2026",
+          "ComCareer");
+    db.put("content_sets._content_set_instancecount_", 0, "2");
+    db.put("content_sets.content_set_0._metadata_", 2, "2025");
+    db.put("content_sets.content_set_0.available_game_modes_0.game_mode_championships", 2, "driver_career_25,career_25_online");
+    db.put("content_sets.content_set_1._metadata_", 2, "2026");
+    db.put("content_sets.content_set_1.available_game_modes_0.game_mode_championships", 2, "career_25_online,driver_career_26");
+}
+
+void online_mode_tests(const std::string &regs)
+{
+    registry::reset_store();
+    auto &st = registry::store();
+    st.set_order({"mod.a", "mod.b"});
+    st.set_validator(&registry::schema_validator());
+    std::string schema = slurp(regs + "/career.mode/1.1.json");
+    registry::table()->declare("career.mode", SwoftyText{schema.data(), schema.size()});
+    int r1 = registry::load_data_file("mod.a", "registry/modes.json", R"j({
+      "career.mode": {
+        "online_26": { "data_group": "f1_career_2026", "kind": "online_career", "row": "career_26_online", "stat_id": 86,
+                       "like": "driver_career_26", "needs": "f1_2026" },
+        "offline": { "data_group": "f1_career_2026", "kind": "driver_career" },
+        "taken_stat": { "data_group": "x", "kind": "online_career", "row": "career_30_online", "stat_id": 127,
+                        "like": "driver_career_26" },
+        "no_like": { "data_group": "x", "kind": "online_career", "row": "career_28_online", "stat_id": 90, "like": "nothing" },
+        "auto_stat": { "data_group": "x", "kind": "online_career", "row": "career_29_online", "like": "driver_career_26" } } })j");
+    int r2 = registry::load_data_file("mod.b", "registry/modes.json", R"j({
+      "career.mode": {
+        "same_stat": { "data_group": "y", "kind": "online_career", "row": "career_31_online", "stat_id": 86,
+                       "like": "driver_career_26" },
+        "saved": { "data_group": "y", "kind": "online_career", "row": "career_27_online", "stat_id": 87,
+                   "save_container": "career_27_saves", "like": "driver_career_26" } } })j");
+    st.end_register();
+    for (auto &r : st.refusals())
+        std::printf("      refused: %s %s %s %s: %s\n", r.addon.c_str(), r.registry.c_str(), r.id.c_str(), r.reason.c_str(),
+                    r.message.c_str());
+    check(r1 == SWOFTY_ASSET_OK && r2 == SWOFTY_ASSET_OK && st.list("career.mode", "").size() == 7,
+          "the career.mode records register");
+    check(content::lowers(st, "career.mode", "mod.a/online_26") && !content::lowers(st, "career.mode", "mod.a/offline"),
+          "the boot lowers the online career records only");
+    content::StatIds stat = [](const std::string &, const std::string &, int64_t pin) -> int64_t { return pin; };
+    {
+        Db db;
+        stock_mode_rows(db);
+        content::Expansion x(db.base());
+        x.owned_content = {"f1_2026"};
+        content::expand(st, x, stat);
+        for (auto &l : x.lines["career.mode"])
+            std::printf("      %s\n", l.c_str());
+        check(x.records["career.mode"] == 2 && x.refused["career.mode"] == 4,
+              "the online records apply; a taken stat id, a missing offline row, an automatic stat id and a stat id "
+              "another record claimed are refused; the offline record lowers nothing");
+        std::string m = "game_modes.ModeChampionship_2.";
+        check(written(x.engine, "game_modes._ModeChampionship_instancecount_") == "4" &&
+                  written(x.engine, m + "_metadata_") == "career_26_online" && written(x.engine, m + "statId") == "86" &&
+                  written(x.engine, m + "save_data.name") == "career_26_online",
+              "the mode row is added under its name and its stat id, saved under its name");
+        check(written(x.engine, m + "ComCareerOnlineManager_0._metadata_") == "ComCareerOnlineManager" &&
+                  written(x.engine, m + "optionRestrictions") == "no_flying_lap,no_return_to_garage" &&
+                  written(x.engine, m + "event_list") == "default_season",
+              "it is a copy of the online row, with its online components and restrictions");
+        std::string list = m + "championship_setups.ChampionshipSetupList_0.";
+        check(written(x.engine, m + "championships._ChampionshipReference_instancecount_") == "1" &&
+                  written(x.engine, m + "championships.ChampionshipReference_0._metadata_") == "ChampionshipReference_0" &&
+                  written(x.engine, m + "championship_setups._ChampionshipSetupList_instancecount_") == "1" &&
+                  written(x.engine, list + "_metadata_") == "ChampionshipSetupList_0" &&
+                  written(x.engine, list + "_ChampionshipSetup_instancecount_") == "1" &&
+                  written(x.engine, list + "ChampionshipSetup_0._metadata_") == "ChampionshipSetup_0",
+              "with its championship reference and setup tables");
+        check(written(x.engine, m + "championships.ChampionshipReference_0.Championship") == "F1_career_26_online" &&
+                  written(x.engine, list + "ChampionshipSetup_0.championship") == "F1_career_26_online" &&
+                  written(x.engine, list + "ChampionshipSetup_0.event_list") == "F1_career_26" &&
+                  written(x.engine, m + "game_setup_modes") == "f1_swp",
+              "it runs its own championship, with the offline row's event list and setup modes");
+        std::string c = "championships.Championship_2.";
+        check(written(x.engine, "championships._Championship_instancecount_") == "4" &&
+                  written(x.engine, c + "_metadata_") == "F1_career_26_online" && written(x.engine, c + "statId") == "28" &&
+                  written(x.engine, c + "ComCareerOnlineTrackList_0._metadata_") == "ComCareerOnlineTrackList" &&
+                  !written(x.engine, c + "ComCareer_0._metadata_"),
+              "the championship is a copy of the online championship, with its online controllers");
+        check(written(x.engine, c + "event_list") == "F1_career_26" && written(x.engine, c + "game_setup_modes") == "f1_26" &&
+                  written(x.engine, c + "ComCareerSetup_0.entrant_list") == "f1_career_2026" &&
+                  written(x.engine, c + "ComCareerSetup_0.setup_data") == "f1_career_2026",
+              "that takes the offline championship's season: every field the two share");
+        check(written(x.engine, c + "shared_components") ==
+                  "shared_driver_career_components,shared_driver_career_online_components,shared_driver_career_26_components",
+              "and its shared components, with the online group in place of the offline one");
+        check(written(x.engine, "game_modes.ModeChampionship_3._metadata_") == "career_27_online" &&
+                  written(x.engine, "game_modes.ModeChampionship_3.statId") == "87" &&
+                  written(x.engine, "game_modes.ModeChampionship_3.save_data.name") == "career_27_saves",
+              "a record's save_container names its row's save");
+        check(written(x.engine, "content_sets.content_set_1.available_game_modes_0.game_mode_championships") ==
+                      "career_25_online,driver_career_26,career_26_online,career_27_online" &&
+                  !written(x.engine, "content_sets.content_set_0.available_game_modes_0.game_mode_championships"),
+              "the rows are offered where the offline row is");
+    }
+    Db db;
+    stock_mode_rows(db);
+    content::Expansion x(db.base());
+    content::expand(st, x, stat);
+    for (auto &l : x.lines["career.mode"])
+        std::printf("      %s\n", l.c_str());
+    check(x.records["career.mode"] == 1 && x.refused["career.mode"] == 5 &&
+              written(x.engine, "game_modes._ModeChampionship_instancecount_") == "3" &&
+              written(x.engine, "game_modes.ModeChampionship_2._metadata_") == "career_27_online",
+          "on a game that has not shown it owns the content a record needs, its row is left out, and the stat id it "
+          "claimed stays its own");
+}

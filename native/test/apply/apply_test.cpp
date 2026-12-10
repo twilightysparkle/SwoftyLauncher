@@ -719,8 +719,13 @@ void test_facts()
         {"championships", "f1_world"},
         {"rewind_event_mode", "f1_world"},
         {"F1CG_solo_battles", "f1_world"},
-        {"career_25_online", "unknown"},
-        {"career_23_online", "unknown"},
+        {"career_25_online", "online_career"},
+        {"career_23_online", "online_career"},
+        {"career_26_online", "online_career"},
+        {"career_wizard_online", "unknown"},
+        {"career__online", "unknown"},
+        {"gm_career_26_online", "unknown"},
+        {"grand_prix_online", "unknown"},
         {"challenge_career_25", "unknown"},
         {"benchmark", "unknown"},
         {"dev", "unknown"},
@@ -748,6 +753,7 @@ void test_facts()
         {true, false, "time_trial", K::unknown},
         {false, true, "time_trial", K::unknown},
         {true, true, "something_new", K::unknown},
+        {true, true, "online_career", K::career},
     };
     for (auto &[context, holder, mode, want] : kinds)
         check(f::mode_kind(context, holder, mode) == want,

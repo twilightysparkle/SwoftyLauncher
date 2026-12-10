@@ -73,17 +73,40 @@ static void when_tests()
 
 static void mode_tests()
 {
-    expect(vo::mode_refusal("grand_prix", false, "").empty(), "Grand Prix runs overrides");
-    expect(vo::mode_refusal("my_team", false, "").empty() && vo::mode_refusal("driver_career", false, "").empty(),
+    expect(vo::mode_refusal("grand_prix", false, false, "").empty(), "Grand Prix runs overrides");
+    expect(vo::mode_refusal("my_team", false, false, "").empty() && vo::mode_refusal("driver_career", false, false, "").empty(),
            "both careers run overrides while the save splice is armed");
-    expect(!vo::mode_refusal("my_team", false, "the save splice is not armed").empty(),
+    expect(!vo::mode_refusal("my_team", false, false, "the save splice is not armed").empty(),
            "a career without career.saving is refused");
-    expect(!vo::mode_refusal("time_trial", false, "").empty(), "Time Trial is refused");
-    expect(!vo::mode_refusal("unknown", false, "").empty() && !vo::mode_refusal("", false, "").empty(),
-           "an unknown mode (every online mode maps to it) is refused");
-    expect(!vo::mode_refusal("grand_prix", true, "").empty(), "a shared session (room) is refused");
-    expect(!vo::mode_refusal("f1_world", false, "").empty() && !vo::mode_refusal("split_screen", false, "").empty(),
+    expect(!vo::mode_refusal("time_trial", false, false, "").empty(), "Time Trial is refused");
+    expect(!vo::mode_refusal("unknown", false, false, "").empty() && !vo::mode_refusal("", false, false, "").empty(),
+           "an unknown mode (every other online mode maps to it) is refused");
+    expect(vo::mode_refusal("online_career", false, false, "").find("online career") != std::string::npos,
+           "an online career is refused outside a room too");
+    expect(!vo::mode_refusal("grand_prix", true, false, "").empty() &&
+               !vo::mode_refusal("online_career", true, false, "").empty(),
+           "a shared session (room) with no addon set is refused");
+    expect(vo::mode_refusal("online_career", true, true, "").empty(),
+           "the room's online career runs overrides once the room's addon set is known");
+    expect(!vo::mode_refusal("online_career", true, true, "the save splice is not armed").empty(),
+           "as a career: only while the save splice is armed");
+    expect(!vo::mode_refusal("time_trial", true, true, "").empty() && !vo::mode_refusal("unknown", true, true, "").empty(),
+           "a known set does not open the other modes");
+    expect(!vo::mode_refusal("f1_world", false, false, "").empty() && !vo::mode_refusal("split_screen", false, false, "").empty(),
            "the other modes are refused");
+}
+
+static void room_set_tests()
+{
+    std::set<std::string> set = {"vmknolle.season-1981", "demo.pitwall"};
+    expect(vo::room_refusal("vmknolle.season-1981", {}, set).empty(), "an override of an addon in the room's set runs");
+    expect(vo::room_refusal("vmknolle.season-1981", {"vmknolle.season-1981", "swofty.std"}, set).empty(),
+           "edits by the set's addons and the standard library are fine");
+    std::string why = vo::room_refusal("solo.cars", {}, set);
+    expect(why.find("solo.cars") != std::string::npos, "an override of an addon outside the set is refused: " + why);
+    why = vo::room_refusal("vmknolle.season-1981", {"solo.cars"}, set);
+    expect(why.find("solo.cars") != std::string::npos, "so is one an addon outside the set edits: " + why);
+    expect(vo::room_refusal("swofty.core", {}, {}).empty(), "the core's own records need no set entry");
 }
 
 static void seat_tests()
@@ -161,6 +184,7 @@ int main()
     flag_tests();
     when_tests();
     mode_tests();
+    room_set_tests();
     seat_tests();
     plan_tests();
     restore_tests();

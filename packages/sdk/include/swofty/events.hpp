@@ -172,7 +172,16 @@ struct SessionView {
 };
 SWOFTY_RECORD(SessionView, type, session, group, track, weather, laps, setup_mode)
 
-SWOFTY_ENUM(Mode, grand_prix, time_trial, driver_career, my_team, split_screen, story, f1_world, unknown)
+// This game's place in a room: role "host" or "joiner", the shared id of the room's career (empty before it has one) and
+// the room's code. Context::room() is empty outside a room.
+struct RoomView {
+    std::string role;
+    std::string career;
+    std::string code;
+};
+SWOFTY_RECORD(RoomView, role, career, code)
+
+SWOFTY_ENUM(Mode, grand_prix, time_trial, driver_career, my_team, split_screen, story, f1_world, unknown, online_career)
 SWOFTY_ENUM(SessionType, practice, qualifying, race, sprint, time_trial)
 
 class Context {
@@ -192,6 +201,7 @@ public:
     const std::optional<WeekendView> &weekend() const { return cached(weekend_, "weekend"); }
     const std::optional<SessionView> &session() const { return cached(session_, "session"); }
     const std::optional<Entrant> &player() const { return cached(player_, "player"); }
+    const std::optional<RoomView> &room() const { return cached(room_, "room"); }
     std::span<const Entrant> participants() const
     {
         if (!participants_) {
@@ -256,6 +266,7 @@ private:
     mutable std::optional<std::optional<WeekendView>> weekend_;
     mutable std::optional<std::optional<SessionView>> session_;
     mutable std::optional<std::optional<Entrant>> player_;
+    mutable std::optional<std::optional<RoomView>> room_;
     mutable std::optional<std::vector<Entrant>> participants_;
 };
 

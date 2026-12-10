@@ -2322,6 +2322,302 @@
     }
    ],
    "used_by": []
+  },
+  {
+   "id": "game.breakable_chain_joint_create",
+   "section": ".xtls",
+   "pattern": "48 8B 4C 24 28 48 8D 94 24 80 00 00 00 E8 ?? ?? ?? ?? 48 85 C0",
+   "match": "0x14458c2c8",
+   "anchor": "0xd",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14458c2d5",
+   "kind": "mid",
+   "expect": "E8",
+   "names": [
+    "site_Game_Breakable_ChainJointCreate"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-r1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "game.breakable_rope_joint_create_a",
+   "section": ".xtls",
+   "pattern": "48 89 DA E8 ?? ?? ?? ?? 48 81 C6 90 00 00 00",
+   "match": "0x14458e3ab",
+   "anchor": "0x3",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14458e3ae",
+   "kind": "mid",
+   "expect": "E8",
+   "names": [
+    "site_Game_Breakable_RopeJointCreate_A"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-r1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "game.breakable_rope_joint_create_b",
+   "section": ".xtls",
+   "pattern": "48 89 F2 E8 ?? ?? ?? ?? 49 83 C6 30",
+   "match": "0x14458e63c",
+   "anchor": "0x3",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14458e63f",
+   "kind": "mid",
+   "expect": "E8",
+   "names": [
+    "site_Game_Breakable_RopeJointCreate_B"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-r1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "core.phys_material_combine_pair",
+   "section": ".xtls",
+   "pattern": "56 57 53 48 83 EC 20 48 89 CF 48 39 D1",
+   "match": "0x1440e7350",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1440e7350",
+   "kind": "func_start",
+   "names": [
+    "Ne_PhysMaterial_CombinePair"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-lead",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "car.contact_modify_vehicle",
+   "section": ".xtls",
+   "pattern": "41 56 56 57 53 48 81 EC D8 00 00 00 C5 78 29 B4 24 C0 00 00 00 C5 78 29 AC 24 B0 00 00 00 C5 78 29 A4 24 A0 00 00 00 C5 78 29 9C 24 90 00 00 00 C5 78 29 94 24 80 00 00 00 C5 78 29 4C 24 70 C5 78 29 44 24 60 C5 F8 29 7C 24 50 C5 F8 29 74 24 40 48 39 0D",
+   "match": "0x142f04040",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142f04040",
+   "kind": "func_start",
+   "names": [
+    "Car_Contact_ModifyVehicle"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-lead",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "game.breakable_parse_activation",
+   "section": ".xtls",
+   "pattern": "41 56 56 57 53 48 83 EC 38 C5 F8 29 74 24 20 49 89 D6",
+   "match": "0x144588c90",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x144588c90",
+   "kind": "func_start",
+   "names": [
+    "Game_Breakable_ParseActivation"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-lead",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "game.breakable_on_contact",
+   "section": ".xtls",
+   "pattern": "56 57 48 83 EC 28 4C 89 CE 48 89 CF 48 8B 01 48 8B 49 08",
+   "match": "0x14458bb90",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14458bb90",
+   "kind": "func_start",
+   "names": [
+    "Game_Breakable_OnContact"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-lead",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "car.collision_vfx_on_contact",
+   "section": ".xtls",
+   "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 28 01 00 00 C5 78 29 9C 24 10 01 00 00",
+   "match": "0x144705380",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x144705380",
+   "kind": "func_start",
+   "names": [
+    "Car_CollisionVfx_OnContact"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-lead",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "car.contact_last_record",
+   "section": ".xtls",
+   "pattern": "C5 F8 29 74 24 40 48 39 0D ?? ?? ?? ?? 0F 84",
+   "match": "0x142f0408b",
+   "anchor": "0x9",
+   "resolve": {
+    "kind": "riprel",
+    "insn": "0x6",
+    "len": 7
+   },
+   "target": "0x146081098",
+   "kind": "data",
+   "names": [
+    "g_Car_Contact_LastRecord"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "game.breakable_activate_core",
+   "section": ".xtls",
+   "pattern": "E8 ?? ?? ?? ?? 4C 39 6C 24 48 75 D9",
+   "match": "0x14458be8b",
+   "anchor": "0x1",
+   "resolve": {
+    "kind": "rel32",
+    "insn": "0x0"
+   },
+   "target": "0x14458c420",
+   "kind": "call",
+   "names": [
+    "Game_Breakable_ActivateCore"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "car.body_damage_on_collision",
+   "section": ".xtls",
+   "pattern": "48 8B 49 08 48 8D 3D ?? ?? ?? ?? 48 89 7C 24 40",
+   "match": "0x144650b45",
+   "anchor": "0x7",
+   "resolve": {
+    "kind": "riprel",
+    "insn": "0x4",
+    "len": 7
+   },
+   "target": "0x1446512c0",
+   "kind": "call",
+   "names": [
+    "Car_BodyDamage_OnCollision"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
+  },
+  {
+   "id": "game.breakable_activate",
+   "section": ".xtls",
+   "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC D8 02 00 00 C5 78 29 BC 24 C0 02 00 00 C5 78 29 B4 24 B0 02 00 00 C5 78 29 AC 24 A0 02 00 00 C5 78 29 A4 24 90 02 00 00 C5 78 29 9C 24 80 02 00 00 C5 78 29 94 24 70 02 00 00 C5 78 29 8C 24 60 02 00 00 C5 78 29 84 24 50 02 00 00 C5 F8 29 BC 24 40 02 00 00 C5 F8 29 B4 24 30 02 00 00 44 89 C6",
+   "match": "0x14458bc70",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14458bc70",
+   "kind": "func_start",
+   "names": [
+    "Game_Breakable_Activate"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-07",
+     "by": "rp-v1",
+     "how": "static"
+    }
+   ],
+   "used_by": []
   }
  ]
 }

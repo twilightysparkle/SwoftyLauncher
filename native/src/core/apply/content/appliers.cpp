@@ -220,12 +220,24 @@ rows::Base base_of(Database &d)
     };
 }
 
+std::set<std::string> owned_content()
+{
+    std::set<std::string> out;
+    Value v = swofty::json::parse(runtime::read_file(runtime::swofty_root() + L"entitlements.json", size_t(1) << 16));
+    if (auto o = v.if_object())
+        for (auto &[name, owned] : *o)
+            if (owned.is_bool() && owned.as_bool())
+                out.insert(name);
+    return out;
+}
+
 std::unique_ptr<Expansion> expansion(Database &d)
 {
     auto x = std::make_unique<Expansion>(base_of(d));
     x->box_worlds = box_worlds_on();
     x->own_worlds = own_worlds_on();
     x->world_tracks = world_tracks_on_disk;
+    x->owned_content = owned_content();
     return x;
 }
 
@@ -263,8 +275,9 @@ bool has_records(Store &st)
 {
     ensure_stock(st);
     for (const char *reg : ROW_REGISTRIES)
-        if (!in_load_order(st, reg).empty())
-            return true;
+        for (auto &id : in_load_order(st, reg))
+            if (lowers(st, reg, id))
+                return true;
     return false;
 }
 
@@ -351,6 +364,7 @@ void run_ahead(const std::shared_ptr<AheadJob> &job)
             job->work.box_worlds = box_worlds_on();
             job->work.own_worlds = own_worlds_on();
             job->work.world_tracks = world_tracks_on_disk;
+            job->work.owned_content = owned_content();
             job->work.day = today();
             boot_ahead(st, ids::store(), base_over(*file, job->work.edits), job->work);
         }
@@ -392,6 +406,7 @@ bool boot_from_ahead(Store &st, Database &d, Expansion &plan, uint64_t room, Ahe
         now.store_generation = scheduler().boot_generation();
         now.box_worlds = box_worlds_on();
         now.own_worlds = own_worlds_on();
+        now.owned_content = owned_content();
         now.day = today();
         now.edits = &d.edits;
         now.order = st.order();
@@ -472,7 +487,7 @@ void run_boot(Store &st)
         db::Refusal r{addon, {}, keys};
         for (const char *reg : ROW_REGISTRIES)
             for (auto &id : st.list(reg, addon + "/"))
-                if (addon_of(id) == addon) {
+                if (addon_of(id) == addon && lowers(st, reg, id)) {
                     r.registries.push_back(reg);
                     s.refused[reg].insert(addon);
                     break;
@@ -1039,7 +1054,7 @@ public:
         if (!db::staging().available()) {
             settle_ahead();
             for (auto &id : st.list(registry_, ""))
-                if (id.rfind("game/", 0) != 0)
+                if (id.rfind("game/", 0) != 0 && lowers(st, registry_, id))
                     report.refused++;
             report.lines.push_back("the game database is not reachable at this boot; no rows applied");
             return;

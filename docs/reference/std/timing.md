@@ -51,7 +51,7 @@ header: chequered, then red flag, then safety car, then VSC, then yellow sectors
 yellow_sector_unknown = the yellow group is not verified for this build
 ```
 
-Not read by live, so left empty: `code` (driver names), `Session::laps_total`, `purple_lap`, `purple_sector`, `green_sector`. `update_from_live` reads `live::car_detail` for the lap times of practice and qualifying sessions (types 1 to 14); `timing::from_live(const live::CarDetail&, Car&)` does the same for your own order. A car whose lap times the live layer does not carry (a build where the lap times group is off, see [Live state](./live)) or that has no valid lap yet shows the gap as unavailable (`gap_na`). Fill those fields yourself after `from_live` if your addon has a source. The rows follow `live::order()`, so a session without `SWOFTY_LIVE_SHAVE_ORDER` gives a tower with no rows.
+`code` is `live::name_code(vehicle)` (table version 9; empty for a car a human drives or on an older core). Not read by live, so left empty: `Session::laps_total`, `purple_lap`, `purple_sector`, `green_sector`. `update_from_live` reads `live::car_detail` for the lap times of practice and qualifying sessions (types 1 to 14); `timing::from_live(const live::CarDetail&, Car&)` does the same for your own order. A car whose lap times the live layer does not carry (a build where the lap times group is off, see [Live state](./live)) or that has no valid lap yet shows the gap as unavailable (`gap_na`). Fill those fields yourself after `from_live` if your addon has a source. The rows follow `live::order()`, so a session without `SWOFTY_LIVE_SHAVE_ORDER` gives a tower with no rows.
 
 The tower alone, over structs you fill yourself:
 

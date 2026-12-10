@@ -12,7 +12,7 @@
 
 namespace swofty::events {
 
-enum class Mode { grand_prix, time_trial, driver_career, my_team, split_screen, story, f1_world, unknown };
+enum class Mode { grand_prix, time_trial, driver_career, my_team, split_screen, story, f1_world, unknown, online_career };
 enum class SessionType { practice, qualifying, race, sprint, time_trial };
 
 class Selector {
@@ -53,8 +53,8 @@ inline Selector one(std::string_view key, const std::string &value)
 
 inline const char *mode_name(Mode m)
 {
-    static const char *const names[] = {"grand_prix", "time_trial", "driver_career", "my_team",
-                                        "split_screen", "story", "f1_world", "unknown"};
+    static const char *const names[] = {"grand_prix", "time_trial", "driver_career", "my_team", "split_screen",
+                                        "story", "f1_world", "unknown", "online_career"};
     return names[static_cast<int>(m)];
 }
 

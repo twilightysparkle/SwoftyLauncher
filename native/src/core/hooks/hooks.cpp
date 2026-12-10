@@ -337,8 +337,9 @@ void bridge_legacy(const char *event, int64_t a, int64_t b, const void *data)
     std::string id = e->id;
     if (id == "career.loaded") {
         auto *s = static_cast<const SwoftyCareerState *>(data);
+        bool online = runtime::online_career_now();
         update_facts([&](Facts &f) {
-            f.mode = mode_of(a);
+            f.mode = online ? "online_career" : mode_of(a);
             if (!f.career)
                 f.career.emplace();
             if (s)

@@ -33,10 +33,23 @@ public:
         std::memset(cars_, 0, sizeof cars_);
         std::memset(details_, 0, sizeof details_);
         std::memset(present_, 0, sizeof present_);
-        table_ = {SWOFTY_LIVE_VERSION, &Live::t_available, &Live::t_session, &Live::t_car, &Live::t_subject,
-                  &Live::t_turn,       &Live::t_track_turns, &Live::t_badge, &Live::t_seq,
-                  &Live::t_driver_name, &Live::t_badge_texture, &Live::t_images, &Live::t_tyre_icon_texture,
-                  &Live::t_car_detail, &Live::t_driver_portrait, nullptr};
+        table_ = {SWOFTY_LIVE_VERSION,
+                  &Live::t_available,
+                  &Live::t_session,
+                  &Live::t_car,
+                  &Live::t_subject,
+                  &Live::t_turn,
+                  &Live::t_track_turns,
+                  &Live::t_badge,
+                  &Live::t_seq,
+                  &Live::t_driver_name,
+                  &Live::t_badge_texture,
+                  &Live::t_images,
+                  &Live::t_tyre_icon_texture,
+                  &Live::t_car_detail,
+                  &Live::t_driver_portrait,
+                  nullptr,
+                  &Live::t_name_code};
         images_ = {2, &Live::t_start, &Live::t_sources, &Live::t_image, &Live::t_clear, &Live::t_start_portraits,
                    &Live::t_image_full};
     }
@@ -120,8 +133,13 @@ public:
     void set_turns(const std::vector<SwoftyLiveTurn> &turns) { turns_ = turns; }
     void set_badge(uint32_t vehicle, const std::string &key) { badges_[vehicle] = key; }
     void set_driver_name(uint32_t vehicle, const std::string &name) { names_[vehicle] = name; }
-    // Answer as an older core does: version 1 has no driver_name member, version 2 no team_badge_texture member,
-    // version 5 no car_detail member, version 6 no driver_portrait member.
+    void set_name_code(uint32_t vehicle, const std::string &code) {
+      codes_[vehicle] = code;
+    }
+    // Answer as an older core does: version 1 has no driver_name member,
+    // version 2 no team_badge_texture member, version 5 no car_detail member,
+    // version 6 no driver_portrait member, version 8 no driver_name_code
+    // member.
     void set_table_version(uint32_t v) { table_.version = v; }
     // The images table: version 1 has no start_portraits or image_full member.
     void set_images_version(uint32_t v) { images_.version = v; }
@@ -230,6 +248,18 @@ private:
         std::memcpy(out, it->second.data(), n);
         out[n] = 0;
         return SWOFTY_ASSET_OK;
+    }
+
+    static int t_name_code(uint32_t vehicle, char *out, uint32_t cap) {
+      if (!t_available())
+        return SWOFTY_ASSET_UNAVAILABLE;
+      if (!out || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+        return SWOFTY_ASSET_INVALID;
+      auto it = current()->codes_.find(vehicle);
+      if (it == current()->codes_.end() || it->second.size() >= cap)
+        return SWOFTY_ASSET_UNAVAILABLE;
+      std::memcpy(out, it->second.c_str(), it->second.size() + 1);
+      return SWOFTY_ASSET_OK;
     }
 
     static int t_badge_texture(uint32_t vehicle, char *path, uint32_t cap)
@@ -356,7 +386,7 @@ private:
     std::vector<SwoftyLiveTurn> turns_;
     std::map<uint32_t, std::string> badges_, textures_;
     std::map<uint32_t, std::string> tyre_textures_;
-    std::map<uint32_t, std::string> names_;
+    std::map<uint32_t, std::string> names_, codes_;
     std::map<uint32_t, std::string> portraits_;
     struct Pixels {
         uint32_t width, height;

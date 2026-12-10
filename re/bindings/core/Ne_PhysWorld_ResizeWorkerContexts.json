@@ -45,6 +45,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/144104910.c;xref:0x1440c3e37",
    "notes": "V8380 name and concrete claims match decomp; callers checked"
+  },
+  {
+   "date": "2026-12-07",
+   "verifier": "rp-v1",
+   "kind": "func",
+   "item": "Ne_PhysWorld_ResizeWorkerContexts",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144104910.c;xref:0x144104c51,0x144104c71,0x144104c78,0x144104caf,0x144104cb4,0x144104afe,0x144104be6,0x144104bca",
+   "notes": "V220043 contexts 0x3e0 bytes, ctx+0x80 = inner world, +0x88 index, +0x20 zeroed and +0x30 = 'MIXD'; pointer array at [R+0x20], count u32 [R+8]; rebuilt only when the count changes (0x144104afe)"
   }
  ],
  "proofs": []

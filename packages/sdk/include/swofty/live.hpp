@@ -171,6 +171,19 @@ inline std::optional<std::string> driver_name(uint32_t vehicle)
     return std::string(name);
 }
 
+// The driver's 3-letter code the stock key driver.name_code shows for the car
+// (the initials of its driver record), for one text leaf per tower row. Empty
+// on a core whose live table is older than version 9, for a car a human drives,
+// and while the driver names group is off.
+inline std::optional<std::string> name_code(uint32_t vehicle) {
+  auto t = detail::table();
+  char code[16] = {};
+  if (!t || t->version < 9 || !t->driver_name_code ||
+      t->driver_name_code(vehicle, code, sizeof code) != SWOFTY_ASSET_OK)
+    return std::nullopt;
+  return std::string(code);
+}
+
 inline std::optional<std::string> team_badge_texture(uint32_t vehicle)
 {
     auto t = detail::table();

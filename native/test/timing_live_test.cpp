@@ -45,6 +45,9 @@ int main()
     f.set_order({5, 3, 7, 9});
     f.set_player(7);
     f.set_badge(5, "ferrari");
+    f.set_name_code(5, "LEC");
+    f.set_name_code(3, "SAI");
+    f.set_name_code(9, "TOOLONG");
     car_state(f, 5, 0, SWOFTY_LIVE_NO_GAP, 0);
     car_state(f, 3, 0, 1200, 1200);
     car_state(f, 7, 0, 3500, 4700);
@@ -62,6 +65,8 @@ int main()
     CHECK(tower.rows() == 4);
     CHECK(tower.row(0).car == 5 && tower.row(0).leader && tower.row(0).pos == 1);
     CHECK(std::strcmp(tower.row(0).team_key, "ferrari") == 0);
+    CHECK(std::strcmp(tower.row(0).code, "LEC") == 0 && std::strcmp(tower.row(1).code, "SAI") == 0);
+    CHECK(tower.row(2).code[0] == 0 && tower.row(3).code[0] == 0);
     CHECK(tower.row(1).car == 3 && tower.row(2).car == 7 && tower.row(3).car == 9);
     CHECK(std::strcmp(tower.row(0).gap, "Interval") == 0);
     CHECK(tower.row(1).gap_kind == timing::GapKind::time && std::strcmp(tower.row(1).gap, "+1.2") == 0);
@@ -130,7 +135,7 @@ int main()
 
     timing::Car c;
     timing::from_live(f.car(5), c);
-    CHECK(c.index == 5 && c.status == 4 && c.best_lap_ms == -1 && c.code[0] == 0);
+    CHECK(c.index == 5 && c.status == 4 && c.best_lap_ms == -1 && !std::strcmp(c.code, "LEC"));
 
     f.set_available(false);
     CHECK(!timing::update_from_live(tower, 65.0, cfg));

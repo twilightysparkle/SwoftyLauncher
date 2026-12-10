@@ -67,6 +67,16 @@
    "verdict": "agree",
    "evidence": "sig:core.phys_update_stage_finish_step_notify_bodies;decomp:own capstone disasm 0x1440c7d70-0x1440c7e0d, 0x1440ca340-0x1440ca3dd, 0x1440b62a0-0x1440b633d, 0x1440b8870-0x1440b890d (re/tools/disx.py);xref:0x14445b27e,0x14445d84e,0x14445036e,0x14445293e",
    "notes": "V120007 Blind re-derivation on d873a1c8. sigcheck.py --exe on the KB exe passes with hits=1 and match = target = 0x1440c7d70, the first instruction of the function (push rsi; push rdi; push rbx; sub rsp,0x20; mov rdi,[rcx+8]; mov eax,[rdi+0xcf0]) and the start of its .pdata entry 0x1440c7d70-0x1440c7e0d, so func_start holds. My own scan of every executable section finds the 16 bytes once per image: KB .xtls 0x1440c7d70, Steam 26566308 .tls$ 0x1440ca340, EA 1.0.141 .rdata 0x1440b62a0, EA 1.0.145 .arch 0x1440b8870, each the start of a .pdata function with the same masked instruction stream as the KB function and its callees mapped to the counterparts. The section each hit sits in is the one each overlay maps .xtls to, and the overlay hints steam-26566308 0x40ca340, ea 0x40b62a0 and ea-1-0-145 0x40b8870 point at those starts. The pattern is 16 bytes with no wildcards and needs none (no rel32 or RIP displacement in it)."
+  },
+  {
+   "date": "2026-12-07",
+   "verifier": "rp-v1",
+   "kind": "func",
+   "item": "Ne_PhysUpdateStage_FinishStepNotifyBodies",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1440c7d70.c;xref:0x14445b27e",
+   "notes": "V220005 drives world+0xcf0 to 0 (AdvanceStepState loop, or the state-7 wait) then flush + NotifyBodyStepCallbacks; called once, after the stage leaves [[stage+8]+0x60] and only when byte [rsi+0x60] is 0. After it returns no step is in progress: a safe point to apply queued impulses for the next step. Steam 26566308 0x1440ca340"
   }
  ],
  "proofs": [

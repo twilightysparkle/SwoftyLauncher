@@ -310,6 +310,19 @@ std::string settings_addon(const void *from, std::string &dll)
     return w->addon < 0 ? std::string() : addons[w->addon].id;
 }
 
+int settings_addon_native(const char *id)
+{
+    if (!loaded || !id || !*id)
+        return -1;
+    AcquireSRWLockShared(&lock);
+    int native = -1;
+    for (auto &a : addons)
+        if (a.id == id)
+            native = a.dlls.empty() ? 0 : 1;
+    ReleaseSRWLockShared(&lock);
+    return native;
+}
+
 bool settings_addon_on(const char *id)
 {
     if (!loaded || !id || !*id)

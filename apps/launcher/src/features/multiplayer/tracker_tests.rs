@@ -349,6 +349,48 @@ fn each_state_renders_one_story() {
             play: None,
             players: false,
         },
+        Row {
+            name: "terms-needs",
+            current: Some("addons"),
+            title: Some("This career needs Pit Wall 1.0.0"),
+            warned: false,
+            closed: false,
+            acts: &[Act::OpenLibrary, Act::CheckAgain],
+            play: Some(PlayWord::Needed),
+            players: true,
+        },
+        Row {
+            name: "terms-content-missing",
+            current: Some("addons"),
+            title: Some("Max does not own the F1 2026 content."),
+            warned: false,
+            closed: false,
+            acts: &[Act::Leave],
+            play: Some(PlayWord::Needed),
+            players: true,
+        },
+        Row {
+            name: "terms-blocked",
+            current: Some("lobby"),
+            title: Some("Open Two Player Career in F1 25 and continue the career"),
+            warned: true,
+            closed: false,
+            acts: &[],
+            play: starting,
+            players: true,
+        },
+        Row {
+            name: "terms-addon-refused",
+            current: Some("addons"),
+            title: Some(
+                "Seats 1.0.0 isn't marked for Co-op any more, so this career can't be played with it.",
+            ),
+            warned: false,
+            closed: true,
+            acts: &[],
+            play: None,
+            players: false,
+        },
     ];
     assert_eq!(table.len(), FIXTURES.len(), "a row per fixture");
     for row in table {

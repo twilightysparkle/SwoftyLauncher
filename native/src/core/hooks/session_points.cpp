@@ -53,6 +53,9 @@ const SwoftySessionOps g_ops = {
     session_flags::op_clock_pause,
     session_flags::op_clock_resume,
     session_flags::op_clock_paused,
+    session_flags::op_garage_return,
+    session_flags::op_restriction_lift,
+    session_flags::op_restrictions_lifted,
 };
 
 session_points::Env make_env()

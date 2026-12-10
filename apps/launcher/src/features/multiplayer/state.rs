@@ -3,6 +3,7 @@ use std::convert::Infallible;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -10,7 +11,7 @@ use gpui_kit::*;
 use swofty_core::diagnostics::send_logs::RoomRun;
 use swofty_core::install::Game;
 use swofty_core::online::multiplayer::client::{self as diag, Local, Session};
-use swofty_core::online::multiplayer::matching::{self, Own, ROOM_PROFILE};
+use swofty_core::online::multiplayer::matching::{self, CAREER_PROFILE, Own, ROOM_PROFILE};
 use swofty_core::online::multiplayer::types::{
     GameStatus, HostAddon, HostPrint, RoomMode, RoomSettings, RoomSummary, SessionState,
 };
@@ -19,6 +20,8 @@ use swofty_core::store::Store;
 use swofty_i18n::{tr, trf};
 
 use super::career::Careers;
+use super::career_edits::CareerEditor;
+use super::career_set::{NewCareer, RoomAddons, SetChange};
 use super::fix::RoomFix;
 use super::model::{
     Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, is_coop_room, kept_form,
@@ -106,6 +109,44 @@ pub(crate) enum RoomDialog {
     Code,
     /// The open room with this code: its host, its addons and what joining it does.
     Join(String),
+    /// The Co-op page's new career: its kind, then the addons it uses.
+    NewCareer,
+    /// The Co-op page's update of a saved career's addons ([`Multiplayer::set_change`]).
+    CareerAddons,
+    /// The Co-op page's editor of a saved career's calendar and seats ([`Multiplayer::editor`]).
+    CareerEdits,
+}
+
+/// Which profile the room's game plays, as the session reads its fingerprint again: the player's own, the room
+/// profile a joiner's match built, or the career profile built from a career's set.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Played(Arc<AtomicU8>);
+
+impl Played {
+    const ROOM: u8 = 1;
+    const CAREER: u8 = 2;
+
+    pub(crate) fn room(&self) {
+        self.0.store(Self::ROOM, Ordering::Relaxed);
+    }
+
+    pub(crate) fn career(&self) {
+        self.0.store(Self::CAREER, Ordering::Relaxed);
+    }
+
+    /// The profile played, with `own` the player's.
+    pub(crate) fn profile<'a>(&self, own: &'a str) -> &'a str {
+        self.built().unwrap_or(own)
+    }
+
+    /// The profile the room built for the game, or `None` for the player's own.
+    pub(crate) fn built(&self) -> Option<&'static str> {
+        match self.0.load(Ordering::Relaxed) {
+            Self::ROOM => Some(ROOM_PROFILE),
+            Self::CAREER => Some(CAREER_PROFILE),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) struct Multiplayer {
@@ -130,8 +171,8 @@ pub(crate) struct Multiplayer {
     pub(super) outro: Option<Instant>,
     pub(crate) game: RoomGame,
     pub(super) fix: RoomFix,
-    /// The session plays the room profile: it started with that profile's fingerprint, or the match built it.
-    pub(super) roomed: Arc<std::sync::atomic::AtomicBool>,
+    /// The profile the session plays: the room profile it started with or the match built, or the career's.
+    pub(super) played: Played,
     /// The host's addons once the session has them, for a joiner.
     pub(super) host_print: Option<HostPrint>,
     pub(super) faces: HashMap<String, Arc<Image>>,
@@ -140,6 +181,8 @@ pub(crate) struct Multiplayer {
     pub(super) lobby: Lobby,
     /// The player's saved careers, and the career room the Co-op page last asked for.
     pub(super) careers: Careers,
+    /// The editor open on one of the careers the player started.
+    pub(super) editor: Option<CareerEditor>,
     /// The room being opened was asked for on the Co-op page, which is where its page goes until the room
     /// itself says what it is.
     pub(super) from_coop: bool,
@@ -157,6 +200,12 @@ pub(crate) struct Multiplayer {
     pub(super) demo: bool,
     /// The marks the previewed room list gives its addons ([`preview::marks`]).
     pub(super) demo_marks: HashMap<(String, String), Mark>,
+    /// The New career popup.
+    pub(super) new_career: NewCareer,
+    /// The Update addons popup's career and what the room server said of it.
+    pub(super) set_change: SetChange,
+    /// The addons only career rooms list, which the Co-op page offers to install.
+    pub(super) room_addons: RoomAddons,
 }
 
 impl Multiplayer {
@@ -208,6 +257,13 @@ impl Multiplayer {
         if let Some(state) = &state {
             careers.saw(state);
         }
+        let mut room_addons = RoomAddons::default();
+        if let Some(list) = preview::room_addons(debug, std::env::var_os(preview::ROOM_ADDONS_ENV).as_deref())
+        {
+            room_addons.list = list;
+            room_addons.at = Some(Instant::now());
+            demo = true;
+        }
         Self {
             visible: false,
             refused: None,
@@ -228,13 +284,14 @@ impl Multiplayer {
             outro: None,
             game: RoomGame::default(),
             fix: RoomFix::default(),
-            roomed: Arc::default(),
+            played: Played::default(),
             host_print: None,
             faces: HashMap::new(),
             faces_asked: HashSet::new(),
             _inputs: inputs,
             lobby,
             careers,
+            editor: None,
             from_coop: preview.as_ref().is_some_and(|p| p.coop),
             home: None,
             steward: Steward::default(),
@@ -245,6 +302,9 @@ impl Multiplayer {
             unlisted: None,
             demo,
             demo_marks,
+            new_career: NewCareer::default(),
+            set_change: SetChange::default(),
+            room_addons,
         }
     }
 
@@ -271,9 +331,25 @@ impl Multiplayer {
             .filter(|_| self.dialog.is_none() && self.form_on(page))
     }
 
-    /// Reads the player's careers again at once, as they press Refresh.
+    /// Opens the career popup a `debug` build is asked to preview, once the first page is open: opening a page
+    /// closes a popup nothing was asked of.
+    pub(crate) fn preview_dialog(&mut self) {
+        let (dialog, new_career, set_change) =
+            preview::career_dialog(cfg!(debug_assertions), std::env::var(preview::DIALOG_ENV).ok());
+        if dialog.is_some() {
+            (self.dialog, self.new_career, self.set_change) = (dialog, new_career, set_change);
+        }
+        if let Some(editor) =
+            preview::career_edits(cfg!(debug_assertions), std::env::var(preview::EDITS_ENV).ok())
+        {
+            (self.dialog, self.editor) = (Some(RoomDialog::CareerEdits), Some(editor));
+        }
+    }
+
+    /// Reads the player's careers and the career rooms' addons again at once, as they press Refresh.
     pub(crate) fn refresh_careers(&mut self) {
         self.careers.refresh();
+        self.room_addons.at = None;
     }
 
     /// Closes a popup nothing was asked of, as the player moves on from the page `left`. A room that is being
@@ -290,6 +366,7 @@ impl Multiplayer {
     /// Forgets the careers once the sign-in they were read for isn't the one signed in any more.
     pub(crate) fn follow_account(&mut self, token: Option<&str>) {
         self.careers.belongs_to(token);
+        self.room_addons.belongs_to(token);
     }
 
     /// Whether the room this launcher is in, or is opening, is a co-op room: what the room says once there is
@@ -473,7 +550,7 @@ impl Multiplayer {
         self.session = None;
         self.game = RoomGame::default();
         self.fix = RoomFix::default();
-        self.roomed = Arc::default();
+        self.played = Played::default();
         self.host_print = None;
         self.state = None;
         self.leaving = false;

@@ -3,9 +3,10 @@
 
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
 use swofty_core::online::multiplayer::types::{
-    Career, MemberStage, MemberState, Phase, RoomInfo, RoomMode, RoomSettings, SessionState, SessionStep,
-    StepState,
+    Career, CareerKind, MemberStage, MemberState, Phase, RoomInfo, RoomMode, RoomSettings, SessionState,
+    SessionStep, SetCandidate, StepState,
 };
 use swofty_i18n::{tr, trf};
 
@@ -190,6 +191,18 @@ impl Careers {
         Some(RoomSettings::career(Some(name), career))
     }
 
+    /// The settings of the room that starts a new career of `kind` with `setup`, its set made from
+    /// `candidates`. `None` until the session module is known to open career rooms.
+    pub(crate) fn new_settings(
+        &self,
+        name: String,
+        kind: CareerKind,
+        setup: Option<Value>,
+        candidates: Vec<SetCandidate>,
+    ) -> Option<RoomSettings> {
+        (self.offer() == Offer::Ready).then(|| RoomSettings::new_career(Some(name), kind, setup, candidates))
+    }
+
     /// The page starts a room: one it creates with `settings`, or one it joins. A career room it creates is
     /// followed until it opens.
     pub(super) fn asks(&mut self, settings: Option<&RoomSettings>) {
@@ -209,12 +222,16 @@ impl Careers {
         if !self.asked || state.room.is_some() || !matches!(state.phase, Phase::Failed(_)) {
             return None;
         }
-        let room = state
+        state
             .steps
             .iter()
-            .find(|s| s.id == "room" && s.state == StepState::Failed)?;
-        let problem = room.problem.as_ref().filter(|p| p.code == REQUEST_REFUSED)?;
-        Some(problem.text.clone())
+            .filter(|s| s.state == StepState::Failed)
+            .find_map(|s| {
+                s.problem
+                    .as_ref()
+                    .filter(|p| (s.id == "room" && p.code == REQUEST_REFUSED) || p.code == ADDON_NOT_ALLOWED)
+            })
+            .map(|p| p.text.clone())
     }
 
     /// Takes the server's refusal of the career room the page asked for, and reads the careers again: the
@@ -285,6 +302,9 @@ impl Careers {
 
 /// The code of a room step the room server refused outright, with its own sentence.
 const REQUEST_REFUSED: &str = "request_refused";
+/// The code of an addons step whose career the room server refused for an addon that isn't marked for Co-op,
+/// with its own sentence.
+const ADDON_NOT_ALLOWED: &str = "coop_addon_not_allowed";
 
 /// Whether a new room can continue `career`: not while a room has it open, as a career is played in one room
 /// at a time and the room server refuses a second.
@@ -374,9 +394,8 @@ pub(crate) fn career_meta(career: &Career, now: u64) -> String {
     if let Some(code) = &career.room {
         parts.push(trf!("Open in room {code}", code = code));
     }
-    if let Some(kind) = career.kind.as_deref().filter(|k| !k.trim().is_empty()) {
-        parts.push(crate::ui::format::capitalised(&kind.replace('_', " ")));
-    }
+    parts.extend(super::career_set::career_kind_line(career));
+    parts.extend(super::career_set::career_set_line(career));
     if career.version > 0 {
         parts.push(trf!("Save {version}", version = career.version));
     }

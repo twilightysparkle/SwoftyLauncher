@@ -321,12 +321,19 @@ void d_wing_init(void *wing, char reset)
                                [wing](const char *node, float at, bool debris) { return add_part(wing, node, at, debris); });
 }
 
+std::atomic<WingAround> g_wing_around{nullptr};
+
+void wing_game(void *wing, void *contact) { g_hit->original<void>(wing, contact); }
+
 void d_wing_hit(void *wing, void *contact)
 {
     float left = 0, right = 0, left_after = 0, right_after = 0;
     uintptr_t w = reinterpret_cast<uintptr_t>(wing);
     bool ok = mem::read(w + WING_LEFT, left) && mem::read(w + WING_RIGHT, right);
-    g_hit->original<void>(wing, contact);
+    if (WingAround around = g_wing_around.load(std::memory_order_acquire))
+        around(wing, contact, &wing_game);
+    else
+        wing_game(wing, contact);
     if (ok && mem::read(w + WING_LEFT, left_after) && mem::read(w + WING_RIGHT, right_after)) {
         Ops::damaged(w, swofty::cars::events::Damage::front_wing_left, left_after - left);
         Ops::damaged(w, swofty::cars::events::Damage::front_wing_right, right_after - right);
@@ -413,7 +420,8 @@ const car_profile::OwnerContent &owned(const std::string &owner)
             for (const std::string &id : store.list(registry, owner + "/")) {
                 auto rec = store.get(registry, id);
                 const swofty::json::Value &group = rec.value["data_group"];
-                if (rec.status == swofty_core::registry::Status::ok && group.is_string() && !group.as_string().empty())
+                if (rec.status == swofty_core::registry::Status::ok && group.is_string() && !group.as_string().empty() &&
+                    rec.value["kind"].as_string() != "online_career")
                     o.groups.emplace_back(group.as_string());
             }
     }
@@ -1038,6 +1046,16 @@ void declare_car_points(Table &t)
     g_setup =
         std::make_unique<session_points::MidPoint>("car.setup.applied", "site_Car_SetupTuningApplied", &m_setup, game_ops());
     t.declare_game("car.setup.applied", SWOFTY_POINT_NOTIFY, swofty::cars::events::SetupApplied::version, g_setup.get());
+}
+
+bool keep_front_wing_hits(WingAround around)
+{
+    core();
+    if (!g_hit || !runtime::holds(car_proofs::POINTS))
+        return false;
+    g_wing_around.store(around, std::memory_order_release);
+    g_hit->keep(true);
+    return g_hit->install(false, "the core");
 }
 
 void arm_car_points()

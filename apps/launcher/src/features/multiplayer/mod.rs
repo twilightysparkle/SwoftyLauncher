@@ -1,5 +1,8 @@
 mod actions;
 mod career;
+mod career_dialog;
+mod career_edits;
+mod career_set;
 mod coop;
 mod fix;
 mod model;

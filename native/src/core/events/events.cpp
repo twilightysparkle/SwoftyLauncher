@@ -103,6 +103,7 @@ const Step STEPS[] = {
     {"entitlements_tick", [] { runtime::entitlements_tick(); }},
     {"hub_tick", [] { runtime::hub_tick(); }},
     {"tyre_models_tick", [] { runtime::tyre_models_tick(); }},
+    {"physics_ops_tick", [] { runtime::physics_ops_tick(); }},
     {"testagent_tick", [] { runtime::testagent_tick(); }},
     {"direct_start_tick", [] { runtime::direct_start_tick(); }},
 };

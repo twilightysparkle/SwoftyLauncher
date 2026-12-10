@@ -35,7 +35,18 @@
   ],
   "used_by": []
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-07",
+   "verifier": "rp-v1",
+   "kind": "func",
+   "item": "Game_PhysicsObjects_LoadResource",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144454260.c;xref:0x145a8f620",
+   "notes": "V220007 vtable 0x145a8f5e8 slot 7 = this function (cell 0x145a8f620, its only reference); last 'syst' chunk, 0x30 container, version 0x20000, 0x28-byte systems, 0xd0 bodies, 0x60 joints; a2/a3 unread. Steam 26566308 0x144456830"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -1,6 +1,8 @@
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cfloat>
+#include <iterator>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -10,6 +12,7 @@
 #include <vector>
 
 #include <optional>
+#include <utility>
 
 #include <swofty/systems/pitlane.hpp>
 
@@ -37,6 +40,21 @@
 //              back once the player's pit status (g_Game_PitStatusNames) leaves the garage states 0 and 8..13
 //   clock:     Sess_SessionTimeSystem_AddPauseReason / RemovePauseReason (RedFlagSystem +0x160, reason 4); both do
 //              nothing for a clock in mode 2 (remote) or 3 (discarded), +0x28
+//
+// Version 4, the player's own trips in practice and qualifying:
+//   return:    Game_Garage_ReturnVehicleToGarage(entry, player, virtualise 1), the pause menu's Return to Garage: the rest
+//              of the lap's fuel and wear, and the clock skip the game leaves out in an online career
+//   lift:      a mode's optionRestrictions are groups in g_Game_OptionsStore +0x360 (stride 0x10, group [+8], djb2 of the
+//              name at group +8) holding 0x38-byte restrictions at +0x18..+0x20 (the restricted option at +0x10, whose
+//              registered list is +0x108..+0x110). Lifting runs Game_OptionBinding_Detach on each registered one and
+//              putting back Game_OptionRestriction_Register, the pair Game_Network_ApplyOptionRestrictionsOnce uses;
+//              only while the group is still applied (its select count +0x54 at its target +0x50)
+//   place:     a leave with a place runs as the garage's flying lap leave (command CMD_FADE_LEAVE, request 1, which
+//              ends in the RollingStartMessage). For the pit exit the Game_RollingStartSystem_PlaceVehicle wrap moves
+//              the player's record (sys +0x80 + car*0x28: start, end lap fractions) to the end of the track's
+//              pitlane_exit_zone markup item, or plr_pit_trgr's, before the game places the car and charges the lap
+//              up to it. Markup: [[[sys+0x30]+0x28]+0x38] holds the per-type item lists at [+8] + type*0x20 (+8 begin,
+//              +0x10 end), items with +0x10 start and +0x14 end
 
 namespace swofty_core::hooks::session_flags {
 
@@ -57,6 +75,7 @@ constexpr uint32_t CMD_GO_TO_TRACK = 0xac456bd2, CMD_DRIVE_OUT = 0xfec10735, CMD
 inline constexpr const char *LEAVE_REFUSED = "Pit exit closed\nThe pit exit is closed. Wait in the garage until it opens.";
 
 using Leave = swofty::pitlane::Leave;
+using Place = swofty::pitlane::Place;
 using GarageLeave = swofty::pitlane::events::GarageLeave;
 
 inline std::optional<Leave> leave_action(uint32_t hash)
@@ -84,6 +103,39 @@ inline void split_message(const char *message, std::string &title, std::string &
     body = nl == std::string::npos ? std::string() : m.substr(nl + 1);
 }
 constexpr size_t MAX_ENTRIES = 64;
+
+constexpr uintptr_t STORE_GROUPS = 0x360, STORE_GROUPS_END = 0x368, STORE_GROUP_STRIDE = 0x10, STORE_GROUP = 0x8;
+constexpr uintptr_t GROUP_HASH = 0x8, GROUP_RESTRICTIONS = 0x18, GROUP_RESTRICTIONS_END = 0x20, GROUP_TARGET = 0x50,
+                    GROUP_COUNT = 0x54;
+constexpr uintptr_t RESTRICTION_SIZE = 0x38, RESTRICTION_OPTION = 0x10, OPTION_RESTRICTIONS = 0x108,
+                    OPTION_RESTRICTIONS_END = 0x110;
+constexpr size_t MAX_GROUPS = 4096, MAX_GROUP_RESTRICTIONS = 64, MAX_OPTION_RESTRICTIONS = 256;
+constexpr uint32_t ALL_RESTRICTIONS = SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP | SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE;
+
+struct RestrictionName {
+    uint32_t bit, hash;
+    const char *name;
+};
+inline constexpr RestrictionName RESTRICTIONS[] = {
+    {SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP, 0x45497546, "no_flying_lap"},
+    {SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE, 0x418b46e9, "no_return_to_garage"},
+};
+
+constexpr uintptr_t RS_RECORDS = 0x80, RS_RECORD_STRIDE = 0x28, RS_START = 0x0, RS_END = 0x4;
+constexpr uintptr_t RS_MARKUP = 0x30, MARKUP_TRACK = 0x28, MARKUP_CONTAINER = 0x38, CONTAINER_LISTS = 0x8,
+                    CONTAINER_LISTS_END = 0x10, MARKUP_LIST_STRIDE = 0x20, MARKUP_LIST_BEGIN = 0x8, MARKUP_LIST_END = 0x10,
+                    ITEM_START = 0x10, ITEM_END = 0x14;
+constexpr size_t MAX_MARKUP_ITEMS = 64;
+constexpr float DEFAULT_ROLL = 0.01f, MAX_ROLL = 0.25f;
+constexpr int PLACE_FRAMES = 1800;
+
+struct MarkupType {
+    uint32_t type;
+    const char *name;
+};
+inline constexpr MarkupType PIT_EXIT_ZONES[] = {{11, "pitlane_exit_zone"}, {17, "plr_pit_trgr"}};
+
+inline bool garage_session(int32_t type) { return (type >= 1 && type <= 8) || (type >= 10 && type <= 13); }
 constexpr float HOLD_S = 1.0e9f, HOLD_FLOOR_S = 1.0e8f;
 constexpr uint8_t PAUSE_RED_FLAG = 4;
 constexpr uint32_t MAX_VEHICLE = 0x1f;
@@ -97,6 +149,9 @@ inline constexpr const char *RETURN_TO_GARAGE = "Game_Garage_ReturnVehicleToGara
 inline constexpr const char *RELEASE_TIME = "g_Sess_PitDecision_NextGarageReleaseTime";
 inline constexpr const char *ADD_PAUSE = "Sess_SessionTimeSystem_AddPauseReason";
 inline constexpr const char *REMOVE_PAUSE = "Sess_SessionTimeSystem_RemovePauseReason";
+inline constexpr const char *OPTIONS_STORE = "g_Game_OptionsStore";
+inline constexpr const char *DETACH = "Game_OptionBinding_Detach";
+inline constexpr const char *REGISTER = "Game_OptionRestriction_Register";
 
 inline constexpr const char *HUD_RED = "flags_red";
 inline constexpr const char *HUD_BANNER = "red_flag_deployed";
@@ -121,6 +176,7 @@ struct Env {
     std::function<int32_t()> red_flag_option;
     std::function<bool(uint32_t &vehicle, uint8_t &pit_status)> player_pit;
     std::function<bool(GarageLeave &)> fire_leave;
+    std::function<bool()> place_site;
     std::function<void(const std::string &title, const std::string &body)> popup;
     std::function<uint32_t(const char *id)> hud_open;
     std::function<bool(uint32_t)> hud_live;
@@ -133,7 +189,7 @@ struct Env {
 inline bool race_session(int32_t type) { return type >= 15 && type <= 17; }
 
 template <class Tag> struct Logic {
-    enum class Op : uint8_t { show, withdraw, send, send_all, hold, pause, resume };
+    enum class Op : uint8_t { show, withdraw, send, send_all, hold, pause, resume, send_charged, lift };
     struct Request {
         Op op;
         uint32_t a = 0, b = 0;
@@ -153,6 +209,11 @@ template <class Tag> struct Logic {
     static inline bool exit_held = false;
     static inline uint8_t player_was = PIT_UNKNOWN;
     static inline uintptr_t paused_clock = 0;
+    static inline uint32_t place_car = SWOFTY_LIVE_NO_CAR;
+    static inline int place_frames = 0;
+    static inline std::vector<uintptr_t> lifted[std::size(RESTRICTIONS)];
+    static inline uint32_t lifted_bits = 0;
+    static inline uintptr_t lift_session = 0;
 
     template <class T> static T rd(uintptr_t a, T def = T{})
     {
@@ -396,7 +457,7 @@ template <class Tag> struct Logic {
         return nullptr;
     }
 
-    static int send(uint32_t vehicle)
+    static int send(uint32_t vehicle, uint8_t virtualise = 0)
     {
         if (vehicle > MAX_VEHICLE)
             return SWOFTY_ASSET_INVALID;
@@ -420,9 +481,235 @@ template <class Tag> struct Logic {
                  (pit == PIT_UNKNOWN ? std::string("unknown") : std::to_string(pit)) + ")");
             return SWOFTY_REFUSED;
         }
-        deps.call(fn, found, vehicle, 0);
-        note("[pitlane] vehicle " + std::to_string(vehicle) + " sent to its garage");
+        deps.call(fn, found, vehicle, virtualise);
+        note("[pitlane] vehicle " + std::to_string(vehicle) + " sent to its garage" +
+             (virtualise ? " with the game's Return to Garage charge" : ""));
         return SWOFTY_ASSET_OK;
+    }
+
+    static bool player(uint32_t &vehicle)
+    {
+        uint8_t pit = 0;
+        return deps.player_pit && deps.player_pit(vehicle, pit) && vehicle <= MAX_VEHICLE;
+    }
+
+    // Only the player's own car in practice or qualifying: the game charges the lap only for the local human, and the
+    // one-shot sessions and the time trial put cars out and back their own way.
+    static const char *own_trip_refusal(uint32_t vehicle, int32_t &type)
+    {
+        uint32_t me = SWOFTY_LIVE_NO_CAR;
+        type = deps.session_type ? deps.session_type() : -1;
+        if (!player(me))
+            return "the player's car does not read";
+        if (vehicle != me)
+            return "it is not the player's car";
+        if (!garage_session(type))
+            return "the session is not practice or qualifying";
+        return nullptr;
+    }
+
+    static int send_charged(uint32_t vehicle)
+    {
+        int32_t type = -1;
+        if (const char *why = own_trip_refusal(vehicle, type)) {
+            note("[pitlane] return_to_garage: vehicle " + std::to_string(vehicle) + " not sent: " + why + " (session type " +
+                 std::to_string(type) + ")");
+            return type < 0 ? int(SWOFTY_ASSET_LATE) : int(SWOFTY_REFUSED);
+        }
+        return send(vehicle, 1);
+    }
+
+    template <class F> static void each_restriction(uintptr_t group, F &&f)
+    {
+        uintptr_t b = rd<uintptr_t>(group + GROUP_RESTRICTIONS), e = rd<uintptr_t>(group + GROUP_RESTRICTIONS_END);
+        if (!b || e <= b || (e - b) % RESTRICTION_SIZE || (e - b) / RESTRICTION_SIZE > MAX_GROUP_RESTRICTIONS)
+            return;
+        for (uintptr_t r = b; r < e; r += RESTRICTION_SIZE)
+            f(r);
+    }
+
+    static uintptr_t restriction_group(uint32_t hash)
+    {
+        uintptr_t st = rd<uintptr_t>(resolve(OPTIONS_STORE));
+        uintptr_t b = rd<uintptr_t>(st + STORE_GROUPS), e = rd<uintptr_t>(st + STORE_GROUPS_END);
+        if (!st || !b || e <= b || (e - b) % STORE_GROUP_STRIDE || (e - b) / STORE_GROUP_STRIDE > MAX_GROUPS)
+            return 0;
+        for (uintptr_t at = b; at < e; at += STORE_GROUP_STRIDE) {
+            uintptr_t g = rd<uintptr_t>(at + STORE_GROUP);
+            if (g && rd<uint32_t>(g + GROUP_HASH) == hash)
+                return g;
+        }
+        return 0;
+    }
+
+    static bool registered(uintptr_t restriction)
+    {
+        uintptr_t option = rd<uintptr_t>(restriction + RESTRICTION_OPTION);
+        uintptr_t b = rd<uintptr_t>(option + OPTION_RESTRICTIONS), e = rd<uintptr_t>(option + OPTION_RESTRICTIONS_END);
+        if (!option || !b || e <= b || (e - b) % 8 || (e - b) / 8 > MAX_OPTION_RESTRICTIONS)
+            return false;
+        for (uintptr_t at = b; at < e; at += 8)
+            if (rd<uintptr_t>(at) == restriction)
+                return true;
+        return false;
+    }
+
+    static bool group_applied(uintptr_t group)
+    {
+        int32_t target = rd<int32_t>(group + GROUP_TARGET), count = rd<int32_t>(group + GROUP_COUNT);
+        return group && target > 0 && count >= target;
+    }
+
+    static int put_back(size_t i, uintptr_t reg)
+    {
+        int n = 0;
+        uintptr_t group = restriction_group(RESTRICTIONS[i].hash);
+        bool applied = group_applied(group);
+        for (uintptr_t r : lifted[i])
+            if (applied && !registered(r)) {
+                deps.call(reg, r, 0, 0);
+                n++;
+            }
+        lifted[i].clear();
+        lifted_bits &= ~RESTRICTIONS[i].bit;
+        note(std::string("[pitlane] ") + RESTRICTIONS[i].name + " put back: " + std::to_string(n) + " restriction(s)" +
+             (applied ? "" : " (the mode no longer applies it)"));
+        return n;
+    }
+
+    static int lift(uint32_t bits, bool on)
+    {
+        bits &= ALL_RESTRICTIONS;
+        if (!bits)
+            return SWOFTY_ASSET_INVALID;
+        uintptr_t detach = resolve(DETACH), reg = resolve(REGISTER);
+        if (!resolve(OPTIONS_STORE) || !detach || !reg) {
+            note("[pitlane] restriction_lift unavailable: the game's option restriction calls do not resolve on this build");
+            return SWOFTY_ASSET_UNAVAILABLE;
+        }
+        int carried = 0;
+        for (size_t i = 0; i < std::size(RESTRICTIONS); i++) {
+            if (!(bits & RESTRICTIONS[i].bit))
+                continue;
+            if (!on) {
+                if (lifted_bits & RESTRICTIONS[i].bit)
+                    put_back(i, reg);
+                continue;
+            }
+            uintptr_t group = restriction_group(RESTRICTIONS[i].hash);
+            if (!group || !group_applied(group))
+                continue;
+            carried++;
+            int n = 0;
+            each_restriction(group, [&](uintptr_t r) {
+                if (!registered(r))
+                    return;
+                deps.call(detach, r, 0, 0);
+                if (std::find(lifted[i].begin(), lifted[i].end(), r) == lifted[i].end())
+                    lifted[i].push_back(r);
+                n++;
+            });
+            lifted_bits |= RESTRICTIONS[i].bit;
+            note(std::string("[pitlane] ") + RESTRICTIONS[i].name + " lifted: " + std::to_string(n) + " restriction(s)" +
+                 (n ? "" : " (already lifted)"));
+        }
+        if (on) {
+            lift_session = system(System::red_flag);
+            if (!carried)
+                note("[pitlane] restriction_lift: the running mode applies none of the requested restrictions");
+        }
+        return on && !carried ? int(SWOFTY_ASSET_LATE) : int(SWOFTY_ASSET_OK);
+    }
+
+    static void put_back_all(const char *why)
+    {
+        uintptr_t reg = resolve(REGISTER);
+        if (!lifted_bits)
+            return;
+        note(std::string("[pitlane] ") + why + "; putting the lifted restrictions back");
+        for (size_t i = 0; i < std::size(RESTRICTIONS); i++)
+            if (lifted_bits & RESTRICTIONS[i].bit) {
+                if (reg)
+                    put_back(i, reg);
+                else
+                    lifted[i].clear();
+            }
+        lifted_bits = 0;
+        lift_session = 0;
+    }
+
+    static void watch_lift()
+    {
+        if (!lifted_bits)
+            return;
+        uintptr_t rfs = system(System::red_flag);
+        if (!lift_session)
+            lift_session = rfs;
+        else if (rfs != lift_session)
+            put_back_all("the session the restrictions were lifted in ended");
+    }
+
+    static std::optional<std::pair<float, const char *>> pit_exit_spot(uintptr_t sys)
+    {
+        uintptr_t c = rd<uintptr_t>(rd<uintptr_t>(rd<uintptr_t>(sys + RS_MARKUP) + MARKUP_TRACK) + MARKUP_CONTAINER);
+        uintptr_t lists = rd<uintptr_t>(c + CONTAINER_LISTS), lists_end = rd<uintptr_t>(c + CONTAINER_LISTS_END);
+        if (!c || !lists || lists_end <= lists)
+            return std::nullopt;
+        for (const MarkupType &m : PIT_EXIT_ZONES) {
+            uintptr_t list = lists + m.type * MARKUP_LIST_STRIDE;
+            if (list + MARKUP_LIST_STRIDE > lists_end)
+                continue;
+            uintptr_t b = rd<uintptr_t>(list + MARKUP_LIST_BEGIN), e = rd<uintptr_t>(list + MARKUP_LIST_END);
+            if (!b || e <= b || (e - b) % 8 || (e - b) / 8 > MAX_MARKUP_ITEMS)
+                continue;
+            for (uintptr_t at = b; at < e; at += 8) {
+                uintptr_t item = rd<uintptr_t>(at);
+                float start = rd<float>(item + ITEM_START, -1.0f), end = rd<float>(item + ITEM_END, -1.0f);
+                if (item && start >= 0.0f && start <= 1.0f && end >= 0.0f && end <= 1.0f)
+                    return std::make_pair(end >= 1.0f ? 0.0f : end, m.name);
+            }
+        }
+        return std::nullopt;
+    }
+
+    // Game_RollingStartSystem_PlaceVehicle, before the game reads the record: the armed car's start moves to the pit
+    // exit, keeping the length of the game's own rolling start.
+    static void placing(uintptr_t sys, uint32_t car, bool place)
+    {
+        std::lock_guard<std::recursive_mutex> g(lock);
+        if (place_car == SWOFTY_LIVE_NO_CAR || car != place_car)
+            return;
+        place_car = SWOFTY_LIVE_NO_CAR;
+        place_frames = 0;
+        if (!place) {
+            note("[pitlane] vehicle " + std::to_string(car) + " starts without a placement; the pit exit start is dropped");
+            return;
+        }
+        uintptr_t rec = sys + RS_RECORDS + car * RS_RECORD_STRIDE;
+        float start = rd<float>(rec + RS_START, -1.0f), end = rd<float>(rec + RS_END, -1.0f);
+        auto spot = pit_exit_spot(sys);
+        if (!spot) {
+            note("[pitlane] vehicle " + std::to_string(car) +
+                 ": the track has no pit exit zone that reads; it starts at the game's flying lap spot");
+            return;
+        }
+        float roll = end - start;
+        if (roll < 0.0f)
+            roll += 1.0f;
+        if (!(roll > 0.0f && roll <= MAX_ROLL))
+            roll = DEFAULT_ROLL;
+        float to = spot->first + roll;
+        if (to >= 1.0f)
+            to -= 1.0f;
+        if (!wr<float>(rec + RS_START, spot->first) || !wr<float>(rec + RS_END, to)) {
+            note("[pitlane] vehicle " + std::to_string(car) + ": the rolling start record does not write");
+            return;
+        }
+        char line[200];
+        std::snprintf(line, sizeof line,
+                      "[pitlane] vehicle %u starts past the pit exit at lap fraction %.4f (%s; the flying lap start was %.4f)",
+                      car, spot->first, spot->second, start);
+        note(line);
     }
 
     static int send_all()
@@ -561,6 +848,10 @@ template <class Tag> struct Logic {
             return hold(r.a != 0);
         case Op::pause:
             return pause();
+        case Op::send_charged:
+            return send_charged(r.a);
+        case Op::lift:
+            return lift(r.a, r.b != 0);
         default:
             return resume();
         }
@@ -587,6 +878,8 @@ template <class Tag> struct Logic {
         player_was = PIT_UNKNOWN;
         drop_flag(true);
         paused_clock = 0;
+        place_car = SWOFTY_LIVE_NO_CAR;
+        place_frames = 0;
     }
 
     static void frame()
@@ -610,6 +903,11 @@ template <class Tag> struct Logic {
         release_tick();
         reassert_hold();
         watch_player();
+        watch_lift();
+        if (place_frames > 0 && --place_frames == 0 && place_car != SWOFTY_LIVE_NO_CAR) {
+            note("[pitlane] the pit exit start for vehicle " + std::to_string(place_car) + " expired before the game placed it");
+            place_car = SWOFTY_LIVE_NO_CAR;
+        }
         std::vector<Request> todo;
         todo.swap(queued);
         for (const Request &r : todo) {
@@ -620,10 +918,24 @@ template <class Tag> struct Logic {
         }
     }
 
-    // A garage cockpit command: true lets the game run it. A leave command fires session.garage.leave; refused, the
-    // message (if any) goes to the game's popup and the handler returns before the game acts on the press.
-    static bool leave(uint32_t hash)
+    // A press with a place runs as the flying lap leave; nullptr when it may.
+    static const char *place_refusal(const GarageLeave &e, int32_t &type)
     {
+        if (e.action == Leave::go_to_track || e.action == Leave::pause_menu)
+            return "the command does not leave the garage";
+        if (const char *why = own_trip_refusal(e.car, type))
+            return why;
+        if (e.place == Place::pit_exit && !(deps.place_site && deps.place_site()))
+            return "the rolling start wrap is off, so there is no pit exit start";
+        return nullptr;
+    }
+
+    // A garage cockpit command: true lets the game run it, as the command run (the pressed one, or the flying lap leave
+    // for a press a handler placed). A leave command fires session.garage.leave; refused, the message (if any) goes to
+    // the game's popup and the handler returns before the game acts on the press.
+    static bool leave(uint32_t hash, uint32_t &run)
+    {
+        run = hash;
         std::optional<Leave> action = leave_action(hash);
         if (!action)
             return true;
@@ -645,8 +957,10 @@ template <class Tag> struct Logic {
         if (e.refuse)
             std::snprintf(e.message, sizeof e.message, "%s", LEAVE_REFUSED);
         bool replaced = deps.fire_leave && !deps.fire_leave(e);
-        if (!e.refuse && !replaced)
+        if (!e.refuse && !replaced) {
+            place(e, run);
             return true;
+        }
         e.message[sizeof e.message - 1] = 0;
         note(std::string("[pitlane] garage leave (") + swofty::pitlane::name(e.action) + ") refused" +
              (replaced ? " by a replace handler"
@@ -658,6 +972,37 @@ template <class Tag> struct Logic {
             deps.popup(title, body);
         }
         return false;
+    }
+
+    static bool leave(uint32_t hash)
+    {
+        uint32_t run = hash;
+        return leave(hash, run);
+    }
+
+    static void place(const GarageLeave &e, uint32_t &run)
+    {
+        if (e.place == Place::as_pressed)
+            return;
+        const char *where = e.place == Place::pit_exit     ? "the pit exit"
+                            : e.place == Place::flying_lap ? "the flying lap start"
+                                                           : nullptr;
+        int32_t type = -1;
+        const char *why = where ? place_refusal(e, type) : "the place is not known";
+        if (why) {
+            note(std::string("[pitlane] garage leave (") + swofty::pitlane::name(e.action) + ") runs as pressed, not from " +
+                 (where ? where : "an unknown place") + ": " + why + " (session type " + std::to_string(type) + ")");
+            return;
+        }
+        if (e.action == Leave::drive_out)
+            run = CMD_FADE_LEAVE;
+        {
+            std::lock_guard<std::recursive_mutex> g(lock);
+            place_car = e.place == Place::pit_exit ? e.car : SWOFTY_LIVE_NO_CAR;
+            place_frames = e.place == Place::pit_exit ? PLACE_FRAMES : 0;
+        }
+        note(std::string("[pitlane] garage leave (") + swofty::pitlane::name(e.action) + ") of vehicle " + std::to_string(e.car) +
+             " starts from " + where + " through the game's flying lap leave");
     }
 
     static int op_show() { return request(Op::show); }
@@ -691,6 +1036,16 @@ template <class Tag> struct Logic {
         std::lock_guard<std::recursive_mutex> g(lock);
         return paused_clock ? 1 : 0;
     }
+    static int op_return(uint32_t car) { return car > MAX_VEHICLE ? SWOFTY_ASSET_INVALID : request(Op::send_charged, car); }
+    static int op_lift(uint32_t bits, int lifted)
+    {
+        return bits & ALL_RESTRICTIONS ? request(Op::lift, bits, lifted ? 1u : 0u) : SWOFTY_ASSET_INVALID;
+    }
+    static int op_lifted()
+    {
+        std::lock_guard<std::recursive_mutex> g(lock);
+        return int(lifted_bits);
+    }
 };
 
 // The core's table entries (session_flags.cpp), installed in SwoftyCoreSessionOps by session_points.cpp.
@@ -706,7 +1061,11 @@ int op_garage_exit_held();
 int op_clock_pause();
 int op_clock_resume();
 int op_clock_paused();
-bool garage_command(uint32_t hash);
+int op_garage_return(uint32_t car);
+int op_restriction_lift(uint32_t restrictions, int lifted);
+int op_restrictions_lifted();
+bool garage_command(uint32_t hash, uint32_t &run);
+void rolling_start_place(uintptr_t sys, uint32_t car, bool place);
 bool hud_message_refused(const char *id);
 bool hud_message_watched(const char *id);
 

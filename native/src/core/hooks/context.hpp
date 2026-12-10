@@ -46,10 +46,15 @@ struct Facts {
         std::string type, session, track, setup_mode;
         int group = 0, weather = 0, laps = 0;
     };
+    // This game's place in a room: its role (host or joiner), the shared id of the room's career and the room's code.
+    struct Room {
+        std::string role, career, code;
+    };
     std::optional<Career> career;
     std::optional<Weekend> weekend;
     std::optional<Session> session;
     std::optional<Entrant> player;
+    std::optional<Room> room;
     std::vector<Entrant> participants;
     std::vector<std::string> vehicle_packages;
     uint64_t epoch = 0;
@@ -124,6 +129,12 @@ inline std::string part_json(const Facts &f, std::string_view part, const Record
     }
     if (part == "player")
         return f.player ? swofty::json::dump(entrant_json(*f.player)) : std::string("null");
+    if (part == "room") {
+        if (!f.room)
+            return "null";
+        return swofty::json::dump(
+            Value::object({{"role", Value(f.room->role)}, {"career", Value(f.room->career)}, {"code", Value(f.room->code)}}));
+    }
     if (part == "participants") {
         Value a = Value::array();
         for (auto &e : f.participants)

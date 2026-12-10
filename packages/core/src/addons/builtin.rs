@@ -148,13 +148,38 @@ mod tests {
                 ("entrants.entrant_setup_modes", CORE_MODE, None),
                 ("game_setup.game_setup_modes", CORE_MODE, Some("20")),
                 ("showroom.scene_data", "swofty_f1_scene_data", None),
+                ("entrants.entrant_setup_modes", "swofty_career", Some("23")),
+                ("game_setup.game_setup_modes", "swofty_career", Some("23")),
+                ("track_data.track_layers", "swofty_career", None),
+                ("showroom.scene_data", "swofty_career_scene_data", None),
+                ("schedule.track_lists", "swofty_career_calendar", None),
+                (
+                    "schedule.dynamic_event_data.default_ui_track_list_data",
+                    "swofty_career_Long",
+                    None,
+                ),
+                (
+                    "schedule.dynamic_event_data.default_ui_track_list_data",
+                    "swofty_career_Medium",
+                    None,
+                ),
+                (
+                    "schedule.dynamic_event_data.default_ui_track_list_data",
+                    "swofty_career_Short",
+                    None,
+                ),
+                (
+                    "schedule.dynamic_event_data.default_ui_track_list_data.track_selections",
+                    "swofty_career",
+                    None,
+                ),
             ]
         );
         let lists = ops
             .iter()
             .filter(|op| matches!(op, DbOp::ListAppend { value, .. } if value == CORE_MODE))
             .count();
-        assert_eq!((lists, ops.len()), (50, 53));
+        assert_eq!((lists, ops.len()), (50, 94));
     }
 
     #[test]

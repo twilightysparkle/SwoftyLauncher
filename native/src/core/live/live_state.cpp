@@ -428,6 +428,16 @@ int live_driver_name(uint32_t vehicle, char *out, uint32_t cap)
     return g_live->read_driver_name(vehicle, out, cap) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
 }
 
+int live_driver_name_code(uint32_t vehicle, char *out, uint32_t cap)
+{
+    if (!g_on || !g_live)
+        return SWOFTY_ASSET_UNAVAILABLE;
+    if (!out || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+        return SWOFTY_ASSET_INVALID;
+    std::lock_guard<std::mutex> g(g_lock);
+    return g_live->read_driver_name_code(vehicle, out, cap) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
+}
+
 int live_team_badge_texture(uint32_t vehicle, char *path, uint32_t cap)
 {
     if (!g_on || !g_live)
@@ -491,8 +501,8 @@ const SwoftyLive table = {SWOFTY_LIVE_VERSION,
                           live_tyre_icon_texture,
                           live_car_detail,
                           driver_portraits::driver_portrait,
-                          live_weather};
-
+                          live_weather,
+                          live_driver_name_code};
 }
 
 extern "C" __declspec(dllexport) const SwoftyLive *SwoftyCoreLive(void) { return &table; }

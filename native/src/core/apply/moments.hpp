@@ -23,7 +23,8 @@ void write_room(const room::Report &report);
 void status(const std::string &addon, const std::string &line);
 void left_out(const std::string &addon, int teams, int vehicles, int lists);
 
-void career_loaded(const char *key, unsigned mode);
+// online: the career is an online career (facts mode online_career).
+void career_loaded(const char *key, unsigned mode, bool online = false);
 void career_unloaded();
 void career_season(int year);
 void career_dated(int year);
@@ -60,6 +61,8 @@ facts::ModeKind mode_kind();
 void mode_watch();
 void grand_prix_track_check();
 std::string current_mode(const char *where);
+// The current game mode's row label, or empty when it is not readable.
+std::string current_mode_label();
 // The tracks table label of a stat id once the table was read in this run, else empty; never reads the database.
 std::string cached_track_label(int stat_id);
 void session_end(const char *source);

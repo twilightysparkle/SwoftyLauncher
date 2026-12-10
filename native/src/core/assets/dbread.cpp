@@ -523,7 +523,86 @@ void inspect(int stage)
 
 }
 
+namespace {
+
+bool write_cell(uint8_t *db, uint64_t key, const runtime::GamedbCell &c, std::string &why)
+{
+    void *rec = record(key);
+    if (!rec) {
+        why = "no record for " + c.field;
+        return false;
+    }
+    int cls = classify(rec);
+    if (c.is_int) {
+        if (cls != SWOFTY_DB_INT) {
+            why = c.field + " is not an integer record";
+            return false;
+        }
+        *reinterpret_cast<int32_t *>(static_cast<uint8_t *>(rec) + dbread::REC_SCALAR) = int32_t(c.i);
+        return true;
+    }
+    if (cls != SWOFTY_DB_STRING || !insert_fn) {
+        why = c.field + " is not a text record";
+        return false;
+    }
+    std::string buf = c.text;
+    insert_fn(db, key, uint8_t(4), buf.data());
+    uint64_t size = 0;
+    uintptr_t enc = 0;
+    std::string now;
+    void *after = record(key);
+    const uint8_t *xor_k = text_key();
+    if (!after || !xor_k || !record_text(after, size, enc) || !enc ||
+        !dbread::decode_text(reinterpret_cast<const uint8_t *>(enc), size, xor_k, now) || now != c.text) {
+        why = c.field + " did not take " + c.text;
+        return false;
+    }
+    return true;
+}
+
+}
+
 namespace runtime {
+
+bool gamedb_write_row(const std::string &table_name, const std::string &label, const std::vector<GamedbCell> &cells,
+                      std::string &why)
+{
+    uint8_t *db = database();
+    if (!loaded(db) || !text_key()) {
+        why = "the game database is not loaded";
+        return false;
+    }
+    dbread::TableKeys keys = dbread::table_keys(table_name);
+    if (!keys.ok) {
+        why = "no such table " + table_name;
+        return false;
+    }
+    int64_t row = dbread::find_row([](uint64_t key) { return record(key); }, keys.row_prefix, row_count(keys), label.c_str());
+    if (row < 0) {
+        why = "no row " + label + " in " + table_name;
+        return false;
+    }
+    std::lock_guard<std::mutex> g(probe_lock);
+    for (auto &c : cells)
+        if (!write_cell(db, dbread::cell_key(keys.row_prefix, uint64_t(row), c.field.c_str()), c, why))
+            return false;
+    return true;
+}
+
+bool gamedb_read_row(const std::string &table_name, const std::string &label, const std::string &field, GamedbCell &out)
+{
+    SwoftyDbCursor cur{};
+    if (db_row(table_name.c_str(), label.c_str(), &cur) != SWOFTY_ASSET_OK)
+        return false;
+    SwoftyDbValue v{};
+    if (db_cell(&cur, field.c_str(), &v) != SWOFTY_ASSET_OK)
+        return false;
+    out.field = field;
+    out.is_int = v.tag == SWOFTY_DB_INT;
+    out.i = v.i;
+    out.text = v.s ? v.s : "";
+    return true;
+}
 
 const SwoftyDb *db_table() { return &table; }
 

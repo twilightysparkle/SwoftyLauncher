@@ -88,6 +88,50 @@ fn seeding_copies_the_profile_files_and_snapshots_them() {
 }
 
 #[test]
+fn a_store_seeds_once_from_the_first_profile_store_that_has_a_save() {
+    let r = root("from-stores");
+    let data = r.join("data");
+    let steam_copy = crate::install::Source::Steam;
+    let own = location(&data, "sw08");
+    std::fs::create_dir_all(&own.dir).unwrap();
+    std::fs::write(own.dir.join(DATA), [3u8; 600]).unwrap();
+    std::fs::write(own.dir.join(INDEX), [4u8; 416]).unwrap();
+    let room = location(&data, "-room");
+    std::fs::create_dir_all(&room.dir).unwrap();
+    std::fs::write(room.dir.join(DATA), [5u8; 700]).unwrap();
+    std::fs::write(room.dir.join(INDEX), [6u8; 416]).unwrap();
+
+    let (from, got) =
+        seed_from_stores(&data, "-career", &["missing", "-room", "sw08"], steam_copy, NOW).unwrap();
+    assert_eq!(from.as_deref(), Some("-room"), "the first store with a save");
+    assert!(matches!(got, Seeded::Copied { files: 2, .. }), "{got:?}");
+    let to = location(&data, "-career");
+    assert_eq!(std::fs::read(to.dir.join(DATA)).unwrap(), vec![5u8; 700]);
+    assert_eq!(
+        std::fs::read(room.dir.join(DATA)).unwrap(),
+        vec![5u8; 700],
+        "the source is only read"
+    );
+    let snaps = Vault::of(&data, &to).unwrap().list().unwrap();
+    assert_eq!(snaps[0].reason, Reason::ImportedProfile);
+
+    std::fs::write(to.dir.join(DATA), b"played").unwrap();
+    assert_eq!(
+        seed_from_stores(&data, "-career", &["sw08"], steam_copy, NOW).unwrap(),
+        (None, Seeded::NotEmpty),
+        "a store that holds a save is never seeded again"
+    );
+    assert_eq!(std::fs::read(to.dir.join(DATA)).unwrap(), b"played");
+
+    assert_eq!(
+        seed_from_stores(&data, "fresh", &["fresh", "nobody"], steam_copy, NOW).unwrap(),
+        (None, Seeded::NoSource)
+    );
+    assert!(!has_files(&location(&data, "fresh")));
+    std::fs::remove_dir_all(&r).ok();
+}
+
+#[test]
 fn seeding_never_overwrites_a_store_that_has_files() {
     let r = root("keep");
     let from = steam(&r);

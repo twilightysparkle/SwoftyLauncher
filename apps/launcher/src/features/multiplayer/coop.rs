@@ -65,6 +65,7 @@ impl Shell {
                     .child(self.coop_list(elsewhere, p, cx))
                     .children(failed.map(Callout::error)),
             )
+            .children(self.room_addons_section(p, cx))
             .into_any_element()
     }
 
@@ -81,7 +82,7 @@ impl Shell {
                     "coop-new",
                     IconName::Plus,
                     tr("New career"),
-                    tr("Open a room, and create the career in F1 25"),
+                    tr("Pick its kind, open a room, and create the career in F1 25"),
                     (true, busy),
                     p,
                 )
@@ -165,6 +166,28 @@ impl Shell {
             .is_some_and(|code| self.rooms.is_own_room(code));
         let busy = self.rooms.occupied() || careers.offer() != Offer::Ready;
         let starting = self.rooms.starting.is_some() && careers.pick == Pick::Saved(id.to_owned());
+        // Only the player who started a career records its addons, and not while a room plays it.
+        let addons = career.owned.then(|| {
+            let ask = id.to_owned();
+            Button::new(SharedString::from(format!("coop-addons-{id}")))
+                .ghost()
+                .tap_sm()
+                .icon(IconName::Puzzle)
+                .tooltip(tr("Update addons"))
+                .disabled(open || busy || elsewhere)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.career_addons_open(ask.clone(), cx);
+                }))
+        });
+        let edit = career.owned.then(|| {
+            let ask = id.to_owned();
+            Button::new(SharedString::from(format!("coop-edit-{id}")))
+                .ghost()
+                .tap_sm()
+                .icon(IconName::SquarePen)
+                .tooltip(tr("Change the calendar and the drivers' seats"))
+                .on_click(cx.listener(move |this, _, _, cx| this.career_edit_open(ask.clone(), cx)))
+        });
         let delete = career.owned.then(|| {
             let ask = id.to_owned();
             Button::new(SharedString::from(format!("coop-delete-{id}")))
@@ -231,6 +254,8 @@ impl Shell {
                             .child(career_meta(career, now)),
                     ),
             )
+            .children(addons)
+            .children(edit)
             .children(delete)
             .child(play)
             .into_any_element()

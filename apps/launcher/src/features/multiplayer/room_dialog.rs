@@ -33,7 +33,11 @@ impl Shell {
         }
         let card = match self.rooms.dialog.clone()? {
             RoomDialog::Code => self.code_dialog(page == Page::Coop, p, cx),
-            // The Co-op page has no popup but the code's.
+            RoomDialog::NewCareer if page == Page::Coop => self.new_career_dialog(p, cx),
+            RoomDialog::CareerAddons if page == Page::Coop => self.set_change_dialog(p, cx),
+            RoomDialog::CareerEdits if page == Page::Coop => self.career_edits_dialog(p, cx)?,
+            // The Co-op page has no other popup, and the Multiplayer page none of the Co-op page's.
+            RoomDialog::NewCareer | RoomDialog::CareerAddons | RoomDialog::CareerEdits => return None,
             _ if page == Page::Coop => return None,
             RoomDialog::Create => self.create_dialog(p, cx),
             RoomDialog::Join(code) => match self.rooms.lobby.rooms.iter().find(|r| r.code == code).cloned() {
@@ -437,7 +441,7 @@ impl Shell {
         side_scroll_on(ids.1, row, handle, solid, p, cx).into_any_element()
     }
 
-    fn dialog_head(
+    pub(super) fn dialog_head(
         &self,
         icon: AnyElement,
         title: String,
@@ -463,13 +467,7 @@ impl Shell {
                     )
                     .children(subtitle.map(|s| div().text_size(px(13.)).text_color(p.text_muted).child(s))),
             )
-            .child(
-                Button::new("mp-dialog-close")
-                    .ghost()
-                    .tap_sm()
-                    .icon(IconName::X)
-                    .on_click(cx.listener(|this, _, _, cx| this.room_close_dialog(cx))),
-            )
+            .child(dialog_close(cx))
     }
 
     fn dialog_foot(&self, primary: Button, cx: &mut Context<Self>) -> Div {
@@ -489,7 +487,15 @@ impl Shell {
     }
 }
 
-fn dialog_card(width: f32, p: Palette) -> Div {
+pub(super) fn dialog_close(cx: &mut Context<Shell>) -> Button {
+    Button::new("mp-dialog-close")
+        .ghost()
+        .tap_sm()
+        .icon(IconName::X)
+        .on_click(cx.listener(|this, _, _, cx| this.room_close_dialog(cx)))
+}
+
+pub(super) fn dialog_card(width: f32, p: Palette) -> Div {
     v_flex()
         .w(px(width))
         .max_w_full()

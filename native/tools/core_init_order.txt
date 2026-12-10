@@ -51,6 +51,7 @@ init
   src/core/apply/tracks/boot.cpp
   src/core/apply/content/logos.cpp
   src/core/hooks/setup_layout_hooks.cpp
+  src/core/hooks/physics_ops.cpp
   src/core/hooks/car_live.cpp
   src/core/hooks/session_flags.cpp
   src/core/hooks/session_points.cpp
@@ -129,6 +130,7 @@ init
   src/core/career/resume_list.cpp
   src/core/career/career_start.cpp
   src/core/career/content_tiles.cpp
+  src/core/career/calendar.cpp
   src/core/career/career_content.cpp
   src/core/career/career.cpp
   src/core/runtime/storage.cpp
@@ -291,6 +293,7 @@ exit
   src/core/runtime/storage.cpp
   src/core/career/career.cpp
   src/core/career/career_content.cpp
+  src/core/career/calendar.cpp
   src/core/career/content_tiles.cpp
   src/core/career/career_start.cpp
   src/core/career/resume_list.cpp
@@ -371,6 +374,7 @@ exit
   src/core/hooks/session_points.cpp
   src/core/hooks/session_flags.cpp
   src/core/hooks/car_live.cpp
+  src/core/hooks/physics_ops.cpp
   src/core/hooks/setup_layout_hooks.cpp
   src/core/apply/content/logos.cpp
   src/core/apply/tracks/boot.cpp

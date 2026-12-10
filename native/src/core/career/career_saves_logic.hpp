@@ -10,6 +10,8 @@
 
 #include <swofty/json.hpp>
 
+#include "core/career/online_career_logic.hpp"
+
 namespace career::saves {
 
 using swofty::json::Value;
@@ -135,6 +137,61 @@ inline bool unwrap_data(const std::string &text, uint32_t &version, std::string 
         return false;
     version = uint32_t(v["version"].as_int());
     value = swofty::json::dump(v["data"]);
+    return true;
+}
+
+// A career's data folder entry <addon>.json: the addon id, else empty.
+inline std::string addon_of_file(std::string_view name)
+{
+    constexpr std::string_view ext = ".json";
+    if (name.size() <= ext.size() || name.substr(name.size() - ext.size()) != ext)
+        return {};
+    std::string_view addon = name.substr(0, name.size() - ext.size());
+    return addon_id(addon) ? std::string(addon) : std::string();
+}
+
+// One addon's data in data_export and data_import's shape {"<addon>": {"version": n, "data": <json>}}.
+struct AddonData {
+    std::string addon;
+    uint32_t version = 0;
+    Value data;
+};
+
+inline std::string export_json(const std::vector<AddonData> &list)
+{
+    Value out = Value::object();
+    for (const AddonData &a : list)
+        out[a.addon] = Value::object({{"version", Value(int64_t(a.version))}, {"data", a.data}});
+    return swofty::json::dump(out);
+}
+
+inline bool import_entries(std::string_view text, std::vector<AddonData> &out, std::string &why)
+{
+    out.clear();
+    swofty::json::Error e;
+    Value v = swofty::json::parse(text, &e);
+    const swofty::json::Object *o = e.ok() ? v.if_object() : nullptr;
+    if (!o) {
+        why = "not a JSON object";
+        return false;
+    }
+    for (const auto &[addon, entry] : *o) {
+        if (!addon_id(addon)) {
+            why = "'" + std::string(addon) + "' is not an addon id";
+            return false;
+        }
+        const Value &version = entry["version"];
+        if (!entry.is_object() || !version.is_int() || version.as_int() < 0 || version.as_int() > 0xffffffffll ||
+            !entry.contains("data")) {
+            why = std::string(addon) + " is not {\"version\", \"data\"}";
+            return false;
+        }
+        if (swofty::json::dump(entry["data"]).size() > MAX_DATA) {
+            why = std::string(addon) + "'s data is over " + std::to_string(MAX_DATA) + " bytes";
+            return false;
+        }
+        out.push_back({std::string(addon), uint32_t(version.as_int()), entry["data"]});
+    }
     return true;
 }
 
@@ -290,7 +347,7 @@ public:
     Value *find_by_tail(std::string_view key)
     {
         for (Value &c : careers_)
-            if (id_tail(c["career"].as_string()) == key)
+            if (id_tail(c["career"].as_string()) == key && !career::online::is_online_id(c["career"].as_string()))
                 return &c;
         return nullptr;
     }
@@ -300,7 +357,7 @@ public:
         if (find(id))
             return false;
         std::string tail = id_tail(id);
-        if (provisional_tail(tail))
+        if (provisional_tail(tail) || career::online::is_online_id(id))
             return false;
         Value *c = find_by_tail(tail);
         if (!c || str(*c, "source") != "slots")
@@ -324,7 +381,7 @@ public:
         if (from == to || !find(from))
             return false;
         Value *slot_row = find(to);
-        if (!slot_row) {
+        if (!slot_row && !career::online::is_online_id(to)) {
             Value *s = find_by_tail(id_tail(to));
             slot_row = s && str(*s, "source") == "slots" ? s : nullptr;
         }
@@ -354,7 +411,8 @@ public:
             std::string prov_id, slot_id;
             for (const Value &p : careers_) {
                 std::string pid(str(p, "career"));
-                if (pid == current || !provisional_tail(id_tail(pid)) || str(p, "content").empty() || !p["last_saved"].is_int())
+                if (pid == current || !provisional_tail(id_tail(pid)) || career::online::is_online_id(pid) ||
+                    str(p, "content").empty() || !p["last_saved"].is_int())
                     continue;
                 std::string match = unique_slot_for(p);
                 if (match.empty())
@@ -451,7 +509,7 @@ public:
         bool switched = ctx.at_load && !seen.empty() && !kept_this_session.empty() && !any_known;
         for (Value &c : careers_) {
             std::string id(str(c, "career"));
-            if (seen.count(id) || provisional_tail(id_tail(id)))
+            if (seen.count(id) || provisional_tail(id_tail(id)) || career::online::is_online_id(id))
                 continue;
             std::string st(str(c, "status"));
             if (st == STATUS_DELETED)

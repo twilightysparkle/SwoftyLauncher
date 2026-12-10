@@ -25,7 +25,7 @@ ROOTS = ["audio.audio_bundle_settings.audio_bundle_settings_N", "car_setup.prese
          "showroom.teams_history.team_history_N", "leaderboards.leaderboard_descriptor_N",
          "game_setup.session_standings.session_standing_preset_N", "game_setup.seasons.season_N",
          "game_setup.branding.game_setup_branding_N",
-         "track_data.track_layers.TrackLayer_N"]
+         "track_data.track_layers.TrackLayer_N", "game_modes.ModeChampionship_N", "championships.Championship_N"]
 CATALOG = HERE.parents[4] / "tools" / "gamedb" / "catalog" / "keys.tsv.gz"
 CATALOGUED = ["facilities.facilities.Facilities_N.team_developments.TeamDevelopment_N",
               "driver_market.driver_market.DataGroup_N.team_driver_rating_range_requirements."
@@ -38,22 +38,48 @@ CATALOGUED = ["facilities.facilities.Facilities_N.team_developments.TeamDevelopm
               "career.my_team_sponsors.MyTeamSponsorsDataGroup_N.team_primary_sponsors.team_primary_sponsor_N"]
 
 
-def catalogued():
-    """Shapes the launcher's row_keys.txt.gz lacks (rows nested in a data group), from the key catalogue: a table's
-    fields, with `+word` for each nested table below it."""
+# Rows whose tables sit in a field group (game_modes.ModeChampionship_N.championships.ChampionshipReference_N), which
+# the launcher's row_keys.txt.gz leaves out: linked as `+group.word` from the key catalogue.
+GROUPED = ["game_modes.ModeChampionship_N"]
+
+
+def catalog_tables():
     tables = {}
     for line in gzip.decompress(CATALOG.read_bytes()).decode().splitlines()[1:]:
         cols = line.split("\t")
         if len(cols) > 2:
             tables.setdefault(cols[1], []).append(cols[2])
+    return tables
+
+
+def table_shape(tables, table):
+    keys = [f for f in tables[table] if not (f.startswith("_") and f.endswith("_instancecount_"))]
+    nested = sorted({t[len(table) + 1:-2] for t in tables if t.startswith(table + ".") and t.endswith("_N")
+                     and "." not in t[len(table) + 1:]})
+    return keys + ["+" + n for n in nested]
+
+
+def catalogued():
+    """Shapes the launcher's row_keys.txt.gz lacks (rows nested in a data group), from the key catalogue: a table's
+    fields, with `+word` for each nested table below it."""
+    tables = catalog_tables()
     out = {}
     for root in CATALOGUED:
         for table in sorted(t for t in tables if t == root or t.startswith(root + ".")):
-            keys = [f for f in tables[table] if not (f.startswith("_") and f.endswith("_instancecount_"))]
-            nested = sorted({t[len(table) + 1:-2] for t in tables if t.startswith(table + ".") and t.endswith("_N")
-                             and "." not in t[len(table) + 1:]})
-            out[table] = keys + ["+" + n for n in nested]
+            out[table] = table_shape(tables, table)
     return out
+
+
+def grouped(shapes):
+    tables = catalog_tables()
+    for root in GROUPED:
+        for table in sorted(t for t in tables if t.startswith(root + ".") and t.endswith("_N")):
+            rest = table[len(root) + 1:]
+            if "." not in rest:
+                continue
+            if "_N" not in rest.rsplit(".", 1)[0] and "+" + rest[:-2] not in shapes[root]:
+                shapes[root].append("+" + rest[:-2])
+            shapes.setdefault(table, table_shape(tables, table))
 
 
 EXTRA = {
@@ -75,6 +101,7 @@ def main():
         listed = json.loads(path.read_text())["fields"][table]
         shapes[shape] += [k for k in listed if k not in shapes[shape]]
     shapes.update(catalogued())
+    grouped(shapes)
     keep = sorted(s for s in shapes if any(s == r or s.startswith(r + ".") for r in ROOTS + CATALOGUED))
     missing = [r for r in ROOTS if r not in shapes]
     if missing:

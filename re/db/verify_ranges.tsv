@@ -11,3 +11,4 @@ first	last	owner	granted	notes
 190000	190999	rf-v1	2026-12-05	the red flags lanes (rf/*) and their blind verifier (rf-v1)
 200000	209999	car-category	2026-12-07	-
 210000	219999	engine-re	2026-12-09	the engine-re L1->L2 rounds (vmknolle/re-l2-*) and their blind verifiers
+220000	220999	rp	2026-12-07	the realistic barriers lanes (rp/*) and their blind verifier (rp-v1)

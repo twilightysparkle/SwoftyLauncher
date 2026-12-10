@@ -107,14 +107,52 @@ const char *mode_name(uint32_t m)
     return m == SWOFTY_CAREER_MY_TEAM ? "my_team" : m == SWOFTY_CAREER_DRIVER ? "driver_career" : "none";
 }
 
+void loaded(const SwoftyCareerState &s, const std::vector<std::string> &aliases, const career::online::Load &o)
+{
+    perf::mark("career", "loaded");
+    swofty::log("[career] career.loaded: mode %s, key '%s' (components %s, component mode %s, Team HQ answer %s)%s",
+                mode_name(s.mode), s.key,
+                s.components == SWOFTY_CAREER_COMPONENTS_LIVE       ? "live"
+                : s.components == SWOFTY_CAREER_COMPONENTS_FALLBACK ? "fallback to flow"
+                                                                    : "unseen",
+                mode_name(s.component_mode), mode_name(s.team_hq_mode), o.online ? ", an online career" : "");
+    if (s.mode == SWOFTY_CAREER_MY_TEAM)
+        career::game::heal_my_team();
+    career::my_team::career_loaded();
+    if (o.created)
+        runtime::snapshots_career_new();
+    std::string id = runtime::snapshots_career_loaded(s.key, s.mode, o.room, o.shared);
+    if (id == s.key)
+        for (const std::string &was : aliases)
+            runtime::snapshots_career_alias(was, id);
+    career::online::run_load(o, {[&] { runtime::online_career_restore(id, o.shared); },
+                                 [&] { swofty_core::apply::moments::career_loaded(id.c_str(), s.mode, o.online); },
+                                 [&] { fire(SWOFTY_EVENT_CAREER_LOADED, s.mode, 0, &s); }});
+}
+
+void hub_entered(const SwoftyCareerState &s)
+{
+    perf::mark("career", "hub entered");
+    swofty::log("[career] career.hub entered (mode %s)", mode_name(s.mode));
+    runtime::hub_calendar_team_hq();
+    career::my_team::hub_entered();
+    career::ops::live::repair_power_units_on_hub();
+    fire(SWOFTY_EVENT_CAREER_HUB, 1, s.mode, &s);
+}
+
+// A room's career load the core holds (online_career_logic.hpp) announces nothing until its release, at Team HQ at the
+// latest: no career.loaded, and no career.hub or career.unloaded for it.
 void publish(const career::state::Edges &e, const SwoftyCareerState &s, const std::vector<std::string> &aliases)
 {
-    if (e.hub == 0) {
+    bool held = runtime::online_career_held();
+    if (e.hub == 0 && !held) {
         perf::mark("career", "hub left");
         swofty::log("[career] career.hub left (mode %s)", mode_name(e.unloaded ? e.old_mode : s.mode));
         fire(SWOFTY_EVENT_CAREER_HUB, 0, e.unloaded ? e.old_mode : s.mode, &s);
     }
-    if (e.unloaded) {
+    if (e.unloaded && runtime::online_career_unloaded()) {
+        swofty::log("[career] career.unloaded (mode %s) of a held load: nothing to announce", mode_name(e.old_mode));
+    } else if (e.unloaded) {
         perf::mark("career", "unloaded");
         swofty::log("[career] career.unloaded (mode %s)", mode_name(e.old_mode));
         fire(SWOFTY_EVENT_CAREER_UNLOADED, e.old_mode, 0, &s);
@@ -123,31 +161,26 @@ void publish(const career::state::Edges &e, const SwoftyCareerState &s, const st
         career::my_team::career_unloaded();
     }
     if (e.loaded) {
-        perf::mark("career", "loaded");
-        swofty::log("[career] career.loaded: mode %s, key '%s' (components %s, component mode %s, Team HQ answer %s)",
-                    mode_name(s.mode), s.key,
-                    s.components == SWOFTY_CAREER_COMPONENTS_LIVE       ? "live"
-                    : s.components == SWOFTY_CAREER_COMPONENTS_FALLBACK ? "fallback to flow"
-                                                                        : "unseen",
-                    mode_name(s.component_mode), mode_name(s.team_hq_mode));
-        if (s.mode == SWOFTY_CAREER_MY_TEAM)
-            career::game::heal_my_team();
-        career::my_team::career_loaded();
-        std::string id = runtime::snapshots_career_loaded(s.key, s.mode);
-        if (id == s.key)
-            for (const std::string &was : aliases)
-                runtime::snapshots_career_alias(was, id);
-        swofty_core::apply::moments::career_loaded(id.c_str(), s.mode);
-        fire(SWOFTY_EVENT_CAREER_LOADED, s.mode, 0, &s);
+        career::online::Load o = runtime::online_career_load();
+        if (!o.held)
+            loaded(s, aliases, o);
     }
     if (e.hub == 1) {
-        perf::mark("career", "hub entered");
-        swofty::log("[career] career.hub entered (mode %s)", mode_name(s.mode));
-        runtime::hub_calendar_team_hq();
-        career::my_team::hub_entered();
-        career::ops::live::repair_power_units_on_hub();
-        fire(SWOFTY_EVENT_CAREER_HUB, 1, s.mode, &s);
+        if (runtime::online_career_held())
+            loaded(s, aliases, runtime::online_career_hub());
+        hub_entered(s);
     }
+}
+
+// A held load the game named its career for since: it loads now, and enters Team HQ when the career is there.
+void release(const SwoftyCareerState &s, const std::vector<std::string> &aliases)
+{
+    career::online::Load o = runtime::online_career_take();
+    if (o.held)
+        return;
+    loaded(s, aliases, o);
+    if (s.hub)
+        hub_entered(s);
 }
 
 void settle_and_publish()
@@ -165,6 +198,8 @@ void settle_and_publish()
     }
     if (e.loaded || e.unloaded || e.hub >= 0)
         publish(e, s, aliases);
+    else if (s.loaded && runtime::online_career_held())
+        release(s, aliases);
 }
 
 template <class S = g::FlowState> bool read_state(uintptr_t at, uint32_t &hash, int32_t &status, uint64_t &size, uintptr_t &name)
@@ -247,6 +282,7 @@ void on_flow(SwoftyContext *c)
     runtime::session_job_probe_flow(to, name.c_str());
     runtime::session_loader_flow(to, name.c_str());
     runtime::part_pool_flow(to, name.c_str());
+    runtime::physics_ops_flow(to, name.c_str());
     runtime::session_host_flow(hash, to);
     runtime::entitlements_flow(hash, to);
     runtime::testagent_flow(name, to);
@@ -436,6 +472,7 @@ void career_setup()
     team_hq_live = core_mixins_active(TEAM_HQ_MIXIN);
     armed = flow_live;
     set_up = true;
+    online_career_setup();
     if (armed)
         swofty_core::apply::moments::mode_watch();
     career_start_setup();

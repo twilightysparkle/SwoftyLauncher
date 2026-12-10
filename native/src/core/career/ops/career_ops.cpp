@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@
 #include "core/career/standings_snapshot.hpp"
 #include "core/runtime/build.hpp"
 #include "core/career/ops/stats.hpp"
+#include "core/career/ops/data_ratings_logic.hpp"
 #include "core/apply/content/teams.hpp"
 #include "core/hooks/hooks.hpp"
 #include "core/registry/table.hpp"
@@ -195,6 +197,71 @@ int api_set_driver_ratings(uint32_t driver, const uint16_t *ids, const float *va
     int r = career::ops::stats::set(driver, ids, values, count, text);
     swofty::log("[career-ops] set_driver_ratings %s: %s", driver_name(driver).c_str(), text.c_str());
     return r;
+}
+
+std::string data_ratings_line(const std::string &data_group, int year, const std::string &text)
+{
+    return "[career-ops] data ratings " + data_group + " " + std::to_string(year) + ": " + text;
+}
+
+int apply_data_ratings(const std::string &data_group, int year)
+{
+    namespace dr = career::ops::data_ratings;
+    namespace reg = swofty_core::registry;
+    reg::Store &st = reg::store();
+    reg::Context ctx = st.context();
+    ctx.data_group = data_group;
+    std::set<std::string> seasons;
+    for (auto &id : st.list("career.season", "")) {
+        reg::Record r = st.get_live("career.season", id, ctx);
+        if (r.status == reg::Status::ok && r.value["data_group"].as_string() == data_group && r.value["year"].is_int() &&
+            r.value["year"].as_int() == year)
+            seasons.insert(id);
+    }
+    std::vector<dr::Record> all;
+    for (auto &id : st.list("career.driver_ratings", "")) {
+        reg::Record r = st.get_live("career.driver_ratings", id, ctx);
+        if (r.status != reg::Status::ok)
+            continue;
+        dr::Record d;
+        d.id = id;
+        d.season = r.value["season"].as_string();
+        d.driver = r.value["driver"].as_string();
+        d.experience = float(r.value["experience"].as_double());
+        d.racecraft = float(r.value["racecraft"].as_double());
+        d.awareness = float(r.value["awareness"].as_double());
+        d.pace = float(r.value["pace"].as_double());
+        all.push_back(std::move(d));
+    }
+    dr::Plan p = dr::plan(all, seasons);
+    if (p.use.empty()) {
+        swofty::log("%s", data_ratings_line(data_group, year,
+                                            "no career.driver_ratings record names a season of " + std::to_string(year) +
+                                                " in this data group; nothing set")
+                              .c_str());
+        return SWOFTY_ASSET_OK;
+    }
+    if (!on_flow_thread()) {
+        swofty::log("%s", data_ratings_line(data_group, year, "late: not on the flow thread").c_str());
+        return SWOFTY_ASSET_LATE;
+    }
+    labels();
+    size_t set = 0, refused = 0;
+    for (auto &d : p.use) {
+        int driver = resolve_driver(d.driver);
+        float v[4];
+        dr::values(d, v);
+        std::string text;
+        if (driver < 0 || driver >= 0x3fff ||
+            career::ops::stats::set(uint32_t(driver), dr::STAT_IDS, v, 4, text) != SWOFTY_ASSET_OK) {
+            refused++;
+            swofty::log("[career-ops]   refused: %s: %s", d.id.c_str(), driver < 0 ? "no such driver" : text.c_str());
+        } else {
+            set++;
+        }
+    }
+    swofty::log("%s", data_ratings_line(data_group, year, dr::summary(set, refused, p.use.size())).c_str());
+    return refused ? SWOFTY_ASSET_INVALID : SWOFTY_ASSET_OK;
 }
 
 int api_swap_drivers(uint32_t a, uint32_t b)
@@ -845,6 +912,12 @@ void setup()
     }
     career::ops::track_fuel_setup();
 }
+
+}
+
+namespace runtime {
+
+int career_apply_data_ratings(const std::string &data_group, int year) { return apply_data_ratings(data_group, year); }
 
 }
 

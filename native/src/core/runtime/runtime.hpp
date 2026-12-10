@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/boxes/era/box.hpp"
+#include "core/career/online_career_logic.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/files.hpp"
 #include "core/runtime/hashing.hpp"
@@ -100,6 +101,20 @@ void assets_setup();
 void resources_setup();
 void gamedb_setup();
 void dbread_setup();
+// One cell of a game database row written in place after the database loaded: an integer record keeps its class, a text
+// record takes the new text.
+struct GamedbCell {
+    std::string field;
+    bool is_int = false;
+    int64_t i = 0;
+    std::string text;
+};
+bool gamedb_write_row(const std::string &table, const std::string &label, const std::vector<GamedbCell> &cells, std::string &why);
+// A data career's calendar (career/calendar.cpp): writes the content's calendar into the shared setup mode's track list.
+// apply is idempotent per data group; pressed rewrites it when the tile is pressed.
+bool career_calendar_apply(const std::string &data_group, const char *why);
+void career_calendar_pressed(const std::string &data_group);
+bool gamedb_read_row(const std::string &table, const std::string &label, const std::string &field, GamedbCell &out);
 void overlay_setup();
 void events_setup();
 bool events_flow_armed();
@@ -220,6 +235,8 @@ std::string save_sandbox_source();
 // The save file the last profile load read, or what read it when the core did not see the read.
 std::string save_sandbox_file();
 void career_saves_renamed(const std::string &from, const std::string &to);
+// The index knows the career before its addon data is restored (online_career.cpp).
+void career_saves_known(const std::string &career);
 std::string career_saves_id_for_slot(const std::string &key);
 std::string career_saves_content_for_slot(const std::string &key);
 std::string career_saves_slot_key(uint64_t slot_id, bool my_team);
@@ -246,6 +263,9 @@ void snapshots_start(bool splice_live);
 int snapshots_report_season(const std::string &caller, int year, int season_index);
 // The loaded career's id as the career snapshots know it (empty with none loaded); safe from any thread.
 std::string snapshots_career_now();
+// A data-only career's season start: sets the drivers' ratings from the career.driver_ratings records of the season of
+// data_group and year (career/ops/career_ops.cpp). SWOFTY_ASSET_OK, _LATE off the flow thread, _INVALID when a driver was refused.
+int career_apply_data_ratings(const std::string &data_group, int year);
 
 // Dropped scores (standings_drop.cpp): while the loaded career is filed under data_group, the drivers' championship counts
 // each driver's best N results; 0 counts every result.
@@ -260,11 +280,37 @@ std::vector<MyTeamContent> career_content_my_team();
 // career tracker sees the career loaded (<mode>:<slot guid>, else the tracker's key), and that id for a
 // tracker key.
 void snapshots_slot_selected(uintptr_t manager, uint64_t slot_id, uint64_t slot_guid);
-std::string snapshots_career_loaded(const char *key, unsigned mode);
+// room: the room's online career (online_career_logic.hpp), keyed by its shared id in place of its save slot, or by a
+// provisional online id while shared is empty; snapshots_career_rekey moves that one, or an online career loaded under
+// its save slot id before the game was in the room, to the shared id.
+std::string snapshots_career_loaded(const char *key, unsigned mode, bool room = false, const std::string &shared = {});
+void snapshots_career_rekey(const std::string &shared);
+// The next career.loaded is a career new to this game (a room's new career): career.created follows it.
+void snapshots_career_new();
 std::string snapshots_career_id(const char *key);
 // A tracker key a career went by before the tracker settled on its current one: what the career's snapshots, clock and
 // save index hold under it moves to the current id.
 void snapshots_career_alias(const std::string &from, const std::string &to);
+// Online careers (career/online_career.cpp, online_career_logic.hpp). online_career_name is where a room career's
+// shared id comes in, from the session plugin (which also opens and leaves a room with it) or from online_career_slot,
+// which the game's online career manager calls in a career room when it moves its career to the save slot of
+// career_id. load, hub and take decide a career.loaded edge, a held load's Team HQ and a held load that became due;
+// unloaded is true when the unloaded career's load was held. online_career_terms takes the room's code and addon set
+// (online_career_logic.hpp Terms); online_career_room_set copies that set while this game is in a room that has one.
+void online_career_setup();
+bool online_career_name(const std::string &shared, int role, const char *source, std::string &why);
+void online_career_slot(uint64_t career_id);
+career::online::Load online_career_load();
+career::online::Load online_career_hub();
+career::online::Load online_career_take();
+bool online_career_held();
+bool online_career_unloaded();
+bool online_career_now();
+void online_career_restore(const std::string &career, const std::string &shared);
+bool online_career_may_write(const std::string &career, const char *addon);
+bool online_career_terms(const std::string &json, std::string &why);
+bool online_career_in_room();
+bool online_career_room_set(std::set<std::string> &out);
 void myteam_vehicle_heal_entrants(const myteam_heal::Load &load);
 bool myteam_keep_forced(const std::string &label);
 bool myteam_keep_substitute(SwoftyContext *c, uint32_t stat, const std::string &label);
@@ -288,6 +334,12 @@ void session_loader_flow(uint32_t to, const char *name);
 // is ready (part_pool.cpp).
 void part_pool_setup();
 void part_pool_flow(uint32_t to, const char *name);
+// Forgets the session's parsed barrier components as a session unloads or loads, and the material pair overrides as
+// it unloads; logs the parsed barrier components as a session starts and its barrier activity as it ends
+// (hooks/physics_ops.cpp).
+void physics_ops_flow(uint32_t to, const char *name);
+// Logs the barrier components woken since the last tick, the first few of a session (hooks/physics_ops.cpp).
+void physics_ops_tick();
 // Finds the route record behind the load-stall report's front end boot route section (boot_route.cpp).
 void boot_route_setup();
 void tyre_models_tick();
@@ -370,6 +422,8 @@ bool session_host_message(const char *id, void *reply, void *ctx);
 void session_host_home(void *vm);
 void session_host_exit();
 int session_host_cover_signal();
+// The session plugin's restore of an online career's addon data before its career.loaded; false with no listener.
+bool session_host_career_restore(const char *career, const char *shared_id);
 void net_trace_setup();
 void udp_ids_setup();
 // Notes an added track's statId for the Swofty Track telemetry packet (udp_ids.cpp).

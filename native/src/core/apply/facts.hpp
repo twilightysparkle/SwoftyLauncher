@@ -10,7 +10,7 @@
 //
 // Mode: the current game mode's row label (game_modes.<ModeChampionship|ModeTimeTrial|GameMode>_N
 // _metadata_, held as a char * at +0x278 of the mode object GameModeContext +0x88 points at) maps to
-// an events::Mode name. A label not listed is unknown, never grand_prix.
+// an events::Mode name. A label not listed is unknown, never grand_prix; career_<n>_online is an online career.
 //
 // Session: the game's session id (championship::Session +0x08; the enum of docs/std/systems/
 // sessions.md, 1..18) maps to a SessionType and the session's own name. A weekend that holds a sprint
@@ -37,8 +37,11 @@ inline std::string mode_of(std::string_view game_mode)
     auto ends = [&](std::string_view s) {
         return game_mode.size() >= s.size() && game_mode.substr(game_mode.size() - s.size()) == s;
     };
-    if (ends("_online"))
-        return "unknown";
+    if (ends("_online")) {
+        std::string_view year = game_mode.size() > 14 ? game_mode.substr(7, game_mode.size() - 14) : std::string_view();
+        bool digits = !year.empty() && year.find_first_not_of("0123456789") == std::string_view::npos;
+        return starts("career_") && digits ? "online_career" : "unknown";
+    }
     if (starts("my_team_career_"))
         return "my_team";
     if (starts("driver_career_") || (starts("career_") && game_mode.size() == 9))
@@ -56,7 +59,7 @@ inline ModeKind mode_kind(bool context, bool holder, std::string_view mode)
         return ModeKind::unknown;
     if (mode == "time_trial")
         return ModeKind::time_trial;
-    if (mode == "my_team" || mode == "driver_career")
+    if (mode == "my_team" || mode == "driver_career" || mode == "online_career")
         return ModeKind::career;
     if (mode == "grand_prix" || mode == "split_screen" || mode == "story" || mode == "f1_world")
         return ModeKind::other;

@@ -55,6 +55,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/14463adc0.c;xref:0x14463b762",
    "notes": "V11212 Registry = [self+0xe8]+0x30 stored at self+0x120; if not locked and room: entry {offset=size+0x50, fn 0x14463d0d0 x2}, size+=0x80, index -> self+0x128 else -1."
+  },
+  {
+   "date": "2026-12-07",
+   "verifier": "rp-v1",
+   "kind": "func",
+   "item": "Game_RacingVehicles_Initialise",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14463adc0.c;xref:0x14463bb91,0x14463c5a6,0x14463bc2b,0x14463bc33,0x14463c644,0x14463b784,0x14463b788,0x14463b7c9,0x14463b7d1,0x14463b7d8",
+   "notes": "V220040 VFX manager 0x3bf60 bytes stored at module+0xe0; mgr+0x5a0..+0x5ac copied from .rdata 0x145bf6850 = 1.0, 0.2, 2.2, 0.17; +0x24755..+0x24757 = 1. Library = [[module+0xe8]+0x30] cached at module+0x120; MECHANICS entry: offset = lib+8 + 0x50, lib+8 += 0x80, index at module+0x128. Other [reg+0x5a0] stores exist in 4 other car functions (0x144628190, 0x1445f24c0, 0x14468f4d0, 0x1446a39a0) on objects not identified as the manager, so 'written once' is agreed only for this type"
   }
  ],
  "proofs": []

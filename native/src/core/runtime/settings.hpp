@@ -15,6 +15,9 @@ bool settings_mfd_step(size_t row, int dir);
 std::string settings_addon(const void *from, std::string &dll);
 // True when the addon with that id is enabled in the current launch profile (native or data-only).
 bool settings_addon_on(const char *id);
+// 1 when the addon lists a native module in settings.json, 0 when it lists none (data only), -1 when settings.json
+// is not loaded or does not list it.
+int settings_addon_native(const char *id);
 int settings_get(const char *id, uint32_t type, SwoftySettingValue *out);
 int settings_watch(const char *id, SwoftySettingFn fn, void *user);
 bool settings_command(uint32_t hash);

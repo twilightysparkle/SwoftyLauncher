@@ -189,6 +189,8 @@ export default {
             { text: "Cars", link: "/std/systems/cars", icon: "file" },
             { text: "Car physics and handling", link: "/std/systems/car-physics", icon: "file" },
             { text: "Failures, damage and retiring", link: "/std/systems/failures", icon: "file" },
+            { text: "Contacts and impulses", link: "/std/systems/contacts", icon: "file" },
+            { text: "Physics materials and props", link: "/std/systems/physics", icon: "file" },
             { text: "Liveries", link: "/std/systems/liveries", icon: "file" },
             { text: "Teams", link: "/std/systems/teams", icon: "file" },
             { text: "Garage art", link: "/std/systems/garage", icon: "file" },

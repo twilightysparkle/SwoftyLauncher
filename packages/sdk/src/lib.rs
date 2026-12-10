@@ -39,7 +39,7 @@ pub use career_content::{
     CAREER_CONTENT_MODEL_2026, CAREER_CONTENT_MY_TEAM, CAREER_CONTENT_OFF, CAREER_CONTENT_QUEUED,
     EVENT_CAREER_CONTENT_PRESSED, SwoftyCareerContent, SwoftyCareerContentDesc, SwoftyCareerContentInfo,
 };
-pub use career_saves::{CAREER_SAVES_VERSION, SwoftyCareerSaves, SwoftyText};
+pub use career_saves::{CAREER_DATA_REPLACE, CAREER_SAVES_VERSION, SwoftyCareerSaves, SwoftyText};
 pub use career_wizard::{
     CAREER_WIZARD_CHOICES_VERSION, SwoftyCareerWizard, SwoftyCareerWizardChoices, SwoftyWizardChoice,
 };

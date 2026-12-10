@@ -191,6 +191,8 @@ inline std::size_t row_keys(const std::string &table)
         {"drs.drs_allowed_lap", 8},
         {"leaderboards", 3},
         {"game_setup.branding", 90},
+        {"game_modes", 187},
+        {"championships", 87},
         {"options_system.options.multiplayer.options_folder_2.option[_metadata_=category]", 8}};
     auto it = sizes.find(table);
     return it == sizes.end() ? 16 : it->second;

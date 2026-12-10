@@ -563,7 +563,7 @@ class Resolver:
         content = c.get('content') or []
         for k, v in sel.items():
             if k == 'mode':
-                ok = c.get('mode') == v
+                ok = c.get('mode') == v or (v == 'driver_career' and c.get('mode') == 'online_career')
             elif k == 'content':
                 ok = v in content
             elif k == 'content_exact':

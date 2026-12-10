@@ -101,6 +101,7 @@ fn session(phase: Phase, host: bool) -> SessionState {
         last_error: None,
         launch: None,
         content: RoomContent::default(),
+        career: None,
         steps: Vec::new(),
         progress: None,
         problem: None,
@@ -1226,11 +1227,14 @@ mod room_fit {
         let host = print("sha256:h1");
         assert!(!fix.holds(None, t0), "an older module sends no host print");
         assert!(!fix.due(None, false));
-        assert!(fix.holds(Some(&host), t0));
-        assert!(fix.due(Some(&host), false));
-        assert!(!fix.due(Some(&host), true), "not once the room's game started");
+        assert!(fix.holds(Some(host.digest.as_str()), t0));
+        assert!(fix.due(Some(host.digest.as_str()), false));
+        assert!(
+            !fix.due(Some(host.digest.as_str()), true),
+            "not once the room's game started"
+        );
         let progress = fix.begin(&host.digest);
-        assert!(!fix.due(Some(&host), false), "one runs");
+        assert!(!fix.due(Some(host.digest.as_str()), false), "one runs");
         *progress.lock().unwrap() = Progress {
             done: 1,
             total: 3,
@@ -1250,8 +1254,11 @@ mod room_fit {
             )),
             t0,
         );
-        assert!(fix.holds(Some(&host), t0 + SETTLE));
-        assert!(!fix.due(Some(&host), false), "a failure waits for Retry");
+        assert!(fix.holds(Some(host.digest.as_str()), t0 + SETTLE));
+        assert!(
+            !fix.due(Some(host.digest.as_str()), false),
+            "a failure waits for Retry"
+        );
         assert_eq!(
             fix.view(),
             Some(FixView::Failed(FixFailure::Other(
@@ -1260,19 +1267,19 @@ mod room_fit {
         );
         assert!(fix.retry());
         assert!(!fix.retry());
-        assert!(fix.due(Some(&host), false));
+        assert!(fix.due(Some(host.digest.as_str()), false));
         fix.begin(&host.digest);
         fix.finish(Ok(()), t0);
         assert!(
-            fix.holds(Some(&host), t0),
+            fix.holds(Some(host.digest.as_str()), t0),
             "the session takes the room profile first"
         );
-        assert!(!fix.holds(Some(&host), t0 + SETTLE));
+        assert!(!fix.holds(Some(host.digest.as_str()), t0 + SETTLE));
         assert!(
-            fix.holds(Some(&print("sha256:h2")), t0 + Duration::from_secs(5)),
+            fix.holds(Some("sha256:h2"), t0 + Duration::from_secs(5)),
             "the host changed"
         );
-        assert!(fix.due(Some(&print("sha256:h2")), false));
+        assert!(fix.due(Some("sha256:h2"), false));
         assert_eq!(fix.view(), None, "nothing to show once it is done");
     }
 
@@ -2480,5 +2487,506 @@ mod career {
         for said in ["Two Player Career", "private", "invite code", "both need F1 25"] {
             assert!(about.contains(said), "the page says {said:?}");
         }
+    }
+}
+
+mod career_sets {
+    use std::collections::BTreeMap;
+    use std::time::Instant;
+
+    use serde_json::json;
+    use swofty_core::online::multiplayer::types::{
+        Career, CareerKind, CareerProfile, CareerTerms, F1_2026_ADDON, HostPrint, LaunchAsk,
+        MY_TEAM_EXISTING_ADDON, PROGRESSIVE_ADDON, Phase, SetCandidate, SetUpdate, StepState,
+    };
+
+    use super::super::career::{Careers, Pick, career_meta};
+    use super::super::career_set::{
+        AddonAction, NewCareer, Offered, Owns, Rnd, Seasons, addon_action, career_kind_line, cosmetic_line,
+        dropped_names, kind_blocked, left_out_reason, with_needed,
+    };
+    use super::super::fix::{FixFailure, FixView, Target, patch, seed_sources, target};
+    use super::super::preview::{DIALOGS, career_dialog, fixture, room, room_addons};
+    use super::super::state::RoomDialog;
+    use super::{failed_step, session, step, stepped};
+
+    fn candidate(id: &str, version: &str, registry: Option<&str>) -> SetCandidate {
+        SetCandidate {
+            id: id.into(),
+            name: format!("{id} name"),
+            version: version.into(),
+            registry: registry.map(str::to_owned),
+            builtin: false,
+            cosmetic: false,
+            order: None,
+            options: None,
+        }
+    }
+
+    fn offered(owns: Owns) -> Offered {
+        Offered {
+            owns,
+            seasons: Seasons::of(Some(&semver::Version::new(0, 12, 0)), Vec::new()),
+            base: vec![candidate("x.season", "1.2.0", Some(&"a".repeat(64)))],
+            needed: [F1_2026_ADDON, PROGRESSIVE_ADDON, MY_TEAM_EXISTING_ADDON]
+                .into_iter()
+                .map(|id| (id.to_owned(), candidate(id, "0.12.0", Some(&"b".repeat(64)))))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn f1_2026_is_offered_only_to_a_game_that_says_it_owns_the_content() {
+        let yes = offered(Owns::Yes);
+        assert_eq!(kind_blocked(CareerKind::F12026, &yes), None);
+        assert!(
+            kind_blocked(CareerKind::F12026, &offered(Owns::Unknown))
+                .unwrap()
+                .contains("Start F1 25 once"),
+            "unknown until the game has run"
+        );
+        assert_eq!(
+            kind_blocked(CareerKind::F12026, &offered(Owns::No)).as_deref(),
+            Some("You don't own the F1 2026 content.")
+        );
+        assert_eq!(kind_blocked(CareerKind::Standard, &offered(Owns::No)), None);
+        let mut without = yes.clone();
+        without.needed.clear();
+        assert!(
+            kind_blocked(CareerKind::Progressive, &without).is_some(),
+            "no addon to play it with"
+        );
+        assert_eq!(kind_blocked(CareerKind::Standard, &without), None);
+        let mut lacking = yes.clone();
+        lacking.needed.remove(MY_TEAM_EXISTING_ADDON);
+        assert!(
+            kind_blocked(CareerKind::Progressive, &lacking).is_some(),
+            "Progressive can't be played without the addon it requires"
+        );
+        assert_eq!(kind_blocked(CareerKind::F12026, &lacking), None);
+
+        let dir = std::env::temp_dir().join(format!("swofty-owns-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("swofty")).unwrap();
+        assert_eq!(Owns::read(&dir), Owns::Unknown);
+        std::fs::write(dir.join("swofty/entitlements.json"), r#"{"f1_2026": false}"#).unwrap();
+        assert_eq!(Owns::read(&dir), Owns::No);
+        std::fs::write(dir.join("swofty/entitlements.json"), r#"{"f1_2026": true}"#).unwrap();
+        assert_eq!(Owns::read(&dir), Owns::Yes);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_kinds_own_addon_joins_the_set_by_kind_even_when_it_is_off() {
+        let o = offered(Owns::Yes);
+        let ids = |kind| -> Vec<String> {
+            with_needed(kind, &o.base, &o.needed)
+                .into_iter()
+                .map(|c| c.id)
+                .collect()
+        };
+        assert_eq!(ids(CareerKind::Standard), ["x.season"]);
+        assert_eq!(ids(CareerKind::F12026), ["x.season", F1_2026_ADDON]);
+        assert_eq!(
+            ids(CareerKind::Progressive),
+            ["x.season", PROGRESSIVE_ADDON, MY_TEAM_EXISTING_ADDON]
+        );
+        let mut on = o.base.clone();
+        on.push(candidate(PROGRESSIVE_ADDON, "0.11.0", Some(&"c".repeat(64))));
+        let kept = with_needed(CareerKind::Progressive, &on, &o.needed);
+        assert_eq!(kept.len(), 3, "on already: kept as it is");
+        assert_eq!(kept[1].version, "0.11.0");
+
+        let mut form = NewCareer {
+            kind: CareerKind::Progressive,
+            offered: Some(Ok(o.clone())),
+            ..NewCareer::default()
+        };
+        assert_eq!(
+            form.setup(),
+            Some(json!({"start_year": 2008, "single_season": false, "rnd_mode": "real_life"}))
+        );
+        form.rnd = Rnd::Hybrid;
+        form.year = Some(2014);
+        assert_eq!(
+            form.setup(),
+            Some(json!({"start_year": 2014, "single_season": false, "rnd_mode": "hybrid"}))
+        );
+        let mut on_base = o.clone();
+        on_base.base.push(SetCandidate {
+            options: Some(
+                [
+                    ("start_season".to_owned(), json!("2025")),
+                    ("team_moves".to_owned(), json!("follow_driver")),
+                ]
+                .into_iter()
+                .collect(),
+            ),
+            ..candidate(PROGRESSIVE_ADDON, "0.12.0", Some(&"b".repeat(64)))
+        });
+        let on_form = NewCareer {
+            kind: CareerKind::Progressive,
+            year: Some(2014),
+            rnd: Rnd::Hybrid,
+            offered: Some(Ok(on_base)),
+            ..NewCareer::default()
+        };
+        let sent = on_form.candidates().unwrap();
+        let options = sent
+            .iter()
+            .find(|c| c.id == PROGRESSIVE_ADDON)
+            .and_then(|c| c.options.clone())
+            .unwrap();
+        assert_eq!(
+            (
+                &options["start_season"],
+                &options["career_type"],
+                &options["rnd_mode"],
+                &options["team_moves"]
+            ),
+            (
+                &json!("2014"),
+                &json!("progressive"),
+                &json!("hybrid"),
+                &json!("follow_driver")
+            ),
+            "the set holds both players to the career's own Progressive options"
+        );
+        assert!(sent.iter().any(|c| c.id == MY_TEAM_EXISTING_ADDON));
+        form.single = true;
+        form.year = Some(2012);
+        assert_eq!(
+            form.setup(),
+            Some(json!({"start_year": 2012, "single_season": true})),
+            "a single season plays the game's own R&D"
+        );
+        assert_eq!(form.rnd(), None);
+        form.year = Some(1999);
+        assert_eq!(
+            form.year(),
+            Some(2008),
+            "a season the addon doesn't offer isn't sent"
+        );
+        form.kind = CareerKind::Standard;
+        assert_eq!(form.setup(), None);
+        let mut old = o;
+        old.seasons = Seasons::of(Some(&semver::Version::new(0, 11, 0)), vec![2010, 2009, 2010]);
+        let form = NewCareer {
+            kind: CareerKind::Progressive,
+            single: true,
+            offered: Some(Ok(old)),
+            ..NewCareer::default()
+        };
+        assert!(!form.single(), "a single season needs 0.12.0");
+        assert_eq!(form.rnd(), None, "and so does the R&D mode");
+        assert_eq!(form.offer().unwrap().seasons.years, [2009, 2010]);
+    }
+
+    #[test]
+    fn create_waits_for_a_verdict_that_keeps_the_kinds_own_addon() {
+        for (name, blocked) in [("verdict", false), ("verdict-blocked", true)] {
+            let (dialog, form, _) = career_dialog(true, Some(name.into()));
+            assert_eq!(dialog, Some(RoomDialog::NewCareer));
+            assert_eq!(form.create_blocked().is_some(), blocked, "{name}");
+        }
+        assert_eq!(
+            NewCareer::default().create_blocked(),
+            Some(String::new()),
+            "no verdict yet"
+        );
+        for name in DIALOGS {
+            assert!(career_dialog(true, Some((*name).into())).0.is_some(), "{name}");
+            assert!(
+                career_dialog(false, Some((*name).into())).0.is_none(),
+                "{name}: debug only"
+            );
+        }
+        assert!(career_dialog(true, Some("nope".into())).0.is_none());
+        assert_eq!(
+            room_addons(true, Some(std::ffi::OsStr::new("1"))).unwrap().len(),
+            2
+        );
+        assert!(room_addons(false, Some(std::ffi::OsStr::new("1"))).is_none());
+    }
+
+    #[test]
+    fn the_verdict_says_why_each_addon_is_left_out() {
+        let (_, form, _) = career_dialog(true, Some("verdict".into()));
+        let checked = form.checked.unwrap().unwrap();
+        let v = &checked.verdict;
+        let why: Vec<String> = v.left_out.iter().map(|e| left_out_reason(e, v)).collect();
+        assert_eq!(
+            why,
+            [
+                "Not marked for Co-op",
+                "Not on the Addon Browser",
+                "Needs Seats",
+                "Needs Pit Crew"
+            ],
+            "the room server's names for an addon that is off, which neither list holds"
+        );
+        let mut unnamed = v.left_out[3].clone();
+        unnamed.needs_names.clear();
+        assert_eq!(
+            left_out_reason(&unnamed, v),
+            "Needs x.crew",
+            "an older server names none"
+        );
+        let mut odd = v.left_out[0].clone();
+        odd.why = Some("too_new".into());
+        assert_eq!(left_out_reason(&odd, v), "Too new");
+        assert_eq!(
+            cosmetic_line(v).as_deref(),
+            Some("Your cosmetic addon stays yours, and your partner keeps theirs.")
+        );
+    }
+
+    #[test]
+    fn an_update_names_what_it_drops() {
+        let (dialog, _, change) = career_dialog(true, Some("update".into()));
+        assert_eq!(dialog, Some(RoomDialog::CareerAddons));
+        let (_, update): &(Vec<SetCandidate>, SetUpdate) = change.answer().unwrap();
+        assert_eq!(dropped_names(&update.dropped_with_data, update), ["Seats"]);
+        assert_eq!(dropped_names(&["x.gone".into()], update), ["x.gone"]);
+    }
+
+    fn listed(json: serde_json::Value) -> Career {
+        let mut doc = json!({
+            "career_id": "4411", "created_at": 1_000, "updated_at": 5_000, "version": 12,
+            "owner": "u1", "owned": true, "members": [], "room": null,
+        });
+        doc.as_object_mut()
+            .unwrap()
+            .extend(json.as_object().unwrap().clone());
+        serde_json::from_value(doc).unwrap()
+    }
+
+    #[test]
+    fn a_careers_row_names_its_kind_season_and_addons() {
+        let now = 5_000 + 2 * 3600;
+        let progressive = listed(json!({
+            "kind": "progressive", "setup": {"start_year": 2012, "single_season": true},
+            "addons": {"rev": 1, "digest": null, "count": 4, "left_out": 1},
+        }));
+        assert_eq!(
+            career_meta(&progressive, now),
+            "Progressive, 2012 season \u{00b7} 4 addons \u{00b7} Save 12 \u{00b7} Played 2 hours ago"
+        );
+        let whole =
+            listed(json!({"kind": "progressive", "setup": {"start_year": 2010, "single_season": false}}));
+        assert_eq!(career_kind_line(&whole).as_deref(), Some("Progressive from 2010"));
+        let hybrid = listed(json!({"kind": "progressive",
+                                   "setup": {"start_year": 2010, "single_season": false, "rnd_mode": "hybrid"}}));
+        assert_eq!(
+            career_kind_line(&hybrid).as_deref(),
+            Some("Progressive from 2010, hybrid R&D")
+        );
+        let f1_2026 = listed(json!({"kind": "f1_2026", "addons": {"rev": 2, "count": 1}}));
+        assert_eq!(
+            career_meta(&f1_2026, now),
+            "F1 2026 \u{00b7} 1 addon \u{00b7} Save 12 \u{00b7} Played 2 hours ago"
+        );
+        let old = listed(json!({"type": "standard_2025"}));
+        assert_eq!(
+            career_meta(&old, now),
+            "Standard 2025 \u{00b7} Save 12 \u{00b7} Played 2 hours ago"
+        );
+        assert_eq!(
+            career_kind_line(&listed(json!({}))),
+            None,
+            "an older server names none"
+        );
+    }
+
+    #[test]
+    fn a_new_career_room_carries_its_kind_setup_and_set() {
+        let mut careers = Careers::default();
+        let o = offered(Owns::Yes);
+        let cands = with_needed(CareerKind::F12026, &o.base, &o.needed);
+        assert_eq!(
+            careers.new_settings("Co-op".into(), CareerKind::F12026, None, cands.clone()),
+            None,
+            "not before the session module is known to open career rooms"
+        );
+        careers.took(Ok(Vec::new()), Instant::now());
+        let settings = careers
+            .new_settings("Co-op".into(), CareerKind::F12026, None, cands)
+            .unwrap();
+        assert_eq!(settings.kind.as_deref(), Some("f1_2026"));
+        assert_eq!(settings.candidates.as_ref().map(Vec::len), Some(2));
+        careers.asks(Some(&settings));
+        assert_eq!(careers.pick, Pick::New);
+    }
+
+    fn set(rev: u64) -> CareerProfile {
+        CareerProfile {
+            rev,
+            addons: Vec::new(),
+            options: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn a_career_with_a_set_builds_both_games_from_it_and_one_without_plays_as_before() {
+        let print = HostPrint {
+            digest: "sha256:h1".into(),
+            ..HostPrint::default()
+        };
+        let joiner = session(Phase::InLobby, false);
+        assert_eq!(
+            target(Some(&joiner), Some(&print)),
+            Some(Target::Host(print.clone()))
+        );
+        let host = session(Phase::InLobby, true);
+        assert_eq!(
+            target(Some(&host), Some(&print)),
+            None,
+            "the host plays its own profile"
+        );
+
+        let mut terms = host.clone();
+        terms.career = serde_json::from_value(json!({
+            "kind": "progressive", "profile": {"rev": 1, "addons": [], "options": {}},
+            "addons": {"rev": 1, "set": [], "left_out": [{"id": "x.seats", "name": "Seats", "version": "1.0.0",
+                                                         "why": "not_marked"}], "unavailable": []},
+        }))
+        .unwrap();
+        let built = target(Some(&terms), None).unwrap();
+        assert_eq!(
+            built,
+            Target::Career {
+                set: set(1),
+                left_out: vec!["x.seats".into()],
+                host: true
+            }
+        );
+        assert_eq!(built.key(), "career:1");
+        let mut asked = terms.clone();
+        asked.launch = Some(LaunchAsk {
+            seq: 3,
+            row_ids: None,
+            id_addons: 0,
+            setting_addons: 0,
+            restart: false,
+            why: String::new(),
+            direct_start: String::new(),
+            profile: Some(set(2)),
+        });
+        assert_eq!(
+            target(Some(&asked), Some(&print)).unwrap().key(),
+            "career:2",
+            "the ask's set first"
+        );
+        let mut partner = asked.clone();
+        partner.host = false;
+        assert!(
+            matches!(
+                target(Some(&partner), Some(&print)),
+                Some(Target::Career { host: false, .. })
+            ),
+            "in place of the host's addons"
+        );
+        assert_eq!(seed_sources(true, "sw08"), ["sw08", "-room"]);
+        assert_eq!(seed_sources(false, "sw08"), ["-room", "sw08"]);
+
+        let mut set_up = partner.clone();
+        let career: &mut CareerTerms = set_up.career.as_mut().unwrap();
+        career.setup = Some(json!({"start_year": 2014, "single_season": false, "rnd_mode": "hybrid"}));
+        let Some(Target::Career { set: played, .. }) = target(Some(&set_up), Some(&print)) else {
+            panic!("a career target");
+        };
+        assert_eq!(
+            played.options.get(PROGRESSIVE_ADDON).map(|o| (
+                o["start_season"].clone(),
+                o["career_type"].clone(),
+                o["rnd_mode"].clone()
+            )),
+            Some((json!("2014"), json!("progressive"), json!("hybrid"))),
+            "both games play the career's own Progressive options"
+        );
+        set_up.career.as_mut().unwrap().kind = Some("standard_2025".into());
+        assert!(
+            matches!(target(Some(&set_up), None), Some(Target::Career { set, .. }) if set.options.is_empty()),
+            "a kind without its own options"
+        );
+    }
+
+    #[test]
+    fn an_addon_a_career_needs_that_nobody_lists_is_named_on_the_addons_step() {
+        let mut state = stepped(
+            Phase::Connecting("x".into()),
+            false,
+            vec![step("room", "done"), step("addons", "active")],
+        );
+        patch(
+            &mut state,
+            &FixView::Failed(FixFailure::Needs(vec!["Pit Wall 1.0.0".into()])),
+        );
+        let problem = state.steps[1].problem.as_ref().unwrap();
+        assert_eq!(state.steps[1].state, StepState::Failed);
+        assert_eq!(problem.text, "This career needs Pit Wall 1.0.0");
+        assert_eq!(
+            problem.code,
+            super::super::fix::ADDONS_MISSING,
+            "Check again and the Library"
+        );
+        patch(
+            &mut state,
+            &FixView::Failed(FixFailure::Needs(vec!["A 1.0.0".into(), "B 2.0.0".into()])),
+        );
+        assert_eq!(
+            state.steps[1].problem.as_ref().unwrap().text,
+            "This career needs these 2 addons"
+        );
+    }
+
+    #[test]
+    fn a_career_the_room_server_refused_for_an_addon_shows_its_sentence() {
+        let mut careers = Careers::default();
+        careers.took(Ok(Vec::new()), Instant::now());
+        let o = offered(Owns::Yes);
+        let settings = careers
+            .new_settings("Co-op".into(), CareerKind::Standard, None, o.base)
+            .unwrap();
+        careers.asks(Some(&settings));
+        let sentence = "Seats 1.0.0 isn't marked for Co-op any more, so this career can't be played with it.";
+        let state = stepped(
+            Phase::Failed("refused".into()),
+            true,
+            vec![
+                step("room", "done"),
+                failed_step(
+                    "addons",
+                    json!({"code": "coop_addon_not_allowed", "text": sentence, "retry": false}),
+                ),
+            ],
+        );
+        assert_eq!(careers.turned_away(&state).as_deref(), Some(sentence));
+        for name in ["terms-needs", "terms-content-missing", "terms-addon-refused"] {
+            let (state, _) = room(true, Some(std::ffi::OsStr::new(name))).unwrap();
+            let addons = state.steps.iter().find(|s| s.id == "addons").unwrap();
+            assert_eq!(addons.state, StepState::Failed, "{name}");
+            assert!(state.career.is_some(), "{name}");
+        }
+        let (blocked, _) = room(true, Some(std::ffi::OsStr::new("terms-blocked"))).unwrap();
+        assert!(
+            blocked.steps.iter().any(|s| s.warns()),
+            "another member's problem warns"
+        );
+        assert!(fixture("terms-nope").is_none());
+    }
+
+    #[test]
+    fn a_career_rooms_addon_installs_updates_or_shows_it_is_in() {
+        let list = room_addons(true, Some(std::ffi::OsStr::new("1"))).unwrap();
+        let addon = &list[0];
+        assert!(matches!(addon_action(addon, None), AddonAction::Install(_)));
+        assert!(matches!(
+            addon_action(addon, Some(&semver::Version::new(0, 0, 1))),
+            AddonAction::Update(_)
+        ));
+        assert_eq!(
+            addon_action(addon, Some(&semver::Version::new(0, 1, 0))),
+            AddonAction::Installed
+        );
     }
 }

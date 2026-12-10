@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142abfb20.c;xref:0x140bf0554,0x142587c52,0x14254f0a3",
    "notes": "V3425 guard g 0x146079258, removes binding from [+0x10]+0x108..+0x110, vcall +0x60 value, Game_Option_ClampValueIndex (0x142abb3a0), re-applies via 0x142abc3d0; 20 call sites; callers WeeklyGP sim, FrontendSceneCar, Session_SetLapsCompletedPercentage"
+  },
+  {
+   "date": "2026-12-09",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Game_OptionBinding_Detach",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142abfb20.c;decomp:re/decomp/1427b67b0.c;xref:0x1427b6828,0x140bf0554",
+   "notes": "gh:Swofty-Developments Re-read from the decomp: with the options store 0x146079258 set, finds the binding in its option's ([+0x10]) list +0x108..+0x110 and removes it (memmove), reads the value through the option's vcall +0x60, clamps it (Game_Option_ClampValueIndex) and either fires the option's listeners +0xe8..+0xf0 with flag 2 when the index did not change or calls Game_Option_ApplyIndexChange, then 0x142abdb60(option). Game_Network_ApplyOptionRestrictionsOnce 0x1427b67b0 calls it on a 0x38-byte restriction still in its option's list before Game_OptionRestriction_Register. Proto void (void *binding) matches rcx use."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-09",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142abfb20",
+    "target": "0x142abfb20"
+   },
+   "sigcheck": "passed",
+   "digest": "387d4ad24e6207641a0b884b4f4ffd8b82bee32418e48aeb8f115a99724237fb"
+  }
+ ]
 }

@@ -276,6 +276,30 @@ pub fn seed(data: &Path, profile: &str, from: &Location, reason: Reason, now: i6
     })
 }
 
+/// Fills `profile`'s empty launcher store on `copy` from the first of `sources` (other profiles) whose store
+/// holds a profile save, and snapshots the copy in the vault; the source store is only read. A store with
+/// files is never touched. With no source the store stays empty, and the session fills it from the game's own
+/// save as it does any new store. Returns the source it copied from.
+pub fn seed_from_stores(
+    data: &Path,
+    profile: &str,
+    sources: &[&str],
+    copy: crate::install::Source,
+    now: i64,
+) -> Result<(Option<String>, Seeded)> {
+    if has_files(&store_of_copy(data, profile, copy)) {
+        return Ok((None, Seeded::NotEmpty));
+    }
+    for source in sources.iter().filter(|s| **s != profile) {
+        let from = store_of_copy(data, source, copy);
+        if has_files(&from) {
+            let seeded = seed(data, profile, &from, Reason::ImportedProfile, now)?;
+            return Ok((Some((*source).to_owned()), seeded));
+        }
+    }
+    Ok((None, Seeded::NoSource))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Marker {
     pub at: i64,

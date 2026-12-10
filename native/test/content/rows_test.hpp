@@ -132,6 +132,7 @@ void setup_locks_tests();
 void box_videos_tests();
 void points_tests();
 void career_registry_tests(const std::string &regs);
+void online_mode_tests(const std::string &regs);
 void shared_switch_tests(const std::string &regs);
 void id_clash_tests(const std::string &regs);
 void stock_only_tests(const std::string &regs);

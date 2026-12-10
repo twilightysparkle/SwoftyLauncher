@@ -120,6 +120,7 @@ src/core/guards/tracks/track_list_guard.cpp: TrackListGuard guard;
 src/core/guards/tracks/track_select.cpp: TrackSelectGuard guard;
 src/core/guards/tracks/trackinfo_tiles_guard.cpp: TrackInfoTiles guard;
 src/core/hooks/car_live.cpp: static loader::FunctionSet car_levers_core_set{loader::CoreSetId::car_levers, car_levers_mixins, car_levers_commit};
+src/core/hooks/physics_ops.cpp: static loader::FunctionSet physics_core_set{loader::CoreSetId::physics_ops, physics_mixins, physics_commit};
 src/core/loading/game_settings.cpp: static loader::FunctionSet loading_core_set{loader::CoreSetId::loading, loading_mixins, loading_commit};
 src/core/services/lap_host.cpp: static loader::FunctionSet lap_host_core_set{loader::CoreSetId::lap_host, lap_host_mixins, lap_host_commit};
 src/core/testing/save_sandbox.cpp: static loader::FunctionSet save_sandbox_core_set{loader::CoreSetId::save_sandbox, save_sandbox_mixins, save_sandbox_commit};
@@ -155,6 +156,7 @@ src/core/hooks/game_points.hpp: static inline Probe probe;
 src/core/hooks/hooks.cpp: RecordFn records_fn;
 src/core/hooks/session_flags.hpp: static inline Env deps;
 src/core/hooks/session_flags.cpp: guards::SiteGuard guard{guards::CoreSetId::garage_exit,
+src/core/hooks/session_flags.cpp: guards::SiteGuard place_guard{guards::CoreSetId::rolling_start,
 src/core/hooks/session_points.hpp: static inline Env env;
 src/core/hooks/session_points.hpp: static inline GameOps ops;
 src/core/hud/toast.cpp: LapToasts toasts;

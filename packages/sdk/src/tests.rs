@@ -2,9 +2,10 @@ use super::*;
 
 #[test]
 fn career_saves_table_matches_header() {
-    assert_eq!(std::mem::size_of::<SwoftyCareerSaves>(), 80);
+    assert_eq!(std::mem::size_of::<SwoftyCareerSaves>(), 104);
     assert_eq!(std::mem::offset_of!(SwoftyCareerSaves, describe), 32);
     assert_eq!(std::mem::offset_of!(SwoftyCareerSaves, missing), 72);
+    assert_eq!(std::mem::offset_of!(SwoftyCareerSaves, data_import), 96);
     let header = include_str!("../include/swofty_api.h");
     assert!(header.contains(&format!(
         "#define SWOFTY_CAREER_SAVES_VERSION {CAREER_SAVES_VERSION}"
@@ -15,6 +16,8 @@ fn career_saves_table_matches_header() {
         "int (*need)(const char *addon, const char *range, const char *why);",
         "int (*data_set)(const char *career, const char *addon, uint32_t version, SwoftyText json);",
         "int (*missing)(char *json, size_t cap, size_t *len);",
+        "int (*data_import)(const char *career, SwoftyText json, uint32_t flags);",
+        "#define SWOFTY_CAREER_DATA_REPLACE 1u",
         "SWOFTY_EXPORT const SwoftyCareerSaves *SwoftyCoreCareerSaves(void);",
     ] {
         assert!(header.contains(field), "{field}");

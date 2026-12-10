@@ -11,8 +11,12 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::edits::{CareerEdits, EditOp};
 use super::fingerprint::{self, Fingerprint};
-use super::types::{Career, FixStep, GameStatus, HostPrint, RoomSettings, RoomSummary, SessionState};
+use super::types::{
+    Career, FixStep, GameStatus, HostPrint, RoomSettings, RoomSummary, SessionState, SetCandidate, SetUpdate,
+    SetVerdict,
+};
 use crate::catalog::{self, Addon};
 use crate::install::Game;
 use crate::online::modules::library::{Hooks, Library};
@@ -249,11 +253,77 @@ fn listed_careers(listed: Vec<Value>) -> Vec<Career> {
         .collect()
 }
 
+/// The room server's verdict on a career set made from `candidates`: what it uses and what it leaves out.
+pub fn check_set(token: &str, candidates: &[SetCandidate]) -> Result<SetVerdict, String> {
+    read(
+        "careers.check",
+        json!({ "token": token, "candidates": candidates }),
+    )
+}
+
+/// Records a new set for the saved career `career_id` from `candidates`, or with `dry_run` only says what it
+/// would be. The room server refuses anyone but the player who started it, and a career a room has open.
+pub fn update_set(
+    token: &str,
+    career_id: &str,
+    candidates: &[SetCandidate],
+    dry_run: bool,
+) -> Result<SetUpdate, String> {
+    read(
+        "careers.update_addons",
+        json!({ "token": token, "career_id": career_id, "candidates": candidates, "dry_run": dry_run }),
+    )
+}
+
+/// The addons the Addon Browser holds for career rooms only, as the room server lists them to an account that
+/// may play them, with download links of their own.
+pub fn room_addons(token: &str) -> Result<Vec<Addon>, String> {
+    let listed: Value = Api::new(token)
+        .get_json("/v1/mp/coop/addons?game=f1_25")
+        .map_err(|e| e.message)?;
+    catalog::parse(&listed.to_string()).ok_or_else(|| "the room server's addon list doesn't read".to_owned())
+}
+
 /// Deletes a career the signed-in player started. The server refuses anyone else, and the error is its sentence.
 pub fn delete_career(token: &str, career_id: &str) -> Result<(), String> {
     call(
         "careers.delete",
         json!({ "token": token, "career_id": career_id }),
+    )
+    .map(|_| ())
+}
+
+/// The batches of edits the room server holds for a career, for any of its members.
+pub fn career_edits(token: &str, career_id: &str) -> Result<CareerEdits, String> {
+    read(
+        "careers.cme.list",
+        json!({ "token": token, "career_id": career_id }),
+    )
+}
+
+/// Queues `ops` for the career's next load, made over its save `base_version`, and answers the batch's number. The
+/// room server takes them from the player who started the career only, and refuses them when the career was saved
+/// since `base_version`; the error is its sentence.
+pub fn queue_career_edits(
+    token: &str,
+    career_id: &str,
+    base_version: u64,
+    ops: &[EditOp],
+) -> Result<u64, String> {
+    let answer = call(
+        "careers.cme.add",
+        json!({ "token": token, "career_id": career_id, "base_version": base_version, "ops": ops }),
+    )?;
+    answer["seq"]
+        .as_u64()
+        .ok_or_else(|| "the room server didn't say which batch it queued".to_owned())
+}
+
+/// Drops a batch no game has applied yet. The room server takes this from the player who started the career only.
+pub fn drop_career_edits(token: &str, career_id: &str, seq: u64) -> Result<(), String> {
+    call(
+        "careers.cme.drop",
+        json!({ "token": token, "career_id": career_id, "seq": seq }),
     )
     .map(|_| ())
 }
@@ -856,6 +926,97 @@ mod tests {
         assert_eq!(resumed["public"], json!(false), "a career room is never listed");
         let read: RoomSettings = serde_json::from_value(serde_json::to_value(&race).unwrap()).unwrap();
         assert_eq!((read.mode, read.career_id), (RoomMode::Race, None));
+    }
+
+    #[test]
+    fn a_new_career_room_sends_its_kind_setup_and_candidates_and_reads_the_rooms_terms() {
+        use super::super::types::{Career, CareerKind, LaunchAsk, SetCandidate};
+        let candidate = SetCandidate {
+            id: "x.season".into(),
+            name: "Season".into(),
+            version: "1.2.0".into(),
+            registry: Some("a".repeat(64)),
+            builtin: false,
+            cosmetic: false,
+            order: Some(1),
+            options: None,
+        };
+        let new = RoomSettings::new_career(
+            Some("Co-op".into()),
+            CareerKind::Progressive,
+            Some(json!({"start_year": 2012, "single_season": true})),
+            vec![candidate],
+        );
+        let sent = serde_json::to_value(&new).unwrap();
+        assert_eq!(sent["kind"], json!("progressive"));
+        assert_eq!(sent["setup"]["start_year"], json!(2012));
+        assert_eq!(
+            sent["candidates"],
+            json!([{"id": "x.season", "name": "Season", "version": "1.2.0", "registry": "a".repeat(64), "order": 1}])
+        );
+        assert!(sent.get("career_id").is_none());
+        let resumed = serde_json::to_value(RoomSettings::career(None, Some("4411".into()))).unwrap();
+        assert!(resumed.get("kind").is_none(), "a resume takes the career's kind");
+
+        let listed: Career = serde_json::from_value(json!({
+            "career_id": "4411", "created_at": 1, "updated_at": 2, "version": 3, "owner": "u1", "owned": true,
+            "members": [], "room": null, "kind": "f1_2026", "setup": null,
+            "addons": {"rev": 2, "digest": null, "count": 5, "left_out": 1}, "cme_pending": 0,
+        }))
+        .unwrap();
+        assert_eq!(CareerKind::of(listed.kind.as_deref()), Some(CareerKind::F12026));
+        assert_eq!(
+            listed.addons.as_ref().map(|a| (a.rev, a.count, a.left_out)),
+            Some((2, 5, 1))
+        );
+        let old: Career = serde_json::from_value(json!({
+            "career_id": "4058973787346496", "created_at": 1, "updated_at": 2, "version": 3, "owner": "u1",
+            "owned": true, "members": [], "room": null, "type": "standard_2025",
+        }))
+        .unwrap();
+        assert_eq!(old.kind.as_deref(), Some("standard_2025"));
+        assert_eq!(old.addons, None, "a career from before sets has none");
+        assert_eq!(CareerKind::of(None), Some(CareerKind::Standard));
+
+        let base = || {
+            json!({"phase": {"phase": "in_lobby"}, "host": false, "members": [], "mismatches": [],
+                   "lobby_connected": true, "content": {"host": null, "owns_f1_2026": {}}})
+        };
+        let mut state = base();
+        state["career"] = json!({
+            "kind": "progressive", "setup": null, "needs": null, "plan": true,
+            "addons": {"rev": 1, "digest": null, "set": [{"id": "x.season", "name": "Season", "version": "1.2.0"}],
+                       "left_out": [{"id": "x.seats", "name": "Seats", "version": "1.0.0", "why": "not_marked"},
+                                    {"id": "x.moves", "name": "Moves", "version": "1.0.0", "why": "needs",
+                                     "needs": ["x.team"], "needs_names": ["Team"]}],
+                       "unavailable": []},
+            "profile": {"rev": 1, "addons": [{"id": "x.season", "name": "Season", "version": "1.2.0",
+                        "registry": null, "order": 0, "builtin": false}], "options": {}},
+            "cosmetic": [], "problems": [{"member": "u2", "name": "Ana", "me": true, "lack": "addons_differ",
+                         "text": "Ana needs Season 1.2.0"}], "refused": [],
+        });
+        state["launch"] = json!({
+            "seq": 4, "id_addons": 0, "setting_addons": 0, "restart": false, "why": "for the room",
+            "direct_start": "lobby", "profile": state["career"]["profile"].clone(),
+        });
+        let view = View::read(json!({ "state": state })).unwrap();
+        let career = view.state.career.as_ref().expect("a career room's terms");
+        assert_eq!(career.left_out(), ["x.seats", "x.moves"]);
+        let moves = &career.addons.as_ref().unwrap().left_out[1];
+        assert_eq!(
+            (moves.needs.as_slice(), moves.needs_names.as_slice()),
+            (["x.team".to_owned()].as_slice(), ["Team".to_owned()].as_slice())
+        );
+        assert_eq!(career.problems[0].text, "Ana needs Season 1.2.0");
+        let ask: &LaunchAsk = view.state.launch.as_ref().unwrap();
+        assert_eq!(ask.profile.as_ref().map(|p| p.rev), Some(1));
+        let mut odd = base();
+        odd["career"] = json!("not an object");
+        let older = View::read(json!({ "state": odd })).unwrap();
+        assert!(
+            older.state.career.is_none(),
+            "terms that don't read leave the state readable"
+        );
     }
 
     #[test]

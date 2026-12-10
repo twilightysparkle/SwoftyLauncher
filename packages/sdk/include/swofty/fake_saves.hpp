@@ -2,6 +2,7 @@
 #pragma once
 #include <map>
 #include <string>
+#include <vector>
 #include <swofty/systems/career.hpp>
 
 // A host stand-in for the core's career saves table (SwoftyCareerSaves): the career index and the per-career addon data
@@ -28,9 +29,10 @@ public:
 
     void install()
     {
-        table_ = {SWOFTY_CAREER_SAVES_VERSION, &Saves::available, &Saves::index, &Saves::current,
-                  &Saves::describe,            &Saves::need,      &Saves::data_get, &Saves::data_set,
-                  &Saves::data_remove,         &Saves::missing};
+        table_ = {SWOFTY_CAREER_SAVES_VERSION, &Saves::available, &Saves::index,       &Saves::current,
+                  &Saves::describe,            &Saves::need,      &Saves::data_get,    &Saves::data_set,
+                  &Saves::data_remove,         &Saves::missing,   &Saves::data_list,   &Saves::data_export,
+                  &Saves::data_import};
         career::detail::set_saves_table(&table_);
     }
 
@@ -170,6 +172,56 @@ private:
     static int data_remove(const char *career, const char *addon)
     {
         self()->data_.erase(key(career, addon));
+        return SWOFTY_ASSET_OK;
+    }
+
+    static std::vector<std::string> addons_of(const std::string &career)
+    {
+        std::vector<std::string> out;
+        std::string prefix = career + "|";
+        for (auto &[k, v] : self()->data_)
+            if (k.compare(0, prefix.size(), prefix) == 0)
+                out.push_back(k.substr(prefix.size()));
+        return out;
+    }
+
+    static int data_list(const char *career, char *out, size_t cap, size_t *len)
+    {
+        json::Value list = json::Value::array();
+        for (auto &a : addons_of(career))
+            list.push_back(json::Value(a));
+        return copy(json::dump(list), out, cap, len);
+    }
+
+    static int data_export(const char *career, char *out, size_t cap, size_t *len)
+    {
+        json::Value all = json::Value::object();
+        for (auto &a : addons_of(career)) {
+            auto &[version, text] = self()->data_[key(career, a.c_str())];
+            all[a] = json::Value::object({{"version", json::Value(int64_t(version))}, {"data", json::parse(text)}});
+        }
+        return copy(json::dump(all), out, cap, len);
+    }
+
+    static int data_import(const char *career, SwoftyText text, uint32_t flags)
+    {
+        Saves *s = self();
+        if (!s->careers_.count(career))
+            return SWOFTY_REFUSED;
+        json::Error e;
+        json::Value v = json::parse(std::string_view(text.data, text.size), &e);
+        const json::Object *o = e.ok() ? v.if_object() : nullptr;
+        if (!o)
+            return SWOFTY_ASSET_INVALID;
+        for (auto &[addon, entry] : *o)
+            if (addon.empty() || !entry["version"].is_int() || !entry.contains("data"))
+                return SWOFTY_ASSET_INVALID;
+        if (flags & SWOFTY_CAREER_DATA_REPLACE)
+            for (auto &a : addons_of(career))
+                if (!o->contains(a))
+                    s->data_.erase(key(career, a.c_str()));
+        for (auto &[addon, entry] : *o)
+            s->data_[key(career, addon.c_str())] = {uint32_t(entry["version"].as_int()), json::dump(entry["data"])};
         return SWOFTY_ASSET_OK;
     }
 

@@ -3,6 +3,7 @@
 //! plays ([`fingerprint`]).
 
 pub mod client;
+pub mod edits;
 pub mod fingerprint;
 pub mod matching;
 pub mod types;

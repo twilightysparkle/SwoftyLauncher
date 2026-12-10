@@ -929,13 +929,15 @@ static void test_driver_name()
         a.put<uintptr_t>(t + D::table_vec + 8, vec + 16 * n);
         return vec;
     };
-    auto record = [&](uintptr_t vec, unsigned id, const char *name) {
-        uintptr_t r = a.alloc(0x100);
+    auto record = [&](uintptr_t vec, unsigned id, const char *name, const char *code = nullptr) {
+        uintptr_t r = a.alloc(0x300);
         a.put<uintptr_t>(r + D::record_name, str(name));
+        if (code)
+            a.put<uintptr_t>(r + D::record_initials, str(code));
         a.put<uintptr_t>(vec + 16 * id + D::slot_record, r);
     };
-    record(table(0, 4), 3, "Nico H\xc3\xbclkenberg");
-    record(table(2, 2), 1, "Sergio P\xc3\xa9rez");
+    record(table(0, 4), 3, "Nico H\xc3\xbclkenberg", "HUL");
+    record(table(2, 2), 1, "Sergio P\xc3\xa9rez", "PER");
 
     live.update(2.0);
     char out[64];
@@ -950,11 +952,35 @@ static void test_driver_name()
     CHECK(live.read_driver_name(2, out, 2) && !std::strcmp(out, "N"));
     CHECK(!live.read_driver_name(2, out, 1));
 
+    CHECK(live.read_driver_name_code(2, out, sizeof out) && !std::strcmp(out, "HUL"));
+    CHECK(live.read_driver_name_code(1, out, sizeof out) && !std::strcmp(out, "PER"));
+    CHECK(live.read_driver_name_code(2, out, 4) && !std::strcmp(out, "HUL"));
+    CHECK(!live.read_driver_name_code(2, out, 3));          // no room for the whole code
+    CHECK(!live.read_driver_name_code(0, out, sizeof out)); // a human has no driver record
+    CHECK(!live.read_driver_name_code(3, out, sizeof out) && !live.read_driver_name_code(9, out, sizeof out));
+    CHECK(!live.read_driver_name_code(40, out, sizeof out) && !live.read_driver_name_code(2, out, 1));
+
     // Bit 7 of the participant flags on vehicle 2 takes the player name; bit 6 alone does not.
     uintptr_t p2 = a.get<uintptr_t>(parts + 8 * 2);
     a.put<uint8_t>(p2 + D::participant_flags, 0xc0);
     CHECK(live.read_driver_name(2, out, sizeof out) && !std::strcmp(out, "Marcel"));
     a.put<uint8_t>(p2 + D::participant_flags, 0x40);
+
+    // A record without initials, an empty string, a long string and a control character: no code.
+    {
+        uintptr_t r2 = a.get<uintptr_t>(a.get<uintptr_t>(es + D::sets + 0 * D::set_stride) + D::table_vec) + 16 * 3;
+        uintptr_t rec = a.get<uintptr_t>(r2 + D::slot_record);
+        a.put<uintptr_t>(rec + D::record_initials, str(""));
+        CHECK(!live.read_driver_name_code(2, out, sizeof out));
+        a.put<uintptr_t>(rec + D::record_initials, str("ABCDEFGHIJ"));
+        CHECK(!live.read_driver_name_code(2, out, sizeof out));
+        a.put<uintptr_t>(rec + D::record_initials, str("A\tB"));
+        CHECK(!live.read_driver_name_code(2, out, sizeof out));
+        a.put<uintptr_t>(rec + D::record_initials, 0);
+        CHECK(!live.read_driver_name_code(2, out, sizeof out));
+        a.put<uintptr_t>(rec + D::record_initials, str("HUL"));
+        CHECK(live.read_driver_name_code(2, out, sizeof out));
+    }
 
     // Past the end of the driver table, an empty slot, a control character: no name.
     a.put<uint32_t>(ents + D::entrant_ref, (4u << 16) | 0);
@@ -974,7 +1000,7 @@ static void test_driver_name()
     off.on[G_DRIVER_NAMES] = false;
     Live gated(w.mem(), w.s, off);
     gated.update(0.0);
-    CHECK(!gated.read_driver_name(1, out, sizeof out));
+    CHECK(!gated.read_driver_name(1, out, sizeof out) && !gated.read_driver_name_code(1, out, sizeof out));
     a.put<uintptr_t>(vh + D::participants + 8, parts + 8 * 5);
     CHECK(live.read_driver_name(1, out, sizeof out));
     a.put<uint32_t>(w.s.vehicle_count, 0);

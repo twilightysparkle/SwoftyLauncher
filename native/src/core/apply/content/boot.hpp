@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/apply/content/career_rows.hpp"
+#include "core/apply/content/mode_rows.hpp"
 #include "core/apply/content/drs.hpp"
 #include "core/apply/content/points.hpp"
 #include "core/apply/content/box_assets_lower.hpp"
@@ -51,7 +52,8 @@ inline constexpr const char *ROW_REGISTRIES[] = {"engine_sound",
                                                  "session.points",
                                                  "content.package",
                                                  "career.rnd.tree",
-                                                 "career.market"};
+                                                 "career.market",
+                                                 "career.mode"};
 
 inline Lookup store_lookup(registry::Store &st, std::map<std::string, Value> &keep)
 {
@@ -83,6 +85,16 @@ inline std::vector<std::string> in_load_order(registry::Store &st, const std::st
         return ra != rb ? ra < rb : a < b;
     });
     return ids;
+}
+
+// Whether the boot lowers a row registry's record: career.mode lowers its online career records only (the other mode
+// records apply nothing).
+inline bool lowers(registry::Store &st, const std::string &reg, const std::string &id)
+{
+    if (reg != "career.mode")
+        return true;
+    registry::Record r = st.get(reg, id);
+    return r.status == registry::Status::ok && online_mode_record(r.value);
 }
 
 inline WearCtx wear_context(registry::Store &st, const Lookup &lookup)
@@ -331,6 +343,9 @@ struct Expansion {
     // looked at).
     bool own_worlds = false;
     box_world::WorldTracks world_tracks;
+    // The content this game has shown it owns (swofty\entitlements.json), for a career.mode record's needs.
+    std::set<std::string> owned_content;
+    ModeClaims mode_claims;
 };
 
 // The runtime twin of the build's virtual-list step (packages/core/src/games/f1_25/game_db/virtual_lists.rs) for content.package lists
@@ -739,8 +754,10 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
             std::string owner = addon_of(id);
             if (skip.count(owner))
                 continue;
-            Plan plan;
             std::string r = reg;
+            if (r == "career.mode" && !online_mode_record(*rec))
+                continue;
+            Plan plan;
             if (r == "engine_sound")
                 lower_engine_sound(id, *rec, plan);
             else if (r == "vehicle.package")
@@ -788,6 +805,8 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
                 lower_rnd_tree(id, *rec, read, plan);
             else if (r == "career.market")
                 lower_market(id, *rec, lookup, read, refs, plan);
+            else if (r == "career.mode")
+                lower_online_mode(id, *rec, read, x.owned_content, x.mode_claims, plan);
             else
                 lower_package(id, *rec, lookup, plan, stat, &wear.person_driver, read, &refs.constructor_team, &dropped,
                               x.box_worlds, x.own_worlds, x.world_tracks ? &x.world_tracks : nullptr);

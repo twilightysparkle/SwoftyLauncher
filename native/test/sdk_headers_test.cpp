@@ -33,6 +33,8 @@
 #include <swofty/systems/ai.hpp>
 #include <swofty/systems/career.hpp>
 #include <swofty/systems/cars.hpp>
+#include <swofty/systems/contacts.hpp>
+#include <swofty/systems/physics.hpp>
 #include <swofty/systems/content.hpp>
 #include <swofty/systems/drivers.hpp>
 #include <swofty/systems/liveries.hpp>
@@ -889,6 +891,20 @@ static int fake_current(int32_t *car, int32_t *camera)
     return SWOFTY_ASSET_OK;
 }
 static int fake_available() { return g_active; }
+static int g_returned = -1, g_lifted = 0;
+static int fake_garage_return(uint32_t car)
+{
+    if (car != 7)
+        return SWOFTY_REFUSED;
+    g_returned = 7;
+    return SWOFTY_ASSET_OK;
+}
+static int fake_restriction_lift(uint32_t bits, int lifted)
+{
+    g_lifted = lifted ? g_lifted | int(bits) : g_lifted & ~int(bits);
+    return SWOFTY_ASSET_OK;
+}
+static int fake_restrictions_lifted() { return g_lifted; }
 
 static int fake_owned(const char *name)
 {
@@ -936,7 +952,10 @@ static void session_operations()
                          fake_exit_held,
                          fake_clock_pause,
                          fake_clock_resume,
-                         fake_clock_paused};
+                         fake_clock_paused,
+                         fake_garage_return,
+                         fake_restriction_lift,
+                         fake_restrictions_lifted};
     CHECK(sessions::disqualify(car) == sessions::Result::unavailable);
     swofty::detail::set_session_ops_table(&ops);
     CHECK(sessions::disqualify(cars::live::Car(2)) == sessions::Result::ok);
@@ -959,6 +978,21 @@ static void session_operations()
     CHECK(swofty::pitlane::hold_garage_exit(false) == sessions::Result::ok && !swofty::pitlane::garage_exit_held());
     CHECK(sessions::clock::pause() == sessions::Result::ok && sessions::clock::paused());
     CHECK(sessions::clock::resume() == sessions::Result::ok && !sessions::clock::paused());
+    namespace pit = swofty::pitlane;
+    CHECK(pit::return_to_garage(7) == sessions::Result::ok && g_returned == 7);
+    CHECK(pit::return_to_garage(4) == sessions::Result::blocked);
+    CHECK(pit::lift_restriction(pit::Restriction::no_flying_lap, true) == sessions::Result::ok &&
+          pit::restriction_lifted(pit::Restriction::no_flying_lap) &&
+          !pit::restriction_lifted(pit::Restriction::no_return_to_garage));
+    CHECK(pit::lift_restriction(pit::Restriction::no_flying_lap, false) == sessions::Result::ok &&
+          !pit::restriction_lifted(pit::Restriction::no_flying_lap));
+    ops.version = 3;
+    CHECK(pit::return_to_garage(7) == sessions::Result::unavailable &&
+          pit::lift_restriction(pit::Restriction::no_return_to_garage, true) == sessions::Result::unavailable &&
+          !pit::restriction_lifted(pit::Restriction::no_return_to_garage));
+    ops.version = SWOFTY_SESSION_OPS_VERSION;
+    static_assert(sizeof(pit::events::GarageLeave) == 276 && offsetof(pit::events::GarageLeave, place) == 19 &&
+                  pit::events::GarageLeave::version == 2);
     CHECK(sessions::set_control(car, sessions::Control::ai) == sessions::Result::ok && g_mode == 1);
     g_flags = 1;
     auto st = car.control();

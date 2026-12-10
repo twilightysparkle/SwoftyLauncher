@@ -6,10 +6,17 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 
 use serde_json::{Value, json};
+use swofty_core::catalog::{self, Addon};
 use swofty_core::online::multiplayer::client::state_of;
-use swofty_core::online::multiplayer::types::{Career, RoomSummary, SessionState};
+use swofty_core::online::multiplayer::types::{
+    Career, CareerKind, F1_2026_ADDON, MY_TEAM_EXISTING_ADDON, PROGRESSIVE_ADDON, RoomSummary, SessionState,
+    SetCandidate, SetEntry, SetUpdate, SetVerdict,
+};
 
+use super::career_edits::CareerEditor;
+use super::career_set::{Checked, NewCareer, Offered, Owns, Rnd, Seasons, SetChange};
 use super::model::Mark;
+use super::state::RoomDialog;
 use super::tracker::Here;
 
 /// Names a saved `session.state` answer, or one of [`FIXTURES`] by name. A `steward_url` beside its state stands
@@ -25,6 +32,238 @@ pub(super) const CAREERS_ENV: &str = "SWOFTY_CAREERS_PREVIEW";
 pub(super) const REFUSED_ENV: &str = "SWOFTY_CAREER_REFUSED_PREVIEW";
 /// The room server's sentence for refusing the list of careers, shown where the careers would be.
 pub(super) const LIST_REFUSED_ENV: &str = "SWOFTY_CAREERS_REFUSED_PREVIEW";
+
+/// Names one of [`DIALOGS`]: the Co-op page's New career or Update addons popup, open as it is drawn there.
+pub(super) const DIALOG_ENV: &str = "SWOFTY_CAREER_DIALOG_PREVIEW";
+/// Names one of [`EDITS`]: the career editor, open on the previewed career with id 4411 as it is drawn there.
+pub(super) const EDITS_ENV: &str = "SWOFTY_CAREER_EDITS_PREVIEW";
+/// Set to anything, the Co-op page lists two addons only career rooms use.
+pub(super) const ROOM_ADDONS_ENV: &str = "SWOFTY_ROOM_ADDONS_PREVIEW";
+
+/// The popups a debug build can open by name, as `SWOFTY_CAREER_DIALOG_PREVIEW=<name>`.
+pub(super) const DIALOGS: &[&str] = &[
+    "kinds",
+    "kinds-unknown",
+    "kinds-not-owned",
+    "progressive",
+    "progressive-whole",
+    "verdict",
+    "verdict-blocked",
+    "update",
+    "update-first",
+    "update-refused",
+];
+
+/// The career editors a debug build can open by name, as `SWOFTY_CAREER_EDITS_PREVIEW=<name>`.
+pub(super) const EDITS: &[&str] = &[
+    "edits",
+    "edits-changes",
+    "edits-swap",
+    "edits-missed",
+    "edits-no-report",
+];
+
+/// The career editor [`EDITS_ENV`] names, in a `debug` build.
+pub(super) fn career_edits(debug: bool, value: Option<String>) -> Option<CareerEditor> {
+    let name = value.filter(|_| debug)?;
+    let editor = super::career_edits::preview_editor(name.trim());
+    if editor.is_none() && !name.trim().is_empty() {
+        eprintln!(
+            "swofty-launcher: {EDITS_ENV}={name} names no editor; try one of {}",
+            EDITS.join(", ")
+        );
+    }
+    editor
+}
+
+fn candidate(id: &str, name: &str, version: &str, listed: bool, cosmetic: bool) -> SetCandidate {
+    SetCandidate {
+        id: id.into(),
+        name: name.into(),
+        version: version.into(),
+        registry: listed.then(|| "ab".repeat(32)),
+        builtin: false,
+        cosmetic,
+        order: None,
+        options: None,
+    }
+}
+
+fn entry(id: &str, name: &str, version: &str, why: Option<&str>, needs: &[&str]) -> SetEntry {
+    SetEntry {
+        id: id.into(),
+        name: name.into(),
+        version: version.into(),
+        why: why.map(str::to_owned),
+        needs: needs.iter().map(|n| (*n).to_owned()).collect(),
+        ..SetEntry::default()
+    }
+}
+
+/// The New career popup's reads: the active profile's addons and each kind's own addon.
+fn offered(owns: Owns) -> Offered {
+    Offered {
+        owns,
+        seasons: Seasons::of(Some(&semver::Version::new(0, 12, 0)), Vec::new()),
+        base: vec![
+            candidate("x.season2012", "SWOFTY 2012", "1.2.0", true, false),
+            candidate("x.pitwall", "Pit Wall", "1.0.0", true, false),
+            candidate("x.seats", "Seats", "1.0.0", true, false),
+            candidate("x.liveries", "Private Liveries", "0.4.2", false, false),
+            candidate("x.hud", "Timing HUD", "1.2.0", true, true),
+        ],
+        needed: [
+            (F1_2026_ADDON, "Co-op F1 2026", "0.1.0"),
+            (PROGRESSIVE_ADDON, "Progressive Career", "0.12.0"),
+            (MY_TEAM_EXISTING_ADDON, "My Team: Existing Team", "0.2.1"),
+        ]
+        .into_iter()
+        .map(|(id, name, v)| (id.to_owned(), candidate(id, name, v, true, false)))
+        .collect(),
+    }
+}
+
+/// The room server's verdict on the previewed set for `kind`, with the kind's own addon left out when
+/// `refused`.
+fn verdict(kind: CareerKind, refused: bool) -> SetVerdict {
+    let own = match kind {
+        CareerKind::F12026 => Some(entry(F1_2026_ADDON, "Co-op F1 2026", "0.1.0", None, &[])),
+        CareerKind::Progressive => Some(entry(
+            PROGRESSIVE_ADDON,
+            "Progressive Career",
+            "0.12.0",
+            None,
+            &[],
+        )),
+        CareerKind::Standard => None,
+    };
+    let required = (kind == CareerKind::Progressive).then(|| {
+        entry(
+            MY_TEAM_EXISTING_ADDON,
+            "My Team: Existing Team",
+            "0.2.1",
+            None,
+            &[],
+        )
+    });
+    let mut uses = vec![
+        entry("x.season2012", "SWOFTY 2012", "1.2.0", None, &[]),
+        entry("x.pitwall", "Pit Wall", "1.0.0", None, &[]),
+    ];
+    let mut left_out = vec![
+        entry("x.seats", "Seats", "1.0.0", Some("not_marked"), &[]),
+        entry("x.liveries", "Private Liveries", "0.4.2", Some("not_listed"), &[]),
+        entry("x.sounds", "Engine Sounds", "2.0.0", Some("needs"), &["x.seats"]),
+        SetEntry {
+            needs_names: vec!["Pit Crew".into()],
+            ..entry("x.paddock", "Paddock Moves", "1.1.0", Some("needs"), &["x.crew"])
+        },
+    ];
+    match own {
+        Some(mut own) if refused => {
+            own.why = Some("not_marked".into());
+            left_out.insert(0, own);
+        }
+        Some(own) => uses.insert(0, own),
+        None => {}
+    }
+    uses.splice(1..1, required);
+    SetVerdict {
+        policy: "leave_out".into(),
+        uses,
+        left_out,
+        cosmetic: vec![entry("x.hud", "Timing HUD", "1.2.0", None, &[])],
+    }
+}
+
+/// The popup [`DIALOG_ENV`] names, in a `debug` build, with what it shows.
+pub(super) fn career_dialog(
+    debug: bool,
+    value: Option<String>,
+) -> (Option<RoomDialog>, NewCareer, SetChange) {
+    let name = value.filter(|_| debug).unwrap_or_default();
+    let mut new = NewCareer::default();
+    let mut change = SetChange::default();
+    let dialog = match name.trim() {
+        "kinds" | "kinds-unknown" | "kinds-not-owned" | "progressive" | "progressive-whole" => {
+            let owns = match name.trim() {
+                "kinds-unknown" => Owns::Unknown,
+                "kinds-not-owned" => Owns::No,
+                _ => Owns::Yes,
+            };
+            new.offered = Some(Ok(offered(owns)));
+            if name.trim().starts_with("progressive") {
+                new.kind = CareerKind::Progressive;
+                new.single = name.trim() == "progressive";
+                new.year = Some(if new.single { 2012 } else { 2014 });
+                new.rnd = if new.single { Rnd::RealLife } else { Rnd::Hybrid };
+            }
+            RoomDialog::NewCareer
+        }
+        "verdict" | "verdict-blocked" => {
+            let blocked = name.trim() == "verdict-blocked";
+            new.kind = if blocked {
+                CareerKind::F12026
+            } else {
+                CareerKind::Progressive
+            };
+            new.single = true;
+            new.year = Some(2012);
+            new.offered = Some(Ok(offered(Owns::Yes)));
+            new.checked = Some(Ok(Checked {
+                kind: new.kind,
+                candidates: new.candidates().unwrap_or_default(),
+                verdict: verdict(new.kind, blocked),
+            }));
+            RoomDialog::NewCareer
+        }
+        "update" | "update-first" | "update-refused" => {
+            change.career_id = if name.trim() == "update-first" {
+                "4398".into()
+            } else {
+                "4411".into()
+            };
+            let update = SetUpdate {
+                career_id: Some(change.career_id.clone()),
+                rev: 3,
+                dry_run: true,
+                verdict: verdict(CareerKind::Progressive, false),
+                dropped: vec!["x.seats".into()],
+                dropped_with_data: vec!["x.seats".into()],
+            };
+            change.asked = Some(Ok((offered(Owns::Yes).base, update)));
+            if name.trim() == "update-refused" {
+                change.error =
+                    Some("A room has this career open. Update its addons once the room has closed.".into());
+            }
+            RoomDialog::CareerAddons
+        }
+        "" => return (None, new, change),
+        other => {
+            eprintln!(
+                "swofty-launcher: {DIALOG_ENV}={other} names no popup; try one of {}",
+                DIALOGS.join(", ")
+            );
+            return (None, new, change);
+        }
+    };
+    (Some(dialog), new, change)
+}
+
+/// The addons only career rooms list, for [`ROOM_ADDONS_ENV`] in a `debug` build.
+pub(super) fn room_addons(debug: bool, value: Option<&OsStr>) -> Option<Vec<Addon>> {
+    value.filter(|_| debug)?;
+    let version = |v: &str| json!({"version": v, "size": 4_200_000, "sha256": "ab".repeat(32), "url": "http://localhost/x"});
+    catalog::parse(
+        &json!({"addons": [
+            {"id": F1_2026_ADDON, "name": "Co-op F1 2026", "author": "Swofty",
+             "summary": "The 2026 season for careers played together.", "versions": [version("0.1.0")]},
+            {"id": "x.sharedwall", "name": "Shared Pit Wall", "author": "Swofty",
+             "summary": "One strategy screen for both drivers of a team.", "versions": [version("1.1.0")]},
+        ]})
+        .to_string(),
+    )
+}
 
 /// The sentence [`REFUSED_ENV`] or [`LIST_REFUSED_ENV`] holds, in a `debug` build.
 pub(super) fn refusal(debug: bool, value: Option<String>) -> Option<String> {
@@ -131,6 +370,10 @@ pub(super) const FIXTURES: &[&str] = &[
     "career-back",
     "module-outdated",
     "join-refused",
+    "terms-needs",
+    "terms-content-missing",
+    "terms-blocked",
+    "terms-addon-refused",
 ];
 
 const IDS: [&str; 8] = [
@@ -289,6 +532,74 @@ fn career(name: &str) -> Option<Value> {
         ("career-back", _) => json!({"screen": "other", "in_session": false, "role": "none"}),
         _ => json!({"screen": "main_menu", "in_session": false, "role": "none"}),
     };
+    Some(d)
+}
+
+/// A career room whose career has an addon set, with what the room server or the launcher says of it: an addon
+/// this player has to add to the Library, content a player doesn't own, another member's problem, and a set the
+/// room server refused.
+fn terms(name: &str) -> Option<Value> {
+    let base = match name {
+        "terms-needs" | "terms-content-missing" => "career-partner-waiting",
+        "terms-blocked" => "career-continue",
+        "terms-addon-refused" => "career-host",
+        _ => return None,
+    };
+    let mut d = career(base)?;
+    d["state"]["career"] = json!({
+        "kind": "progressive", "setup": {"start_year": 2012, "single_season": true}, "needs": null,
+        "plan": true, "cosmetic": [], "problems": [], "refused": [],
+        "addons": {"rev": 2, "digest": null, "unavailable": [],
+                   "set": [{"id": "x.pitwall", "name": "Pit Wall", "version": "1.0.0"}],
+                   "left_out": [{"id": "x.seats", "name": "Seats", "version": "1.0.0", "why": "not_marked"}]},
+        "profile": {"rev": 2, "options": {},
+                    "addons": [{"id": "x.pitwall", "name": "Pit Wall", "version": "1.0.0", "registry": null,
+                                "order": 0, "builtin": false}]},
+    });
+    let (step, problem) = match name {
+        "terms-needs" => (
+            json!({"id": "addons", "state": "failed"}),
+            json!({"code": "addons_missing", "text": "This career needs Pit Wall 1.0.0", "retry": true,
+                   "detail": "Neither the Addon Browser nor the Co-op addons have them. Add them to your Library, then check again.",
+                   "fix_plan": [{"action": "manual", "line": "Pit Wall 1.0.0"}]}),
+        ),
+        "terms-content-missing" => {
+            d["state"]["career"]["kind"] = json!("f1_2026");
+            d["state"]["career"]["needs"] = json!("f1_2026");
+            (
+                json!({"id": "addons", "state": "failed"}),
+                json!({"code": "f1_2026_content_missing", "text": "Max does not own the F1 2026 content.",
+                       "retry": false}),
+            )
+        }
+        "terms-blocked" => (
+            json!({"id": "addons", "state": "done", "warning": true}),
+            json!({"code": "career_blocked", "text": "Max needs Pit Wall 1.0.0", "retry": false}),
+        ),
+        _ => {
+            d["state"]["career"]["refused"] =
+                json!([{"id": "x.seats", "name": "Seats", "version": "1.0.0", "why": "not_marked"}]);
+            d["state"]["phase"] = json!({"phase": "failed", "reason": "the room server refused the career"});
+            d["finished"] = json!(true);
+            (
+                json!({"id": "addons", "state": "failed"}),
+                json!({"code": "coop_addon_not_allowed", "retry": false,
+                       "text": "Seats 1.0.0 isn't marked for Co-op any more, so this career can't be played with it."}),
+            )
+        }
+    };
+    let mut step = step;
+    step["problem"] = problem.clone();
+    d["steps"][at("addons")] = step;
+    if name != "terms-blocked" {
+        let n = at("addons");
+        for later in d["steps"].as_array_mut()?.iter_mut().skip(n + 1) {
+            later["state"] = json!("pending");
+            later.as_object_mut()?.remove("detail");
+        }
+        d["problem"] = json!({"text": problem["text"], "retry": problem["retry"]});
+        d["progress"] = Value::Null;
+    }
     Some(d)
 }
 
@@ -464,6 +775,7 @@ pub(super) fn fixture(name: &str) -> Option<Value> {
         }
         // A career room joined by its code from an account without Co-op access.
         "join-refused" => refused("your Discord account does not have Co-op access"),
+        name if name.starts_with("terms-") => terms(name)?,
         name => career(name)?,
     };
     if doc.get("launcher").is_none() {

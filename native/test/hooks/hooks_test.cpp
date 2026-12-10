@@ -361,8 +361,14 @@ static void test_context()
     expect(in_seen == "1", "context_in evaluates a selector array against the call's context");
     Facts menu;
     expect(part_json(menu, "career", {}) == "null" && part_json(menu, "session", {}) == "null" &&
-               part_json(menu, "mode", {}) == "\"unknown\"",
+               part_json(menu, "mode", {}) == "\"unknown\"" && part_json(menu, "room", {}) == "null",
            "a part that doesn't apply is null");
+    Facts room;
+    room.mode = "online_career";
+    room.room = Facts::Room{"joiner", "4058973787346496", "F1-AB12"};
+    expect(part_json(room, "room", {}) == R"({"role":"joiner","career":"4058973787346496","code":"F1-AB12"})" &&
+               part_json(room, "mode", {}) == "\"online_career\"",
+           "context part room is this game's role, the room's shared career id and the room's code");
     std::string s;
     int dummy;
     expect(t.context_part(&dummy, "mode", s) == SWOFTY_ASSET_INVALID, "a context handle outside a call is refused");

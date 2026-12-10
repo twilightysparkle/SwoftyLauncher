@@ -3,13 +3,15 @@
 // the game resetting it, the HUD messages it opens and the yellow messages it holds back, held HUD messages the game
 // removed or freed before withdraw and flags_red opened again), the garages (the entry lookup through the holders, send_all, a car with no garage), the
 // garage exit hold and its release at the session end, the clock pause and resume, and the queue for calls made off
-// the flow thread. native/test/run_tests.sh session_flags builds and runs it.
+// the flow thread; version 4: the player's charged return, the mode restrictions lifted and put back, and a leave
+// placed at the pit exit or the flying lap start. native/test/run_tests.sh session_flags builds and runs it.
 #include "core/hooks/session_flags.hpp"
 #include "core/frontend/popup/held_messages.hpp"
 
 #include <algorithm>
 #include <cfloat>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -44,6 +46,8 @@ static int32_t player = 7;
 static uint8_t player_pit = 9;
 static std::vector<std::string> popups;
 static bool replace_leave = false;
+static sf::Place leave_place = sf::Place::as_pressed;
+static bool place_site = true;
 static std::string leave_message;
 static std::vector<std::string> order, logs;
 static std::map<std::string, bool> hud_built;
@@ -108,7 +112,12 @@ template <class T> static T get(size_t off)
 
 constexpr size_t RFS = 0x100, VT = 0x400, BUS_SLOT = 0x580, BUS_HOLDER = 0x600, BUS = 0x700, CLOCK = 0x800, GS = 0x900,
                  ENTRIES = 0xa00, ENTRY = 0xb00, HOLDER = 0xc00, CAR = 0xd00, RELEASE = 0xf00, PIT = 0x1200, PIT_RECS = 0x1500;
-constexpr uintptr_t RESET_FN = 0x1111, POST_FN = 0x2222, RETURN_FN = 0x3333, ADD_FN = 0x4444, REMOVE_FN = 0x5555;
+constexpr uintptr_t RESET_FN = 0x1111, POST_FN = 0x2222, RETURN_FN = 0x3333, ADD_FN = 0x4444, REMOVE_FN = 0x5555,
+                    DETACH_FN = 0x6666, REGISTER_FN = 0x7777;
+constexpr size_t STORE_SLOT = 0x1800, STORE = 0x1900, GROUPS = 0x1d00, GROUP_FL = 0x1e00, GROUP_RTG = 0x1e80,
+                 GROUP_OTHER = 0x1f00, RESTR_FL = 0x2000, RESTR_RTG = 0x2100, OPTION_FL = 0x2200, LIST_FL = 0x2380,
+                 OPTION_RTG = 0x2400, LIST_RTG = 0x2580, SYS = 0x2800, MARKUP_A = 0x2c00, MARKUP_B = 0x2c40, MARKUP_C = 0x2c80,
+                 LISTS = 0x2d00, ITEMS = 0x3400, ITEM = 0x3500, ITEM_TRIGGER = 0x3540;
 
 static void build_world()
 {
@@ -146,6 +155,95 @@ static void build_world()
     calls.clear();
 }
 
+static uintptr_t list_end(size_t option) { return get<uintptr_t>(option + sf::OPTION_RESTRICTIONS_END); }
+
+static size_t listed_count(size_t option) { return (list_end(option) - get<uintptr_t>(option + sf::OPTION_RESTRICTIONS)) / 8; }
+
+static bool listed_in(size_t option, size_t restriction)
+{
+    for (uintptr_t a = get<uintptr_t>(option + sf::OPTION_RESTRICTIONS); a < list_end(option); a += 8)
+        if (*reinterpret_cast<uintptr_t *>(a) == at(restriction))
+            return true;
+    return false;
+}
+
+static void build_options()
+{
+    names[sf::OPTIONS_STORE] = at(STORE_SLOT);
+    names[sf::DETACH] = DETACH_FN;
+    names[sf::REGISTER] = REGISTER_FN;
+    put<uintptr_t>(STORE_SLOT, at(STORE));
+    put<uintptr_t>(STORE + sf::STORE_GROUPS, at(GROUPS));
+    put<uintptr_t>(STORE + sf::STORE_GROUPS_END, at(GROUPS + 3 * sf::STORE_GROUP_STRIDE));
+    const size_t groups[] = {GROUP_OTHER, GROUP_FL, GROUP_RTG};
+    const uint32_t hashes[] = {0x12345678, 0x45497546, 0x418b46e9};
+    for (int i = 0; i < 3; i++) {
+        put<uintptr_t>(GROUPS + i * sf::STORE_GROUP_STRIDE + sf::STORE_GROUP, at(groups[i]));
+        put<uint32_t>(groups[i] + sf::GROUP_HASH, hashes[i]);
+        put<int32_t>(groups[i] + sf::GROUP_TARGET, 1);
+        put<int32_t>(groups[i] + sf::GROUP_COUNT, 1);
+    }
+    put<uintptr_t>(GROUP_FL + sf::GROUP_RESTRICTIONS, at(RESTR_FL));
+    put<uintptr_t>(GROUP_FL + sf::GROUP_RESTRICTIONS_END, at(RESTR_FL + 2 * sf::RESTRICTION_SIZE));
+    put<uintptr_t>(GROUP_RTG + sf::GROUP_RESTRICTIONS, at(RESTR_RTG));
+    put<uintptr_t>(GROUP_RTG + sf::GROUP_RESTRICTIONS_END, at(RESTR_RTG + sf::RESTRICTION_SIZE));
+    put<uintptr_t>(RESTR_FL + sf::RESTRICTION_OPTION, at(OPTION_FL));
+    put<uintptr_t>(RESTR_FL + sf::RESTRICTION_SIZE + sf::RESTRICTION_OPTION, at(OPTION_FL));
+    put<uintptr_t>(RESTR_RTG + sf::RESTRICTION_OPTION, at(OPTION_RTG));
+    put<uintptr_t>(OPTION_FL + sf::OPTION_RESTRICTIONS, at(LIST_FL));
+    put<uintptr_t>(LIST_FL, 0x9999);
+    put<uintptr_t>(LIST_FL + 8, at(RESTR_FL));
+    put<uintptr_t>(LIST_FL + 16, at(RESTR_FL + sf::RESTRICTION_SIZE));
+    put<uintptr_t>(OPTION_FL + sf::OPTION_RESTRICTIONS_END, at(LIST_FL + 24));
+    put<uintptr_t>(OPTION_RTG + sf::OPTION_RESTRICTIONS, at(LIST_RTG));
+    put<uintptr_t>(LIST_RTG, at(RESTR_RTG));
+    put<uintptr_t>(OPTION_RTG + sf::OPTION_RESTRICTIONS_END, at(LIST_RTG + 8));
+}
+
+static void game_detach(uintptr_t r)
+{
+    uintptr_t option = *reinterpret_cast<uintptr_t *>(r + sf::RESTRICTION_OPTION);
+    auto *b = reinterpret_cast<uintptr_t *>(*reinterpret_cast<uintptr_t *>(option + sf::OPTION_RESTRICTIONS));
+    auto *&e = *reinterpret_cast<uintptr_t **>(option + sf::OPTION_RESTRICTIONS_END);
+    auto *it = std::find(b, e, r);
+    if (it != e) {
+        std::copy(it + 1, e, it);
+        e--;
+    }
+}
+
+static void game_register(uintptr_t r)
+{
+    uintptr_t option = *reinterpret_cast<uintptr_t *>(r + sf::RESTRICTION_OPTION);
+    auto *&e = *reinterpret_cast<uintptr_t **>(option + sf::OPTION_RESTRICTIONS_END);
+    *e++ = r;
+}
+
+static size_t record(uint32_t car) { return SYS + sf::RS_RECORDS + car * sf::RS_RECORD_STRIDE; }
+
+static void build_markup()
+{
+    put<uintptr_t>(SYS + sf::RS_MARKUP, at(MARKUP_A));
+    put<uintptr_t>(MARKUP_A + sf::MARKUP_TRACK, at(MARKUP_B));
+    put<uintptr_t>(MARKUP_B + sf::MARKUP_CONTAINER, at(MARKUP_C));
+    put<uintptr_t>(MARKUP_C + sf::CONTAINER_LISTS, at(LISTS));
+    put<uintptr_t>(MARKUP_C + sf::CONTAINER_LISTS_END, at(LISTS + 49 * sf::MARKUP_LIST_STRIDE));
+    size_t exit = LISTS + 11 * sf::MARKUP_LIST_STRIDE;
+    put<uintptr_t>(exit + sf::MARKUP_LIST_BEGIN, at(ITEMS));
+    put<uintptr_t>(exit + sf::MARKUP_LIST_END, at(ITEMS + 8));
+    put<uintptr_t>(ITEMS, at(ITEM));
+    put<float>(ITEM + sf::ITEM_START, 0.02f);
+    put<float>(ITEM + sf::ITEM_END, 0.035f);
+    size_t trigger = LISTS + 17 * sf::MARKUP_LIST_STRIDE;
+    put<uintptr_t>(trigger + sf::MARKUP_LIST_BEGIN, at(ITEMS + 8));
+    put<uintptr_t>(trigger + sf::MARKUP_LIST_END, at(ITEMS + 16));
+    put<uintptr_t>(ITEMS + 8, at(ITEM_TRIGGER));
+    put<float>(ITEM_TRIGGER + sf::ITEM_START, 0.01f);
+    put<float>(ITEM_TRIGGER + sf::ITEM_END, 0.05f);
+    put<float>(record(7) + sf::RS_START, 0.93f);
+    put<float>(record(7) + sf::RS_END, 0.97f);
+}
+
 static void install_env()
 {
     sf::Env e;
@@ -181,8 +279,10 @@ static void install_env()
     e.fire_leave = [](sf::GarageLeave &l) {
         if (!leave_message.empty())
             std::snprintf(l.message, sizeof l.message, "%s", leave_message.c_str());
+        l.place = leave_place;
         return !replace_leave;
     };
+    e.place_site = [] { return place_site; };
     e.popup = [](const std::string &t, const std::string &b) { popups.push_back(t + "|" + b); };
     e.hud_open = [](const char *id) {
         order.push_back(std::string("open ") + id);
@@ -225,6 +325,10 @@ static void install_env()
             std::memcpy(&k.message_vt, reinterpret_cast<void *>(b), 8);
             k.message = reinterpret_cast<uint8_t *>(b)[0x10];
         }
+        if (fn == DETACH_FN)
+            game_detach(a);
+        if (fn == REGISTER_FN)
+            game_register(a);
         if (fn == RESET_FN) {
             put<uint8_t>(RFS + sf::RF_STATE, 0);
             order.push_back("reset");
@@ -609,6 +713,191 @@ static void leave_commands()
     replace_leave = false;
 }
 
+static void charged_return()
+{
+    build_world();
+    F::frame();
+    logs.clear();
+    type = 3;
+    expect(F::op_return(7) == SWOFTY_ASSET_OK && calls.size() == 1 && calls[0].fn == RETURN_FN && calls[0].b == 7 &&
+               calls[0].c == 1,
+           "return_to_garage sends the player's car with virtualise 1");
+    expect(logged("vehicle 7 sent to its garage with the game's Return to Garage charge"), "the charged send is logged");
+    calls.clear();
+    expect(F::op_return(5) == SWOFTY_REFUSED && calls.empty() && logged("vehicle 5 not sent: it is not the player's car"),
+           "another car is refused");
+    for (int32_t t : {9, 14, 15, 18}) {
+        type = t;
+        expect(F::op_return(7) == SWOFTY_REFUSED && calls.empty(), "session type " + std::to_string(t) + " is refused");
+    }
+    type = 6;
+    pit_state(7, 9);
+    expect(F::op_return(7) == SWOFTY_REFUSED && calls.empty(), "a player already in the garage is refused like send");
+    pit_state(7, 1);
+    player = -1;
+    expect(F::op_return(7) == SWOFTY_REFUSED && calls.empty(), "no player read is refused");
+    player = 7;
+    expect(F::op_return(200) == SWOFTY_ASSET_INVALID, "a vehicle id out of range is invalid");
+    flow = false;
+    expect(F::op_return(7) == SWOFTY_ASSET_OK && calls.empty(), "off the flow thread the return is queued");
+    flow = true;
+    F::frame();
+    expect(calls.size() == 1 && calls[0].c == 1, "the frame runs the queued return");
+    type = 10;
+}
+
+static void restrictions()
+{
+    build_world();
+    build_options();
+    F::frame();
+    logs.clear();
+    expect(F::op_lift(0, 1) == SWOFTY_ASSET_INVALID && F::op_lift(8, 1) == SWOFTY_ASSET_INVALID, "no known bit is invalid");
+    expect(F::op_lift(SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP, 1) == SWOFTY_ASSET_OK && calls.size() == 2 &&
+               calls[0].fn == DETACH_FN && calls[0].a == at(RESTR_FL) && calls[1].a == at(RESTR_FL + sf::RESTRICTION_SIZE),
+           "no_flying_lap: both registered restrictions detached");
+    expect(listed_count(OPTION_FL) == 1 && listed_count(OPTION_RTG) == 1,
+           "only the other restriction stays on flying_lap_allowed; return_to_garage untouched");
+    expect(F::op_lifted() == int(SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP) && logged("no_flying_lap lifted: 2 restriction(s)"),
+           "the lift is held and logged");
+    calls.clear();
+    expect(F::op_lift(SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP, 1) == SWOFTY_ASSET_OK && calls.empty() &&
+               logged("no_flying_lap lifted: 0 restriction(s) (already lifted)"),
+           "a second lift detaches nothing");
+    expect(F::op_lift(SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP | SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE, 1) == SWOFTY_ASSET_OK &&
+               calls.size() == 1 && calls[0].a == at(RESTR_RTG) && listed_count(OPTION_RTG) == 0 && F::op_lifted() == 3,
+           "both bits lift no_return_to_garage too");
+    calls.clear();
+    expect(F::op_lift(SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP, 0) == SWOFTY_ASSET_OK && calls.size() == 2 &&
+               calls[0].fn == REGISTER_FN && listed_in(OPTION_FL, RESTR_FL) &&
+               listed_in(OPTION_FL, RESTR_FL + sf::RESTRICTION_SIZE) &&
+               F::op_lifted() == int(SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE),
+           "putting no_flying_lap back registers both again");
+    calls.clear();
+    red_flag_system = 0;
+    F::frame();
+    expect(calls.size() == 1 && calls[0].fn == REGISTER_FN && calls[0].a == at(RESTR_RTG) && F::op_lifted() == 0 &&
+               logged("the session the restrictions were lifted in ended"),
+           "the session end puts the rest back");
+    red_flag_system = at(RFS);
+    F::frame();
+
+    red_flag_system = 0;
+    F::frame();
+    calls.clear();
+    expect(F::op_lift(SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE, 1) == SWOFTY_ASSET_OK && calls.size() == 1,
+           "a lift before the session's red flag system is built");
+    red_flag_system = at(RFS);
+    F::frame();
+    F::frame();
+    expect(F::op_lifted() == int(SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE), "is kept through the session's first frames");
+    put<int32_t>(GROUP_RTG + sf::GROUP_COUNT, 0);
+    calls.clear();
+    expect(F::op_lift(SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE, 0) == SWOFTY_ASSET_OK && calls.empty() &&
+               logged("no_return_to_garage put back: 0 restriction(s) (the mode no longer applies it)"),
+           "a group the mode no longer applies is not registered again");
+    expect(F::op_lift(SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE, 1) == SWOFTY_ASSET_LATE && F::op_lifted() == 0,
+           "a mode that does not apply the restriction is late");
+    put<uint32_t>(GROUP_FL + sf::GROUP_HASH, 0);
+    put<uint32_t>(GROUP_RTG + sf::GROUP_HASH, 0);
+    expect(F::op_lift(3, 1) == SWOFTY_ASSET_LATE && logged("the running mode applies none of the requested restrictions"),
+           "a mode without either restriction is late");
+    names.erase(sf::DETACH);
+    expect(F::op_lift(3, 1) == SWOFTY_ASSET_UNAVAILABLE, "unavailable without the game's detach call");
+}
+
+static void placed_leaves()
+{
+    build_world();
+    build_markup();
+    F::frame();
+    logs.clear();
+    type = 2;
+    uint32_t run = 0;
+    leave_place = sf::Place::pit_exit;
+    expect(F::leave(sf::CMD_DRIVE_OUT, run) && run == sf::CMD_FADE_LEAVE && F::place_car == 7,
+           "a drive-out placed at the pit exit runs as the flying lap leave and arms the player's car");
+    expect(logged("garage leave (drive out) of vehicle 7 starts from the pit exit through the game's flying lap leave"),
+           "the conversion is logged");
+    F::placing(at(SYS), 5, true);
+    expect(get<float>(record(7) + sf::RS_START) == 0.93f && F::place_car == 7, "another car's placement is left alone");
+    F::placing(at(SYS), 7, true);
+    expect(get<float>(record(7) + sf::RS_START) == 0.035f && std::abs(get<float>(record(7) + sf::RS_END) - 0.075f) < 1e-5f &&
+               F::place_car == SWOFTY_LIVE_NO_CAR,
+           "the player's start moves to the end of the pitlane_exit_zone, keeping the rolling start's length");
+    expect(
+        logged("vehicle 7 starts past the pit exit at lap fraction 0.0350 (pitlane_exit_zone; the flying lap start was 0.9300)"),
+        "the placement is logged");
+    F::placing(at(SYS), 7, true);
+    expect(get<float>(record(7) + sf::RS_START) == 0.035f, "a placement is used once");
+
+    build_markup();
+    put<uintptr_t>(LISTS + 11 * sf::MARKUP_LIST_STRIDE + sf::MARKUP_LIST_END, at(ITEMS));
+    F::leave(sf::CMD_DRIVE_OUT_ALT, run);
+    F::placing(at(SYS), 7, true);
+    expect(run == sf::CMD_FADE_LEAVE && get<float>(record(7) + sf::RS_START) == 0.05f && logged("(plr_pit_trgr;"),
+           "with no pitlane_exit_zone the plr_pit_trgr zone's end is used");
+
+    build_markup();
+    put<float>(record(7) + sf::RS_START, 0.98f);
+    put<float>(record(7) + sf::RS_END, 0.01f);
+    put<float>(ITEM + sf::ITEM_END, 0.995f);
+    F::leave(sf::CMD_PROGRAMME, run);
+    F::placing(at(SYS), 7, true);
+    expect(run == sf::CMD_PROGRAMME && get<float>(record(7) + sf::RS_START) == 0.995f &&
+               std::abs(get<float>(record(7) + sf::RS_END) - 0.025f) < 1e-5f,
+           "a programme leave keeps its command and the start wraps past the line");
+
+    build_markup();
+    put<uintptr_t>(MARKUP_C + sf::CONTAINER_LISTS, 0);
+    F::leave(sf::CMD_FADE_LEAVE, run);
+    F::placing(at(SYS), 7, true);
+    expect(get<float>(record(7) + sf::RS_START) == 0.93f && logged("the track has no pit exit zone that reads"),
+           "without markup the game's flying lap start is kept");
+
+    build_markup();
+    leave_place = sf::Place::flying_lap;
+    expect(F::leave(sf::CMD_DRIVE_OUT, run) && run == sf::CMD_FADE_LEAVE && F::place_car == SWOFTY_LIVE_NO_CAR,
+           "flying_lap runs the drive-out as the flying lap leave without a move");
+    F::placing(at(SYS), 7, true);
+    expect(get<float>(record(7) + sf::RS_START) == 0.93f, "and the game's start stays");
+
+    leave_place = sf::Place::pit_exit;
+    type = 15;
+    expect(F::leave(sf::CMD_DRIVE_OUT, run) && run == sf::CMD_DRIVE_OUT && F::place_car == SWOFTY_LIVE_NO_CAR &&
+               logged("runs as pressed, not from the pit exit: the session is not practice or qualifying (session type 15)"),
+           "a race session runs the press as it is");
+    type = 9;
+    expect(F::leave(sf::CMD_DRIVE_OUT, run) && run == sf::CMD_DRIVE_OUT, "one-shot qualifying runs it as it is");
+    type = 5;
+    expect(F::leave(sf::CMD_GO_TO_TRACK, run) && run == sf::CMD_GO_TO_TRACK && F::place_car == SWOFTY_LIVE_NO_CAR,
+           "Go To Track is not placed");
+    place_site = false;
+    expect(F::leave(sf::CMD_DRIVE_OUT, run) && run == sf::CMD_DRIVE_OUT && logged("the rolling start wrap is off"),
+           "without the rolling start wrap the drive-out stays a drive-out");
+    place_site = true;
+    player = -1;
+    expect(F::leave(sf::CMD_DRIVE_OUT, run) && run == sf::CMD_DRIVE_OUT, "no player read: as pressed");
+    player = 7;
+    F::op_hold(1);
+    expect(!F::leave(sf::CMD_DRIVE_OUT, run) && F::place_car == SWOFTY_LIVE_NO_CAR, "a refused press arms nothing");
+    F::op_hold(0);
+
+    expect(F::leave(sf::CMD_DRIVE_OUT, run) && F::place_car == 7, "armed again");
+    frames(sf::PLACE_FRAMES);
+    expect(F::place_car == SWOFTY_LIVE_NO_CAR && logged("expired before the game placed it"), "an unused start expires");
+    F::leave(sf::CMD_DRIVE_OUT, run);
+    red_flag_system = 0;
+    F::frame();
+    expect(F::place_car == SWOFTY_LIVE_NO_CAR, "the session end drops an armed start");
+    red_flag_system = at(RFS);
+    F::leave(sf::CMD_DRIVE_OUT, run);
+    F::placing(at(SYS), 7, false);
+    expect(F::place_car == SWOFTY_LIVE_NO_CAR && logged("starts without a placement"), "a start without placement drops it");
+    leave_place = sf::Place::as_pressed;
+    type = 10;
+}
+
 int main()
 {
     install_env();
@@ -621,6 +910,9 @@ int main()
     exit_and_clock();
     corrections();
     leave_commands();
+    charged_return();
+    restrictions();
+    placed_leaves();
     printf("%s (%d failed)\n", fails ? "FAILED" : "passed", fails);
     return fails ? 1 : 0;
 }

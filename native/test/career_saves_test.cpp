@@ -5,6 +5,7 @@
 #include <swofty/fake_saves.hpp>
 
 #include <cstdio>
+#include <vector>
 
 namespace cs = career::saves;
 using swofty::json::Value;
@@ -89,6 +90,22 @@ static void data_files()
     expect(!cs::unwrap_data("{\"data\":1}", v, value) && !cs::unwrap_data("nope", v, value),
            "a file without a version is refused");
     expect(cs::label_of("g", "Max", "RB", 2016) == "g: Max, RB, 2016", "label");
+    expect(cs::addon_of_file("a.b.json") == "a.b" && cs::addon_of_file(".json").empty() && cs::addon_of_file("a.b").empty() &&
+               cs::addon_of_file("..x.json").empty(),
+           "a data folder entry names its addon");
+    std::vector<cs::AddonData> list;
+    std::string why;
+    expect(cs::import_entries(R"({"a.b":{"version":3,"data":{"k":1}},"c.d":{"version":0,"data":null}})", list, why) &&
+               list.size() == 2 && list[0].addon == "a.b" && list[0].version == 3 && list[0].data["k"].as_int() == 1 &&
+               list[1].data.is_null(),
+           "an import reads {addon: {version, data}}");
+    expect(cs::export_json(list) == R"({"a.b":{"version":3,"data":{"k":1}},"c.d":{"version":0,"data":null}})",
+           "an export writes the same shape");
+    expect(!cs::import_entries(R"({"a.b":{"data":1}})", list, why) &&
+               !cs::import_entries(R"({"a.b":{"version":-1,"data":1}})", list, why) &&
+               !cs::import_entries(R"({"../x":{"version":1,"data":1}})", list, why) && !cs::import_entries("[]", list, why) &&
+               !cs::import_entries(R"({"a.b":{"version":1}})", list, why),
+           "an entry without a version or data, or with no addon id, refuses the whole import");
 }
 
 static void sdk_over_fake()
@@ -134,6 +151,27 @@ static void sdk_over_fake()
         auto m = career::saves::missing();
         expect(m.size() == 1 && m[0].career == "m:1" && m[0].status == "missing", "a dropped career is listed missing");
         expect(mine.remove("m:1") == career::Result::ok && !mine.get("m:1"), "remove");
+        saves.load("m:3");
+        expect(career::saves::data("a.b").set("m:3", json::parse("{\"x\":1}"), 4) == career::Result::ok &&
+                   career::saves::data("c.d").set("m:3", json::parse("[2]")) == career::Result::ok,
+               "two addons keep data for a career");
+        expect(career::saves::data_list("m:3") == std::vector<std::string>{"a.b", "c.d"}, "data_list names them");
+        auto all = career::saves::data_export("m:3");
+        expect(all && (*all)["a.b"]["version"].as_int() == 4 && (*all)["a.b"]["data"]["x"].as_int() == 1 &&
+                   (*all)["c.d"]["data"][0].as_int() == 2,
+               "data_export holds each addon's version and data");
+        expect(career::saves::data_import("m:3", json::parse(R"({"e.f":{"version":1,"data":true}})")) == career::Result::ok &&
+                   career::saves::data_list("m:3").size() == 3,
+               "data_import adds what it names");
+        expect(career::saves::data_import("m:3", json::parse(R"({"a.b":{"version":5,"data":{"x":2}}})"), true) ==
+                       career::Result::ok &&
+                   career::saves::data_list("m:3") == std::vector<std::string>{"a.b"} &&
+                   career::saves::data("a.b").get("m:3")->version == 5,
+               "with replace it also removes the addons it does not name");
+        expect(career::saves::data_import("m:3", json::parse(R"({"a.b":{"data":1}})")) == career::Result::invalid,
+               "a bad entry writes nothing");
+        expect(career::saves::data_import("zzz", json::parse("{}")) == career::Result::refused,
+               "an import for a career the index does not know is refused");
         std::string big(5000, 'x');
         saves.load("m:2");
         expect(career::saves::describe({.label = big}) == career::Result::ok && career::saves::find("m:2")->label == big,
@@ -402,11 +440,44 @@ static void slot_list()
            "a snapshotted career whose slot turns hidden or empty is not reported gone");
 }
 
+static void online_careers()
+{
+    const std::string online = "f1_career_2025.online:3", prov = "f1_career_2025.online:new1";
+    cs::Index ix;
+    ix.apply_list({slot(3, 0), slot(1, 0xa1)}, ctx("s1", true));
+    ix.set_text(online, "mode", "online_career");
+    ix.saved(online, 5);
+    ix.touch(online)["status"] = Value("present");
+    expect(ix.knows("driver_career:3") && ix.knows(online) && ix.size() == 3,
+           "an online career's record stands apart from a save slot whose key is its shared id");
+    expect(ix.career_for_slot("3") == "driver_career:3" && !ix.adopt(online),
+           "a slot lookup never answers with the online career, which adopts no slot row");
+    auto r = ix.apply_list({slot(1, 0xa1)}, ctx("s1", false));
+    expect((*ix.find(online))["status"].as_string() == "present" && r.deleted.size() == 1 && r.deleted[0] == "driver_career:3",
+           "the slot list never marks an online career deleted");
+    r = ix.apply_list({slot(8, 0xd8)}, ctx("s2", true));
+    expect((*ix.find(online))["status"].as_string() == "present" && !ix.missing_ids().empty(),
+           "nor missing: its record is not a save slot's");
+
+    ix.set_text(prov, "content", "f1_career_2025");
+    ix.set_text(prov, "mode", "driver_career");
+    ix.saved(prov, 1761600000000);
+    ix.apply_list({slot(4, 0, 0, 0, true, 1761600000)}, ctx("s2", false));
+    expect(ix.knows(prov) && ix.knows("driver_career:4"),
+           "a new online career's provisional record is not healed into a save slot saved at the same time");
+    const std::string named = "f1_career_2025.online:4";
+    expect(ix.promote(prov, named) && ix.knows(named) && !ix.knows(prov) && ix.knows("driver_career:4"),
+           "its shared id renames it, never into the save slot whose key matches the shared id");
+    auto ids = ix.ids_of(prov);
+    expect(ids.size() == 2 && ids[0] == named && ids[1] == prov, "the provisional id resolves to the shared id");
+}
+
 int main()
 {
     index_model();
     missing_and_back();
     slot_list();
+    online_careers();
     data_files();
     sdk_over_fake();
     printf("career saves: %d failed\n", fails);
