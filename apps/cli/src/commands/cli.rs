@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     addons, build, db, dev, game, games, hud, laps, levels, logs, offline, play, postfx, profile, registry,
-    run, saves, settings, setup, shaders, steam, testing, update, usage,
+    run, saves, settings, setup, shaders, steam, testing, tools, update, usage,
 };
 
 #[derive(Parser)]
@@ -66,6 +66,8 @@ pub(crate) enum Command {
         about = "List, install, enable and disable addons"
     )]
     Addons(addons::AddonsCommand),
+    #[command(subcommand, about = "Install, publish and run standalone desktop Tools")]
+    Tools(tools::ToolsCommand),
     #[command(
         subcommand,
         about = "Offline play: consent and the launch extension that runs sessions without EA AntiCheat"

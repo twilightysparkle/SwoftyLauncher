@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140327c80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_StdRegex_Format_Sed(void *outIt, void *matches, void *dstString, const char *fmtBegin, const char *fmtEnd)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140327c80 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) std::match_results sed-style format: copies the format text into dstString, replacing '&' with the whole match and backslash-digit with sub match N (sub match array at matches+0x10, 0x18 bytes each); other escaped chars are copied literally."
+  "evidence": "decomp:re/decomp/140327c80.c;xref:0x1592730c8",
+  "notes": "Bound name. Body: copies format text to dst string, '&' (0x26) appends whole match (matches+0x10 sub array), backslash+digit appends sub match N (0x18 byte entries), other escaped chars literal; push-back via Ne_StdString_ReallocGrow_PushBack. Matches. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_regex_format_sed",

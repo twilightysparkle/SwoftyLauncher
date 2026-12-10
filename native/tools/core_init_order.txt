@@ -11,8 +11,15 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/cars/tow_pass.cpp
+  src/core/capacity/pit_stream_trace.cpp
+  src/core/capacity/pit_lane.cpp
+  src/core/guards/ai/ai_vehicle_slots_guard.cpp
   src/core/frontend/showroom_tiles.cpp
   src/core/audio/radio.cpp
+  src/core/guards/engine/param_studio_slots_guard.cpp
+  src/core/guards/tracks/trackinfo_count_guard.cpp
+  src/core/guards/session/humans_first_guard.cpp
   src/core/guards/tracks/trackinfo_tiles_guard.cpp
   src/core/guards/tracks/collision_pool_guard.cpp
   src/core/guards/ai/ai_marker_cap_guard.cpp
@@ -103,6 +110,7 @@ init
   src/core/guards/career/standings_drop.cpp
   src/core/guards/career/standings_guard.cpp
   src/core/guards/cars/ers_mode.cpp
+  src/core/guards/cars/terminal_damage.cpp
   src/core/guards/cars/chassis_registry.cpp
   src/core/guards/garage/garage_slots.cpp
   src/core/guards/garage/pit_box.cpp
@@ -321,6 +329,7 @@ exit
   src/core/guards/garage/pit_box.cpp
   src/core/guards/garage/garage_slots.cpp
   src/core/guards/cars/chassis_registry.cpp
+  src/core/guards/cars/terminal_damage.cpp
   src/core/guards/cars/ers_mode.cpp
   src/core/guards/career/standings_guard.cpp
   src/core/guards/career/standings_drop.cpp
@@ -411,8 +420,15 @@ exit
   src/core/guards/ai/ai_marker_cap_guard.cpp
   src/core/guards/tracks/collision_pool_guard.cpp
   src/core/guards/tracks/trackinfo_tiles_guard.cpp
+  src/core/guards/session/humans_first_guard.cpp
+  src/core/guards/tracks/trackinfo_count_guard.cpp
+  src/core/guards/engine/param_studio_slots_guard.cpp
   src/core/audio/radio.cpp
   src/core/frontend/showroom_tiles.cpp
+  src/core/guards/ai/ai_vehicle_slots_guard.cpp
+  src/core/capacity/pit_lane.cpp
+  src/core/capacity/pit_stream_trace.cpp
+  src/core/guards/cars/tow_pass.cpp
 mixins
   src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss)
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort)

@@ -248,6 +248,28 @@ pub trait AddonStore: Send + Sync {
     }
 }
 
+/// Public profile of the account signed in to the launcher.
+///
+/// Never carries session tokens, email addresses, or other secrets.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LauncherUser {
+    /// Account id from the Swofty server (Discord user id for Discord sign-ins,
+    /// or a server id for email accounts). `None` if an older saved session has
+    /// not yet refreshed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Display name shown in the launcher.
+    pub name: String,
+    /// Public avatar image URL, when the account has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<String>,
+}
+
+/// Reads the public profile of the account currently signed in to the launcher.
+pub trait LauncherAccount: Send + Sync {
+    fn user(&self) -> Result<Option<LauncherUser>>;
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProfileInfo {
     pub name: String,
@@ -264,6 +286,7 @@ pub struct Cx<'a> {
     state: &'a dyn StateStore,
     addons: Option<&'a dyn AddonStore>,
     tasks: Option<&'a dyn Tasks>,
+    account: Option<&'a dyn LauncherAccount>,
 }
 
 impl<'a> Cx<'a> {
@@ -284,6 +307,7 @@ impl<'a> Cx<'a> {
             state,
             addons: None,
             tasks: None,
+            account: None,
         }
     }
 
@@ -305,6 +329,20 @@ impl<'a> Cx<'a> {
     // False when nothing shows task lists here, such as a launcher before 1.3.0.
     pub fn tasks(&self, list: &TaskList) -> bool {
         self.tasks.inspect(|t| t.show(list)).is_some()
+    }
+
+    pub fn with_account(mut self, account: &'a dyn LauncherAccount) -> Self {
+        self.account = Some(account);
+        self
+    }
+
+    /// Public profile of the account signed in to the launcher, or `None` when
+    /// signed out or on a launcher that does not list `user` in `host_calls`.
+    pub fn user(&self) -> Result<Option<LauncherUser>> {
+        match self.account {
+            Some(account) => account.user(),
+            None => Ok(None),
+        }
     }
 
     pub fn state<T: DeserializeOwned + Default>(&self) -> Result<T> {
@@ -464,5 +502,61 @@ mod tests {
         assert_eq!(serde_json::from_value::<AddonInfo>(json).unwrap(), placed);
         let off = serde_json::to_value(AddonInfo::default()).unwrap();
         assert!(off["position"].is_null());
+    }
+
+    struct FakeAccount(Option<LauncherUser>);
+
+    impl LauncherAccount for FakeAccount {
+        fn user(&self) -> Result<Option<LauncherUser>> {
+            Ok(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn launcher_user_round_trips_and_defaults_to_none_without_an_account_provider() {
+        let store = Memory::default();
+        let profile = ProfileInfo {
+            name: "default".into(),
+            vanilla: false,
+            enabled: true,
+        };
+        let cx = Cx::new("a.b", &profile, Path::new("/d"), Path::new("/c"), None, &store);
+        assert_eq!(cx.user().unwrap(), None);
+
+        let user = LauncherUser {
+            id: Some("123456789012345678".into()),
+            name: "Griff".into(),
+            avatar_url: Some("https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128".into()),
+        };
+        let signed_in = FakeAccount(Some(user.clone()));
+        let signed_out = FakeAccount(None);
+        assert_eq!(cx.with_account(&signed_out).user().unwrap(), None);
+
+        let cx =
+            Cx::new("a.b", &profile, Path::new("/d"), Path::new("/c"), None, &store).with_account(&signed_in);
+        assert_eq!(cx.user().unwrap(), Some(user.clone()));
+
+        let wire = serde_json::to_value(&user).unwrap();
+        assert_eq!(
+            wire,
+            serde_json::json!({
+                "id": "123456789012345678",
+                "name": "Griff",
+                "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128"
+            })
+        );
+        assert_eq!(serde_json::from_value::<LauncherUser>(wire).unwrap(), user);
+
+        let minimal = LauncherUser {
+            id: None,
+            name: "Griff".into(),
+            avatar_url: None,
+        };
+        let minimal_wire = serde_json::to_value(&minimal).unwrap();
+        assert_eq!(minimal_wire, serde_json::json!({"name": "Griff"}));
+        assert_eq!(
+            serde_json::from_value::<LauncherUser>(minimal_wire).unwrap(),
+            minimal
+        );
     }
 }

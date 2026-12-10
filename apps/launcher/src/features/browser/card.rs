@@ -135,6 +135,31 @@ pub(super) fn native_badge(id: String, p: Palette) -> Stateful<Div> {
         })
 }
 
+/// The tag of an addon that works in career rooms; `only` is one only they list.
+fn coop_badge(id: String, only: bool, p: Palette) -> Stateful<Div> {
+    let tint = p.tab_trial;
+    let tip = if only {
+        tr("Only Co-op players see this addon. It works in Co-op careers.")
+    } else {
+        tr("It works in Co-op careers, and your partner gets it with the career.")
+    };
+    h_flex()
+        .id(SharedString::from(id))
+        .h(px(20.))
+        .px(px(6.))
+        .gap(px(4.))
+        .flex_shrink_0()
+        .rounded(px(4.))
+        .bg(tint.opacity(0.14))
+        .text_color(tint)
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .whitespace_nowrap()
+        .child(Icon::new(IconName::Users).size(px(11.)))
+        .child(tr("Co-op"))
+        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+}
+
 impl Shell {
     pub(super) fn star_button(
         &self,
@@ -208,6 +233,8 @@ impl Shell {
         let category = a.category_label();
         let kinds = a.kind_labels();
         let native = a.native(&current_version());
+        let coop = (self.coop_shown() && self.browser.coop_fit(a))
+            .then(|| coop_badge(format!("{id}-coop"), a.coop_only, p));
         let platforms = match self.browser.typed() {
             true => Where::tags(a.platforms()),
             false => Vec::new(),
@@ -224,6 +251,7 @@ impl Shell {
                             .border_color(p.accent.opacity(0.35)),
                     )
                 })
+                .children(coop)
                 .children(platforms.into_iter().map(|w| platform_tag(w, p)))
                 .children(kinds.into_iter().map(|k| tag(k, p)))
                 .when(self.level_content(a), |d| {

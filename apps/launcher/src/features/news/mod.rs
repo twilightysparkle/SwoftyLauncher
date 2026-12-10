@@ -8,6 +8,6 @@ mod state;
 mod tests;
 mod view;
 
-pub(crate) use feed::{format_date, image};
+pub(crate) use feed::{format_date, image, image_as};
 pub(crate) use state::{News, NewsScroll};
 pub(crate) use view::render_markdown;

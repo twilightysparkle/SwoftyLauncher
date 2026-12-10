@@ -490,6 +490,13 @@ fn manages_the_team_simplified_addon() {
 
     let p = store.profile(DEFAULT_PROFILE).unwrap();
     assert!(p.enabled().any(|id| id == crate::updates::managed::ID));
+    let career = store
+        .profile(crate::online::multiplayer::matching::CAREER_PROFILE)
+        .unwrap();
+    assert!(
+        !career.enabled().any(|id| id == crate::updates::managed::ID),
+        "a career room's profile holds only the career's set"
+    );
     std::fs::remove_dir_all(&root).ok();
 }
 

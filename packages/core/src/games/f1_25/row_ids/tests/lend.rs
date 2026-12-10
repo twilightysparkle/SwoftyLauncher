@@ -153,6 +153,41 @@ fn a_host_id_the_game_registry_holds_is_refused() {
 }
 
 #[test]
+fn the_hosts_registry_assignment_frees_the_local_id_for_its_database_row() {
+    let data = data_dir("lend-registry-record");
+    let file = crate::stdlib::reports::path(&data, crate::stdlib::reports::IDS);
+    let local = r#"{"version":1,"ids":{"content.package":{"season/sw_2017":{"id":135}}}}"#;
+    put(&file, local);
+    let (mut store, _) = Store::load(&data, None, "default", None);
+    let row = "entrants.entrant_lists.entrant_list/swp_f1_2022";
+    let mut host = Overrides {
+        rows: BTreeMap::from([("progressive".into(), BTreeMap::from([(row.into(), 135)]))]),
+        registry: BTreeMap::from([(
+            "season".into(),
+            BTreeMap::from([("content.package:season/sw_2017".into(), 144)]),
+        )]),
+        ..Default::default()
+    };
+    let order = order(&["progressive", "season"]);
+    assert_eq!(store.lend(&host, &order), Ok(1));
+    let built = build(
+        ("entrants.entrant_lists", "entrant_list"),
+        1,
+        &[("progressive", &["swp_f1_2022"])],
+        store,
+    );
+    assert_eq!(built.ids["swp_f1_2022"], 135);
+    assert_eq!(built.store.lent_missed(), None);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), local);
+
+    let (mut store, _) = Store::load(&data, None, "default", None);
+    host.rows.get_mut("progressive").unwrap().insert(row.into(), 144);
+    let err = store.lend(&host, &order).unwrap_err();
+    assert!(err.contains("registry record season/sw_2017"), "{err}");
+    std::fs::remove_dir_all(&data).ok();
+}
+
+#[test]
 fn a_lent_id_an_outside_addon_pins_is_the_one_the_build_gives() {
     let data = data_dir("lend-pinned-build");
     let (mut store, _) = Store::load(&data, None, "default", None);

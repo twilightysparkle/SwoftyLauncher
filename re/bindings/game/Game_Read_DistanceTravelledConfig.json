@@ -55,7 +55,56 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/143761ec0.c",
    "notes": "V7107 facts verified (strings, size); vtable/indirect"
+  },
+  {
+   "date": "2026-12-10",
+   "verifier": "gt3-vv",
+   "kind": "func",
+   "item": "Game_Read_DistanceTravelledConfig",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/143761ec0.c;xref:0x145860ab8",
+   "notes": "V283015 blind L2 check from my own capstone disasm (3102 insns, pdata 0x143761ec0-0x143765880) and the decomp 143761ec0.c; I read the record, then read the two earlier rows only after forming this view. Cell 0x145860ab8 is slot 25 of 0x1458609f0, with no COL before it. It loops entries [this+0x30..+0x38] in steps of 0x10 (record = [entry+8]). The STATEVENT writers are ParkInGridBox (behind Sess_FormationLapLogic_IsActiveType0), DistanceTravelledInManualGear, InF1WCar, DistanceTravelled, MetersDrifted, Puncture and TrackTime. The distance delta is [obj+0xa8]^[+0xb0] vs rec+0x178, flushed at >= 150.0. The tail calls 0x14371fe70 when this+0x91 is set. The note already gives the better name (Game_StatEvents_UpdateParticipants), which answers the earlier name dispute (V6217). It also has a bounded VehicleSystem read, [[rec+0xc8]+0x180] vs byte rec+0x173, then +0xb0/+0x58/+0x558. Identical on all four builds (0x143764450, 0x143752070, 0x143754600), sig unique."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "gt3-vv",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143761ec0",
+    "target": "0x143761ec0"
+   },
+   "sigcheck": "passed",
+   "digest": "91478d3049e4fcdda64df5c12d47a906392762353f147285ec858bcd09de8dfb"
+  },
+  {
+   "by": "gt3-vv",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143764450",
+    "target": "0x143764450"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "519c32715e387b55b0bea08c7a730c6f619818ba659b365d7acc03d6fe84065a"
+  }
+ ]
 }

@@ -103,6 +103,7 @@ impl Command {
         matches!(
             self,
             Command::Addons(_)
+                | Command::Tools(_)
                 | Command::Levels(_)
                 | Command::Play(_)
                 | Command::Games(_)
@@ -122,6 +123,7 @@ impl Execute for Command {
             Command::Verify(args) => args.execute(invocation),
             Command::Restore(args) => args.execute(invocation),
             Command::Addons(cmd) => cmd.execute(invocation),
+            Command::Tools(cmd) => cmd.execute(invocation),
             Command::Offline(cmd) => cmd.execute(invocation),
             Command::Setup(cmd) => cmd.execute(invocation),
             Command::Settings(cmd) => cmd.execute(invocation),

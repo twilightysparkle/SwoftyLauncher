@@ -43,7 +43,8 @@ static uintptr_t red_flag_system, garage_system, pit_system;
 static int32_t type = 10, option = 2;
 static bool flow = true;
 static int32_t player = 7;
-static uint8_t player_pit = 9;
+static sf::LiveRead live_read = sf::LiveRead::ok;
+static uint32_t leave_car = SWOFTY_LIVE_NO_CAR, handler_car = SWOFTY_LIVE_NO_CAR;
 static std::vector<std::string> popups;
 static bool replace_leave = false;
 static sf::Place leave_place = sf::Place::as_pressed;
@@ -118,6 +119,8 @@ constexpr size_t STORE_SLOT = 0x1800, STORE = 0x1900, GROUPS = 0x1d00, GROUP_FL 
                  GROUP_OTHER = 0x1f00, RESTR_FL = 0x2000, RESTR_RTG = 0x2100, OPTION_FL = 0x2200, LIST_FL = 0x2380,
                  OPTION_RTG = 0x2400, LIST_RTG = 0x2580, SYS = 0x2800, MARKUP_A = 0x2c00, MARKUP_B = 0x2c40, MARKUP_C = 0x2c80,
                  LISTS = 0x2d00, ITEMS = 0x3400, ITEM = 0x3500, ITEM_TRIGGER = 0x3540;
+
+static void pit_state(uint32_t v, uint32_t st) { put<uint32_t>(PIT_RECS + v * 0x10 + sf::PIT_RECORD_STATE, st); }
 
 static void build_world()
 {
@@ -269,14 +272,11 @@ static void install_env()
     };
     e.session_type = [] { return type; };
     e.red_flag_option = [] { return option; };
-    e.player_pit = [](uint32_t &v, uint8_t &pit) {
-        if (player < 0)
-            return false;
-        v = uint32_t(player);
-        pit = player_pit;
-        return true;
-    };
+    e.live_player = [] { return sf::LivePlayer{live_read, player}; };
     e.fire_leave = [](sf::GarageLeave &l) {
+        leave_car = l.car;
+        if (handler_car != SWOFTY_LIVE_NO_CAR)
+            l.car = handler_car;
         if (!leave_message.empty())
             std::snprintf(l.message, sizeof l.message, "%s", leave_message.c_str());
         l.place = leave_place;
@@ -462,7 +462,7 @@ static void red_flag_hud_gone()
     build_world();
     frames(sf::YELLOW_RELEASE_FRAMES);
     open_yellows = 0;
-    player_pit = 9;
+    pit_state(7, 9);
     stale_ops = 0;
     F::open_banner = true;
     F::op_show();
@@ -512,7 +512,7 @@ static void red_flag_hud_gone()
 
     F::op_show();
     game_destroy("flags_red");
-    player_pit = 1;
+    pit_state(7, 1);
     order.clear();
     logs.clear();
     F::frame();
@@ -530,7 +530,7 @@ static void red_flag_hud_gone()
     order.clear();
     expect(F::op_withdraw() == SWOFTY_ASSET_OK && order.size() == 3 && order[0] == "close flags_red" && stale_ops == 0,
            "withdraw closes the reopened flags_red");
-    player_pit = 9;
+    pit_state(7, 9);
     F::open_banner = false;
     frames(sf::YELLOW_RELEASE_FRAMES);
     expect(held.held() == 0 && stale_ops == 0, "no held slot leaks");
@@ -561,8 +561,6 @@ static void garages()
     names.erase(sf::RETURN_TO_GARAGE);
     expect(F::op_send(4) == SWOFTY_ASSET_UNAVAILABLE, "unavailable without the garage call");
 }
-
-static void pit_state(uint32_t v, uint32_t st) { put<uint32_t>(PIT_RECS + v * 0x10 + sf::PIT_RECORD_STATE, st); }
 
 static void garage_refusals()
 {
@@ -666,32 +664,31 @@ static void corrections()
     put<uint32_t>(CLOCK + sf::CLOCK_MODE, 1);
     expect(F::op_pause() == SWOFTY_ASSET_OK, "a local clock pauses");
     F::op_resume();
-    player_pit = 9;
+    pit_state(7, 9);
     F::frame();
     calls.clear();
-    player_pit = 13;
+    pit_state(7, 13);
     F::frame();
     expect(calls.empty(), "LeavingGarage is still in the garage");
-    player_pit = 14;
+    pit_state(7, 14);
     F::frame();
     expect(calls.size() == 1 && calls[0].fn == RETURN_FN && calls[0].b == 7, "a leave under way during the hold is sent back");
     calls.clear();
     F::frame();
     expect(calls.empty(), "sent back once");
     F::op_hold(0);
-    player_pit = 9;
+    pit_state(7, 9);
     F::frame();
-    player_pit = 1;
+    pit_state(7, 1);
     F::frame();
     expect(calls.empty(), "no send back without the hold");
-    player_pit = 1;
+    pit_state(7, 1);
     F::op_hold(1);
     F::frame();
-    player_pit = 2;
+    pit_state(7, 2);
     F::frame();
     expect(calls.empty(), "a car already out when the hold starts stays out");
     F::op_hold(0);
-    player_pit = 9;
 }
 
 static void leave_commands()
@@ -810,6 +807,7 @@ static void placed_leaves()
 {
     build_world();
     build_markup();
+    pit_state(7, 9);
     F::frame();
     logs.clear();
     type = 2;
@@ -898,6 +896,204 @@ static void placed_leaves()
     type = 10;
 }
 
+static size_t logged_times(const std::string &part)
+{
+    size_t n = 0;
+    for (const std::string &l : logs)
+        n += l.find(part) != std::string::npos;
+    return n;
+}
+
+static void end_session()
+{
+    red_flag_system = 0;
+    F::frame();
+    red_flag_system = at(RFS);
+    F::frame();
+}
+
+static void player_reads()
+{
+    build_world();
+    build_markup();
+    pit_state(7, 9);
+    end_session();
+    type = 1;
+    uint32_t run = 0;
+    leave_place = sf::Place::pit_exit;
+    const struct {
+        sf::LiveRead read;
+        int32_t player;
+        const char *why;
+    } halves[] = {
+        {sf::LiveRead::off, 7, "the live state is off, the telemetry feature is not on"},
+        {sf::LiveRead::no_session, 7, "the live state has no session"},
+        {sf::LiveRead::no_player_flag, 7, "the live session does not read the player"},
+        {sf::LiveRead::no_player, -1, "the live session's player index is -1"},
+        {sf::LiveRead::ok, -1, "the live session's player index is -1"},
+        {sf::LiveRead::ok, 40, "the live session's player index is 40"},
+    };
+    for (const auto &h : halves) {
+        live_read = h.read;
+        player = h.player;
+        logs.clear();
+        expect(
+            F::leave(sf::CMD_DRIVE_OUT, run) && run == sf::CMD_DRIVE_OUT && F::place_car == SWOFTY_LIVE_NO_CAR &&
+                leave_car == SWOFTY_LIVE_NO_CAR &&
+                logged(std::string("[pitlane] garage leave (drive out) runs as pressed, not from the pit exit: the player's car "
+                                   "does not read: ") +
+                       h.why + "; the garage cockpit gave no vehicle this session (session type 1)"),
+            std::string("no cockpit car and ") + h.why + ": as pressed, and the line says which half failed");
+    }
+
+    live_read = sf::LiveRead::off;
+    player = 7;
+    logs.clear();
+    expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && run == sf::CMD_FADE_LEAVE && F::place_car == 7 && leave_car == 7,
+           "with the live state off the garage cockpit's car is the player's and starts from the pit exit");
+    expect(
+        logged("[pitlane] garage leave (drive out) of vehicle 7 starts from the pit exit through the game's flying lap "
+               "leave (vehicle from the garage cockpit; pit status 9; the live state is off, the telemetry feature is not on)"),
+        "the line names the cockpit, the pit status and the live state's answer");
+    F::placing(at(SYS), 7, true);
+    expect(get<float>(record(7) + sf::RS_START) == 0.035f && F::place_car == SWOFTY_LIVE_NO_CAR,
+           "and the rolling start wrap moves it past the pit exit");
+
+    for (uint32_t st : {0u, 8u, 10u, 11u, 12u, 13u}) {
+        build_markup();
+        pit_state(7, st);
+        expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && run == sf::CMD_FADE_LEAVE && F::place_car == 7,
+               "pit status " + std::to_string(st) + " is in the garage and placed");
+        F::placing(at(SYS), 7, true);
+    }
+    for (uint32_t st : {1u, 2u, 4u, 14u}) {
+        pit_state(7, st);
+        logs.clear();
+        expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && run == sf::CMD_DRIVE_OUT && F::place_car == SWOFTY_LIVE_NO_CAR &&
+                   logged("runs as pressed, not from the pit exit: vehicle 7 is not in its garage (pit status " +
+                          std::to_string(st) + ") (session type 1)"),
+               "pit status " + std::to_string(st) + " is out of the garage: as pressed");
+    }
+
+    put<uintptr_t>(PIT + sf::PIT_RECORDS + 7 * sf::PIT_RECORD_STRIDE, 0);
+    logs.clear();
+    expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && run == sf::CMD_FADE_LEAVE && F::place_car == 7 &&
+               logged("(vehicle from the garage cockpit; pit status unknown: vehicle 7 has no pit lane record; the live state "
+                      "is off, the telemetry feature is not on)"),
+           "a cockpit press whose pit lane record is missing is in its garage and placed");
+    F::placing(at(SYS), 7, true);
+    put<uintptr_t>(PIT + sf::PIT_RECORDS + 7 * sf::PIT_RECORD_STRIDE, at(PIT_RECS + 7 * 0x10));
+    pit_state(7, 99);
+    logs.clear();
+    expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && F::place_car == 7 &&
+               logged("pit status unknown: vehicle 7's pit state reads 99"),
+           "a pit state out of range is unknown and placed");
+    F::placing(at(SYS), 7, true);
+    pit_system = 0;
+    logs.clear();
+    expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && F::place_car == 7 &&
+               logged("pit status unknown: the pit lane system is not found"),
+           "without the pit lane system the cockpit press is placed");
+    F::placing(at(SYS), 7, true);
+    pit_system = at(PIT);
+    pit_state(7, 9);
+
+    live_read = sf::LiveRead::ok;
+    logs.clear();
+    expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && F::place_car == 7 && logged("(vehicle from the garage cockpit; pit status 9)"),
+           "a live session that agrees adds nothing to the line");
+    F::placing(at(SYS), 7, true);
+    player = 3;
+    logs.clear();
+    expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && F::place_car == 7 && leave_car == 7 &&
+               logged("(vehicle from the garage cockpit; pit status 9; the live session reads vehicle 3)"),
+           "the cockpit's car is the one the game sends, whatever the live session reads");
+    F::placing(at(SYS), 7, true);
+    player = 7;
+    live_read = sf::LiveRead::off;
+
+    handler_car = 5;
+    logs.clear();
+    expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && run == sf::CMD_DRIVE_OUT && F::place_car == SWOFTY_LIVE_NO_CAR &&
+               logged("runs as pressed, not from the pit exit: it is not the player's car (the player's is vehicle 7, from the "
+                      "garage cockpit) (session type 1)"),
+           "another car is still refused");
+    handler_car = SWOFTY_LIVE_NO_CAR;
+    for (int32_t t : {9, 14, 15, 18}) {
+        type = t;
+        logs.clear();
+        expect(F::leave(sf::CMD_DRIVE_OUT, run, 7) && run == sf::CMD_DRIVE_OUT && F::place_car == SWOFTY_LIVE_NO_CAR &&
+                   logged("the session is not practice or qualifying (session type " + std::to_string(t) + ")"),
+               "session type " + std::to_string(t) + " still runs the press as it is");
+    }
+    type = 1;
+    expect(F::leave(sf::CMD_GO_TO_TRACK, run, 7) && run == sf::CMD_GO_TO_TRACK && F::place_car == SWOFTY_LIVE_NO_CAR,
+           "Go To Track is still not placed");
+    F::op_hold(1);
+    expect(!F::leave(sf::CMD_DRIVE_OUT, run, 7) && leave_car == 7 && F::place_car == SWOFTY_LIVE_NO_CAR,
+           "a held exit still refuses the cockpit's press");
+    F::op_hold(0);
+
+    logs.clear();
+    expect(F::leave(sf::CMD_DRIVE_OUT, run, 0xff) && run == sf::CMD_FADE_LEAVE && F::place_car == 7 && leave_car == 7 &&
+               logged("(vehicle from the garage cockpit earlier this session; pit status 9; the live state is off"),
+           "a press whose cockpit byte reads none takes the cockpit's car seen earlier this session");
+    F::placing(at(SYS), 7, true);
+
+    pit_state(7, 1);
+    type = 3;
+    calls.clear();
+    expect(F::op_return(7) == SWOFTY_ASSET_OK && calls.size() == 1 && calls[0].fn == RETURN_FN && calls[0].b == 7 &&
+               calls[0].c == 1,
+           "return_to_garage takes the cockpit's car seen earlier this session");
+    calls.clear();
+    expect(F::op_return(5) == SWOFTY_REFUSED && calls.empty() &&
+               logged("vehicle 5 not sent: it is not the player's car (the player's is vehicle 7, from the garage cockpit "
+                      "earlier this session)"),
+           "and still refuses another car");
+
+    end_session();
+    logs.clear();
+    calls.clear();
+    expect(F::op_return(7) == SWOFTY_REFUSED && calls.empty() &&
+               logged("vehicle 7 not sent: the player's car does not read: the live state is off, the telemetry feature is "
+                      "not on; the garage cockpit gave no vehicle this session"),
+           "the session end forgets the cockpit's car");
+    expect(F::leave(0xe7cc3d84, run, 6) && run == 0xe7cc3d84, "a cockpit command that is not a leave runs");
+    pit_state(6, 1);
+    calls.clear();
+    expect(F::op_return(6) == SWOFTY_ASSET_OK && calls.size() == 1 && calls[0].b == 6, "and gives the cockpit's car too");
+
+    end_session();
+    F::op_hold(1);
+    logs.clear();
+    frames(5);
+    expect(logged_times("[pitlane] the player's car does not read: the live state is off, the telemetry feature is not on; "
+                        "the garage cockpit gave no vehicle this session") == 1,
+           "the frame's watchers log a player that does not read once");
+    F::leave(0xe7cc3d84, run, 7);
+    pit_state(7, 9);
+    F::frame();
+    calls.clear();
+    pit_state(7, 14);
+    F::frame();
+    expect(calls.size() == 1 && calls[0].fn == RETURN_FN && calls[0].b == 7,
+           "with the live state off the held exit sends the cockpit's car back once out");
+    put<uintptr_t>(PIT + sf::PIT_RECORDS + 7 * sf::PIT_RECORD_STRIDE, 0);
+    logs.clear();
+    frames(5);
+    expect(logged_times("[pitlane] the player's vehicle 7 (from the garage cockpit earlier this session) has no pit state: "
+                        "vehicle 7 has no pit lane record") == 1,
+           "a pit state that does not read is logged once with the car");
+    F::op_hold(0);
+
+    end_session();
+    live_read = sf::LiveRead::ok;
+    player = 7;
+    leave_place = sf::Place::as_pressed;
+    type = 10;
+}
+
 int main()
 {
     install_env();
@@ -913,6 +1109,7 @@ int main()
     charged_return();
     restrictions();
     placed_leaves();
+    player_reads();
     printf("%s (%d failed)\n", fails ? "FAILED" : "passed", fails);
     return fails ? 1 : 0;
 }

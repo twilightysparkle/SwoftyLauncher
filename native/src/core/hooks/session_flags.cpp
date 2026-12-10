@@ -74,17 +74,25 @@ int32_t red_flag_option()
     return index;
 }
 
-bool player_pit(uint32_t &vehicle, uint8_t &pit)
+LivePlayer live_player()
 {
-    const SwoftyLive *live = SwoftyCoreLive();
+    LivePlayer p;
+    const SwoftyLive *base = SwoftyCoreLive();
+    if (!base || !runtime::live_on())
+        return p;
+    const SwoftyLive *live = base->wide();
+    if (!live)
+        return p;
     SwoftyLiveSession ses{};
-    SwoftyLiveCar car{};
-    if (!live || live->session(&ses) != SWOFTY_ASSET_OK || !(ses.have & SWOFTY_LIVE_SHAVE_PLAYER) || ses.player < 0 ||
-        live->car(uint32_t(ses.player), &car) != SWOFTY_ASSET_OK || !(car.have & SWOFTY_LIVE_HAVE_PIT))
-        return false;
-    vehicle = uint32_t(ses.player);
-    pit = car.pit_state;
-    return true;
+    if (live->session(&ses) != SWOFTY_ASSET_OK) {
+        p.read = LiveRead::no_session;
+        return p;
+    }
+    p.player = ses.player;
+    p.read = !(ses.have & SWOFTY_LIVE_SHAVE_PLAYER) ? LiveRead::no_player_flag
+             : ses.player < 0                       ? LiveRead::no_player
+                                                    : LiveRead::ok;
+    return p;
 }
 
 uint64_t call(uintptr_t fn, uintptr_t a, uintptr_t b, uintptr_t c)
@@ -108,7 +116,7 @@ Env make_env()
     e.session_type = session_type;
     e.red_flag_option = red_flag_option;
     e.call = call;
-    e.player_pit = player_pit;
+    e.live_player = live_player;
     e.fire_leave = [](GarageLeave &payload) { return events::session_garage_leave(payload); };
     e.place_site = [] { return place_armed.load(); };
     e.popup = [](const std::string &title, const std::string &body) { runtime::popup_show(title, body, "swofty.core"); };
@@ -138,7 +146,10 @@ char *cockpit_entry(void *vm, uint32_t **cmd, void *data)
     uint32_t hash = 0, run = 0;
     if (!cmd || !mem::read(reinterpret_cast<uintptr_t>(cmd), p) || !p || !mem::read(p, hash))
         return cockpit_orig(vm, cmd, data);
-    if (!garage_command(hash, run))
+    uint8_t car = 0xff;
+    if (!vm || !mem::read(reinterpret_cast<uintptr_t>(vm) + COCKPIT_VEHICLE, car))
+        car = 0xff;
+    if (!garage_command(hash, run, car))
         return nullptr;
     if (run == hash)
         return cockpit_orig(vm, cmd, data);
@@ -194,7 +205,7 @@ bool env_switch(const char *name, bool unset)
 
 }
 
-bool garage_command(uint32_t hash, uint32_t &run) { return Flags::leave(hash, run); }
+bool garage_command(uint32_t hash, uint32_t &run, uint32_t car) { return Flags::leave(hash, run, car); }
 
 void rolling_start_place(uintptr_t sys, uint32_t car, bool place) { Flags::placing(sys, car, place); }
 

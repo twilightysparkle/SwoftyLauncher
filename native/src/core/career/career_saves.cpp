@@ -30,8 +30,9 @@
 // The list follows the game's save slots: at the end of a good profile load, from every mode's slot manager
 // (Game_SaveSlotManager_Deserialise), and after each good profile save, from the same managers (save_splice.cpp
 // keeps them). A slot the list did not hold is added; a career whose slot is gone is "deleted" when this session
-// listed it before and "missing" when it did not. career.loaded makes or refreshes the loaded career's record
-// (taking over the record the slot list made for it), before each profile save career.saving refreshes it, and
+// listed it before and "missing" when it did not. A career's load names it before any career.loaded handler runs
+// (saves::current, taking over the record the slot list made for it), the core's career.loaded handler makes or
+// refreshes its record, before each profile save career.saving refreshes it, and
 // career.saved stamps last_saved. career.missing fires when a list newly marks careers missing. An online career's
 // record (online_career_logic.hpp) is not a save slot's: the slot lists leave it alone, and a joiner never writes its data.
 
@@ -45,6 +46,7 @@ using swofty::json::Value;
 std::mutex mu;
 cs::Index index_;
 bool index_read = false;
+bool listening = false;
 std::string current_id;
 std::set<std::string> present;
 std::vector<cs::SlotRead> listed_slots;
@@ -204,17 +206,23 @@ void refresh_locked(const hk::Facts &f)
 
 std::shared_ptr<const hk::Facts> facts_now() { return hk::core().current(); }
 
+void name_locked(const std::string &id)
+{
+    read_index_locked();
+    current_id = id;
+    described = {};
+    if (index_.adopt(current_id))
+        swofty::log("[saves] career %s was listed from the save slots; its record now carries this id", current_id.c_str());
+}
+
 int on_loaded(void *, SwoftyHookCall *)
 {
     auto f = facts_now();
     if (!f || !f->career || f->career->id.empty())
         return 0;
     std::lock_guard<std::mutex> g(mu);
-    read_index_locked();
-    current_id = f->career->id;
-    if (index_.adopt(current_id))
-        swofty::log("[saves] career %s was listed from the save slots; its record now carries this id", current_id.c_str());
-    described = {};
+    if (current_id != f->career->id)
+        name_locked(f->career->id);
     refresh_locked(*f);
     if (flush_locked())
         swofty::log("[saves] career %s is in the career index (%zu career(s))", current_id.c_str(), index_.size());
@@ -232,6 +240,10 @@ int on_unloaded(void *, SwoftyHookCall *)
 void start()
 {
     std::call_once(started, [] {
+        {
+            std::lock_guard<std::mutex> g(mu);
+            listening = true;
+        }
         uint32_t token = 0;
         hk::core().attach("swofty.core", "career.loaded", SWOFTY_PHASE_AFTER, 900000, "", on_loaded, nullptr, &token);
         hk::core().attach("swofty.core", "career.unloaded", SWOFTY_PHASE_AFTER, 900000, "", on_unloaded, nullptr, &token);
@@ -483,6 +495,13 @@ const SwoftyCareerSaves table = {SWOFTY_CAREER_SAVES_VERSION,
 namespace runtime {
 
 void career_saves_start() { start(); }
+
+void career_saves_loaded(const std::string &id)
+{
+    std::lock_guard<std::mutex> g(mu);
+    if (listening && !id.empty())
+        name_locked(id);
+}
 
 void career_saves_saving()
 {

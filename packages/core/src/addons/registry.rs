@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use swofty_addon::launcher::{
-    Addon, AddonInfo, AddonStore, CommandSpec, Cx, GameFiles, GameStatus, ProfileInfo, StateStore,
+    Addon, AddonInfo, AddonStore, CommandSpec, Cx, GameFiles, GameStatus, LauncherAccount, LauncherUser,
+    ProfileInfo, StateStore,
 };
 
 use crate::addons::builtin::CORE_ID;
@@ -258,6 +259,18 @@ impl AddonStore for ProfileState {
     }
 }
 
+impl LauncherAccount for ProfileState {
+    fn user(&self) -> swofty_addon::Result<Option<LauncherUser>> {
+        Ok(
+            crate::online::server::sign_in::load(&self.store.root).map(|s| LauncherUser {
+                id: s.id,
+                name: s.name,
+                avatar_url: s.avatar,
+            }),
+        )
+    }
+}
+
 fn other(e: Error) -> swofty_addon::Error {
     match e {
         Error::Addon(e) => e,
@@ -408,6 +421,7 @@ impl Host {
             &self.state,
         )
         .with_addons(&self.state)
+        .with_account(&self.state)
     }
 }
 
@@ -707,6 +721,49 @@ mod tests {
             game.save_dir(crate::profile::VANILLA).as_deref(),
             Some(ea.as_path())
         );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn host_exposes_only_public_launcher_user_details() {
+        let root = tmp("host-user");
+        let store = Store::new(root.clone());
+        let p = Profile::vanilla();
+        let host = Host::new(&store, "t.a", &p, None).unwrap();
+        assert_eq!(host.cx().user().unwrap(), None);
+
+        let session_dir = root.join("multiplayer");
+        std::fs::create_dir_all(&session_dir).unwrap();
+        std::fs::write(
+            session_dir.join("session.json"),
+            serde_json::json!({
+                "token": "secret-token",
+                "id": "123456789012345678",
+                "name": "Griff",
+                "allowed": true,
+                "coop": true,
+                "avatar": "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128",
+                "admin": true,
+                "email": "griff@example.com"
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let user = host.cx().user().unwrap().unwrap();
+        assert_eq!(
+            user,
+            LauncherUser {
+                id: Some("123456789012345678".into()),
+                name: "Griff".into(),
+                avatar_url: Some(
+                    "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128".into()
+                ),
+            }
+        );
+        let wire = serde_json::to_value(&user).unwrap();
+        assert!(wire.get("token").is_none());
+        assert!(wire.get("email").is_none());
         std::fs::remove_dir_all(&root).ok();
     }
 }

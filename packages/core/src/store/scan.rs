@@ -186,6 +186,19 @@ impl Store {
             }
             out.insert(m.id.clone(), m);
         }
+        if let Some(tool) = &self.tool_content {
+            if out.contains_key(&tool.addon_id) {
+                return Err(Error::Other(format!(
+                    "Tool content id {} collides with an installed addon",
+                    tool.addon_id
+                )));
+            }
+            let m = AddonManifest::load(&tool.source(&self.root))?;
+            if m.id != tool.addon_id {
+                return Err(Error::Other("Tool content manifest id changed".into()));
+            }
+            out.insert(m.id.clone(), m);
+        }
         Ok((out, bad))
     }
 
@@ -204,11 +217,13 @@ impl Store {
                 p.set_enabled(id, true).expect("not vanilla");
             }
         }
-        if self
-            .addons_dir()
-            .join(crate::updates::managed::ID)
-            .join(MANIFEST_FILE)
-            .is_file()
+        // A career room's profile holds the career's set and nothing else, on both players' games.
+        if p.name != crate::online::multiplayer::matching::CAREER_PROFILE
+            && self
+                .addons_dir()
+                .join(crate::updates::managed::ID)
+                .join(MANIFEST_FILE)
+                .is_file()
         {
             p.set_enabled(crate::updates::managed::ID, true)
                 .expect("not vanilla");

@@ -1,10 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cwctype>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -80,6 +82,72 @@ inline bool addon_on(const std::vector<AddonSettings> &addons, std::string_view 
         if (a.id == id)
             return a.active;
     return false;
+}
+
+// A DLL that settings.json's plugins place in an addon folder while no addon's dlls list it (a module the launcher
+// places for the session): its file name and that folder's addon id.
+struct Plugin {
+    std::wstring dll;
+    std::string id;
+};
+
+inline bool same_file(const std::wstring &a, const std::wstring &b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (std::towlower(a[i]) != std::towlower(b[i]))
+            return false;
+    return true;
+}
+
+// The addon id and file name of a plugins entry: "addons/<id>/<file>" with the file anywhere inside that folder, "mods/"
+// the old root, either slash. False for an entry that is not inside an addon folder.
+inline bool plugin_place(std::string_view entry, std::string &id, std::string &file)
+{
+    std::vector<std::string_view> parts;
+    for (size_t at = 0; at <= entry.size();) {
+        size_t end = std::min(entry.find_first_of("/\\", at), entry.size());
+        parts.push_back(entry.substr(at, end - at));
+        at = end + 1;
+    }
+    if (parts.size() < 3 || (parts[0] != "addons" && parts[0] != "mods") || parts[1].empty() || parts[1] == "." ||
+        parts[1] == ".." || parts.back().empty())
+        return false;
+    id = parts[1];
+    file = parts.back();
+    return true;
+}
+
+// Who the loaded DLL named dll belongs to: the index of the first addon whose dlls list it, or -1 with plugin set to the
+// id of the first plugin of that name (the one the loader loads) and left alone when there is none. A plugin is named
+// by its addon folder and has nothing else of an addon's: no options, no enable state, no place in the profile.
+inline int dll_owner(const std::vector<AddonSettings> &addons, const std::vector<Plugin> &plugins, const std::wstring &dll,
+                     std::string &plugin)
+{
+    for (size_t i = 0; i < addons.size(); i++)
+        for (const auto &d : addons[i].dlls)
+            if (same_file(d, dll))
+                return (int)i;
+    for (const auto &p : plugins)
+        if (same_file(p.dll, dll)) {
+            plugin = p.id;
+            break;
+        }
+    return -1;
+}
+
+// The plugins of settings.json's plugins list (see Plugin); wide turns UTF-8 into a module name's UTF-16.
+template <class Wide>
+std::vector<Plugin> placed_plugins(const json::Value &list, const std::vector<AddonSettings> &addons, Wide wide)
+{
+    std::vector<Plugin> out;
+    for (const auto &e : list.a) {
+        std::string id, file, unused;
+        if (plugin_place(e.str(), id, file) && dll_owner(addons, {}, wide(file), unused) < 0)
+            out.push_back({wide(file), id});
+    }
+    return out;
 }
 
 struct Command {

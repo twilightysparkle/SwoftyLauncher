@@ -1,20 +1,21 @@
 //! A career's kind and addon set: what the New career popup offers and sends, the room server's verdict on a
-//! set, what the Update addons popup shows, and the addons only career rooms list. The reads at the bottom run
-//! off the UI thread.
+//! set and what the Update addons popup shows. A career's set is made from the career itself (its kind, its
+//! seasons and the extras picked for it), never from a player's profile. The reads at the bottom run off the
+//! UI thread.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use swofty_core::catalog::{self, Addon};
 use swofty_core::install::Game;
-use swofty_core::online::multiplayer::client::{self as diag, Local};
-use swofty_core::online::multiplayer::matching::setup_candidates;
+use swofty_core::online::multiplayer::client as diag;
 use swofty_core::online::multiplayer::matching::{self, Own};
 use swofty_core::online::multiplayer::types::{
-    Career, CareerKind, PROGRESSIVE_ADDON, SetCandidate, SetEntry, SetUpdate, SetVerdict,
+    COOP_EDITOR_ADDON, Career, CareerKind, PACKLESS_FROM, PROGRESSIVE_ADDON, SetCandidate, SetEntry,
+    SetUpdate, SetVerdict, companion_addon, load_rank, progressive_season, season_addon, season_addons,
+    season_of,
 };
 use swofty_core::store::Store;
 use swofty_i18n::{tr, trf, trn};
@@ -27,8 +28,6 @@ const SINGLE_SEASON_FROM: semver::Version = semver::Version::new(0, 12, 0);
 const SEASONS: RangeInclusive<u16> = 2008..=2025;
 /// The Progressive option that lists the seasons it starts in.
 const START_SEASON: &str = "start_season";
-/// How long the addons only career rooms list stand before the Co-op page reads them again.
-pub(crate) const ROOM_ADDONS_EVERY: Duration = Duration::from_secs(600);
 
 /// Whether this player's game owns the F1 2026 content, as F1 25 last told the launcher.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -141,10 +140,24 @@ impl Seasons {
 pub(crate) struct Offered {
     pub(crate) owns: Owns,
     pub(crate) seasons: Seasons,
-    /// The candidates the active profile gives: what the player plays now.
-    pub(crate) base: Vec<SetCandidate>,
-    /// The candidate for each addon a kind needs, by its id; one the player can't get is missing.
+    /// The candidate for each addon a career can use, by its id: each kind's own addons, the Co-op Career
+    /// Editor, the season addons and the extras. One the player can't get is missing.
     pub(crate) needed: BTreeMap<String, SetCandidate>,
+    /// The other addons that work in Co-op, which a career can take on top of its own, by name.
+    pub(crate) extras: Vec<SetCandidate>,
+}
+
+const SEASON_NAME: &str = "SWOFTY";
+const COMPANION_NAME: &str = "Real Liveries";
+
+/// The name of a season's SWOFTY addon, for one the Addon Browser doesn't list.
+pub(crate) fn season_label(year: u16) -> String {
+    format!("{SEASON_NAME} {year}")
+}
+
+/// The name of a season's Real Liveries companion.
+pub(crate) fn companion_label(year: u16) -> String {
+    format!("{SEASON_NAME} {year} {COMPANION_NAME}")
 }
 
 /// Why `kind` can't be picked, or `None`.
@@ -163,6 +176,7 @@ pub(crate) fn kind_blocked(kind: CareerKind, offered: &Offered) -> Option<String
     }
     kind.addons()
         .iter()
+        .chain([&COOP_EDITOR_ADDON])
         .any(|id| !offered.needed.contains_key(*id))
         .then(|| tr("An addon it needs isn't available to your account yet.").to_owned())
 }
@@ -188,6 +202,8 @@ pub(crate) struct NewCareer {
     pub(crate) checking: bool,
     /// The verdict the popup shows in place of the kinds.
     pub(crate) checked: Option<Result<Checked, String>>,
+    /// The extras picked for the career, by id ([`Offered::extras`]).
+    pub(crate) extras: BTreeSet<String>,
 }
 
 impl NewCareer {
@@ -233,53 +249,64 @@ impl NewCareer {
         }
     }
 
-    /// The candidates for the picked kind: the active profile's, and the addons the kind needs whether or not
-    /// they are on, with the options the setup gives the kind's own addon. `None` while the popup reads, or
-    /// when the kind can't be picked.
-    pub(crate) fn candidates(&self) -> Option<Vec<SetCandidate>> {
-        let offered = self.offer()?;
-        if kind_blocked(self.kind, offered).is_some() {
-            return None;
+    /// The addons the career uses, by id: [`CareerKind::set_addons`] for the picked kind and setup, then the
+    /// extras picked, in the order the popup lists them.
+    pub(crate) fn set_ids(&self) -> Vec<String> {
+        let mut ids = self.kind.set_addons(self.setup().as_ref());
+        if let Some(offered) = self.offer() {
+            ids.extend(
+                offered
+                    .extras
+                    .iter()
+                    .filter(|c| self.extras.contains(&c.id))
+                    .map(|c| c.id.clone()),
+            );
         }
-        let mut out = with_needed(self.kind, &offered.base, &offered.needed);
-        setup_candidates(&mut out, self.kind, self.setup().as_ref());
-        Some(out)
+        ids
     }
 
-    /// Why Create can't go ahead with the verdict shown: an addon the kind needs isn't in the set.
+    /// Why the picked seasons can't be played: a season addon the Addon Browser doesn't offer, as "Progressive
+    /// 2008 needs SWOFTY 2008".
+    pub(crate) fn season_blocked(&self) -> Option<String> {
+        let offered = self.offer()?;
+        if self.kind != CareerKind::Progressive {
+            return None;
+        }
+        let year = self.year()?;
+        let missing = self
+            .kind
+            .seasons(self.setup().as_ref())
+            .into_iter()
+            .find(|y| !offered.needed.contains_key(&season_addon(*y)))?;
+        Some(trf!(
+            "Progressive {year} needs {addon}, which isn't in the Addon Browser.",
+            year = year,
+            addon = season_label(missing)
+        ))
+    }
+
+    /// The candidates the career's set is made from ([`Self::set_ids`]), as the Addon Browser offers them. `None`
+    /// while the popup reads, or when the kind or its seasons can't be picked.
+    pub(crate) fn candidates(&self) -> Option<Vec<SetCandidate>> {
+        let offered = self.offer()?;
+        if kind_blocked(self.kind, offered).is_some() || self.season_blocked().is_some() {
+            return None;
+        }
+        matching::career_candidates(&self.set_ids(), |id| offered.needed.get(id).cloned()).ok()
+    }
+
+    /// Why Create can't go ahead with the verdict shown: the room server left out an addon the career uses.
     pub(crate) fn create_blocked(&self) -> Option<String> {
         let Some(Ok(checked)) = &self.checked else {
             return Some(String::new());
         };
-        let used = |id: &str| checked.verdict.uses.iter().any(|e| e.id == id);
-        let addon = *checked.kind.addons().iter().find(|id| !used(id))?;
-        let name = checked
-            .candidates
-            .iter()
-            .find(|c| c.id == addon)
-            .map_or(addon, |c| c.name.as_str());
+        let entry = checked.verdict.left_out.first()?;
         Some(trf!(
-            "This kind of career needs {name}, and the room server left it out.",
-            name = name
+            "{name} can't go in a Co-op career ({why}).",
+            name = entry.label(),
+            why = left_out_reason(entry, &checked.verdict)
         ))
     }
-}
-
-/// `base` with each addon `kind` needs from `needed` when it isn't there already.
-pub(crate) fn with_needed(
-    kind: CareerKind,
-    base: &[SetCandidate],
-    needed: &BTreeMap<String, SetCandidate>,
-) -> Vec<SetCandidate> {
-    let mut out = base.to_vec();
-    for c in kind.addons().iter().filter_map(|id| needed.get(*id)) {
-        match out.iter_mut().find(|o| o.id == c.id) {
-            Some(on) if on.registry.is_none() => on.clone_from(c),
-            Some(_) => {}
-            None => out.push(c.clone()),
-        }
-    }
-    out
 }
 
 /// Why the room server left `entry` out of a set, in a few words.
@@ -315,17 +342,6 @@ pub(crate) fn left_out_reason(entry: &SetEntry, verdict: &SetVerdict) -> String 
 /// An addon of a set as a line: its name and version.
 pub(crate) fn entry_line(entry: &SetEntry) -> String {
     format!("{} {}", entry.label(), entry.version).trim().to_owned()
-}
-
-/// What the verdict says of the player's cosmetic addons, which stay each player's own.
-pub(crate) fn cosmetic_line(verdict: &SetVerdict) -> Option<String> {
-    (!verdict.cosmetic.is_empty()).then(|| {
-        trn(
-            verdict.cosmetic.len(),
-            "Your cosmetic addon stays yours, and your partner keeps theirs.",
-            "Your {count} cosmetic addons stay yours, and your partner keeps theirs.",
-        )
-    })
 }
 
 /// A saved career's kind as its row says it, with a Progressive career's season, from a server that names it.
@@ -393,112 +409,43 @@ pub(crate) fn dropped_names(ids: &[String], update: &SetUpdate) -> Vec<String> {
         .collect()
 }
 
-/// The addons only career rooms list, as the Co-op page last read them for this account.
-#[derive(Debug, Default)]
-pub(crate) struct RoomAddons {
-    pub(crate) list: Vec<Addon>,
-    pub(crate) at: Option<Instant>,
-    pub(crate) reading: bool,
-    /// The addon being installed.
-    pub(crate) installing: Option<String>,
-    /// The last install that failed, and why.
-    pub(crate) failed: Option<(String, String)>,
-    /// The sign-in the list was read for.
-    pub(crate) account: Option<String>,
-}
-
-impl RoomAddons {
-    pub(crate) fn due(&self, now: Instant) -> bool {
-        !self.reading && super::state::due(self.at, ROOM_ADDONS_EVERY, now)
-    }
-
-    /// Keeps the list for the sign-in `token` only.
-    pub(crate) fn belongs_to(&mut self, token: Option<&str>) {
-        if self.account.as_deref() != token {
-            *self = Self {
-                account: token.map(str::to_owned),
-                ..Self::default()
-            };
-        }
-    }
-
-    /// Takes a read: a failed one leaves the list as it was, and the page shows nothing it can't install.
-    pub(crate) fn took(&mut self, result: Result<Vec<Addon>, String>, now: Instant) {
-        self.reading = false;
-        self.at = Some(now);
-        match result {
-            Ok(list) => self.list = list,
-            Err(e) => eprintln!("swofty-launcher: couldn't read the career rooms' addons: {e}"),
-        }
-    }
-}
-
-/// What a listed addon's button does for the installed `have`.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum AddonAction {
-    Install(catalog::Version),
-    Update(catalog::Version),
-    Installed,
-    /// No version this launcher can install.
-    Unavailable,
-}
-
-pub(crate) fn addon_action(addon: &Addon, have: Option<&semver::Version>) -> AddonAction {
-    let launcher = swofty_core::updates::release::current_version();
-    let Some(v) = addon.offered(&launcher) else {
-        return match have {
-            Some(_) => AddonAction::Installed,
-            None => AddonAction::Unavailable,
-        };
-    };
-    match have {
-        None => AddonAction::Install(v.clone()),
-        Some(h) if *h < v.version => AddonAction::Update(v.clone()),
-        Some(_) => AddonAction::Installed,
-    }
-}
-
-/// The Addon Browser's listing with the addons only career rooms list for this account. A list that doesn't
-/// read leaves the Addon Browser's.
-pub(crate) fn listed_for_rooms(store: &Store, token: &str) -> Vec<Addon> {
+/// The Addon Browser's listing with the addons only career rooms list for this account, and the ids the room
+/// server marks for career rooms. A list that doesn't read leaves the Addon Browser's.
+pub(crate) fn listed_for_rooms(store: &Store, token: &str) -> (Vec<Addon>, BTreeSet<String>) {
     let catalog = catalog::fetch(&store.root)
         .ok()
         .or_else(|| catalog::cached(&store.root))
         .unwrap_or_default();
-    let room = diag::room_addons(token)
+    let room = diag::room_listing(token)
         .inspect_err(|e| diag::line(format!("launcher: couldn't read the career rooms' addons: {e}")))
         .unwrap_or_default();
-    matching::with_room_addons(catalog, room)
+    (matching::with_room_addons(catalog, room.addons), room.marked)
 }
 
-/// The candidates `profile` gives: its fingerprint's addons and its cosmetic addons.
-fn profile_candidates(
-    store: &Store,
-    profile: &str,
-    game: &Game,
-    own: &Own,
-) -> Result<Vec<SetCandidate>, String> {
-    let p = store.profile(profile).map_err(|e| e.to_string())?;
-    let local = Local::read(store, &p, game).map_err(|e| e.to_string())?;
-    let installed = store.addons().map_err(|e| e.to_string())?;
-    let cosmetic = matching::cosmetic_candidates(&p, &installed, &local.fingerprint, own);
-    Ok(matching::set_candidates(&local.fingerprint, cosmetic))
+/// Whether a career can take `addon` as an extra: it works in Co-op, and it isn't one a career brings by itself
+/// (a kind's own addons, the Co-op Career Editor, the season addons) or the launcher's own.
+fn extra(addon: &Addon, marked: &BTreeSet<String>, launcher: &semver::Version) -> bool {
+    let own = CareerKind::brought(&addon.id)
+        || addon.id == COOP_EDITOR_ADDON
+        || season_of(&addon.id).is_some()
+        || swofty_core::updates::managed::is_managed(&addon.id);
+    !own && (addon.coop(launcher) || marked.contains(&addon.id))
 }
 
 /// Reads what the New career popup offers, off the UI thread: whether the game owns the F1 2026 content, what
-/// Progressive offers, the candidates from `profile`, and each kind's own addon.
-pub(crate) fn read_offer(store: &Store, profile: &str, dir: &Path, token: &str) -> Result<Offered, String> {
+/// Progressive offers, and every addon a career can use, as the Addon Browser and the career rooms' list offer
+/// them. The player's profiles play no part.
+pub(crate) fn read_offer(store: &Store, dir: &Path, token: &str) -> Result<Offered, String> {
     let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
     let own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
-    let base = profile_candidates(store, profile, &game, &own)?;
-    let listed = listed_for_rooms(store, token);
+    let (listed, marked) = listed_for_rooms(store, token);
     let launcher = swofty_core::updates::release::current_version();
-    let needed: BTreeMap<String, SetCandidate> = CareerKind::ALL
+    let offer = |id: &str| matching::needed_candidate(id, &own, &listed, &launcher);
+    let mut needed: BTreeMap<String, SetCandidate> = CareerKind::ALL
         .iter()
         .flat_map(|k| k.addons())
-        .filter_map(|id| {
-            matching::needed_candidate(id, &own, &listed, &launcher).map(|c| (id.to_string(), c))
-        })
+        .chain([&COOP_EDITOR_ADDON])
+        .filter_map(|id| offer(id).map(|c| (id.to_string(), c)))
         .collect();
     let installed = store
         .addons()
@@ -516,41 +463,166 @@ pub(crate) fn read_offer(store: &Store, profile: &str, dir: &Path, token: &str) 
             .get(PROGRESSIVE_ADDON)
             .and_then(|c| semver::Version::parse(&c.version).ok())
     });
+    let seasons = Seasons::of(version.as_ref(), years);
+    for year in seasons
+        .years
+        .iter()
+        .flat_map(|y| [*y, y + 1])
+        .filter(|y| *y < PACKLESS_FROM)
+    {
+        for id in [season_addon(year), companion_addon(year)] {
+            if let Some(c) = offer(&id) {
+                needed.insert(id, c);
+            }
+        }
+    }
+    let mut extras: Vec<SetCandidate> = listed
+        .iter()
+        .filter(|a| extra(a, &marked, &launcher))
+        .filter_map(|a| offer(&a.id))
+        .collect();
+    extras.sort_by_key(|c| c.name.to_lowercase());
+    for c in &extras {
+        needed.insert(c.id.clone(), c.clone());
+    }
     Ok(Offered {
         owns: Owns::read(dir),
-        seasons: Seasons::of(version.as_ref(), years),
-        base,
+        seasons,
         needed,
+        extras,
     })
 }
 
-/// The candidates a saved career of `kind` is updated with, off the UI thread: the active profile's, and the
-/// addons the kind needs, with the options the career's `setup` gives the kind's own addon.
-pub(crate) fn update_candidates(
+/// The set the saved career `career_id` of `kind` with `setup` gets from Update addons, off the UI thread: the
+/// Addon Browser's newest copy of each addon it needs for the season it plays now, of each extra it has, and of
+/// each season addon it has had (a career never loses one), with the room server's dry-run verdict on it.
+pub(crate) fn update_from_career(
     store: &Store,
-    profile: &str,
-    dir: &Path,
     token: &str,
+    career_id: &str,
     kind: CareerKind,
     setup: Option<&Value>,
-) -> Result<Vec<SetCandidate>, String> {
-    let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
-    let own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
-    let base = profile_candidates(store, profile, &game, &own)?;
-    let mut out = if kind.addons().is_empty() {
-        base
-    } else {
-        let listed = listed_for_rooms(store, token);
-        let launcher = swofty_core::updates::release::current_version();
-        let needed: BTreeMap<String, SetCandidate> = kind
-            .addons()
-            .iter()
-            .filter_map(|id| {
-                matching::needed_candidate(id, &own, &listed, &launcher).map(|c| (id.to_string(), c))
-            })
-            .collect();
-        with_needed(kind, &base, &needed)
+) -> Result<(Vec<SetCandidate>, SetUpdate), String> {
+    let (listed, _) = listed_for_rooms(store, token);
+    let launcher = swofty_core::updates::release::current_version();
+    let newest = Own::default();
+    let offer = |id: &str| matching::needed_candidate(id, &newest, &listed, &launcher);
+    let now = (kind == CareerKind::Progressive)
+        .then(|| career_season(token, career_id))
+        .flatten();
+    let mut ids = kind.set_addons_at(setup, now);
+    let make =
+        |ids: &[String]| matching::career_candidates(ids, offer).map_err(|missing| needs_text(&missing));
+    let candidates = make(&ids)?;
+    let first = diag::update_set(token, career_id, &candidates, true)?;
+    let kept: Vec<String> = first
+        .dropped
+        .iter()
+        .filter(|id| offer(id).is_some())
+        .cloned()
+        .collect();
+    if kept.is_empty() {
+        return Ok((candidates, first));
+    }
+    ids.extend(kept);
+    ids.sort_by_key(|id| load_rank(id));
+    let candidates = make(&ids)?;
+    let update = diag::update_set(token, career_id, &candidates, true)?;
+    Ok((candidates, update))
+}
+
+/// "This career needs SWOFTY 2009, which isn't in the Addon Browser."
+fn needs_text(missing: &[String]) -> String {
+    let names: Vec<String> = missing
+        .iter()
+        .map(|id| season_of(id).map_or_else(|| id.clone(), |(year, _)| season_label(year)))
+        .collect();
+    trf!(
+        "This career needs {names}, which isn't in the Addon Browser.",
+        names = names.join(", ")
+    )
+}
+
+/// The season the saved Progressive career `career_id` plays, from its newest shared state on the room server.
+/// `None` before Progressive has written any, so the career is still in its starting season.
+fn career_season(token: &str, career_id: &str) -> Option<u16> {
+    use base64::Engine;
+    let answer = diag::career_shared(token, career_id)
+        .inspect_err(|e| {
+            diag::line(format!(
+                "launcher: couldn't read career {career_id}'s season: {e}"
+            ))
+        })
+        .ok()??;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(answer.get("data")?.as_str()?)
+        .ok()?;
+    progressive_season(&serde_json::from_slice(&bytes).ok()?)
+}
+
+/// Whether the saved career is one whose set grows with its seasons before a room plays it: a Progressive
+/// career with a set, which only the player who started it can record.
+pub(crate) fn grows(career: &Career) -> bool {
+    career.owned
+        && career.addons.is_some()
+        && CareerKind::of(career.kind.as_deref()) == Some(CareerKind::Progressive)
+}
+
+/// Before a room plays the saved Progressive `career`, off the UI thread: puts the season addons it needs for
+/// the season it plays now and the next one into its set, at the Addon Browser's newest copies, so both players
+/// get them by matching the set. Nothing else in the set changes, and no season addon leaves it. `None` when
+/// the set has them already, or when adding them would drop another addon the room server no longer takes.
+pub(crate) fn grow_seasons(store: &Store, token: &str, career: &Career) -> Result<Option<SetUpdate>, String> {
+    let id = career.career_id.as_str();
+    let Some(set) = diag::career_set(token, id)? else {
+        return Ok(None);
     };
-    setup_candidates(&mut out, kind, setup);
-    Ok(out)
+    let now = career_season(token, id);
+    let had: BTreeSet<&str> = set.iter().map(|c| c.id.as_str()).collect();
+    let wanted: Vec<String> = season_addons(&CareerKind::Progressive.seasons_at(career.setup.as_ref(), now))
+        .into_iter()
+        .filter(|id| !had.contains(id.as_str()))
+        .collect();
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    let (listed, _) = listed_for_rooms(store, token);
+    let launcher = swofty_core::updates::release::current_version();
+    let newest = Own::default();
+    let added = matching::career_candidates(&wanted, |id| {
+        matching::needed_candidate(id, &newest, &listed, &launcher)
+    })
+    .map_err(|missing| needs_text(&missing))?;
+    if added.is_empty() {
+        return Ok(None);
+    }
+    let names: Vec<String> = added.iter().map(|c| c.name.clone()).collect();
+    let candidates = grown(set, added);
+    let check = diag::update_set(token, id, &candidates, true)?;
+    if !check.dropped.is_empty() {
+        diag::line(format!(
+            "launcher: career {id} keeps its set: adding {} would drop {}",
+            names.join(", "),
+            check.dropped.join(", ")
+        ));
+        return Ok(None);
+    }
+    let update = diag::update_set(token, id, &candidates, false)?;
+    diag::line(format!(
+        "launcher: career {id} plays {}; its set {} adds {}",
+        now.map_or_else(|| "its first season".to_owned(), |y| y.to_string()),
+        update.rev,
+        names.join(", ")
+    ));
+    Ok(Some(update))
+}
+
+/// The career's `set` with `added` season addons, in load order: the season addons first, by season.
+fn grown(set: Vec<SetCandidate>, added: Vec<SetCandidate>) -> Vec<SetCandidate> {
+    let mut all: Vec<SetCandidate> = set.into_iter().chain(added).collect();
+    all.sort_by_key(|c| load_rank(&c.id));
+    for (i, c) in all.iter_mut().enumerate() {
+        c.order = Some(i);
+    }
+    all
 }

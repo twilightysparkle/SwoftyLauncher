@@ -300,9 +300,10 @@ inline bool terms_of(std::string_view text, Terms &t, std::string &why)
 }
 
 // What a career.loaded runs, in order: an online career's shared data is restored before the appliers activate and
-// before any handler hears career.loaded.
+// before any handler hears career.loaded, and the career saves name the career (saves::current) before the first
+// handler, a legacy subscriber or a hook handler, hears it.
 struct LoadSteps {
-    std::function<void()> restore, activate, announce;
+    std::function<void()> restore, activate, name, announce;
 };
 
 inline void run_load(const Load &l, const LoadSteps &s)
@@ -311,6 +312,8 @@ inline void run_load(const Load &l, const LoadSteps &s)
         s.restore();
     if (s.activate)
         s.activate();
+    if (s.name)
+        s.name();
     if (s.announce)
         s.announce();
 }

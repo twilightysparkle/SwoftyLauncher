@@ -30,14 +30,20 @@
 // there. Hold<T> is available for what an addon still needs to hold itself.
 //
 // The tower rules and the leaf contract (hud_tt_*, rNN_*, cVV_row) are Project Halo's: its timing tower
-// (tower_model.cpp, tower_leaves.cpp, docs/timing-tower/leaves.md v5). Uses work from Project Halo by
+// (tower_model.cpp, tower_leaves.cpp, docs/timing-tower/leaves.md v5). Version 6 of the contract holds grids of up to
+// max_cars cars: the full mode shows at most Config::full_rows rows and scrolls past that (around the subject, else a
+// page at a time), and the start and count leaves say which places the rows show. Uses work from Project Halo by
 // nyannoying, https://github.com/nyannoying1337/f1-25-project-halo
 
 namespace swofty::timing {
 
-constexpr int max_cars = 24;
-constexpr int max_rows = 24;
+constexpr int max_cars = 64;
+constexpr int max_rows = 64;
 constexpr int default_rows = 22;
+// The cVV_row ints and rNN_cVV one-hots TowerLeaves declares unless asked for more (the v5 leaf set).
+constexpr int default_cars = 24;
+// The rows the full mode shows before it scrolls (v5's whole tower).
+constexpr int default_full_rows = 24;
 
 // result status numbering of the game: 2 running, 3 finished, 4 dnf, 5 disqualified, 6 not classified, 7 retired.
 enum Status : uint8_t { unknown = 0, inactive = 1, running = 2, finished = 3, dnf = 4, dsq = 5, nc = 6, retired = 7 };
@@ -82,6 +88,9 @@ struct Config {
     double arrow_seconds = 4;
     double tyre_hold_s = 1.0;
     int64_t max_gap_ms = 3ll * 3600 * 1000;
+    // Full mode on a grid larger than full_rows: the rows follow the subject, else turn a page every page_s seconds.
+    int full_rows = default_full_rows;
+    double page_s = 6;
 };
 
 enum class GapKind : uint8_t { off, word, time, lapped, pit_stop, out_state, unavailable };
@@ -101,7 +110,10 @@ struct Row {
     char code[4] = {};
 };
 
-inline void window(int count, int n, int subject_index, Config::Mode mode, int &start, int &rows)
+// The places the tower shows: rows of them from start. Full mode shows the whole grid up to full rows, then a window of
+// full rows centred on the subject, or without one the page'th page (the last page ends with the last car).
+inline void window(int count, int n, int subject_index, Config::Mode mode, int &start, int &rows,
+                   int full = default_full_rows, int page = 0)
 {
     start = 0;
     rows = 0;
@@ -109,7 +121,15 @@ inline void window(int count, int n, int subject_index, Config::Mode mode, int &
         return;
     n = std::clamp(n, 1, max_rows);
     if (mode == Config::Mode::full) {
-        rows = std::min(count, max_rows);
+        rows = std::min(count, std::clamp(full, 1, max_rows));
+        if (rows == count)
+            return;
+        if (subject_index >= 0) {
+            start = std::clamp(subject_index - rows / 2, 0, count - rows);
+            return;
+        }
+        int pages = (count + rows - 1) / rows;
+        start = std::min(std::max(page, 0) % pages * rows, count - rows);
         return;
     }
     rows = std::min(n, count);
@@ -166,7 +186,7 @@ public:
         session_ = s;
         rows_ = {};
         car_row_.fill(-1);
-        count_ = int(std::min<size_t>(order.size(), 64));
+        count_ = int(std::min<size_t>(order.size(), size_t(max_cars)));
         on_ = !s.time_trial && count_ > 0;
         race_ = hud::format::is_race(s.type);
         timed_ = hud::format::is_timed(s.type);
@@ -182,7 +202,8 @@ public:
         for (int i = 0; i < count_; i++)
             if (order[size_t(i)].index == subject)
                 si = i;
-        window(count_, cfg.rows, si, cfg.mode, start_, nrows_);
+        int page = cfg.page_s > 0 ? int((now - t_auto_) / cfg.page_s) : 0;
+        window(count_, cfg.rows, si, cfg.mode, start_, nrows_, cfg.full_rows, page);
         leader_ = &order[0];
         for (int r = 0; r < nrows_; r++) {
             int idx = start_ + r;
@@ -327,9 +348,11 @@ private:
     double t_auto_ = -1;
 };
 
-// The standard tower leaves (Halo's contract, v5): globals under prefix, 24 car-to-row ints (cVV_row) and
-// rows (default_rows, at most max_rows) rows of rNN_{on,vid,pos,p1,up,dn,gap,gna,tyre,tS..tW,tna,pit,pen,out,me,code,badge,bdg,cVV}. Declared
-// once; publish() sets them from a Tower and each row goes out as one atomic group.
+// The standard tower leaves (Halo's contract, v6): globals under prefix (v6 adds start, the place index of row 0, and
+// count, the cars in the classification), cars (default_cars, at most max_cars) car-to-row ints (cVV_row) and rows
+// (default_rows, at most max_rows) rows of rNN_{on,vid,pos,p1,up,dn,gap,gna,tyre,tS..tW,tna,pit,pen,out,me,code,badge,bdg,cVV}.
+// Declared once; publish() sets them from a Tower and each row goes out as one atomic group. A tower for a large grid
+// binds the row leaves (rNN_code, rNN_badge) rather than one node per car per row.
 class TowerLeaves {
 public:
     struct RowLeaves {
@@ -339,7 +362,7 @@ public:
         hud::OneHot car;
     };
 
-    explicit TowerLeaves(hud::Leaves &leaves, int rows = default_rows, int cars = max_cars)
+    explicit TowerLeaves(hud::Leaves &leaves, int rows = default_rows, int cars = default_cars)
         : L(leaves), nrows_(std::min(rows, max_rows)), ncars_(std::min(cars, max_cars))
     {
         on = L.boolean("on");
@@ -360,6 +383,8 @@ public:
         yel = L.boolean("yel");
         ysec = L.text("ysec", 31);
         ysna = L.boolean("ysna");
+        start = L.integer("start");
+        count = L.integer("count");
         for (int v = 0; v < ncars_; v++) {
             char key[24];
             std::snprintf(key, sizeof key, "c%02d_row", v);
@@ -404,6 +429,8 @@ public:
         L.set(trial, s.time_trial);
         L.set(show, live || s.time_trial);
         L.set(rows_n, live ? t.rows() : 0);
+        L.set(start, live ? t.start() : 0);
+        L.set(count, live ? t.count() : 0);
         L.set(lead, t.lead_gaps());
         L.set(race, live && t.race());
         L.set(timed, live && t.timed());
@@ -472,7 +499,7 @@ private:
     hud::Leaves &L;
     int nrows_, ncars_;
     hud::BoolLeaf on, trial, show, lead, race, timed, lapna, sc, vsc, chq, red, yel, ysna;
-    hud::IntLeaf rows_n, hs;
+    hud::IntLeaf rows_n, hs, start, count;
     hud::TextLeaf sess, lap, ysec;
     std::array<hud::IntLeaf, max_cars> car_row_{};
     std::array<RowLeaves, max_rows> row_{};

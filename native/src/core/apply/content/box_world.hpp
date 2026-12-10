@@ -295,7 +295,7 @@ inline bool name_ok(std::string_view s)
 
 inline std::string world_group(const std::string &name)
 {
-    return "asset_groups/environment_package/tracks/[FILENAME]/wep/[FILENAME]_" + name;
+    return "asset_groups/environment_package/tracks/[FILENAME]/wep/[FILENAME]_" + name + ".assetgroup";
 }
 
 inline std::string world_eri(const std::string &name)

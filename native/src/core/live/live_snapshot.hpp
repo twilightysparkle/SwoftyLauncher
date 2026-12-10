@@ -1,6 +1,8 @@
 #pragma once
 #include <swofty_api.h>
 
+#include "core/capacity/capacity.hpp"
+
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -16,9 +18,13 @@ struct Snapshot {
     uint64_t memory_clock = 0;
     SwoftyLiveSession ses;
     SwoftyLiveWeather weather;
-    SwoftyLiveCar cars[SWOFTY_LIVE_MAX_CARS];
-    bool present[SWOFTY_LIVE_MAX_CARS];
-    SwoftyLiveCarDetail details[SWOFTY_LIVE_MAX_CARS];
+    SwoftyLiveCar cars[capacity::VEHICLES];
+    bool present[capacity::VEHICLES];
+    SwoftyLiveCarDetail details[capacity::VEHICLES];
+    uint32_t order_all[capacity::VEHICLES];
+    uint32_t classified_all;
+    uint32_t road_all[capacity::VEHICLES];
+    uint32_t on_track_all;
 };
 
 inline void snap_begin(Snapshot *s)

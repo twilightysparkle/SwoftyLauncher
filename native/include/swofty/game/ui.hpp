@@ -166,5 +166,7 @@ inline constexpr address<"Ui_Update_RnDDepartmentNames"> Ui_Update_RnDDepartment
 inline constexpr address<"Ui_Update_RnDDeptPropertyNodes"> Ui_Update_RnDDeptPropertyNodes{}; // L2 experimental
 using Ui_Video_FindResourceOrWarn_t = void *(void *self, void *video_ref);
 inline constexpr fn<"Ui_Video_FindResourceOrWarn", Ui_Video_FindResourceOrWarn_t> Ui_Video_FindResourceOrWarn{}; // L2 experimental
+inline constexpr site<"site_Ui_F1CsMinimapCarMarker_VehicleCount"> site_Ui_F1CsMinimapCarMarker_VehicleCount{}; // L2 experimental
+inline constexpr site<"site_Ui_F1CsMinimapCarMarker_VehicleSlot"> site_Ui_F1CsMinimapCarMarker_VehicleSlot{}; // L2 experimental
 
 }

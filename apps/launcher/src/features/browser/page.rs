@@ -13,8 +13,17 @@ use crate::ui::theme::Palette;
 
 impl Shell {
     pub(crate) fn browser_page(&mut self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        if self.browser.stale() {
+        let rooms = self
+            .account
+            .session
+            .as_ref()
+            .filter(|s| s.coop)
+            .map(|s| s.token.as_str());
+        if self.browser.follow_rooms(rooms) || self.browser.stale() {
             Browser::fetch_catalog(self, cx);
+        }
+        if !self.coop_shown() {
+            self.browser.facets.remove(&super::Facet::Coop);
         }
         let actions = h_flex()
             .gap(px(8.))

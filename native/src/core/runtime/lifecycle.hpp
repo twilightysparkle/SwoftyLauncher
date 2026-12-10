@@ -26,7 +26,7 @@ public:
     int init_addon(const wchar_t *name, SwoftyAddonInitFn init);
     int commit();
 
-    void when_code_ready(const char *what, void (*fn)());
+    void when_code_ready(const char *what, void (*fn)(), bool first = false);
     bool code_ready();
     // The runtime setup the first commit queues: closes the asset registrations, then starts the ready subsystems.
     void ready();
@@ -38,6 +38,7 @@ private:
     struct CodeTask {
         std::string what;
         void (*fn)();
+        bool first = false;
     };
 
     void start(Start point);
@@ -46,7 +47,7 @@ private:
     bool pending();
     void settle_std16(bool force);
     void start_retries();
-    size_t run_code_tasks(const char *pass, bool final);
+    size_t run_code_tasks(const char *pass, bool final, bool first);
     bool code_decrypted(double &e);
     static DWORD WINAPI retry_worker(LPVOID);
     static void bind_stage(int stage);

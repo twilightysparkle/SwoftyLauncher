@@ -9,7 +9,8 @@ Once the launcher has found F1 25, you do everything from one window. This secti
 
 ## The launcher window
 
-- The **sidebar** on the left opens [News](/using/news), [Addons](/using/addons), **Simplified Importer**, [Tools](/using/tools) and [Profiles](/using/profiles). Under **ADDON PANELS** it lists the [DB Editor](/using/db-editor) and the pages that addons add, such as the **Career Editor**. You can see which profile is active at the bottom, under **ACTIVE PROFILE**.
+- The **sidebar** on the left opens [News](/using/news), [Addons](/using/addons), **Simplified Importer** and [Profiles](/using/profiles). Under **ADDON PANELS** it lists the [DB Editor](/using/db-editor) and the pages that addons add, such as the **Career Editor**. You can see which profile is active at the bottom, under **ACTIVE PROFILE**.
+- Open **Discover → Tools** beside **Mod Packs** to browse and install [standalone Tools](/using/tools). Once a Tool is installed, the same page also has a top-level **Tools** tab.
 - **News** opens first. It has the Swofty Developments Discord invite and the latest posts and release notes.
 - Every list and page that scrolls has a scrollbar at its edge. Drag it to move through a long list.
 - The **game picker** sits in the bottom-left: a stack of cards with the game you play on top and the next game behind it. Select it to switch games; each game has its own library, addons and **Play**. The first time the launcher opens after it gained the picker, a short tour points at it; **Got it**, Esc or selecting the picker closes it for good.

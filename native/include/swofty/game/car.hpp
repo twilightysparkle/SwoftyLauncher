@@ -592,13 +592,17 @@ using Car_Reset_LastFittedUpgrade_t = void(void *inst);
 inline constexpr fn<"Car_Reset_LastFittedUpgrade", Car_Reset_LastFittedUpgrade_t> Car_Reset_LastFittedUpgrade{}; // L2 experimental
 inline constexpr address<"Car_Setup_ApplyTuning"> Car_Setup_ApplyTuning{}; // L3 stable
 inline constexpr address<"Car_SteeringWheelLeds_Update"> Car_SteeringWheelLeds_Update{}; // L2 experimental
+inline constexpr address<"Car_Surface_LookupVehicleEntry"> Car_Surface_LookupVehicleEntry{}; // L2 experimental
 using Car_SuspensionDamage_OnCollision_t = void(void *susp_damage, void *contact);
 inline constexpr fn<"Car_SuspensionDamage_OnCollision", Car_SuspensionDamage_OnCollision_t> Car_SuspensionDamage_OnCollision{}; // L2 experimental
 inline constexpr address<"Car_Systems_FindOrCreate"> Car_Systems_FindOrCreate{}; // L2 experimental
 inline constexpr address<"Car_Systems_Reset_Thunk"> Car_Systems_Reset_Thunk{}; // L3 stable
+using Car_TerminalDamage_UpdateVehicle_t = void(void *system, uint8_t veh);
+inline constexpr fn<"Car_TerminalDamage_UpdateVehicle", Car_TerminalDamage_UpdateVehicle_t> Car_TerminalDamage_UpdateVehicle{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetChassisZCom"> Car_Tuning_SetChassisZCom{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetEngineBrakingAndRadiator"> Car_Tuning_SetEngineBrakingAndRadiator{}; // L2 experimental
 inline constexpr address<"Car_Tuning_SetFinalDrive"> Car_Tuning_SetFinalDrive{}; // L2 experimental
+inline constexpr address<"Car_TyreDamageMonitor_Update"> Car_TyreDamageMonitor_Update{}; // L2 experimental
 using Car_TyreDeformation_CreateTyreBody_t = void(void *tyreDef, uint32_t tyre);
 inline constexpr fn<"Car_TyreDeformation_CreateTyreBody", Car_TyreDeformation_CreateTyreBody_t> Car_TyreDeformation_CreateTyreBody{}; // L2 experimental
 inline constexpr address<"Car_TyreSystem_PitstopComplete"> Car_TyreSystem_PitstopComplete{}; // L2 experimental
@@ -623,6 +627,7 @@ inline constexpr address<"Car_TyresPitstopComplete_ForCarPair"> Car_TyresPitstop
 inline constexpr address<"Car_Tyres_ApplySetToCar"> Car_Tyres_ApplySetToCar{}; // L2 experimental
 inline constexpr address<"Car_Tyres_ApplyStateToCarPair"> Car_Tyres_ApplyStateToCarPair{}; // L2 experimental
 inline constexpr address<"Car_Tyres_CompletePitstopForCarList"> Car_Tyres_CompletePitstopForCarList{}; // L2 experimental
+inline constexpr address<"Car_Tyres_UpdateTyreVisibilityFromState"> Car_Tyres_UpdateTyreVisibilityFromState{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_ApplyToVehicle"> Car_Upgrades_ApplyToVehicle{}; // L3 experimental
 inline constexpr address<"Car_Upgrades_CalcNonLinearMass"> Car_Upgrades_CalcNonLinearMass{}; // L2 experimental
 inline constexpr address<"Car_Upgrades_CalcTypeMass"> Car_Upgrades_CalcTypeMass{}; // L2 experimental
@@ -652,9 +657,15 @@ inline constexpr site<"site_Car_ErsGearModifierLoad"> site_Car_ErsGearModifierLo
 inline constexpr site<"site_Car_FuelFlowStore"> site_Car_FuelFlowStore{}; // L2 experimental
 inline constexpr site<"site_Car_FuelMassStore"> site_Car_FuelMassStore{}; // L2 experimental
 inline constexpr site<"site_Car_LiveCarBuilt"> site_Car_LiveCarBuilt{}; // L3 stable
+inline constexpr site<"site_Car_PhysicsPreAdvance_CarsAdvance"> site_Car_PhysicsPreAdvance_CarsAdvance{}; // L2 experimental
+inline constexpr site<"site_Car_PhysicsPreAdvance_TowStart"> site_Car_PhysicsPreAdvance_TowStart{}; // L2 experimental
 inline constexpr site<"site_Car_RearWingRenderFraction"> site_Car_RearWingRenderFraction{}; // L2 experimental
 inline constexpr site<"site_Car_RegisterVehicleId"> site_Car_RegisterVehicleId{}; // L3 experimental
 inline constexpr site<"site_Car_SetupTuningApplied"> site_Car_SetupTuningApplied{}; // L3 stable
+inline constexpr site<"site_Car_TerminalDamage_MessageCheck"> site_Car_TerminalDamage_MessageCheck{}; // L2 experimental
+inline constexpr site<"site_Car_TerminalDamage_RecordAppend"> site_Car_TerminalDamage_RecordAppend{}; // L2 experimental
+inline constexpr site<"site_Car_TerminalDamage_SystemReady"> site_Car_TerminalDamage_SystemReady{}; // L2 experimental
+inline constexpr site<"site_Car_TerminalDamage_SystemSize"> site_Car_TerminalDamage_SystemSize{}; // L2 experimental
 inline constexpr site<"site_Car_UpgradeSectionApplyCall"> site_Car_UpgradeSectionApplyCall{}; // L2 experimental
 inline constexpr site<"site_Car_VehicleTableRemove"> site_Car_VehicleTableRemove{}; // L3 stable
 inline constexpr vtable<"vt_Car_SystemsContainer", 1> vt_Car_SystemsContainer{}; // L2 experimental

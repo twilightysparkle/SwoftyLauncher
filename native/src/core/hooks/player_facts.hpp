@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -12,10 +13,14 @@
 // table, so a car the controller set does not call human (or cannot yet answer for) is not taken. The table is
 // scanned when the car count or the facts epoch changes or the remembered slot stops being the player's, and on
 // every frame while a controller answer is still missing; every other frame costs the count read and that one slot.
+// Each car's vehicle comes from Identify, the reader car.profile uses; a car it can't read yet is asked again on later
+// frames (the reader paces itself), and the participants change once it answers.
 
 namespace swofty_core::hooks::player_facts {
 
 using Control = int (*)(uint32_t car, uint32_t *mode);
+// Fills the car's vehicle reference; false while the car can't be read yet.
+using Identify = std::function<bool(uint32_t car, Entrant &out)>;
 
 constexpr uint32_t CONTROL_HUMAN = 0;
 
@@ -25,6 +30,7 @@ struct Cache {
     uint64_t epoch = 0;
     int player = -1;
     std::vector<Entrant> cars;
+    std::vector<uint8_t> unread; // per car: Identify has not answered yet
 };
 
 inline int human_of(Control control, uint32_t car)
@@ -73,6 +79,7 @@ template <class Ops> void scan(Cache &c, uint32_t n, uint64_t epoch, Control con
             c.player = int(i);
         c.cars.push_back(std::move(e));
     }
+    c.unread.assign(c.cars.size(), 1);
 }
 
 struct Change {
@@ -80,7 +87,8 @@ struct Change {
     std::vector<Entrant> participants;
 };
 
-template <class Ops> std::optional<Change> sync(Cache &c, const Facts &facts, Control control = nullptr)
+template <class Ops>
+std::optional<Change> sync(Cache &c, const Facts &facts, Control control = nullptr, const Identify &identify = {})
 {
     uint32_t n = 0;
     bool live = facts.session && Ops::op_count(&n) == SWOFTY_ASSET_OK && n > 0;
@@ -92,10 +100,15 @@ template <class Ops> std::optional<Change> sync(Cache &c, const Facts &facts, Co
     }
     if (stale<Ops>(c, n, facts.epoch, control))
         scan<Ops>(c, n, facts.epoch, control);
+    if (identify)
+        for (size_t i = 0; i < c.cars.size() && i < c.unread.size(); i++)
+            if (c.unread[i] && identify(c.cars[i].car, c.cars[i]))
+                c.unread[i] = 0;
     bool same = facts.participants.size() == c.cars.size() && bool(facts.player) == (c.player >= 0) &&
                 (!facts.player || facts.player->car == uint32_t(c.player));
     for (size_t i = 0; same && i < c.cars.size(); i++)
-        same = facts.participants[i].car == c.cars[i].car && facts.participants[i].human == c.cars[i].human;
+        same = facts.participants[i].car == c.cars[i].car && facts.participants[i].human == c.cars[i].human &&
+               facts.participants[i].vehicle == c.cars[i].vehicle;
     if (same)
         return std::nullopt;
     Change out;

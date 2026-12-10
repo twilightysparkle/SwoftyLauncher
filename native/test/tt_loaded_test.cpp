@@ -1,5 +1,6 @@
 // Host unit test for what a Time Trial session really loaded (tt_loaded_logic.hpp): the box of the loaded list, whether
 // the active content follows it, and the lap's team label. native/test/run_tests.sh tt_loaded builds and runs it.
+#include "core/apply/facts.hpp"
 #include "core/boxes/tt_loaded_logic.hpp"
 
 #include <cstdio>
@@ -7,6 +8,7 @@
 #include <vector>
 
 namespace tl = runtime::tt_loaded;
+namespace facts = swofty_core::apply::facts;
 
 static int failed;
 
@@ -145,6 +147,12 @@ int main()
     expect(!tl::follows_list("grand_prix") && !tl::follows_list("time_trial") && !tl::follows_list("driver_career") &&
                !tl::follows_list("my_team"),
            "a Grand Prix, a Time Trial and a career read their list their own way");
+    expect(!tl::follows_list(facts::box_mode("online_career", true)),
+           "an online career in a room whose addon set is known reads its list as a Driver Career, never following it");
+    expect(tl::follows_list(facts::box_mode("online_career", false)),
+           "outside such a room an online career follows its list as another game mode does, unchanged");
+    expect(tl::follows_list(facts::box_mode("unknown", true)) && !tl::follows_list(facts::box_mode("grand_prix", true)),
+           "a room changes nothing for a LAN session or a Grand Prix");
     f = tl::follow_grand_prix(tl::loaded_box(boxes, "sw_f1_2015", "", HOST, VHOST, ""), SW15, "stock content",
                               "online_custom session");
     expect(f.action == tl::Action::follow && f.box == "sw_f1_2015" &&

@@ -1,3 +1,4 @@
+#include "core/capacity/vehicle_table.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/runtime.hpp"
@@ -33,8 +34,6 @@ namespace {
 
 constexpr const char *MIXIN = "swofty_core.dll (physics non-finite log)";
 constexpr const char *FINISH_STEP = "Ne_PhysUpdateStage_FinishStepNotifyBodies";
-constexpr const char *VEHICLE_TABLE = "g_Sess_VehicleTable";
-constexpr const char *VEHICLE_COUNT = "g_Sess_VehicleCount";
 
 constexpr size_t CAR_VEHICLE_ID = 0xe8, CAR_IS_AI = 0x124, CAR_CHASSIS = 0x558, CAR_SUSPENSION = 0x580;
 constexpr size_t CHASSIS_BODY = 0x340, SUSPENSION_WHEELS = 0x70;
@@ -145,8 +144,9 @@ void armed()
     car_table = runtime::build_proof::proven_on(live_car::CAR_TABLE, runtime::running_build());
     wheel_fields = runtime::build_proof::proven_on(live_car::WHEEL_FIELDS, runtime::running_build());
     if (car_table && swofty::api) {
-        vehicle_table = swofty::api->resolve(VEHICLE_TABLE);
-        vehicle_count = swofty::api->resolve(VEHICLE_COUNT);
+        swofty_core::capacity::VehicleTable t = swofty_core::capacity::live_vehicle_table();
+        vehicle_table = t.table;
+        vehicle_count = t.count;
     }
     if (car_table && (!vehicle_table || !vehicle_count))
         swofty::log("[phys] non-finite log: g_Sess_VehicleTable or g_Sess_VehicleCount does not resolve on this build, so "

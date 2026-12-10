@@ -222,21 +222,34 @@ static void terms()
 static void restore_order()
 {
     std::vector<std::string> ran;
+    std::string current, heard;
     co::LoadSteps steps{[&] { ran.push_back("restore"); }, [&] { ran.push_back("activate"); },
-                        [&] { ran.push_back("career.loaded"); }};
+                        [&] {
+                            ran.push_back("name");
+                            current = "f1_career_2025.online:9";
+                        },
+                        [&] {
+                            ran.push_back("career.loaded");
+                            heard = current;
+                        }};
     co::Load l;
     l.online = l.room = true;
     l.shared = "9";
     co::run_load(l, steps);
-    expect(ran == std::vector<std::string>{"restore", "activate", "career.loaded"},
+    expect(ran == std::vector<std::string>{"restore", "activate", "name", "career.loaded"},
            "the room's career restores its data before the appliers and before career.loaded");
+    expect(heard == "f1_career_2025.online:9", "a career.loaded handler hears the career saves::current names");
     ran.clear();
     l.shared.clear();
     co::run_load(l, steps);
-    expect(ran == std::vector<std::string>{"activate", "career.loaded"}, "a career with no shared id has nothing to restore");
+    expect(ran == std::vector<std::string>{"activate", "name", "career.loaded"},
+           "a career with no shared id has nothing to restore");
     ran.clear();
+    current.clear();
+    heard.clear();
     co::run_load(co::Load{}, steps);
-    expect(ran == std::vector<std::string>{"activate", "career.loaded"}, "an offline career loads as today");
+    expect(ran == std::vector<std::string>{"activate", "name", "career.loaded"} && heard == "f1_career_2025.online:9",
+           "an offline career is named before career.loaded too");
 }
 
 int main()

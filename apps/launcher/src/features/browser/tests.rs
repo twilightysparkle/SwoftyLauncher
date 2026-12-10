@@ -124,6 +124,13 @@ fn queued_version_must_remain_available_and_unchanged() {
     addon.versions[0] = requested.version.clone();
     addon.versions[0].launcher = Some(">=999.0.0".parse().unwrap());
     assert!(!requested_version_available(Some(&addon), &requested.version));
+    let mut signed = requested.version.clone();
+    signed.url = "https://x/d?expires=1&sig=a".into();
+    addon.versions[0] = signed.clone();
+    addon.versions[0].url = "https://x/d?expires=2&sig=b".into();
+    assert!(requested_version_available(Some(&addon), &signed));
+    addon.versions[0].url = "https://x/e?expires=2&sig=b".into();
+    assert!(!requested_version_available(Some(&addon), &signed));
 }
 
 #[test]
@@ -551,4 +558,37 @@ fn the_installed_version_comes_from_the_library() {
         Some(semver::Version::new(1, 4, 2))
     );
     assert_eq!(installed_version(&library, "t.other"), None);
+}
+
+#[test]
+fn the_room_addons_take_the_place_of_the_last_ones_and_leave_the_catalogs() {
+    use super::state::with_room_addons;
+    let listed = |id: &str, only: bool| -> Addon {
+        serde_json::from_value(serde_json::json!({ "id": id, "name": id, "coop_only": only })).unwrap()
+    };
+    let mut addons = vec![listed("a.public", false), listed("a.old-room", true)];
+    with_room_addons(
+        &mut addons,
+        vec![listed("a.editor", false), listed("a.public", true)],
+    );
+    let ids: Vec<(&str, bool)> = addons.iter().map(|a| (a.id.as_str(), a.coop_only)).collect();
+    assert_eq!(ids, [("a.public", false), ("a.editor", true)]);
+    with_room_addons(&mut addons, Vec::new());
+    assert_eq!(addons.len(), 1);
+}
+
+#[test]
+fn the_browser_leaves_out_the_addon_a_kind_of_career_brings() {
+    use swofty_core::online::multiplayer::client::RoomListing;
+    use swofty_core::online::multiplayer::types::F1_2026_ADDON;
+    let listed = |id: &str| -> Addon {
+        serde_json::from_value(serde_json::json!({ "id": id, "name": id, "coop_only": true })).unwrap()
+    };
+    let shown = super::sync::browsable(RoomListing {
+        addons: vec![listed(F1_2026_ADDON), listed("swofty.coop-career-editor")],
+        marked: ["swofty.swofty-seasons-2008".to_owned()].into(),
+    });
+    assert_eq!(shown.addons.len(), 1);
+    assert_eq!(shown.addons[0].id, "swofty.coop-career-editor");
+    assert!(shown.marked.contains("swofty.swofty-seasons-2008"));
 }

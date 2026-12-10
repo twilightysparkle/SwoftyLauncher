@@ -49,7 +49,9 @@ public:
                   &Live::t_car_detail,
                   &Live::t_driver_portrait,
                   nullptr,
-                  &Live::t_name_code};
+                  &Live::t_name_code,
+                  &Live::t_order,
+                  &Live::t_wide};
         images_ = {2, &Live::t_start, &Live::t_sources, &Live::t_image, &Live::t_clear, &Live::t_start_portraits,
                    &Live::t_image_full};
     }
@@ -119,15 +121,29 @@ public:
         session_.have |= SWOFTY_LIVE_SHAVE_WATCHED;
     }
 
+    // The classification, first place first: the session holds its first SWOFTY_LIVE_MAX_CARS places (as the core's
+    // does) and order() the whole of it.
     void set_order(const std::vector<uint32_t> &ids)
     {
-        session_.classified = static_cast<uint32_t>(ids.size());
-        for (size_t i = 0; i < ids.size() && i < SWOFTY_LIVE_MAX_CARS; i++) {
-            session_.order[i] = ids[i];
+        order_ = ids;
+        session_.classified = static_cast<uint32_t>(ids.size() < SWOFTY_LIVE_MAX_CARS ? ids.size() : SWOFTY_LIVE_MAX_CARS);
+        for (size_t i = 0; i < ids.size(); i++) {
+            if (i < SWOFTY_LIVE_MAX_CARS)
+                session_.order[i] = ids[i];
             cars_[ids[i]].position = static_cast<int32_t>(i + 1);
             cars_[ids[i]].have |= SWOFTY_LIVE_HAVE_CLASS;
         }
         session_.have |= SWOFTY_LIVE_SHAVE_ORDER;
+    }
+
+    // The road order, leader on the road first, held the same way as set_order's.
+    void set_road_order(const std::vector<uint32_t> &ids)
+    {
+        road_ = ids;
+        session_.on_track = static_cast<uint32_t>(ids.size() < SWOFTY_LIVE_MAX_CARS ? ids.size() : SWOFTY_LIVE_MAX_CARS);
+        for (size_t i = 0; i < ids.size() && i < SWOFTY_LIVE_MAX_CARS; i++)
+            session_.road_order[i] = ids[i];
+        session_.have |= SWOFTY_LIVE_SHAVE_ROAD_ORDER;
     }
 
     void set_turns(const std::vector<SwoftyLiveTurn> &turns) { turns_ = turns; }
@@ -164,6 +180,31 @@ private:
 
     static int t_available() { return current() && current()->available_ ? 1 : 0; }
 
+    static const SwoftyLive *t_wide() { return current() ? &current()->table_ : nullptr; }
+
+    static int t_order(uint32_t which, uint32_t *ids, uint32_t cap, uint32_t *count)
+    {
+        if (!count || (which != SWOFTY_LIVE_ORDER_CLASSIFIED && which != SWOFTY_LIVE_ORDER_ROAD))
+            return SWOFTY_ASSET_INVALID;
+        *count = 0;
+        if (!t_available())
+            return SWOFTY_ASSET_UNAVAILABLE;
+        const Live &f = *current();
+        const bool road = which == SWOFTY_LIVE_ORDER_ROAD;
+        if (!(f.session_.have & (road ? SWOFTY_LIVE_SHAVE_ROAD_ORDER : SWOFTY_LIVE_SHAVE_ORDER)))
+            return SWOFTY_ASSET_UNAVAILABLE;
+        std::vector<uint32_t> all = road ? f.road_ : f.order_;
+        if (all.empty()) {
+            const uint32_t n = road ? f.session_.on_track : f.session_.classified;
+            const uint32_t *from = road ? f.session_.road_order : f.session_.order;
+            all.assign(from, from + (n < SWOFTY_LIVE_MAX_CARS ? n : SWOFTY_LIVE_MAX_CARS));
+        }
+        for (size_t i = 0; ids && i < all.size() && i < cap; i++)
+            ids[i] = all[i];
+        *count = static_cast<uint32_t>(all.size());
+        return SWOFTY_ASSET_OK;
+    }
+
     static int t_session(SwoftyLiveSession *out)
     {
         if (!t_available())
@@ -176,7 +217,7 @@ private:
     {
         if (!t_available())
             return SWOFTY_ASSET_UNAVAILABLE;
-        if (vehicle >= SWOFTY_LIVE_MAX_CARS)
+        if (vehicle >= SWOFTY_LIVE_CARS)
             return SWOFTY_ASSET_INVALID;
         if (!current()->present_[vehicle])
             return SWOFTY_ASSET_UNAVAILABLE;
@@ -193,7 +234,7 @@ private:
 
     static int t_turn(uint32_t vehicle, SwoftyLiveTurn *out)
     {
-        if (!t_available() || vehicle >= SWOFTY_LIVE_MAX_CARS || !current()->present_[vehicle])
+        if (!t_available() || vehicle >= SWOFTY_LIVE_CARS || !current()->present_[vehicle])
             return SWOFTY_ASSET_UNAVAILABLE;
         float lap_m = current()->cars_[vehicle].lap_m;
         const SwoftyLiveTurn *best = nullptr;
@@ -239,7 +280,7 @@ private:
     {
         if (!t_available())
             return SWOFTY_ASSET_UNAVAILABLE;
-        if (!out || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+        if (!out || cap < 2 || vehicle >= SWOFTY_LIVE_CARS)
             return SWOFTY_ASSET_INVALID;
         auto it = current()->names_.find(vehicle);
         if (it == current()->names_.end())
@@ -253,7 +294,7 @@ private:
     static int t_name_code(uint32_t vehicle, char *out, uint32_t cap) {
       if (!t_available())
         return SWOFTY_ASSET_UNAVAILABLE;
-      if (!out || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+      if (!out || cap < 2 || vehicle >= SWOFTY_LIVE_CARS)
         return SWOFTY_ASSET_INVALID;
       auto it = current()->codes_.find(vehicle);
       if (it == current()->codes_.end() || it->second.size() >= cap)
@@ -288,7 +329,7 @@ private:
 
     static int t_tyre_icon_texture(uint32_t vehicle, char *path, uint32_t cap)
     {
-        if (!path || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+        if (!path || cap < 2 || vehicle >= SWOFTY_LIVE_CARS)
             return SWOFTY_ASSET_INVALID;
         path[0] = 0;
         if (!t_available() || !current()->present_[vehicle] ||
@@ -350,7 +391,7 @@ private:
 
     static int t_driver_portrait(uint32_t vehicle, char *reference, uint32_t cap)
     {
-        if (!reference || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+        if (!reference || cap < 2 || vehicle >= SWOFTY_LIVE_CARS)
             return SWOFTY_ASSET_INVALID;
         reference[0] = 0;
         if (!t_available() || !current()->present_[vehicle])
@@ -368,7 +409,7 @@ private:
     {
         if (!t_available())
             return SWOFTY_ASSET_UNAVAILABLE;
-        if (!out || vehicle >= SWOFTY_LIVE_MAX_CARS)
+        if (!out || vehicle >= SWOFTY_LIVE_CARS)
             return SWOFTY_ASSET_INVALID;
         if (!current()->present_[vehicle])
             return SWOFTY_ASSET_UNAVAILABLE;
@@ -380,9 +421,10 @@ private:
     bool available_ = true;
     uint64_t frame_ = 1;
     SwoftyLiveSession session_;
-    SwoftyLiveCar cars_[SWOFTY_LIVE_MAX_CARS];
-    SwoftyLiveCarDetail details_[SWOFTY_LIVE_MAX_CARS];
-    bool present_[SWOFTY_LIVE_MAX_CARS];
+    SwoftyLiveCar cars_[SWOFTY_LIVE_CARS];
+    SwoftyLiveCarDetail details_[SWOFTY_LIVE_CARS];
+    bool present_[SWOFTY_LIVE_CARS];
+    std::vector<uint32_t> order_, road_;
     std::vector<SwoftyLiveTurn> turns_;
     std::map<uint32_t, std::string> badges_, textures_;
     std::map<uint32_t, std::string> tyre_textures_;

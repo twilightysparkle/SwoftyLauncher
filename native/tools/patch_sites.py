@@ -10,7 +10,12 @@ The sites come from three places in native/src (core, loader, gamelog):
 - the core's mixin tables ({"<binding>", SWOFTY_MIXIN_<KIND>, ...}) and the SDK mixin macros, which name a binding;
 - tools/patch_sites.txt, which names the targets of every other line that writes code: a safetyhook create, a gated
   install (runtime/loader/hook_install.hpp), a VirtualProtect that grants write access, a patch set byte write, a
-  WriteProcessMemory, and each line a "helper" pattern in the list matches;
+  WriteProcessMemory, and each line a "helper" pattern in the list matches; the capacity relocation writes name the
+  accessor tables of the plans ({"<binding>", cap::Field::<field>, ...}) and their ready sites (.ready = "<binding>"),
+  which may hold none yet; a function-scoped row ({.site = "<label>", ..., .fn = {"<function binding>", <FnAt
+  table>}}) is its function's binding plus the offset its FnAt table gives for each build
+  (core/runtime/build_proof.hpp KNOWN ties a build to its PE timestamp), and a build without an offset gets no site,
+  since the plan does not apply there;
 - the binding sets, which give each binding's site on each build.
 
 --check fails on a line that writes code and is not listed, on an entry whose line is gone, on a target that names
@@ -40,7 +45,20 @@ PRIMITIVES = re.compile(r'safetyhook::(?:InlineHook|MidHook)::create\(|safetyhoo
                         r'|\bwrite_bytes\(|\bWriteProcessMemory\(')
 WRITES = {'inline', 'mid', 'call', 'vtable', 'import'}
 NO_SITE = {'via', 'outside', 'none'}
-TARGET_WORDS = {'sig', 'sigs-in', 'binding', 'binding-consts', 'spec', 'rel32', 'prologue', 'import', 'tag'}
+TARGET_WORDS = {'sig', 'sigs-in', 'binding', 'binding-consts', 'accessors-in', 'ready-in', 'spec', 'rel32', 'prologue', 'import',
+                'tag'}
+ACCESSOR = re.compile(r'\{\s*"([^"]+)"\s*,\s*(?:cap::|capacity::|swofty_core::capacity::)?Field::\w+\b')
+CAP = r'(?:cap::|capacity::|swofty_core::capacity::)?'
+CAP_PREFIX = CAP
+FN_ACCESSOR = re.compile(r'\{\s*\.site\s*=\s*"([^"]+)"(?:[^{}]|\{[^{}]*\})*?\.fn\s*=\s*\{\s*"([^"]+)"\s*,\s*(\w+)\s*\}\s*\}')
+FN_MEMBER = re.compile(r'\.fn\s*=\s*\{')
+POSITIONAL_FN = re.compile(r'\{\s*"([^"]+)"\s*,\s*' + CAP_PREFIX + r'Field::\w+(?:[^{}]|\{[^{}]*\})*?,\s*\{\s*"[^"]+"\s*,\s*\w+\s*\}\s*\}')
+FN_TABLE = re.compile(r'\b' + CAP + r'FnAt\s+(\w+)\s*\[\]\s*=\s*\{(.*?)\};', re.S)
+FN_ROW = re.compile(r'\{\s*' + CAP + r'(?:runtime::build_proof::)?Build::(\w+)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*"([0-9a-fA-F ]+)"\s*\}')
+KNOWN_BUILD = re.compile(r'\{\s*Build::(\w+)\s*,\s*"[^"]*"\s*,\s*(\d+)u?\s*,')
+BUILD_PROOF = 'core/runtime/build_proof.hpp'
+BUILDS = None
+READY = re.compile(r'\.ready\s*=\s*"([^"]+)"')
 
 KINDS = {'WRAP': 'inline', 'SITE': 'mid', 'VTABLE': 'vtable', 'REDIRECT': 'call', 'PATCH': 'bytes'}
 MIXIN_ENTRY = re.compile(r'\{\s*(?P<target>[A-Za-z_][\w:]*|"[^"]*")\s*,\s*(?:SWOFTY_MIXIN_WITH_ARG\(\s*SWOFTY_MIXIN_'
@@ -250,6 +268,36 @@ def site(owner, write, source, name, spec, length=None, tag=None):
     return {'owner': owner, 'write': write, 'source': source, 'name': name, 'spec': spec, 'length': length, 'tag': tag}
 
 
+def builds_by_stamp():
+    """PE timestamp -> the core's Build name (kb, ea, steam_1_0_145, ...), from build_proof.hpp's KNOWN table."""
+    global BUILDS
+    if BUILDS is None:
+        BUILDS = {int(stamp): name for name, stamp in KNOWN_BUILD.findall(read(BUILD_PROOF))}
+    return BUILDS
+
+
+def fn_accessors(path, text, n):
+    """(label, function binding, {build: offset}) for each function-scoped accessor row in a plans file."""
+    tables = {}
+    for name, body in FN_TABLE.findall(text):
+        tables[name] = {b: int(off, 0) for b, off, _ in FN_ROW.findall(body)}
+    for label in POSITIONAL_FN.findall(text):
+        raise Fail(f'patch_sites.txt:{n}: {path}: {label}: a function-scoped row must be designated '
+                   f'({{.site = "...", .field = ..., .old_value = ..., .fn = {{"<function binding>", <FnAt table>}}}})')
+    rows = FN_ACCESSOR.findall(text)
+    if len(rows) != len(FN_MEMBER.findall(text)):
+        raise Fail(f'patch_sites.txt:{n}: {path}: a .fn member outside a designated row that starts with .site and ends '
+                   f'with .fn = {{"<function binding>", <FnAt table>}}')
+    out = []
+    for label, fn, table in rows:
+        if table not in tables:
+            raise Fail(f'patch_sites.txt:{n}: {path}: {label} names the FnAt table {table}, which the file does not define')
+        if not tables[table]:
+            raise Fail(f'patch_sites.txt:{n}: {path}: the FnAt table {table} of {label} has no rows')
+        out.append((label, fn, tables[table]))
+    return out
+
+
 def entry_sites(e, ids):
     src, write, words = e['src'], e['write'], e['words']
     if write in NO_SITE:
@@ -262,7 +310,7 @@ def entry_sites(e, ids):
     if tag is None:
         m = re.search(r'\{\s*[A-Z_][A-Z0-9_]*\s*,\s*"([^"]+)"', e['code'])
         tag = m.group(1) if m else None
-    out, i = [], 0
+    out, i, tables = [], 0, False
 
     def names():
         nonlocal i
@@ -307,6 +355,19 @@ def entry_sites(e, ids):
                     raise Fail(f'patch_sites.txt:{e["n"]}: no "{n} = <string>" in {src}')
                 for b in found:
                     binding(src, b)
+        elif w in ('accessors-in', 'ready-in'):
+            tables = True
+            rows = ACCESSOR if w == 'accessors-in' else READY
+            for g in names():
+                paths = sorted(rel(f) for f in glob.glob(os.path.join(SRC, g))) if any(c in g for c in '*?[') else [g]
+                for path in paths:
+                    text = read(path)
+                    scoped = fn_accessors(path, text, e['n']) if w == 'accessors-in' else []
+                    for b in rows.findall(text):
+                        binding(path, b)
+                    for label, fn, offsets in scoped:
+                        binding(path, fn)
+                        out[-1].update(name=label, offsets=offsets)
         elif w == 'spec':
             for n in names():
                 m = None
@@ -344,7 +405,7 @@ def entry_sites(e, ids):
             i += 2
         else:
             raise Fail(f'patch_sites.txt:{e["n"]}: unknown target word "{w}"')
-    if not out:
+    if not out and not tables:
         raise Fail(f'patch_sites.txt:{e["n"]}: a {write} entry names no site')
     return out
 
@@ -551,6 +612,7 @@ class Images:
             if row['rva'] is None:
                 row['unresolved'] = 'does not resolve on this exe'
                 return
+            row['rva'] += row.pop('offset', 0)
             for k in ('pattern', 'section', 'anchor', 'resolve', 'next', 'match', 'string_anchor', 'import'):
                 row.pop(k, None)
         if row['write'] in ('inline', 'mid') and not row['exact']:
@@ -590,12 +652,22 @@ def generate(folder, out, images, version):
                 continue
             done.add(key)
             rec = None
+            extra = {}
             if s['source'] == 'binding':
                 rec = records.get(s['spec'])
                 if rec is None or rec.get('status') == 'unresolvable':
                     continue
                 where = binding_where(rec, kb)
                 length = s['length'] or default_length(s['write'], rec)
+                if 'offsets' in s:
+                    off = s['offsets'].get(builds_by_stamp().get(stamp))
+                    if off is None:
+                        continue
+                    extra = {'binding': s['spec']}
+                    if where['rva'] is None:
+                        extra['offset'] = off
+                    else:
+                        where['rva'] += off
             elif s['source'] == 'import':
                 where = {'rva': None, 'resolve': 'import', 'import': s['name']}
                 length = 8
@@ -603,7 +675,7 @@ def generate(folder, out, images, version):
                 where = signature_where(s['spec'], stamp, alias)
                 length = s['length'] or default_length(s['write'])
             row = {'build': sha, 'owner': s['owner'], 'name': s['name'], 'source': s['source'], 'write': s['write'],
-                   **where, 'length': length, 'exact': s['write'] not in ('inline', 'mid')}
+                   **where, **extra, 'length': length, 'exact': s['write'] not in ('inline', 'mid')}
             if s['source'] == 'import' and '*' in s['name']:
                 row['exact'] = False
             if s['tag']:
@@ -644,7 +716,7 @@ def resolve_file(path, out, images, folder):
             rows.append(row)
             continue
         setdoc, records = sets.get(row['build'], (None, {}))
-        rec = records.get(row['name']) if row['source'] == 'binding' else None
+        rec = records.get(row.get('binding', row['name'])) if row['source'] == 'binding' else None
         rows += imgs.resolve(img, row, rec, setdoc)
     doc['sites'] = rows
     with open(out, 'w') as f:

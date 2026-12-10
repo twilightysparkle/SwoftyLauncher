@@ -10,6 +10,7 @@ use gpui_kit::*;
 use swofty_core::catalog::publishers::{self, Creator, Profile};
 use swofty_core::catalog::stars::Stars;
 use swofty_core::catalog::{self, Addon, Trouble, Update};
+use swofty_core::online::multiplayer::client::RoomListing;
 use swofty_i18n::{tr, trf, trn};
 
 use super::authors::Trail;
@@ -73,6 +74,17 @@ pub(crate) struct Browser {
     pub(super) media_pick: HashMap<String, usize>,
     pub(super) _search: Subscription,
     pub(super) feed: Feed,
+    pub(super) rooms: Rooms,
+}
+
+/// The career rooms' part of F1 25's catalog, for an account that plays them. The addons only career rooms list are
+/// in [`Browser::addons`], with `coop_only`.
+#[derive(Default)]
+pub(crate) struct Rooms {
+    /// The sign-in the room server was last asked with.
+    pub(super) token: Option<String>,
+    /// The Addon Browser's addons the room server marks for career rooms.
+    pub(super) marked: BTreeSet<String>,
 }
 
 impl Browser {
@@ -153,6 +165,7 @@ impl Browser {
             media_pick: HashMap::new(),
             _search: changed,
             feed,
+            rooms: Rooms::default(),
         }
     }
 
@@ -244,6 +257,71 @@ impl Browser {
         self.addons.iter().find(|a| a.id == id)
     }
 
+    /// Whether `a` works in career rooms: one only they list, one whose version says so, or one the room server
+    /// marks.
+    pub(super) fn coop_fit(&self, a: &Addon) -> bool {
+        a.coop_only
+            || self.rooms.marked.contains(&a.id)
+            || a.coop(&swofty_core::updates::release::current_version())
+    }
+
+    /// Whether the room server is asked about the signed-in `token`: F1 25's catalog, for an account that plays
+    /// career rooms.
+    pub(super) fn rooms_token(&self, token: Option<&str>) -> Option<String> {
+        token
+            .filter(|_| self.game == swofty_core::game::GameId::F1_25)
+            .map(str::to_owned)
+    }
+
+    /// Follows the signed-in account: true when the room server should be asked now, because the account plays
+    /// career rooms and wasn't asked about yet. Without one, what the room server listed goes.
+    pub(crate) fn follow_rooms(&mut self, token: Option<&str>) -> bool {
+        let token = self.rooms_token(token);
+        if token.is_none() {
+            self.forget_rooms();
+            return false;
+        }
+        token != self.rooms.token
+    }
+
+    fn forget_rooms(&mut self) {
+        let held = self.addons.len();
+        self.addons.retain(|a| !a.coop_only);
+        if held == self.addons.len() && self.rooms.marked.is_empty() && self.rooms.token.is_none() {
+            return;
+        }
+        self.rooms = Rooms::default();
+        self.facets.remove(&Facet::Coop);
+        self.catalog_revision = self.catalog_revision.wrapping_add(1);
+    }
+
+    /// Takes the room server's answer: `None` when it wasn't asked. A list that didn't read keeps the addons it
+    /// listed last time.
+    pub(super) fn take_rooms(
+        &mut self,
+        root: &Path,
+        held: Vec<Addon>,
+        listed: Option<std::result::Result<RoomListing, String>>,
+    ) {
+        let room = match listed {
+            None => {
+                self.rooms.marked.clear();
+                Vec::new()
+            }
+            Some(Ok(listed)) => {
+                let (n, m) = (listed.addons.len(), listed.marked.len());
+                catalog::log(root, &format!("ok fetched {n} career room addons, {m} marked"));
+                self.rooms.marked = listed.marked;
+                listed.addons
+            }
+            Some(Err(e)) => {
+                catalog::log(root, &format!("failed to fetch the career room addons: {e}"));
+                held
+            }
+        };
+        with_room_addons(&mut self.addons, room);
+    }
+
     /// Whether `id` is downloading or waiting in the queue.
     pub(crate) fn pending(&self, id: &str) -> bool {
         self.working.contains_key(id)
@@ -274,6 +352,18 @@ impl Browser {
                 })
                 .ok();
         });
+    }
+}
+
+/// `addons` with `room` in place of the addons only career rooms listed before. One the catalog lists anyway stays
+/// the catalog's.
+pub(super) fn with_room_addons(addons: &mut Vec<Addon>, room: Vec<Addon>) {
+    addons.retain(|a| !a.coop_only);
+    for mut a in room {
+        if !addons.iter().any(|o| o.id == a.id) {
+            a.coop_only = true;
+            addons.push(a);
+        }
     }
 }
 
@@ -344,6 +434,8 @@ pub(crate) struct BrowserNeeds<'a> {
     pub(crate) locked: bool,
     /// The game folder build running now, which holds the addons it builds.
     pub(crate) building: Option<&'a Busy>,
+    /// The sign-in of an account that plays career rooms.
+    pub(crate) room_token: Option<&'a str>,
 }
 
 pub(crate) enum BrowserChange {
@@ -374,6 +466,12 @@ impl Host<Browser> for Shell {
                 library,
                 locked,
                 building: self.game.build.as_ref(),
+                room_token: self
+                    .account
+                    .session
+                    .as_ref()
+                    .filter(|s| s.coop)
+                    .map(|s| s.token.as_str()),
             },
         )
     }

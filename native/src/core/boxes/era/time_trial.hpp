@@ -61,6 +61,22 @@ inline int64_t entrant_count(uintptr_t begin, uintptr_t end)
     return int64_t((end - begin) / ENTRANT_RECORD);
 }
 
+// A composed grid's drivers by seat (content.package drivers_by_seat): entrant k of the composed records takes the
+// driver of the box's own entrant k, the fields Sess_Parse_Entrant (0x142452e60) fills from the driver and its looks:
+// the driver key (+0x50), driver_customisation (+0x54), the badge (+0x68) and the car number (+0x83), which stays
+// with the driver as the game's own signing keeps it. The team (+0x58), car (+0x5c), driver-registry value (+0x60),
+// livery (+0x64) and team position (+0x80) stay the composed entrant's. Returns the seats that took a driver.
+constexpr std::pair<size_t, size_t> SEAT_DRIVER_FIELDS[] = {{0x50, 4}, {0x54, 4}, {0x68, 4}, {0x83, 1}};
+
+inline size_t take_seats(uint8_t *composed, size_t composed_count, const uint8_t *own, size_t own_count)
+{
+    size_t seats = std::min(composed_count, own_count);
+    for (size_t k = 0; k < seats; k++)
+        for (auto [at, size] : SEAT_DRIVER_FIELDS)
+            memcpy(composed + k * ENTRANT_RECORD + at, own + k * ENTRANT_RECORD + at, size);
+    return seats;
+}
+
 inline std::string time_trial_refusal(const Box &box, int64_t cars)
 {
     if (cars < 0 || size_t(cars) <= TT_MAX_CARS)

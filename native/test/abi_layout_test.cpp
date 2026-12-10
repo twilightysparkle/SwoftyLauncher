@@ -141,6 +141,35 @@ DETAIL
 // The table only grows: car_detail follows tyre_icon_texture.
 static_assert(offsetof(SwoftyLive, car_detail) == offsetof(SwoftyLive, tyre_icon_texture) + sizeof(void *));
 static_assert(offsetof(SwoftyLive, weather) == offsetof(SwoftyLive, driver_portrait) + sizeof(void *));
+// Table version 9 as addons built before version 10 read it: every member where it was (the v9 table was 136 bytes);
+// version 10 appends order and wide after it. The session's order arrays keep SWOFTY_LIVE_MAX_CARS entries.
+#define LIVE_TABLE                                                                                                               \
+    X(version, 0)                                                                                                                \
+    X(available, 8)                                                                                                              \
+    X(session, 16)                                                                                                               \
+    X(car, 24)                                                                                                                   \
+    X(subject, 32)                                                                                                               \
+    X(turn, 40)                                                                                                                  \
+    X(track_turns, 48)                                                                                                           \
+    X(team_badge, 56)                                                                                                            \
+    X(seq, 64)                                                                                                                   \
+    X(driver_name, 72)                                                                                                           \
+    X(team_badge_texture, 80)                                                                                                    \
+    X(images, 88)                                                                                                                \
+    X(tyre_icon_texture, 96)                                                                                                     \
+    X(car_detail, 104)                                                                                                           \
+    X(driver_portrait, 112)                                                                                                      \
+    X(weather, 120)                                                                                                              \
+    X(driver_name_code, 128)                                                                                                     \
+    X(order, 136)                                                                                                                \
+    X(wide, 144)
+#define X(f, at) static_assert(offsetof(SwoftyLive, f) == (at), #f);
+LIVE_TABLE
+#undef X
+static_assert(sizeof(SwoftyLive) == 152 && SWOFTY_LIVE_VERSION == 10);
+static_assert(SWOFTY_LIVE_MAX_CARS == 32 && SWOFTY_LIVE_CARS == 64);
+static_assert(offsetof(SwoftyLiveSession, order) == 144 && offsetof(SwoftyLiveSession, classified) == 272 &&
+              offsetof(SwoftyLiveSession, road_order) == 276);
 static_assert(sizeof(SwoftyLiveWeather) == 12 && offsetof(SwoftyLiveWeather, rainfall) == 4 &&
               offsetof(SwoftyLiveWeather, track_wetness) == 8);
 

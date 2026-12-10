@@ -34,6 +34,8 @@ pub(crate) struct BuildArgs {
         help = "Also list every side-data finding of add-row copies: known lookups, matches to review, matches in other game areas and acknowledged ones"
     )]
     pub(crate) side_data: bool,
+    #[arg(long, hide = true)]
+    tool_content: Option<String>,
 }
 
 #[derive(Args)]
@@ -64,7 +66,17 @@ pub(crate) struct RestoreArgs {
 
 impl Execute for BuildArgs {
     fn execute(self, invocation: &Invocation) -> Result<ExitCode> {
-        build(&invocation.store, &invocation.profile, self.game, self.side_data)
+        let scoped = self
+            .tool_content
+            .as_deref()
+            .map(|revision| invocation.store.clone().with_tool_content(revision))
+            .transpose()?;
+        build(
+            scoped.as_ref().unwrap_or(&invocation.store),
+            &invocation.profile,
+            self.game,
+            self.side_data,
+        )
     }
 }
 

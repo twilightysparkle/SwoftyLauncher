@@ -24,7 +24,19 @@ use crate::stores::steam::ensure_steamvr;
 use crate::time::now_secs;
 
 pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Result<ExitCode> {
+    use swofty_core::tools::content::LaunchLease;
+
     crate::commands::build::supported(g)?;
+    if args.tool_content.is_some() {
+        if profile == swofty_core::profile::VANILLA
+            || !store.profile_names()?.iter().any(|name| name == profile)
+        {
+            bail!("a Tool game launch needs an existing modded profile");
+        }
+        if let Some(version) = swofty_core::build_support::blocked(&g.dir.join(GAME_EXE)) {
+            bail!("F1 25 build {version} cannot load Tool content");
+        }
+    }
     let game = g.dir.clone();
     let running = game_processes();
     if let Some(first) = running.first() {
@@ -51,9 +63,15 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
             std::thread::sleep(Duration::from_millis(500));
         }
     }
+    let launch_slot = LaunchLease::reserve_launch(&store.root)?;
+    let _tool_lease = args
+        .tool_job
+        .as_deref()
+        .map(|job| LaunchLease::create(&store.root, job))
+        .transpose()?;
     {
         let lock = crate::session_lock::lock(store, &info)?;
-        let scope = if args.apply && store.config().launch.keep_mods_applied {
+        let scope = if args.apply && args.tool_content.is_none() && store.config().launch.keep_mods_applied {
             Scope::BeforePlay
         } else {
             Scope::All
@@ -83,7 +101,10 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
         }
     }
     crate::stores::client::ensure_client(store, source, &game, args.no_start_store)?;
-    let id = format!("{:x}{:x}", std::process::id(), (now_secs() * 1e6) as u64);
+    let id = args
+        .tool_job
+        .clone()
+        .unwrap_or_else(|| format!("{:x}{:x}", std::process::id(), (now_secs() * 1e6) as u64));
     let request = LaunchRequest {
         id: id.clone(),
         winedebug: Some(args.winedebug.clone()),
@@ -94,6 +115,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
             .filter(|v| !v.is_empty())
             .map(PathBuf::from),
         steam_saves_once: args.steam_saves_once,
+        tool_content: args.tool_content.clone(),
     };
     swofty_core::write_json(&store.root.join("state/launch.json"), &request)?;
     let mode = if args.vr {
@@ -154,6 +176,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
         }
         std::thread::sleep(Duration::from_millis(500));
     };
+    drop(launch_slot);
     say("info", &format!("wrapper started, logging to {}", dir.display()));
     let mut relay = wrapper
         .child

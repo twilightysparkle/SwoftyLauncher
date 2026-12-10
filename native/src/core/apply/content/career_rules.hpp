@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/apply/content/lower.hpp"
+#include "core/apply/facts.hpp"
 #include "core/registry/store.hpp"
 
 #include <deque>
@@ -153,6 +154,14 @@ inline CareerBox career_box_pick(const CareerSeasonFacts &f, const std::vector<s
              (b.runs.empty() ? std::string("no rule a career runs") : "rules " + joined(b.runs)) +
              (b.left_out.empty() ? std::string() : "; left out in a career: " + joined(b.left_out));
     return b;
+}
+
+// Whether a session load of facts mode `mode` runs the career season's rules: a Driver Career or My Team, and an online
+// career in a room whose addon set is known (room_set), which runs as a Driver Career (facts::box_mode).
+inline bool season_rules_run(std::string_view mode, bool room_set)
+{
+    std::string m = facts::box_mode(mode, room_set);
+    return m == "driver_career" || m == "my_team";
 }
 
 inline CareerSeasonFacts career_facts(const registry::Context &ctx, bool safety_car = false)

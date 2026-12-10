@@ -194,6 +194,9 @@ impl Shell {
         }))
         .into_any_element();
         let typed = self.browser.typed();
+        let coop = self
+            .coop_shown()
+            .then(|| vec![self.facet_filter_row(Facet::Coop, p, cx)]);
         v_flex()
             .w(px(FILTERS_W))
             .flex_shrink_0()
@@ -215,6 +218,7 @@ impl Shell {
                     .gap(px(16.))
                     .pr(px(SCROLLBAR_GAP))
                     .pb(px(8.))
+                    .when_some(coop, |d, rows| d.child(group(tr("CO-OP"), rows)))
                     .when(typed, |d| d.child(group(tr("TYPE"), types)))
                     .child(group(tr("STATE"), states))
                     .when(typed, |d| {

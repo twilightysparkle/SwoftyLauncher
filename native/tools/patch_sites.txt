@@ -21,6 +21,8 @@
 #   sigs-in <file>...                      every signature the file declares
 #   binding <id or string constant>...     a binding (re/bindings); <file>:<constant> for a constant in another file
 #   binding-consts <NAME>                  every "<NAME> = "<binding>"" in the source
+#   accessors-in <file or glob>...         every {"<binding>", cap::Field::<field>, ...} accessor row (may be none)
+#   ready-in <file or glob>...             every .ready = "<binding>" of a plan (may be none)
 #   spec <NAME>...                         the binding of a hook point Spec NAME{"<point>", "<binding>"}
 #   rel32 <SIG> <offset>                   the call whose rel32 sits at offset past the signature's site
 #   prologue <RVA> <PATTERN> [on <STAMP>=<RVA>]...   a function found by its prologue in any code section
@@ -46,6 +48,9 @@ helper core/guards/career/teamhq_track_guard.cpp \barm\(h_
 helper core/guards/frontend/setup_vm_guard.cpp \barm\(\d, S_
 helper core/guards/session/replay_grid_guard.cpp \barm_read\(h_
 helper core/telemetry/telemetry.cpp ^\s*hook\(h_
+helper core/capacity/relocate.cpp \bwrite_code\(
+helper core/capacity/vehicle_table.cpp \bplace\(
+helper core/capacity/plans_vehicle_system.cpp \bplace\(
 
 core/assets/assets.cpp: if (auto ih = safetyhook::InlineHook::create(reinterpret_cast<void *>(ex), reinterpret_cast<void *>(&expand_hook))) => inline sig T_EXPAND
 core/assets/assets.cpp: safetyhook::InlineHook::create(reinterpret_cast<void *>(rl), reinterpret_cast<void *>(&release_hook))) { => inline sig T_RELEASE
@@ -71,6 +76,24 @@ core/assets/overlay.cpp: hook(h_lang, at, &load_lang_hook, "lang: Loc_Load_Langu
 core/assets/resources.cpp: auto h = safetyhook::MidHook::create(reinterpret_cast<void *>(at), site); => mid sig S_SITE
 core/audio/speech.cpp: auto r = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(&post_event_hook)); => inline sig AK_POST
 core/boxes/picker/time_trial.cpp: auto r = runtime::loader::install(entrant_cap.fill_participants, FILL_PARTICIPANTS, entrant_cap_mid); => mid sig SIG_FILL_PARTICIPANTS
+core/capacity/pit_lane.cpp: runtime::loader::Installed r = runtime::loader::install(h, at, what, detour); => inline binding CTOR CREW_READY RELEASE
+core/capacity/pit_stream_trace.cpp: runtime::loader::Installed r = runtime::loader::install(h, where, what, detour); => inline binding WRITE READ
+core/capacity/relocate.cpp: bool write_code(uint64_t at, uint64_t bytes, size_t n) => none
+core/capacity/relocate.cpp: if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old)) => via
+core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.patch.bytes, x.patch.size); => bytes=8 accessors-in core/capacity/plans*.cpp core/capacity/plans*.inc
+core/capacity/relocate.cpp: return write_code(x.at + x.patch.offset, x.old, x.patch.size); => via
+core/capacity/relocate.cpp: auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(x.at), stub, safetyhook::InlineHook::StartDisabled); => inline accessors-in core/capacity/plans*.cpp core/capacity/plans*.inc
+core/capacity/relocate.cpp: safetyhook::MidHook::create(reinterpret_cast<void *>(at), READY_HOOKS[slot], safetyhook::MidHook::StartDisabled); => mid ready-in core/capacity/plans*.cpp
+core/capacity/plans_terminal_damage.cpp: ::runtime::loader::Installed r = ::runtime::loader::install(*h, uintptr_t(at), WRITER, on_rebuild); => mid binding WRITER
+core/capacity/vehicle_table.cpp: safetyhook::MidHook *place(uint64_t at, const char *what, safetyhook::MidHookFn fn) => none
+core/capacity/vehicle_table.cpp: runtime::loader::Installed r = runtime::loader::install(*h, uintptr_t(at), what, fn); => via
+core/capacity/vehicle_table.cpp: add_hook = place(adder, ADD, on_add); => mid binding ADD
+core/capacity/vehicle_table.cpp: remove_hook = add_hook ? place(remover, REMOVE, on_remove) : nullptr; => mid binding REMOVE
+core/capacity/plans_vehicle_system.cpp: safetyhook::MidHook *place(const char *what, safetyhook::MidHookFn fn) => none
+core/capacity/plans_vehicle_system.cpp: ::runtime::loader::Installed r = ::runtime::loader::install(*h, uintptr_t(at), what, fn); => via
+core/capacity/plans_vehicle_system.cpp: start_hook = place(LIST_START, on_list_start); => mid binding LIST_START
+core/capacity/plans_vehicle_system.cpp: built_hook = start_hook ? place(LIST_BUILT, on_list_built) : nullptr; => mid binding LIST_BUILT
+core/capacity/plans_vehicle_system.cpp: ::runtime::loader::Installed r = ::runtime::loader::install(*h, uintptr_t(at), CAR_INPUT, detour, flags); => inline binding CAR_INPUT
 core/career/content_hooks.cpp: if (!VirtualProtect(&twin[SLOT], sizeof(void *), PAGE_READWRITE, &old)) { => none
 core/career/career_start.cpp: auto r = loader::install(h_run, {S_RUN_ROUTE, "start gate", "career"}, reinterpret_cast<void *>(&run_route_hook)); => inline sig S_RUN_ROUTE
 core/career/hub_tab.cpp: if (laptop && !(install(h_end, end, S_TABS_END.what, tabs_end) && install(h_rnd, gate, S_RND_GATE.what, rnd_gate))) { => mid sig S_TABS_END S_RND_GATE

@@ -45,8 +45,9 @@ struct WorldBranding {                             // content.package 1.7: a gam
     std::string from;                              // the stock row it copies; empty: f1_26
     std::string timing_tower_logo;                 // timing_tower_logo_texture_path, a timing_tower_logos slice key
     std::optional<bool> broadcast_show_f1_logo;
+    std::string team_select_title;                 // team_select_mini_title, a lang key
 };
-SWOFTY_RECORD(WorldBranding, from, timing_tower_logo, broadcast_show_f1_logo)
+SWOFTY_RECORD(WorldBranding, from, timing_tower_logo, broadcast_show_f1_logo, team_select_title)
 
 struct World {                                     // content.package 1.7: the box's own world, [FILENAME]_<name>
     std::string name;                              // "e1950": environment_package/tracks/<code>/wep/<code>_e1950.erp
@@ -68,12 +69,14 @@ struct Package {
     std::string leaderboard = "box";
     bool virtual_list = false;
     std::vector<std::string> from_lists;           // content.package 1.10: virtual lists read into this one on a press
+    bool drivers_by_seat = false;                  // content.package 1.11: composed seats keep this list's own drivers
+    bool piece = false;                            // content.package 1.11: a virtual list a composed box reads, never a box
     std::optional<World> world;                    // content.package 1.7, with SWOFTY_BOX_OWN_WORLDS=1
     StatId stat_id = StatId::automatic;
     json::Value extra;
 };
 SWOFTY_RECORD(Package, title, entrant_list, season, calendar, teams, rules, setup_mode, leaderboard, virtual_list,
-              from_lists, world, stat_id)
+              from_lists, drivers_by_seat, piece, world, stat_id)
 
 struct TimeTrial {
     std::string entrant_list;

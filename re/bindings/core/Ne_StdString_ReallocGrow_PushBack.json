@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14031a650",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_StdString_ReallocGrow_PushBack(void *str, size_t growBy, void *unused, char ch)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14031a650 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::string reallocate-and-append path for push_back: computes 1.5x growth (min size|15), allocates through the engine allocator at 0x14618d130 (large blocks 32-byte aligned with back pointer), copies old contents, appends ch and terminator, frees the old heap buffer when capacity was >= 16. Layout: +0 buffer or SSO, +0x10 size, +0x18 capacity."
+  "evidence": "decomp:re/decomp/14031a650.c;xref:0x159272e04",
+  "notes": "Bound name. Body: same reallocate path as append but writes single char param_4 at old size plus NUL; 1.5x growth, aligned allocator, frees old buffer; matches basic_string push_back reallocate. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_string_realloc_grow_push_back",

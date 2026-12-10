@@ -77,7 +77,7 @@ impl Index {
         order: &[String],
         manifests: &BTreeMap<String, AddonManifest>,
         std: &BTreeMap<String, Std>,
-        addons_dir: &std::path::Path,
+        addon_dir: impl Fn(&str) -> PathBuf,
     ) -> Option<Placed> {
         let mut index = Index {
             profile: profile.to_owned(),
@@ -93,7 +93,7 @@ impl Index {
             if s.data_files.is_empty() && !has_registry && s.files.files.is_empty() {
                 continue;
             }
-            let dir = addons_dir.join(id);
+            let dir = addon_dir(id);
             let data: Vec<String> = s.data_files.iter().map(|rel| under_loader(id, rel)).collect();
             for rel in s.data_files.iter().chain(&s.files.files) {
                 files.insert(format!("{LOADER_DIR}/{}", under_loader(id, rel)), dir.join(rel));
@@ -262,13 +262,9 @@ mod tests {
         .into_iter()
         .map(|(id, s)| (id.to_owned(), s))
         .collect();
-        let placed = Index::plan(
-            "Tails what-if",
-            &order,
-            &ms,
-            &std,
-            std::path::Path::new("/store/addons"),
-        )
+        let placed = Index::plan("Tails what-if", &order, &ms, &std, |id| {
+            std::path::Path::new("/store/addons").join(id)
+        })
         .unwrap();
         assert_eq!(
             placed.index.to_json(),
@@ -351,7 +347,7 @@ mod tests {
             .collect();
         assert_eq!(std["t.code"].files.missing, ["../x"]);
         let order: Vec<String> = ["mod.esp", "t.code", "m.old"].map(String::from).to_vec();
-        let placed = Index::plan("p", &order, &ms, &std, &root).unwrap();
+        let placed = Index::plan("p", &order, &ms, &std, |id| root.join(id)).unwrap();
         assert_eq!(
             placed.files.keys().collect::<Vec<_>>(),
             [
@@ -396,7 +392,11 @@ mod tests {
             .into_iter()
             .collect();
         let std: BTreeMap<String, Std> = ms.iter().map(|(id, m)| (id.clone(), Std::bare(m))).collect();
-        assert!(Index::plan("default", &order, &ms, &std, std::path::Path::new("/s")).is_none());
+        assert!(
+            Index::plan("default", &order, &ms, &std, |id| std::path::Path::new("/s")
+                .join(id))
+            .is_none()
+        );
     }
 
     #[test]

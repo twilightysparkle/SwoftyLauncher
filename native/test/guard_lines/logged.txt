@@ -24,6 +24,10 @@
 [log ai/ai_marker_cap_guard.cpp]
 [ai] marker cap: an AI lane has %u markers on one channel, more than the game's 256 (side %u, brake %u, corner end %u, corner start %u, ch4 %u, retire %u, width class %u); core compiled its tables (%llu bytes, %u channels dropped)%s
 
+[log ai/ai_vehicle_slots_guard.cpp]
+[ai] vehicle slot %u (register id 0x%02x) %s; left to the game
+[ai] vehicle slot %u is past the game's 30 names: %s, recordable id 0x%02x, teardown id %s%s
+
 [log career/activity_resume_guard.cpp]
 [career] activity resume: the championship has no race length fields (its track is not in the game mode's track list); the report keeps the default
 [career] activity resume guard: %s: the hook failed: %s
@@ -182,6 +186,27 @@
 [log cars/ers_newlap.cpp]
 [ers] vehicle_newlap for vehicle %u: participant %lld of %lld has no vehicle (entry 0x%llx, vehicle 0x%llx); skipped%s
 
+[log cars/terminal_damage.cpp]
+[damage] terminal damage: the game holds %llu records, so vehicle %u's goes to the system's extension, which the game reads (#%d)%s
+[damage] terminal damage: the game holds %llu records, so the core keeps vehicle %u's (#%d)%s
+[damage] terminal damage: the game holds %llu records and vehicle %u is %s, so it gets none (#%d)%s
+[damage] terminal damage: vehicle %u is terminally damaged and its message is not posted, as the game's subscribers hold 27 vehicles (logged once per car)
+[damage] check on (%s): the terminal damage ports also work out every car below the records' capacity and compare it with the game's code
+[damage] check: %llu AI pit states and %llu repair queues compared, %llu differ
+[damage] terminal damage: vehicle %u's AI pit state has no pit status past the game's 27, so its record does not reach the AI's front wing change (#%d)%s
+[damage] terminal damage: vehicle %u's record is in the extension, so its AI pit state takes front wing level %d: change %u (#%d)%s
+[damage] check: vehicle %u's AI pit state: the game's front wing change is %u, the core's %u (type %u, level %d) (#%d)%s
+[damage] terminal damage: vehicle %u is past the VehicleSystem's cars, so the game queues no damage repairs for it (#%d)%s
+[damage] terminal damage: vehicle %u's record is in the extension, so the core queues its repairs %s (#%d)%s
+[damage] check: vehicle %u's repairs: the game queued %s, the core %s (#%d)%s
+[damage] terminal damage: the vehicle table or CarLive's is_ai is not proven or does not resolve on this build, so no vehicle past the game's 27 records gets one
+
+[log cars/tow_pass.cpp]
+[tow] slipstream pass: %u cars, more than the game's pass holds (%u): the core runs it
+[tow] check: step %llu, car %u of %u differs (fields 0x%x): game factor %08x time %08x gap %08x leader %u, core %08x %08x %08x %u
+[tow] check: %llu steps compared (%llu cars, %llu pairs pulled, %llu cars towed), %llu cars differ
+[tow] check on (%s): the core's pass runs beside the game's up to %u cars and the two are compared
+
 [log cars/tyre_curve_guard.cpp]
 [car] a tyre curve lookup got a key that is not a number, so it uses the curve's first point%s
 
@@ -208,6 +233,9 @@
 %s
 %s
 %s
+
+[log engine/param_studio_slots_guard.cpp]
+[vfx] parameter studio: car id %u at table position %llu has no vehicle slot (the game keeps %u); its lights and flames are not queued%s
 
 [log engine/phys_nonfinite_guard.cpp]
 %s
@@ -312,6 +340,7 @@
 [pit] box guard off (SWOFTY_PIT_BOX_GUARD=%s)
 [pit] box guard off: needs %s and %s, which this build does not resolve
 [pit] race tyre change rule %s
+[pit] census sources %s
 [pit] box 13 redirect %s
 [pit] box guard %s
 
@@ -370,6 +399,8 @@
 
 [log session/session_enter.cpp]
 [session] name hash decision took %llu us (memo %d hits, %d misses)
+[session] AI record: vehicle slot %u (hash %llx) borrows %llx
+[session] AI record: vehicle slot %u (hash %llx) %s
 [session] vehicle slot %u (hash %llx) is in no AI asset group; using %llx for its AI record%s
 
 [log session/team_slots.cpp]
@@ -423,6 +454,9 @@
 [tracks] grand prix track tabs %s
 [tracks] track select guard %s
 
+[log tracks/trackinfo_count_guard.cpp]
+[trackinfo] the track info wheel samples take the first %u of the vehicle table's %u cars; the other %u get none%s
+
 [log tracks/trackinfo_tiles_guard.cpp]
 [trackinfo] height tiles: the game asked for a block of 0x%llx bytes, not 0x%llx; left as it is%s
 [trackinfo] height tiles: the block of %u tiles did not allocate (heap TRACK_INFO_HEIGHT); lower %s%s
@@ -431,3 +465,7 @@
 %s%s
 [trackinfo] height tiles off: %s is not set (on, or a number of tiles above 100, turns it on)
 %s
+
+[log session/humans_first_guard.cpp]
+[cap] humans first: this session is a %s room, so its %zu cars keep the game's order and a human may get a vehicle id past %zu%s
+[cap] humans first: %zu cars, %zu of %zu humans moved to the front of the participant order (position old->new, the vehicle id when every entry before it resolves): %s%s

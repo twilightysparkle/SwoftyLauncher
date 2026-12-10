@@ -247,6 +247,57 @@ impl CareerKind {
         out
     }
 
+    /// Whether `id` is an addon some kind of career brings along by itself.
+    pub fn brought(id: &str) -> bool {
+        Self::ALL.iter().any(|k| k.addons().contains(&id))
+    }
+
+    /// The seasons a new career of this kind with `setup` plays on SWOFTY season addons: [`Self::seasons_at`]
+    /// its starting season.
+    pub fn seasons(self, setup: Option<&Value>) -> Vec<u16> {
+        self.seasons_at(setup, None)
+    }
+
+    /// The seasons a Progressive career with `setup` needs SWOFTY season addons for while it plays `now`
+    /// (its starting season when `None`): that season, and the one after it unless it plays a single season.
+    /// Seasons from [`PACKLESS_FROM`] on need no season addon.
+    pub fn seasons_at(self, setup: Option<&Value>, now: Option<u16>) -> Vec<u16> {
+        let Some(setup) = setup.filter(|_| self == Self::Progressive) else {
+            return Vec::new();
+        };
+        let Some(start) = setup
+            .get("start_year")
+            .and_then(Value::as_u64)
+            .and_then(|y| u16::try_from(y).ok())
+        else {
+            return Vec::new();
+        };
+        let single = setup.get("single_season").and_then(Value::as_bool) == Some(true);
+        let from = if single {
+            start
+        } else {
+            now.map_or(start, |now| now.max(start))
+        };
+        let last = if single { from } else { from.saturating_add(1) };
+        (from..=last).filter(|y| *y < PACKLESS_FROM).collect()
+    }
+
+    /// The addons a new career of this kind with `setup` plays: [`Self::set_addons_at`] its starting season.
+    pub fn set_addons(self, setup: Option<&Value>) -> Vec<String> {
+        self.set_addons_at(setup, None)
+    }
+
+    /// The addons a career of this kind with `setup` plays while in season `now`, made from the career and
+    /// never from a player's profile, in load order: each season's SWOFTY addon with its Real Liveries
+    /// companion ([`Self::seasons_at`]), the kind's own addons, then the Co-op Career Editor. A companion the
+    /// Addon Browser doesn't offer is left out ([`is_companion`]); the rest are needed.
+    pub fn set_addons_at(self, setup: Option<&Value>, now: Option<u16>) -> Vec<String> {
+        let mut out = season_addons(&self.seasons_at(setup, now));
+        out.extend(self.addons().iter().map(|id| (*id).to_owned()));
+        out.push(COOP_EDITOR_ADDON.to_owned());
+        out
+    }
+
     /// The content every player of a career of this kind must own.
     pub fn needs(self) -> Option<&'static str> {
         (self == Self::F12026).then_some(F1_2026)
@@ -259,6 +310,68 @@ pub const F1_2026_ADDON: &str = "swofty.coop-f1-2026";
 pub const PROGRESSIVE_ADDON: &str = "swofty.swofty-seasons-progressive";
 /// The addon Progressive requires, so a Progressive career's set carries it too.
 pub const MY_TEAM_EXISTING_ADDON: &str = "swofty.my-team-existing";
+/// The editor every Co-op career's set carries.
+pub const COOP_EDITOR_ADDON: &str = "swofty.coop-career-editor";
+/// The first season Progressive plays without a SWOFTY season addon.
+pub const PACKLESS_FROM: u16 = 2025;
+const SEASON_ADDON: &str = "swofty.swofty-seasons-";
+const COMPANION_SUFFIX: &str = "-real";
+
+/// The SWOFTY addon of `year`'s season.
+pub fn season_addon(year: u16) -> String {
+    format!("{SEASON_ADDON}{year}")
+}
+
+/// The Real Liveries companion of `year`'s SWOFTY addon.
+pub fn companion_addon(year: u16) -> String {
+    format!("{SEASON_ADDON}{year}{COMPANION_SUFFIX}")
+}
+
+/// The season of a SWOFTY season addon, and whether it is the Real Liveries companion.
+pub fn season_of(id: &str) -> Option<(u16, bool)> {
+    let rest = id.strip_prefix(SEASON_ADDON)?;
+    let (year, companion) = match rest.strip_suffix(COMPANION_SUFFIX) {
+        Some(year) => (year, true),
+        None => (rest, false),
+    };
+    (year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| year.parse().ok())
+        .flatten()
+        .map(|y| (y, companion))
+}
+
+/// Whether a career plays on without `id` when the Addon Browser doesn't offer it: a Real Liveries companion.
+pub fn is_companion(id: &str) -> bool {
+    season_of(id).is_some_and(|(_, companion)| companion)
+}
+
+/// Each of `years`' SWOFTY season addon followed by its Real Liveries companion.
+pub fn season_addons(years: &[u16]) -> Vec<String> {
+    years
+        .iter()
+        .flat_map(|year| [season_addon(*year), companion_addon(*year)])
+        .collect()
+}
+
+/// Where `id` sorts in a career's load order: the season addons first, by season with each companion after its
+/// season, then the rest, which a stable sort keeps as they were.
+pub fn load_rank(id: &str) -> (bool, u16, bool) {
+    season_of(id).map_or((true, 0, false), |(year, companion)| (false, year, companion))
+}
+
+/// The season a Progressive career plays, from its addons' shared state (`{addon: {version, data}}`, the
+/// career's newest copy on the room server): the season Progressive last applied, else the one it started in.
+pub fn progressive_season(shared: &Value) -> Option<u16> {
+    let entry = shared.get(PROGRESSIVE_ADDON)?.get("data")?.get("entry")?;
+    let year = |key: &str| {
+        entry
+            .get(key)
+            .and_then(Value::as_u64)
+            .filter(|y| *y > 0)
+            .and_then(|y| u16::try_from(y).ok())
+    };
+    year("applied_year").or_else(|| year("start"))
+}
 
 /// One addon a career's set is made from, as the room server takes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -15,6 +15,7 @@ pub mod row_ids;
 pub mod saves;
 pub mod stdlib;
 pub mod testsuite;
+pub mod tool_assets;
 pub mod tracks;
 pub mod ui;
 

@@ -28,7 +28,8 @@
 // and builds a full record in the vehicle's slot; the car borrows another car's AI entry. A hash group 0 lists runs the
 // game's code unchanged.
 //
-// SWOFTY_SESSION_ENTER_GUARD=0 turns it off.
+// SWOFTY_SESSION_ENTER_GUARD=0 turns it off. SWOFTY_SESSION_ENTER_LOG=1 logs every slot's AI record, its own or the
+// one it borrows, where by default only the first borrowed ones are logged.
 
 namespace {
 
@@ -54,6 +55,19 @@ void name_hash(SwoftyContext *c)
     if (us >= SLOW_US && slow_logged.note()) {
         swofty::log("[session] name hash decision took %llu us (memo %d hits, %d misses)", (unsigned long long)us, memo.hits,
                     memo.misses);
+    }
+    static const bool every = [] {
+        char v[4] = {};
+        return GetEnvironmentVariableA("SWOFTY_SESSION_ENTER_LOG", v, sizeof v) && v[0] == '1';
+    }();
+    if (every) {
+        uint32_t index = f.replace ? f.index : se::slot_index(guards::read_catching_faults, nullptr, c->rsp);
+        if (f.replace)
+            swofty::log("[session] AI record: vehicle slot %u (hash %llx) borrows %llx", index, (unsigned long long)c->r13,
+                        (unsigned long long)f.key);
+        else
+            swofty::log("[session] AI record: vehicle slot %u (hash %llx) %s", index, (unsigned long long)c->r13,
+                        f.decided ? "has its own" : "undecided");
     }
     if (!f.replace)
         return;

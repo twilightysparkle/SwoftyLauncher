@@ -1131,3 +1131,63 @@ fn erp_ops_read_and_replace_the_archive_an_added_track_places() {
     assert!(!built.plan.data.contains_key(&rel), "{:?}", built.plan.data);
     assert_eq!(built.plan.data[stock], root.join("overlay").join(stock));
 }
+
+#[test]
+fn a_desktop_tool_export_applies_to_one_game_build_and_rolls_back() {
+    use std::io::Write;
+
+    use crate::install::Installer;
+    use crate::tools::{Tools, content::Revision};
+
+    let _pin = crate::addons::builtin::LoaderPin::none();
+    let (root, game, store, _, stock) = missing_resource_game("desktop-tool-export");
+    let resource = "eaid://s/texture.bin";
+    std::fs::write(game.dir.join(&stock), archive_of("Data", &[resource], 0)).unwrap();
+    let tool = "test.paint";
+    let workspace = Tools::new(&store.root).workspace(tool).unwrap();
+    let inbox = workspace.join("exports");
+    std::fs::create_dir_all(&inbox).unwrap();
+    let file = std::fs::File::create(inbox.join("paint.zip")).unwrap();
+    let mut zip = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default();
+    let manifest = serde_json::json!({
+        "schema_version": 1, "game": "f1_25", "project": "paint",
+        "name": "Paint", "version": "1.0.0", "assets": ["ops.json"]
+    });
+    let operations = serde_json::json!({
+        "schema_version": 1,
+        "ops": [{"op": "erp.replace-resource", "erp": stock, "resource": resource,
+                 "fragment": 0, "source": "replacement.bin"}]
+    });
+    for (name, data) in [
+        ("swofty-content.json", serde_json::to_vec(&manifest).unwrap()),
+        ("ops.json", serde_json::to_vec(&operations).unwrap()),
+        ("replacement.bin", vec![42]),
+    ] {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(&data).unwrap();
+    }
+    zip.finish().unwrap();
+
+    let revision = Revision::import(&store.root, tool, "Test Studio", "paint.zip").unwrap();
+    let scoped = store.clone().with_tool_content(&revision.revision).unwrap();
+    let build = build(&scoped, "default", &game).unwrap();
+    assert!(build.order.contains(&revision.addon_id));
+    assert!(!store.addons().unwrap().contains_key(&revision.addon_id));
+    assert!(!store.profile("default").unwrap().has(&revision.addon_id));
+    assert!(!scoped.addons_dir().exists());
+
+    let placed = Installer::new(&store.root, &game);
+    let before = std::fs::read(game.dir.join(&stock)).unwrap();
+    placed.apply(&build.plan).unwrap();
+    let modified = std::fs::read(game.dir.join(&stock)).unwrap();
+    let archive = swofty_formats::erp::Erp::parse(&modified).unwrap();
+    assert_eq!(archive.find(resource).unwrap().fragments[0].data().unwrap(), [42]);
+    std::fs::create_dir_all(workspace.join("imports")).unwrap();
+    let exported = crate::games::f1_25::tool_assets::export(&store.root, &game, &workspace, &stock).unwrap();
+    let exported = workspace.join(exported["file"].as_str().unwrap());
+    assert_eq!(std::fs::read(exported).unwrap(), before);
+    placed.restore().unwrap();
+    assert_eq!(std::fs::read(game.dir.join(&stock)).unwrap(), before);
+    std::fs::remove_dir_all(&root).unwrap();
+}

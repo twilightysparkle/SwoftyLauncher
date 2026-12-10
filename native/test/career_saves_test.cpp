@@ -290,6 +290,23 @@ static void slot_list()
            "a second load of the career renames nothing");
 
     {
+        const char *loaded = "progressive.driver_career:00000000000000b2";
+        cs::Index named;
+        named.apply_list({slot(2, 0xb2)}, ctx("s1", true));
+        expect(named.adopt(loaded), "the load names the career and takes over the slot list's record");
+        named.need(loaded, {"a.b", "", "a career.loaded handler's need"});
+        named.set_text(loaded, "driver", "Oscar");
+        expect(named.size() == 1 && (*named.find(loaded))["addons"].size() == 1 &&
+                   (*named.find(loaded))["driver"].as_string() == "Oscar",
+               "a handler's need or describe after the name lands on that record");
+        cs::Index early;
+        early.apply_list({slot(2, 0xb2)}, ctx("s1", true));
+        early.need(loaded, {"a.b", "", "a need before the name"});
+        expect(!early.adopt(loaded) && early.size() == 2,
+               "a write before the name would leave the slot list's record behind, so the name comes first");
+    }
+
+    {
         const char *prov = "f1_career_sw_progressive.driver_career:new1";
         cs::Index hl;
         hl.load(

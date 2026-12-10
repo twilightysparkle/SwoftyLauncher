@@ -89,6 +89,9 @@ impl Shell {
         if matches!(page, Page::Addons | Page::Browser) {
             self.read_local_levels();
         }
+        if page == Page::Tools && was != Page::Tools {
+            self.enter_tools(cx);
+        }
         if page == Page::Modpacks {
             self.enter_modpacks(cx);
         }

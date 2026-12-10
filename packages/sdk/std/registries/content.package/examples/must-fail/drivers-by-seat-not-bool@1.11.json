@@ -1,0 +1,10 @@
+{
+  "content.package": {
+    "gt": {
+      "entrant_list": "gt",
+      "season": 2026,
+      "from_lists": ["gt_piece_amg"],
+      "drivers_by_seat": "yes"
+    }
+  }
+}

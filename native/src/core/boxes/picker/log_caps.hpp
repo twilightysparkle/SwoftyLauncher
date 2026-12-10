@@ -12,7 +12,7 @@ template <int First> using Cap = swofty_core::guards::LogFirst<First>;
 
 // The session-load lines (sessions.cpp), each logged for the first loads that reach it.
 struct SessionLines {
-    Cap<LOG_FIRST> career_remap, front_end_leave, driver_career, grand_prix, unload_put_back;
+    Cap<LOG_FIRST> career_remap, front_end_leave, driver_career, grand_prix, unload_put_back, room_career;
     Cap<LOG_FIRST * 2> time_trial_list, time_trial_swap;
 };
 

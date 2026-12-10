@@ -187,6 +187,9 @@ impl Store {
     pub fn lend(&mut self, overrides: &Overrides, order: &[String]) -> std::result::Result<usize, String> {
         let wanted = overrides.keys(order);
         self.lent_build = order.iter().cloned().collect();
+        if let Some(ids) = overrides.room_stat_ids(order) {
+            self.lend_registry(&ids);
+        }
         for key in wanted.keys() {
             if let Some(old) = self.rows.remove(key)
                 && let Some(ids) = self.by_id.get_mut(table_of(key))

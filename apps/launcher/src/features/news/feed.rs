@@ -130,18 +130,26 @@ pub(crate) fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
 }
 
 pub(crate) fn image(dir: &Path, url: &str) -> Option<Arc<Image>> {
+    image_as(dir, url, None)
+}
+
+/// [`image`] downloaded as the signed-in `token`, for a picture the server shows only to some accounts.
+pub(crate) fn image_as(dir: &Path, url: &str, token: Option<&str>) -> Option<Arc<Image>> {
     let mut hasher = DefaultHasher::new();
     url.hash(&mut hasher);
     let path = dir.join(format!("{:016x}", hasher.finish()));
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(_) => {
-            let bytes = swofty_core::updates::release::get(url, Some(TIMEOUT))
-                .ok()?
-                .with_config()
-                .limit(IMAGE_LIMIT)
-                .read_to_vec()
-                .ok()?;
+            let bytes = match token {
+                Some(token) => swofty_core::catalog::fetch_bytes_as(url, Some(token), IMAGE_LIMIT).ok()?,
+                None => swofty_core::updates::release::get(url, Some(TIMEOUT))
+                    .ok()?
+                    .with_config()
+                    .limit(IMAGE_LIMIT)
+                    .read_to_vec()
+                    .ok()?,
+            };
             std::fs::create_dir_all(dir).ok();
             std::fs::write(&path, &bytes).ok();
             bytes

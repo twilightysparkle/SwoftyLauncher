@@ -720,7 +720,8 @@ static std::vector<CoreMixins> car_category_mixins()
 {
     std::vector<CoreMixins> out;
     if (hooks.gate.offered() || hooks.off() || !code_ready() ||
-        (era_boxes().empty() && !frontend::tile_records::has_place(frontend::tile_records::Place::car_category)))
+        (era_boxes().empty() && !runtime::era_registry_boxes() &&
+         !frontend::tile_records::has_place(frontend::tile_records::Place::car_category)))
         return out;
     hooks.gate.offer();
     std::string why;

@@ -1480,18 +1480,19 @@ size_t seats_for_box(const std::string &entrant_list)
     return package_seats(entrant_list, p.list);
 }
 
-std::vector<std::string> composed_lists(const std::string &entrant_list)
+Composed composed_lists(const std::string &entrant_list)
 {
     Packages p;
     collect_packages(p);
-    std::vector<std::string> out;
+    Composed out;
     for (auto &[id, rec] : p.list) {
         if (!rec || !(*rec)["entrant_list"].is_string() || (*rec)["entrant_list"].as_string() != entrant_list)
             continue;
         const Value &from = (*rec)["from_lists"];
         for (std::size_t i = 0; from.is_array() && i < from.size(); i++)
             if (from[i].is_string() && !from[i].as_string().empty())
-                out.emplace_back(from[i].as_string());
+                out.lists.emplace_back(from[i].as_string());
+        out.drivers_by_seat = (*rec)["drivers_by_seat"].is_bool() && (*rec)["drivers_by_seat"].as_bool();
         break;
     }
     return out;

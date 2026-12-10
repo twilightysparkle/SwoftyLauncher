@@ -165,6 +165,14 @@ std::vector<std::pair<uint32_t, std::string>> BindingSet::resolved_functions() c
     return out;
 }
 
+std::string BindingSet::resolved_inside(uintptr_t lo, uintptr_t hi) const
+{
+    for (auto &b : bindings_)
+        if (b.resolved && b.addr >= lo && b.addr < hi)
+            return b.id;
+    return {};
+}
+
 void BindingSet::log_loaded(const json::Value &doc) const
 {
     size_t anchored = 0, durable = 0, legacy = 0, unresolvable = 0;

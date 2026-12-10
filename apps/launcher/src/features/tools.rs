@@ -23,6 +23,8 @@ use crate::ui::Card;
 use crate::ui::theme::{Palette, scrollbar_x};
 use crate::ui::tokens::space::GUTTER;
 
+mod standalone;
+
 mod art {
     include!(concat!(env!("OUT_DIR"), "/tools_art.rs"));
 }
@@ -148,6 +150,7 @@ enum Action {
 /// flight.
 #[derive(Default)]
 pub(crate) struct Carousel {
+    standalone: standalone::Standalone,
     scroll: ScrollHandle,
     stride: f32,
     anchor: f32,

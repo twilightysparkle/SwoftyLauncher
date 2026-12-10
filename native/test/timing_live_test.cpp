@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include <swofty/fake_live.hpp>
 #include <swofty/timing.hpp>
@@ -32,8 +33,75 @@ static void car_state(fake::Live &f, uint32_t v, int lap, int32_t ahead, int32_t
     c.gap_leader_ms = leader;
 }
 
+static void window_rules()
+{
+    using M = timing::Config::Mode;
+    int start = -1, rows = -1;
+    timing::window(22, 5, 10, M::full, start, rows);
+    CHECK(start == 0 && rows == 22);
+    timing::window(24, 5, 23, M::full, start, rows);
+    CHECK(start == 0 && rows == 24);
+    timing::window(60, 5, 40, M::full, start, rows);
+    CHECK(rows == 24 && start == 28);
+    timing::window(60, 5, 2, M::full, start, rows);
+    CHECK(rows == 24 && start == 0);
+    timing::window(60, 5, 59, M::full, start, rows);
+    CHECK(rows == 24 && start == 36);
+    timing::window(60, 5, -1, M::full, start, rows, 24, 0);
+    CHECK(rows == 24 && start == 0);
+    timing::window(60, 5, -1, M::full, start, rows, 24, 1);
+    CHECK(rows == 24 && start == 24);
+    timing::window(60, 5, -1, M::full, start, rows, 24, 2);
+    CHECK(rows == 24 && start == 36);
+    timing::window(60, 5, -1, M::full, start, rows, 24, 3);
+    CHECK(rows == 24 && start == 0);
+    timing::window(60, 5, 40, M::full, start, rows, 64);
+    CHECK(rows == 60 && start == 0);
+    timing::window(60, 5, 40, M::compact, start, rows);
+    CHECK(rows == 5 && start == 38);
+}
+
+static void sixty_cars()
+{
+    fake::Live f;
+    f.session().type = 15;
+    std::vector<uint32_t> ids;
+    for (uint32_t v = 0; v < 60; v++) {
+        f.add_car(v);
+        car_state(f, v, 3, v ? 900 : SWOFTY_LIVE_NO_GAP, int32_t(v * 900));
+        ids.push_back(v);
+    }
+    f.set_order(ids);
+    f.set_player(47);
+    f.install();
+    timing::Config cfg;
+    cfg.mode = timing::Config::Mode::full;
+    timing::Tower tower;
+    CHECK(timing::update_from_live(tower, 0.0, cfg));
+    CHECK(tower.count() == 60 && tower.rows() == 24 && tower.start() == 35);
+    CHECK(tower.row(12).car == 47 && tower.row(12).me && tower.row(12).pos == 48);
+    CHECK(tower.row_of_car(47) == 12 && tower.row_of_car(58) == 23 && tower.row_of_car(59) == -1 && tower.row_of_car(10) == -1);
+
+    cfg.full_rows = 60;
+    CHECK(timing::update_from_live(tower, 1.0, cfg));
+    CHECK(tower.rows() == 60 && tower.start() == 0 && tower.row(59).car == 59 && tower.row_of_car(59) == 59);
+
+    f.session().player = f.session().subject = -1;
+    cfg.full_rows = 24;
+    tower.reset();
+    CHECK(timing::update_from_live(tower, 10.0, cfg));
+    CHECK(tower.start() == 0);
+    CHECK(timing::update_from_live(tower, 16.5, cfg));
+    CHECK(tower.start() == 24);
+    CHECK(timing::update_from_live(tower, 22.5, cfg));
+    CHECK(tower.start() == 36 && tower.row(23).car == 59);
+    f.uninstall();
+}
+
 int main()
 {
+    window_rules();
+    sixty_cars();
     fake::Live f;
     f.session().type = 15;
     f.session().have |= SWOFTY_LIVE_SHAVE_GAME_MODE;

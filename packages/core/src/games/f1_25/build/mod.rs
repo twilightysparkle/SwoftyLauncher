@@ -106,7 +106,7 @@ impl Built {
 
 pub fn source_dir(store: &Store, addon: &str, root: crate::asset::Root) -> PathBuf {
     match root {
-        crate::asset::Root::Addon => store.addons_dir().join(addon),
+        crate::asset::Root::Addon => store.addon_dir(addon),
         crate::asset::Root::Data => store.addon_data_dir(addon),
         crate::asset::Root::Cache => store.addon_cache_dir(addon),
     }

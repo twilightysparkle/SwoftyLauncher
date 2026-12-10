@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::fingerprint::{Fingerprint, Source};
-use super::types::{CareerKind, CareerProfile, HostAddon, HostPrint, RoomAddons, SetCandidate};
+use super::types::{CareerKind, CareerProfile, HostAddon, HostPrint, RoomAddons, SetCandidate, is_companion};
 use crate::addons::builtin::CORE_ID;
 use crate::catalog::requires::Event;
 use crate::catalog::{self, Addon, Stage};
@@ -551,82 +550,6 @@ pub fn with_setup(mut set: CareerProfile, kind: CareerKind, setup: Option<&Value
     set
 }
 
-/// Puts the options a career's `setup` gives its kind's own addon on that addon's candidate when it carries the
-/// player's options, as the room server holds every player's options for the addon to the set's.
-pub fn setup_candidates(candidates: &mut [SetCandidate], kind: CareerKind, setup: Option<&Value>) {
-    let values = kind.setup_options(setup);
-    let Some(id) = kind.addons().first() else {
-        return;
-    };
-    for options in candidates
-        .iter_mut()
-        .filter(|c| c.id == *id)
-        .filter_map(|c| c.options.as_mut())
-    {
-        options.extend(values.clone());
-    }
-}
-
-/// The most candidates the room server takes for one set.
-pub const CANDIDATES_MAX: usize = 500;
-
-/// The candidates a career's set is made from, as the session module makes them from `print`: each addon with
-/// the Addon Browser download it came from, whether it is built in, its place in the load order and its
-/// options. Then `cosmetic`, this player's cosmetic addons that the fingerprint leaves out.
-pub fn set_candidates(print: &Fingerprint, cosmetic: Vec<SetCandidate>) -> Vec<SetCandidate> {
-    let mut out: Vec<SetCandidate> = print
-        .addons
-        .iter()
-        .map(|a| SetCandidate {
-            id: a.id.clone(),
-            name: a.name.clone(),
-            version: a.version.to_string(),
-            registry: a.registry.as_deref().and_then(registry_sha),
-            builtin: matches!(a.source, Source::Builtin(_)),
-            cosmetic: false,
-            order: a.order.filter(|o| *o < 10_000),
-            options: print.options.get(&a.id).cloned(),
-        })
-        .collect();
-    for c in cosmetic {
-        if !out.iter().any(|o| o.id == c.id) {
-            out.push(c);
-        }
-    }
-    out.truncate(CANDIDATES_MAX);
-    out
-}
-
-/// This player's cosmetic addons on in `profile` that `print` leaves out, as candidates the room server keeps
-/// out of the set.
-pub fn cosmetic_candidates(
-    profile: &Profile,
-    installed: &BTreeMap<String, AddonManifest>,
-    print: &Fingerprint,
-    own: &Own,
-) -> Vec<SetCandidate> {
-    profile
-        .enabled()
-        .filter(|id| *id != CORE_ID && !print.addons.iter().any(|a| a.id == *id))
-        .filter_map(|id| installed.get(id))
-        .filter(|m| !m.is_builtin() && m.multiplayer() == Multiplayer::Cosmetic)
-        .map(|m| SetCandidate {
-            id: m.id.clone(),
-            name: m.name.clone(),
-            version: m.version.to_string(),
-            registry: own
-                .have
-                .get(&m.id)
-                .and_then(|h| h.from.as_deref())
-                .and_then(registry_sha),
-            builtin: false,
-            cosmetic: true,
-            order: None,
-            options: None,
-        })
-        .collect()
-}
-
 /// The candidate for the addon `id` that a career's kind can't be played without, whether or not this player
 /// has it on: the installed copy when `listed` holds its download, else the newest version `launcher` can
 /// install. `None` when neither is there.
@@ -655,6 +578,35 @@ pub fn needed_candidate(
         order: None,
         options: None,
     })
+}
+
+/// A career's set as the room server takes it, made from `ids` alone ([`CareerKind::set_addons`] and the extras
+/// picked for the career) and never from a profile: each as `offer` has it (as [`needed_candidate`] makes them),
+/// in the order of `ids`, which is the set's load order. A Real Liveries companion `offer` doesn't have is left
+/// out ([`is_companion`]); any other id it doesn't have is in the error, so the career isn't made without it.
+pub fn career_candidates(
+    ids: &[String],
+    offer: impl Fn(&str) -> Option<SetCandidate>,
+) -> std::result::Result<Vec<SetCandidate>, Vec<String>> {
+    let mut out: Vec<SetCandidate> = Vec::new();
+    let mut missing = Vec::new();
+    for id in ids {
+        if out.iter().any(|c| c.id == *id) || missing.contains(id) {
+            continue;
+        }
+        match offer(id) {
+            Some(c) => out.push(SetCandidate {
+                builtin: false,
+                cosmetic: false,
+                order: Some(out.len()),
+                options: None,
+                ..c
+            }),
+            None if is_companion(id) => {}
+            None => missing.push(id.clone()),
+        }
+    }
+    if missing.is_empty() { Ok(out) } else { Err(missing) }
 }
 
 /// `catalog` with the addons only career rooms list (`room`) that it doesn't have.

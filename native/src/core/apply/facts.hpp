@@ -49,6 +49,15 @@ inline std::string mode_of(std::string_view game_mode)
     return "unknown";
 }
 
+// The mode the era picker's session load (boxes/picker: the career season rules, the front end leave, the career's
+// list and the list a session follows) runs `mode` as. An online career in a room whose addon set is known (room_set)
+// runs as a Driver Career: both games of the room run that set and the same career, keyed by its shared id, so each
+// makes the same choice. Any other mode, an online career outside such a room among them, runs as itself.
+inline std::string box_mode(std::string_view mode, bool room_set)
+{
+    return mode == "online_career" && room_set ? std::string("driver_career") : std::string(mode);
+}
+
 // What kind of game mode the game is in, from a read of the current mode (GameModeContext +0x88): no context read, no
 // mode object or a label that is not listed is unknown, so a hook or a poll that depends on it keeps running.
 enum class ModeKind : int { unknown, time_trial, career, other };

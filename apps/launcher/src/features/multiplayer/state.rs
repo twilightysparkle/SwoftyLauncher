@@ -21,7 +21,7 @@ use swofty_i18n::{tr, trf};
 
 use super::career::Careers;
 use super::career_edits::CareerEditor;
-use super::career_set::{NewCareer, RoomAddons, SetChange};
+use super::career_set::{NewCareer, SetChange};
 use super::fix::RoomFix;
 use super::model::{
     Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, is_coop_room, kept_form,
@@ -161,6 +161,7 @@ pub(crate) struct Multiplayer {
     pub(super) max: u8,
     pub(super) starting: Option<String>,
     pub(super) session: Option<Session>,
+    pub(super) session_account: Option<String>,
     pub(super) state: Option<SessionState>,
     pub(super) leaving: bool,
     pub(super) away: bool,
@@ -204,8 +205,6 @@ pub(crate) struct Multiplayer {
     pub(super) new_career: NewCareer,
     /// The Update addons popup's career and what the room server said of it.
     pub(super) set_change: SetChange,
-    /// The addons only career rooms list, which the Co-op page offers to install.
-    pub(super) room_addons: RoomAddons,
 }
 
 impl Multiplayer {
@@ -257,13 +256,6 @@ impl Multiplayer {
         if let Some(state) = &state {
             careers.saw(state);
         }
-        let mut room_addons = RoomAddons::default();
-        if let Some(list) = preview::room_addons(debug, std::env::var_os(preview::ROOM_ADDONS_ENV).as_deref())
-        {
-            room_addons.list = list;
-            room_addons.at = Some(Instant::now());
-            demo = true;
-        }
         Self {
             visible: false,
             refused: None,
@@ -275,6 +267,7 @@ impl Multiplayer {
             max: RoomSettings::default().max_members,
             starting: None,
             session: None,
+            session_account: None,
             state,
             leaving: false,
             away: false,
@@ -304,8 +297,15 @@ impl Multiplayer {
             demo_marks,
             new_career: NewCareer::default(),
             set_change: SetChange::default(),
-            room_addons,
         }
+    }
+
+    pub(crate) fn tool_lobby(&self, account: &str) -> Option<swofty_core::tools::online::Lobby> {
+        if self.leaving || self.session_account.as_deref() != Some(account) {
+            return None;
+        }
+        let state = self.session.as_ref()?.state();
+        swofty_core::tools::online::Lobby::of(&state)
     }
 
     /// Whether the page shows a room: one this launcher is in, or a previewed one.
@@ -346,10 +346,9 @@ impl Multiplayer {
         }
     }
 
-    /// Reads the player's careers and the career rooms' addons again at once, as they press Refresh.
+    /// Reads the player's careers again at once, as they press Refresh.
     pub(crate) fn refresh_careers(&mut self) {
         self.careers.refresh();
-        self.room_addons.at = None;
     }
 
     /// Closes a popup nothing was asked of, as the player moves on from the page `left`. A room that is being
@@ -366,7 +365,6 @@ impl Multiplayer {
     /// Forgets the careers once the sign-in they were read for isn't the one signed in any more.
     pub(crate) fn follow_account(&mut self, token: Option<&str>) {
         self.careers.belongs_to(token);
-        self.room_addons.belongs_to(token);
     }
 
     /// Whether the room this launcher is in, or is opening, is a co-op room: what the room says once there is
@@ -508,15 +506,18 @@ impl Multiplayer {
                 installs.first(),
                 state.steps.iter_mut().find(|s| s.id == "addons"),
             ) {
-                step.detail = Some(super::fix::progress_line(&matching::Progress {
-                    name: first.name.clone(),
-                    version: first.version.clone().unwrap_or_default(),
-                    done: 0,
-                    total: installs.len(),
-                    bytes: 120 << 20,
-                    total_bytes: 450 << 20,
-                    ..Default::default()
-                }));
+                step.detail = Some(super::fix::progress_line(
+                    &matching::Progress {
+                        name: first.name.clone(),
+                        version: first.version.clone().unwrap_or_default(),
+                        done: 0,
+                        total: installs.len(),
+                        bytes: 120 << 20,
+                        total_bytes: 450 << 20,
+                        ..Default::default()
+                    },
+                    false,
+                ));
             }
         }
         self.careers.saw(&state);

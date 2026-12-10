@@ -1,3 +1,5 @@
+#include "core/capacity/plans_pit.hpp"
+#include "core/capacity/relocate.hpp"
 #include "core/guards/garage/pit_garage_state_logic.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/loader/hook_install.hpp"
@@ -13,6 +15,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <string>
 #include <utility>
 
 // Pit garage state guard.
@@ -34,6 +38,10 @@
 // The stores were found on the KB build and on Steam 1.0.145, where every pattern below matches once with the same
 // bytes (the box +0xe0, the system +0xae8, the array +0x210 and the 99 to 12 mapping), in .tls$ for .xtls and .trace
 // for .data1. A build that matches no pattern leaves that store as it is.
+//
+// Once the pit lane system plan has applied (capacity/plans_pit.hpp), the .xtls stores hold the displacement the plan
+// wrote and, with the manager plan, its safety car slot; the guard then looks for exactly that form (and only it) and
+// takes the grown garage state count as its bound. The .data1 store keeps its stock form and bound.
 //
 // SWOFTY_PIT_GARAGE_STATE_GUARD=0 turns it off.
 
@@ -122,6 +130,9 @@ const Store STORE_SITES[STORE_COUNT] = {
 };
 
 uintptr_t resume[STORE_COUNT];
+uint32_t words[STORE_COUNT];
+char patterns[STORE_COUNT][256];
+constinit runtime::Sig moved[STORE_COUNT]{};
 safetyhook::MidHook hooks[STORE_COUNT];
 std::atomic<bool> said{false};
 
@@ -129,7 +140,7 @@ template <size_t N> void store(safetyhook::Context &c)
 {
     const Store &s = STORE_SITES[N];
     uint64_t slot = s.slot == Slot::rax ? c.rax : s.slot == Slot::rcx ? c.rcx : c.r14;
-    if (pgs::slot_usable(slot))
+    if (pgs::slot_usable(slot, words[N]))
         return;
     c.rip = resume[N];
     if (!said.exchange(true))
@@ -148,7 +159,23 @@ constexpr auto STORE_FNS = store_fns(std::make_index_sequence<STORE_COUNT>());
 bool arm(size_t n)
 {
     const Store &s = STORE_SITES[n];
-    uintptr_t at = runtime::find(s.sig, "pit garage state guard", "pit");
+    const runtime::Sig *sig = &s.sig;
+    words[n] = pgs::SLOTS;
+    namespace cap = swofty_core::capacity;
+    namespace pit = swofty_core::capacity::pit;
+    if (cap::applied(pit::system_plan) && std::string(s.sig.section) == ".xtls") {
+        uint32_t sc = cap::applied(pit::manager_plan) ? pit::SAFETY_CAR_BOX : 0;
+        uint32_t disp = cap::offset_of(pit::system_plan, pit::SYSTEM_GARAGE_OLD);
+        std::string pattern = pgs::relocated_pattern(s.sig.pattern, disp, sc);
+        if (pattern.size() >= sizeof patterns[n])
+            return false;
+        std::memcpy(patterns[n], pattern.c_str(), pattern.size() + 1);
+        moved[n] = s.sig;
+        moved[n].pattern = patterns[n];
+        sig = &moved[n];
+        words[n] = pit::BOXES + 1;
+    }
+    uintptr_t at = runtime::find(*sig, "pit garage state guard", "pit");
     if (!at)
         return false;
     resume[n] = at + s.len;

@@ -23,6 +23,7 @@ pub(crate) mod setup;
 pub(crate) mod shaders;
 pub(crate) mod steam;
 pub(crate) mod testing;
+pub(crate) mod tools;
 pub(crate) mod update;
 pub(crate) mod usage;
 

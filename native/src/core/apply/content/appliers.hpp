@@ -94,8 +94,13 @@ bool any_video_redirect();
 // era picker raises its grid.
 size_t seats_for_box(const std::string &entrant_list);
 // The entrant lists the box with this entrant list is made of when it is pressed (content.package 1.10 from_lists),
-// read from the record as it is now, so a layer that changes them while the game runs takes effect at the next press.
-std::vector<std::string> composed_lists(const std::string &entrant_list);
+// read from the record as it is now, so a layer that changes them while the game runs takes effect at the next press,
+// and whether each composed seat keeps the driver of the box's own entrant in that seat (1.11 drivers_by_seat).
+struct Composed {
+    std::vector<std::string> lists;
+    bool drivers_by_seat = false;
+};
+Composed composed_lists(const std::string &entrant_list);
 // The qualifying tyre rule the box with this entrant list runs: its content.package's rules.qualifying_tyres as a
 // class option mask (bit 0 softer, 1 medium, 2 harder; 0 = no rule), and the line to log.
 struct QualiTyresBox {

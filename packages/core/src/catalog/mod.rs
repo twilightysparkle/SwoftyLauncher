@@ -86,6 +86,9 @@ pub struct Addon {
     /// An Overcooked 2 addon whose content custom levels use.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub level_content: bool,
+    /// An addon the registry lists only to the accounts that play career rooms, in the room server's list.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub coop_only: bool,
     #[serde(default)]
     pub trend: Option<Trend>,
     #[serde(default)]
@@ -147,6 +150,9 @@ pub struct Version {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub platforms: Vec<Platform>,
+    /// The version's `swofty.json` says it works in career rooms.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub coop: bool,
 }
 
 /// The platforms the launcher knows; a value it doesn't know, or a list it can't read, is left out.
@@ -215,6 +221,13 @@ impl Addon {
         self.offered(launcher)
             .or_else(|| self.newest())
             .is_some_and(|v| v.native)
+    }
+
+    /// Whether the version `launcher` would install, else the newest, says it works in career rooms.
+    pub fn coop(&self, launcher: &semver::Version) -> bool {
+        self.offered(launcher)
+            .or_else(|| self.newest())
+            .is_some_and(|v| v.coop)
     }
 
     /// The category it lists, read as the launcher reads a manifest's: unknown
@@ -503,8 +516,17 @@ pub(crate) fn agent_name() -> &'static str {
 }
 
 fn get(url: &str, timeout: Duration) -> std::result::Result<ureq::Body, Trouble> {
-    let request = ureq::get(url)
-        .header("User-Agent", agent_name())
+    get_as(url, timeout, None)
+}
+
+/// [`get`] with the signed-in `token`, sent only where a token may go
+/// ([`crate::online::server::http::bearer_allowed`]).
+fn get_as(url: &str, timeout: Duration, token: Option<&str>) -> std::result::Result<ureq::Body, Trouble> {
+    let mut request = ureq::get(url).header("User-Agent", agent_name());
+    if let Some(token) = token.filter(|_| crate::online::server::http::bearer_allowed(url)) {
+        request = request.header("Authorization", &format!("Bearer {token}"));
+    }
+    let request = request
         .config()
         .timeout_global(Some(timeout))
         .timeout_connect(Some(Duration::from_secs(15)))
@@ -627,14 +649,29 @@ pub enum Stage {
 
 /// One addon with every version it can read and its 30-day trend.
 pub fn fetch_one(root: &Path, id: &str) -> std::result::Result<Addon, Trouble> {
+    fetch_one_as(root, id, None)
+}
+
+/// [`fetch_one`] asked as the signed-in `token`, for an addon the registry shows only to some accounts.
+pub fn fetch_one_as(root: &Path, id: &str, token: Option<&str>) -> std::result::Result<Addon, Trouble> {
     let url = format!("{}/v1/addons/{id}", base_url());
-    let text = get(&url, TIMEOUT)?
+    let text = get_as(&url, TIMEOUT, token)?
         .with_config()
         .limit(CATALOG_LIMIT)
         .read_to_string()
         .map_err(|e| Trouble::Failed(format!("{url}: {e}")))?;
     let entry = serde_json::from_str(&text).map_err(|e| Trouble::Failed(format!("{url}: {e}")))?;
     read_addon(entry, &mut |line| log(root, line)).map_err(|e| Trouble::Failed(format!("{url}: {e}")))
+}
+
+/// The bytes at `url`, at most `limit` of them, asked as the signed-in `token`: an addon's icon the registry
+/// shows only to some accounts.
+pub fn fetch_bytes_as(url: &str, token: Option<&str>, limit: u64) -> std::result::Result<Vec<u8>, Trouble> {
+    get_as(url, TIMEOUT, token)?
+        .with_config()
+        .limit(limit)
+        .read_to_vec()
+        .map_err(|e| Trouble::Failed(format!("{url}: {e}")))
 }
 
 pub fn now_secs() -> i64 {
@@ -1123,6 +1160,7 @@ mod tests {
             yanked: false,
             requires: None,
             platforms: Vec::new(),
+            coop: false,
         }
     }
 
@@ -1144,6 +1182,7 @@ mod tests {
             downloads_30d: 0,
             stars: 0,
             level_content: false,
+            coop_only: false,
             trend: None,
             created_at: String::new(),
             updated_at: String::new(),
@@ -1658,6 +1697,30 @@ mod tests {
             [Platform::Steam, Platform::Ea]
         );
         assert!(listed(r#","platforms":"steam""#).platforms().is_empty());
+    }
+
+    #[test]
+    fn reads_which_addons_work_in_career_rooms() {
+        let version = |v: &str, coop: &str| {
+            format!(r#"{{"version":"{v}","launcher":">=1.0.0","size":1,"sha256":"","url":"u"{coop}}}"#)
+        };
+        let text = format!(
+            r#"{{"addons":[{{"id":"a.room","name":"R","coop_only":true,"latest":{}}},
+            {{"id":"a.said","name":"S","latest":{},"versions":[{},{}]}},
+            {{"id":"a.plain","name":"P","latest":{}}}]}}"#,
+            version("1.0.0", r#","coop":true"#),
+            version("2.0.0", r#","coop":true"#),
+            version("2.0.0", r#","coop":true"#),
+            version("1.0.0", ""),
+            version("1.0.0", ""),
+        );
+        let addons = parse(&text).unwrap();
+        assert!(addons[0].coop_only && addons[0].coop(&launcher("1.0.0")));
+        assert!(!addons[1].coop_only && addons[1].coop(&launcher("1.0.0")));
+        assert!(!addons[1].versions[1].coop);
+        assert!(!addons[2].coop_only && !addons[2].coop(&launcher("1.0.0")));
+        let saved = serde_json::to_value(&addons[2]).unwrap();
+        assert!(saved.get("coop_only").is_none() && saved["latest"].get("coop").is_none());
     }
 
     #[test]

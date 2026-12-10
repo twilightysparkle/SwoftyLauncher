@@ -22,6 +22,7 @@ fn version(v: &str, sha256: &str, size: u64) -> catalog::Version {
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         platforms: Vec::new(),
         requires: Some(Vec::new()),
     }
@@ -43,6 +44,7 @@ fn listed(id: &str, name: &str, versions: Vec<catalog::Version>) -> Addon {
         publishers: Vec::new(),
         downloads: 0,
         downloads_30d: 0,
+        coop_only: false,
         stars: 0,
         level_content: false,
         trend: None,
@@ -592,36 +594,162 @@ fn a_progressive_careers_setup_becomes_its_addons_options_on_both_games() {
         with_setup(played.clone(), CareerKind::Standard, Some(&setup)),
         played
     );
+}
 
-    let candidate = |options: Option<BTreeMap<String, serde_json::Value>>| SetCandidate {
-        id: PROGRESSIVE_ADDON.to_owned(),
-        name: "Progressive Career".to_owned(),
-        version: "0.12.0".to_owned(),
-        registry: None,
-        builtin: false,
-        cosmetic: false,
-        order: None,
-        options,
-    };
-    let mut on = vec![candidate(Some(BTreeMap::from([
-        ("start_season".to_owned(), json!("2025")),
-        ("team_moves".to_owned(), json!("follow_driver")),
-    ])))];
-    setup_candidates(&mut on, CareerKind::Progressive, Some(&setup));
-    let options = on[0].options.as_ref().unwrap();
+#[test]
+fn a_progressive_careers_seasons_follow_the_season_it_plays() {
+    use crate::online::multiplayer::types::{load_rank, progressive_season, season_addons};
+    let whole = json!({"start_year": 2008, "single_season": false});
+    let seasons = |now: Option<u16>| CareerKind::Progressive.seasons_at(Some(&whole), now);
     assert_eq!(
-        (
-            &options["start_season"],
-            &options["rnd_mode"],
-            &options["team_moves"]
-        ),
-        (&json!("2012"), &json!("hybrid"), &json!("follow_driver"))
+        seasons(None),
+        [2008, 2009],
+        "a new career starts in its starting season"
     );
-    let mut off = vec![candidate(None)];
-    setup_candidates(&mut off, CareerKind::Progressive, Some(&setup));
     assert_eq!(
-        off[0].options, None,
-        "an addon that isn't on carries no options for the room server to hold the players to"
+        seasons(Some(2013)),
+        [2013, 2014],
+        "the season it plays and the next"
+    );
+    assert_eq!(seasons(Some(2024)), [2024], "2025 needs no season addon");
+    assert_eq!(seasons(Some(2003)), [2008, 2009], "never before its start");
+    let single = json!({"start_year": 2012, "single_season": true});
+    assert_eq!(
+        CareerKind::Progressive.seasons_at(Some(&single), Some(2013)),
+        [2012],
+        "a single season stays on its season"
+    );
+    assert!(CareerKind::F12026.seasons_at(Some(&whole), Some(2013)).is_empty());
+    assert_eq!(
+        CareerKind::Progressive.set_addons_at(Some(&whole), Some(2013))[..4],
+        season_addons(&[2013, 2014])
+    );
+
+    let shared =
+        |entry: serde_json::Value| json!({PROGRESSIVE_ADDON: {"version": 1, "data": {"entry": entry}}});
+    assert_eq!(
+        progressive_season(&shared(json!({"start": 2008, "applied_year": 2011, "season": 3}))),
+        Some(2011)
+    );
+    assert_eq!(
+        progressive_season(&shared(json!({"start": 2008, "applied_year": 0}))),
+        Some(2008),
+        "before Progressive applied a season, the career is in its first"
+    );
+    assert_eq!(
+        progressive_season(&json!({"other.addon": {"version": 1, "data": {}}})),
+        None
+    );
+    assert_eq!(progressive_season(&json!([])), None);
+
+    let mut ids: Vec<String> = [
+        "swofty.coop-career-editor",
+        "swofty.swofty-seasons-2009-real",
+        PROGRESSIVE_ADDON,
+        "swofty.swofty-seasons-2010",
+        "swofty.swofty-seasons-2009",
+        "x.extra",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    ids.sort_by_key(|id| load_rank(id));
+    assert_eq!(
+        ids,
+        [
+            "swofty.swofty-seasons-2009",
+            "swofty.swofty-seasons-2009-real",
+            "swofty.swofty-seasons-2010",
+            "swofty.coop-career-editor",
+            PROGRESSIVE_ADDON,
+            "x.extra",
+        ]
+    );
+}
+
+#[test]
+fn a_careers_set_is_made_from_the_career_and_its_seasons_alone() {
+    use crate::online::multiplayer::types::{
+        COOP_EDITOR_ADDON, F1_2026_ADDON, companion_addon, season_addon, season_of,
+    };
+    let ids = |kind: CareerKind, setup: serde_json::Value| kind.set_addons(Some(&setup));
+    assert_eq!(
+        ids(
+            CareerKind::Progressive,
+            json!({"start_year": 2008, "single_season": false})
+        ),
+        [
+            season_addon(2008),
+            companion_addon(2008),
+            season_addon(2009),
+            companion_addon(2009),
+            PROGRESSIVE_ADDON.to_owned(),
+            MY_TEAM_EXISTING_ADDON.to_owned(),
+            COOP_EDITOR_ADDON.to_owned(),
+        ]
+    );
+    assert_eq!(
+        CareerKind::Progressive.seasons(Some(&json!({"start_year": 2012, "single_season": true}))),
+        [2012],
+        "a single season plays its starting season every year"
+    );
+    assert_eq!(
+        CareerKind::Progressive.seasons(Some(&json!({"start_year": 2024}))),
+        [2024],
+        "2025 needs no season addon"
+    );
+    assert!(
+        CareerKind::Progressive
+            .seasons(Some(&json!({"start_year": 2025})))
+            .is_empty()
+    );
+    assert_eq!(
+        ids(CareerKind::F12026, json!({"start_year": 2008})),
+        [F1_2026_ADDON, COOP_EDITOR_ADDON]
+    );
+    assert_eq!(CareerKind::Standard.set_addons(None), [COOP_EDITOR_ADDON]);
+    assert_eq!(season_of("swofty.swofty-seasons-2008"), Some((2008, false)));
+    assert_eq!(season_of("swofty.swofty-seasons-2008-real"), Some((2008, true)));
+    assert_eq!(season_of("swofty.swofty-seasons-progressive"), None);
+
+    let launcher = semver::Version::new(1, 10, 130);
+    let offered = |id: &str, c: char| listed(id, id, vec![version("1.0.0", &sha(c), 1)]);
+    let catalog = vec![
+        offered(&season_addon(2008), 'a'),
+        offered(&companion_addon(2008), 'b'),
+        offered(&season_addon(2009), 'c'),
+        offered(PROGRESSIVE_ADDON, 'd'),
+        offered(MY_TEAM_EXISTING_ADDON, 'e'),
+        offered(COOP_EDITOR_ADDON, 'f'),
+    ];
+    let setup = json!({"start_year": 2008, "single_season": false});
+    let none = own(&[], Vec::new());
+    let (none, launcher) = (&none, &launcher);
+    let offer = |catalog: &[Addon]| {
+        let catalog = catalog.to_vec();
+        move |id: &str| needed_candidate(id, none, &catalog, launcher)
+    };
+    let set = career_candidates(&ids(CareerKind::Progressive, setup.clone()), offer(&catalog)).unwrap();
+    assert_eq!(
+        set.iter().map(|c| (c.id.as_str(), c.order)).collect::<Vec<_>>(),
+        [
+            (season_addon(2008).as_str(), Some(0)),
+            (companion_addon(2008).as_str(), Some(1)),
+            (season_addon(2009).as_str(), Some(2)),
+            (PROGRESSIVE_ADDON, Some(3)),
+            (MY_TEAM_EXISTING_ADDON, Some(4)),
+            (COOP_EDITOR_ADDON, Some(5)),
+        ],
+        "a Real Liveries companion the Addon Browser doesn't offer is left out"
+    );
+    assert!(
+        set.iter().all(|c| c.options.is_none() && !c.cosmetic),
+        "no option values from anyone's profile"
+    );
+    let without = &catalog[1..];
+    assert_eq!(
+        career_candidates(&ids(CareerKind::Progressive, setup), offer(without)),
+        Err(vec![season_addon(2008)]),
+        "a career isn't made without its starting season"
     );
 }
 

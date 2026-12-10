@@ -69,8 +69,26 @@ impl Target {
     }
 }
 
+/// The session's wait on a career room's build step while it reads the career's terms.
+const READING_TERMS: &str = "reading the career's addons";
+
+/// Whether a career room's session hasn't read the career's terms yet, so whether the career has a set isn't
+/// known: its build step hasn't started, or waits for the terms.
+fn terms_unread(state: &SessionState) -> bool {
+    state
+        .steps
+        .iter()
+        .find(|s| s.id == "build")
+        .is_some_and(|step| match step.state {
+            StepState::Pending | StepState::Unknown => true,
+            StepState::Active => step.detail.as_deref().is_some_and(|d| repeats(d, READING_TERMS)),
+            _ => false,
+        })
+}
+
 /// What the room's game is built for in `state`: the set of the launch ask, else the career's terms, else for
-/// a joiner the host's addons. A career from before sets has none, and plays as a race room does.
+/// a joiner the host's addons. A career room never builds from the host's addons before its terms say the
+/// career has no set: a career from before sets has none, and plays as a race room does.
 pub(crate) fn target(state: Option<&SessionState>, host_print: Option<&HostPrint>) -> Option<Target> {
     let state = state?;
     let terms = state.career.as_ref();
@@ -87,6 +105,9 @@ pub(crate) fn target(state: Option<&SessionState>, host_print: Option<&HostPrint
             left_out: terms.map(CareerTerms::left_out).unwrap_or_default(),
             host: state.host,
         });
+    }
+    if super::career::is_career(state) && terms_unread(state) {
+        return None;
     }
     host_print.filter(|_| !state.host).cloned().map(Target::Host)
 }
@@ -193,9 +214,16 @@ impl RoomFix {
 
 const MB: f64 = 1024.0 * 1024.0;
 
-pub(crate) fn progress_line(p: &Progress) -> String {
+/// The addons step's line while the launcher matches: the install under way, or the profile being made for the
+/// host's addons or, in a `career` room, the career's.
+pub(crate) fn progress_line(p: &Progress, career: bool) -> String {
     if p.total == 0 {
-        return tr("Turning on the room's addons").to_owned();
+        return if career {
+            tr("Turning on the career's addons")
+        } else {
+            tr("Turning on the room's addons")
+        }
+        .to_owned();
     }
     let at = match &p.replacing {
         Some(mine) => trf!(
@@ -219,6 +247,7 @@ pub(crate) fn progress_line(p: &Progress) -> String {
 /// The session's addons step as the launcher's match makes it: active with its progress, failed with the addons
 /// to add to the Library, or failed with Retry.
 pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
+    let career = super::career::is_career(state);
     let Some(step) = state.steps.iter_mut().find(|s| s.id == "addons") else {
         return;
     };
@@ -227,7 +256,7 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
         FixView::Running(p) => {
             step.state = StepState::Active;
             step.problem = None;
-            step.detail = Some(progress_line(p));
+            step.detail = Some(progress_line(p, career));
         }
         FixView::Failed(FixFailure::Missing(names)) => {
             step.state = StepState::Failed;
@@ -278,7 +307,11 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
             step.detail = None;
             step.problem = Some(StepProblem {
                 code: "addons_install_failed".into(),
-                text: trf!("Couldn't match the host's addons: {why}", why = why),
+                text: if career {
+                    trf!("Couldn't get the career's addons: {why}", why = why)
+                } else {
+                    trf!("Couldn't match the host's addons: {why}", why = why)
+                },
                 detail: None,
                 retry: Some(true),
                 fix_plan: Vec::new(),
@@ -287,6 +320,41 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
         }
     }
 }
+
+/// In a career room the career's set, not the host's addons, is what both games play: the launcher builds it on
+/// both sides, and the room server says when a player's game doesn't hold it. So the module's comparison with
+/// the host's addons ("Monza 1955 and 59 more don't match the host's") is no problem there, and this drops it
+/// from the addons step, the session problem and the mismatches. A step that failed on it stays as it is.
+pub(crate) fn hide_career_host_mismatch(state: &mut SessionState) {
+    if !super::career::is_career(state) {
+        return;
+    }
+    let Some(step) = state.steps.iter_mut().find(|s| s.id == "addons") else {
+        return;
+    };
+    if step.state == StepState::Failed {
+        return;
+    }
+    let warns = step.problem.as_ref().is_some_and(|p| p.code == HOST_MISMATCH);
+    let text = if warns {
+        step.warning = false;
+        step.problem.take().map(|p| p.text)
+    } else {
+        None
+    };
+    let host_words = |said: &str| said.trim().trim_end_matches('.').ends_with("match the host's");
+    if state
+        .problem
+        .as_ref()
+        .is_some_and(|p| text.as_deref().is_some_and(|t| repeats(&p.text, t)) || host_words(&p.text))
+    {
+        state.problem = None;
+    }
+    state.mismatches.clear();
+}
+
+/// The problem code of the module's comparison with the host's addons.
+const HOST_MISMATCH: &str = "addons_differ";
 
 /// Before a joiner's game is built for the room, its built-in and build-hook addons print from their data
 /// files and profile state, not from a build, so they can't equal the host's built prints and the module

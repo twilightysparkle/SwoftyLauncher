@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14026f360",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_TryEmplace_U8Key_U64(void *map, void *outPair, const uint8_t *key, const uint64_t *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14026f360 (RacingPC lab re_groups/_decomp);xref:0x14026dd90",
-  "notes": "(lib) MSVC unordered_map style emplace with a 1-byte key (FNV-1a of one byte) and a u64 value: allocates a 0x20 node first, frees it if the key exists, otherwise rehashes when above the load factor at +0x0 and links the node. Writes (node, inserted) to outPair."
+  "evidence": "decomp:re/decomp/14026f360.c;xref:0x14026dd90",
+  "notes": "Bound name. Body confirms: allocates 0x20 node, key byte at +0x10, value u64 at +0x18, FNV-1a one-byte hash (0xcbf29ce484222325 / 0x100000001b3), frees the node via allocator vt+0x38 when the key exists, otherwise rehashes (load factor float at +0) and links; writes (node, inserted) to param_2. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_try_emplace_u8_key_u64",

@@ -1,11 +1,23 @@
 ---
 title: Tools
-description: The Tools page shows the tools that make or edit Swofty addons as large cards in a row you scroll sideways.
+description: Install and run standalone Tools or open the editors featured in Swofty Launcher.
 ---
 
 # Tools
 
-**Tools**, in the sidebar, shows the tools that make or edit Swofty addons. Each tool has a large card with a picture, its name, who made it, what it does and a button.
+Open **Discover → Tools**, beside **Mod Packs**, to browse, install, and manage standalone apps. After you install your first Tool, a **Tools** tab appears immediately to the right of **Discover**. Both links open the same page. The top-level tab disappears when you remove your last Tool.
+
+## Standalone Tools
+
+The Tools catalog shows apps for your platform. Choose **Install** in the catalog, or **Install package…** to install a `.swoftytool` you received directly. The Launcher downloads or extracts the package and checks it before making it available. Open it from the installed list. A Tool runs with your user account's permissions, so install packages from publishers you trust.
+
+**Open** provides game and asset inspection. **Open with game content access** also lets the app stage and build its exports. **Open with game launch access** grants the game permissions the app declares and lets it request an offline F1 25 launch with its output. **Open with requested access** shows the permissions a Tool asks for when it uses account or lobby information. It can read your Launcher display profile or show the current lobby and public race lobbies. Close the app and its game session before updating or removing it. Removing a Tool keeps its project workspace.
+
+See [Package and publish standalone Tools](/reference/tools/publishing) if you make a desktop app.
+
+## Featured editors
+
+Each featured editor has a card with a picture, its name, who made it, what it does and a button.
 
 The cards sit in one row. Scroll it sideways with the mouse wheel or a trackpad, drag the scrollbar under it, or use the arrows at the top right. The row stops with a card lined up at its edge. The dots beside the arrows show which card you're on, and clicking a dot moves to that card.
 
@@ -17,7 +29,7 @@ The cards sit in one row. Scroll it sideways with the mouse wheel or a trackpad,
 
 A link under the description, such as **Team Simplified**, opens the maker's page in your browser.
 
-## The tools
+## Featured list
 
 | Tool | Made by | What it does | Get |
 |---|---|---|---|
@@ -26,7 +38,7 @@ A link under the description, such as **Team Simplified**, opens the maker's pag
 
 The EGO GameDatabases Editor picture is PavelGames' screenshot from its Overtake page.
 
-## Adding a tool
+## Adding a featured editor
 
 The list is `apps/launcher/assets/tools.json` in the launcher's repository. Pictures are files in `apps/launcher/assets/tools/`, and the launcher embeds every file in that folder. A picture is a PNG, JPEG or WebP file, shown at 16:9 and cropped to fill the card. Replacing a picture's file with another image of the same name changes the card's picture.
 

@@ -64,7 +64,7 @@ inline int32_t leader_lap(const Snapshot &s)
     if (!(s.ses.have & SWOFTY_LIVE_SHAVE_ORDER) || !s.ses.classified)
         return 0;
     uint32_t id = s.ses.order[0];
-    if (id >= SWOFTY_LIVE_MAX_CARS || !s.present[id] || !(s.cars[id].have & SWOFTY_LIVE_HAVE_PROGRESS))
+    if (id >= capacity::VEHICLES || !s.present[id] || !(s.cars[id].have & SWOFTY_LIVE_HAVE_PROGRESS))
         return 0;
     return s.cars[id].lap;
 }
@@ -240,7 +240,7 @@ private:
             e.previous_ms = was.fastest_ms;
             uint32_t id = now.fastest_car;
             e.lap =
-                id < SWOFTY_LIVE_MAX_CARS && s.present[id] && (s.cars[id].have & SWOFTY_LIVE_HAVE_PROGRESS) ? s.cars[id].lap : 0;
+                id < capacity::VEHICLES && s.present[id] && (s.cars[id].have & SWOFTY_LIVE_HAVE_PROGRESS) ? s.cars[id].lap : 0;
             out.fastest.push_back(e);
         }
     }
@@ -252,9 +252,9 @@ private:
     struct Start {
         bool lit = false, out = false;
         uint64_t out_at = 0;
-        uint32_t jumped = 0, reported = 0, moving = 0;
-        float first_v[SWOFTY_LIVE_MAX_CARS] = {};
-        uint64_t first_at[SWOFTY_LIVE_MAX_CARS] = {};
+        uint64_t jumped = 0, reported = 0, moving = 0;
+        float first_v[capacity::VEHICLES] = {};
+        uint64_t first_at[capacity::VEHICLES] = {};
     };
 
     void start_moments(const Snapshot &s, uint64_t now, Moments &out)
@@ -271,8 +271,8 @@ private:
         }
         if (!start_.lit || (start_.out && now - start_.out_at > REACTION_WINDOW_MS))
             return;
-        for (uint32_t id = 0; id < SWOFTY_LIVE_MAX_CARS; id++) {
-            uint32_t bit = 1u << id;
+        for (uint32_t id = 0; id < capacity::VEHICLES; id++) {
+            uint64_t bit = 1ull << id;
             if (!s.present[id] || !(s.cars[id].have & SWOFTY_LIVE_HAVE_SPEED) || (start_.reported & bit))
                 continue;
             float v = s.cars[id].speed;
@@ -308,7 +308,7 @@ private:
 
     void car_moments(const Snapshot &s, Moments &out)
     {
-        for (uint32_t id = 0; id < SWOFTY_LIVE_MAX_CARS; id++) {
+        for (uint32_t id = 0; id < capacity::VEHICLES; id++) {
             CarSeen &seen = cars_[id];
             if (!s.present[id]) {
                 seen = CarSeen{};
@@ -355,7 +355,7 @@ private:
     rc::RedFlag red_ = rc::RedFlag::unknown;
     Broadcast broadcast_;
     Start start_;
-    CarSeen cars_[SWOFTY_LIVE_MAX_CARS];
+    CarSeen cars_[capacity::VEHICLES];
 };
 
 }

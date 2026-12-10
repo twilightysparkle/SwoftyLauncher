@@ -114,6 +114,7 @@ pub(super) enum Group {
     Platform,
     Author,
     Code,
+    Coop,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -121,7 +122,12 @@ pub(super) enum Facet {
     Type(Type),
     State(Want),
     Platform(Where),
-    Author { id: String, name: String },
+    Author {
+        id: String,
+        name: String,
+    },
+    /// The addons that work in career rooms, offered to an account that plays them.
+    Coop,
 }
 
 impl Facet {
@@ -131,6 +137,7 @@ impl Facet {
             Self::State(_) => Group::State,
             Self::Platform(_) => Group::Platform,
             Self::Author { .. } => Group::Author,
+            Self::Coop => Group::Coop,
         }
     }
 
@@ -140,6 +147,7 @@ impl Facet {
             Self::State(w) => w.label().to_owned(),
             Self::Platform(w) => w.label().to_owned(),
             Self::Author { name, .. } => name.clone(),
+            Self::Coop => tr("Works in Co-op").to_owned(),
         }
     }
 }
@@ -174,6 +182,7 @@ impl Shell {
             Facet::State(Want::Works) => a.offered(&current_version()).is_some(),
             Facet::Platform(w) => Where::tags(a.platforms()).contains(w),
             Facet::Author { id, .. } => a.owner().is_some_and(|o| o.id == *id),
+            Facet::Coop => self.browser.coop_fit(a),
         }
     }
 
@@ -182,13 +191,19 @@ impl Shell {
         matched
             && (except == Some(Group::Category) || b.tab.is_none_or(|t| a.category() == t))
             && (except == Some(Group::Code) || !(b.hide_code && a.native(&current_version())))
-            && [Group::Type, Group::State, Group::Platform, Group::Author]
-                .into_iter()
-                .filter(|g| Some(*g) != except)
-                .all(|g| {
-                    let mut chosen = b.facets.iter().filter(|f| f.group() == g).peekable();
-                    chosen.peek().is_none() || chosen.any(|f| self.catalog_facet(a, f))
-                })
+            && [
+                Group::Type,
+                Group::State,
+                Group::Platform,
+                Group::Author,
+                Group::Coop,
+            ]
+            .into_iter()
+            .filter(|g| Some(*g) != except)
+            .all(|g| {
+                let mut chosen = b.facets.iter().filter(|f| f.group() == g).peekable();
+                chosen.peek().is_none() || chosen.any(|f| self.catalog_facet(a, f))
+            })
     }
 
     pub(super) fn sort_now(&self, query: &Query) -> Sort {
@@ -242,5 +257,23 @@ impl Shell {
 
     pub(crate) fn show_shader_addons(&mut self, cx: &mut Context<Self>) {
         self.shelve(Some(Some(Category::Shaders)), cx);
+    }
+
+    /// Whether the Addon Browser marks and filters the addons that work in career rooms: F1 25's, for an account
+    /// that plays them.
+    pub(super) fn coop_shown(&self) -> bool {
+        self.browser.game == swofty_core::game::GameId::F1_25 && self.nav_coop()
+    }
+
+    /// Opens the Addon Browser's grid on the addons that work in career rooms, with no other filter.
+    pub(crate) fn show_coop_addons(&mut self, cx: &mut Context<Self>) {
+        self.open_page(crate::shell::Page::Browser, cx);
+        self.browser.trail = Default::default();
+        self.clear_filters(cx);
+        self.shelve(None, cx);
+        if self.coop_shown() {
+            self.browser.facets.insert(Facet::Coop);
+        }
+        cx.notify();
     }
 }

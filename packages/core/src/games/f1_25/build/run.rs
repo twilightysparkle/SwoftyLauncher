@@ -79,7 +79,7 @@ impl<'a> Run<'a> {
     }
 
     pub fn addon_dir(&self, id: &str) -> PathBuf {
-        self.store.addons_dir().join(id)
+        self.store.addon_dir(id)
     }
 
     pub fn source_dir(&self, addon: &str, root: Root) -> PathBuf {

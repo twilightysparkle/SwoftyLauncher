@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
-use swofty_addon::helper::{API_VERSION, HostCall, PROFILE_HEADS, RESTART, SAVE_DIR};
+use swofty_addon::helper::{API_VERSION, HostCall, PROFILE_HEADS, RESTART, SAVE_DIR, USER};
 use swofty_addon::launcher::{Addon, BuildCx, Claim, Cx, Importer, ProfileInfo, Progress};
 use swofty_addon::manifest::AddonManifest;
 use swofty_addon::view::{Body, Effect, Event};
@@ -367,7 +367,7 @@ fn ticks_invalidates_and_answers_the_game_host_calls() {
     assert_eq!(received[0]["params"]["launcher"], env!("CARGO_PKG_VERSION"));
     assert_eq!(
         received[0]["params"]["host_calls"],
-        serde_json::json!(["tasks", PROFILE_HEADS, SAVE_DIR])
+        serde_json::json!(["tasks", PROFILE_HEADS, SAVE_DIR, USER])
     );
     let game_dir = root.join("F1 25");
     assert_eq!(received[2]["result"], game_dir.to_string_lossy().as_ref());
@@ -395,6 +395,7 @@ fn ticks_invalidates_and_answers_the_game_host_calls() {
     assert_eq!(host_call(&none, HostCall::AddonGameDir).unwrap(), Value::Null);
     assert_eq!(host_call(&none, HostCall::ProfileTracks).unwrap(), Value::Null);
     assert_eq!(host_call(&none, HostCall::SaveDir).unwrap(), Value::Null);
+    assert_eq!(host_call(&none, HostCall::User).unwrap(), Value::Null);
     assert!(host_call(&none, HostCall::Invalidate(Default::default())).is_err());
     let e = host_call(&none, HostCall::Addons).unwrap_err();
     assert!(e.contains("can't be managed"), "{e}");
@@ -443,7 +444,7 @@ fn lists_and_answers_move_addon_beside_the_addon_calls() {
     let p = profile("default");
     let moves = Moves::default();
     let none = Cx::new("t.helper", &p, &data, &cache, None, &state);
-    assert_eq!(host_calls(&none), ["tasks", SAVE_DIR]);
+    assert_eq!(host_calls(&none), ["tasks", SAVE_DIR, USER]);
     let e = host_call(
         &none,
         HostCall::MoveAddon {
@@ -463,7 +464,8 @@ fn lists_and_answers_move_addon_beside_the_addon_calls() {
             "remove_addon",
             "move_addon",
             "tasks",
-            SAVE_DIR
+            SAVE_DIR,
+            USER
         ]
     );
     let call: HostCall = serde_json::from_value(
@@ -472,6 +474,43 @@ fn lists_and_answers_move_addon_beside_the_addon_calls() {
     .unwrap();
     assert_eq!(host_call(&cx, call).unwrap(), Value::Null);
     assert_eq!(*moves.0.lock().unwrap(), [("t.a".to_owned(), -3)]);
+}
+
+struct FakeAccount(Option<swofty_addon::launcher::LauncherUser>);
+
+impl swofty_addon::launcher::LauncherAccount for FakeAccount {
+    fn user(&self) -> Result<Option<swofty_addon::launcher::LauncherUser>> {
+        Ok(self.0.clone())
+    }
+}
+
+#[test]
+fn answers_the_user_host_call_with_public_profile_or_null() {
+    let root = tmp("user-call");
+    let (data, cache) = (root.join("data"), root.join("cache"));
+    let state = Memory::default();
+    let p = profile("default");
+
+    let signed_out = FakeAccount(None);
+    let cx = Cx::new("t.helper", &p, &data, &cache, None, &state).with_account(&signed_out);
+    assert_eq!(host_call(&cx, HostCall::User).unwrap(), Value::Null);
+
+    let signed_in = FakeAccount(Some(swofty_addon::launcher::LauncherUser {
+        id: Some("123456789012345678".into()),
+        name: "Griff".into(),
+        avatar_url: Some("https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128".into()),
+    }));
+    let cx = Cx::new("t.helper", &p, &data, &cache, None, &state).with_account(&signed_in);
+    let call: HostCall = serde_json::from_value(serde_json::json!({"method": "user"})).unwrap();
+    assert_eq!(
+        host_call(&cx, call).unwrap(),
+        serde_json::json!({
+            "id": "123456789012345678",
+            "name": "Griff",
+            "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128"
+        })
+    );
+    std::fs::remove_dir_all(&root).ok();
 }
 
 #[derive(Default)]

@@ -69,7 +69,7 @@ const SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "content.package",
-        include_str!("../../../../../sdk/std/registries/content.package/1.10.json"),
+        include_str!("../../../../../sdk/std/registries/content.package/1.11.json"),
     ),
     (
         "driver.head",

@@ -369,7 +369,7 @@ struct Mapped {
     bool absent = false;
 };
 std::mutex map_mu;
-Mapped mapped[SWOFTY_LIVE_MAX_CARS];
+Mapped mapped[SWOFTY_LIVE_CARS];
 std::map<uint64_t, std::string> map_logged;
 std::map<uint32_t, std::string> eliminated;
 std::set<std::string> miss_logged;
@@ -536,7 +536,7 @@ void eliminate(uint32_t vehicle, Mapped &m, uint64_t now, uint64_t serial)
     if (shots.empty())
         return;
     std::vector<data::Car> cars;
-    for (uint32_t v = 0; v < SWOFTY_LIVE_MAX_CARS; v++) {
+    for (uint32_t v = 0; v < SWOFTY_LIVE_CARS; v++) {
         const Mapped o = v == vehicle ? m : current(v, now, serial);
         if (o.absent)
             continue;
@@ -609,7 +609,7 @@ int image_full(const char *reference, uint8_t *rgba, uint32_t cap, uint32_t *wid
 
 int driver_portrait(uint32_t vehicle, char *reference, uint32_t cap)
 {
-    if (!reference || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!reference || cap < 2 || vehicle >= SWOFTY_LIVE_CARS)
         return SWOFTY_ASSET_INVALID;
     reference[0] = 0;
     const uint64_t now = GetTickCount64(), serial = runtime::session_serial();

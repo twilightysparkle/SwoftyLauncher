@@ -70,6 +70,7 @@ save_dir          1.9.29                  the folder the game reads the profile'
 game_status       1.0.10                  { running, pid, since, session }                      Game status
 profile_tracks    1.0.12                  the tracks in the profile's last build, or null       Profile tracks
 profile_heads     1.5.12                  the driver heads the profile's addons put, or null    Profile heads
+user              1.10.134                the signed-in launcher user's public profile, or null Signed-in user
 addons                                    the installed addons                                  Managing addons
 install_addon            { path }         the addon it installed
 set_addon_enabled        { id, on }       null, or an error on the vanilla profile
@@ -272,6 +273,33 @@ fn profile_heads(&self, host: &mut Host) -> Vec<Choice> {
 - `label` is the value a driver's `head` takes.
 - `addon` and `addon_name` are the addon that puts the head archive, and its name.
 - `female` is `true` for a female head.
+
+## Signed-in user {#user}
+
+*Launcher 1.10.134.* Send `user` only when `hello.params.host_calls` lists `"user"` (`swofty_addon::helper::USER`):
+
+```json
+{ "id": 13, "method": "user" }
+```
+
+Reply when signed in:
+
+```json
+{ "id": 13, "result": {
+    "id": "123456789012345678",
+    "name": "Griff",
+    "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128" } }
+```
+
+Reply when signed out:
+
+```json
+{ "id": 13, "result": null }
+```
+
+- Returns read-only public profile details of the account signed in to the launcher: `name`, optional `id` (Discord user id for Discord sign-ins, or server id for email accounts; omitted when an older saved session has not yet refreshed), and optional `avatar_url`.
+- Never includes session tokens, email addresses, or other secrets.
+- A Rust helper on [`run_helper`](./protocol#the-rust-side) reads it with `cx.user()?` (`Option<LauncherUser>`), which returns `Ok(None)` when signed out or on an older launcher that does not list `"user"` in `host_calls`.
 
 ## Managing addons {#managing-addons}
 

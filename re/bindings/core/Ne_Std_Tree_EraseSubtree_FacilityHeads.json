@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1403308a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_Tree_EraseSubtree_FacilityHeads(void *alloc, void *node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1403308a0 (RacingPC lab re_groups/_decomp);xref:0x14025d1f0",
-  "notes": "(lib) Recursive MSVC std::_Tree subtree erase: recurses into right child (+0x10), frees the node through the allocator vfunc +0x38 and continues with the left child until the nil flag +0x19 is set."
+  "evidence": "decomp:re/decomp/1403308a0.c;xref:0x159273398",
+  "notes": "Bound name. Recursive subtree erase: recurses right child (+0x10), frees node via allocator vt+0x38, iterates left until nil flag +0x19. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_tree_erase_subtree_facility_heads",

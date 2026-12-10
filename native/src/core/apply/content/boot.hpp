@@ -429,6 +429,109 @@ inline void settle_virtual_lists(Expansion &x, const StatIds &stat)
                     " lists left for the game)");
 }
 
+// The pieces of composed lists the game loads (content.package 1.11): the virtual lists a loaded list's from_lists
+// names that no era.box opens (its package's list or its Time Trial list) and no virtual list's from_lists names, and
+// every virtual list whose record says "piece": true that no era.box opens, named or not (a piece a pick swaps into the
+// grid later, era_picker::recompose). They are never a box, so they take no scenario, category value or leaderboard,
+// and the cars only they name are set available (available_piece_vehicles). A virtual box's from_lists (1.10) leaves
+// its lists as they were. Package ids and their entrant lists.
+struct Pieces {
+    std::set<std::string> packages, lists;
+};
+
+inline Pieces composed_pieces(registry::Store &st, const Lookup &lookup)
+{
+    auto is_virtual = [](const Value &pkg) { return pkg["virtual_list"].is_bool() && pkg["virtual_list"].as_bool(); };
+    auto is_marked = [](const Value &pkg) { return pkg["piece"].is_bool() && pkg["piece"].as_bool(); };
+    std::set<std::string> by_loaded, by_virtual, marked, opened;
+    for (auto &pid : in_load_order(st, "content.package"))
+        if (const Value *pkg = lookup("content.package", pid)) {
+            const Value &from = (*pkg)["from_lists"];
+            auto &into = is_virtual(*pkg) ? by_virtual : by_loaded;
+            for (std::size_t i = 0; from.is_array() && i < from.size(); i++)
+                if (from[i].is_string())
+                    into.insert(std::string(from[i].as_string()));
+            if (is_virtual(*pkg) && is_marked(*pkg) && (*pkg)["entrant_list"].is_string())
+                marked.insert(std::string((*pkg)["entrant_list"].as_string()));
+        }
+    Pieces out;
+    if (by_loaded.empty() && marked.empty())
+        return out;
+    for (auto &bid : in_load_order(st, "era.box"))
+        if (const Value *box = lookup("era.box", bid)) {
+            if ((*box)["package"].is_string())
+                if (const Value *pkg = lookup("content.package", std::string((*box)["package"].as_string()));
+                    pkg && (*pkg)["entrant_list"].is_string())
+                    opened.insert(std::string((*pkg)["entrant_list"].as_string()));
+            const Value &tt = (*box)["time_trial"]["entrant_list"];
+            if (tt.is_string())
+                opened.insert(std::string(tt.as_string()));
+        }
+    for (auto &pid : in_load_order(st, "content.package"))
+        if (const Value *pkg = lookup("content.package", pid)) {
+            if (!is_virtual(*pkg) || !(*pkg)["entrant_list"].is_string())
+                continue;
+            std::string list((*pkg)["entrant_list"].as_string());
+            if (!opened.count(list) && ((by_loaded.count(list) && !by_virtual.count(list)) || marked.count(list))) {
+                out.packages.insert(pid);
+                out.lists.insert(list);
+            }
+        }
+    return out;
+}
+
+// The game's startup loader registers only available vehicles, and its content pass makes available only the
+// vehicles a list it loads names (F1 1990 README, B-spec cars). After the virtual lists settle, a vehicle row an
+// addon added that only pieces of composed lists name is set available, and so is its package row when an addon
+// added it, so the composed grid's cars exist when its box is pressed. A vehicle a loaded list also names is left as
+// it is.
+inline void available_piece_vehicles(Expansion &x, const Pieces &pieces)
+{
+    if (pieces.lists.empty())
+        return;
+    auto &e = x.engine;
+    const std::string row = std::string(LISTS) + "_";
+    auto vehicles_of = [&](const std::string &list, std::set<std::string> &into) {
+        auto n = e.instance_count(list, "entrant");
+        for (int64_t j = 0; n && j < *n; j++)
+            if (auto v = e.text(list + ".entrant_" + std::to_string(j) + ".vehicle"); v && !v->empty())
+                into.insert(*v);
+    };
+    std::set<std::string> loaded, named;
+    auto count = e.instance_count("entrants.entrant_lists", "entrant_list");
+    for (int64_t i = 0; count && i < *count; i++)
+        vehicles_of(row + std::to_string(i), loaded);
+    for (int64_t i = 10000; auto label = e.text(row + std::to_string(i) + "._metadata_"); i++)
+        if (pieces.lists.count(*label))
+            vehicles_of(row + std::to_string(i), named);
+    auto make_available = [&](const std::string &at) {
+        auto old = e.get(gvdb::fnv64(at + ".available"));
+        if (!e.wrote_fresh(at + "._metadata_") || (old && old->text == "True"))
+            return false;
+        e.put_text(at + ".available", old ? old->tag : 5, "True");
+        return true;
+    };
+    std::size_t cars = 0, packages = 0;
+    std::set<std::string> done;
+    for (auto &v : named) {
+        if (loaded.count(v))
+            continue;
+        auto at = e.resolve(std::string(VEHICLES) + "[_metadata_=" + v + "]");
+        if (!at)
+            continue;
+        e.attribute("swofty.core", "content.package");
+        cars += make_available(*at);
+        auto pkg = e.text(*at + ".vehicle_package");
+        if (!pkg || !done.insert(*pkg).second)
+            continue;
+        if (auto p = e.resolve(std::string(PACKAGES) + "[_metadata_=" + *pkg + "]"))
+            packages += make_available(*p);
+    }
+    if (cars || packages)
+        x.lines["content.package"].push_back("composed lists: " + std::to_string(cars) + " vehicle(s) and " +
+                                             std::to_string(packages) + " package(s) only their pieces name set available");
+}
+
 // Why a content.package's plan does not fit: one of the setup mode fields it appends its list to already names
 // SETUP_MODE_LISTS lists (one fewer in swofty_f1 while a virtual package needs the host there). Empty when it fits.
 inline std::string setup_mode_full(const rows::Engine &e, const Plan &plan, bool host)
@@ -718,6 +821,7 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
         return p ? x.engine.text(*p) : std::nullopt;
     };
     auto worn = wearers(st);
+    auto pieces = composed_pieces(st, lookup);
     WearCtx wear = wear_context(st, lookup);
     TeamRefs refs = refs_of(st, lookup);
     std::map<std::string, std::pair<std::string, std::string>> vehicle_tower;
@@ -809,7 +913,8 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
                 lower_online_mode(id, *rec, read, x.owned_content, x.mode_claims, plan);
             else
                 lower_package(id, *rec, lookup, plan, stat, &wear.person_driver, read, &refs.constructor_team, &dropped,
-                              x.box_worlds, x.own_worlds, x.world_tracks ? &x.world_tracks : nullptr);
+                              x.box_worlds, x.own_worlds, x.world_tracks ? &x.world_tracks : nullptr,
+                              pieces.packages.count(id) > 0);
             if (std::string full = r == "content.package" ? setup_mode_full(x.engine, plan, hosts) : std::string();
                 !full.empty()) {
                 x.refused[reg]++;
@@ -863,6 +968,7 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
     }
     lower_seat_entrants(st, x, lookup, read, skip);
     settle_virtual_lists(x, stat);
+    available_piece_vehicles(x, pieces);
     cap_setup_mode_lists(x);
     for (auto &l : x.engine.lines)
         x.lines["content.package"].push_back(l);

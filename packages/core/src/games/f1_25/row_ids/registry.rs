@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use super::{REGISTRY_TABLES, UNHELD_REGISTRIES};
+use super::{REGISTRY_TABLES, Store, UNHELD_REGISTRIES};
 
 // The ids the careers in `ids.json` use, by the table whose rows they are ids of.
 pub(super) fn career_ids(doc: &Value) -> HashMap<String, HashSet<i64>> {
@@ -68,4 +68,24 @@ pub(super) fn registry_ids(doc: &Value) -> HashMap<String, HashMap<i64, String>>
             .insert(id, record.to_owned());
     }
     out
+}
+
+impl Store {
+    /// Apply the room's registry pins before allocating database rows. The core uses these same ids
+    /// when it starts, so an old local pin for a lent record is free for the session's database.
+    pub(super) fn lend_registry(&mut self, room_ids: &Value) {
+        let mut lent: HashMap<&str, HashMap<i64, &str>> = HashMap::new();
+        for (table, id, record) in registry_records(room_ids) {
+            if id >= 0 {
+                // As in the core's registry, keep the first record if the host repeats an id.
+                lent.entry(table).or_default().entry(id).or_insert(record);
+            }
+        }
+        for (table, ids) in lent {
+            let moved: HashSet<_> = ids.values().copied().collect();
+            let pinned = self.pinned.entry(table.to_owned()).or_default();
+            pinned.retain(|_, record| !moved.contains(record.as_str()));
+            pinned.extend(ids.into_iter().map(|(id, record)| (id, record.to_owned())));
+        }
+    }
 }

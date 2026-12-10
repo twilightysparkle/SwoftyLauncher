@@ -55,6 +55,10 @@
 //              pitlane_exit_zone markup item, or plr_pit_trgr's, before the game places the car and charges the lap
 //              up to it. Markup: [[[sys+0x30]+0x28]+0x38] holds the per-type item lists at [+8] + type*0x20 (+8 begin,
 //              +0x10 end), items with +0x10 start and +0x14 end
+//   player:    a garage cockpit press is the cockpit's own car (GarageCockpitViewModel +0x2f0, which its bind sets from
+//              Sess_Get_PlayerVehicleIndex(ctx, 0) and the handler posts as MessageRequestVehicleExitGarage +0x10). Away
+//              from the cockpit the player is the live session's, else the cockpit's car seen earlier in the session.
+//              The player's pit state is the PitLaneSystem record send reads, so neither needs the live state
 
 namespace swofty_core::hooks::session_flags {
 
@@ -72,6 +76,7 @@ constexpr uint8_t PIT_INACTIVE_IN_GARAGE = 0, PIT_PUSHED_INTO_GARAGE = 8, PIT_LE
 // The garage cockpit's leave commands (Game_GarageCockpitViewModel_OnCommandRaised, djb2 of the command name).
 constexpr uint32_t CMD_GO_TO_TRACK = 0xac456bd2, CMD_DRIVE_OUT = 0xfec10735, CMD_DRIVE_OUT_ALT = 0x74d7ea55,
                    CMD_PROGRAMME = 0x4dee2cc9, CMD_FADE_LEAVE = 0x14fae5a9;
+constexpr uintptr_t COCKPIT_VEHICLE = 0x2f0;
 inline constexpr const char *LEAVE_REFUSED = "Pit exit closed\nThe pit exit is closed. Wait in the garage until it opens.";
 
 using Leave = swofty::pitlane::Leave;
@@ -166,6 +171,13 @@ inline bool yellow_message(const char *id)
 
 enum class System { red_flag, garage, pit };
 
+enum class LiveRead : uint8_t { ok, off, no_session, no_player_flag, no_player };
+
+struct LivePlayer {
+    LiveRead read = LiveRead::off;
+    int32_t player = -1;
+};
+
 struct Env {
     std::function<bool(uintptr_t addr, void *out, size_t n)> read;
     std::function<bool(uintptr_t addr, const void *in, size_t n)> write;
@@ -174,7 +186,7 @@ struct Env {
     std::function<uintptr_t(System)> system;
     std::function<int32_t()> session_type;
     std::function<int32_t()> red_flag_option;
-    std::function<bool(uint32_t &vehicle, uint8_t &pit_status)> player_pit;
+    std::function<LivePlayer()> live_player;
     std::function<bool(GarageLeave &)> fire_leave;
     std::function<bool()> place_site;
     std::function<void(const std::string &title, const std::string &body)> popup;
@@ -211,6 +223,9 @@ template <class Tag> struct Logic {
     static inline uintptr_t paused_clock = 0;
     static inline uint32_t place_car = SWOFTY_LIVE_NO_CAR;
     static inline int place_frames = 0;
+    static inline uint32_t cockpit_car = SWOFTY_LIVE_NO_CAR;
+    static inline uintptr_t cockpit_session = 0;
+    static inline std::string player_said;
     static inline std::vector<uintptr_t> lifted[std::size(RESTRICTIONS)];
     static inline uint32_t lifted_bits = 0;
     static inline uintptr_t lift_session = 0;
@@ -366,7 +381,7 @@ template <class Tag> struct Logic {
             return;
         uint32_t vehicle = 0;
         uint8_t pit = 0;
-        if (deps.player_pit && deps.player_pit(vehicle, pit) && in_garage(pit))
+        if (player_pit(vehicle, pit) && in_garage(pit))
             return;
         if (!deps.hud_open)
             return;
@@ -441,15 +456,33 @@ template <class Tag> struct Logic {
     // (PitLaneSystem +0x68, 0x10 per car, state +4) reads 0 or 9 to 12, and a car whose return is already pending
     // (GarageSystem +0x220). Returning such a car anyway fades the player to black and waits for an entry into the
     // garage that never comes. nullptr when the game would take the car.
-    static const char *refusal(uintptr_t gs, uint32_t vehicle, uint32_t &pit)
+    static uint8_t pit_state(uint32_t vehicle, std::string *why = nullptr)
     {
-        pit = PIT_UNKNOWN;
         uintptr_t lane = system(System::pit);
         uintptr_t rec = lane && vehicle < PIT_RECORD_CARS ? rd<uintptr_t>(lane + PIT_RECORDS + vehicle * PIT_RECORD_STRIDE) : 0;
-        if (!rec || (rec & 3) || !deps.read || !deps.read(rec + PIT_RECORD_STATE, &pit, sizeof pit) || pit > 15) {
-            pit = PIT_UNKNOWN;
-            return "its pit lane record does not read";
+        uint32_t state = 0;
+        bool read = rec && !(rec & 3) && deps.read && deps.read(rec + PIT_RECORD_STATE, &state, sizeof state);
+        if (read && state <= 15)
+            return uint8_t(state);
+        if (why) {
+            std::string car = "vehicle " + std::to_string(vehicle);
+            if (!lane)
+                *why = "the pit lane system is not found";
+            else if (!rec || (rec & 3))
+                *why = car + " has no pit lane record";
+            else if (!read)
+                *why = car + "'s pit lane record does not read";
+            else
+                *why = car + "'s pit state reads " + std::to_string(state);
         }
+        return PIT_UNKNOWN;
+    }
+
+    static const char *refusal(uintptr_t gs, uint32_t vehicle, uint32_t &pit)
+    {
+        pit = pit_state(vehicle);
+        if (pit == PIT_UNKNOWN)
+            return "its pit lane record does not read";
         if (pit == PIT_INACTIVE_IN_GARAGE || (pit >= 9 && pit <= 12))
             return "it is already in its garage";
         if (rd<uint8_t>(gs + GS_PENDING_RETURN, 0xff) == vehicle)
@@ -487,31 +520,122 @@ template <class Tag> struct Logic {
         return SWOFTY_ASSET_OK;
     }
 
-    static bool player(uint32_t &vehicle)
+    struct Me {
+        uint32_t vehicle = SWOFTY_LIVE_NO_CAR;
+        std::string from, live, why;
+    };
+
+    static bool live_ok(const LivePlayer &p)
     {
-        uint8_t pit = 0;
-        return deps.player_pit && deps.player_pit(vehicle, pit) && vehicle <= MAX_VEHICLE;
+        return p.read == LiveRead::ok && p.player >= 0 && uint32_t(p.player) <= MAX_VEHICLE;
+    }
+
+    static std::string live_why(const LivePlayer &p)
+    {
+        switch (p.read) {
+        case LiveRead::off:
+            return "the live state is off, the telemetry feature is not on";
+        case LiveRead::no_session:
+            return "the live state has no session";
+        case LiveRead::no_player_flag:
+            return "the live session does not read the player";
+        default:
+            return "the live session's player index is " + std::to_string(p.player);
+        }
+    }
+
+    static void remember_cockpit(uint32_t car)
+    {
+        std::lock_guard<std::recursive_mutex> g(lock);
+        cockpit_car = car;
+        cockpit_session = system(System::red_flag);
+    }
+
+    static uint32_t cockpit_seen()
+    {
+        std::lock_guard<std::recursive_mutex> g(lock);
+        uintptr_t now = system(System::red_flag);
+        return now && now == cockpit_session ? cockpit_car : SWOFTY_LIVE_NO_CAR;
+    }
+
+    // The player's vehicle: the garage cockpit's own car for a press there, else the live session's player, else the
+    // cockpit's car seen earlier in this session.
+    static bool me(Me &m, uint32_t pressed = SWOFTY_LIVE_NO_CAR)
+    {
+        LivePlayer lp = deps.live_player ? deps.live_player() : LivePlayer{};
+        bool live = live_ok(lp);
+        if (pressed <= MAX_VEHICLE) {
+            m.vehicle = pressed;
+            m.from = "the garage cockpit";
+            m.live = !live                            ? live_why(lp)
+                     : uint32_t(lp.player) != pressed ? "the live session reads vehicle " + std::to_string(lp.player)
+                                                      : std::string();
+            return true;
+        }
+        if (live) {
+            m.vehicle = uint32_t(lp.player);
+            m.from = "the live session";
+            return true;
+        }
+        m.live = live_why(lp);
+        uint32_t seen = cockpit_seen();
+        if (seen <= MAX_VEHICLE) {
+            m.vehicle = seen;
+            m.from = "the garage cockpit earlier this session";
+            return true;
+        }
+        m.why = m.live + "; the garage cockpit gave no vehicle this session";
+        return false;
+    }
+
+    static void say_player(const std::string &line)
+    {
+        std::lock_guard<std::recursive_mutex> g(lock);
+        if (line == player_said)
+            return;
+        player_said = line;
+        note(line);
+    }
+
+    // The player's car and its pit state for the frame's watchers; what does not read is logged once per session.
+    static bool player_pit(uint32_t &vehicle, uint8_t &pit)
+    {
+        Me m;
+        if (!me(m)) {
+            say_player("[pitlane] the player's car does not read: " + m.why);
+            return false;
+        }
+        std::string why;
+        pit = pit_state(m.vehicle, &why);
+        if (pit == PIT_UNKNOWN) {
+            say_player("[pitlane] the player's vehicle " + std::to_string(m.vehicle) + " (from " + m.from +
+                       ") has no pit state: " + why);
+            return false;
+        }
+        vehicle = m.vehicle;
+        return true;
     }
 
     // Only the player's own car in practice or qualifying: the game charges the lap only for the local human, and the
-    // one-shot sessions and the time trial put cars out and back their own way.
-    static const char *own_trip_refusal(uint32_t vehicle, int32_t &type)
+    // one-shot sessions and the time trial put cars out and back their own way. Empty when it may go.
+    static std::string own_trip_refusal(uint32_t vehicle, int32_t &type, Me &m, uint32_t pressed = SWOFTY_LIVE_NO_CAR)
     {
-        uint32_t me = SWOFTY_LIVE_NO_CAR;
         type = deps.session_type ? deps.session_type() : -1;
-        if (!player(me))
-            return "the player's car does not read";
-        if (vehicle != me)
-            return "it is not the player's car";
+        if (!me(m, pressed))
+            return "the player's car does not read: " + m.why;
+        if (vehicle != m.vehicle)
+            return "it is not the player's car (the player's is vehicle " + std::to_string(m.vehicle) + ", from " + m.from + ")";
         if (!garage_session(type))
             return "the session is not practice or qualifying";
-        return nullptr;
+        return {};
     }
 
     static int send_charged(uint32_t vehicle)
     {
         int32_t type = -1;
-        if (const char *why = own_trip_refusal(vehicle, type)) {
+        Me m;
+        std::string why = own_trip_refusal(vehicle, type, m);
+        if (!why.empty()) {
             note("[pitlane] return_to_garage: vehicle " + std::to_string(vehicle) + " not sent: " + why + " (session type " +
                  std::to_string(type) + ")");
             return type < 0 ? int(SWOFTY_ASSET_LATE) : int(SWOFTY_REFUSED);
@@ -773,7 +897,7 @@ template <class Tag> struct Logic {
     {
         uint32_t vehicle = 0;
         uint8_t pit = 0;
-        if (!exit_held || !deps.player_pit || !deps.player_pit(vehicle, pit))
+        if (!exit_held || !player_pit(vehicle, pit))
             return;
         if (player_was != PIT_UNKNOWN && in_garage(player_was) && !in_garage(pit)) {
             note(
@@ -880,6 +1004,9 @@ template <class Tag> struct Logic {
         paused_clock = 0;
         place_car = SWOFTY_LIVE_NO_CAR;
         place_frames = 0;
+        cockpit_car = SWOFTY_LIVE_NO_CAR;
+        cockpit_session = 0;
+        player_said.clear();
     }
 
     static void frame()
@@ -918,35 +1045,41 @@ template <class Tag> struct Logic {
         }
     }
 
-    // A press with a place runs as the flying lap leave; nullptr when it may.
-    static const char *place_refusal(const GarageLeave &e, int32_t &type)
+    // A press with a place runs as the flying lap leave; empty when it may. The car must be the player's and, where its
+    // pit state reads, in its garage; a press from the garage cockpit whose pit state does not read is in the garage.
+    static std::string place_refusal(const GarageLeave &e, int32_t &type, Me &m, uint32_t pressed, uint8_t &pit,
+                                     std::string &pit_why)
     {
         if (e.action == Leave::go_to_track || e.action == Leave::pause_menu)
             return "the command does not leave the garage";
-        if (const char *why = own_trip_refusal(e.car, type))
+        std::string why = own_trip_refusal(e.car, type, m, pressed);
+        if (!why.empty())
             return why;
+        pit = pit_state(e.car, &pit_why);
+        if (pit != PIT_UNKNOWN && !in_garage(pit))
+            return "vehicle " + std::to_string(e.car) + " is not in its garage (pit status " + std::to_string(pit) + ")";
         if (e.place == Place::pit_exit && !(deps.place_site && deps.place_site()))
             return "the rolling start wrap is off, so there is no pit exit start";
-        return nullptr;
+        return {};
     }
 
     // A garage cockpit command: true lets the game run it, as the command run (the pressed one, or the flying lap leave
-    // for a press a handler placed). A leave command fires session.garage.leave; refused, the message (if any) goes to
-    // the game's popup and the handler returns before the game acts on the press.
-    static bool leave(uint32_t hash, uint32_t &run)
+    // for a press a handler placed). pressed is the cockpit's car, SWOFTY_LIVE_NO_CAR when it does not read. A leave
+    // command fires session.garage.leave; refused, the message (if any) goes to the game's popup and the handler
+    // returns before the game acts on the press.
+    static bool leave(uint32_t hash, uint32_t &run, uint32_t pressed = SWOFTY_LIVE_NO_CAR)
     {
         run = hash;
+        if (pressed <= MAX_VEHICLE)
+            remember_cockpit(pressed);
         std::optional<Leave> action = leave_action(hash);
         if (!action)
             return true;
         GarageLeave e{};
         e.size = sizeof e;
         e.payload_version = GarageLeave::version;
-        uint32_t vehicle = SWOFTY_LIVE_NO_CAR;
-        uint8_t pit = 0;
-        if (!deps.player_pit || !deps.player_pit(vehicle, pit))
-            vehicle = SWOFTY_LIVE_NO_CAR;
-        e.car = vehicle;
+        Me m;
+        e.car = me(m, pressed) ? m.vehicle : SWOFTY_LIVE_NO_CAR;
         e.command = hash;
         e.action = *action;
         {
@@ -958,7 +1091,7 @@ template <class Tag> struct Logic {
             std::snprintf(e.message, sizeof e.message, "%s", LEAVE_REFUSED);
         bool replaced = deps.fire_leave && !deps.fire_leave(e);
         if (!e.refuse && !replaced) {
-            place(e, run);
+            place(e, run, pressed);
             return true;
         }
         e.message[sizeof e.message - 1] = 0;
@@ -980,7 +1113,7 @@ template <class Tag> struct Logic {
         return leave(hash, run);
     }
 
-    static void place(const GarageLeave &e, uint32_t &run)
+    static void place(const GarageLeave &e, uint32_t &run, uint32_t pressed)
     {
         if (e.place == Place::as_pressed)
             return;
@@ -988,8 +1121,11 @@ template <class Tag> struct Logic {
                             : e.place == Place::flying_lap ? "the flying lap start"
                                                            : nullptr;
         int32_t type = -1;
-        const char *why = where ? place_refusal(e, type) : "the place is not known";
-        if (why) {
+        Me m;
+        uint8_t pit = PIT_UNKNOWN;
+        std::string pit_why;
+        std::string why = where ? place_refusal(e, type, m, pressed, pit, pit_why) : "the place is not known";
+        if (!why.empty()) {
             note(std::string("[pitlane] garage leave (") + swofty::pitlane::name(e.action) + ") runs as pressed, not from " +
                  (where ? where : "an unknown place") + ": " + why + " (session type " + std::to_string(type) + ")");
             return;
@@ -1002,7 +1138,9 @@ template <class Tag> struct Logic {
             place_frames = e.place == Place::pit_exit ? PLACE_FRAMES : 0;
         }
         note(std::string("[pitlane] garage leave (") + swofty::pitlane::name(e.action) + ") of vehicle " + std::to_string(e.car) +
-             " starts from " + where + " through the game's flying lap leave");
+             " starts from " + where + " through the game's flying lap leave (vehicle from " + m.from + "; " +
+             (pit == PIT_UNKNOWN ? "pit status unknown: " + pit_why : "pit status " + std::to_string(pit)) +
+             (m.live.empty() ? "" : "; " + m.live) + ")");
     }
 
     static int op_show() { return request(Op::show); }
@@ -1064,7 +1202,7 @@ int op_clock_paused();
 int op_garage_return(uint32_t car);
 int op_restriction_lift(uint32_t restrictions, int lifted);
 int op_restrictions_lifted();
-bool garage_command(uint32_t hash, uint32_t &run);
+bool garage_command(uint32_t hash, uint32_t &run, uint32_t car);
 void rolling_start_place(uintptr_t sys, uint32_t car, bool place);
 bool hud_message_refused(const char *id);
 bool hud_message_watched(const char *id);

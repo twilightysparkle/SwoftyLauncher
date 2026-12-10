@@ -1829,11 +1829,22 @@ typedef struct SwoftyContentOps {
    zero, never another car's value. Calls answer SWOFTY_ASSET_UNAVAILABLE while no session is live, the build is
    not the one the offsets are from, or the group is off because a KB row it needs has no independent verify row
    yet (the core logs "live <group> off: needs <row>" once), and SWOFTY_ASSET_INVALID for a bad argument.
-   Table version 9 appends driver_name_code; version 8 appends weather; version 7 appends driver_portrait; version 6
+   Table version 10 appends order and wide (sessions of more than SWOFTY_LIVE_MAX_CARS cars, below); version 9 appends
+   driver_name_code; version 8 appends weather; version 7 appends driver_portrait; version 6
    appends car_detail; version 5 appends tyre_icon_texture; version 4 appends images (see swofty/live_images.h);
    version 3 appends team_badge_texture. Check version >= 6 before calling car_detail, version >= 5 before reading
    tyre_icon_texture, version >= 7 before calling driver_portrait, version >= 8 before calling weather and
-   version >= 9 before calling driver_name_code.
+   version >= 9 before calling driver_name_code and version >= 10 before calling order or wide.
+   Vehicle ids: the table SwoftyCoreLive returns answers for vehicle ids below SWOFTY_LIVE_MAX_CARS (32) only, as it did
+   before version 10, and SWOFTY_ASSET_INVALID for a larger one. In a session whose cars all have ids below it (every
+   stock session) its session is unchanged; in a larger session (an addon that raises the grid, up to SWOFTY_LIVE_CARS)
+   it shows only the cars below it: order, road_order, classified, on_track, cars and racers count them alone, and
+   player, watched or subject is -1 and the fastest lap is absent when that car's id is at or above it. So an addon built
+   with arrays of SWOFTY_LIVE_MAX_CARS never sees a larger id or count. wide() (version 10) returns the table for every
+   car: the same calls, answering for vehicle ids below SWOFTY_LIVE_CARS, whose session carries every car's id and count
+   (cars and racers can exceed SWOFTY_LIVE_MAX_CARS; order and road_order still hold the first SWOFTY_LIVE_MAX_CARS
+   places, classified and on_track at most that); read the whole order with order(). Position and gap fields are
+   always the real ones, so a car's position can exceed the legacy view's car count.
    Version 2 adds driver_name and version 1 is the members up to seq; each keeps its layout, so
    check version >= 3 before calling team_badge_texture and version >= 2 before calling driver_name.
    session: the session header. car: one car by vehicle id. subject: the watched car while the spectator HUD is
@@ -1852,8 +1863,11 @@ typedef struct SwoftyContentOps {
    Steam 26566308 build use the saved assignment for the active mode and loaded career slot; an unavailable
    saved assignment is not replaced by the entrant fallback.
    SWOFTY_ASSET_UNAVAILABLE when the reference cannot be read or the path does not fit cap. */
-#define SWOFTY_LIVE_VERSION 9
+#define SWOFTY_LIVE_VERSION 10
 #define SWOFTY_LIVE_MAX_CARS 32
+#define SWOFTY_LIVE_CARS 64
+#define SWOFTY_LIVE_ORDER_CLASSIFIED 0
+#define SWOFTY_LIVE_ORDER_ROAD 1
 #define SWOFTY_LIVE_NO_GAP INT32_MIN
 
 #define SWOFTY_LIVE_HAVE_IDENT (1ull << 0)
@@ -2225,8 +2239,16 @@ typedef struct SwoftyLive {
        stock view model key driver.name_code shows for a session car), NUL-terminated, at most 8 bytes before the NUL.
        Reads the game's memory at the call, like driver_name. UNAVAILABLE for a car the game gives no driver record (a
        car a human drives), when the driver names group is off, when the string does not look like a code or when cap is
-       too short for it; INVALID for a null buffer, cap < 2 or a vehicle id of 32 or more. */
+       too short for it; INVALID for a null buffer, cap < 2 or a vehicle id the table does not answer for. */
     int (*driver_name_code)(uint32_t vehicle, char *out, uint32_t cap);
+    /* Version 10: the whole classification (which SWOFTY_LIVE_ORDER_CLASSIFIED, the order the session's order holds)
+       or road order (SWOFTY_LIVE_ORDER_ROAD, road_order's), first place first, of the cars this table answers for.
+       count is the full length on return and at most cap ids are written; ids may be null to read the length alone.
+       UNAVAILABLE while the session has no such order, INVALID for another which or a null count. */
+    int (*order)(uint32_t which, uint32_t *ids, uint32_t cap, uint32_t *count);
+    /* Version 10: the table for every car, vehicle ids below SWOFTY_LIVE_CARS (see "Vehicle ids" above). Never null;
+       wide()->wide() is itself. */
+    const struct SwoftyLive *(*wide)(void);
 } SwoftyLive;
 
 /* Live car operations (standard library 1.6, experimental), from the core export SwoftyCoreCarOps; not a SwoftyApi

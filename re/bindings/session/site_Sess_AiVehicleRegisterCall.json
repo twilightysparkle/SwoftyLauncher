@@ -35,7 +35,7 @@
    }
   ],
   "used_by": [
-   "native/src/mods/grid_capacity/grid_capacity.cpp"
+   "native/src/core/guards/ai/ai_vehicle_slots_guard.cpp"
   ]
  },
  "verify": [

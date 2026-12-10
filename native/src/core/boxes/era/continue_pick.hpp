@@ -211,11 +211,15 @@ struct CareerListPick {
     std::string line;
 };
 
+// The list a career session load that the game left without one loads: the list named like the career's data group,
+// else the list of the content it runs. room: an online career in a room whose addon set is known, run as a Driver
+// Career (facts::box_mode); both games run the same set and data group, so both pick the same list.
 inline CareerListPick career_list(const std::vector<std::string> &lists, const std::string &data_group,
-                                  const std::vector<std::string> &content, const std::string &setup_mode)
+                                  const std::vector<std::string> &content, const std::string &setup_mode, bool room = false)
 {
     CareerListPick p;
-    std::string head = "the game left the entrants manager's list empty in a Driver Career (setup mode " +
+    std::string head = std::string("the game left the entrants manager's list empty in ") +
+                       (room ? "an online career in a room" : "a Driver Career") + " (setup mode " +
                        (setup_mode.empty() ? std::string("?") : setup_mode) + " offers " + std::to_string(lists.size()) +
                        " lists); ";
     auto find = [&](const std::string &name) -> int64_t {
@@ -248,6 +252,16 @@ inline std::string career_stop(const CareerListPick &pick)
     return "Driver Career load stopped: " + pick.line +
            ". F1 25 closes now instead of crashing on it; start a new Driver Career, or turn the addons back on that the "
            "career was made with";
+}
+
+// Whether a career load whose pick found no list closes the game (career_stop). A Driver Career does. An online career
+// in a room never does: its session goes on with what the game left, as before the room ran it as a Driver Career, so
+// no pick ends one game's session under the other player.
+inline bool career_stops(const CareerListPick &pick, bool room) { return pick.index < 0 && !room; }
+
+inline std::string career_kept(const CareerListPick &pick)
+{
+    return pick.line + "; the online career's session loads as the game set it up";
 }
 
 inline std::string continue_stop(const std::string &track_why, const ContinuePick &pick, bool list_missing)

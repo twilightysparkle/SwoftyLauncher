@@ -412,6 +412,7 @@ fn e2e_multi_mb_incremental_update_reuses_unchanged_handles_add_modify_delete_an
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         requires: Some(Vec::new()),
         platforms: Vec::new(),
     };
@@ -430,6 +431,7 @@ fn e2e_multi_mb_incremental_update_reuses_unchanged_handles_add_modify_delete_an
         publishers: Vec::new(),
         downloads: 0,
         downloads_30d: 0,
+        coop_only: false,
         stars: 0,
         level_content: false,
         trend: None,
@@ -519,6 +521,7 @@ fn addon_v1_clone(v: &Version) -> Addon {
         publishers: Vec::new(),
         downloads: 0,
         downloads_30d: 0,
+        coop_only: false,
         stars: 0,
         level_content: false,
         trend: None,
@@ -557,6 +560,7 @@ fn falls_back_cleanly_when_server_ignores_range_header() {
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         requires: None,
         platforms: Vec::new(),
     };
@@ -598,6 +602,7 @@ fn falls_back_when_more_than_75_percent_changed() {
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         requires: None,
         platforms: Vec::new(),
     };
@@ -643,6 +648,7 @@ fn falls_back_and_restores_progress_on_crc_mismatch() {
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         requires: None,
         platforms: Vec::new(),
     };
@@ -704,6 +710,7 @@ fn heals_corrupted_local_file_instead_of_reusing_it() {
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         requires: None,
         platforms: Vec::new(),
     };
@@ -749,6 +756,7 @@ fn handles_single_top_level_wrapper_folder_in_archive() {
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         requires: None,
         platforms: Vec::new(),
     };
@@ -944,6 +952,7 @@ fn virtual_5gb_zip64_range_server_end_to_end() {
         changelog: String::new(),
         native: false,
         yanked: false,
+        coop: false,
         requires: None,
         platforms: Vec::new(),
     };

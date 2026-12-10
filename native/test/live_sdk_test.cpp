@@ -171,8 +171,31 @@ static void portraits()
     CHECK(!live::start_portraits() && !live::portrait_image("eaid://game_rtt_tex_0012") && live::driver_portrait(3));
 }
 
+static void wide_grid()
+{
+    swofty::fake::Live fake;
+    std::vector<uint32_t> ids;
+    for (uint32_t v = 0; v < 40; v++) {
+        fake.add_car(v);
+        ids.push_back(39 - v);
+    }
+    fake.set_order(ids);
+    fake.set_player(35);
+    fake.install();
+    CHECK(live::max_cars == SWOFTY_LIVE_CARS);
+    CHECK(live::car(39) && live::car(39)->position == 1);
+    auto o = live::order();
+    CHECK(o.ids.size() == 40 && o.ids.front() == 39 && o.ids.back() == 0 && o.player_rank == 4);
+    CHECK(fake.session().classified == SWOFTY_LIVE_MAX_CARS);
+    fake.set_table_version(9);
+    o = live::order();
+    CHECK(o.ids.size() == SWOFTY_LIVE_MAX_CARS && o.ids.front() == 39 && o.ids.back() == 8);
+    fake.uninstall();
+}
+
 int main()
 {
+    wide_grid();
     portraits();
     weather_table_versions();
     image_table_versions();

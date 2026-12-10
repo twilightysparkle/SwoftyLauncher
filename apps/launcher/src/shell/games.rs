@@ -201,8 +201,7 @@ pub(crate) struct Games {
     pub(crate) art: HashMap<GameId, Option<Arc<Image>>>,
 }
 
-/// The tabs a game has: F1 25 has every one; a game with its own addon store has Home, Library, Discover and
-/// Donate, and Levels after Discover when it has custom levels.
+/// The default tabs for a game. A game with its own addon store can also have Levels after Discover.
 pub(crate) fn tabs_of(game: GameId) -> &'static [Tab] {
     let def = games::def(game);
     match def.addons {
@@ -315,7 +314,15 @@ impl Games {
 
 impl Shell {
     pub(crate) fn game_tabs(&self) -> &'static [Tab] {
-        self.games.tabs()
+        if has_page(self.games.active, Page::Tools) && self.has_installed_tools() {
+            &Tab::WITH_TOOLS
+        } else {
+            self.games.tabs()
+        }
+    }
+
+    pub(crate) fn current_tab(&self) -> Option<Tab> {
+        self.navigation.page.tab_with_tools(self.has_installed_tools())
     }
 
     /// The library the Addon Browser compares the catalog with: the active game's.

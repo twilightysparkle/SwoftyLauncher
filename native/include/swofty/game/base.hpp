@@ -135,6 +135,7 @@ struct GameRacingVehicles;
 struct GameSetupMode;
 struct GameVehicleProgressSystem;
 struct GameWeatherSystem;
+struct GarageCockpitViewModel;
 struct GarageEntry;
 struct GarageSystem;
 struct GdbDatabase;

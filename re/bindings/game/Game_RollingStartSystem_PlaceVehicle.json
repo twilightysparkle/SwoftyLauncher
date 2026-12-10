@@ -37,7 +37,18 @@
    "native/src/core/hooks/session_flags.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "pitlane-place-verify",
+   "kind": "func",
+   "item": "Game_RollingStartSystem_PlaceVehicle",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142f10b80.c;decomp:re/decomp/14f653ae0.c;xref:0x14f653ca9,0x142f0d876",
+   "notes": "gh:pitlane-place-verify blind re-derive on the KB exe: only caller 0x14f653ae0 is the RollingStartMessage handler (stub 0x142f116b0, subscribed by slot 11 of vt 0x1457f4fa0, type record named RollingStartSystem) and passes rcx=this, dl=car, r8b=skip_gap, r9b=charge, [rsp+0x20]=place, ignoring rax; skip_gap=0 moves the +0x80 lap fraction into a free gap (Ai_Overtake_GapAtDistance); place gates the vehicle_ResetToTrack post {car, speed, fraction} and PitLaneSystem 0x1434d1490 (status 1, MessageCarExitedPitLane); charge, inside place, calls Game_Garage_ApplyVirtualisedLapFuelAndWear(fraction) (fuel, tyre and engine wear); signature 1 hit at 0x142f10b80"
+  }
+ ],
  "proofs": [
   {
    "by": "Swofty-Developments",
@@ -76,6 +87,25 @@
    },
    "sigcheck": "skipped (not the KB build)",
    "digest": "3bc3e23d49d1d66a7d401e9c4d9a1fb765525c1411f0c81adbcbd8693f1a0571"
+  },
+  {
+   "by": "pitlane-place-verify",
+   "date": "2026-12-10",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f10b80",
+    "target": "0x142f10b80"
+   },
+   "sigcheck": "passed",
+   "digest": "793aee382827808817e518a27940aabd09e6da126d660354dad9618645d50bd9"
   }
  ]
 }

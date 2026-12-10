@@ -297,7 +297,7 @@ static void test_named_world()
         stock_branding = stock_branding || r == "game_setup.branding.game_setup_branding_0";
     check(!stock_branding, "with a branding row of its own the season stays off the stock branding rows");
     check(bw::world_eri("e1950") == "eaid://environment_package/tracks/[FILENAME]/wep/[FILENAME]_e1950.wep" &&
-              bw::world_group("e1950") == "asset_groups/environment_package/tracks/[FILENAME]/wep/[FILENAME]_e1950" &&
+              bw::world_group("e1950") == "asset_groups/environment_package/tracks/[FILENAME]/wep/[FILENAME]_e1950.assetgroup" &&
               bw::world_file("monza", "e1950") == "2025_asset_groups/environment_package/tracks/monza/wep/monza_e1950.erp",
           "the world's group, eri and archive");
 
@@ -327,7 +327,9 @@ static void test_named_lowering()
     bw::WorldTracks tracks = [](const std::string &) -> std::optional<std::vector<std::string>> {
         return std::vector<std::string>{"monza"};
     };
-    Value branding_block = Value::object({{"timing_tower_logo", "lc_f1_1950_logo"}, {"broadcast_show_f1_logo", false}});
+    Value branding_block = Value::object({{"timing_tower_logo", "lc_f1_1950_logo"},
+                                          {"broadcast_show_f1_logo", false},
+                                          {"team_select_title", "lng_gt3_manufacturer_select"}});
     Value world = Value::object({{"name", "e1950"}, {"season", "e1950s"}, {"branding", branding_block}});
     Value rec = Value::object({{"entrant_list", "f5_1950"}, {"world", world}});
     content::Plan plan;
@@ -354,6 +356,8 @@ static void test_named_lowering()
               (*branding)["broadcast_show_f1_logo"].as_string() == "False" && (*branding)["stat_id"].as_string() == "13" &&
               (*branding)["seasons"].as_string() == "swofty_world_e1950s",
           "the branding row carries the lap counter logo and the season");
+    check(branding && (*branding)["team_select_mini_title"].as_string() == "lng_gt3_manufacturer_select",
+          "the branding row carries the team select title");
     check(row["season"].as_string() == "swofty_world_e1950s", "the list row carries the shared season");
     check(!plan.lines.empty() && plan.lines.back().find("1 track(s) hold it (monza)") != std::string::npos,
           "one line names the rows and the tracks");
@@ -380,6 +384,35 @@ static void test_named_lowering()
     check(full.ops.size() == 0 && !row3["season"].is_string() && !full.lines.empty() &&
               full.lines.back().find("no free season id (0 to 31)") != std::string::npos,
           "no free season id: no rows, with a line naming world.season");
+
+    next = {{bw::SEASON_IDS, 25}, {bw::LAYER_IDS, 30}, {bw::BRANDING_IDS, 13}};
+    content::Plan stock;
+    Value row4 = Value::object({{"_metadata_", "f5_1950"}});
+    content::lower_named_world("vmknolle.season-1950/f5_1950", rec, "swofty_f1", 12, "f1_2025", row4, d.reader(), stat, stock,
+                               nullptr, false);
+    auto stock_ops = ops_of(stock);
+    const Value *stock_layer = nullptr;
+    bool stock_branding = false;
+    for (std::size_t i = 0; i < stock.ops.size(); i++) {
+        if (stock_ops[i].rfind("add-row track_data.track_layers from track_data.track_layers.TrackLayer[_metadata_=myteam_26]",
+                               0) == 0)
+            stock_layer = &stock.ops[i]["set"];
+        stock_branding = stock_branding || stock_ops[i].rfind("add-row game_setup.branding", 0) == 0;
+    }
+    check(stock_layer && !(*stock_layer)["worldEri"].is_string() && !(*stock_layer)["worldAssetGroup"].is_string() &&
+              (*stock_layer)["seasons"].as_string() == "swofty_world_e1950s",
+          "without the flag the layer row keeps the world of the row it copies (myteam_26 for 12 teams)");
+    check(stock_branding && row4["season"].as_string() == "swofty_world_e1950s",
+          "without the flag the box still gets its shared season and branding row");
+    check(!stock.lines.empty() &&
+              stock.lines.back().find("on myteam_26's world (SWOFTY_BOX_OWN_WORLDS=1 loads e1950)") != std::string::npos,
+          "its line says which world it loads");
+
+    check(content::season_without_archive(world), "a world with a season and branding gets them without the flag");
+    check(content::season_without_archive(Value::object({{"name", "gt3"}, {"season", "gt3"}})),
+          "a world that names a season gets it without the flag");
+    check(!content::season_without_archive(Value::object({{"name", "gt3"}})), "a world with a name only waits for the flag");
+    check(!content::season_without_archive(Value()), "no world, nothing");
 }
 
 int main()

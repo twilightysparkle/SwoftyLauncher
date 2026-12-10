@@ -960,6 +960,8 @@ swofty::events::on<career::events::Missing>().after(
     });
 ```
 
+`saves::current()` names the loaded career from before the first `career.loaded` handler runs, `subscribe()` handlers included, until `career.unloaded`.
+
 ### The index
 
 `$DATA/careers/index.json` is the career index of [dependencies](/std/dependencies#careers-remember-what-they-were-made-with), with the fields the core writes beside the dependency record. A field the launcher or an older core wrote stays as it was.

@@ -26,7 +26,9 @@
 // consistent from any thread. A value the game does not give for a car has its bit in Car::have clear and is zero;
 // check has() before drawing it. A vehicle id is the slot of the game's vehicle table, the same index as
 // cars::live::Car::index() and not the UDP participant index. Every call answers empty on a core without the
-// live state, while no session is live, or while the group is not yet verified for the running build.
+// live state, while no session is live, or while the group is not yet verified for the running build. On a core with
+// table version 10 the calls go through its wide table, so they answer for every car (vehicle ids below max_cars, a
+// grid of more than SWOFTY_LIVE_MAX_CARS included) and order() and road_order() hold the whole order.
 
 namespace swofty::live {
 
@@ -37,7 +39,7 @@ using CarDetail = SwoftyLiveCarDetail;
 using Weather = SwoftyLiveWeather;
 
 constexpr uint32_t version = SWOFTY_LIVE_VERSION;
-constexpr uint32_t max_cars = SWOFTY_LIVE_MAX_CARS;
+constexpr uint32_t max_cars = SWOFTY_LIVE_CARS;
 constexpr int32_t no_gap = SWOFTY_LIVE_NO_GAP;
 
 enum class GameMode : uint8_t { unknown = 0, grand_prix = 1, time_trial = 2 };
@@ -53,10 +55,18 @@ inline std::atomic<const SwoftyLive *> &override_table()
 
 inline void set_table(const SwoftyLive *t) { override_table() = t; }
 
+inline const SwoftyLive *widest(const SwoftyLive *t)
+{
+    if (t && t->version >= 10 && t->wide)
+        if (const SwoftyLive *w = t->wide(); w && w->version >= 10)
+            return w;
+    return t;
+}
+
 inline const SwoftyLive *table()
 {
     if (auto t = override_table().load())
-        return t->version >= 1 ? t : nullptr;
+        return t->version >= 1 ? widest(t) : nullptr;
 #if defined(_WIN32)
     static std::atomic<const SwoftyLive *> found{nullptr};
     if (auto t = found.load())
@@ -66,6 +76,7 @@ inline const SwoftyLive *table()
     const SwoftyLive *t = get ? get() : nullptr;
     if (t && t->version < 1)
         t = nullptr;
+    t = widest(t);
     found = t;
     return t;
 #else
@@ -594,13 +605,32 @@ struct Order {
     }
 };
 
+namespace detail {
+
+// The whole order from table version 10's order(), else the session's first SWOFTY_LIVE_MAX_CARS places.
+inline std::vector<uint32_t> order_of(const Session &s, uint32_t which)
+{
+    auto t = table();
+    if (t && t->version >= 10 && t->order) {
+        uint32_t ids[max_cars] = {}, count = 0;
+        if (t->order(which, ids, max_cars, &count) == SWOFTY_ASSET_OK)
+            return std::vector<uint32_t>(ids, ids + (count < max_cars ? count : max_cars));
+    }
+    const bool road = which == SWOFTY_LIVE_ORDER_ROAD;
+    const uint32_t *from = road ? s.road_order : s.order;
+    const uint32_t n = road ? s.on_track : s.classified;
+    return std::vector<uint32_t>(from, from + (n < SWOFTY_LIVE_MAX_CARS ? n : SWOFTY_LIVE_MAX_CARS));
+}
+
+}
+
 inline Order order()
 {
     Order o;
     auto s = session();
     if (!s || !has(*s, SWOFTY_LIVE_SHAVE_ORDER))
         return o;
-    o.ids.assign(s->order, s->order + (s->classified < max_cars ? s->classified : max_cars));
+    o.ids = detail::order_of(*s, SWOFTY_LIVE_ORDER_CLASSIFIED);
     if (s->player >= 0)
         o.player_rank = o.rank_of(static_cast<uint32_t>(s->player));
     if (s->subject >= 0)
@@ -613,7 +643,7 @@ inline std::vector<uint32_t> road_order()
     auto s = session();
     if (!s || !has(*s, SWOFTY_LIVE_SHAVE_ROAD_ORDER))
         return {};
-    return std::vector<uint32_t>(s->road_order, s->road_order + (s->on_track < max_cars ? s->on_track : max_cars));
+    return detail::order_of(*s, SWOFTY_LIVE_ORDER_ROAD);
 }
 
 }

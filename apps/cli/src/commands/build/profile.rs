@@ -106,7 +106,7 @@ fn finish_profile(
     }
     let previous = p.applied.clone();
     p.mark_built(&store.addons()?);
-    if p.applied != previous {
+    if p.applied != previous && !store.has_tool_content() {
         store.update_profile(profile, |fresh| {
             fresh.applied = p.applied;
             Ok(())

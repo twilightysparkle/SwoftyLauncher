@@ -81,6 +81,8 @@ pub(crate) struct Careers {
     pub(super) refused: Option<String>,
     /// The sign-in the careers were read for.
     pub(super) account: Option<String>,
+    /// The saved career whose season addons go into its set before its room opens.
+    pub(super) preparing: Option<String>,
 }
 
 impl Careers {
@@ -330,16 +332,6 @@ pub(crate) fn coop_room_name(player: Option<&str>) -> String {
     )
 }
 
-/// What the Co-op page says it is, under its two ways in.
-pub(crate) fn coop_about() -> [&'static str; 2] {
-    [
-        tr(
-            "Play F1 25's Two Player Career with a friend. The room is private: your partner joins with its invite code, and you both need F1 25.",
-        ),
-        tr("Your partner needs any addon of yours that isn't on the Addon Browser in their Library."),
-    ]
-}
-
 /// The other member of `career`: its partner for the player who started it, and the player who started it for
 /// its partner.
 fn partner(career: &Career) -> Option<&str> {
@@ -540,10 +532,15 @@ pub(crate) fn career_code_hint() -> &'static str {
     )
 }
 
-/// A step's title in a career room, where it differs from a race room's: the game is in the room's session once
-/// it is in the career. The title names where the step ends, as the session's wait says how to get there.
+/// A step's title in a career room, where it differs from a race room's: every player gets the career's addons,
+/// not the host's, and the game is in the room's session once it is in the career. The title names where the
+/// step ends, as the session's wait says how to get there.
 pub(crate) fn career_step_title(id: &str) -> Option<&'static str> {
-    (id == "lobby").then(|| tr("Enter the career"))
+    match id {
+        "addons" => Some(tr("Get the career's addons")),
+        "lobby" => Some(tr("Enter the career")),
+        _ => None,
+    }
 }
 
 /// How the session's wait ends while the partner waits for the host's game.
@@ -582,6 +579,7 @@ fn asks_the_player(wait: &str, state: &SessionState) -> bool {
 /// is the step's live status, and so is a partner's wait for the host before their game starts.
 pub(crate) fn career_doing(id: &str, state: StepState, wait: Option<&str>) -> Option<String> {
     match (id, state) {
+        ("addons", _) => Some(tr("Getting the career's addons").to_owned()),
         ("lobby", StepState::Done) => Some(tr("In Two Player Career").to_owned()),
         ("lobby", _) => Some(wait.map_or_else(
             || tr("Getting F1 25 ready for the career").to_owned(),
@@ -691,6 +689,9 @@ pub(crate) struct CareerCard {
     pub(crate) steps: Vec<JoinStep>,
     /// What to do if the game doesn't get there by itself, under the steps.
     pub(crate) note: Option<&'static str>,
+    /// The addons the career uses, as "name version": its set, the same for every player. Empty for a career
+    /// without a set, or before the room has its terms.
+    pub(crate) addons: Vec<String>,
 }
 
 impl CareerCard {
@@ -724,6 +725,19 @@ impl CareerCard {
                 Vec::new()
             },
             note: ahead.then(career_by_hand),
+            addons: career_addons(state),
         })
     }
+}
+
+/// The addons a career room's career uses, as "name version", without the launcher's own.
+pub(crate) fn career_addons(state: &SessionState) -> Vec<String> {
+    let Some(set) = state.career.as_ref().and_then(|t| t.profile.as_ref()) else {
+        return Vec::new();
+    };
+    set.addons
+        .iter()
+        .filter(|a| !a.builtin)
+        .map(|a| format!("{} {}", a.name, a.version))
+        .collect()
 }

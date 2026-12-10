@@ -23,7 +23,7 @@ using namespace runtime::settings_model;
 
 struct Owner {
     int addon;
-    std::string dll;
+    std::string dll, plugin;
 };
 
 struct Site {
@@ -38,6 +38,7 @@ unsigned long long seq;
 std::string profile;
 std::wstring requests;
 std::vector<AddonSettings> addons;
+std::vector<Plugin> plugins;
 std::vector<MfdRow> mfd_rows;
 std::unordered_map<uint32_t, Command> commands;
 std::unordered_map<HMODULE, Owner> owners;
@@ -161,11 +162,8 @@ const Owner *owner_of(const void *addr)
     wchar_t path[MAX_PATH] = {};
     GetModuleFileNameW(m, path, MAX_PATH);
     std::wstring dll = base_name(path);
-    Owner o{-1, utf8(dll)};
-    for (size_t i = 0; i < addons.size() && o.addon < 0; i++)
-        for (auto &d : addons[i].dlls)
-            if (!_wcsicmp(d.c_str(), dll.c_str()))
-                o.addon = (int)i;
+    Owner o{-1, utf8(dll), {}};
+    o.addon = dll_owner(addons, plugins, dll, o.plugin);
     AcquireSRWLockExclusive(&lock);
     const Owner *out = &owners.try_emplace(m, o).first->second;
     ReleaseSRWLockExclusive(&lock);
@@ -273,6 +271,10 @@ void settings_attach(SwoftyApi *a, const std::wstring &dir)
                     mfd_rows.push_back({addons.size(), j});
         addons.push_back(std::move(m));
     }
+    plugins = placed_plugins(doc["plugins"], addons, wide);
+    for (auto &p : plugins)
+        api->log("[settings] plugin %s is named %s, the addon folder settings.json places it in; no addon lists it",
+                 utf8(p.dll).c_str(), p.id.c_str());
     for (size_t i = 0; i < addons.size(); i++) {
         for (size_t k = 0; k < addons[i].enable_commands.size() && k < 2; k++)
             add_command(addons[i].enable_commands[k], {ENABLE, i, 0, k});
@@ -307,7 +309,7 @@ std::string settings_addon(const void *from, std::string &dll)
 {
     const Owner *w = owner_of(from);
     dll = w->dll;
-    return w->addon < 0 ? std::string() : addons[w->addon].id;
+    return w->addon < 0 ? w->plugin : addons[w->addon].id;
 }
 
 int settings_addon_native(const char *id)

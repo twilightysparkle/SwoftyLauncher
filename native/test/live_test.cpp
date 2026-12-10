@@ -1088,10 +1088,12 @@ static void test_bus_logic()
     CHECK(!c.take(m, 5200.0, e));
     collide(7, 3);
     CHECK(c.take(m, 9200.0, e));
-    collide(24, 1);
-    CHECK(!c.take(m, 20000.0, e));
-    collide(1, 24);
-    CHECK(!c.take(m, 20000.0, e));
+    collide(40, 59);
+    CHECK(c.take(m, 20000.0, e) && e.a == 40 && e.b == 59);
+    collide(MAX_CARS, 1);
+    CHECK(!c.take(m, 30000.0, e));
+    collide(1, MAX_CARS);
+    CHECK(!c.take(m, 30000.0, e));
 
     uint8_t st[0x20] = {};
     st[bus::msg::status_vehicle] = 6;
@@ -1105,7 +1107,9 @@ static void test_bus_logic()
     st[bus::msg::status_code] = 2;
     CHECK(!bus::retirement_from(st, e));
     st[bus::msg::status_code] = 5;
-    st[bus::msg::status_vehicle] = 30;
+    st[bus::msg::status_vehicle] = 59;
+    CHECK(bus::retirement_from(st, e) && e.a == 59);
+    st[bus::msg::status_vehicle] = MAX_CARS;
     CHECK(!bus::retirement_from(st, e));
 
     bus::Queue q;

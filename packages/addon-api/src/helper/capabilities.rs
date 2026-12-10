@@ -20,3 +20,5 @@ pub const TASKS: &str = "tasks";
 pub const PROFILE_HEADS: &str = "profile_heads";
 // Listed from launcher 1.9.29, after the other host calls.
 pub const SAVE_DIR: &str = "save_dir";
+// Listed when the host answers the `user` call (signed-in launcher account).
+pub const USER: &str = "user";

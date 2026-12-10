@@ -202,6 +202,9 @@ void hub_tick();
 const SwoftyEra *era_table();
 // The era boxes the addons registered, in picker order.
 std::vector<era::Box> era_boxes();
+// Whether the registry holds an era.box record. Its applier registers the box after the window stage's mixin commit,
+// so the picker's hooks are offered on the record, not on the registered box.
+bool era_registry_boxes();
 const SwoftyRegistry *registry_table();
 int registry_write_reports();
 swofty_core::registry::Store &older_store();
@@ -224,6 +227,9 @@ void era_session_unloaded(const char *state, int to);
 void era_career_unloaded();
 // Career saves (career_saves.cpp): the career index and per-career addon data.
 void career_saves_start();
+// The loaded career becomes saves::current() before the first career.loaded handler runs (career.cpp's run_load); the
+// core's own career.loaded handler writes its index record.
+void career_saves_loaded(const std::string &id);
 void career_saves_saving();
 void career_saves_saved();
 void career_saves_listed(const std::vector<career::saves::SlotRead> &slots, bool complete, bool at_load);
@@ -333,6 +339,14 @@ void session_loader_flow(uint32_t to, const char *name);
 // Hooks the render model part pool's allocator and logs how full the pool is at session load and 5 s after the session
 // is ready (part_pool.cpp).
 void part_pool_setup();
+// The pit probe diagnostics switch, SWOFTY_PIT_PROBE (diagnostics/pit_probe.cpp).
+void pit_probe_setup();
+void field_census_setup();
+void capacity_setup();
+// Places the hooks the pit lane capacity plans need, ahead of the plans (capacity/pit_lane.cpp).
+void pit_lane_capacity_setup();
+// SWOFTY_PIT_STREAM_TRACE=1: trace-only hooks on the pit lane replay recordable pair (capacity/pit_stream_trace.cpp).
+void pit_stream_trace_setup();
 void part_pool_flow(uint32_t to, const char *name);
 // Forgets the session's parsed barrier components as a session unloads or loads, and the material pair overrides as
 // it unloads; logs the parsed barrier components as a session starts and its barrier activity as it ends

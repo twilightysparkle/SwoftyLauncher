@@ -208,6 +208,9 @@ impl Gather<'_, '_, '_> {
         }
         refuse_placements(id, MANIFEST_FILE, declared, &mut self.built.warnings);
         for (kind, rel, mut file) in read {
+            if run.store.is_tool_content(id) {
+                crate::games::f1_25::tool_assets::check_operations(&file.ops)?;
+            }
             refuse_placements(id, rel, &mut file.ops, &mut self.built.warnings);
             self.hash.sources(run.store, id, &file.ops)?;
             ops.files.push((kind, file));

@@ -1,6 +1,8 @@
 #pragma once
 #include <swofty/systems/tyre_damage.hpp>
 
+#include "core/capacity/capacity.hpp"
+
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -51,7 +53,7 @@ public:
             primed_ = true;
             sessions_++;
         }
-        for (uint32_t id = 0; id < SWOFTY_LIVE_MAX_CARS; id++) {
+        for (uint32_t id = 0; id < capacity::VEHICLES; id++) {
             CarSeen &seen = cars_[id];
             const SwoftyLiveCar &c = s->cars[id];
             if (!s->present[id] || !(c.have & SWOFTY_LIVE_HAVE_TYRE_DAMAGE)) {
@@ -87,7 +89,7 @@ private:
     bool primed_ = false;
     uint64_t sessions_ = 0;
     race_control::SessionKey key_;
-    CarSeen cars_[SWOFTY_LIVE_MAX_CARS];
+    CarSeen cars_[capacity::VEHICLES];
 };
 
 }

@@ -176,7 +176,7 @@ pub(super) fn trackless_options(
     let held = stock.held(store, order, addons);
     let mut found = Vec::new();
     for m in gated {
-        let dir = store.addons_dir().join(&m.id);
+        let dir = store.addon_dir(&m.id);
         let docs: Vec<serde_json::Value> = m
             .operations
             .database

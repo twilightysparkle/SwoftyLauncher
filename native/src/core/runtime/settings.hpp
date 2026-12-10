@@ -11,7 +11,8 @@
 void settings_attach(SwoftyApi *a, const std::wstring &dir);
 size_t settings_mfd_rows();
 bool settings_mfd_step(size_t row, int dir);
-// The id of the addon whose code holds `from` (empty when none), and in `dll` that module's name.
+// The id of the addon whose code holds `from`: the addon whose dlls list that module, else the addon folder settings.json's
+// plugins place it in (settings_logic.hpp dll_owner), empty when neither; and in `dll` that module's name.
 std::string settings_addon(const void *from, std::string &dll);
 // True when the addon with that id is enabled in the current launch profile (native or data-only).
 bool settings_addon_on(const char *id);

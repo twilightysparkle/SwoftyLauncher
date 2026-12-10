@@ -22,6 +22,8 @@
 #include "core/runtime/stage.hpp"
 #include "core/services/services.hpp"
 
+#include <swofty/mixin.hpp>
+
 extern "C" __declspec(dllexport) int SwoftyCoreAttach(SwoftyApi *a);
 
 namespace runtime {
@@ -41,7 +43,9 @@ void run(const Subsystem &s, Start point, const char *suffix)
         perf::Stopwatch step;
         s.install();
         loader::api->log(perf::STEP_LINE, step.total_ms(), (std::string("subsystem ") + s.name + suffix).c_str());
-    } else
+    } else if (point == Start::code_first)
+        when_code_ready_first(s.name, s.install);
+    else
         when_code_ready(s.name, s.install);
 }
 
@@ -145,6 +149,11 @@ int Runtime::attach(SwoftyApi *a)
     loader::api->log(perf::STEP_LINE, steps.lap_ms(), "attach scan cache open");
     mixins().read_manifest(dir);
     publish_addon_api(a);
+    // From here the table is whole, and it is the one the core's own SwoftyAddonInit stores in swofty::api later: set it
+    // now, so the code_first and attach_code setups, the code-ready tasks and everything they call (hook_install, the
+    // SDK's swofty::log and swofty::api->resolve) read it before that init. Setups at Start::attach run before this line
+    // and use loader::api.
+    swofty::api = a;
     mixins().add_core_sets(runtime::career_mixins());
     loader::api->log(perf::STEP_LINE, steps.lap_ms(), "attach addon api");
     set.build.sha = scanner().exe_sha256(exe, scanner().caches(dir) + L"exe-sha256.tsv", exe_size, running_stamp);
@@ -170,6 +179,7 @@ int Runtime::attach(SwoftyApi *a)
     }
     scanner().save();
     loader::api->log(perf::STEP_LINE, steps.lap_ms(), "attach scan cache save");
+    start(Start::code_first);
     start(Start::attach_code);
     loader::api->log(perf::STEP_LINE, steps.lap_ms(), "attach code subsystems");
     loader::api->log(perf::STEP_LINE, steps.total_ms(), "attach total");
@@ -238,14 +248,19 @@ bool Runtime::code_decrypted(double &e)
 
 /* Setups that scan or hook game code without bindings wait for the whole code section, not a page, to read
    decrypted: a setup that ran on half-decrypted code would give up for good on what is still encrypted. */
-size_t Runtime::run_code_tasks(const char *pass, bool final)
+size_t Runtime::run_code_tasks(const char *pass, bool final, bool first)
 {
     double e;
-    if (code_tasks_.empty() || (!code_decrypted(e) && !final))
+    bool any = false;
+    for (const CodeTask &t : code_tasks_)
+        any |= t.first == first;
+    if (!any || (!code_decrypted(e) && !final))
         return 0;
     bool ok = e >= 0 && e <= CodeEncryption::PLAIN;
-    auto tasks = std::move(code_tasks_);
-    code_tasks_.clear();
+    std::vector<CodeTask> tasks, rest;
+    for (CodeTask &t : code_tasks_)
+        (t.first == first ? tasks : rest).push_back(std::move(t));
+    code_tasks_ = std::move(rest);
     for (auto &t : tasks) {
         if (!ok) {
             loader::api->log("[core] %s: not set up; %s still reads %s (entropy %.2f) at the last retry, so it fails closed",
@@ -277,6 +292,7 @@ void Runtime::late_pass(const char *pass, bool final)
     std::string sampled = set.sample_deferred_sections();
     set.retry_deferred(final);
     mixins().reinit_deferred(final);
+    size_t firsts = run_code_tasks(pass, final, true);
     mixins().offer_core_sets();
     size_t count[7] = {};
     mixins().install_late(count);
@@ -284,7 +300,7 @@ void Runtime::late_pass(const char *pass, bool final)
         runtime::career_setup();
         mixins().settle_core_sets();
     }
-    size_t setups = run_code_tasks(pass, final);
+    size_t setups = firsts + run_code_tasks(pass, final, false);
     if (!mixins().waiting(false))
         mixins().close(true);
     size_t after = set.deferred_count(), installed = 0;
@@ -363,14 +379,14 @@ void Runtime::bind_stage(int stage)
 
 /* Core setups that scan or hook game code without a binding run now, or on a packed build whose code still
    reads encrypted, at the first stage pass that reads it decrypted (the retries bound it like bindings). */
-void Runtime::when_code_ready(const char *what, void (*fn)())
+void Runtime::when_code_ready(const char *what, void (*fn)(), bool first)
 {
     std::lock_guard<std::recursive_mutex> c(commit_lock());
     {
         std::lock_guard<std::recursive_mutex> r(resolve_lock());
         double e = 0;
         if (code().packed() && !code_decrypted(e)) {
-            code_tasks_.push_back({what, fn});
+            code_tasks_.push_back({what, fn, first});
             loader::api->log("[core] %s waits: %s reads %s (entropy %.2f) on this packed build; it is set up once that code "
                              "decrypts",
                              what, scanner().game_code().c_str(), CodeEncryption::reads(e), e < 0 ? 0 : e);
@@ -396,6 +412,8 @@ bool Runtime::code_ready()
 }
 
 void when_code_ready(const char *what, void (*fn)()) { Runtime::instance().when_code_ready(what, fn); }
+
+void when_code_ready_first(const char *what, void (*fn)()) { Runtime::instance().when_code_ready(what, fn, true); }
 
 bool code_ready() { return Runtime::instance().code_ready(); }
 

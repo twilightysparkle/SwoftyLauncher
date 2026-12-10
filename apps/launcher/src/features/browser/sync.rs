@@ -8,6 +8,8 @@ use swofty_core::catalog::publishers::{self, Creator};
 use swofty_core::catalog::stars::{self};
 use swofty_core::catalog::withdrawn;
 use swofty_core::catalog::{self, Addon, Trouble, Update};
+use swofty_core::online::multiplayer::client::{self, RoomListing};
+use swofty_core::online::multiplayer::types::CareerKind;
 use swofty_core::updates::release::current_version;
 use swofty_i18n::{tr, trf, trn};
 
@@ -23,6 +25,8 @@ pub(super) struct Fetched {
     pub(super) error: Option<Trouble>,
     pub(super) creators: std::result::Result<Vec<Creator>, Trouble>,
     pub(super) avatars: Vec<(String, Arc<Image>)>,
+    /// The room server's list, when the account plays career rooms.
+    pub(super) rooms: Option<std::result::Result<RoomListing, String>>,
 }
 
 pub(super) fn images<'a>(
@@ -42,6 +46,33 @@ pub(super) fn images<'a>(
         .collect()
 }
 
+/// What the Addon Browser shows of the room server's list: not an addon a kind of career brings along by itself,
+/// which players never pick by hand.
+pub(super) fn browsable(mut listed: RoomListing) -> RoomListing {
+    listed.addons.retain(|a| !CareerKind::brought(&a.id));
+    listed
+}
+
+/// The icons of the addons only career rooms list, which the registry serves to the accounts that play them.
+fn room_icons(
+    dir: &Path,
+    addons: &[Addon],
+    known: &BTreeSet<String>,
+    token: &str,
+) -> Vec<(String, Arc<Image>)> {
+    let mut wanted: Vec<&String> = addons
+        .iter()
+        .filter_map(|a| a.icon.as_ref())
+        .filter(|url| web_url(url) && !known.contains(*url))
+        .collect();
+    wanted.sort();
+    wanted.dedup();
+    wanted
+        .into_iter()
+        .filter_map(|url| crate::features::news::image_as(dir, url, Some(token)).map(|i| (url.clone(), i)))
+        .collect()
+}
+
 pub(crate) fn avatar_dir(root: &Path) -> std::path::PathBuf {
     root.join(catalog::CACHE_DIR).join(AVATARS_DIR)
 }
@@ -51,18 +82,27 @@ pub(super) fn fetch(
     source: &catalog::Feed,
     shown: Vec<Addon>,
     known: BTreeSet<String>,
+    token: Option<String>,
 ) -> Fetched {
     let (addons, error) = match catalog::fetch_feed(root, source) {
         Ok(addons) => (Some(addons), None),
         Err(e) => (None, Some(e)),
     };
     let creators = publishers::fetch(root);
+    let rooms = token.as_deref().map(|t| client::room_listing(t).map(browsable));
     let listed = addons.as_ref().unwrap_or(&shown);
-    let icons = images(
-        &root.join(catalog::CACHE_DIR).join(ICONS_DIR),
-        listed.iter().filter_map(|a| a.icon.as_ref()),
+    let icon_dir = root.join(catalog::CACHE_DIR).join(ICONS_DIR);
+    let mut icons = images(
+        &icon_dir,
+        listed
+            .iter()
+            .filter(|a| !a.coop_only)
+            .filter_map(|a| a.icon.as_ref()),
         &known,
     );
+    if let (Some(token), Some(Ok(room))) = (token.as_deref(), &rooms) {
+        icons.extend(room_icons(&icon_dir, &room.addons, &known, token));
+    }
     let faces = listed
         .iter()
         .flat_map(|a| a.owner().into_iter().chain(&a.publishers))
@@ -75,6 +115,7 @@ pub(super) fn fetch(
         error,
         creators,
         avatars,
+        rooms,
     }
 }
 
@@ -140,22 +181,28 @@ impl Browser {
         let shown = b.addons.clone();
         let source = b.source.clone();
         let known = b.icons.keys().chain(b.avatars.keys()).cloned().collect();
+        let token = b.rooms_token(needs.room_token);
+        b.rooms.token = token.clone();
         let started = Instant::now();
         cx.spawn(async move |this, cx| {
             let fetched = cx
                 .background_executor()
-                .spawn(async move { fetch(&root, &source, shown, known) })
+                .spawn(async move { fetch(&root, &source, shown, known, token) })
                 .await;
-            let listed = fetched.addons.clone();
-            this.update(cx, |host, cx| {
-                let (b, needs) = host.split();
-                b.take_fetched(&needs.store.root, fetched, started.elapsed());
-                b.sync_updates(needs.library);
-                host.changed(state::BrowserChange::CatalogFetched, cx);
-                Self::sync_stars(host, cx);
-                cx.notify();
-            })
-            .ok();
+            let listed = this
+                .update(cx, |host, cx| {
+                    let (b, needs) = host.split();
+                    let read = fetched.addons.is_some();
+                    b.take_fetched(&needs.store.root, fetched, started.elapsed());
+                    let listed = read.then(|| b.addons.clone());
+                    b.sync_updates(needs.library);
+                    host.changed(state::BrowserChange::CatalogFetched, cx);
+                    Self::sync_stars(host, cx);
+                    cx.notify();
+                    listed
+                })
+                .ok()
+                .flatten();
             let Some(listed) = listed else {
                 return;
             };
@@ -210,9 +257,11 @@ impl Browser {
         }
         self.avatars.extend(fetched.avatars);
         self.feed.fetched(fetched.error, fetched.addons.is_some());
+        let held: Vec<Addon> = self.addons.iter().filter(|a| a.coop_only).cloned().collect();
         if let Some(addons) = fetched.addons {
             self.addons = addons;
         }
+        self.take_rooms(root, held, fetched.rooms);
         self.icons.extend(fetched.icons);
     }
 
@@ -368,13 +417,17 @@ impl Browser {
             return;
         }
         let root = needs.store.root.clone();
+        let token = b
+            .find(id)
+            .filter(|a| a.coop_only)
+            .and_then(|_| b.rooms_token(needs.room_token));
         let id = id.to_owned();
         let started = Instant::now();
         cx.spawn(async move |this, cx| {
             let job = id.clone();
             let result = cx
                 .background_executor()
-                .spawn(async move { catalog::fetch_one(&root, &job) })
+                .spawn(async move { catalog::fetch_one_as(&root, &job, token.as_deref()) })
                 .await;
             this.update(cx, |host, cx| {
                 let (b, needs) = host.split();

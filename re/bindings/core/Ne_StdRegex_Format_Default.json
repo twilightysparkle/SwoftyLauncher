@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140327ec0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_StdRegex_Format_Default(void *outIt, void *matches, void *dstString, const char *fmtBegin, const char *fmtEnd)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140327ec0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) std::match_results ECMAScript-style format: handles $$, $&, $` (prefix at matches+0x28), $' (suffix at matches+0x40) and one or two digit $N sub match references (array at matches+0x10), copying everything else verbatim into dstString."
+  "evidence": "decomp:re/decomp/140327ec0.c;xref:0x1592730d4",
+  "notes": "Bound name. Body: ECMAScript-style format: $$, $&, $` (prefix at matches+0x28), $' (suffix at +0x40), one/two digit $N sub matches (array +0x10, 0x18 bytes each), rest copied verbatim. Matches. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_regex_format_default",

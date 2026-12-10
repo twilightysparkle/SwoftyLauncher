@@ -2,6 +2,8 @@
 #include <swofty/systems/race_control.hpp>
 #include <swofty_api.h>
 
+#include "core/capacity/capacity.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -251,7 +253,7 @@ public:
                uint64_t now_ms) const
     {
         merge_session(s, now_ms);
-        for (unsigned i = 0; i < CARS && i < SWOFTY_LIVE_MAX_CARS; i++)
+        for (unsigned i = 0; i < CARS; i++)
             if (present[i])
                 merge_car(cars_[i], cars[i], details[i], now_ms);
         fastest_lap(s, cars, details, present);
@@ -565,7 +567,7 @@ private:
             return;
         uint32_t best = 0, holder = SWOFTY_LIVE_NO_CAR;
         bool memory = false;
-        for (unsigned i = 0; i < SWOFTY_LIVE_MAX_CARS; i++) {
+        for (unsigned i = 0; i < capacity::VEHICLES; i++) {
             if (!present[i] || !(cars[i].have & SWOFTY_LIVE_HAVE_LAP_TIMES))
                 continue;
             memory = true;

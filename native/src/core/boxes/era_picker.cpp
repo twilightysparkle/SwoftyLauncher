@@ -1,6 +1,7 @@
 #include "core/boxes/picker/picker.hpp"
 
 #include "core/hooks/ui_points.hpp"
+#include "core/registry/store.hpp"
 #include "core/runtime/loader/core_sets.hpp"
 #include "core/runtime/resolve.hpp"
 #include "core/runtime/runtime.hpp"
@@ -249,6 +250,15 @@ std::vector<era::Box> era_boxes()
     return logic::ordered(picker.boxes);
 }
 
+bool era_registry_boxes()
+{
+    auto &st = older_store();
+    for (auto &id : st.list("era.box", ""))
+        if (st.get("era.box", id).status == swofty_core::registry::Status::ok)
+            return true;
+    return false;
+}
+
 void era_press(const char *entrant_list)
 {
     void *entity = nullptr;
@@ -391,7 +401,8 @@ static std::vector<CoreMixins> era_mixins()
         return out;
     {
         std::lock_guard<std::mutex> g(picker.lock);
-        if (picker.boxes.empty() && !swofty_core::hooks::ui_points::wants(swofty_core::hooks::ui_points::ERA_POINT))
+        if (picker.boxes.empty() && !runtime::era_registry_boxes() &&
+            !swofty_core::hooks::ui_points::wants(swofty_core::hooks::ui_points::ERA_POINT))
             return out;
     }
     picker.gate.offer();
@@ -407,7 +418,9 @@ static std::vector<CoreMixins> era_mixins()
                     {"FeTile_Press_EraTile", SWOFTY_MIXIN_WRAP, 100, (void *)&press_entry, (void **)&picker.press_orig},
                     {"Game_F1WorldActivityContainer_SelectEntrantList", SWOFTY_MIXIN_WRAP, 100, (void *)&select_entry,
                      (void **)&picker.select_orig}}});
-    swofty::log("[era] %d box(es) registered; offering the era picker hooks", api_count());
+    int registered = api_count();
+    swofty::log("[era] %d box(es) registered%s; offering the era picker hooks", registered,
+                registered ? "" : ", the registry's era.box records register theirs after this commit");
     return out;
 }
 

@@ -27,6 +27,14 @@
    "pattern": "03 8B 42 04 89 05 ?? ?? ?? ?? 48 89 F2 E8 ?? ?? ?? ?? 48 89 F0 48 83 C4 20 5E C3 CC CC CC CC CC 56 57 53 48 83 EC 50",
    "note": "The base pattern fixes the low bytes of the previous function's disp32 (D8 05), which differ on EA. They are wildcarded and anchor 32 is unchanged. This pattern also matches Steam once."
   },
+  "Game_RepairTimes_AddRepair_Thunk": {
+   "pattern": "E9 ?? ?? ?? ?? E9 BB 57 81 01 A0 65",
+   "note": "The bytes after the protector thunk's jmp are build-specific filler. The thunk is the call after mov edx, 0x10 in the body this build's Game_RepairTimes_QueueDamageRepairs_Thunk jumps to (KB 0x14e42a574); its jmp target runs the KB build's body. The pattern is this build's bytes, extended until it matches once."
+  },
+  "Game_RepairTimes_QueueDamageRepairs_Thunk": {
+   "pattern": "E9 ?? ?? ?? ?? 26 99 D4 44 DD 61 E9",
+   "note": "The bytes after the protector thunk's jmp are build-specific filler. The thunk is the call target at +0x84 of this build's twin of Game_RepairTimesSystem_VSlot25 (relocations.py line-up, the same call as KB 0x142bf4ca4); its jmp target runs the KB build's body with other constants read from protected data. The pattern is this build's bytes, extended until it matches once."
+  },
   "Game_SeasonLength_ApplyPreset": {
    "pattern": "E9 ?? ?? ?? ?? 78 19 18 8F CC CC 6E F2 7A",
    "note": "The bytes after the protector thunk's jmp are Steam-only filler. EA's thunk is the target that all 6 Steam callers (4 in .xtls, 2 in .data1 bodies) reach once mapped; the filler is from the EA dump."
@@ -834,6 +842,21 @@
   }
  },
  "hints": {
+  "Game_PitStopAction_FrontJackAndWingChange": {
+   "match": "0x3bb150"
+  },
+  "Game_RepairTimes_AddRepair_Thunk": {
+   "match": "0x2be4790"
+  },
+  "Game_RepairTimes_QueueDamageRepairs_Thunk": {
+   "match": "0x2be4480"
+  },
+  "Sess_Race_IsVehicleOutOrCriticallyDamaged": {
+   "match": "0x2f1d2f0"
+  },
+  "site_Car_TerminalDamage_RecordAppend": {
+   "match": "0x2f09df3"
+  },
   "Car_Reset_LastFittedUpgrade": {
    "match": "0x3507f80"
   },
@@ -1434,6 +1457,15 @@
   "site_Car_ErsGearModifierLoad": {
    "match": "0x46d8afc"
   },
+  "site_Car_TerminalDamage_SystemSize": {
+   "match": "0x7f1293"
+  },
+  "site_Car_TerminalDamage_SystemReady": {
+   "match": "0x7f1293"
+  },
+  "site_Car_TerminalDamage_MessageCheck": {
+   "match": "0x2f0a7b1"
+  },
   "site_Career_ApplyUpgradeBlockNameDefault": {
    "match": "0xe0d5fd6"
   },
@@ -1580,6 +1612,9 @@
   },
   "site_Career_RnDPageModifierList": {
    "match": "0x1c7808a"
+  },
+  "Car_TerminalDamage_UpdateVehicle": {
+   "match": "0x2f0a470"
   },
   "site_Career_RnDPanelModifierList": {
    "match": "0x1c88667"
@@ -2314,6 +2349,12 @@
   },
   "Ne_AnimPacketS4_SampleTrack": {
    "match": "0x3a28f50"
+  },
+  "site_Car_PhysicsPreAdvance_TowStart": {
+   "match": "0x463795d"
+  },
+  "site_Car_PhysicsPreAdvance_CarsAdvance": {
+   "match": "0x463867b"
   }
  },
  "unresolvable": {

@@ -750,6 +750,25 @@ fn a_profile_changed_during_the_copy_still_fails_the_move() {
 }
 
 #[test]
+fn a_volatile_state_cache_rewritten_during_the_copy_does_not_fail_the_move() {
+    let dir = temp("volatile-cache");
+    let (default, to) = (dir.join("Swofty"), dir.join("D/Data"));
+    seed(&default);
+    write(&default.join("state/exe_hash.json"), "{\"exe\":[\"a\",\"b\"]}");
+    let p = plan(&loc(&default), &to, &OTHER_DRIVE).unwrap();
+    let editor = EditOnce {
+        path: default.join("state/exe_hash.json"),
+        done: AtomicBool::new(false),
+    };
+    let moved = move_data(&p, &OTHER_DRIVE, &editor, &no_cancel()).unwrap();
+    assert_eq!(moved.method, Method::Copied);
+    assert!(editor.done.load(Ordering::Relaxed));
+    assert!(!to.join("state/exe_hash.json").exists());
+    recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+    whole(&to);
+}
+
+#[test]
 fn choose_uses_the_picked_folder_when_it_is_new_empty_or_named_for_swofty() {
     let dir = temp("choose");
     let empty = dir.join("empty");

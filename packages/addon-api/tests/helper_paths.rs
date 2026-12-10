@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use swofty_addon::helper::{
     ADDON_CALLS, API_VERSION, BUILD_READS, Built, Call, Hello, HostCall, Incoming, Invalidate, MOVE_ADDON,
-    PROFILE_HEADS, RESTART, Reply, Request, SAVE_DIR, TASKS, VIEW_CHART, Welcome, claim_word, run_helper,
+    PROFILE_HEADS, RESTART, Reply, Request, SAVE_DIR, TASKS, USER, VIEW_CHART, Welcome, claim_word,
+    run_helper,
 };
 use swofty_addon::launcher::{Addon, Claim};
 
@@ -20,6 +21,7 @@ fn the_helper_protocol_keeps_its_public_paths_and_names() {
     assert_eq!(TASKS, "tasks");
     assert_eq!(PROFILE_HEADS, "profile_heads");
     assert_eq!(SAVE_DIR, "save_dir");
+    assert_eq!(USER, "user");
     let _: fn(Arc<dyn Addon>) = run_helper;
     let _: fn(Claim) -> &'static str = claim_word;
     let _ = [

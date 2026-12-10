@@ -99,6 +99,7 @@ impl Render for Shell {
                 .id("tools-page-scroll")
                 .size_full()
                 .overflow_y_scroll()
+                .child(div().flex_shrink_0().child(self.standalone_tools(p, cx)))
                 .child(div().flex_shrink_0().child(self.tools_page(p, window, cx)))
                 .children(self.developer_section(p, cx).map(|dev| {
                     div()

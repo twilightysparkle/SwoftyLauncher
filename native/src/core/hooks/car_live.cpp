@@ -697,7 +697,22 @@ void sync_players()
     auto facts = core().current();
     if (!facts)
         return;
-    auto change = player_facts::sync<Ops>(g_players, *facts, session_control_mode);
+    // The vehicle of each participant (and so of the player): the registry record of the car when one names its
+    // vehicle row, else game/<row>. Addons read it from the event context and SwoftyLapHost.player_label(1).
+    auto identify = [](uint32_t car, Entrant &out) {
+        void *handle = nullptr;
+        if (Ops::op_car(car, &handle, nullptr) != SWOFTY_ASSET_OK)
+            return true;
+        const car_identity::Refs *refs = identity_of(car, reinterpret_cast<uintptr_t>(handle));
+        if (!refs)
+            return false;
+        out.vehicle.clear();
+        for (const auto &id : refs->vehicle)
+            if (out.vehicle.empty() || out.vehicle.starts_with("game/"))
+                out.vehicle = id;
+        return true;
+    };
+    auto change = player_facts::sync<Ops>(g_players, *facts, session_control_mode, identify);
     if (!change)
         return;
     const bool seen = facts->epoch == g_epoch;
@@ -731,7 +746,7 @@ void fuel_tick()
             return;
         rules = g_fuel_rules;
     }
-    const SwoftyLive *live = SwoftyCoreLive();
+    const SwoftyLive *live = SwoftyCoreLive()->wide();
     SwoftyLiveSession ses{};
     if (!live || live->session(&ses) != SWOFTY_ASSET_OK || !(ses.have & SWOFTY_LIVE_SHAVE_TYPE)) {
         g_session_type.store(0, std::memory_order_relaxed);

@@ -66,6 +66,7 @@ pub(super) fn update_identity(update: &Update) -> Addon {
         publishers: Vec::new(),
         downloads: 0,
         downloads_30d: 0,
+        coop_only: false,
         stars: 0,
         level_content: false,
         trend: None,

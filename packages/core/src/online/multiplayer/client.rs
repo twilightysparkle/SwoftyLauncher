@@ -1,7 +1,7 @@
 //! The launcher's side of the session module: loads it, sends it requests and answers the ones it sends
 //! back. Every function here does nothing, or returns the reason, while the module isn't loaded.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -275,13 +275,63 @@ pub fn update_set(
     )
 }
 
-/// The addons the Addon Browser holds for career rooms only, as the room server lists them to an account that
-/// may play them, with download links of their own.
-pub fn room_addons(token: &str) -> Result<Vec<Addon>, String> {
+/// The set of the saved career `career_id` as the candidates that make it again, each at its recorded version,
+/// or `None` for a career from before sets.
+pub fn career_set(token: &str, career_id: &str) -> Result<Option<Vec<SetCandidate>>, String> {
+    let career: Value = Api::new(token)
+        .get_json(&format!("/v1/mp/careers/{career_id}"))
+        .map_err(|e| e.message)?;
+    match career.pointer("/addons/set") {
+        None | Some(Value::Null) => Ok(None),
+        Some(set) => serde_json::from_value(set.clone())
+            .map(Some)
+            .map_err(|e| format!("the room server's set for career {career_id} doesn't read: {e}")),
+    }
+}
+
+/// The newest copy of the saved career `career_id`'s addon shared state as the room server answers it, its
+/// `data` the base64 of `{addon: {version, data}}`, or `None` while the career has none.
+pub fn career_shared(token: &str, career_id: &str) -> Result<Option<Value>, String> {
+    match Api::new(token).get_json(&format!("/v1/mp/careers/{career_id}/live")) {
+        Ok(answer) => Ok(Some(answer)),
+        Err(e) if e.status == 404 => Ok(None),
+        Err(e) => Err(e.message),
+    }
+}
+
+/// What the room server lists to an account that may play career rooms.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RoomListing {
+    /// The addons the Addon Browser holds for career rooms only, with download links of their own.
+    pub addons: Vec<Addon>,
+    /// The Addon Browser's addons the room server marks for career rooms, beside the ones whose `swofty.json`
+    /// says so. A room server from before the marks lists none.
+    pub marked: BTreeSet<String>,
+}
+
+/// [`RoomListing`] for the signed-in `token`.
+pub fn room_listing(token: &str) -> Result<RoomListing, String> {
     let listed: Value = Api::new(token)
         .get_json("/v1/mp/coop/addons?game=f1_25")
         .map_err(|e| e.message)?;
-    catalog::parse(&listed.to_string()).ok_or_else(|| "the room server's addon list doesn't read".to_owned())
+    read_room_listing(&listed).ok_or_else(|| "the room server's addon list doesn't read".to_owned())
+}
+
+fn read_room_listing(listed: &Value) -> Option<RoomListing> {
+    let addons = catalog::parse(&listed.to_string())?;
+    let marked = listed["marked"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    Some(RoomListing { addons, marked })
+}
+
+/// The addons of [`room_listing`].
+pub fn room_addons(token: &str) -> Result<Vec<Addon>, String> {
+    room_listing(token).map(|listed| listed.addons)
 }
 
 /// Deletes a career the signed-in player started. The server refuses anyone else, and the error is its sentence.
@@ -733,6 +783,25 @@ impl Drop for Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_room_listing_reads_its_addons_and_marks() {
+        let version = json!({"version": "0.1.0", "size": 1, "sha256": "ab", "url": "https://x/d?sig=1"});
+        let listed = read_room_listing(&json!({
+            "addons": [{"id": "a.room", "name": "R", "coop_only": true, "latest": version}],
+            "marked": ["a.season", "a.season-real", 7, "a.season"],
+        }))
+        .unwrap();
+        assert_eq!(listed.addons.len(), 1);
+        assert!(listed.addons[0].coop_only);
+        assert_eq!(
+            listed.marked.iter().collect::<Vec<_>>(),
+            ["a.season", "a.season-real"]
+        );
+        let before = read_room_listing(&json!({"addons": []})).unwrap();
+        assert!(before.addons.is_empty() && before.marked.is_empty());
+        assert!(read_room_listing(&json!({"marked": []})).is_none());
+    }
 
     #[test]
     fn a_failed_load_stands_for_its_sign_in_until_the_wait_is_over() {

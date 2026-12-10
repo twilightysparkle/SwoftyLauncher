@@ -25,6 +25,7 @@ fn version(text: &str, yanked: bool) -> Version {
         yanked,
         requires: None,
         platforms: Vec::new(),
+        coop: false,
     }
 }
 

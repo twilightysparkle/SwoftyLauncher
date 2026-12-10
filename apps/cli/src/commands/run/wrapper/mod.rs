@@ -84,6 +84,21 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     }
     let profile = request.profile.clone().unwrap_or_else(|| profile.to_owned());
     let build_blocked = swofty_core::build_support::blocked(&g.dir.join(GAME_EXE));
+    let scoped = if let Some(revision) = &request.tool_content
+        && swofty_core::tools::content::LaunchLease::active(&store.root, &request.id)
+    {
+        if build_blocked.is_some()
+            || profile == swofty_core::profile::VANILLA
+            || request.netplay.is_some()
+            || request.row_ids.is_some()
+        {
+            bail!("this F1 25 launch cannot load the Tool export");
+        }
+        Some(store.clone().with_tool_content(revision)?)
+    } else {
+        None
+    };
+    let store = scoped.as_ref().unwrap_or(store);
     let stock = build_blocked.is_some();
     let (profile, request) = gate_unsupported_build(build_blocked.clone(), profile, request);
     if let (Ok(p), Ok(installed)) = (store.profile(&profile), store.addons()) {
@@ -121,6 +136,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     let game = g.dir.clone();
     let apply = (request.apply || args.apply) && !stock;
     let reuse = config.launch.keep_mods_applied
+        && !store.has_tool_content()
         && apply
         && request.netplay.is_none()
         && request.row_ids.is_none()

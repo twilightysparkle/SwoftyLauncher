@@ -86,6 +86,12 @@ impl Shell {
         if let Some(why) = launch_refusal(&self.play_state()) {
             return Some(why.to_owned());
         }
+        if self.standalone_tools_busy() {
+            return Some(
+                tr("Close standalone Tools and wait for their installs to finish before moving your data")
+                    .to_owned(),
+            );
+        }
         if self.download_pending() > 0 {
             return Some(
                 tr("Wait for the downloads to finish before moving your addons and saves").to_owned(),

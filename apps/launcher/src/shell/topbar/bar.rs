@@ -34,7 +34,7 @@ impl Shell {
         );
         let collapsed = step.collapsed();
         let account = step.account();
-        let current = self.navigation.page.tab();
+        let current = self.current_tab();
         let focus = self
             .navigation
             .cursor
@@ -73,10 +73,7 @@ impl Shell {
                     action_focus(1),
                     p,
                 )
-                .when(
-                    self.navigation.page == Page::Settings || self.navigation.page == Page::Tools,
-                    |d| d.bg(p.selected),
-                )
+                .when(self.navigation.page == Page::Settings, |d| d.bg(p.selected))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.navigation.cursor = None;
                     this.navigation.popover = None;
@@ -391,7 +388,7 @@ impl Shell {
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.navigation.cursor = None;
                 this.navigation.popover = None;
-                let page = if this.navigation.page.tab() == Some(tab) {
+                let page = if this.current_tab() == Some(tab) {
                     this.navigation.page
                 } else {
                     this.tab_home(tab)
@@ -430,7 +427,7 @@ impl Shell {
                             .on_click(move |_, _, cx| {
                                 shell
                                     .update(cx, |s, cx| {
-                                        let page = if s.navigation.page.tab() == Some(tab) {
+                                        let page = if s.current_tab() == Some(tab) {
                                             s.navigation.page
                                         } else {
                                             s.tab_home(tab)
@@ -518,7 +515,7 @@ impl Shell {
                 .id("sub-row")
                 .absolute()
                 .top(fixed(BAR_HEIGHT))
-                .left_0()
+                .left(self.sub_nav_left())
                 .right_0()
                 .justify_center()
                 .child(
@@ -538,7 +535,7 @@ impl Shell {
 
     pub(super) fn link(&self, link: &Link, focused: bool, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let active = self.navigation.page == link.page;
-        let underline = self.navigation.page.tab().map_or(p.accent, |t| t.tint(&p));
+        let underline = self.current_tab().map_or(p.accent, |t| t.tint(&p));
         let page = link.page;
         let key = match page {
             Page::Section(i) => i + 100,

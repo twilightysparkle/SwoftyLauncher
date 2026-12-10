@@ -55,7 +55,7 @@ pub fn listing(root: &Path) -> io::Result<Listing> {
                 walk(&child.path(), rel.join(child.file_name()), out)?;
             }
             Entry::Dir
-        } else if lock_file(&rel) {
+        } else if lock_file(&rel) || volatile_cache(&rel) {
             return Ok(());
         } else {
             Entry::File {
@@ -149,6 +149,29 @@ pub fn lock_file(rel: &Path) -> bool {
     matches!(name, ".lock" | ".migrate.lock" | ".update.lock")
         || (name.starts_with(".swap-") && name.ends_with(".lock"))
         || rel == Path::new("state").join("session.lock")
+}
+
+/// Regenerable caches under `state/` that background tasks rewrite while the
+/// launcher is running. Leaving them out of the copy avoids a mismatch when
+/// one changes mid-move, and the launcher rebuilds them on demand.
+pub fn volatile_cache(rel: &Path) -> bool {
+    let mut parts = rel.components().map(|c| c.as_os_str());
+    let Some(first) = parts.next() else {
+        return false;
+    };
+    if first != "state" {
+        return false;
+    }
+    let Some(name) = parts.next().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if parts.next().is_some() {
+        return false;
+    }
+    matches!(
+        name,
+        "exe_hash.json" | "fingerprint-hashes.json" | "ownership-files.json"
+    ) || name.ends_with(".tmp")
 }
 
 pub fn locked(code: Option<i32>) -> bool {
@@ -329,6 +352,42 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         assert!(list.contains_key(Path::new("state/session.json")));
         assert!(!list.contains_key(Path::new("state/session.lock")));
+    }
+
+    #[test]
+    fn volatile_state_caches_are_not_copied() {
+        for rel in [
+            "state/exe_hash.json",
+            "state/fingerprint-hashes.json",
+            "state/ownership-files.json",
+            "state/exe_hash.json.123-0.tmp",
+        ] {
+            assert!(volatile_cache(Path::new(rel)), "{rel}");
+        }
+        for rel in [
+            "state/session.json",
+            "state/registry.log",
+            "exe_hash.json",
+            "state/nested/exe_hash.json",
+            "addons/x/state/exe_hash.json",
+        ] {
+            assert!(!volatile_cache(Path::new(rel)), "{rel}");
+        }
+    }
+
+    #[test]
+    fn listing_leaves_volatile_state_caches_out() {
+        let dir = std::env::temp_dir().join(format!("swofty-cache-listing-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("state")).unwrap();
+        std::fs::write(dir.join("state/exe_hash.json"), "{}").unwrap();
+        std::fs::write(dir.join("state/exe_hash.json.1-0.tmp"), "{}").unwrap();
+        std::fs::write(dir.join("state/session.json"), "{}").unwrap();
+        let list = listing(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(list.contains_key(Path::new("state/session.json")));
+        assert!(!list.contains_key(Path::new("state/exe_hash.json")));
+        assert!(!list.contains_key(Path::new("state/exe_hash.json.1-0.tmp")));
     }
 
     #[test]

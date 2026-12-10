@@ -705,6 +705,9 @@ pub struct LaunchRequest {
     /// Run this one session on Steam's saves, though the profile uses launcher saves.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub steam_saves_once: bool,
+    /// One staged desktop Tool export. The originating run holds a lease named by this request id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_content: Option<String>,
 }
 
 /// Keep the logs the game wrote this session in the session folder `dir`: the loader log and the performance

@@ -31,6 +31,12 @@ SEH_SOURCES = {
     'src/core/diagnostics/perf/pdh.cpp': ['-I$sdk'],
 }
 
+# Core sources whose float results must equal the game's bit for bit: every product and sum rounds on its own (no
+# contraction into FMA) and FMA stays off whatever -march the core gets, as on the baseline x86-64 the game's code runs.
+EXACT_FLOAT_SOURCES = {
+    'src/core/guards/cars/tow_pass.cpp': ['-ffp-contract=off', '-mno-fma'],
+}
+
 SAFETYHOOK = 'third_party/safetyhook'
 ZSTD = 'third_party/zstd'
 ZSTD_FLAGS = ['-O2', '-DXXH_NAMESPACE=ZSTD_', '-DZSTD_LEGACY_SUPPORT=0', '-DZSTD_DISABLE_ASM', '-DDEBUGLEVEL=0']
@@ -143,9 +149,9 @@ def main():
         if src in SEH_SOURCES:
             objects[src] = g.compile('cxx_core', src, warn + ['-fms-extensions', '-Isrc'] + SEH_SOURCES[src], True)
         else:
-            objects[src] = g.compile('cxx_core', src, core_flags, True)
+            objects[src] = g.compile('cxx_core', src, core_flags + EXACT_FLOAT_SOURCES.get(src, []), True)
         core.add(objects[src])
-    missing = (CORE_EXCLUDE | set(SEH_SOURCES)) - set(core_sources)
+    missing = (CORE_EXCLUDE | set(SEH_SOURCES) | set(EXACT_FLOAT_SOURCES)) - set(core_sources)
     if missing:
         sys.exit(f'build_graph.py: listed sources that no longer exist: {sorted(missing)}')
     g.build([f'{a.builddir}/swofty_core.dll'], 'link_cxx', link_order(objects), warn)

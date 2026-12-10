@@ -55,7 +55,7 @@ impl Shell {
                     "mp-create-open",
                     IconName::Plus,
                     tr("Create room"),
-                    tr("Host a lobby, public or private"),
+                    Some(tr("Host a lobby, public or private")),
                     (true, busy),
                     p,
                 )
@@ -66,7 +66,7 @@ impl Shell {
                     "mp-code-open",
                     IconName::KeyRound,
                     tr("Join with code"),
-                    tr("Join a private room with its invite code"),
+                    Some(tr("Join a private room with its invite code")),
                     (false, busy),
                     p,
                 )
@@ -279,7 +279,7 @@ pub(super) fn action_card(
     id: &'static str,
     icon: IconName,
     title: &'static str,
-    body: &'static str,
+    body: Option<&'static str>,
     (primary, busy): (bool, bool),
     p: Palette,
 ) -> Stateful<Div> {
@@ -324,13 +324,15 @@ pub(super) fn action_card(
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title),
                 )
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(p.text_muted)
-                        .truncate()
-                        .child(body),
-                ),
+                .when_some(body, |d, body| {
+                    d.child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(p.text_muted)
+                            .truncate()
+                            .child(body),
+                    )
+                }),
         )
         .child(
             Icon::new(IconName::ChevronRight)

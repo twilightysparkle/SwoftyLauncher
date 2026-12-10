@@ -70,8 +70,12 @@ impl Shell {
         tab.home_with(self.nav_mp())
     }
 
+    fn sub_nav_left(&self) -> Pixels {
+        crate::ui::scale::px(self.profiles_width())
+    }
+
     pub(crate) fn sub_nav(&self, layout_width: f32) -> Option<SubNav> {
-        let tab = self.navigation.page.tab();
+        let tab = self.current_tab();
         let own_store = self.games.side().is_some();
         let (links, fixed) = match tab {
             Some(Tab::Library) if own_store => return None,
@@ -85,9 +89,13 @@ impl Shell {
                 (links, 3)
             }
             Some(Tab::Discover) if own_store => return None,
-            Some(Tab::Discover) => (
-                vec![Link::new(Page::Browser, None), Link::new(Page::Modpacks, None)],
-                2,
+            Some(Tab::Discover | Tab::Tools) => (
+                vec![
+                    Link::new(Page::Browser, None),
+                    Link::new(Page::Modpacks, None),
+                    Link::new(Page::Tools, None),
+                ],
+                3,
             ),
             Some(Tab::Online) => {
                 let links: Vec<Link> = online_pages(self.nav_mp(), self.nav_coop(), self.tt_admin())
@@ -100,13 +108,10 @@ impl Shell {
                 let n = links.len();
                 (links, n)
             }
-            None if self.prefs.developer_mode => (
-                vec![Link::new(Page::Settings, None), Link::new(Page::Tools, None)],
-                2,
-            ),
             _ => return None,
         };
-        let (inline, more) = split_overflow(links, fixed, (layout_width - 140.).max(300.));
+        let content_width = layout_width - f32::from(self.sub_nav_left());
+        let (inline, more) = split_overflow(links, fixed, (content_width - 140.).max(300.));
         let split = (tab == Some(Tab::Library) && inline.len() + more.len() > fixed).then_some(fixed);
         Some(SubNav { split, inline, more })
     }
@@ -238,7 +243,7 @@ impl Shell {
                 && plain
                 && (self.scaling.mode.is_some_and(|m| m.is_tv()) || ev.keystroke.modifiers.alt);
             if wanted && self.root_focus.is_focused(window) {
-                self.navigation.cursor = Some(Cursor::in_tabs(self.game_tabs(), self.navigation.page.tab()));
+                self.navigation.cursor = Some(Cursor::in_tabs(self.game_tabs(), self.current_tab()));
                 cx.stop_propagation();
                 cx.notify();
             }
@@ -268,7 +273,7 @@ impl Shell {
             match cursor.row {
                 Row::Tabs if cursor.col < self.game_tabs().len() => {
                     let tab = self.game_tabs()[cursor.col];
-                    let page = if self.navigation.page.tab() == Some(tab) {
+                    let page = if self.current_tab() == Some(tab) {
                         self.navigation.page
                     } else {
                         self.tab_home(tab)

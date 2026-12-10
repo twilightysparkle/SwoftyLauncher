@@ -67,6 +67,8 @@ public:
     std::unordered_map<std::string, size_t> section_uses() const;
     // Every resolved function binding as (rva, id), sorted by rva.
     std::vector<std::pair<uint32_t, std::string>> resolved_functions() const;
+    // The id of a resolved binding whose address is in [lo, hi), empty when none is.
+    std::string resolved_inside(uintptr_t lo, uintptr_t hi) const;
     bool empty() const { return bindings_.empty(); }
 
     BuildIdentity build;

@@ -15,11 +15,11 @@ use serde_json::Value;
 
 use crate::helper::{
     ADDON_CALLS, API_VERSION, Built, Call, HostCall, Invalidate, MOVE_ADDON, Reply, Request, SAVE_DIR, TASKS,
-    Welcome,
+    USER, Welcome,
 };
 use crate::launcher::{
-    Addon, AddonInfo, AddonStore, BuildCx, Claim, Cx, GameFiles, GameStatus, ProfileHeads, ProfileInfo,
-    ProfileTracks, Progress, StateStore, TaskList, Tasks,
+    Addon, AddonInfo, AddonStore, BuildCx, Claim, Cx, GameFiles, GameStatus, LauncherAccount, LauncherUser,
+    ProfileHeads, ProfileInfo, ProfileTracks, Progress, StateStore, TaskList, Tasks,
 };
 use crate::{Error, Result};
 
@@ -57,6 +57,7 @@ struct Session {
     profile: ProfileInfo,
     manages_addons: bool,
     shows_tasks: bool,
+    reads_user: bool,
 }
 
 fn dispatch(
@@ -81,6 +82,7 @@ fn dispatch(
                 .iter()
                 .all(|c| hello.host_calls.iter().any(|h| h == c)),
             shows_tasks: hello.host_calls.iter().any(|h| h == TASKS),
+            reads_user: hello.host_calls.iter().any(|h| h == USER),
         });
         return json(Welcome { api: API_VERSION });
     }
@@ -105,6 +107,10 @@ fn dispatch(
     };
     let cx = match session.shows_tasks {
         true => cx.with_tasks(host as &dyn Tasks),
+        false => cx,
+    };
+    let cx = match session.reads_user {
+        true => cx.with_account(host as &dyn LauncherAccount),
         false => cx,
     };
     match call {
@@ -400,6 +406,17 @@ impl Tasks for Host {
             id: None,
             call: HostCall::Tasks(list.clone()),
         });
+    }
+}
+
+impl LauncherAccount for Host {
+    fn user(&self) -> Result<Option<LauncherUser>> {
+        match self.call(HostCall::User).map_err(Error::Other)? {
+            Value::Null => Ok(None),
+            v => serde_json::from_value(v)
+                .map(Some)
+                .map_err(|e| Error::Other(format!("the host sent a bad user: {e}"))),
+        }
     }
 }
 

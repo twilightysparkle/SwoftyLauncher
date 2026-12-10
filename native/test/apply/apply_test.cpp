@@ -763,6 +763,16 @@ void test_facts()
         check(f::mode_kind(true, true, f::mode_of(label)) != K::other || std::string(want) != "unknown",
               std::string("an unlisted mode never counts as another mode: ") + label);
 
+    check(f::box_mode(f::mode_of("career_25_online"), true) == "driver_career" &&
+              f::box_mode(f::mode_of("career_27_online"), true) == "driver_career",
+          "the box sites run an online career in a room whose addon set is known as a Driver Career");
+    for (auto &[label, want] : modes)
+        check(f::box_mode(f::mode_of(label), false) == want,
+              std::string("outside a room with a known addon set the box sites run ") + label + " as " + want + ", unchanged");
+    for (auto &[label, want] : modes)
+        check(std::string(want) == "online_career" || f::box_mode(f::mode_of(label), true) == want,
+              std::string("a room changes no mode but the online career's: ") + label);
+
     auto is = [](uint32_t id, bool sprint, const char *type, const char *session) {
         f::Session s = f::session_of(id, sprint);
         check(s.type == type && s.session == session, "session id " + std::to_string(id) + (sprint ? " (sprint weekend)" : "") +

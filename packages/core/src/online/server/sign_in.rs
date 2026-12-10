@@ -81,6 +81,9 @@ pub enum Refreshed {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Session {
     pub token: String,
+    /// Account id from the server (Discord user id for Discord sign-ins, or server id for email accounts).
+    #[serde(default)]
+    pub id: Option<String>,
     pub name: String,
     pub allowed: bool,
     /// False from a server that doesn't say, and in a sign-in saved before it did.
@@ -262,12 +265,14 @@ impl Pending {
                         }));
                     }
                     let token = get("token").ok_or("the server sent no session token")?;
+                    let id = get("id").filter(|v| !v.is_empty());
                     let session = Session {
                         token,
+                        id: id.clone(),
                         name: get("name").unwrap_or_else(|| "Player".into()),
                         allowed: get("allowed").as_deref() == Some("1"),
                         coop: false,
-                        avatar: avatar_link(get("id").as_deref(), get("avatar").as_deref()),
+                        avatar: avatar_link(id.as_deref(), get("avatar").as_deref()),
                         admin: false,
                         email: None,
                     };
@@ -352,8 +357,15 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
     let Some(body) = body else {
         return Refreshed::Session(session.clone());
     };
+    let id = body
+        .user
+        .id
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned);
     let fresh = Session {
         token: session.token.clone(),
+        id: id.clone().or_else(|| session.id.clone()),
         name: body.user.name,
         allowed: match body.multiplayer_known {
             Some(false) => session.allowed,
@@ -364,9 +376,10 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
             _ => body.coop_allowed,
         },
         avatar: match body.user.email {
-            Some(_) => avatar_link(body.user.id.as_deref(), body.user.avatar.as_deref()),
-            None => avatar_link(body.user.id.as_deref(), body.user.avatar.as_deref())
-                .or_else(|| session.avatar.clone()),
+            Some(_) => avatar_link(id.as_deref(), body.user.avatar.as_deref()),
+            None => {
+                avatar_link(id.as_deref(), body.user.avatar.as_deref()).or_else(|| session.avatar.clone())
+            }
         },
         admin: body.admin,
         email: body.user.email.or_else(|| session.email.clone()),
@@ -452,12 +465,19 @@ fn email_auth_at(url: &str, data_dir: &Path, payload: &serde_json::Value) -> Res
                 .get("email")
                 .and_then(serde_json::Value::as_str)
                 .map(|e| e.trim().to_lowercase());
+            let id = parsed
+                .user
+                .id
+                .as_deref()
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned);
             let session = Session {
                 token: parsed.token,
+                id: id.clone(),
                 name: parsed.user.name,
                 allowed: parsed.multiplayer_allowed,
                 coop: parsed.coop_allowed,
-                avatar: avatar_link(parsed.user.id.as_deref(), parsed.user.avatar.as_deref()),
+                avatar: avatar_link(id.as_deref(), parsed.user.avatar.as_deref()),
                 admin: parsed.admin,
                 email: parsed.user.email.or(typed),
             };
@@ -582,6 +602,7 @@ fn set_avatar_at(
 
 /// End the session on the server and locally.
 pub fn sign_out(data_dir: &Path, session: &Session) {
+    forget(data_dir);
     let url = format!("{}/v1/auth/launcher/logout", base_url());
     let _ = ureq::post(&url)
         .header("Authorization", &format!("Bearer {}", session.token))
@@ -590,7 +611,6 @@ pub fn sign_out(data_dir: &Path, session: &Session) {
         .http_status_as_error(false)
         .build()
         .send_empty();
-    forget(data_dir);
 }
 
 #[derive(Deserialize)]
@@ -757,6 +777,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         let session = Session {
             token: "t".into(),
+            id: None,
             name: "xsoul".into(),
             allowed: true,
             coop: false,
@@ -994,6 +1015,7 @@ mod tests {
     fn email_session() -> Session {
         Session {
             token: "t".into(),
+            id: Some("email:abc".into()),
             name: "Domi".into(),
             allowed: false,
             coop: false,
@@ -1014,6 +1036,7 @@ mod tests {
             r#"{{"user":{{"id":"email:abc","name":"Domi","avatar":"{link}","email":"domi@example.com"}},"multiplayer_allowed":false}}"#
         );
         let fresh = refresh_at(&serve("200 OK", &body), &dir, &session).unwrap();
+        assert_eq!(fresh.id.as_deref(), Some("email:abc"));
         assert_eq!(fresh.avatar.as_deref(), Some(link));
         assert_eq!(fresh.email.as_deref(), Some("domi@example.com"));
         assert!(fresh.is_email());
@@ -1043,6 +1066,7 @@ mod tests {
         let body = r#"{"token":"tok","user":{"id":"email:abc","name":"Domi","avatar":null},"multiplayer_allowed":false}"#;
         let session =
             sign_in_with_email_at(&serve("200 OK", body), &dir, " Domi@Example.com ", "secret123").unwrap();
+        assert_eq!(session.id.as_deref(), Some("email:abc"));
         assert_eq!(session.email.as_deref(), Some("domi@example.com"));
         assert_eq!(load(&dir).unwrap().email.as_deref(), Some("domi@example.com"));
         std::fs::remove_dir_all(&dir).ok();

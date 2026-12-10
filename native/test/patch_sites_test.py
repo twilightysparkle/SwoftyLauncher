@@ -65,6 +65,37 @@ VERSION = '''static int set_slot(void **slot, void *value)
 }
 '''
 
+RELOCATE = '''bool write_code(uint64_t at, uint64_t bytes, size_t n)
+{
+    if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old))
+        return false;
+}
+'''
+
+RELOCATE_ENTRY = ('core/a/relocate.cpp: if (!VirtualProtect(reinterpret_cast<void *>(at), n, PAGE_EXECUTE_READWRITE, &old)) '
+                  '=> bytes=8 accessors-in core/a/plans*.cpp\n')
+
+PLANS = '''constexpr cap::Accessor ACCESSORS[] = {
+    {"site_Game", cap::Field::imm, 0x290},
+    {"Game_Call", cap::Field::disp, 0xb0, cap::VEHICLES * 8}};
+'''
+
+PLANS_FN = '''constexpr cap::FnAt AT_1[] = {{cap::Build::kb, 0x10, "8b9610020000"}, {cap::Build::steam_1_0_145, 0x14, "8b9610020000"}};
+constexpr cap::FnAt AT_2[] = {
+    {cap::Build::kb, 0x20, "8b 96 10 02 00 00"},
+};
+constexpr cap::Accessor ACCESSORS[] = {
+    {"site_Game", cap::Field::imm, 0x290},
+    {.site = "Game_Func+0x10", .field = cap::Field::disp, .old_value = 0x210, .fn = {"Game_Func", AT_1}},
+    {.site = "Game_Func+0x20", .field = cap::Field::disp, .old_value = 0x210, .value = 0x2250, .fn = {"Game_Func", AT_2}}};
+'''
+
+BUILD_PROOF = '''inline constexpr Known KNOWN[] = {
+    {Build::kb, "the test KB build", 100u, 0x6000000, true},
+    {Build::steam_1_0_145, "the test port", 200u, 0x4000, false},
+};
+'''
+
 LIST = '''# fixture
 helper core/a/hooks.cpp \\barm_one\\(
 core/a/hooks.cpp: auto a = safetyhook::InlineHook::create(reinterpret_cast<void *>(runtime::find(S_ONE)), &d); => inline sig S_ONE
@@ -254,6 +285,25 @@ class Check(Fixture):
         with self.assertRaises(ps.Fail):
             self.problems()
 
+    def test_accessor_tables_may_be_empty(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        self.assertEqual(self.problems(), [])
+
+    def test_ready_sites_name_bindings(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS + 'constexpr cap::Plan P{.ready = "site_Nope"};\n')
+        put(self.list, LIST + RELOCATE_ENTRY.replace('accessors-in', 'ready-in'))
+        bad = self.problems()
+        self.assertTrue(any('site_Nope is not a binding' in b for b in bad), bad)
+
+    def test_accessor_rows_name_bindings(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS.replace('"Game_Call"', '"Game_Nope"'))
+        put(self.list, LIST + RELOCATE_ENTRY)
+        bad = self.problems()
+        self.assertTrue(any('Game_Nope is not a binding' in b for b in bad), bad)
+
     def test_generate_refuses_an_unlisted_tree(self):
         self.write('core/a/hooks.cpp', HOOKS.replace('    check(', UNLISTED + '    check('))
         with redirect_stdout(io.StringIO()), self.assertRaises(ps.Fail):
@@ -279,6 +329,72 @@ class Generate(Fixture):
         self.assertEqual((vt['rva'], vt['length'], vt['exact']), (0x9000, 32, True))
         self.assertEqual(rows[(KB_SHA, 'site_Game', 'mid')]['rva'], 0x5100)
         self.assertEqual(rows[(KB_SHA, 'Game_Call', 'call')]['length'], 5)
+
+    def test_accessor_rows(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        _, rows = self.generate()
+        size = rows[(KB_SHA, 'site_Game', 'bytes')]
+        self.assertEqual((size['rva'], size['length'], size['owner']), (0x5100, 8, 'core/a/plans.cpp'))
+        self.assertEqual(rows[(KB_SHA, 'Game_Call', 'bytes')]['rva'], 0x5200)
+
+    def test_ready_rows(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS + 'constexpr cap::Plan P{.ready = "site_Game"};\n')
+        put(self.list, LIST + RELOCATE_ENTRY.replace('accessors-in', 'ready-in'))
+        _, rows = self.generate()
+        ready = rows[(KB_SHA, 'site_Game', 'bytes')]
+        self.assertEqual((ready['rva'], ready['owner']), (0x5100, 'core/a/plans.cpp'))
+        self.assertNotIn((KB_SHA, 'Game_Call', 'bytes'), rows)
+
+    def test_function_scoped_accessor_rows(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS_FN)
+        self.write('core/runtime/build_proof.hpp', BUILD_PROOF)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        saved, ps.BUILDS = ps.BUILDS, None
+        try:
+            _, rows = self.generate()
+        finally:
+            ps.BUILDS = saved
+        one = rows[(KB_SHA, 'Game_Func+0x10', 'bytes')]
+        self.assertEqual((one['rva'], one['length'], one['binding'], one['owner']), (0x5010, 8, 'Game_Func', 'core/a/plans.cpp'))
+        self.assertEqual(rows[(PORT_SHA, 'Game_Func+0x10', 'bytes')]['rva'], 0x6016)
+        self.assertEqual(rows[(KB_SHA, 'Game_Func+0x20', 'bytes')]['rva'], 0x5020)
+        self.assertNotIn((PORT_SHA, 'Game_Func+0x20', 'bytes'), rows)
+        self.assertEqual(rows[(KB_SHA, 'site_Game', 'bytes')]['rva'], 0x5100)
+
+    def test_function_scoped_rows_need_their_table(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS_FN.replace('"Game_Func", AT_2', '"Game_Func", AT_3'))
+        put(self.list, LIST + RELOCATE_ENTRY)
+        bad = self.problems()
+        self.assertTrue(any('FnAt table AT_3' in b for b in bad), bad)
+
+    def test_function_scoped_rows_must_be_designated(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        designated = '{.site = "Game_Func+0x10", .field = cap::Field::disp, .old_value = 0x210, .fn = {"Game_Func", AT_1}}'
+        positional = PLANS_FN.replace(designated, '{"Game_Func+0x10", cap::Field::disp, 0x210, cap::DERIVE, {"Game_Func", AT_1}}')
+        self.write('core/a/plans.cpp', positional)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        bad = self.problems()
+        self.assertTrue(any('Game_Func+0x10: a function-scoped row must be designated' in b for b in bad), bad)
+
+    def test_function_scoped_rows_may_hold_braces(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS_FN.replace('.old_value = 0x210, .fn = {"Game_Func", AT_1}',
+                                                        '.old_value = 0x210, .value = {}, .fn = {"Game_Func", AT_1}'))
+        self.write('core/runtime/build_proof.hpp', BUILD_PROOF)
+        put(self.list, LIST + RELOCATE_ENTRY)
+        self.assertEqual(self.problems(), [])
+
+    def test_function_scoped_rows_name_bindings(self):
+        self.write('core/a/relocate.cpp', RELOCATE)
+        self.write('core/a/plans.cpp', PLANS_FN.replace('"Game_Func", AT_1', '"Game_Nope", AT_1'))
+        put(self.list, LIST + RELOCATE_ENTRY)
+        bad = self.problems()
+        self.assertTrue(any('Game_Nope is not a binding' in b for b in bad), bad)
 
     def test_signature_sites_stay_unresolved(self):
         _, rows = self.generate()

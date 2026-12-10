@@ -127,6 +127,7 @@ void loaded(const SwoftyCareerState &s, const std::vector<std::string> &aliases,
             runtime::snapshots_career_alias(was, id);
     career::online::run_load(o, {[&] { runtime::online_career_restore(id, o.shared); },
                                  [&] { swofty_core::apply::moments::career_loaded(id.c_str(), s.mode, o.online); },
+                                 [&] { runtime::career_saves_loaded(id); },
                                  [&] { fire(SWOFTY_EVENT_CAREER_LOADED, s.mode, 0, &s); }});
 }
 

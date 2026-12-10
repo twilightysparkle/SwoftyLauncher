@@ -12,6 +12,7 @@
 #include "core/boxes/tt_loaded_logic.hpp"
 
 #include <optional>
+#include <set>
 
 namespace era_picker {
 
@@ -133,7 +134,7 @@ std::string mode_label(uintptr_t ctx)
     return {};
 }
 
-void leave_front_end(uintptr_t ctx, bool career_kept)
+void leave_front_end(uintptr_t ctx, bool career_kept, bool room_set)
 {
     std::string label = mode_label(ctx);
     if (label.empty())
@@ -145,7 +146,7 @@ void leave_front_end(uintptr_t ctx, bool career_kept)
         if (const char *n = name_of(reinterpret_cast<void *>(list), LIST_NAME))
             selected = n;
     bool box = !selected.empty() && (box_list(selected) || is_ours(selected.c_str()));
-    logic::FrontEndLeave leave = logic::leaving_front_end(label, box);
+    logic::FrontEndLeave leave = logic::leaving_front_end(label, box, room_set);
     if (leave.restore && career_kept)
         restore_lists();
     else if (leave.restore)
@@ -161,7 +162,9 @@ void leave_front_end(uintptr_t ctx, bool career_kept)
                     leave.clear_selected ? ("; the box list " + selected + " no longer selected").c_str() : "");
 }
 
-void driver_career_load(uintptr_t ctx)
+// room: an online career in a room whose addon set is known, which loads as a Driver Career (facts::box_mode); a pick
+// that finds no list leaves its session as the game set it up instead of closing the game (career_stops).
+void driver_career_load(uintptr_t ctx, bool room)
 {
     uintptr_t holder = 0, setup = 0, entrant_setup = 0, list = 0, gsm = 0, gsm_holder = 0, gsm_name = 0;
     if (!mem::read(ctx + MODE_SETUP, holder) || !holder || !mem::read(holder + SETUP_MODES, setup) || !setup ||
@@ -177,9 +180,14 @@ void driver_career_load(uintptr_t ctx)
         for (const auto &l : lists_of(reinterpret_cast<const uint8_t *>(entrant_setup), ptrs))
             names.push_back(l.name);
     auto career = swofty_core::apply::scheduler().context();
-    logic::CareerListPick pick = logic::career_list(names, career.data_group, career.content, setup_mode);
-    if (pick.index < 0)
+    logic::CareerListPick pick = logic::career_list(names, career.data_group, career.content, setup_mode, room);
+    if (logic::career_stops(pick, room))
         stop_session_load(logic::career_stop(pick));
+    if (pick.index < 0) {
+        if (lines.driver_career.note())
+            swofty::log("[era] Driver Career load: %s", logic::career_kept(pick).c_str());
+        return;
+    }
     ref<void *>(reinterpret_cast<void *>(setup), SELECTED_LIST) = ptrs[size_t(pick.index)];
     note_list(names[size_t(pick.index)]);
     if (lines.driver_career.note())
@@ -202,12 +210,13 @@ std::string other_mode_list(uintptr_t ctx, std::string &what)
     return n ? std::string(n) : std::string();
 }
 
-std::string grand_prix_load(uintptr_t ctx, std::string &what)
+std::string grand_prix_load(uintptr_t ctx, std::string &what, bool room_set)
 {
     swofty_core::apply::moments::grand_prix_track_check();
-    auto [mode, track] = swofty_core::apply::moments::session_mode_track();
+    auto [game_mode, track] = swofty_core::apply::moments::session_mode_track();
+    std::string mode = swofty_core::apply::facts::box_mode(game_mode, room_set);
     if (mode == "driver_career") {
-        driver_career_load(ctx);
+        driver_career_load(ctx, game_mode == "online_career");
         return {};
     }
     if (mode != "grand_prix")
@@ -271,7 +280,7 @@ std::string grand_prix_load(uintptr_t ctx, std::string &what)
 
 // What a session load saw of a Time Trial: the list the session loads once the 24-car guard has chosen.
 struct LoadSeen {
-    bool time_trial = false;
+    bool time_trial = false, room_set = false;
     uintptr_t ctx = 0;
     std::string setup_mode, list, virtual_label, pressed, what = "Grand Prix";
 };
@@ -334,6 +343,21 @@ void follow_loaded_list(const LoadSeen &seen)
         swofty_core::apply::moments::box_picked(f.box.c_str(), reinterpret_cast<const void *>(seen.ctx));
 }
 
+// The line that shows an online career's session load ran as a Driver Career's (its room's addon set is known), with the
+// list the session loads.
+void room_career_line(uintptr_t ctx, bool room_set)
+{
+    if (!room_set)
+        return;
+    std::string label = mode_label(ctx);
+    if (swofty_core::apply::facts::mode_of(label) != "online_career" || !lines.room_career.note())
+        return;
+    std::string what, list = other_mode_list(ctx, what);
+    swofty::log("[era] %s session loads list %s: an online career in a room whose addon set is known, run as a Driver "
+                "Career (season rules, front end put back, the career's list)",
+                label.c_str(), list.empty() ? "none" : list.c_str());
+}
+
 void session_load_held(LoadSeen &seen)
 {
     static std::string last_seen;
@@ -344,14 +368,15 @@ void session_load_held(LoadSeen &seen)
         return;
     note_setup_mode(ctx);
     if (!time_trial(reinterpret_cast<void *>(ctx))) {
-        CareerSession career = career_session(ctx);
-        leave_front_end(ctx, career.kept);
+        CareerSession career = career_session(ctx, seen.room_set);
+        leave_front_end(ctx, career.kept, seen.room_set);
         seen.ctx = ctx;
-        seen.list = grand_prix_load(ctx, seen.what);
+        seen.list = grand_prix_load(ctx, seen.what, seen.room_set);
         note_list(seen.list);
         seen.virtual_label = filled.label;
         if (career.career)
             apply_career_rules();
+        room_career_line(ctx, seen.room_set);
         return;
     }
     seen.time_trial = true;
@@ -425,6 +450,8 @@ namespace runtime {
 void era_session_load()
 {
     LoadSeen seen;
+    std::set<std::string> room_addons;
+    seen.room_set = online_career_room_set(room_addons);
     {
         std::lock_guard<std::mutex> g(hold.lock);
         session_load_held(seen);

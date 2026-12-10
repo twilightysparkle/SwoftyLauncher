@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140319220",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_StdString_ReallocGrowAppend_140319220(void *str, uint64_t grow, void *unused, const char *src, uint64_t src_len)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140319220 (RacingPC lab re_groups/_decomp);xref:0x140610980,0x140611c70",
-  "notes": "(lib) MSVC std::string reallocating append: checks max size (throws string too long), computes new capacity 1.5x or (len+grow)|0xf, allocates through global allocator DAT_14618d130 (aligned path for >=0x1000), copies old contents plus src[src_len], null terminates, frees old buffer, sets size +0x10 and capacity +0x18. Context from caller: used to build AI data file names."
+  "evidence": "decomp:re/decomp/140319220.c;xref:0x159272d5c",
+  "notes": "Bound name. Body: max-size check (Ne_Std_ThrowStringTooLong), growth max(1.5x cap, newlen|0xf), allocator vt+0x10 (32-byte aligned with back pointer when >=0x1000), Ne_Crt_Memcpy old + appended data, NUL, frees old heap buffer; matches MSVC basic_string reallocate-and-append. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_string_realloc_grow_append_140319220",

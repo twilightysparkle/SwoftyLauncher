@@ -169,11 +169,15 @@ impl Pipeline<'_, '_> {
             crate::row_ids::Store::load(&store.root, Some(&run.game.dir), profile, last);
         built.warnings.extend(row_id_warnings);
         built.lines.extend(row_ids.recover(&store.sessions_dir()).lines);
-        if let Some(lent) = inputs.lent_ids.as_ref().filter(|l| !l.rows.is_empty()) {
+        if let Some(lent) = inputs.lent_ids.as_ref()
+            && (!lent.rows.is_empty() || !lent.registry.is_empty())
+        {
             let n = row_ids.lend(lent, run.order).map_err(Error::Resolve)?;
-            built.lines.push(format!(
-                "database: {n} added-row id(s) are the room host's, for this session only; row-ids.json keeps yours"
-            ));
+            if n != 0 {
+                built.lines.push(format!(
+                    "database: {n} added-row id(s) are the room host's, for this session only; row-ids.json keeps yours"
+                ));
+            }
             if !row_ids.lent_moved().is_empty() {
                 built.lines.push(format!(
                     "database: {} of your added-row id(s) give way to the host's for this session: {}",

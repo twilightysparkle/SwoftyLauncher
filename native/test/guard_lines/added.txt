@@ -75,3 +75,48 @@ off [trackinfo] height tiles off (SWOFTY_TRACKINFO_TILES=%s)
 unresolved [trackinfo] height tiles off: needs site_Game_TrackInfoHeightBlockAlloc, site_Game_TrackInfoHeightBlockClear, site_Game_TrackInfoHeightTileGrowLimit and site_Game_TrackInfoBin_HeightTileCopy, which this build does not resolve
 armed [trackinfo] height tiles armed: the TrackInformationSystem's height-tile block holds SWOFTY_TRACKINFO_TILES tiles instead of the game's 100, so a trackinfobin with more than 100 tiles loads without writing past the block and the game adds tiles up to that count
 not_installed [trackinfo] height tiles did not install (see the [core] lines)
+
+[terminal_damage]
+off [damage] terminal damage records off (SWOFTY_TERMINAL_DAMAGE_RECORDS=%s)
+unresolved [damage] terminal damage records off: needs site_Car_TerminalDamage_RecordAppend, which this build does not resolve
+armed [damage] terminal damage records armed: past the game's 27 records the game appends none, and the core keeps AI cars' records
+not_installed [damage] terminal damage records did not install (see the [core] lines)
+part_unresolved [damage] terminal damage messages off: needs site_Car_TerminalDamage_MessageCheck, which this build does not resolve
+part_armed [damage] terminal damage messages armed: a vehicle past the game's 27 gets no terminally damaged message
+part_not_installed [damage] terminal damage messages did not install (see the [core] lines)
+part_unresolved [damage] terminal damage AI pit port off: needs Ai_Handle_PitStateChanged_Thunk, which this build does not resolve
+part_armed [damage] terminal damage AI pit port armed: an AI car whose record is in the extension takes its front wing change from it
+part_not_installed [damage] terminal damage AI pit port did not install (see the [core] lines)
+part_unresolved [damage] terminal damage repair port off: needs Game_RepairTimes_QueueDamageRepairs_Thunk and Game_RepairTimes_AddRepair_Thunk, which this build does not resolve
+part_armed [damage] terminal damage repair port armed: a car whose record is in the extension gets the repairs its record calls for
+part_not_installed [damage] terminal damage repair port did not install (see the [core] lines)
+
+[ai_vehicle_slots]
+off [ai] vehicle slot guard off (SWOFTY_AI_VEHICLE_SLOTS_GUARD=%s)
+unresolved [ai] vehicle slot guard off: needs site_Sess_AiVehicleRegisterCall, which this build does not resolve
+armed [ai] vehicle slot guard armed: AI vehicles past the game's 30 get a name and a spare recordable id of their own
+not_installed [ai] vehicle slot guard did not install (see the [core] lines)
+
+[humans_first]
+off [cap] humans first guard off (SWOFTY_HUMANS_FIRST=%s)
+unresolved [cap] humans first guard off: needs site_Game_ChampionshipMode_ParticipantOrder, which this build does not resolve
+armed [cap] humans first guard armed: a session of more than 27 cars gives its human drivers the first vehicle ids instead of the last, outside LAN and crossplay rooms
+not_installed [cap] humans first guard did not install (see the [core] lines)
+
+[trackinfo_count]
+off [trackinfo] car count guard off (SWOFTY_TRACKINFO_COUNT_GUARD=%s)
+unresolved [trackinfo] car count guard off: needs site_Game_TrackInformationSystem_CarCountStore, which this build does not resolve
+armed [trackinfo] car count guard armed: past 32 cars the track info wheel samples take the first 32 instead of writing past the module's arrays
+not_installed [trackinfo] car count guard did not install (see the [core] lines)
+
+[param_studio_slots]
+off [vfx] parameter studio slot guard off (SWOFTY_PARAM_STUDIO_SLOT_GUARD=%s)
+unresolved [vfx] parameter studio slot guard off: needs site_Game_ParameterStudioSystem_VehicleSlotIndex and site_Game_ParameterStudioSystem_VehicleLoopNext, which this build does not resolve
+armed [vfx] parameter studio slot guard armed: a car whose id or table position is 32 or more skips the parameter studio's vehicle slots instead of reading and writing past them
+not_installed [vfx] parameter studio slot guard did not install (see the [core] lines)
+
+[tow_pass]
+off [tow] slipstream pass off (SWOFTY_TOW_PASS=%s)
+unresolved [tow] slipstream pass off: needs site_Car_PhysicsPreAdvance_TowStart and site_Car_PhysicsPreAdvance_CarsAdvance, which this build does not resolve
+armed [tow] slipstream pass armed: the slipstream pass of a step with more than 26 cars runs in the core, up to 26 the game's
+not_installed [tow] slipstream pass did not install (see the [core] lines)

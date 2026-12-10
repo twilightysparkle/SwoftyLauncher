@@ -7,3 +7,6 @@ src/core/live/live_corners_data.hpp
 src/core/apply/content/row_keys.inc
 src/core/apply/tracks/track_keys.inc
 src/core/apply/tracks/venues.inc
+src/core/capacity/plans_pit_system.inc
+src/core/capacity/plans_pit_manager.inc
+src/core/capacity/plans_vehicle_system.inc

@@ -11,8 +11,9 @@
 #include <cstdio>
 #include <cstring>
 
-// Career season rules (docs/std/systems/career.md#the-season-s-rules): a Driver Career or My Team session load puts the box
-// rules of the career's season (apply/content/career_rules.hpp) into the career's current game setup mode
+// Career season rules (docs/std/systems/career.md#the-season-s-rules): a Driver Career or My Team session load, or one of
+// an online career in a room whose addon set is known (season_rules_run), puts the box rules of the career's season
+// (apply/content/career_rules.hpp) into the career's current game setup mode
 // (EntrantsManager +0x2b0), through the same swaps a box press makes in swofty_f1: the DRS group, tyre warmers,
 // mandatory tyre change, race time limit and race points, and the fuel, grid and qualifying tyre rules the session
 // hooks read. The weekend helper exchange, the game options and the rev lights stay as the career has them (the safety
@@ -87,11 +88,10 @@ uint8_t *current_setup_mode(uintptr_t ctx, std::string &name)
 
 }
 
-CareerSession career_session(uintptr_t ctx)
+CareerSession career_session(uintptr_t ctx, bool room_set)
 {
     Plan p;
-    std::string mode = swofty_core::apply::facts::mode_of(mode_label(ctx));
-    p.career = mode == "driver_career" || mode == "my_team";
+    p.career = swofty_core::apply::content::season_rules_run(swofty_core::apply::facts::mode_of(mode_label(ctx)), room_set);
     if (p.career) {
         char off[16];
         p.off = swofty_core::guards::env_off("SWOFTY_CAREER_RULES", off);

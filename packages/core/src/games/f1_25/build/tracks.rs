@@ -185,7 +185,7 @@ pub(super) fn track_ops(
         let Some(m) = addons.get(id) else {
             continue;
         };
-        let dir = store.addons_dir().join(id);
+        let dir = store.addon_dir(id);
         for rel in &m.operations.assets {
             if replaced.get(id.as_str()).is_some_and(|r| r.replaces(rel)) {
                 continue;

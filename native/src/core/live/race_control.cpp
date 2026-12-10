@@ -58,7 +58,7 @@ void report(const lv::Snapshot &s)
 {
     uint64_t have = s.ses.have;
     bool status = false, sector = false;
-    for (uint32_t id = 0; id < SWOFTY_LIVE_MAX_CARS; id++)
+    for (uint32_t id = 0; id < swofty_core::capacity::VEHICLES; id++)
         if (s.present[id]) {
             status = status || (s.cars[id].have & SWOFTY_LIVE_HAVE_CLASS);
             sector = sector || (s.cars[id].have & SWOFTY_LIVE_HAVE_SECTOR);

@@ -111,8 +111,10 @@ inline Follow follow(const Loaded &loaded, std::string_view package, std::string
                 was + ", active was " + (active.empty() ? std::string("nothing") : std::string(active)) + ")"};
 }
 
-// Whether a session load of `mode` (a facts mode) follows its list with follow_grand_prix: every mode but a
-// Grand Prix (its own load reads the list), a career (its list is the career's) and a Time Trial (follow).
+// Whether a session load of `mode` (a facts mode, as facts::box_mode gives it) follows its list with follow_grand_prix:
+// every mode but a Grand Prix (its own load reads the list), a career (its list is the career's) and a Time Trial
+// (follow). An online career in a room whose addon set is known comes in as driver_career and does not; one outside
+// such a room comes in as online_career and follows its list, as another game mode does.
 inline bool follows_list(std::string_view mode)
 {
     return mode != "grand_prix" && mode != "driver_career" && mode != "my_team" && mode != "time_trial";

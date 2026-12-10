@@ -75,6 +75,14 @@
    "pattern": "E9 ?? ?? ?? ?? A5 E9 ?? ?? ?? ?? AF AE 33 5C",
    "note": "The bytes after the protector thunk's jmp are build-specific filler. On this build the thunk is 0x1434d38e0 (jmp to the .trace body 0x14ff0e730), the address the race-start family's own pattern resolves to; its rel32 callers 0x142a3cb0f/0x142a3f47c sit in the moved twins of the KB build's callers."
   },
+  "Game_RepairTimes_AddRepair_Thunk": {
+   "pattern": "E9 ?? ?? ?? ?? E9 E1 CA 13 01 E6 E9",
+   "note": "The bytes after the protector thunk's jmp are build-specific filler. The thunk is the call after mov edx, 0x10 in the body this build's Game_RepairTimes_QueueDamageRepairs_Thunk jumps to (KB 0x14e42a574); its jmp target runs the KB build's body. The pattern is this build's bytes, extended until it matches once."
+  },
+  "Game_RepairTimes_QueueDamageRepairs_Thunk": {
+   "pattern": "E9 ?? ?? ?? ?? 0F 87 12 BE 8B 01 BF",
+   "note": "The bytes after the protector thunk's jmp are build-specific filler. The thunk is the call target at +0x84 of this build's twin of Game_RepairTimesSystem_VSlot25 (relocations.py line-up, the same call as KB 0x142bf4ca4); its jmp target runs the KB build's body with other constants read from protected data. The pattern is this build's bytes, extended until it matches once."
+  },
   "Game_SaveMgr_RequestProfileSave_Thunk": {
    "pattern": "E9 ?? ?? ?? ?? 95 3F 47 6D CE D5 88",
    "note": "The bytes after the protector thunk's jmp are build-specific filler. The thunk is at the same place relative to its neighbours and its callers and vtable slots agree with the KB build."
@@ -1026,6 +1034,9 @@
   },
   "Car_Systems_Reset_Thunk": {
    "match": "0x4745080"
+  },
+  "Car_TerminalDamage_UpdateVehicle": {
+   "match": "0x2f18a20"
   },
   "Car_Tuning_SetChassisZCom": {
    "match": "0x46795b0"
@@ -4801,6 +4812,9 @@
   "Game_PitStopActionObserver_SetTransitionSequence": {
    "match": "0x3bc340"
   },
+  "Game_PitStopAction_FrontJackAndWingChange": {
+   "match": "0x3baa50"
+  },
   "Game_PitStopInstance_PlaySequence": {
    "match": "0x3b36e0"
   },
@@ -5029,6 +5043,9 @@
   "Game_Renderer_CreateRenderPasses": {
    "match": "0x3b1a140"
   },
+  "Game_RepairTimes_AddRepair_Thunk": {
+   "match": "0x2bf2790"
+  },
   "Game_RepairTimes_FadeIn": {
    "match": "0x2bf5930"
   },
@@ -5040,6 +5057,9 @@
   },
   "Game_RepairTimes_OnVehicleStatusFadeIn": {
    "match": "0x2bf5a30"
+  },
+  "Game_RepairTimes_QueueDamageRepairs_Thunk": {
+   "match": "0x2bf2480"
   },
   "Game_ReplayBuffer_WriteStats": {
    "match": "0x2fe1710"
@@ -8920,6 +8940,9 @@
   "Sess_Race_ComputeUnlapLapState": {
    "match": "0x35aab60"
   },
+  "Sess_Race_IsVehicleOutOrCriticallyDamaged": {
+   "match": "0x2f2b8a0"
+  },
   "Sess_Read_DeploymentPoints": {
    "match": "0x3631650"
   },
@@ -10579,11 +10602,29 @@
   "site_Car_LiveCarBuilt": {
    "match": "0x462c1d4"
   },
+  "site_Car_PhysicsPreAdvance_CarsAdvance": {
+   "match": "0x4644c5b"
+  },
+  "site_Car_PhysicsPreAdvance_TowStart": {
+   "match": "0x4643f3d"
+  },
   "site_Car_RegisterVehicleId": {
    "match": "0x462bea7"
   },
   "site_Car_SetupTuningApplied": {
    "match": "0xc14061"
+  },
+  "site_Car_TerminalDamage_MessageCheck": {
+   "match": "0x2f18d61"
+  },
+  "site_Car_TerminalDamage_RecordAppend": {
+   "match": "0x2f183a3"
+  },
+  "site_Car_TerminalDamage_SystemReady": {
+   "match": "0x7f23de"
+  },
+  "site_Car_TerminalDamage_SystemSize": {
+   "match": "0x7f23de"
   },
   "site_Car_UpgradeSectionApplyCall": {
    "match": "0x4745d15"

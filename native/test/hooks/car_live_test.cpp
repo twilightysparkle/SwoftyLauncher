@@ -936,6 +936,44 @@ static void player_facts_control()
     expect(moved && moved->player && moved->player->car == 1, "the player follows the controller when the human control moves");
 }
 
+static void player_facts_vehicle()
+{
+    namespace hk = swofty_core::hooks;
+    build_world();
+    Ops::bind(make_env());
+    hk::Facts f;
+    hk::player_facts::Cache cache;
+    f.session.emplace();
+    f.epoch = 1;
+    bool ready = false;
+    int asked = 0;
+    hk::player_facts::Identify identify = [&](uint32_t car, hk::Entrant &out) {
+        asked++;
+        if (!ready && car == 0)
+            return false;
+        out.vehicle = "someone.season/car_" + std::to_string(car);
+        return true;
+    };
+    auto first = hk::player_facts::sync<Ops>(cache, f, nullptr, identify);
+    expect(first && first->participants.size() == 3 && first->participants[0].vehicle.empty() &&
+               first->participants[1].vehicle == "someone.season/car_1",
+           "each participant carries the vehicle Identify reads; a car it can't read yet has none");
+    f.player = first->player;
+    f.participants = first->participants;
+    asked = 0;
+    auto waiting = hk::player_facts::sync<Ops>(cache, f, nullptr, identify);
+    expect(!waiting && asked == 1, "only the unread car is asked again, and nothing changes while it waits");
+    ready = true;
+    auto read = hk::player_facts::sync<Ops>(cache, f, nullptr, identify);
+    expect(read && read->player && read->player->vehicle == "someone.season/car_0" &&
+               read->participants[0].vehicle == "someone.season/car_0",
+           "once the car is read, the participants and the player carry its vehicle");
+    f.player = read->player;
+    f.participants = read->participants;
+    asked = 0;
+    expect(!hk::player_facts::sync<Ops>(cache, f, nullptr, identify) && asked == 0, "a read car is not asked again");
+}
+
 static void player_facts_sync()
 {
     namespace hk = swofty_core::hooks;
@@ -1129,6 +1167,7 @@ int main()
     replay_hold();
     player_facts_sync();
     player_facts_control();
+    player_facts_vehicle();
     if (fails) {
         printf("car_live_test: %d failure(s)\n", fails);
         return 1;

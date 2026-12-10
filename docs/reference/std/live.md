@@ -59,13 +59,15 @@ SWOFTY_ADDON()
 ```
 
 - **Header:** `swofty/live.hpp`, namespace `swofty::live`; host test fake `swofty/fake_live.hpp`
-- **Table:** the core export `SwoftyCoreLive` (`SwoftyLive`, table version 9 appends `driver_name_code`; version 8 appends `weather`; version 7 appends `driver_portrait`; version 6 appends `car_detail`; version 5 appends `tyre_icon_texture`; version 4 appends image access; version 2 adds `driver_name` and version 1 ends at `seq`; version 3 adds `team_badge_texture`); `SWOFTY_API_VERSION` is unchanged
+- **Table:** the core export `SwoftyCoreLive` (`SwoftyLive`, table version 10 appends `order` and `wide`; version 9 appends `driver_name_code`; version 8 appends `weather`; version 7 appends `driver_portrait`; version 6 appends `car_detail`; version 5 appends `tyre_icon_texture`; version 4 appends image access; version 2 adds `driver_name` and version 1 ends at `seq`; version 3 adds `team_badge_texture`); `SWOFTY_API_VERSION` is unchanged
 - **Feature:** `telemetry`, experimental, off by default (the live state is the memory source of std telemetry)
 - **Thread:** any thread; car/session calls copy the core's per-frame snapshot. Badge/name getters read the game's memory at the call; `tyre_icon_texture` resolves the snapshot's fitted visual compound through the loaded GameDB.
 
 ## What a call answers
 
 A car is the game's **vehicle id**, the slot of the game's vehicle table and the same index as `cars::live::Car::index()`. It is not the UDP participant index. The safety car is a vehicle too (`is_racer(c)` is false for it).
+
+**Large grids.** An addon that raises the grid can field up to `SWOFTY_LIVE_CARS` (64) vehicles. `live::max_cars` is 64, and on a core with table version 10 every `live::` call answers for every vehicle id below it: the calls go through the table's `wide()`, and `live::order()` and `live::road_order()` read the whole order through `order()`. The session's `order` and `road_order` arrays keep their 32 entries (the first 32 places, `classified` and `on_track` at most 32), while `cars` and `racers` count every car. The table `SwoftyCoreLive` returns is the one addons built before version 10 read: it answers for vehicle ids below `SWOFTY_LIVE_MAX_CARS` (32) only, and in a larger session it shows only those cars (their order and counts, and `player`, `watched` or `subject` is -1 and the fastest lap absent when that car's id is 32 or more). In every stock session it is unchanged. Positions and gaps are always the real ones, so a car of that view can be 45th.
 
 Every field has a bit in `have` that says the value was read this frame. A clear bit means the game did not give the value for that car, and the field is zero, never another car's value. Check `has()` before you draw a value.
 
@@ -266,9 +268,9 @@ typedef struct SwoftyLiveSession {
     char track_name[48];           // the game's internal track name
     float sector_end_m[8];
     uint32_t sector_count;
-    uint32_t order[32];            // vehicle ids by classification, `classified` of them
+    uint32_t order[32];            // vehicle ids by classification, `classified` of them (the first 32; live::order() for all)
     uint32_t classified;
-    uint32_t road_order[32];       // vehicle ids by distance covered, `on_track` of them
+    uint32_t road_order[32];       // vehicle ids by distance covered, `on_track` of them (the first 32)
     uint32_t on_track;
     // from the game's UDP packets (see "From the game's UDP packets")
     float time_left_s;             // SWOFTY_LIVE_SHAVE_TIME_LEFT

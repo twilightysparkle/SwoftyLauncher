@@ -76,7 +76,7 @@ pub(super) fn put_files(
             || (game.dir.join(rel).is_file() && !left_over(store, game, rel))
     };
     let (mut replaced, mut added, mut handling) = (0, 0, 0);
-    let addon_dir = |id: &str| store.addons_dir().join(id);
+    let addon_dir = |id: &str| store.addon_dir(id);
     let targets = handling::AddonTargets::new(handling_maps, &addon_dir);
     let edits = store.root.join("cache").join(crate::cache::ARCHIVES_DIR);
     for (_, (rel, mut src, origin)) in put {

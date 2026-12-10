@@ -258,9 +258,7 @@ impl Inputs {
         hash.unread(store, game, &order, planner.erp_ops(), &resolve)?;
         let std_index = loader_dir()
             .is_some()
-            .then(|| {
-                crate::stdlib::index::Index::plan(profile, run.order, run.addons, std16, &store.addons_dir())
-            })
+            .then(|| crate::stdlib::index::Index::plan(profile, run.order, run.addons, std16, addon_dir))
             .flatten();
         if let Some(placed) = &std_index {
             hash.update(crate::stdlib::index::Index::stamp(placed)?);

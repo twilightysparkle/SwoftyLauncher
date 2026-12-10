@@ -1413,7 +1413,7 @@ for mode in packed packed_never packed_plain; do
         ;;
     packed_never)
         once "packed_never: the window pass still defers" '\[bind\] summary build=ea pass=window resolved=[0-9]+ deferred=[1-9][0-9]* unresolved=[0-9]+ total=[0-9]+'
-        once "packed_never: the retries start" '\[core\] bindings: [1-9][0-9]* binding\(s\) and [1-9] setup\(s\) still wait for their code to decrypt; retrying every 1000 ms, 8 time\(s\), then they fail closed'
+        once "packed_never: the retries start" '\[core\] bindings: [1-9][0-9]* binding\(s\) and [1-9][0-9]* setup\(s\) still wait for their code to decrypt; retrying every 1000 ms, 8 time\(s\), then they fail closed'
         once "packed_never: the last retry reports nothing deferred" '\[bind\] summary build=ea pass=stage:8 resolved=[0-9]+ deferred=0 unresolved=[0-9]+ total=[0-9]+'
         once "packed_never: a scanned binding fails closed with its reason" '\[bind\] id=FeHome_Handle_Command build=ea pass=stage:8 result=unresolved method=- matches=- rva=- match=- verified=- reason="code section \.xtls reads encrypted \(entropy 7\.[5-9][0-9]\); still so at the last retry, so it fails closed" site=- site_bytes=""[[:space:]]*$'
         once "packed_never: a hinted binding fails closed with 32 bytes at its hint" '\[bind\] id=wine-test:Fake_Stage_Wrap build=ea pass=stage:8 result=unresolved method=- matches=- rva=- match=- verified=- reason="code section \.xtls reads encrypted \(entropy 7\.[5-9][0-9]\); still so at the last retry, so it fails closed" site=0x[0-9a-f]+ site_bytes="[0-9A-F]{2}( [0-9A-F]{2}){31}"'

@@ -6,6 +6,7 @@
 #include "core/hooks/dispatch.hpp"
 #include "core/hooks/game_point.hpp"
 #include "core/hooks/payloads.hpp"
+#include "core/runtime/settings_logic.hpp"
 #include "core/services/services.hpp"
 #include "../sdk_payloads.h"
 
@@ -480,6 +481,55 @@ static void test_addon_points()
     expect(t.drop_module(0) == 0, "drop_module ignores module 0");
 }
 
+// The core names a caller as hooks.cpp caller does: settings_addon (settings.cpp owner_of over settings_logic.hpp's
+// dll_owner), else the DLL's own file name.
+static void test_plugin_points()
+{
+    namespace sm = runtime::settings_model;
+    lines.clear();
+    Table t(platform());
+    t.declare_core();
+    std::vector<sm::AddonSettings> addons(1);
+    addons[0].id = "swofty.career-editor";
+    addons[0].dlls = {L"career_editor.dll"};
+    json::Value list;
+    json::parse(R"(["addons/swofty.career-editor/native/career_editor.dll", "addons/example.session/session_plugin.dll",
+                   "addons/other.folder/Career_Editor.dll"])",
+                list);
+    auto ascii = [](const std::string &s) { return std::wstring(s.begin(), s.end()); };
+    std::vector<sm::Plugin> plugins = sm::placed_plugins(list, addons, ascii);
+    auto name = [&](const std::wstring &dll) {
+        std::string plugin;
+        int i = sm::dll_owner(addons, plugins, dll, plugin);
+        std::string id = i >= 0 ? addons[i].id : plugin;
+        return id.empty() ? std::string(dll.begin(), dll.end()) : id;
+    };
+    const std::wstring session = L"session_plugin.dll", editor = L"career_editor.dll", stray = L"stray.dll";
+    expect(plugins.size() == 1 && name(session) == "example.session" && name(L"SESSION_PLUGIN.DLL") == "example.session",
+           "a DLL only settings.json's plugins place is named by its addon folder");
+    expect(name(editor) == "swofty.career-editor",
+           "a DLL an addon lists keeps that addon's id, whatever folder a plugins entry puts it in");
+    expect(t.define(name(session), "example.session.message", 1, SWOFTY_POINT_NOTIFY, true, "[]") == SWOFTY_ASSET_OK &&
+               logged("[events] define example.session.message (notify, payload v1) by example.session -> ok"),
+           "a plugin defines an event under its addon folder's id");
+    expect(t.define(name(session), "example.session.hold", 1, SWOFTY_POINT_CANCEL, false, "") == SWOFTY_ASSET_OK,
+           "and a hook point");
+    Tag heard{"heard"};
+    uint32_t tok = 0;
+    t.attach(name(editor), "example.session.message", SWOFTY_PHASE_AFTER, 0, "", record, &heard, &tok);
+    Payload pl{sizeof pl, 1, 0};
+    calls.clear();
+    expect(t.fire(name(session), "example.session.message", &pl, nullptr) == SWOFTY_ASSET_OK && joined() == "heard",
+           "the plugin fires it and an addon's handler hears it");
+    lines.clear();
+    expect(t.define(name(stray), "example.session.other", 1, SWOFTY_POINT_NOTIFY, true, "[]") == SWOFTY_ASSET_INVALID &&
+               logged("define example.session.other by stray.dll refused: an addon defines points under its own id "
+                      "(stray.dll.*)"),
+           "a DLL neither an addon nor a plugins entry names is still refused outside its own file name");
+    expect(t.fire(name(stray), "example.session.message", &pl, nullptr) == SWOFTY_ASSET_INVALID,
+           "and can't fire the plugin's event");
+}
+
 static void test_log_lines()
 {
     lines.clear();
@@ -809,6 +859,7 @@ int main()
     test_context();
     test_faults();
     test_addon_points();
+    test_plugin_points();
     test_log_lines();
     test_game_point();
     test_services();

@@ -329,7 +329,7 @@ static void test_tower_leaves()
     swofty::fake::Hud core;
     hud::Leaves L{"view_model_data.hud_tt_"};
     tm_::TowerLeaves leaves(L);
-    CHECK(L.size() == 18 + 24 + 22 * (22 + 24));
+    CHECK(L.size() == 20 + 24 + 22 * (22 + 24));
     tm_::Session s;
     s.type = 15;
     s.header = tm_::Session::safety_car;
@@ -348,6 +348,7 @@ static void test_tower_leaves()
     CHECK(core.number("view_model_data.hud_tt_r00_c00") == 1 && core.number("view_model_data.hud_tt_r00_c01") == 0);
     CHECK(core.number("view_model_data.hud_tt_c03_row") == 3);
     CHECK(core.text("view_model_data.hud_tt_r01_tyre") == "M" && core.number("view_model_data.hud_tt_r01_tM") == 1);
+    CHECK(core.number("view_model_data.hud_tt_start") == 0 && core.number("view_model_data.hud_tt_count") == 6);
     core.clear();
     leaves.publish(t);
     CHECK(L.flush() == 0);
@@ -357,8 +358,34 @@ static void test_tower_leaves()
     CHECK(L.flush() == 3);
 }
 
+static void test_tower_leaves_large_grid()
+{
+    swofty::fake::Hud core;
+    hud::Leaves L{"view_model_data.hud_tt_"};
+    tm_::TowerLeaves leaves(L, 24, tm_::max_cars);
+    CHECK(L.size() == 20 + 64 + 24 * (22 + 64));
+    tm_::Session s;
+    s.type = 15;
+    tm_::Config cfg;
+    cfg.mode = tm_::Config::Mode::full;
+    std::vector<tm_::Car> order;
+    for (int i = 0; i < 60; i++)
+        order.push_back(car(i, i + 1, 3, i * 1000, i * 1000));
+    tm_::Tower t;
+    t.update(s, order, 50, 0, cfg);
+    leaves.publish(t);
+    L.flush();
+    CHECK(core.number("view_model_data.hud_tt_rows") == 24 && core.number("view_model_data.hud_tt_start") == 36);
+    CHECK(core.number("view_model_data.hud_tt_count") == 60);
+    CHECK(core.number("view_model_data.hud_tt_r14_vid") == 50 && core.number("view_model_data.hud_tt_r14_me") == 1);
+    CHECK(core.number("view_model_data.hud_tt_r14_c50") == 1 && core.number("view_model_data.hud_tt_c50_row") == 14);
+    CHECK(core.number("view_model_data.hud_tt_c10_row") == -1 && core.number("view_model_data.hud_tt_c63_row") == -1);
+    CHECK(core.text("view_model_data.hud_tt_r23_pos") == "60");
+}
+
 int main()
 {
+    test_tower_leaves_large_grid();
     test_leaves_v2();
     test_groups();
     test_v1_fallback_and_old_core();

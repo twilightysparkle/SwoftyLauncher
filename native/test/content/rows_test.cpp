@@ -745,6 +745,12 @@ int main(int argc, char **argv)
     if (argc > 1)
         virtual_list_tests(argv[1]);
     if (argc > 1)
+        composed_pin_tests(argv[1]);
+    if (argc > 1)
+        composed_list_tests(argv[1]);
+    if (argc > 1)
+        marked_piece_tests(argv[1]);
+    if (argc > 1)
         setup_mode_cap_tests(argv[1]);
     if (argc > 1)
         late_write_tests(argv[1]);

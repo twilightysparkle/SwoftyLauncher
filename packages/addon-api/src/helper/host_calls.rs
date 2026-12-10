@@ -25,6 +25,7 @@ pub enum HostCall {
     SaveDir,
     ProfileTracks,
     ProfileHeads,
+    User,
     Addons,
     InstallAddon { path: PathBuf },
     SetAddonEnabled { id: String, on: bool },

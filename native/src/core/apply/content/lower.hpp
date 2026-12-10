@@ -772,14 +772,23 @@ inline box_world::Own own_world_of(const Value &rec)
     return own;
 }
 
+// Whether a content.package world block gets its season and branding row without SWOFTY_BOX_OWN_WORLDS: it names a
+// season or a branding block (one with a name only is a world and nothing else, which waits for the flag).
+inline bool season_without_archive(const Value &world)
+{
+    return world.is_object() && (world["season"].is_string() || world["branding"].is_object());
+}
+
 // The rows of a box that names its world (box_world.hpp, choose_named): the shared season with an id from the
 // content.package.season pool (keyed world:<season>), the season on every seasons list that holds the list's
 // season, a layer row for the box's setup mode and that season whose worldAssetGroup and worldEri name the box's
 // world, a branding row with the record's timing tower logo when it has a branding block, and the season on the list
-// row. A later box that names the same season adds no rows and takes the season.
+// row. A later box that names the same season adds no rows and takes the season. archive false (SWOFTY_BOX_OWN_WORLDS
+// off): the layer row keeps the world of the row it copies and no track folder is looked at, so the box gets its
+// season and branding row on the stock world.
 inline void lower_named_world(const std::string &id, const Value &rec, const std::string &mode, std::size_t teams,
                               const std::string &list_from, Value &row, const Read &read, const StatIds &stat, Plan &plan,
-                              const box_world::WorldTracks *tracks)
+                              const box_world::WorldTracks *tracks, bool archive = true)
 {
     namespace bw = box_world;
     bw::Own own = own_world_of(rec);
@@ -815,14 +824,16 @@ inline void lower_named_world(const std::string &id, const Value &rec, const std
         for (auto &r : c.appends)
             push_op(plan, append_op(r, "seasons", c.season));
     }
-    if (c.new_layer)
+    if (c.new_layer) {
+        Value layer = Value::object(
+            {{"_metadata_", c.layer}, {"statId", std::to_string(*layer_id)}, {"game_setup_modes", mode}, {"seasons", c.season}});
+        if (archive) {
+            layer["worldAssetGroup"] = bw::world_group(c.name);
+            layer["worldEri"] = bw::world_eri(c.name);
+        }
         push_row(plan, bw::LAYERS, std::string(bw::LAYERS) + "." + bw::LAYER_ROW + "[_metadata_=" + c.from_layer + "]",
-                 Value::object({{"_metadata_", c.layer},
-                                {"statId", std::to_string(*layer_id)},
-                                {"game_setup_modes", mode},
-                                {"seasons", c.season},
-                                {"worldAssetGroup", bw::world_group(c.name)},
-                                {"worldEri", bw::world_eri(c.name)}}));
+                 std::move(layer));
+    }
     if (c.new_branding) {
         const Value &b = rec["world"]["branding"];
         Value set = Value::object({{"_metadata_", c.branding},
@@ -833,12 +844,16 @@ inline void lower_named_world(const std::string &id, const Value &rec, const std
             set["timing_tower_logo_texture_path"] = std::string(b["timing_tower_logo"].as_string());
         if (b["broadcast_show_f1_logo"].is_bool())
             set["broadcast_show_f1_logo"] = std::string(b["broadcast_show_f1_logo"].as_bool() ? "True" : "False");
+        if (b["team_select_title"].is_string())
+            set["team_select_mini_title"] = std::string(b["team_select_title"].as_string());
         push_row(plan, bw::BRANDING, std::string(bw::BRANDING) + "." + bw::BRANDING_ROW + "[_metadata_=" + c.from_branding + "]",
                  std::move(set));
     }
     row["season"] = c.season;
     std::string where;
-    if (!c.checked) {
+    if (!archive) {
+        where = "on " + c.from_layer + "'s world (SWOFTY_BOX_OWN_WORLDS=1 loads " + c.name + ")";
+    } else if (!c.checked) {
         where = "the track folders were not looked at";
     } else {
         for (auto &t : c.tracks)
@@ -848,9 +863,9 @@ inline void lower_named_world(const std::string &id, const Value &rec, const std
     std::string season_part =
         c.new_season ? " (statId " + std::to_string(*season_id) + ", " + std::to_string(c.appends.size()) + " season lists)"
                      : std::string(" (shared, made by an earlier box)");
-    std::string layer_part =
-        c.new_layer ? " (from " + c.from_layer + ", statId " + std::to_string(*layer_id) + ", " + bw::world_eri(c.name) + ")"
-                    : std::string(" (shared)");
+    std::string layer_part = c.new_layer ? " (from " + c.from_layer + ", statId " + std::to_string(*layer_id) +
+                                               (archive ? ", " + bw::world_eri(c.name) : std::string()) + ")"
+                                         : std::string(" (shared)");
     std::string branding_part;
     if (!c.branding.empty())
         branding_part = ", branding " + c.branding +
@@ -862,11 +877,13 @@ inline void lower_named_world(const std::string &id, const Value &rec, const std
 
 // box_worlds: give a box with more teams than its world has garages a world of its own (box_world.hpp). own_worlds
 // (SWOFTY_BOX_OWN_WORLDS=1): a box whose record names a world gets that one instead (lower_named_world); tracks lists
-// the track folders that hold it.
+// the track folders that hold it. Without it a record whose world names a season or branding block gets those on the
+// stock world (season_without_archive). piece: a virtual list only composed lists read (boot.hpp, composed_pieces),
+// which takes no scenario, category value or leaderboard.
 inline void lower_package(const std::string &id, const Value &rec, const Lookup &lookup, Plan &plan, const StatIds &stat = {},
                           const PersonMap *wear = nullptr, const Read &read = {}, const ConstructorTeams *constructors = nullptr,
                           const Dropped *dropped = nullptr, bool box_worlds = false, bool own_worlds = false,
-                          const box_world::WorldTracks *tracks = nullptr)
+                          const box_world::WorldTracks *tracks = nullptr, bool piece = false)
 {
     plan.owner = addon_of(id);
     if (std::string gone = dropped_ref(rec, dropped); !gone.empty()) {
@@ -959,7 +976,7 @@ inline void lower_package(const std::string &id, const Value &rec, const Lookup 
         for (auto &[field, value] : *db["entrant_list_set"].if_object())
             row[field] = value;
     std::optional<int64_t> board_id;
-    std::optional<Board> board = board_of(id, rec);
+    std::optional<Board> board = piece ? std::nullopt : board_of(id, rec);
     if (board) {
         row["leaderboard"] = board->label;
         std::string at = std::string(LEADERBOARD_ROWS) + "[_metadata_=" + board->label + "]";
@@ -977,8 +994,9 @@ inline void lower_package(const std::string &id, const Value &rec, const Lookup 
     bool virt = rec["virtual_list"].is_bool() && rec["virtual_list"].as_bool();
     if (virt)
         plan.virtual_lists.push_back(list);
-    if (box_worlds && own_worlds && !virt && rec["world"].is_object())
-        lower_named_world(id, rec, mode, teams.size(), list_from, row, read, stat, plan, tracks);
+    if (box_worlds && !virt && rec["world"].is_object() && (own_worlds || season_without_archive(rec["world"])))
+        lower_named_world(id, rec, mode, teams.size(), list_from, row, read, stat, plan, own_worlds ? tracks : nullptr,
+                          own_worlds);
     const Value &listed = row;
     bool named = listed["season"].is_string() && listed["season"].as_string().rfind("swofty_world_", 0) == 0;
     if (box_worlds && !virt && mode == box_world::SETUP_MODE && !named)
@@ -1029,19 +1047,22 @@ inline void lower_package(const std::string &id, const Value &rec, const Lookup 
         plan.lines.push_back("content.package " + id + ": entrant list " + list + " has " + std::to_string(slot) + " entrants; " +
                              list_from + " holds " + std::to_string(*list_rows) + ", the rest are left out");
     }
-    Value scenario =
-        Value::object({{"_metadata_", list}, {"display_name", title}, {"entrant_list", list}, {"game_setup_mode", mode}});
-    auto scenario_id = stat_of(stat, SCENARIO_IDS, id, scenario_pin);
-    if (scenario_id)
-        scenario["statId"] = std::to_string(*scenario_id);
-    push_row(plan, "game_setup.scenarios", std::string(SCENARIOS) + "[_metadata_=f1]", std::move(scenario));
-    std::string category_tag = title;
-    if (title.rfind("lng_", 0) != 0) {
-        category_tag = title_tag(list);
-        plan.texts.emplace_back(category_tag, title);
+    std::optional<int64_t> scenario_id;
+    if (!piece) {
+        Value scenario =
+            Value::object({{"_metadata_", list}, {"display_name", title}, {"entrant_list", list}, {"game_setup_mode", mode}});
+        scenario_id = stat_of(stat, SCENARIO_IDS, id, scenario_pin);
+        if (scenario_id)
+            scenario["statId"] = std::to_string(*scenario_id);
+        push_row(plan, "game_setup.scenarios", std::string(SCENARIOS) + "[_metadata_=f1]", std::move(scenario));
+        std::string category_tag = title;
+        if (title.rfind("lng_", 0) != 0) {
+            category_tag = title_tag(list);
+            plan.texts.emplace_back(category_tag, title);
+        }
+        push_row(plan, CATEGORY, std::string(CATEGORY) + ".value[_metadata_=f1_2025]",
+                 Value::object({{"_metadata_", list}, {"game_value", list}, {"loc_tag", category_tag}}));
     }
-    push_row(plan, CATEGORY, std::string(CATEGORY) + ".value[_metadata_=f1_2025]",
-             Value::object({{"_metadata_", list}, {"game_value", list}, {"loc_tag", category_tag}}));
     for (const char *field : {"entrant_lists", "selectable_entrant_lists"})
         if (!virt)
             push_op(plan, append_op(std::string(SETUP_ROW) + "[_metadata_=" + mode + "]", field, list));
@@ -1064,7 +1085,8 @@ inline void lower_package(const std::string &id, const Value &rec, const Lookup 
         (list_id ? ", stat id " + std::to_string(*list_id) : std::string()) +
         (board ? ", leaderboard " + board->label + (board_id ? " (stat id " + std::to_string(*board_id) + ")" : std::string())
                : std::string()) +
-        (scenario_id ? ", scenario stat id " + std::to_string(*scenario_id) : std::string()));
+        (scenario_id ? ", scenario stat id " + std::to_string(*scenario_id) : std::string()) +
+        (piece ? ", a piece of a composed list (no scenario, category value or leaderboard)" : std::string()));
 }
 
 using BaseImage = std::function<std::string(const std::string &package)>;

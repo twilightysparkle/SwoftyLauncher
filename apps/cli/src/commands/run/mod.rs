@@ -60,6 +60,10 @@ pub struct RunArgs {
         help = "Build and install the profile (database, tracks) before the game starts, and roll it back when it exits"
     )]
     apply: bool,
+    #[arg(long, hide = true, requires_all = ["apply", "tool_job"], conflicts_with_all = ["steam_command", "restart", "via_ea"])]
+    tool_content: Option<String>,
+    #[arg(long, hide = true, requires = "tool_content")]
+    tool_job: Option<String>,
     #[arg(long, help = crate::commands::cli::GAME_HELP)]
     game: Option<PathBuf>,
     #[arg(

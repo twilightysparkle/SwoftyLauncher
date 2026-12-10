@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -32,10 +33,48 @@ inline bool has_race_seat(const std::vector<Row> &rows, uint32_t team)
     return false;
 }
 
+inline bool any_race_seat(const std::vector<Row> &rows)
+{
+    for (const Row &r : rows)
+        if (race_seat(r))
+            return true;
+    return false;
+}
+
+// A season change's moves pass calls the slot assignment once per move, on one context, in a quick run. Whether its
+// entrant rows are the seat table is decided at the pass's first call and held for the whole pass: a pass that starts
+// with no team seated (the game released every driver before its moves) never skips, though its own moves seat teams
+// as it goes.
+struct Pass {
+    uintptr_t ctx = 0;
+    uint64_t last_ms = 0;
+    bool started = false;
+    bool table = false;
+};
+
+constexpr uint64_t PASS_GAP_MS = 5000;
+
+inline bool begins(const Pass &p, uintptr_t ctx, uint64_t now_ms)
+{
+    return !p.started || ctx != p.ctx || now_ms < p.last_ms || now_ms - p.last_ms > PASS_GAP_MS;
+}
+
+inline bool table_for(Pass &p, uintptr_t ctx, uint64_t now_ms, const std::vector<Row> &rows, bool &began)
+{
+    began = begins(p, ctx, now_ms);
+    if (began) {
+        p.ctx = ctx;
+        p.started = true;
+        p.table = any_race_seat(rows);
+    }
+    p.last_ms = now_ms;
+    return p.table;
+}
+
 inline bool skip(const std::vector<Row> &rows, uint32_t team_key)
 {
     uint32_t team = team_of(team_key);
-    return team != NO_TEAM && !rows.empty() && !has_race_seat(rows, team);
+    return team != NO_TEAM && any_race_seat(rows) && !has_race_seat(rows, team);
 }
 
 }

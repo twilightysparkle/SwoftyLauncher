@@ -8,6 +8,7 @@ pub enum Tab {
     Home,
     Library,
     Discover,
+    Tools,
     /// The custom levels of a game that has them; not one of F1 25's tabs.
     Levels,
     Online,
@@ -17,11 +18,21 @@ pub enum Tab {
 impl Tab {
     pub const ALL: [Tab; 5] = [Tab::Home, Tab::Library, Tab::Discover, Tab::Online, Tab::Store];
 
+    pub const WITH_TOOLS: [Tab; 6] = [
+        Tab::Home,
+        Tab::Library,
+        Tab::Discover,
+        Tab::Tools,
+        Tab::Online,
+        Tab::Store,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Home => tr("Home"),
             Self::Library => tr("Library"),
             Self::Discover => tr("Discover"),
+            Self::Tools => tr("Tools"),
             Self::Levels => tr("Levels"),
             Self::Online => tr("Online"),
             Self::Store => tr("Donate"),
@@ -33,6 +44,7 @@ impl Tab {
             Self::Home => IconName::Newspaper,
             Self::Library => IconName::Puzzle,
             Self::Discover => IconName::PackageSearch,
+            Self::Tools => IconName::Wrench,
             Self::Levels => IconName::ChefHat,
             Self::Online => IconName::Trophy,
             Self::Store => IconName::Heart,
@@ -43,7 +55,7 @@ impl Tab {
         match self {
             Self::Home => p.tab_home,
             Self::Library => p.tab_library,
-            Self::Discover => p.tab_discover,
+            Self::Discover | Self::Tools => p.tab_discover,
             Self::Levels => p.tab_levels,
             Self::Online => p.tab_trial,
             Self::Store => p.tab_store,
@@ -55,6 +67,7 @@ impl Tab {
             Self::Home => Page::News,
             Self::Library => Page::Addons,
             Self::Discover => Page::Browser,
+            Self::Tools => Page::Tools,
             Self::Levels => Page::Levels,
             Self::Online => Page::Online,
             Self::Store => Page::Store,
@@ -91,7 +104,8 @@ impl Page {
             Self::Levels => Some(Tab::Levels),
             Self::Online | Self::Multiplayer | Self::Coop | Self::Moderation => Some(Tab::Online),
             Self::Store => Some(Tab::Store),
-            Self::Settings | Self::Tools => None,
+            Self::Settings => None,
+            Self::Tools => Some(Tab::Tools),
             Self::Addons
             | Self::Shaders
             | Self::Downloads
@@ -99,6 +113,13 @@ impl Page {
             | Self::Careers
             | Self::Database
             | Self::Section(_) => Some(Tab::Library),
+        }
+    }
+
+    pub fn tab_with_tools(self, installed: bool) -> Option<Tab> {
+        match self {
+            Self::Tools if !installed => Some(Tab::Discover),
+            page => page.tab(),
         }
     }
 
@@ -256,13 +277,23 @@ mod tests {
         assert_eq!(Page::Multiplayer.tab(), Some(Tab::Online));
         assert_eq!(Page::Moderation.tab(), Some(Tab::Online));
         assert_eq!(Page::Settings.tab(), None);
-        assert_eq!(Page::Tools.tab(), None);
+        assert_eq!(Page::Tools.tab(), Some(Tab::Tools));
         for tab in Tab::ALL {
             assert_eq!(tab.home().tab(), Some(tab));
         }
         assert_eq!(Page::Levels.tab(), Some(Tab::Levels));
         assert!(Tab::Levels.home() == Page::Levels);
         assert!(!Tab::ALL.contains(&Tab::Levels), "F1 25 has no Levels tab");
+    }
+
+    #[test]
+    fn tools_keeps_its_page_when_the_first_or_last_install_changes_its_tab() {
+        assert_eq!(Page::Tools.tab_with_tools(false), Some(Tab::Discover));
+        assert_eq!(Page::Tools.tab_with_tools(true), Some(Tab::Tools));
+        assert_eq!(Page::Modpacks.tab_with_tools(true), Some(Tab::Discover));
+        assert!(Tab::Tools.home() == Page::Tools);
+        assert!(!Tab::ALL.contains(&Tab::Tools));
+        assert_eq!(&Tab::WITH_TOOLS[2..4], &[Tab::Discover, Tab::Tools]);
     }
 
     #[test]

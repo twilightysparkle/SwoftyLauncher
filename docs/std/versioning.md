@@ -268,7 +268,7 @@ Every registry, hook point, service and table field has a status. The SDK keeps 
 { "status": "superseded", "since": "1.6.0", "superseded": "1.9.0", "by": "career.season@2" }
 ```
 
-- **experimental:** on for an addon that lists the feature in `experimental_features` in `swofty.json`. Its shape can change before it's stable, and the docs mark it. Once stable, it follows every rule on this page.
+- **experimental:** on for every addon, like a stable one: an addon's records apply without it listing anything (a few also wait on a switch their docs name, such as `SWOFTY_BOX_UI=1`). Its shape can change before it's stable, and the docs mark it. Once stable, it follows every rule on this page. The `feature` names the experiment. Don't list it in `experimental_features` in `swofty.json`: that list names only the core's experimental engines ([manifest](/reference/addons/manifest#looks)), and the launcher skips an addon that lists a value it doesn't know ("it needs a newer Swofty Launcher").
 - **stable:** the rules on this page apply.
 - **superseded:** a newer version or a better way exists. The old one keeps working, with no warning to players. The docs point to the newer one.
 
@@ -285,11 +285,6 @@ An addon that uses an experimental API can be published on the Addon Browser. Th
 
 - **Its shape is kept.** Any experimental shape a published addon uses is kept, with an adapter, at the next release, even when the API changes.
 - **The release check runs it.** Every release runs the published addons that use experimental APIs, and tells their authors when a shape they use changed.
-
-```json
-// swofty.json of a published addon that uses an experimental registry
-{ "id": "tails.team-names", "experimental_features": ["registry_team_identity"] }
-```
 
 ## ABI and table versions
 

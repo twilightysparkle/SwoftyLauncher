@@ -26,6 +26,7 @@ pub struct Store {
     pub root: PathBuf,
     builtins: Arc<[Builtin]>,
     helpers: Arc<Helpers>,
+    tool_content: Option<crate::tools::content::Revision>,
 }
 
 impl Store {
@@ -34,12 +35,34 @@ impl Store {
             root: root.into(),
             builtins: Arc::new([]),
             helpers: Arc::default(),
+            tool_content: None,
         }
     }
 
     pub fn with_builtins(mut self, builtins: Vec<Builtin>) -> Self {
         self.builtins = builtins.into();
         self
+    }
+
+    /// Mounts a staged Tool export for this build process only.
+    pub fn with_tool_content(mut self, revision: &str) -> Result<Self> {
+        self.tool_content = Some(crate::tools::content::Revision::load(&self.root, revision)?);
+        Ok(self)
+    }
+
+    pub fn has_tool_content(&self) -> bool {
+        self.tool_content.is_some()
+    }
+
+    pub(crate) fn is_tool_content(&self, id: &str) -> bool {
+        self.tool_content.as_ref().is_some_and(|tool| tool.addon_id == id)
+    }
+
+    pub fn addon_dir(&self, id: &str) -> PathBuf {
+        match &self.tool_content {
+            Some(tool) if tool.addon_id == id => tool.source(&self.root),
+            _ => self.addons_dir().join(id),
+        }
     }
 
     pub fn builtins(&self) -> &[Builtin] {

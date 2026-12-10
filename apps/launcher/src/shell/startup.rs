@@ -139,7 +139,7 @@ impl Shell {
             levels: crate::features::levels::Levels::new(window, cx),
             modpacks: crate::features::modpacks::Modpacks::started(&root),
             shaders,
-            tools: Default::default(),
+            tools: crate::features::tools::Carousel::new(&root),
             settings: Default::default(),
             ads,
             game: crate::shell::probe::GameWatch::new(),

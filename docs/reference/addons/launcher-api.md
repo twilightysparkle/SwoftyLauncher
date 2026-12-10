@@ -240,6 +240,7 @@ The smaller helper is in [Your first addon](./first-addon).
   - **[Folders](./launcher-api/host-calls#folders)**: `game_dir`, `addon_game_dir`, `steam_save_dir` (1.0.10), `save_dir` (1.9.29).
   - **[Game status](./launcher-api/host-calls#game-status)**: `game_status` (1.0.10).
   - **[Profile tracks](./launcher-api/host-calls#profile-tracks)** (1.0.12) and **[profile heads](./launcher-api/host-calls#profile-heads)** (1.5.12). {#profile-heads}
+  - **[Signed-in user](./launcher-api/host-calls#user)** (1.10.134): `user` (public `id`, `name`, `avatar_url`).
   - **[Managing addons](./launcher-api/host-calls#managing-addons)**: `addons`, `install_addon`, `set_addon_enabled`, `remove_addon`, `move_addon` (1.3.0), and `AddonBuilder`.
 - **[Views](./launcher-api/views)**: the page a section shows. {#views}
   - **Bodies**: `list`, `empty`, `blocks`.

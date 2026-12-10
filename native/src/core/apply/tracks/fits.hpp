@@ -4,6 +4,8 @@
 #include "core/apply/tracks/base.hpp"
 #include "core/apply/tracks/facts_file.hpp"
 
+#include "swofty_api.h"
+
 #include <swofty/json.hpp>
 
 #include <algorithm>
@@ -33,8 +35,11 @@ enum class Mode { grand_prix, time_trial };
 
 inline const char *mode_name(Mode m) { return m == Mode::time_trial ? "time_trial" : "grand_prix"; }
 
+// A car's AI: its package's AI folder and its asset (the ai.asset_data row's label), and data, the folder/asset its
+// row reads the track AI data from (ai_data_of), empty when the row says nothing.
 struct Car {
     std::string team, folder, asset;
+    std::string data = {};
 };
 
 struct BoxInfo {
@@ -52,6 +57,9 @@ struct BoxInfo {
     std::string own_world;
     bool world_checked = false;
     std::vector<std::string> world_tracks;
+    // Whether the live database holds a package folder's AI difficulties at a track (live_difficulties); empty when
+    // the box was not read from the game.
+    std::function<bool(const std::string &folder, const std::string &code)> difficulties;
 };
 
 enum class Rule { none, time_trial, world, grid, ai, difficulties, offered, garages, career_only };
@@ -195,10 +203,11 @@ inline Fit fits(const BoxInfo &box, const BaseTrack &track, Mode mode, const Fac
             f.no_facts.push_back("the AI folder of " + car.team);
             continue;
         }
-        std::string folder = car.folder + "/" + car.asset;
+        std::string folder = car.data.empty() ? car.folder + "/" + car.asset : car.data;
         if (tf->has_ai && !facts_has(tf->ai, folder))
             return fail(f, Rule::ai, 0, 0, car.team, "no AI data for " + folder + " (" + car.team + ")");
-        if (tf->has_difficulties && !facts_has(tf->ai_difficulties, car.folder))
+        if (tf->has_difficulties && !facts_has(tf->ai_difficulties, car.folder) &&
+            !(box.difficulties && box.difficulties(car.folder, track.code)))
             return fail(f, Rule::difficulties, 0, 0, car.folder, "no ai_track_difficulties for " + car.folder);
     }
     if (!tf->has_ai && !box.ai.empty())
@@ -271,6 +280,41 @@ using TextRead = std::function<std::optional<std::string>(const std::string &pat
 using CellRead =
     std::function<std::optional<int64_t>(const std::string &table, const std::string &label, const std::string &field)>;
 
+using IntRead = std::function<std::optional<int64_t>(const std::string &key)>;
+using RowFind = std::function<std::optional<uint64_t>(const std::string &table, const std::string &label)>;
+
+struct ListDb {
+    TextRead text;
+    IntRead integer;
+    RowFind row;
+    // True when the database holds the record, whatever its type (the AI difficulty fields are number lists).
+    std::function<bool(const std::string &key)> has;
+};
+
+// Whether a record is in the database, from the core's db get answer: get reads no number lists, so such a record
+// answers SWOFTY_ASSET_UNAVAILABLE while the database is up; a missing record answers SWOFTY_ASSET_INVALID.
+inline bool record_present(int answer, bool db_up)
+{
+    return answer == SWOFTY_ASSET_OK || (answer == SWOFTY_ASSET_UNAVAILABLE && db_up);
+}
+
+// A row by index, the path the game itself reads (<table>.<row>_<i>): rows the core or an addon adds have no
+// [_metadata_=...] key.
+inline std::string db_row_path(const char *table, const char *row, uint64_t index)
+{
+    return std::string(table) + "." + row + "_" + std::to_string(index);
+}
+
+inline constexpr const char *DB_LIST_TABLE = "entrants.entrant_lists";
+
+inline std::optional<std::string> list_row(const ListDb &db, const std::string &list)
+{
+    auto i = db.row ? db.row(DB_LIST_TABLE, list) : std::nullopt;
+    if (!i)
+        return std::nullopt;
+    return db_row_path(DB_LIST_TABLE, "entrant_list", *i);
+}
+
 inline constexpr const char *DB_VEHICLES = "entrants.vehicles.vehicle";
 inline constexpr const char *DB_SETUP_MODES = "game_setup.game_setup_modes";
 
@@ -285,7 +329,6 @@ inline int setup_mode_stat_of(const CellRead &read, const std::string &setup_mod
 }
 
 inline constexpr const char *DB_PACKAGES = "entrants.vehicles.vehicle_packages.vehicle_package";
-inline constexpr const char *DB_LISTS = "entrants.entrant_lists.entrant_list";
 
 inline std::string ref_key(std::string_view id)
 {
@@ -312,7 +355,55 @@ inline std::string db_text(const TextRead &read, const std::string &path)
 
 // One team's car: its vehicle record's package folder and AI asset, else the database rows the vehicle's label
 // (written by the content records at boot) or its donor holds.
-inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup, const TextRead &read)
+// The <vehicle package>/<team> folder a car's ai.asset_data row reads its track AI data from: its
+// track_data_file_path (environment_package/tracks/<track_name>/ai/<vehicle_package>/<team_name>/ in every stock row,
+// the KB's Ai_Build_BrakeLineSettingsFileName) with the package's AI folder and the asset put in, from the "ai/"
+// segment on. A row that names other folders (an addon's stand-in that reads a stock team's data) gives them. The row
+// is found by index: an addon's rows have no [_metadata_=...] key. Empty when the row is missing or its path has no
+// two folders after "ai/".
+inline std::string ai_data_of(const ListDb &db, const std::string &folder, const std::string &asset)
+{
+    if (folder.empty() || asset.empty() || !db.row || !db.text)
+        return {};
+    std::string table = "ai.asset_data." + folder;
+    auto i = db.row(table + "#asset_data", asset);
+    if (!i)
+        return {};
+    std::string path = db_text(db.text, db_row_path(table.c_str(), "asset_data", *i) + ".track_data_file_path");
+    auto put = [&](const std::string &key, const std::string &value) {
+        for (auto at = path.find(key); at != std::string::npos; at = path.find(key, at + value.size()))
+            path.replace(at, key.size(), value);
+    };
+    put("<vehicle_package>", folder);
+    put("<team_name>", asset);
+    auto at = path.find("/ai/");
+    if (at == std::string::npos)
+        return {};
+    std::string rest = path.substr(at + 4);
+    while (!rest.empty() && rest.back() == '/')
+        rest.pop_back();
+    auto slash = rest.find('/');
+    if (slash == std::string::npos || slash == 0 || slash + 1 == rest.size() || rest.find('/', slash + 1) != std::string::npos ||
+        rest.find('<') != std::string::npos)
+        return {};
+    return rest;
+}
+
+// Whether a track's row in the database holds AI difficulties for a package folder (time or difficulty_ratio, the
+// fields the launcher's track facts look for). The facts know only the stock folders and those of the package rows on
+// disk; a package the core adds at boot has its difficulties written by its addon's database records.
+inline bool live_difficulties(const ListDb &db, const std::string &folder, const std::string &code)
+{
+    if (!db.row || !db.has || folder.empty() || code.empty())
+        return false;
+    auto i = db.row("tracks", code);
+    if (!i)
+        return false;
+    std::string at = db_row_path("tracks", "Track", *i) + ".ai_track_difficulties." + folder + ".";
+    return db.has(at + "time") || db.has(at + "difficulty_ratio");
+}
+
+inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup, const TextRead &read, const ListDb &live = {})
 {
     Car car{team, {}, {}};
     if (!t["vehicle"].is_string())
@@ -345,24 +436,28 @@ inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup,
         pkg = db_text(read, row(donor) + ".vehicle_package");
     if (car.folder.empty() && !pkg.empty())
         car.folder = db_text(read, std::string(DB_PACKAGES) + "[_metadata_=" + pkg + "].ai_package_folder");
+    car.data = ai_data_of(live, car.folder, car.asset);
     return car;
 }
 
 // The stock layer row a box's own world copies (content/box_world.hpp): the one whose worldEri the box's layer row
-// carries. Empty for a list whose season is not a box's own.
-inline std::string own_layer(const TextRead &read, const std::string &season)
+// carries. The rows are found by index: the box's layer row is one the core adds. Empty for a list whose season is not
+// a box's own.
+inline std::string own_layer(const ListDb &db, const std::string &season)
 {
     namespace bw = content::box_world;
-    if (!read || season.rfind("swofty_box_", 0) != 0)
+    if (!db.row || !db.text || season.rfind("swofty_box_", 0) != 0)
         return {};
-    auto row = [](const std::string &label) {
-        return std::string(bw::LAYERS) + "." + bw::LAYER_ROW + "[_metadata_=" + label + "].worldEri";
+    const std::string table = std::string(bw::LAYERS) + "#" + bw::LAYER_ROW;
+    auto eri_of = [&](const std::string &label) {
+        auto i = db.row(table, label);
+        return i ? db_text(db.text, db_row_path(bw::LAYERS, bw::LAYER_ROW, *i) + ".worldEri") : std::string();
     };
-    std::string eri = db_text(read, row(season + "_world"));
+    std::string eri = eri_of(season + "_world");
     if (eri.empty())
         return {};
     for (auto &w : bw::STOCK)
-        if (db_text(read, row(w.layer)) == eri)
+        if (eri_of(w.layer) == eri)
             return w.layer;
     return {};
 }
@@ -370,9 +465,13 @@ inline std::string own_layer(const TextRead &read, const std::string &season)
 // A box from its effective content.package record. A team with no seats listed runs two cars. tracks: the track
 // folders that hold a named world (content::box_world::WorldTracks); empty: not looked at.
 inline BoxInfo box_from_package(const std::string &id, const Value &pkg, const Lookup &lookup, const TextRead &read,
-                                const content::box_world::WorldTracks &tracks = {})
+                                const content::box_world::WorldTracks &tracks = {}, const ListDb &live = {})
 {
     BoxInfo b;
+    if (live.row && live.has)
+        b.difficulties = [live](const std::string &folder, const std::string &code) {
+            return live_difficulties(live, folder, code);
+        };
     b.package = id;
     b.entrant_list = std::string(pkg["entrant_list"].as_string());
     b.title = text_of(pkg["title"]);
@@ -380,8 +479,14 @@ inline BoxInfo box_from_package(const std::string &id, const Value &pkg, const L
         b.title = "F1 " + std::to_string(pkg["season"].as_int());
     if (pkg["setup_mode"].is_string())
         b.setup_mode = std::string(pkg["setup_mode"].as_string());
-    b.season = db_text(read, std::string(DB_LISTS) + "[_metadata_=" + b.entrant_list + "].season");
-    b.layer = own_layer(read, b.season);
+    // The list's season, its row found by index, only for a box that names its own world (content.package 1.7
+    // world, on with SWOFTY_BOX_OWN_WORLDS=1): its swofty_world_ season gives the world the guard checks. Other boxes
+    // leave it unread, as they always have in game: their season would narrow worlds_for, and an 11 or 12 team box's
+    // garage world (a swofty_box_ season) would get the garages rule, a change to boxes players run today.
+    if (pkg["world"]["name"].is_string())
+        if (auto row = list_row(live, b.entrant_list))
+            b.season = db_text(live.text, *row + ".season");
+    b.layer = own_layer(live, b.season);
     if (pkg["world"]["name"].is_string() && b.season.rfind("swofty_world_", 0) == 0) {
         b.own_world = std::string(pkg["world"]["name"].as_string());
         if (auto t = tracks ? tracks(b.own_world) : std::nullopt) {
@@ -397,21 +502,11 @@ inline BoxInfo box_from_package(const std::string &id, const Value &pkg, const L
     for (auto &t : *teams) {
         auto seats = t["drivers"].if_array();
         b.cars += seats && !seats->empty() ? int(seats->size()) : 2;
-        b.ai.push_back(car_of(std::string(t["key"].as_string()), t, lookup, read));
+        b.ai.push_back(car_of(std::string(t["key"].as_string()), t, lookup, read, live));
     }
     return b;
 }
 
-using IntRead = std::function<std::optional<int64_t>(const std::string &key)>;
-using RowFind = std::function<std::optional<uint64_t>(const std::string &table, const std::string &label)>;
-
-struct ListDb {
-    TextRead text;
-    IntRead integer;
-    RowFind row;
-};
-
-inline constexpr const char *DB_LIST_TABLE = "entrants.entrant_lists";
 inline constexpr const char *DB_ENTRANT_MODES = "entrants.entrant_setup_modes";
 inline constexpr const char *DB_GAME_MODES = "game_setup.game_setup_modes";
 inline constexpr const char *HOST_SETUP_MODE = "swofty_f1";
@@ -433,21 +528,6 @@ inline std::vector<std::string> db_names(const std::string &text)
         at = comma + 1;
     }
     return out;
-}
-
-// A row by index, the path the game itself reads (<table>.<row>_<i>): rows the core or an addon adds have no
-// [_metadata_=...] key.
-inline std::string db_row_path(const char *table, const char *row, uint64_t index)
-{
-    return std::string(table) + "." + row + "_" + std::to_string(index);
-}
-
-inline std::optional<std::string> list_row(const ListDb &db, const std::string &list)
-{
-    auto i = db.row ? db.row(DB_LIST_TABLE, list) : std::nullopt;
-    if (!i)
-        return std::nullopt;
-    return db_row_path(DB_LIST_TABLE, "entrant_list", *i);
 }
 
 // An entrant list's entrants as the game's parser reads them: its entrant_list_references first, then its own

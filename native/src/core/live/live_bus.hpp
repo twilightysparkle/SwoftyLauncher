@@ -9,7 +9,7 @@ namespace swofty_core::live::bus {
 
 constexpr const char *COLLISION_MESSAGE = "r_car_to_car_col";
 constexpr const char *STATUS_MESSAGE = "vehicle_status_changed";
-constexpr unsigned CARS = 24;
+constexpr unsigned CARS = MAX_CARS;
 constexpr double COLLISION_QUIET_MS = 4000.0;
 
 constexpr uintptr_t bus_from_holder = 0x8, bus_active = 0x68, bus_allocator = 0x78, allocator_alloc = 0x18;

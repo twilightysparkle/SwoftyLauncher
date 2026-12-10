@@ -35,6 +35,7 @@ int main()
     expect(logged(s.driver_career, 20) == 6, "the Driver Career load line logs 6 times");
     expect(logged(s.grand_prix, 20) == 6, "the Grand Prix load line logs 6 times");
     expect(logged(s.unload_put_back, 20) == 6, "the unload put-back line logs 6 times");
+    expect(logged(s.room_career, 20) == 6, "the online career in a room line logs 6 times");
     expect(logged(s.time_trial_list, 40) == 12, "the Time Trial list line logs 12 times");
     expect(logged(s.time_trial_swap, 40) == 12, "the Time Trial swap line logs 12 times");
     expect(logged(b.empty_override, 20) == 6, "the empty override line logs 6 times");

@@ -27,6 +27,13 @@ struct Finished<'a> {
     in_batch: bool,
 }
 
+/// A download link without its query, which holds a signed link's expiry and signature.
+pub(super) fn link_path(url: &str) -> &str {
+    url.split_once('?').map_or(url, |(path, _)| path)
+}
+
+/// Whether the catalog still lists `requested` as it was asked for. A signed link that was signed again since
+/// counts as the same.
 pub(super) fn requested_version_available(addon: Option<&Addon>, requested: &catalog::Version) -> bool {
     addon.is_some_and(|addon| {
         addon.listed().iter().any(|version| {
@@ -34,7 +41,7 @@ pub(super) fn requested_version_available(addon: Option<&Addon>, requested: &cat
                 && version.accepts(&current_version())
                 && version.sha256 == requested.sha256
                 && version.size == requested.size
-                && version.url == requested.url
+                && link_path(&version.url) == link_path(&requested.url)
         })
     })
 }
@@ -206,7 +213,7 @@ impl Browser {
                 addon.id,
                 version.version,
                 format::size(version.size),
-                version.url
+                link_path(&version.url)
             ),
         );
         let pending =

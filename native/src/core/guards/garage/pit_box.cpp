@@ -1,3 +1,4 @@
+#include "core/diagnostics/field_census.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -18,7 +19,7 @@
 // Game_PitLane_UpdateMovement keeps a car that sits in its garage aligned to its pit box through
 // Game_PitLane_ProjectBoxPose(mgr, out, mtx, box, flags), where box is the +0xe0 of the car's pit lane record. The
 // function caches one spline handle per box at [mgr + 0x7f8 + box * 8], with no bound on box. The cache has 24 slots:
-// Game_PitLane_GenerateSplines (0x1434ca550) zeroes only +0x7f8..+0x8b7 and keeps tuning parameter handles from
+// Game_PitLane_InitForSession (0x1434ca550) zeroes only +0x7f8..+0x8b7 and keeps tuning parameter handles from
 // +0x8b8 ("box_entry_distance_multiplier" and others), and Game_Pitlane_ApplyVehicleResetState (0x1434c03c0) checks
 // the box as signed <= 0x17 before its call. A box from 24 to 39 reads a tuning handle as its spline hint, and on a
 // null one the miss path writes a spline handle there (0x1434c36a6); the box 99 reads into the per-car records at
@@ -44,6 +45,12 @@
 // team's cars stop on the safety car's spot while its crew stands at PitBox13 (type 8, slot 12). A wrap on both
 // functions puts PitBox13's placement into the safety car's slot for the call and restores it after.
 // SWOFTY_PIT_BOX_13=0 turns it off.
+//
+// Census sources (lanes/COMMON.md "Shared mechanisms" item 8 in the GT3 repo): while SWOFTY_FIELD_CENSUS is set, the
+// same wrap on Game_PitLane_UpdateMovement publishes the pit lane manager (its first argument) as pit.mgr and the pit
+// lane system it points to (+0xae8) as pit.sys, and the system's VehicleHelperSystem (+0x298) as vhs, so the census
+// can watch these heap objects. Trace-only: it calls the original and changes nothing; with the box 13 redirect off it
+// is the wrap's only job.
 
 namespace swofty_core::hooks {
 bool race_tyres_keep(uintptr_t tyre_component, bool pit_stop_call);
@@ -72,10 +79,35 @@ UpdateMovementFn *orig_update_movement = nullptr;
 MoveDownSplineFn *orig_move_down = nullptr;
 thread_local int box13_depth = 0;
 std::atomic<bool> box13_logged{false};
+bool box13_on = false;
+bool census_on = false;
+constexpr uintptr_t MGR_SYSTEM = 0xae8;
+constexpr uintptr_t SYSTEM_HELPER = 0x298;
+constexpr const char *CENSUS_MIXIN = "swofty_core.dll (pit lane census sources)";
+
+void publish_owners(void *mgr)
+{
+    if (!census_on || !mgr)
+        return;
+    runtime::field_census::publish("pit.mgr", mgr);
+    auto *m = static_cast<uint8_t *>(mgr);
+    void *sys = nullptr;
+    if (swofty::mem::readable(m + MGR_SYSTEM, sizeof sys))
+        std::memcpy(&sys, m + MGR_SYSTEM, sizeof sys);
+    if (!sys)
+        return;
+    runtime::field_census::publish("pit.sys", sys);
+    auto *y = static_cast<uint8_t *>(sys);
+    void *helper = nullptr;
+    if (swofty::mem::readable(y + SYSTEM_HELPER, sizeof helper))
+        std::memcpy(&helper, y + SYSTEM_HELPER, sizeof helper);
+    if (helper)
+        runtime::field_census::publish("vhs", helper);
+}
 
 bool box13_engage(void *mgr, pb::Redirect &r)
 {
-    if (!mgr || box13_depth > 0)
+    if (!box13_on || !mgr || box13_depth > 0)
         return false;
     auto *m = static_cast<uint8_t *>(mgr);
     if (!swofty::mem::readable(m + pb::PLACEMENT_OFFSET, sizeof(void *)))
@@ -95,6 +127,7 @@ bool box13_engage(void *mgr, pb::Redirect &r)
 
 void update_movement_entry(void *mgr, float dt)
 {
+    publish_owners(mgr);
     pb::Redirect r;
     bool on = box13_engage(mgr, r);
     orig_update_movement(mgr, dt);
@@ -161,11 +194,18 @@ private:
             swofty::log("[pit] box 13 redirect off (SWOFTY_PIT_BOX_13=%s)", b13);
         else if (!swofty::api->resolve(UPDATE_MOVEMENT) || !swofty::api->resolve(MOVE_DOWN_SPLINE))
             swofty::log("[pit] box 13 redirect off: this build does not resolve %s and %s", UPDATE_MOVEMENT, MOVE_DOWN_SPLINE);
-        else
+        else {
+            box13_on = true;
             out.push_back(
                 {BOX13_MIXIN,
                  {{UPDATE_MOVEMENT, SWOFTY_MIXIN_WRAP, 100, (void *)&update_movement_entry, (void **)&orig_update_movement},
                   {MOVE_DOWN_SPLINE, SWOFTY_MIXIN_WRAP, 100, (void *)&move_down_entry, (void **)&orig_move_down}}});
+        }
+        census_on = runtime::field_census::requested() && swofty::api->resolve(UPDATE_MOVEMENT);
+        if (census_on && !box13_on)
+            out.push_back(
+                {CENSUS_MIXIN,
+                 {{UPDATE_MOVEMENT, SWOFTY_MIXIN_WRAP, 100, (void *)&update_movement_entry, (void **)&orig_update_movement}}});
         char v[16] = {};
         if (guards::env_off("SWOFTY_PIT_BOX_GUARD", v)) {
             swofty::log("[pit] box guard off (SWOFTY_PIT_BOX_GUARD=%s)", v);
@@ -186,6 +226,10 @@ private:
             swofty::log("[pit] race tyre change rule %s",
                         guards::install_state(runtime::core_mixins_active(TYRE_MIXIN),
                                               "armed: a box with race_tyre_change false keeps its tyres at race stops"));
+        if (offered_set(CENSUS_MIXIN) || (census_on && offered_set(BOX13_MIXIN)))
+            swofty::log("[pit] census sources %s",
+                        guards::install_state(runtime::core_mixins_active(box13_on ? BOX13_MIXIN : CENSUS_MIXIN),
+                                              "armed: pit.mgr and pit.sys are published for the field census"));
         if (offered_set(BOX13_MIXIN))
             swofty::log("[pit] box 13 redirect %s",
                         guards::install_state(runtime::core_mixins_active(BOX13_MIXIN),

@@ -13,6 +13,7 @@ use swofty_core::online::multiplayer::matching;
 use swofty_i18n::{tr, trf};
 
 use super::career::{Pick, coop_room_name, delete_question, delete_warning};
+use super::career_set::{grow_seasons, grows};
 use super::fix;
 use super::model::*;
 use super::room_game::Withdrawn;
@@ -35,6 +36,7 @@ impl Shell {
                 let ticked = this.update_in(cx, |shell, window, cx| {
                     Multiplayer::tick(shell, window, cx);
                     shell.follow_room(cx);
+                    shell.publish_tool_lobbies();
                 });
                 if ticked.is_err() {
                     break;
@@ -173,16 +175,53 @@ impl Shell {
     }
 
     /// Opens the private room that plays `pick`: a saved career that no room has open, or for a new one the
-    /// popup that picks its kind first.
+    /// popup that picks its kind first. A Progressive career gets the season addons for the season it plays now
+    /// and the next one into its set first, so the room hands both players them.
     pub(super) fn coop_start(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
         if pick == Pick::New {
             self.career_new_open(cx);
             return;
         }
-        let name = coop_room_name(self.account.display_name().as_deref());
-        if let Some(settings) = self.rooms.careers.settings(name, &pick) {
-            self.room_play(Start::Create(settings), window, cx);
+        if self.rooms.careers.preparing.is_some() {
+            return;
         }
+        let name = coop_room_name(self.account.display_name().as_deref());
+        let growing = match &pick {
+            Pick::Saved(id) => self.rooms.careers.find(id).filter(|c| grows(c)).cloned(),
+            Pick::New => None,
+        };
+        let (Some(career), Some(token)) = (growing, self.room_token()) else {
+            if let Some(settings) = self.rooms.careers.settings(name, &pick) {
+                self.room_play(Start::Create(settings), window, cx);
+            }
+            return;
+        };
+        self.rooms.careers.preparing = Some(career.career_id.clone());
+        cx.notify();
+        let store = self.store.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let grown = cx
+                .background_executor()
+                .spawn(async move {
+                    diag::load(&store.root, Some(&token)).map_err(|e| e.to_string())?;
+                    grow_seasons(&store, &token, &career)
+                })
+                .await;
+            this.update_in(cx, |s, window, cx| {
+                s.rooms.careers.preparing = None;
+                if let Err(why) = grown {
+                    diag::line(format!(
+                        "launcher: couldn't add the career's season addons: {why}"
+                    ));
+                }
+                if let Some(settings) = s.rooms.careers.settings(name, &pick) {
+                    s.room_play(Start::Create(settings), window, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub(super) fn room_default_name(&self) -> String {
@@ -462,32 +501,6 @@ impl Multiplayer {
         .detach();
     }
 
-    /// Reads the addons only career rooms list for this account off the UI thread, for the Co-op page to offer.
-    pub(super) fn poll_room_addons<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
-        let (m, needs) = host.split();
-        let Some(token) = needs.token.map(str::to_owned) else {
-            return;
-        };
-        m.room_addons.belongs_to(Some(&token));
-        m.room_addons.reading = true;
-        let asked = token.clone();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { diag::room_addons(&token) })
-                .await;
-            this.update(cx, |host, cx| {
-                let list = &mut host.split().0.room_addons;
-                if list.account.as_deref() == Some(asked.as_str()) {
-                    list.took(result, Instant::now());
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     /// Deletes the saved career with `id` off the UI thread. The room server refuses anyone but the player who
     /// started it, and the page shows why, while the account that asked is still the one signed in.
     pub(super) fn delete_career<H: Host<Self>>(host: &mut H, id: String, cx: &mut Context<H>) {
@@ -581,6 +594,7 @@ impl Multiplayer {
         });
         let played = Played::default();
         m.played = played.clone();
+        let account = swofty_core::tools::online::binding(&token);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -625,6 +639,7 @@ impl Multiplayer {
                         m.careers.saw(&state);
                         m.state = Some(state);
                         m.session = Some(session);
+                        m.session_account = Some(account);
                         m.dialog = None;
                         m.away = false;
                     }
@@ -704,6 +719,7 @@ impl Multiplayer {
         }
         if let Some(session) = &m.session {
             let mut state = session.state();
+            fix::hide_career_host_mismatch(&mut state);
             if let Some(fix) = m.fix.view() {
                 fix::patch(&mut state, &fix);
             }
@@ -744,10 +760,6 @@ impl Multiplayer {
         let (m, needs) = <H as Host<Self>>::split(host);
         if needs.coop && m.careers.due(now) {
             Self::poll_careers(host, cx);
-        }
-        let (m, needs) = <H as Host<Self>>::split(host);
-        if needs.coop && m.careers.available() && m.room_addons.due(now) {
-            Self::poll_room_addons(host, cx);
         }
         let m = <H as Host<Self>>::split(host).0;
         if m.session.is_none() && m.lobby.print_due() {

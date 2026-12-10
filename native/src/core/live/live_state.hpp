@@ -1,6 +1,7 @@
 #pragma once
 #include <swofty_api.h>
 
+#include "core/capacity/capacity.hpp"
 #include "core/live/live_layout.hpp"
 #include "core/runtime/utf8.hpp"
 #include "core/live/live_mem.hpp"
@@ -23,7 +24,10 @@ inline uint8_t garage_pit_box(uint8_t garage)
     return garage == L::pit::garage_safety_car ? uint8_t(L::pit::safety_car_box) : uint8_t(garage >> 1);
 }
 
-constexpr unsigned MAX_CARS = SWOFTY_LIVE_MAX_CARS;
+// Vehicle ids the live layer reads, publishes and answers for: the engine's raised vehicle capacity. The session
+// struct's order arrays keep their SWOFTY_LIVE_MAX_CARS entries (the first places); the whole order is order_all.
+constexpr unsigned MAX_CARS = swofty_core::capacity::VEHICLES;
+static_assert(MAX_CARS >= SWOFTY_LIVE_MAX_CARS && MAX_CARS <= SWOFTY_LIVE_CARS);
 constexpr size_t MAX_ENTRIES = 64;
 
 inline float from_bits(uint32_t u)
@@ -187,6 +191,10 @@ public:
     SwoftyLiveCar cars[MAX_CARS];
     SwoftyLiveCarDetail details[MAX_CARS];
     bool present[MAX_CARS] = {};
+    uint32_t order_all[MAX_CARS] = {};
+    uint32_t classified_all = 0;
+    uint32_t road_all[MAX_CARS] = {};
+    uint32_t on_track_all = 0;
     uint64_t seq = 0;
 
     std::vector<Event> take_events()
@@ -1982,9 +1990,12 @@ private:
             ses.safety_car = ses.red_flag ? 0 : sc_raw_;
             ses.have |= SWOFTY_LIVE_SHAVE_SAFETY_CAR;
         }
+        classified_all = on_track_all = 0;
         if (cls_ok_) {
-            ses.classified = classified_;
-            std::memcpy(ses.order, order_, sizeof order_);
+            classified_all = classified_;
+            std::memcpy(order_all, order_, sizeof order_all);
+            ses.classified = std::min<uint32_t>(classified_, SWOFTY_LIVE_MAX_CARS);
+            std::memcpy(ses.order, order_, sizeof ses.order);
             ses.have |= SWOFTY_LIVE_SHAVE_ORDER;
             const Cls &lead = cls_[order_[0]];
             ses.chequered = lead.have && lead.status == 3;
@@ -2005,8 +2016,10 @@ private:
                 std::swap(road[j], road[j - 1]);
             }
         if (nroad) {
-            std::memcpy(ses.road_order, road, nroad * sizeof(uint32_t));
-            ses.on_track = nroad;
+            std::memcpy(road_all, road, nroad * sizeof(uint32_t));
+            on_track_all = nroad;
+            std::memcpy(ses.road_order, road, std::min<unsigned>(nroad, SWOFTY_LIVE_MAX_CARS) * sizeof(uint32_t));
+            ses.on_track = std::min<unsigned>(nroad, SWOFTY_LIVE_MAX_CARS);
             ses.have |= SWOFTY_LIVE_SHAVE_ROAD_ORDER;
         }
 

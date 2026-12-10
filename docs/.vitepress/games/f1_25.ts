@@ -84,6 +84,13 @@ export default {
           ],
         },
         {
+          text: "Standalone Tools",
+          items: [
+            { text: "Package and publish", link: "/reference/tools/publishing", icon: "file" },
+            { text: "IPC reference", link: "/reference/tools/ipc", icon: "file" },
+          ],
+        },
+        {
           text: "The standard library",
           items: [
             { text: "How the pieces fit", link: "/std/overview", icon: "file" },

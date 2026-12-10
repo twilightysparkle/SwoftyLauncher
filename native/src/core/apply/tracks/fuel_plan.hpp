@@ -112,7 +112,7 @@ inline void plan_burn(std::vector<FuelWrite> &out, const fuel::Set &set, const s
 }
 
 // A box's pit speed limit (track.per_package pit.speed_limit, km/h): TrackDataTrack +0x21c, filled by the track data
-// reader (0x142e47817) and read by Game_PitLane_GenerateSplines (0x1434ca550: [[mgr+0xb30]+0x1d0]+0x21c, km/h to m/s
+// reader (0x142e47817) and read by Game_PitLane_InitForSession (0x1434ca550: [[mgr+0xb30]+0x1d0]+0x21c, km/h to m/s
 // into mgr+0xba4) when the session builds its pit lane. Written at the box press into the box's sets like the fuel and
 // at the session load into the sets the query picks, put back when the box is left. read(address, value) gives the
 // current float.

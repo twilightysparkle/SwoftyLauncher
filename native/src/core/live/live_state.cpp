@@ -9,6 +9,7 @@
 #include "core/frontend/view_state.hpp"
 #include "core/live/live_hud.hpp"
 #include "core/live/live_udp.hpp"
+#include "core/live/live_view.hpp"
 #include "core/live/live_weather.hpp"
 #include "core/live/weather_surface.hpp"
 #include "core/live/live_tyre_images.hpp"
@@ -275,6 +276,10 @@ void publish()
     std::memcpy(g_snap.cars, g_live->cars, sizeof g_snap.cars);
     std::memcpy(g_snap.details, g_live->details, sizeof g_snap.details);
     std::memcpy(g_snap.present, g_live->present, sizeof g_snap.present);
+    std::memcpy(g_snap.order_all, g_live->order_all, sizeof g_snap.order_all);
+    g_snap.classified_all = g_live->classified_all;
+    std::memcpy(g_snap.road_all, g_live->road_all, sizeof g_snap.road_all);
+    g_snap.on_track_all = g_live->on_track_all;
     lv::udp::HudGuard::Result guard;
     {
         std::lock_guard<std::mutex> u(g_udp_lock);
@@ -318,16 +323,24 @@ int live_available() { return g_on && g_valid.load(std::memory_order_acquire) ? 
 
 bool read_snapshot(lv::Snapshot &out) { return g_on && lv::snap_read(&g_snap, &out) && out.valid; }
 
-int live_session(SwoftyLiveSession *out)
+// One snapshot copy per thread for every live call (both tables): a call reads into it and copies its answer out
+// before it returns, and no call holds it across another.
+lv::Snapshot &thread_snapshot()
+{
+    static thread_local lv::Snapshot s;
+    return s;
+}
+
+template <uint32_t N> int live_session(SwoftyLiveSession *out)
 {
     if (!g_on)
         return SWOFTY_ASSET_UNAVAILABLE;
     if (!out)
         return SWOFTY_ASSET_INVALID;
-    static thread_local lv::Snapshot s;
+    lv::Snapshot &s = thread_snapshot();
     if (!read_snapshot(s))
         return SWOFTY_ASSET_UNAVAILABLE;
-    *out = s.ses;
+    *out = N == lv::view::LEGACY ? lv::view::legacy_session(s) : s.ses;
     return SWOFTY_ASSET_OK;
 }
 
@@ -336,7 +349,7 @@ int live_weather(SwoftyLiveWeather *out)
     if (!out)
         return SWOFTY_ASSET_INVALID;
     *out = {};
-    static thread_local lv::Snapshot s;
+    lv::Snapshot &s = thread_snapshot();
     if (!read_snapshot(s) || !s.weather.have)
         return SWOFTY_ASSET_UNAVAILABLE;
     *out = s.weather;
@@ -345,43 +358,43 @@ int live_weather(SwoftyLiveWeather *out)
 
 int car_from(const lv::Snapshot &s, uint32_t vehicle, SwoftyLiveCar *out)
 {
-    if (vehicle >= SWOFTY_LIVE_MAX_CARS || !s.present[vehicle])
+    if (vehicle >= lv::view::WIDE || !s.present[vehicle])
         return SWOFTY_ASSET_UNAVAILABLE;
     *out = s.cars[vehicle];
     return SWOFTY_ASSET_OK;
 }
 
-int live_car(uint32_t vehicle, SwoftyLiveCar *out)
+template <uint32_t N> int live_car(uint32_t vehicle, SwoftyLiveCar *out)
 {
     if (!g_on)
         return SWOFTY_ASSET_UNAVAILABLE;
-    if (!out || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!out || vehicle >= N)
         return SWOFTY_ASSET_INVALID;
-    static thread_local lv::Snapshot s;
+    lv::Snapshot &s = thread_snapshot();
     if (!read_snapshot(s))
         return SWOFTY_ASSET_UNAVAILABLE;
     return car_from(s, vehicle, out);
 }
 
-int live_subject(SwoftyLiveCar *out)
+template <uint32_t N> int live_subject(SwoftyLiveCar *out)
 {
     if (!g_on)
         return SWOFTY_ASSET_UNAVAILABLE;
     if (!out)
         return SWOFTY_ASSET_INVALID;
-    static thread_local lv::Snapshot s;
-    if (!read_snapshot(s) || s.ses.subject < 0)
+    lv::Snapshot &s = thread_snapshot();
+    if (!read_snapshot(s) || s.ses.subject < 0 || uint32_t(s.ses.subject) >= N)
         return SWOFTY_ASSET_UNAVAILABLE;
     return car_from(s, uint32_t(s.ses.subject), out);
 }
 
-int live_turn(uint32_t vehicle, SwoftyLiveTurn *out)
+template <uint32_t N> int live_turn(uint32_t vehicle, SwoftyLiveTurn *out)
 {
     if (!g_on)
         return SWOFTY_ASSET_UNAVAILABLE;
-    if (!out || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!out || vehicle >= N)
         return SWOFTY_ASSET_INVALID;
-    static thread_local lv::Snapshot s;
+    lv::Snapshot &s = thread_snapshot();
     if (!read_snapshot(s) || !s.present[vehicle] || !(s.cars[vehicle].have & SWOFTY_LIVE_HAVE_PROGRESS) || s.official < 0)
         return SWOFTY_ASSET_UNAVAILABLE;
     lv::turns::Table t;
@@ -396,7 +409,7 @@ int live_track_turns(uint32_t *count, SwoftyLiveTurn *out, uint32_t cap)
         return SWOFTY_ASSET_UNAVAILABLE;
     if (!count)
         return SWOFTY_ASSET_INVALID;
-    static thread_local lv::Snapshot s;
+    lv::Snapshot &s = thread_snapshot();
     if (!read_snapshot(s) || s.official < 0)
         return SWOFTY_ASSET_UNAVAILABLE;
     lv::turns::Table t;
@@ -408,53 +421,53 @@ int live_track_turns(uint32_t *count, SwoftyLiveTurn *out, uint32_t cap)
     return SWOFTY_ASSET_OK;
 }
 
-int live_team_badge(uint32_t vehicle, char *key, uint32_t cap)
+template <uint32_t N> int live_team_badge(uint32_t vehicle, char *key, uint32_t cap)
 {
     if (!g_on || !g_live)
         return SWOFTY_ASSET_UNAVAILABLE;
-    if (!key || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!key || cap < 2 || vehicle >= N)
         return SWOFTY_ASSET_INVALID;
     std::lock_guard<std::mutex> g(g_lock);
     return g_live->read_team_badge(vehicle, key, cap) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
 }
 
-int live_driver_name(uint32_t vehicle, char *out, uint32_t cap)
+template <uint32_t N> int live_driver_name(uint32_t vehicle, char *out, uint32_t cap)
 {
     if (!g_on || !g_live)
         return SWOFTY_ASSET_UNAVAILABLE;
-    if (!out || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!out || cap < 2 || vehicle >= N)
         return SWOFTY_ASSET_INVALID;
     std::lock_guard<std::mutex> g(g_lock);
     return g_live->read_driver_name(vehicle, out, cap) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
 }
 
-int live_driver_name_code(uint32_t vehicle, char *out, uint32_t cap)
+template <uint32_t N> int live_driver_name_code(uint32_t vehicle, char *out, uint32_t cap)
 {
     if (!g_on || !g_live)
         return SWOFTY_ASSET_UNAVAILABLE;
-    if (!out || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!out || cap < 2 || vehicle >= N)
         return SWOFTY_ASSET_INVALID;
     std::lock_guard<std::mutex> g(g_lock);
     return g_live->read_driver_name_code(vehicle, out, cap) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
 }
 
-int live_team_badge_texture(uint32_t vehicle, char *path, uint32_t cap)
+template <uint32_t N> int live_team_badge_texture(uint32_t vehicle, char *path, uint32_t cap)
 {
     if (!g_on || !g_live)
         return SWOFTY_ASSET_UNAVAILABLE;
-    if (!path || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!path || cap < 2 || vehicle >= N)
         return SWOFTY_ASSET_INVALID;
     std::lock_guard<std::mutex> g(g_lock);
     return g_live->read_team_badge_texture(vehicle, path, cap) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_UNAVAILABLE;
 }
 
-int live_tyre_icon_texture(uint32_t vehicle, char *path, uint32_t cap)
+template <uint32_t N> int live_tyre_icon_texture(uint32_t vehicle, char *path, uint32_t cap)
 {
-    if (!path || cap < 2 || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!path || cap < 2 || vehicle >= N)
         return SWOFTY_ASSET_INVALID;
     path[0] = 0;
     SwoftyLiveCar car{};
-    const int status = live_car(vehicle, &car);
+    const int status = live_car<N>(vehicle, &car);
     if (status != SWOFTY_ASSET_OK)
         return status;
     if (!(car.have & SWOFTY_LIVE_HAVE_TYRE))
@@ -462,17 +475,37 @@ int live_tyre_icon_texture(uint32_t vehicle, char *path, uint32_t cap)
     return lv::tyre_images::reference(runtime::db_table(), car.tyre_visual, path, cap);
 }
 
-int live_car_detail(uint32_t vehicle, SwoftyLiveCarDetail *out)
+template <uint32_t N> int live_car_detail(uint32_t vehicle, SwoftyLiveCarDetail *out)
 {
     if (!g_on)
         return SWOFTY_ASSET_UNAVAILABLE;
-    if (!out || vehicle >= SWOFTY_LIVE_MAX_CARS)
+    if (!out || vehicle >= N)
         return SWOFTY_ASSET_INVALID;
-    static thread_local lv::Snapshot s;
+    lv::Snapshot &s = thread_snapshot();
     if (!read_snapshot(s) || !s.present[vehicle])
         return SWOFTY_ASSET_UNAVAILABLE;
     *out = s.details[vehicle];
     return SWOFTY_ASSET_OK;
+}
+
+template <uint32_t N> int live_driver_portrait(uint32_t vehicle, char *reference, uint32_t cap)
+{
+    if (!reference || cap < 2 || vehicle >= N)
+        return SWOFTY_ASSET_INVALID;
+    return driver_portraits::driver_portrait(vehicle, reference, cap);
+}
+
+template <uint32_t N> int live_order(uint32_t which, uint32_t *ids, uint32_t cap, uint32_t *count)
+{
+    if (!g_on)
+        return SWOFTY_ASSET_UNAVAILABLE;
+    if (!count)
+        return SWOFTY_ASSET_INVALID;
+    *count = 0;
+    lv::Snapshot &s = thread_snapshot();
+    if (!read_snapshot(s))
+        return SWOFTY_ASSET_UNAVAILABLE;
+    return lv::view::order(s, N, which, ids, cap, count);
 }
 
 int live_seq(uint64_t *frame)
@@ -486,23 +519,35 @@ int live_seq(uint64_t *frame)
     return SWOFTY_ASSET_OK;
 }
 
-const SwoftyLive table = {SWOFTY_LIVE_VERSION,
-                          live_available,
-                          live_session,
-                          live_car,
-                          live_subject,
-                          live_turn,
-                          live_track_turns,
-                          live_team_badge,
-                          live_seq,
-                          live_driver_name,
-                          live_team_badge_texture,
-                          driver_portraits::live_images,
-                          live_tyre_icon_texture,
-                          live_car_detail,
-                          driver_portraits::driver_portrait,
-                          live_weather,
-                          live_driver_name_code};
+const SwoftyLive *live_wide();
+
+template <uint32_t N> constexpr SwoftyLive table_of()
+{
+    return {SWOFTY_LIVE_VERSION,
+            live_available,
+            live_session<N>,
+            live_car<N>,
+            live_subject<N>,
+            live_turn<N>,
+            live_track_turns,
+            live_team_badge<N>,
+            live_seq,
+            live_driver_name<N>,
+            live_team_badge_texture<N>,
+            driver_portraits::live_images,
+            live_tyre_icon_texture<N>,
+            live_car_detail<N>,
+            live_driver_portrait<N>,
+            live_weather,
+            live_driver_name_code<N>,
+            live_order<N>,
+            live_wide};
+}
+
+const SwoftyLive table = table_of<lv::view::LEGACY>();
+const SwoftyLive wide_table = table_of<lv::view::WIDE>();
+
+const SwoftyLive *live_wide() { return &wide_table; }
 }
 
 extern "C" __declspec(dllexport) const SwoftyLive *SwoftyCoreLive(void) { return &table; }

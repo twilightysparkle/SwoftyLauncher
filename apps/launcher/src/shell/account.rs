@@ -383,6 +383,18 @@ impl Host<Account> for Shell {
         }
         let token = self.account.session.as_ref().map(|s| s.token.as_str());
         self.rooms.follow_account(token);
+        let rooms = self
+            .account
+            .session
+            .as_ref()
+            .filter(|s| s.coop)
+            .map(|s| s.token.as_str());
+        if let Some(parked) = self.games.parked.as_mut() {
+            parked.follow_rooms(rooms);
+        }
+        if self.browser.follow_rooms(rooms) {
+            crate::features::browser::Browser::fetch_catalog(self, cx);
+        }
         self.follow_online_access(cx);
     }
 }

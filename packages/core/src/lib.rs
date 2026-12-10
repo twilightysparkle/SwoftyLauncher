@@ -14,6 +14,7 @@ pub mod profile;
 pub mod session;
 pub mod store;
 pub mod tls;
+pub mod tools;
 pub mod updates;
 
 pub use games::f1_25::{
