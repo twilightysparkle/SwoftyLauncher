@@ -1243,6 +1243,22 @@ mod room_fit {
     }
 
     #[test]
+    fn leaving_cancels_the_old_match_even_on_rejoining_the_same_host() {
+        use super::super::fix::MatchJob;
+
+        let mut room = RoomFix::default();
+        let old = MatchJob::new(&room.begin("host"));
+        assert!(room.owns(&old));
+        room = RoomFix::default();
+        let new = MatchJob::new(&room.begin("host"));
+        assert!(old.current().is_err());
+        assert!(!room.owns(&old));
+        assert!(new.current().is_ok());
+        assert!(room.owns(&new));
+        assert!(room.holds(Some("host"), None, Instant::now()));
+    }
+
+    #[test]
     fn the_room_launch_waits_for_the_match_and_a_failure_waits_for_retry() {
         let t0 = Instant::now();
         let mut fix = RoomFix::default();

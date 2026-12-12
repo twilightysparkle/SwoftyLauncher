@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use swofty_core::catalog;
@@ -28,6 +28,41 @@ pub(crate) struct RoomFix {
     pub(super) finished_at: Option<Instant>,
     /// What the match that finished gave the session.
     pub(super) handed: Option<Handed>,
+}
+
+/// Leaving drops the room's progress handle, even during a download. A second visit
+/// to the same host gets a new handle.
+#[derive(Clone)]
+pub(crate) struct MatchJob(Weak<Mutex<Progress>>);
+
+impl MatchJob {
+    pub(crate) fn new(progress: &Arc<Mutex<Progress>>) -> Self {
+        Self(Arc::downgrade(progress))
+    }
+
+    pub(crate) fn current(&self) -> Result<(), String> {
+        self.0
+            .upgrade()
+            .map(|_| ())
+            .ok_or_else(|| "room match cancelled".to_owned())
+    }
+
+    fn report(&self, p: &Progress) {
+        if let Some(progress) = self.0.upgrade()
+            && let Ok(mut now) = progress.lock()
+        {
+            *now = p.clone();
+        }
+    }
+
+    /// Let an in-flight install finish before the next worker reads the shared library.
+    /// Only background workers wait here.
+    fn enter(&self) -> Result<std::sync::MutexGuard<'static, ()>, String> {
+        static WRITER: Mutex<()> = Mutex::new(());
+        let guard = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+        self.current()?;
+        Ok(guard)
+    }
 }
 
 /// What a finished match gave the session: the digest of the fingerprint it made, and the seq of the launch ask
@@ -241,6 +276,12 @@ impl RoomFix {
         self.finished_at = None;
         self.handed = None;
         progress
+    }
+
+    pub(crate) fn owns(&self, job: &MatchJob) -> bool {
+        self.running
+            .as_ref()
+            .is_some_and(|active| job.0.ptr_eq(&Arc::downgrade(active)))
     }
 
     pub(crate) fn finish(&mut self, result: Result<Handed, FixFailure>, now: Instant) {
@@ -485,7 +526,7 @@ pub(crate) fn run(
     own_profile: &str,
     dir: &Path,
     host: &HostPrint,
-    progress: &Mutex<Progress>,
+    job: &MatchJob,
 ) -> Result<(Local, Vec<String>), FixFailure> {
     let latest = catalog::fetch(&store.root)
         .ok()
@@ -493,6 +534,7 @@ pub(crate) fn run(
         .ok_or_else(|| tr("the Addon Browser can't be reached").to_owned())?;
     let game =
         swofty_core::install::Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
+    let _writer = job.enter()?;
     let mut own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
     own.catalog = latest.clone();
     let plan = matching::plan_for(host, &own);
@@ -505,13 +547,13 @@ pub(crate) fn run(
         &plan,
         &latest,
         &launcher,
-        &|addon, v, bytes| matching::install_listed(store, &latest, addon, v, bytes),
-        &|p| {
-            if let Ok(mut now) = progress.lock() {
-                *now = p.clone();
-            }
+        &|addon, v, bytes| {
+            job.current()?;
+            matching::install_listed(store, &latest, addon, v, bytes)
         },
+        &|p| job.report(p),
     )?;
+    job.current()?;
     matching::write_room_profile(store, &host.addons, &host.options, own_profile)
         .map_err(|e| e.to_string())?;
     let local = read_local(store, ROOM_PROFILE, dir)?;
@@ -540,7 +582,7 @@ pub(crate) fn run_career(
     left_out: &[String],
     host: bool,
     room_addons: Vec<catalog::Addon>,
-    progress: &Mutex<Progress>,
+    job: &MatchJob,
 ) -> Result<(Local, Vec<String>), FixFailure> {
     let fetched = catalog::fetch(&store.root)
         .ok()
@@ -551,6 +593,7 @@ pub(crate) fn run_career(
     let latest = matching::with_room_addons(fetched.unwrap_or_default(), room_addons);
     let game =
         swofty_core::install::Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
+    let _writer = job.enter()?;
     let mut own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
     own.catalog = latest.clone();
     let plan = matching::career_plan(set, &own);
@@ -563,15 +606,16 @@ pub(crate) fn run_career(
         &plan,
         &latest,
         &launcher,
-        &|addon, v, bytes| matching::install_listed(store, &latest, addon, v, bytes),
-        &|p| {
-            if let Ok(mut now) = progress.lock() {
-                *now = p.clone();
-            }
+        &|addon, v, bytes| {
+            job.current()?;
+            matching::install_listed(store, &latest, addon, v, bytes)
         },
+        &|p| job.report(p),
     )?;
+    job.current()?;
     matching::write_career_profile(store, set, left_out, own_profile).map_err(|e| e.to_string())?;
     let mut lines = replace_lines(&plan);
+    job.current()?;
     lines.extend(seed_saves(store, own_profile, host, &game));
     let local = read_local(store, CAREER_PROFILE, dir)?;
     Ok((local, lines))

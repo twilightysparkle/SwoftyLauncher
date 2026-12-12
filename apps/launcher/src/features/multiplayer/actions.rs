@@ -806,7 +806,7 @@ impl Multiplayer {
         else {
             return;
         };
-        let progress = m.fix.begin(&key);
+        let job = fix::MatchJob::new(&m.fix.begin(&key));
         let career = matches!(target, fix::Target::Career { .. });
         match &target {
             fix::Target::Host(print) => diag::line(format!(
@@ -823,11 +823,12 @@ impl Multiplayer {
         let (store, profile) = (needs.store.clone(), needs.profile.to_owned());
         let token = needs.token.map(str::to_owned);
         cx.spawn(async move |this, cx| {
+            let worker = job.clone();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     match &target {
-                        fix::Target::Host(print) => fix::run(&store, &profile, &dir, print, &progress),
+                        fix::Target::Host(print) => fix::run(&store, &profile, &dir, print, &worker),
                         fix::Target::Career { set, left_out, host } => {
                             let room_addons = token
                                 .as_deref()
@@ -849,7 +850,7 @@ impl Multiplayer {
                                 left_out,
                                 *host,
                                 room_addons,
-                                &progress,
+                                &worker,
                             )
                         }
                     }
@@ -857,6 +858,10 @@ impl Multiplayer {
                 .await;
             this.update(cx, |host, cx| {
                 let m = host.split().0;
+                if !m.fix.owns(&job) {
+                    diag::line("launcher: discarded an addon match from a previous room");
+                    return;
+                }
                 let result = match result {
                     Ok((local, lines)) => {
                         if career {
