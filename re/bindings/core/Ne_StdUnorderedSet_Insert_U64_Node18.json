@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143a29c20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_StdUnorderedSet_Insert_U64_Node18(void *set, void *outIterBool, const uint64_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143a2c1f0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::unordered_set<uint64> insert: FNV-1a bucket lookup, on miss allocates a 0x18 node (key at +0x10), grows/rehashes the bucket vector when load factor exceeds set[0], links node and returns {node, inserted}."
+  "evidence": "decomp:re/decomp/143a29c20.c;xref:0x159312ba8",
+  "notes": "Bound name. FNV-1a bucket lookup on the 8-byte key; on miss allocates a 0x18 node (key at +0x10), grows/relinks the bucket vector inline when the load factor exceeds param_1[0], links the node and returns {node, inserted}. Matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_unordered_set_insert_u64_node18",

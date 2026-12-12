@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1423052a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_MyTeamDriverMarket_UpdateSelectedDriverBool(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142306ea0 (RacingPC lab re_groups/_decomp);xref:0x142301ef0,0x142308150",
-  "notes": "For the focused driver card (key +0xe98) computes a bool: false when the pending record at manager (+0x2d90) +0x478 targets this driver with state byte +0xc == 3 or when Career_Unk_140dbdeb0 returns <= 0; otherwise true only if the driver key is not in the manager's key list (+0x4dc, 0x68-byte stride, count +0x6f0). Writes it to bool node +0x6d0 base +0x2370. Better context needed: likely an approach/offer-available flag."
+  "evidence": "decomp:re/decomp/1423052a0.c;xref:0x1592c9cfc",
+  "notes": "Walks the focused driver card nodes (+0x6d8), reads pending record at manager (+0x2d90)+0x478, calls Career_Unk_140dbdeb0 (<=0 gives false), copies the 0x68-stride key list at +0x4dc into a vector and checks the driver key; result is written as a bool node. Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.my_team_driver_market_update_selected_driver_bool",

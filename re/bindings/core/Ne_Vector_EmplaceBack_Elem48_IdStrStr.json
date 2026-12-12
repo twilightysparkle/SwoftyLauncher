@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1416d4ac0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_Vector_EmplaceBack_Elem48_IdStrStr(void *vec, uint32_t *id, char **cstr, void **str)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1416d60b0 (RacingPC lab re_groups/_decomp);xref:0x1416d3d80,0x14207d920",
-  "notes": "(lib) std::vector emplace_back for 48-byte elements {uint32 id, NeStr built from C string, NeStr copy, three zeroed qwords}. Grows 1.5x, copy-constructs old elements (refcount +1), releases the old ones and frees the old buffer. Returns 0."
+  "evidence": "decomp:re/decomp/1416d4ac0.c;xref:0x1416d3d80,0x14207d920",
+  "notes": "Bound name. Body: 48-byte element vector emplace_back {id, NeStr from C string, NeStr copy, zeroed tail}, 1.5x growth, refcount-copy of old elements. Consistent. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_emplace_back_elem48_id_str_str",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1416d60b0",
   "twin": "made on steam-26566308; the target 0x1416d60b0 is KB 0x1416d4ac0: Sess_Resolve_PlayerVehicleRef (0x16cda70) and Career_Get_UpgradeCostAdjust (0x16d69e0) on either side both sit 0x15f0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1416d4ac0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1416d4ac0.c;xref:0x1416d4ac0",
+   "notes": "V210728 blind re-read of the body: Vector emplace_back with 48-byte elements: u32 id, two refcounted strings, remaining 24 bytes zeroed; same growth/copy pattern as the Triple twin."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

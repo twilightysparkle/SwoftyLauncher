@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1417a9f20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Tree_EraseSubtree_NodeFlag19(void *tree, void **alloc, void *node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1417ab6a0 (RacingPC lab re_groups/_decomp);xref:0x1416d3d80,0x1417bfa20,0x142085160",
-  "notes": "(lib) std::_Tree::_Erase for a red-black tree with the nil flag at node+0x19: recurses into the right child (+0x10), frees the node through allocator vtbl+0x38 and continues with the left child (+0x00). No element destructor, so the payload is trivially destructible."
+  "evidence": "decomp:re/decomp/1417a9f20.c;xref:0x1416d3d80,0x1417bfa20,0x142085160",
+  "notes": "Bound name. Recursive erase: while node+0x19 flag is zero, recurses into right child (+0x10), frees node via allocator vslot 0x38, continues with left child (+0x00); std tree _Erase pattern. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.tree_erase_subtree_node_flag19",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1417ab6a0",
   "twin": "made on steam-26566308; the target 0x1417ab6a0 is KB 0x1417a9f20: Game_FrontendSceneScreenF_Destructor (0x17a2ae0) and Ui_Rnd_SetDepartmentPipColourA (0x17acca0) on either side both sit 0x1780 above their KB addresses; the match 0x1416d40e1 is KB 0x1416d2af1: Sess_Resolve_PlayerVehicleRef (0x16cda70) and Career_Get_UpgradeCostAdjust (0x16d69e0) on either side both sit 0x15f0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1417a9f20",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1417a9f20.c;xref:0x1417a9f20",
+   "notes": "V210743 blind re-read of the body: Recursive erase of binary tree: recurse on right (+0x10), free node via allocator vcall, move left; stop when byte at +0x19 nonzero (nil flag)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

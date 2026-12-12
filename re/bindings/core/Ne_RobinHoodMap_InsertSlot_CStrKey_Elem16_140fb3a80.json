@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fb2f00",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_InsertSlot_CStrKey_Elem16_140fb3a80(void *map, uint64_t *out_slot_state, const char **key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fb3a80 (RacingPC lab re_groups/_decomp);xref:0x140f6c400",
-  "notes": "(lib) Robin-hood hash map find-or-reserve slot for a C string key (FNV-1a 64 times multiplier +0x10), 16-byte elements at +0x18, info bytes at +0x20, count +0x28, mask +0x30, max +0x38. Returns slot index and state (0 fail, 1 found, 2 empty slot, 3 shifted) in out; grows through FUN_140fb4060, first allocation 0xf6 bytes."
+  "evidence": "decomp:re/decomp/140fb2f00.c;xref:0x140fb2f00",
+  "notes": "Body read: FNV-1a 64 over C string, multiplier at +0x10, info bytes +0x20, 16-byte elements +0x18, count +0x28, mask +0x30, max +0x38; Ne_Crt_Strcmp on collision, shifts elements for robin-hood insert, grows via rehash Ne_RobinHoodMap_Rehash_Elem16_CStrKey_140fb34e0; out = index and state 0..3. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_insert_slot_c_str_key_elem16_140fb3a80",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140fb3a80",
   "twin": "made on steam-26566308; the target 0x140fb3a80 is KB 0x140fb2f00: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fb2f00",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fb2f00.c;xref:0x140fb2f00",
+   "notes": "V210041 blind re-read of the body: FNV-1a hash of C-string key, metadata-byte robin-hood probe with Ne_Crt_Strcmp, 16-byte slots (ptr key + 8), shift-up insert, rehash call; returns slot index + status (found/inserted)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

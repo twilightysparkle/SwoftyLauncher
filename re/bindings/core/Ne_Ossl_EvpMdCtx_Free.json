@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1448fe4f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Ossl_EvpMdCtx_Free(void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144900eb0 (RacingPC lab re_groups/_decomp);xref:0x1452a2210,0x1452a4740,0x1452f8780",
-  "notes": "OpenSSL EVP_MD_CTX_free pattern: if ctx non-null calls reset helper FUN_144901f70 then Crypto_Free(ctx). Also used on ssl+0x190 handshake digest by the ssl3 finished-mac init."
+  "evidence": "decomp:re/decomp/1448fe4f0.c;xref:0x1450b928d,0x159336920",
+  "notes": "Bound name. Body: if ctx != 0 calls Ne_Ossl_EvpMdCtx_ResetEx then Ne_Openssl_Crypto_Free(ctx, file 0x145380028, line 0x8d). Matches EVP_MD_CTX_free. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_evp_md_ctx_free",

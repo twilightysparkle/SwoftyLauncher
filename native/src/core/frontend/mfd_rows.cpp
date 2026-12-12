@@ -1,5 +1,6 @@
 #include "core/frontend/mfd_rows.hpp"
 
+#include "core/frontend/classic_front_wing.hpp"
 #include "core/frontend/mfd_rows_logic.hpp"
 #include "core/frontend/node_calls.hpp"
 #include "core/frontend/node_ref_logic.hpp"
@@ -61,6 +62,7 @@ struct Host {
     std::vector<AddonSpec> addons;
     PitInfo pit;
     bool pit_on = false;
+    bool classic_wing = false;
     std::vector<Fired> fired;
     std::vector<uint32_t> seen;
     Commands commands{0};
@@ -196,6 +198,8 @@ void fire(const Row &r, const Fired &f)
                 what.c_str());
     if (!f.step.changed && !f.step.pressed)
         return;
+    if (host().classic_wing && r.addon == classic_front_wing::owner && r.id == classic_front_wing::row_id)
+        classic_front_wing::adjust(f.right);
     swofty::hud::mfd::events::Row e{};
     e.old_index = f.step.old_value;
     e.new_index = f.step.new_value;
@@ -487,6 +491,7 @@ void setup()
         return;
     }
     host().hook = std::move(*r);
+    host().classic_wing = find(rows, classic_front_wing::owner, classic_front_wing::row_id) && classic_front_wing::start();
     std::string missing;
     host().list_child = runtime::resolve_or_note("Vm_GetOrCreate_ListChild", missing);
     if (!missing.empty())
@@ -505,7 +510,24 @@ void setup()
                 (unsigned long long)(at - swofty::api->module_base()), host().trace ? ", tracing commands" : "");
 }
 
-void tick() { tick_rows(); }
+bool set_classic_wing_text(const char *text)
+{
+    Host &h = host();
+    std::lock_guard<std::mutex> g(h.lock);
+    Row *row = find(h.rows, classic_front_wing::owner, classic_front_wing::row_id);
+    if (!row || set_text(*row, text) != OK)
+        return false;
+    if (row->dirty)
+        h.pending.store(true, std::memory_order_release);
+    return true;
+}
+
+void tick()
+{
+    if (host().classic_wing)
+        classic_front_wing::tick();
+    tick_rows();
+}
 
 }
 

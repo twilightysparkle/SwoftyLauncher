@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141b66510",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_ReallocInsert_Elem40_NestedVec264(void *vec, void *pos, void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141b680e0 (RacingPC lab re_groups/_decomp);xref:0x1419eb220",
-  "notes": "(lib) std::vector grow-and-insert for 40-byte elements {allocator, inner vector begin/end/cap, int32}. Copies the new element (inner vector of 0x108-byte items via 0x141b68590), moves old elements across, destroys old storage (inner items hold 4 NeStr and a VM handle at +0xf0) and updates begin/end/cap with 1.5x growth."
+  "evidence": "decomp:re/decomp/141b66510.c;xref:0x1419eb220",
+  "notes": "Grow-and-insert for 40-byte elements {allocator, inner vector, int}: copies new element via Ne_Vector_ConstructRange_Elem264, moves old around the insertion point, destroys old inner items (NeStr releases, Vm_Release_Node) and frees buffers. Bound name confirmed by body. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_realloc_insert_elem40_nested_vec264",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141b680e0",
   "twin": "made on steam-26566308; the target 0x141b680e0 is KB 0x141b66510: Ne_RichText_BuildLocalisedFragmentList (0x1b639e0) and Vm_WizardTitleSlice_DestroyRange (0x1b6b860) on either side both sit 0x1bd0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x141b66510",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141b66510.c;xref:0x141b66510",
+   "notes": "V210813 blind re-read of the body: Realloc-insert of 0x28-byte element at position; element holds nested vector of 0x108 (264) byte elems built via ConstructRange_Elem264; old elems destroyed."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

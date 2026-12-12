@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14476f930",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_EventQueue_Push_Node32_Signal(void *queue, void *item)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1447722f0 (RacingPC lab re_groups/_decomp);xref:0x1447440c0,0x144744d10",
-  "notes": "(lib) Thread-safe queue push: if +0x68 running flag is 0 sets errno 0x58; else under critical section +0x98 allocates a 0x20 node from allocator +0x70, copies item +8/+0x10/+0x18, links it at tail (+0x58 head, +0x60 tail), then SetEvent(+0x90). Returns 0 or an errno code. Context from caller: used by car controls update, payload meaning unknown."
+  "evidence": "decomp:re/decomp/14476f930.c;xref:0x144741e92,0x1447425c7,0x144742667",
+  "notes": "Bound name. Body confirms: if +0x68 running flag is 0 sets errno 0x58; else EnterCriticalSection(+0x98), allocates 0x20 node from allocator +0x70, copies item +8/+0x10/+0x18, links at tail (+0x58/+0x60), LeaveCriticalSection, SetEvent(+0x90), maps GetLastError to errno. Callers are UNCONDITIONAL_CALL sites listed. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.event_queue_push_node32_signal",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1447722f0",
   "twin": "made on steam-26566308; the target 0x1447722f0 is KB 0x14476f930: Ne_RobinHoodMap_Str_FindIndex8 (0x476e990) and Ne_HashMap_FatalStub_SkidmarksA (0x4777b10) on either side both sit 0x29c0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14476f930",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14476f930.c;xref:0x14476f930",
+   "notes": "V213450 blind re-read of the body: Under critsec allocs 0x20 node, copies 3 fields from param_2, appends to tail list, SetEvent; error/errno trace paths."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

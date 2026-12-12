@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1449dda2c",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Jpeg_Compress_InitialSetup(void *cinfo, char transcode_only)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1449e03ec (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) libjpeg 9 jcmaster.c initial_setup: computes or validates the scaled DCT block size (+0x1cc, must be 1..16), picks the natural-order table and lim_Se, sanity checks image size (max 65500), precision 8 and component count <= 10, computes max h/v sampling factors and the per-component DCT scaled sizes, block counts and downsampled dimensions, then total_iMCU_rows at +0x15c. cxx=initial_setup."
+  "evidence": "decomp:re/decomp/1449dda2c.c;xref:0x159342140",
+  "notes": "bound name; body validates scaled DCT size (+0x1cc 1..16), picks natural-order table, checks image size 0xffdc, precision 8, <=10 components, computes max sampling factors and per-component sizes (libjpeg initial_setup) Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.jpeg_compress_initial_setup",

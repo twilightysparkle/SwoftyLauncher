@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141625250",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_EraseShiftBack_Elem24(void *map, int64_t slot)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141626840 (RacingPC lab re_groups/_decomp);xref:0x14164e1b0",
-  "notes": "(lib) Backward-shift delete for a robin-hood hash table: metadata bytes at map+0x20, 0x18-byte entries at map+0x18, distance increment at map+0x40. Moves following entries down one slot, destroying the owned pointer of each overwritten entry (vcall +8 then allocator free +0x38), and zeroes the last metadata byte."
+  "evidence": "decomp:re/decomp/141625250.c;xref:0x1592adc94",
+  "notes": "Bound name. Body: backward-shift delete over metadata bytes at map+0x20 and 0x18-byte entries at map+0x18, distance increment at +0x40, destroying overwritten owned pointers (vcall +8, allocator free +0x38). Consistent. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_erase_shift_back_elem24",
@@ -40,7 +40,18 @@
   "made_on_target": "0x141626840",
   "twin": "made on steam-26566308; the target 0x141626840 is KB 0x141625250: Ne_RobinHoodMap_FindKey64Fnv (0x1625b80) and Ui_MyTeamSetupSceneMessage_RegisterHandler (0x16444d0) on either side both sit 0x15f0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x141625250",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141625250.c;xref:0x141625250",
+   "notes": "V210718 blind re-read of the body: Robin-hood backward-shift erase: while dist byte >= 2*param_1[0x40] shifts 24-byte slots (3 qwords, one owning ptr destroyed via vtable) and decrements dist; clears last slot."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

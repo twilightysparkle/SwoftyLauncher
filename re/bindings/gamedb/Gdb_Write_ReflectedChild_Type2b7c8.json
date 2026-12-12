@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d6f0b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "gamedb",
   "proto": "uint32_t Gdb_Write_ReflectedChild_Type2b7c8(void *node, const uint8_t *field_name, void *value, void **out_inner)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d6fc30 (RacingPC lab re_groups/_decomp);xref:0x140da6190",
-  "notes": "Creates a reflected field of type descriptor DAT_14612b7c8 under node via Gdb_Write_ReflectedFieldA, inits it (vt+0x50), assigns value (vt+0x40), appends to node child array (+0x8 ptr, +0x10 u16 count) and optionally returns the child inner object (vt+0x38). Generic save-tree helper used by the driver contract list serialiser."
+  "evidence": "decomp:re/decomp/140d6f0b0.c;xref:0x140da6190",
+  "notes": "Calls Gdb_Write_ReflectedFieldA(node,name param_2,type descriptor _DAT_1461297c8), on success inits the field (vt+0x50 with node writer), assigns value param_3 (vt+0x40), appends it to node child array (+0x8 ptr, u16 count +0x10) and optionally returns inner object (vt+0x38) in param_4. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "gamedb.write_reflected_child_type2b7c8",

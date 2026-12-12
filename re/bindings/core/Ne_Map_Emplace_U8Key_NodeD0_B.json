@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1417bf8e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_Map_Emplace_U8Key_NodeD0_B(void *map, void *out_iter_bool, void *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1417c1060 (RacingPC lab re_groups/_decomp);xref:0x1417bfa20,0x142085160",
-  "notes": "(lib) Same as the _A variant (0xd0-byte node, byte key, inline 128-char string) but inserts through 0x1417c0620; a different map instantiation with identical value layout."
+  "evidence": "decomp:re/decomp/1417bf8e0.c;xref:0x1417be854,0x1592b15b8",
+  "notes": "Bound name kept: same layout as _A, insert through Ne_Rbtree_InsertFixup_1417beea0. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.map_emplace_u8_key_node_d0_b",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1417c1060",
   "twin": "made on steam-26566308; the target 0x1417c1060 is KB 0x1417bf8e0: Vm_Release_FinanceTabNodes (0x17b81b0) and Game_F1World_NavigateWithEntryPoint1 (0x17c4f60) on either side both sit 0x1780 above their KB addresses; the match 0x142034573 is KB 0x142032973: Game_CarCustomisation_ApplyAllCustomisation (0x2013fb0) and Career_MyTeamSetup_AdvanceFadeOut (0x20557b0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1417bf8e0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1417bf8e0.c;xref:0x1417bf8e0",
+   "notes": "V210761 blind re-read of the body: Same emplace pattern, 0xd0 node, u8 key compare, InsertFixup_1417beea0"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

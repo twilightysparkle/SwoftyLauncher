@@ -451,7 +451,7 @@ fn answer(phase: &str, reason: Option<&str>, host: bool, steps: Value, stage: &s
         "state": {
             "phase": phase, "host": host,
             "room": {"code": "F1-7KQ2MX", "name": "Sunday league", "public": true, "category": "f1_2025",
-                     "max_members": 20, "started": false, "host": "u1"},
+                     "max_members": 10, "started": false, "host": "u1"},
             "self_member": (if host { 1 } else { 2 }),
             "members": [
                 member("u1", if host { "You" } else { "Ana" }, 1, true, host, stage),
@@ -676,13 +676,24 @@ pub(super) fn fixture(name: &str) -> Option<Value> {
             d["launcher"] = json!({"running": true, "closing": (name == "restarting"), "taken": 1});
             d
         }
-        "lobby" | "lobby-host" => answer(
-            "in_lobby",
-            None,
-            name == "lobby-host",
-            steps("race", "active", Some("waiting for the race to start")),
-            "in_lobby",
-        ),
+        "lobby" | "lobby-host" => {
+            let mut d = answer(
+                "in_lobby",
+                None,
+                name == "lobby-host",
+                steps("race", "active", Some("waiting for the race to start")),
+                "in_lobby",
+            );
+            if let Some(members) = d["state"]["members"].as_array_mut() {
+                members.extend([
+                    member("100000000000000002", "Jordi", 3, false, false, "in_lobby"),
+                    member("100000000000000003", "Ashton", 4, false, false, "in_lobby"),
+                    member("100000000000000004", "Mia", 5, false, false, "in_lobby"),
+                    member("100000000000000005", "Kenji", 6, false, false, "in_lobby"),
+                ]);
+            }
+            d
+        }
         "racing" => {
             let mut d = answer("racing", None, true, steps("race", "done", None), "in_lobby");
             d["state"]["room"]["started"] = json!(true);
@@ -836,12 +847,67 @@ pub(super) fn marks(debug: bool, file: Option<&OsStr>) -> HashMap<(String, Strin
     out
 }
 
-/// The rooms the list in `file` holds, in a `debug` build.
+/// The rooms the list in `file` holds, or made-up rooms with their players for `mock`, in a `debug` build.
 pub(super) fn rooms(debug: bool, file: Option<&OsStr>) -> Option<Vec<RoomSummary>> {
     if !debug {
         return None;
     }
-    serde_json::from_str(&std::fs::read_to_string(file?).ok()?).ok()
+    let file = file?;
+    if file == OsStr::new("mock") {
+        return serde_json::from_value(mock_rooms()).ok();
+    }
+    serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+}
+
+/// Open rooms as the room server lists them, with players: a friend-hosted one, a full-ish one and one alone.
+fn mock_rooms() -> Value {
+    let player = |id: &str, name: &str, host: bool, friend: bool| {
+        let mut v = json!({"id": id, "name": name, "avatar": null, "host": host});
+        if friend {
+            v["friend"] = json!(true);
+        }
+        v
+    };
+    let room = |code: &str, name: &str, max: u32, players: Vec<Value>| {
+        json!({
+            "code": code, "name": name, "host": players.first().cloned(), "members": players.len(),
+            "max_members": max, "category": "f1_2025", "created_at": 0, "players": players,
+        })
+    };
+    json!([
+        room(
+            "F1-LAWSON",
+            "Liam Lawson's room",
+            5,
+            vec![
+                player("u_liam", "Liam Lawson", true, false),
+                player("u_max", "Max", false, false),
+                player("100000000000000002", "Jordi", false, true),
+                player("100000000000000005", "Kenji", false, true),
+            ]
+        ),
+        room(
+            "F1-SUNDAY",
+            "Sunday league",
+            10,
+            vec![
+                player("100000000000000003", "Ashton", true, true),
+                player("100000000000000008", "Priya", false, false),
+                player("100000000000000009", "Oscar", false, false),
+                player("100000000000000010", "Felix", false, false),
+                player("100000000000000004", "Mia", false, true),
+                player("100000000000000011", "Nyx", false, false),
+                player("100000000000000012", "Sam", false, false),
+                player("100000000000000017", "Theo", false, false),
+            ]
+        ),
+        room(
+            "F1-WETSPA",
+            "Wet Spa practice",
+            8,
+            vec![player("100000000000000016", "Hana", true, false)]
+        ),
+    ])
 }
 
 /// The saved careers the list in `file` holds, in a `debug` build.
@@ -894,15 +960,32 @@ mod tests {
         std::fs::write(
             &file,
             r#"[{"code":"ABC123","name":"Sunday league","host":{"id":"u1","name":"swofty"},
-                "members":3,"max_members":20,"category":"f1_2025"}]"#,
+                "members":3,"max_members":10,"category":"f1_2025"}]"#,
         )
         .unwrap();
         assert!(rooms(false, Some(file.as_os_str())).is_none(), "a release build");
         let list = rooms(true, Some(file.as_os_str())).expect("a debug build");
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].max_members, 20);
+        assert_eq!(list[0].max_members, 10);
         assert!(rooms(true, None).is_none());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_made_up_room_list_names_its_players() {
+        let mock = std::ffi::OsStr::new("mock");
+        assert!(rooms(false, Some(mock)).is_none(), "a release build");
+        let list = rooms(true, Some(mock)).expect("a debug build");
+        assert_eq!(list.len(), 3);
+        assert!(
+            list.iter()
+                .all(|r| u32::try_from(r.players.len()).ok() == Some(r.members))
+        );
+        assert!(
+            list.iter()
+                .all(|r| r.players.first().is_some_and(|p| p.host && p.id == r.host.id))
+        );
+        assert!(list[0].players.iter().any(|p| p.friend));
     }
 
     #[test]

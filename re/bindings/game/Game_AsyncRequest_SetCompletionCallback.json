@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142742170",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_AsyncRequest_SetCompletionCallback(void *self, void *callback_fn)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1427444f0 (RacingPC lab re_groups/_decomp);xref:0x141ad0be0,0x141ad3090,0x141adc290,0x141ae5530,0x141ae5e10,0x141aeb470,0x141aed300,0x141aedba0",
-  "notes": "Moves a type-erased functor (param +0x38 impl pointer) into slot +0x18 via 0x141b9dce0, refreshes cached status byte +0xb5 from (+0x10)->+0x14, and if status is 4..6 (finished) invokes the stored functor +0x50 with (&status, &value +0xb0) and destroys it; finally destroys the source functor. Context from caller: F1 World loadout requests."
+  "evidence": "decomp:re/decomp/142742170.c;xref:0x141ad0be0,0x141ad3090,0x141adc290,0x141ae5530,0x141ae5e10,0x141aeb470,0x141aed300,0x141aedba0",
+  "notes": "Bound. Body read: swaps the type-erased functor param_2 (+0x38) into slot +0x18 via Ne_StdFunction_Swap_141b9c0e0, refreshes status byte +0xb5 from (+0x10)->+0x14 and, if status 4..6, invokes the stored functor +0x50 with (&status,&value +0xb0) and destroys it, then destroys the source functor. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.async_request_set_completion_callback",

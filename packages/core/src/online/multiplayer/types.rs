@@ -141,7 +141,7 @@ impl Default for RoomSettings {
         Self {
             name: None,
             public: true,
-            max_members: 20,
+            max_members: 10,
             category: Category::F12026,
             mode: RoomMode::Race,
             career_id: None,
@@ -617,6 +617,24 @@ pub struct RoomSummary {
     pub addons: Option<RoomAddons>,
     #[serde(default)]
     pub created_at: u64,
+    /// Who is in the room, the host first, from a server that lists them; `members` stays the count.
+    #[serde(default)]
+    pub players: Vec<RoomPlayer>,
+}
+
+/// Someone in an open room, as the room list shows them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomPlayer {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub avatar: Option<String>,
+    #[serde(default)]
+    pub host: bool,
+    /// Only the caller's friends carry it.
+    #[serde(default)]
+    pub friend: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -918,6 +936,10 @@ pub struct LaunchAsk {
         skip_serializing_if = "Option::is_none"
     )]
     pub profile: Option<CareerProfile>,
+    /// The digest of this player's fingerprint the module worked `row_ids` out from; `None` from a module that
+    /// doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

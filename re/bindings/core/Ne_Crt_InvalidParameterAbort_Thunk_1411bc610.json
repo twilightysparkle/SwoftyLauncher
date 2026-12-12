@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1411bbfd0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_1411bc610(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1411bc610 (RacingPC lab re_groups/_decomp);xref:0x1411229d0",
-  "notes": "(thunk) Noreturn stub: calls Ne_Crt_InvalidParameterAbort then int3. Failure path of the hash map rehash at 0x1411bc620."
+  "evidence": "decomp:re/decomp/1411bbfd0.c;xref:0x1592a1dcc",
+  "notes": "Thunk: calls Ne_Crt_InvalidParameterAbort then int3. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_1411bc610",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1411bc610",
   "twin": "made on steam-26566308; the target 0x1411bc610 is KB 0x1411bbfd0: Game_TyreWearDynamicObjective_Activate (0x119c930) and Ne_Bitset_ThrowInvalidPosition_A (0x11c0b30) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1411bbfd0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1411bbfd0.c;xref:0x1411bbfd0",
+   "notes": "V210291 blind re-read of the body: Calls Ne_Crt_InvalidParameterAbort then int3 trap"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

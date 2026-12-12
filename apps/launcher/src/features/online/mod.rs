@@ -13,16 +13,17 @@ mod tracks;
 mod widgets;
 
 use crate::shell::Shell;
-use crate::shell::host::{Host, Hosted, reports_nothing};
+use crate::shell::host::{Host, Hosted};
 use crate::shell::tabs::OnlineTab;
 use api::{BoardsApi, HttpBoards};
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 use images::{Images, Job};
+pub(crate) use model::Driver;
 use model::*;
+pub(crate) use profile::TtLaps;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -55,6 +56,12 @@ pub(crate) enum Target {
     Season(String, String),
     Board(Box<TrackCard>, String),
     Profile(Driver),
+}
+
+/// What the Time Trial page asks of the rest of the launcher.
+pub(crate) enum OnlineChange {
+    /// A driver was picked on a board or a ranking: their profile opens.
+    Driver(Driver),
 }
 
 pub(crate) struct Online {
@@ -146,7 +153,7 @@ pub(crate) struct OnlineNeeds<'a> {
 
 impl Hosted for Online {
     type Needs<'a> = OnlineNeeds<'a>;
-    type Change = Infallible;
+    type Change = OnlineChange;
 }
 
 impl Host<Online> for Shell {
@@ -161,7 +168,11 @@ impl Host<Online> for Shell {
         )
     }
 
-    reports_nothing!();
+    fn changed(&mut self, change: OnlineChange, cx: &mut Context<Self>) {
+        match change {
+            OnlineChange::Driver(driver) => self.open_driver(driver, cx),
+        }
+    }
 }
 
 impl Online {
@@ -260,7 +271,6 @@ impl Online {
             Screen::Landing => {}
             Screen::Season(id) => Self::load_season(host, &id, cx),
             Screen::Board(key) => Self::load_board(host, key, 0, cx),
-            Screen::Profile(id) => Self::load_profile(host, &id, cx),
         }
         cx.notify();
     }
@@ -515,11 +525,7 @@ impl Online {
                 o.board_category = None;
                 Self::load_board(host, key, 0, cx);
             }
-            Target::Profile(driver) => {
-                o.trail
-                    .push(Screen::Profile(driver.id.clone()), driver.name.clone());
-                Self::load_profile(host, &driver.id, cx);
-            }
+            Target::Profile(driver) => host.changed(OnlineChange::Driver(driver), cx),
         }
         cx.notify();
     }
@@ -571,7 +577,6 @@ impl Online {
                 Self::load_board(host, key, 0, cx);
             }
             Screen::Season(id) => Self::load_season(host, &id, cx),
-            Screen::Profile(id) => Self::load_profile(host, &id, cx),
             _ => {}
         }
         cx.notify();
@@ -730,7 +735,6 @@ impl Shell {
             Screen::Landing => self.online_landing(p, cx),
             Screen::Season(id) => self.online_season(&id, p, cx),
             Screen::Board(_) => self.online_board(p, cx),
-            Screen::Profile(id) => self.online_profile(&id, p, cx),
         };
         v_flex()
             .size_full()

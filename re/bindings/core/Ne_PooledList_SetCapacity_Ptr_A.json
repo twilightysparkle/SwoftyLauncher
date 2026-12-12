@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1444e57f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int32_t Ne_PooledList_SetCapacity_Ptr_A(void *list, uint64_t capacity, uint64_t maxCapacity)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1444e7dc0 (RacingPC lab re_groups/_decomp);xref:0x1443e1c90",
-  "notes": "(lib) Pooled doubly linked list (sentinel +0x20, free nodes +0x18, block chain +0x10, size +0x30, capacity +0x38, max +0x40). Growing allocates a 0x28 block header plus capacity delta * 0x18 nodes and threads them onto the free list; shrinking rebuilds through a temporary list and swaps; capacity 0 releases the block chain. Returns 0 or errno 0xc/0x16/1."
+  "evidence": "decomp:re/decomp/1444e57f0.c;xref:0x15932dd10",
+  "notes": "Bound name. Body: grows by allocating a 0x28 block header plus n*0x18 nodes threaded onto free list (+0x18), or shrinks by moving nodes into a temp list and swapping; errno 0xc/0x16/1 on failure via TLS chain; calls Ne_PooledList_InsertBefore_Ptr_1444e6130 and Free_BlockChain_A; stores capacity at +0x38/+0x40. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.pooled_list_set_capacity_ptr_a",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1444e7dc0",
   "twin": "made on steam-26566308; the target 0x1444e7dc0 is KB 0x1444e57f0: Ne_WorldLayerModule_DeregisterLayer (0x44c1810) and Ne_HashMap_EmplaceNode (0x44ebe20) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1444e57f0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1444e57f0.c;xref:0x1444e57f0",
+   "notes": "V213321 blind re-read of the body: Resizes pooled list: shrinks by moving nodes to free list, or allocates block of n*0x18 nodes and links them; recursive helper with InsertBefore_Ptr; sets capacity fields +0x38/+0x40."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

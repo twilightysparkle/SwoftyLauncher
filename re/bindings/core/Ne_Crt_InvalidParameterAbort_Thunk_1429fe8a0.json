@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1429fc4e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_1429fe8a0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1429fe8a0 (RacingPC lab re_groups/_decomp);xref:0x1428f7470",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort then int3. Overflow handler for the rehash at 0x1429fea30."
+  "evidence": "decomp:re/decomp/1429fc4e0.c;xref:0x1592e13a8",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_1429fe8a0",

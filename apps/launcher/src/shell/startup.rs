@@ -120,7 +120,6 @@ impl Shell {
             sliders: HashMap::new(),
             requests: None,
             console: None,
-            developer: Default::default(),
             consent_check: false,
             reload_generation: 0,
             slow_logged: false,
@@ -139,8 +138,8 @@ impl Shell {
             levels: crate::features::levels::Levels::new(window, cx),
             modpacks: crate::features::modpacks::Modpacks::started(&root),
             shaders,
-            tools: crate::features::tools::Carousel::new(&root),
-            settings: Default::default(),
+            tools: crate::features::tools::ToolsPage::new(&root),
+            settings: crate::features::settings::Settings::new(window, cx),
             ads,
             game: crate::shell::probe::GameWatch::new(),
             launching: crate::shell::play::Launching::default(),
@@ -152,6 +151,7 @@ impl Shell {
                 avatar: crate::services::avatar::load(&root),
                 avatar_link: None,
                 picture_busy: false,
+                nudge_hidden: false,
             },
             prefs,
             discord_presence,
@@ -177,18 +177,26 @@ impl Shell {
             games,
             tours: crate::features::tour::Tours::new(&config, cx),
             picker: Default::default(),
+            social: crate::features::social::Social::new(window, cx),
             navigation: crate::shell::nav::Navigation {
                 page: Page::News,
                 cursor: None,
                 popover: None,
-                profiles_open: true,
+                profiles_open: false,
                 open_addon: None,
                 highlight: None,
                 transition: 0,
+                profile_from: Page::News,
+                profile_outside: false,
+                frost: false,
+                frost_seq: 0,
+                notice_tab: Default::default(),
+                notch: Default::default(),
             },
         };
         crate::features::sections::AddonViews::refresh(&mut shell, cx);
         shell.follow_online_access(cx);
+        shell.social_follow_account(cx);
         shell.update_discord_presence();
         shell.rediscover_games(cx);
         match std::env::var("SWOFTY_LAUNCHER_OPEN_PAGE").as_deref() {
@@ -196,22 +204,34 @@ impl Shell {
             Ok("shaders") => shell.open_page(Page::Shaders, cx),
             Ok("addons") => shell.open_page(Page::Addons, cx),
             Ok("online") => {
-                let page = shell.tab_home(crate::shell::tabs::Tab::Online);
+                let page = shell.tab_home(crate::shell::tabs::Tab::Multiplayer);
                 shell.open_page(page, cx);
             }
+            Ok("friends") => shell.open_page(Page::Friends, cx),
+            Ok("login") => shell.open_login_sheet(cx),
             Ok("multiplayer") => shell.open_page(Page::Multiplayer, cx),
             Ok("coop") => shell.open_page(Page::Coop, cx),
             Ok("time-trial" | "timetrial") => shell.open_page(Page::Online, cx),
             Ok("browser") => shell.open_page(Page::Browser, cx),
             Ok("modpacks") => shell.open_page(Page::Modpacks, cx),
             Ok("levels") => shell.open_page(Page::Levels, cx),
-            Ok("settings") => shell.open_page(Page::Settings, cx),
-            Ok("account") => {
-                shell.settings.category = crate::features::settings::Category::Account;
-                shell.open_page(Page::Settings, cx);
+            Ok(link) if link == "account" || link.starts_with("settings") => {
+                crate::features::settings::open_link(&mut shell, link, cx)
             }
             Ok("donate" | "store" | "support") => shell.open_page(Page::Store, cx),
             Ok("moderation") => shell.open_page(Page::Moderation, cx),
+            Ok("reports") => {
+                shell.open_page(Page::Moderation, cx);
+                shell.tt.view = crate::features::time_trial::View::Reports;
+            }
+            Ok("profile") => shell.open_profile_outside(None, cx),
+            Ok(page) if page.starts_with("join:") => {
+                shell.join_from_invite(page.trim_start_matches("join:").to_owned(), false, window, cx);
+            }
+            Ok(page) if page.starts_with("profile:") => {
+                shell.open_profile_outside(Some(page.trim_start_matches("profile:").to_owned()), cx);
+            }
+            Ok(page) if page.starts_with("addon:") => shell.open_addon_link(&page["addon:".len()..], cx),
             Ok(page) if page.starts_with("section:") => {
                 let section = page.trim_start_matches("section:");
                 if let Some(i) = shell
@@ -245,6 +265,48 @@ impl Shell {
                     now,
                 );
             });
+        }
+        if cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_TOASTS").is_some() {
+            use crate::shell::notices::{Toast, ToastKind, post_toast};
+            use swofty_i18n::tr;
+            let shown = std::time::Duration::from_secs(120);
+            for toast in [
+                Toast::new(ToastKind::FriendOnline, "Leo", tr("Is online")),
+                Toast::new(
+                    ToastKind::Comment,
+                    "Kenji",
+                    tr("Replied to your comment on F1 1990"),
+                ),
+                Toast::new(
+                    ToastKind::FriendAccepted,
+                    "Sam",
+                    tr("Accepted your friend request"),
+                ),
+                Toast::new(
+                    ToastKind::Message,
+                    "Jordi",
+                    "see you on track, bring the 1990 car",
+                )
+                .action(tr("Reply"), |_, _| {}),
+                Toast::new(ToastKind::FriendRequest, "Mia", tr("Sent you a friend request"))
+                    .action(tr("Accept"), |_, _| {})
+                    .action(tr("Decline"), |_, _| {}),
+                Toast::new(
+                    ToastKind::RoomInvite,
+                    "Ashton",
+                    tr("Invited you to a race room \u{b7} 6/10"),
+                )
+                .action(tr("Join"), |_, _| {})
+                .action(tr("Decline"), |_, _| {}),
+            ] {
+                post_toast(
+                    Toast {
+                        timeout: shown,
+                        ..toast
+                    },
+                    cx,
+                );
+            }
         }
         crate::features::news::News::fetch(&mut shell, cx);
         shell.browser.sync_updates(&shell.library);

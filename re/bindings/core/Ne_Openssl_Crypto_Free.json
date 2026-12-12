@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144c89870",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Openssl_Crypto_Free(void *ptr)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144c8c230 (RacingPC lab re_groups/_decomp);xref:0x144ca5990,0x144ca6170,0x144ca61a0,0x144ca6220,0x144ca7fe0,0x144ca8260,0x144ca8b40,0x144ca92b0",
-  "notes": "(lib) OpenSSL CRYPTO_free shape: forwards to the custom free hook at 0x145f793c8 when it is not this function, otherwise HeapFree on the CRT heap and maps GetLastError to errno on failure."
+  "evidence": "decomp:re/decomp/144c89870.c;xref:0x15936818c,0x144c6b8f9,0x144c6b91b,0x144ca9195",
+  "notes": "Compares hook global 0x145f773c8 with its own address; if equal does HeapFree(process heap, 0, ptr) and on failure maps GetLastError to errno; else calls the custom free hook. CRYPTO_free shape. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.openssl_crypto_free",

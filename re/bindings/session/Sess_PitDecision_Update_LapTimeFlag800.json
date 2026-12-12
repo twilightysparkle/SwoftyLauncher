@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143692cc0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "void Sess_PitDecision_Update_LapTimeFlag800(void *car_ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143695250 (RacingPC lab re_groups/_decomp);xref:0x143692a80",
-  "notes": "Recomputes bit 0x800 of car_ctx+0x130. Only when bit 8 is set: gets the car lap records (Sess_LapTimes_GetCarData on (+0x10)+200), collects up to 200 valid laps (elem 200 bytes, xor-obfuscated sector times non-zero, validity bit matches), sorts them by time and takes the best (obfuscated time at +0xa8^+0xb0). With bit 0x10 it estimates the current lap finish from lap progress and vfunc +0x148 of (+0x10)+0xe0, with bit 0x20 it uses vfunc +0x148 alone. Sets 0x800 when there is no valid best lap or the best lap time is greater than the estimate, clears it otherwise. Better context needed: what flag 0x800 is consumed for (likely abort/continue the run)."
+  "evidence": "decomp:re/decomp/143692cc0.c;xref:0x159307730",
+  "notes": "Bound name fits: recomputes bit 0x800 of car ctx +0x130 only when bit 8 set: Sess_LapTimes_GetCarData, collects valid laps, Sess_LapRecords_SortByTime, compares best lap time with predicted time (Game_VehicleProgressSystem_GetLapProgress, track length) and sets or clears flag 0x800. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.pit_decision_update_lap_time_flag800",

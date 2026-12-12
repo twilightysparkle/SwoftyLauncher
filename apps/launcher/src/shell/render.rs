@@ -69,6 +69,7 @@ impl Render for Shell {
             .is_none()
             .then(|| self.profiles_sidebar(p, cx))
             .flatten();
+        let gutter = side.as_ref().map(|_| self.profiles_gutter(cx));
         if side.is_some() {
             self.layout.content_width = (self.layout.content_width - self.profiles_width()).max(320.);
         }
@@ -99,15 +100,7 @@ impl Render for Shell {
                 .id("tools-page-scroll")
                 .size_full()
                 .overflow_y_scroll()
-                .child(div().flex_shrink_0().child(self.standalone_tools(p, cx)))
-                .child(div().flex_shrink_0().child(self.tools_page(p, window, cx)))
-                .children(self.developer_section(p, cx).map(|dev| {
-                    div()
-                        .flex_shrink_0()
-                        .px(px(crate::ui::tokens::space::GUTTER))
-                        .pb(px(16.))
-                        .child(dev)
-                }))
+                .child(div().flex_shrink_0().child(self.tools_page(p, cx)))
                 .into_any_element(),
             Page::Addons => self.addons_page(p, cx),
             Page::Browser => self.browser_page(p, cx),
@@ -123,6 +116,8 @@ impl Render for Shell {
             Page::Moderation => self.time_trial_page(p, window, cx),
             Page::Store => self.store_page(p, window, cx),
             Page::Settings => self.settings_page(p, cx),
+            Page::Friends => crate::features::social::friends_page(self, window, cx),
+            Page::Profile => crate::features::social::profile_page(self, window, cx),
             Page::Section(i) => self.section_page(i, p, cx),
         };
         if self.overlays.dropping && !cx.has_active_drag() {
@@ -176,12 +171,13 @@ impl Render for Shell {
                     8.,
                     h_flex().flex_1().min_h_0().items_start().bg(p.background).child(
                         h_flex()
+                            .relative()
                             .flex_1()
                             .h_full()
                             .min_w_0()
                             .overflow_hidden()
                             .bg(p.background)
-                            .children(side)
+                            .children(gutter)
                             .child(
                                 v_flex()
                                     .flex_1()
@@ -193,7 +189,8 @@ impl Render for Shell {
                                         0.
                                     }))
                                     .child(content),
-                            ),
+                            )
+                            .children(side),
                     ),
                     cx.reduce_motion(),
                 ),
@@ -210,7 +207,11 @@ impl Render for Shell {
             .children(self.multiplayer_dialog(p, cx).filter(|_| !own_store))
             .children(self.multiplayer_outro(p, cx).filter(|_| !own_store))
             .children(self.ban_overlay(p, cx))
+            .children(self.login_sheet_overlay(p, cx))
             .children(self.email_login_overlay(p, cx))
+            .children(crate::features::social::overlay(self, window, cx))
+            .children(self.profile_editor(p, cx))
+            .children(self.report_dialog(p, cx))
             .children(self.data_move_overlay(p, cx))
             .children(self.found_data_overlay(p, cx))
             .when(self.overlays.dropping, |d| d.child(self.drop_overlay(p)))

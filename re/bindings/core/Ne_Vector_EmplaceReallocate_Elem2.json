@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14531a990",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint16_t *Ne_Vector_EmplaceReallocate_Elem2(void *vec, void *pos, const uint16_t *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14531d350 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::vector<uint16> _Emplace_reallocate: grows capacity 1.5x (min size+1), writes *value at the insert position in the new buffer, copies prefix and suffix, swaps buffers via FUN_14531bb90 and returns a pointer to the new element."
+  "evidence": "decomp:re/decomp/14531a990.c;xref:0x14531a990",
+  "notes": "Bound. emplace_reallocate for 2-byte elements: size+1 growth, writes value at pos, copies prefix and suffix, Ne_Vector_ChangeArray_Elem2, returns new element ptr; matches body. No referencing site found (self cell). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_emplace_reallocate_elem2",

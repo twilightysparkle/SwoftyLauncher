@@ -65,6 +65,18 @@ impl Shell {
                 .label(tr("Source code"))
                 .on_click(move |_, _, cx| cx.open_url(&url))
         });
+        let comments = Button::new("browser-detail-comments")
+            .ghost()
+            .tap_sm()
+            .icon(IconName::MessageCircle)
+            .label(format::compact(u64::from(
+                self.browser.comments.count_for(listed),
+            )))
+            .tooltip(tr("Go to the comments"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.browser.comments.jump = true;
+                cx.notify();
+            }));
         let title = v_flex()
             .flex_1()
             .min_w_0()
@@ -100,6 +112,7 @@ impl Shell {
                 h_flex()
                     .gap(px(8.))
                     .flex_shrink_0()
+                    .child(comments)
                     .child(self.star_button(listed, "browser-detail-star".into(), true, p, cx))
                     .children(homepage)
                     .children(source_code)

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144ca0bd0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_Ossl_Conf_ModuleAdd(const char *name, void *init_fn, void *finish_fn)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144ca3590 (RacingPC lab re_groups/_decomp);xref:0x14518cf70",
-  "notes": "OpenSSL CONF_module_add pattern: calls the module add helper FUN_144ca3b00(NULL,name,init,finish) and returns whether it produced a module."
+  "evidence": "decomp:re/decomp/144ca0bd0.c;xref:0x159369eb4",
+  "notes": "Bound name. Calls Ne_Ossl_Conf_ModuleAddInternal(0,a,b,c) and returns result != 0; thin wrapper consistent with CONF_module_add. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_conf_module_add",

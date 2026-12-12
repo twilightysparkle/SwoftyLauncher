@@ -431,19 +431,38 @@ struct ListAsk {
     rl::Target target;
 } list_ask;
 
-void refuse(const rl::Facts &f, const std::string &why)
+void go_back(Handle *orig, void *vm);
+
+void refuse(Handle *orig, void *vm, const rl::Facts &f, const std::string &why)
 {
     if (!rl::busy_reason(f).empty()) {
         swofty::log("[career] resume screen: row %zu: not pressed: %s", f.row, why.c_str());
         return;
     }
+    if (rl::leave_empty_screen(f)) {
+        swofty::log("[career] resume screen: row %zu: not pressed: %s. No save cards, taking Back", f.row, why.c_str());
+        // Both stock Continue screens use back_1 to close Continue and open fe_career.
+        // A list launch has no parent wizard to pick the destination for back_pressed.
+        if (!career::wizard::fire_route(vm, "back_1"))
+            go_back(orig, vm);
+        runtime::popup_show(rl::REFUSE_TITLE,
+                            "Choose the career type and season, then select your save again. Do not create a new save.",
+                            "swofty_core");
+        return;
+    }
     swofty::log("[career] resume screen: row %zu: not pressed: %s; the continue screen stays open and says to pick the career "
                 "on it",
                 f.row, why.c_str());
+    if (rl::stock_group(f.want_group) && !rl::stock_card_can_load(f)) {
+        runtime::popup_show(rl::REFUSE_TITLE,
+                            "Go back to Career, choose the built-in season for this save, and open it from there.",
+                            "swofty_core");
+        return;
+    }
     runtime::popup_show(rl::REFUSE_TITLE, rl::failed_text(), "swofty_core");
 }
 
-void press_selected(void *vm, bool my_team, const rl::Target &t)
+void press_selected(Handle *orig, void *vm, bool my_team, const rl::Target &t)
 {
     uintptr_t fn = 0;
     if (!press_slot_shaped(vm, fn, "resume screen", false))
@@ -452,20 +471,23 @@ void press_selected(void *vm, bool my_team, const rl::Target &t)
     f.row = t.row;
     f.target = t.sel.id;
     f.listed = true;
-    read_screen(vm, f);
     match_wizard(vm, t, f);
     read_mode(vm, t, f);
+    read_screen(vm, f);
     std::string why = rl::press_refusal(f);
     if (!why.empty()) {
-        refuse(f, why);
+        refuse(orig, vm, f, why);
         return;
     }
+    uint8_t card = 0;
+    if (rl::stock_group(f.want_group))
+        card = static_cast<uint8_t>(rl::stock_card_index(f.stock, f.target));
     using PressSlot = void(void *vm, uint8_t card);
     swofty::log(
         "[career] resume screen: row %zu: calling PressSlot (base+0x%llx) on the %s continue screen, wizard data group %s", t.row,
         (unsigned long long)(fn - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))), my_team ? "My Team" : "Driver Career",
         rl::group_text(f.wizard_group).c_str());
-    reinterpret_cast<PressSlot *>(fn)(vm, 0);
+    reinterpret_cast<PressSlot *>(fn)(vm, card);
     uint8_t pending = 0;
     mem::read(reinterpret_cast<uintptr_t>(vm) + CARD_PENDING, pending);
     swofty::log("[career] resume screen: row %zu: PressSlot returned; pending action vm+0x1368 = %u (2 means the career loads "
@@ -507,7 +529,7 @@ void list_answered(void *, void **answer)
     if (!a.open || !a.vm)
         return;
     if (rg::loads(text))
-        press_selected(a.vm, a.my_team, a.target);
+        press_selected(a.orig, a.vm, a.my_team, a.target);
     else
         go_back(a.orig, a.vm);
 }
@@ -538,28 +560,33 @@ void load_target(Handle *orig, bool my_team, void *vm)
     f.row = t.row;
     f.target = t.sel.id;
     f.listed = true;
+    f.want_group = t.group;
     read_screen(vm, f);
     std::string why = rl::opened_refusal(f);
     if (why.empty() && !rl::stock_has(f.stock, f.target))
         swofty::log("[career] resume screen: row %zu: slot id %llu is not one of the %zu cards the continue screen listed; the "
                     "core's save slot list has it",
                     t.row, (unsigned long long)t.sel.id, rl::CARD_COUNT);
-    if (why.empty() && f.pending != 0)
-        why = rl::busy_reason(f);
     if (why.empty()) {
         match_wizard(vm, t, f);
+        read_screen(vm, f);
         read_mode(vm, t, f);
-        why = rl::wizard_reason(f);
+        why = rl::opened_refusal(f);
+        if (why.empty())
+            why = rl::wizard_reason(f);
     }
     if (!why.empty()) {
-        refuse(f, why);
+        refuse(orig, vm, f, why);
         return;
     }
-    uint64_t was = rewrite_card0(vm, t.sel);
-    swofty::log("[career] resume screen: row %zu: card 0 slot id %llu rewritten to %llu on the %s continue screen", t.row,
-                (unsigned long long)was, (unsigned long long)t.sel.id, my_team ? "My Team" : "Driver Career");
+    if (!rl::stock_group(t.group) || !rl::stock_has(f.stock, f.target)) {
+        uint64_t was = rewrite_card0(vm, t.sel);
+        swofty::log("[career] resume screen: row %zu: card 0 slot id %llu rewritten to %llu on the %s continue screen", t.row,
+                    (unsigned long long)was, (unsigned long long)t.sel.id, my_team ? "My Team" : "Driver Career");
+    } else
+        runtime::snapshots_slot_selected(0, t.sel.id, t.sel.guid);
     if (!t.ask) {
-        press_selected(vm, my_team, t);
+        press_selected(orig, vm, my_team, t);
         return;
     }
     {

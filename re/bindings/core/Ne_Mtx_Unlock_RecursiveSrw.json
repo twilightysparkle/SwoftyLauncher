@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1449e213c",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_Mtx_Unlock_RecursiveSrw(void *mtx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1449e4afc (RacingPC lab re_groups/_decomp);xref:0x143ad1dd0,0x144db180c,0x144f55d50",
-  "notes": "(lib) Decrements recursion count +0x4c; when it reaches 0 sets owner thread id +0x48=-1 and ReleaseSRWLockExclusive(+0x10). Returns 0. MSVC CRT _Mtx_unlock pattern."
+  "evidence": "decomp:re/decomp/1449e213c.c;xref:0x159342608",
+  "notes": "bound name; decrements count +0x4c, at 0 sets owner +0x48=-1 and ReleaseSRWLockExclusive(+0x10), returns 0 Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.mtx_unlock_recursive_srw",

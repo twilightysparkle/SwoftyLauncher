@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143b31ab0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t *Ne_HashedName_Make_LowercaseMd5(uint64_t *out, const char *str)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143b34080 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Lowercases up to 0x3ff chars of str into a stack buffer, runs MD5 (IV 0x67452301.. via 0x14029b280), byte-swaps the first 8 digest bytes into out[0] and stores the original string pointer in out[1]. This is the engine resource-name hash; useful to compute ids for named render targets."
+  "evidence": "decomp:re/decomp/143b31ab0.c;xref:0x1593154ac",
+  "notes": "Bound name. Body confirms: zeroes a 0x400 buffer, lowercases ASCII A-Z (adds 0x20) of up to 0x3ff chars, runs MD5 with IV 67452301/efcdab89/98badcfe/10325476 via 0x14029b280, byte-swaps first 8 digest bytes into out[0], stores source pointer in out[1]. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hashed_name_make_lowercase_md5",

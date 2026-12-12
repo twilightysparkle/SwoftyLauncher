@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1412ba3d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t *Ne_RobinHoodMap_InsertSlot_ByteKey_Elem16_1412baa10(void *map, uint64_t *out_slot_state, uint8_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1412baa10 (RacingPC lab re_groups/_decomp);xref:0x141232d20",
-  "notes": "(lib) Robin-hood hash map find-or-reserve slot for a 1-byte key, 16-byte elements (key at elem+0). Returns slot index and state 0/1/2/3 in out; grows via FUN_1412bafe0. Same layout as the other maps (+0x10 multiplier, +0x18 data, +0x20 info, +0x28 count, +0x30 mask, +0x38 max)."
+  "evidence": "decomp:re/decomp/1412ba3d0.c;xref:0x1592a4c94",
+  "notes": "Bound name. Body: find-or-reserve slot for 1-byte key in 0x10-byte elements, returns slot and state 1/2/3, first allocation 0xf6, grows via Ne_RobinHoodMap_Rehash_U8Key_Elem16_1412ba9a0. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_insert_slot_byte_key_elem16_1412baa10",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1412baa10",
   "twin": "made on steam-26566308; the target 0x1412baa10 is KB 0x1412ba3d0: Ne_Crt_FatalNoReturn (0x12a1830) and Ne_Bitset_ThrowInvalidPosition_C (0x12ca820) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1412ba3d0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1412ba3d0.c;xref:0x1412ba3d0",
+   "notes": "V210397 blind re-read of the body: Robin-hood insert: hash of byte key *param_3, compares byte at slot stride 0x10, shifts 16-byte elems, rehash/alloc growth; suffix 1412baa10 unexplained but key/elem size match."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

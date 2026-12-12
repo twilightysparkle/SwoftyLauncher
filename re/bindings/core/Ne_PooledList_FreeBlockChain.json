@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143aca330",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_PooledList_FreeBlockChain(void **allocator_ref, void *block)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143acc900 (RacingPC lab re_groups/_decomp);xref:0x143abf1a0",
-  "notes": "(lib) Recursively frees a chain of pool blocks: frees the block payload at block+0x10 with the allocator at block+0x20, recurses into the next block at block+8, then frees the block itself via the allocator in allocator_ref (vtable +0x38). No-op when the allocator is null."
+  "evidence": "decomp:re/decomp/143aca330.c;xref:0x159314978",
+  "notes": "Recursively frees a chain of pool blocks: payload at block+0x10 via allocator at block+0x20 (vt+0x38), recurses into next block at block+8, frees the block via allocator *param_1 (vt+0x38); no-op when allocator null. Matches bound name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.pooled_list_free_block_chain",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435f40a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_List_MergeSort_ByU32Key(void **first, uint64_t count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435f6630 (RacingPC lab re_groups/_decomp);xref:0x14358bde0",
-  "notes": "(lib) Recursive in-place merge sort of a doubly linked list segment ordered by the uint32 at node+0x10; updates *first to the new head and returns the node after the sorted range."
+  "evidence": "decomp:re/decomp/1435f40a0.c;xref:0x159305ac8,0x14358bde0",
+  "notes": "Recursive in-place merge sort of a circular doubly linked list segment of param_2 nodes ordered by the uint32 at node+0x10; relinks nodes, updates *param_1 to new head and returns node after the range. Matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.list_merge_sort_by_u32_key",

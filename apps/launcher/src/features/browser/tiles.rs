@@ -1,11 +1,11 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_i18n::{tr, trn};
 
+use super::featured::Strip;
 use super::*;
 use crate::shell::Shell;
 use crate::ui::scale::px;
@@ -28,8 +28,14 @@ fn tile_faces(width: f32) -> usize {
     (1 + ((room - FACE) / (FACE - 8.)).floor().max(0.) as usize).min(TILE_FACES)
 }
 
+/// The rows above the All addons heading on Discover's landing: the category heading and tiles, then the sideways
+/// rows.
 pub(super) fn landing_rows(width: f32) -> usize {
-    shelves().count().div_ceil(shelf_columns(width)) + 1
+    shelf_rows(width) + 1 + Strip::ALL.len()
+}
+
+fn shelf_rows(width: f32) -> usize {
+    shelves().count().div_ceil(shelf_columns(width))
 }
 
 fn shelved(addons: &[Addon], tab: Tab, stars: impl Fn(&Addon) -> u64) -> Vec<&Addon> {
@@ -47,12 +53,18 @@ fn shelved(addons: &[Addon], tab: Tab, stars: impl Fn(&Addon) -> u64) -> Vec<&Ad
 
 impl Shell {
     pub(super) fn landing_row(
-        &self,
+        &mut self,
         row: usize,
         width: f32,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(&strip) = row
+            .checked_sub(shelf_rows(width) + 1)
+            .and_then(|i| Strip::ALL.get(i))
+        {
+            return self.landing_strip(strip, width, p, cx);
+        }
         if row == 0 {
             return h_flex()
                 .h(px(28.))
@@ -231,84 +243,5 @@ impl Shell {
             )
             .on_click(cx.listener(move |this, _, _, cx| this.shelve(tab, cx)))
             .into_any_element()
-    }
-
-    pub(super) fn category_bar(&self, p: Palette, cx: &mut Context<Self>) -> Div {
-        let counts = self
-            .browser
-            .grid_cache
-            .as_ref()
-            .map(|cache| cache.categories.clone())
-            .unwrap_or_default();
-        let pills: Vec<AnyElement> = [None]
-            .into_iter()
-            .chain(shelves())
-            .enumerate()
-            .map(|(i, tab)| {
-                let n = counts.get(i).copied().unwrap_or(0);
-                let on = self.browser.tab == tab;
-                h_flex()
-                    .id(SharedString::from(format!("browser-tab-{tab:?}")))
-                    .h(px(28.))
-                    .px(px(11.))
-                    .gap(px(6.))
-                    .flex_shrink_0()
-                    .rounded(px(14.))
-                    .border_1()
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .map(|d| {
-                        if on {
-                            d.bg(p.accent.opacity(0.14))
-                                .border_color(p.accent.opacity(0.6))
-                                .text_color(p.text)
-                                .font_weight(FontWeight::MEDIUM)
-                        } else {
-                            d.border_color(p.border)
-                                .text_color(p.text_muted)
-                                .hover(move |s| s.bg(p.hover).text_color(p.text))
-                        }
-                    })
-                    .child(tab_label(tab))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(if on { p.text_muted } else { p.text_placeholder })
-                            .child(n.to_string()),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| this.shelve(tab, cx)))
-                    .into_any_element()
-            })
-            .collect();
-        let back = h_flex()
-            .id("browser-categories")
-            .h(px(28.))
-            .px(px(8.))
-            .ml(px(-8.))
-            .gap(px(6.))
-            .flex_shrink_0()
-            .rounded(px(5.))
-            .cursor_pointer()
-            .text_size(px(13.))
-            .text_color(p.text_muted)
-            .hover(move |s| s.bg(p.hover).text_color(p.text))
-            .child(Icon::new(IconName::ArrowLeft).size(px(14.)))
-            .child(tr("Categories"))
-            .tooltip(|window, cx| Tooltip::new(tr("Back to the category tiles")).build(window, cx))
-            .on_click(cx.listener(|this, _, _, cx| this.show_categories(cx)));
-        h_flex()
-            .gap(px(6.))
-            .flex_wrap()
-            .child(back)
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .w(px(1.))
-                    .h(px(14.))
-                    .mx(px(4.))
-                    .my(px(7.))
-                    .bg(p.border),
-            )
-            .children(pills)
     }
 }

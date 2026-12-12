@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1406c1730",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Camera_PostTargetCameraStateMessage(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1406c1770 (RacingPC lab re_groups/_decomp);xref:0x1406c1350",
-  "notes": "Finds record in (+0x118)->+0xa0 list matching id at current entry +0x2a, resolves per-vehicle object via (+0xd0)->+0xa0[idx] (lazy cached by +0x18->+0x58->+0xe8) and requires its +0x32 sign bit clear; depending on record +0x21 sets flag 8 or 0x10 in +0x58 and posts bus message type 0x104 or 0x105 (vehicle idx, plus record value<<8) via Ne_Post_BusMessage. Context from caller: CinematicSafetyCar_FadeOut. Better context needed: meaning of record +0x21."
+  "evidence": "decomp:re/decomp/1406c1730.c;xref:0x15927e804",
+  "notes": "Bound name. Matches a record by id, resolves the per-vehicle object, depending on record flag sets bit 8 or 0x10 in +0x58 and posts a bus message of type 0x104 or 0x105 via Ne_Post_BusMessage on g_Game_MessageBus+8. lane: camera Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.camera_post_target_camera_state_message",

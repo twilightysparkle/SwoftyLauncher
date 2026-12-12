@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142147640",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_Introsort_Elem32_TwoStr(void *first, void *last, uint64_t depth, void *cmp)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142149240 (RacingPC lab re_groups/_decomp);xref:0x141fe7610",
-  "notes": "(lib) std::sort introsort body for 32-byte elements {qword key, NeStr, NeStr, qword}: insertion sort under 33 items, median-of-3/ninther via 0x14214ac20, three-way partition with move-swaps that release NeStr refs, recursion on the smaller half, heap sort via 0x14214a740 when depth runs out. Comparator is {fn, ctx} called as fn(ctx, a, b)."
+  "evidence": "decomp:re/decomp/142147640.c;xref:0x1592c6af8",
+  "notes": "Bound name. Body: insertion sort below 0x420 bytes (33 items of 0x20 bytes), median-of-3/ninther via Ne_Sort_Sort3_Elem32_TwoStr, three-way partition calling comparator fn(ctx,a,b) via param_4, move-swaps that dec-ref the two refcounted string slots at +8/+0x10 (release via _g_Ne_DefaultAllocator vtable +0x38), recurse on smaller half, heap fallback via Ne_Heap_AdjustHeap_Elem32_TwoStr. Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_introsort_elem32_two_str",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142149240",
   "twin": "made on steam-26566308; the target 0x142149240 is KB 0x142147640: Vm_FinancePeriod_Bind (0x212df10) and site_Career_RnDPerfViewModelSlotDtor (0x2172bd1) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x142147640",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142147640.c;xref:0x142147640",
+   "notes": "V210888 blind re-read of the body: Full introsort (insertion <0x420 bytes, 3-way partition, heap fallback) over 32-byte elements with comparator; elements hold one plain qword plus two refcounted ptrs; that they are strings (TwoStr) is not provable."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

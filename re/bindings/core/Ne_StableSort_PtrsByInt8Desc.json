@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142b59120",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_StableSort_PtrsByInt8Desc(void **first, void **last, uint64_t count, void *buf, int64_t buf_cap)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142b5b6b0 (RacingPC lab re_groups/_decomp);xref:0x142abdd80",
-  "notes": "(lib) std::stable_sort body for an array of pointers ordered descending by the int at elem+0x08: insertion sort when count <= 32, otherwise recursive halves (buffered variant 0x142b5b800 when the half fits buf_cap) followed by merge 0x142b5c630."
+  "evidence": "decomp:re/decomp/142b59120.c;xref:0x1592e4d8c",
+  "notes": "Bound name. Body: count<=0x20 insertion sort of pointers ordered descending by int at elem+8; otherwise splits in halves, recurses (buffered chunked-merge variant Ne_StableSort_ChunkedMerge_PtrsByInt32At8Desc when half fits buffer cap param_5) then Ne_StableSort_MergeAdaptive_PtrsByInt8Desc. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.stable_sort_ptrs_by_int8_desc",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14398f3b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_CStrKey_FindOrReserveSlot_Grow(void *map, uint64_t *out_slot_and_state, const char **key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143991940 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Same robin-hood C-string-key insert probe as 0x143edd5d0 (FNV-1a 64, states 1=found, 2=empty, 3=shifted, 0=failed) with the growth policy inlined: first allocation of 8 slots (0x34.. block, mask 7, max 6), 80 percent max load, info-byte halving (+0x40/+0x44) before rehash, seed tweak +0x10 and rehash via 0x143991f20."
+  "evidence": "decomp:re/decomp/14398f3b0.c;xref:0x14398f3b0",
+  "notes": "Bound name. Robin-hood C-string-key insert probe: FNV-1a 64 hash, slot states 1 found/2 empty/3 shifted/0 failed, growth (alloc 0xf6 table, rehash) inlined. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_c_str_key_find_or_reserve_slot_grow",

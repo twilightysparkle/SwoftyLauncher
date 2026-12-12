@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1453523d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "double Ne_Crt_Atan_Double(double x)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x145354d90 (RacingPC lab re_groups/_decomp);xref:0x145310300",
-  "notes": "(lib) CRT double atan: range reduction at 7/16, 11/16, 19/16, 39/16 with atan(0.5)=0.4636, pi/4, atan(1.5)=0.9828, pi/2 constants and a rational polynomial; returns +-pi/2 for huge inputs and quiets NaN. Used to convert a force vector to a direction angle."
+  "evidence": "decomp:re/decomp/1453523d0.c;xref:0x1593b4dac",
+  "notes": "Argument classification by exponent thresholds (7/16, 11/16, 19/16, 39/16), reduces with atan(0.5), pi/4, atan(1.5), pi/2 constants and a rational polynomial in x^2; NaN quieted, huge input returns +-pi/2 with inexact flag via Ne_Crt_SetMxcsrExceptionFlags(0x20). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_atan_double",

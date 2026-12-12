@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140dbae10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_DriverContractsMyTeam_StampDay58AndRollRivals(void *comp, void *contract_entry)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140dbb990 (RacingPC lab re_groups/_decomp);xref:0x140dbc7c0",
-  "notes": "Like the +0x56 variant but writes the career day to entry+0x58 and posts message 0x145698fe0 {driver id, local team id}; then seeds an MT19937 from mode vfn+0x90(2) + packed driver id + 0x539 and, if the roll (0..1) is below the float at comp+0x418, sets entry+0x66 = 1 and posts message 0x145698ff0 for every other entrant in mode +0x2e0..+0x2e8 whose byte +0x80 is < 2 or unset. comp+0x418 is the probability to tune; outcome meaning needs caller context."
+  "evidence": "decomp:re/decomp/140dbae10.c;xref:0x140dbc7c0",
+  "notes": "Same as the +0x56 variant but writes the career day to entry+0x58 and posts vtable 0x145696f80; then seeds an MT19937 with vfunc 0x90(2) + packed driver id + 0x539, and if the first uniform sample is below the float at comp+0x418 sets entry+0x66 = 1 and posts message 0x145696f90 for every other non-excluded entrant. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.driver_contracts_my_team_stamp_day58_and_roll_rivals",

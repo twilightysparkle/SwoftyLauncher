@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144da56e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_Ossl_EncoderCtx_SetCleanup(void *ctx, void *cleanup)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144da80a0 (RacingPC lab re_groups/_decomp);xref:0x144da8fb0",
-  "notes": "OpenSSL OSSL_ENCODER_CTX setter: stores arg at ctx+0x28 and returns 1; null ctx raises ERR lib 0x3b reason 0xc0102 at line 0x160. Field name (cleanup) inferred from OpenSSL struct order."
+  "evidence": "decomp:re/decomp/144da56e0.c;xref:0x159374b94,0x144da67f7",
+  "notes": "BOUND NAME: stores arg at ctx+0x28, null ctx error line 0x160; matches name. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_encoder_ctx_set_cleanup",

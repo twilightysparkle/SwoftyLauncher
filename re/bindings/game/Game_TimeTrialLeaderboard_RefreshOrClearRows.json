@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142fb6630",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_LeaderboardView_RefreshOrClearRows(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142fb8bc0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x142fb69c0,0x142fce010,0x142fce710,0x142fcf660,0x142fd1ee0,0x142fd24e0",
-  "notes": "Renamed from Game_TimeTrialLeaderboard_RefreshOrClearRows: none of the callers is a time-trial class; the callers are Game_ChallengeCareerLeaderboard_SetupView (on this) and a screen that embeds the object at +0x660 and binds #leaderboard_data.table.view_type_list.global/friends. Body: +0x3b0 = 0, int node [+0x38] = 0; looks in the data object [+0x340] (pointer vector +0x20..+0x28, count +0x38) for an entry with +8 == 1 or a full result set and then calls 0x142fc4f10 (row fill, not read in full); otherwise vcall +0x30(data, 0), 0x142fba970(self, 0), and for each of [+0x3a8] rows vcall +0x20(self, empty node, 0) and row id at +0x150 + i*4 = -1, then sets int nodes [+0x18] = 1 and [+0x58] = 0 and bool nodes [+0xd8], [+0xf8], [+0x118] = false. Ends by pushing list node [+0x138] to the binding at +0xb0. Caller 0x141f61eb0: switches the view type list between global and friends and refreshes. Better context needed: 0x142fc4f10 decides whether 'Refresh' is exact. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/142fb6630.c;xref:0x142fb69c0,0x142fce010,0x142fce710,0x142fcf660,0x142fd1ee0,0x142fd24e0",
+  "notes": "Bound name. Sets +0x3b0=0, resets a Vm node value; if the row list (param_1[0x68]) has a selected entry or a non-matching count it calls Game_TimeTrialLeaderboard_RequestRows(0), resets per-row slots (+0x150 = -1) and clears bool Vm nodes, else calls Ui_RankedListVM_Refresh_VisibleRows; finally updates the embedded view handle. Body matches refresh-or-clear rows; the earlier note that callers are not time-trial classes does not change the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.time_trial_leaderboard_refresh_or_clear_rows",

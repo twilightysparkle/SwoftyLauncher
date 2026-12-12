@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14302cae0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_PooledList_Set_Capacity_Node24(void *list, uint64_t capacity, uint64_t max)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14302f070 (RacingPC lab re_groups/_decomp);xref:0x142f932b0",
-  "notes": "(lib) Pooled intrusive list resize: growing allocates a 0x28 block header plus capacity-delta 0x18-byte nodes and threads them on the free list (+0x18); shrinking pops nodes or rebuilds through a temporary list (recursive, FUN_14302fc80 inserts). Writes capacity +0x38 and max +0x40. Returns 0 or errno 0xc."
+  "evidence": "decomp:re/decomp/14302cae0.c;xref:0x1592f30a8",
+  "notes": "Body read: grow path allocates 0x28 block header plus delta*0x18-byte nodes and threads them on free list; shrink path pops nodes or rebuilds via temp list recursively with Ne_PooledList_InsertBefore_U32_14302d6f0; writes +0x38/+0x40; errno 0x16/0xc trace. Fits binding. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.pooled_list_set_capacity_node24_14302cae0",

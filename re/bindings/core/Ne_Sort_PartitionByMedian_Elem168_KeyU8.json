@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d3b810",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_PartitionByMedian_Elem168_KeyU8(void **out_pair, void *first, void *last)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d3c390 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) std::sort partition step (median-of-3 / ninther via FUN_140d3df50 when range > 40 elems) over 0xA8-byte elements, ordered by the u8 key at elem+0x60; returns the [equal_begin, equal_end) pair in out_pair[0..1]. Each swap re-points the inline fixed string (elem+0x10 cap=0x40, +0x18 ptr -> elem+0x20 buffer), so the element is {u16 id, FixedString64 @+0x08, 68-byte payload @+0x60}. Called from the sort driver 0x140d3b9f0; Better context needed: that caller decides what the records are."
+  "evidence": "decomp:re/decomp/140d3b810.c;xref:0x140d3b810",
+  "notes": "Pivot selection (median-of-3 / ninther via Ne_Sort_Median3Swap_Elem168_KeyU8) and three-way partition of 0xa8-byte elements by byte at +0x60; returns range pair via param_1. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_partition_by_median_elem168_key_u8",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140d3c390",
   "twin": "made on steam-26566308; the target 0x140d3c390 is KB 0x140d3b810: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d3b810",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140d3b810.c;xref:0x140d3b810",
+   "notes": "V211617 Blind re-read of the decompile by an independent reader: Partition for 0xa8-byte records keyed by byte at record offset 0x60: ninther/median-of-3 pivot via Median3Swap, then three-way partition with 168-byte swaps, returns two bounds in param_1."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

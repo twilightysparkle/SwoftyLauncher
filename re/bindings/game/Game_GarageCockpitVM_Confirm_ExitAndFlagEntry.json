@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141bc6240",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_GarageCockpitVM_Confirm_ExitAndFlagEntry(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141bc7e40 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x141bc6d30",
-  "notes": "Whole body read. Posts an empty message with vtable 0x1456fa5f0 on g_Game_MessageBus, calls 0x141bc3ad0(vm, 1), then in the global object at 0x146cc5a80 sets bit 8 in bytes +0 and +8 of the 0x14-byte entry (array +0x60/+0x68) indexed by the byte vm+0x2f0. Game_GarageCockpitViewModel_OnCommandRaised calls it for commands 0xf161f384, 0x6f00abca and 0x3c3e50f5 only when vm+0x2d0 is set, right before Game_Vr_ExecuteTransition with the name garage_cockpit_token; without vm+0x2d0 it calls 0x141bc7ef0. Context from caller: vm+0x2f0 is the player vehicle index (Sess_Get_PlayerVehicleIndex). Better context needed: message 0x1456fa5f0 and the table at 0x146cc5a80 are not identified, so the verb Confirm is not proven. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/141bc6240.c;xref:0x1592ba5b8",
+  "notes": "Bound name. Posts an empty message on g_Game_MessageBus via Ne_Post_BusMessage, calls the helper (vm,1), then ORs bit 8 into bytes +0 and +8 of the 0x14-byte entry at index vm+0x2f0 in the global array at +0x60/+0x68 (bounds-checked). Matches exit-and-flag behaviour. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.garage_cockpit_vm_confirm_exit_and_flag_entry",

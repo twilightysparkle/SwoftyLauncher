@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14530c8a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Deque_GrowMap_Ptr8(void *deque, uint64_t count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14530f260 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::deque _Growmap: map pointer +0x8, map size +0x10, offset +0x18 (block size 2 elements). Doubles the map size (min 8) until count more slots fit, allocates a new 8-byte-per-slot map, copies the old block pointers rotated around offset/2, zero fills the rest and frees the old map."
+  "evidence": "decomp:re/decomp/14530c8a0.c;xref:0x1593b24fc,0x145e17ec0,0x145e17f04,0x145e17f14,0x145e17f2c",
+  "notes": "Doubles map size (min 8) until count more slots fit, allocates 8-byte slots (32-byte aligned path above 0x1000), copies old block pointers rotated around offset>>1, zero-fills rest, frees old map; throws on overflow. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.deque_grow_map_ptr8",

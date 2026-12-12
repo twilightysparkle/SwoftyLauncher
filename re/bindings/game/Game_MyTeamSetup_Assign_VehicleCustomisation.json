@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142056dd0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_MyTeamSetup_Assign_VehicleCustomisation(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1420589d0 (RacingPC lab re_groups/_decomp);xref:0x142055d66,0x142055db7",
-  "notes": "Lazy-inits a static default struct at 0x14606d340 (ids 0x3fff0000 sentinels), resolves an entity from this+0x2d8 (+0xf08 list, rtti-type scan) and components by keys 0x146061728/0x14605b008, then posts a message (vtable 0x1456e5b00) to queue at _DAT_14618b3b8+8 via func_0x1414725f0 and stores id in global 0x146066be0/0x14606d428. No strings. Better name: Game_Unk_142056dd0 (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/142056dd0.c;xref:0x1592c3b64",
+  "notes": "Lazy-inits static g_Game_MyTeamSetupData (Career_MyTeamSetupRecord_InitDefault, 0x3fff0000 sentinels), finds entity in this+0x2d8 list, gets CareerSponsors/CareerSetup components; if stored key invalid builds Game_CustomisationSet_BuildForVehicleIndex and Ent_EntrantsSystem_AddVehicleCustomisation, writes g_FeTile_AssignedVehicleCustomisationKey, records in entrant maps, posts message, calls Career_SponsorsComponent_ApplyLiveryAndDecals. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.my_team_setup_assign_vehicle_customisation",

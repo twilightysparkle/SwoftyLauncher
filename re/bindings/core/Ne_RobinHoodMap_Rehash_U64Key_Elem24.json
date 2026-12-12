@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143efac10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_Rehash_U64Key_Elem24(void *map, uint64_t newBuckets)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143efd1e0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) robin_hood flat-map rehash for 0x18-byte elements keyed by the first uint64 (times multiplier at +0x10): allocs 0x19 bytes per slot plus 8, reinserts all old entries with robin-hood shifting, frees the old table unless it is the inline sentinel at map+0x30."
+  "evidence": "decomp:re/decomp/143efac10.c;xref:0x15931b638,0x143d3c3f9",
+  "notes": "Bound name; sets mask/limit, allocates (cap+extra)*0x19+8 for 24-byte slots plus control bytes, memsets controls, reinserts each old slot with multiplicative hash (>>0x21 xor), distance-byte probing and slot shifting, frees old table. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_rehash_u64_key_elem24",

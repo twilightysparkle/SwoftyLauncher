@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141366940",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void **Ne_Copy_Range_ByteVecFlag_Elem28(void **outIt, void *first, void *last, void *dst)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141366f80 (RacingPC lab re_groups/_decomp);xref:0x141366a00",
-  "notes": "(lib) Range copy-assign over 0x28-byte elements {byte vector (alloc, begin, end, cap), flag byte at +0x20}: for each element copy-assigns the byte buffer (realloc when capacity is too small, vectorised byte copies) and copies the flag. Returns the output end iterator in outIt."
+  "evidence": "decomp:re/decomp/141366940.c;xref:0x141366940",
+  "notes": "Bound name. Range copy-assign of 0x28-byte elements: byte vector (allocator at +0, begin, end, cap) reallocated via allocator vcall +0x18 when too small, vectorised copies, plus flag byte at +0x20; returns output end iterator. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.copy_range_byte_vec_flag_elem28",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141366f80",
   "twin": "made on steam-26566308; the target 0x141366f80 is KB 0x141366940: Career_DeptEvent_ReadConfigEntry (0x1361a80) and Ne_Vector96_Resize (0x136b3c0) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x141366940",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141366940.c;xref:0x141366940",
+   "notes": "V210526 blind re-read of the body: Copies range of 40-byte (0x28) elements {allocator ptr, byte begin/end/cap vector, flag byte}; reuses dest buffer or reallocs via allocator vtbl +0x18/+0x38; byte memcpy loops."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

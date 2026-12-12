@@ -5,6 +5,7 @@ use swofty_core::catalog::{Addon, Stage, Update, Version};
 
 use super::ACTIVITY_KEPT;
 use super::detail::shown_versions;
+use super::featured::{Strip, strip};
 use super::host;
 use super::jobs::{RetryAction, installed_version, requested_version_available, retry_action, riders};
 use super::model::{Activity, Batch, Job, Op, Progress, Verb};
@@ -591,4 +592,49 @@ fn the_browser_leaves_out_the_addon_a_kind_of_career_brings() {
     assert_eq!(shown.addons.len(), 1);
     assert_eq!(shown.addons[0].id, "swofty.coop-career-editor");
     assert!(shown.marked.contains("swofty.swofty-seasons-2008"));
+}
+
+fn listed(id: &str, month: u64, updated: &str, created: &str) -> Addon {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "name": id, "downloads_30d": month, "updated_at": updated, "created_at": created
+    }))
+    .unwrap()
+}
+
+fn names(addons: &[Addon], picked: &[usize]) -> Vec<String> {
+    picked.iter().map(|&i| addons[i].id.clone()).collect()
+}
+
+#[test]
+fn trending_puts_the_months_most_downloaded_first() {
+    let addons: Vec<Addon> = (0..20)
+        .map(|i| listed(&format!("a{i:02}"), if i == 19 { 0 } else { 100 + i }, "", ""))
+        .collect();
+    let shown: Vec<usize> = (0..addons.len()).filter(|&i| i != 18).collect();
+    let trending = names(&addons, &strip(&addons, &shown, Strip::Trending));
+    assert_eq!(trending.first().map(String::as_str), Some("a17"));
+    assert_eq!(trending.len(), 12);
+    assert!(
+        !trending.contains(&"a19".to_owned()),
+        "nothing downloaded this month"
+    );
+    assert!(!trending.contains(&"a18".to_owned()), "only what Discover lists");
+}
+
+#[test]
+fn the_landing_rows_put_the_latest_first() {
+    let addons = vec![
+        listed("old", 1, "2026-01-02T00:00:00Z", "2025-01-01T00:00:00Z"),
+        listed("fresh", 1, "2026-12-10T00:00:00Z", "2026-03-01T00:00:00Z"),
+        listed("newest", 1, "2026-06-01T00:00:00Z", "2026-12-01T00:00:00Z"),
+    ];
+    let shown = [0, 1, 2];
+    assert_eq!(
+        names(&addons, &strip(&addons, &shown, Strip::Updated)),
+        ["fresh", "newest", "old"]
+    );
+    assert_eq!(
+        names(&addons, &strip(&addons, &shown, Strip::New)),
+        ["newest", "fresh", "old"]
+    );
 }

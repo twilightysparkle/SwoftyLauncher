@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1432184f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_HashMap_Rehash_UserIdKey(void *map, uint64_t bucket_count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14321aa80 (RacingPC lab re_groups/_decomp);xref:0x14318afd0",
-  "notes": "(lib) MSVC-style unordered_map rehash: rounds bucket_count to power of two, reallocates the bucket array (+0x28..+0x38, allocator +0x20) filled with the list sentinel (+0x10), sets mask +0x40 and count +0x48, then relinks every list node into its bucket using the user-id hash (node +0x18 type byte, +0x20..+0x38 words, +0x58 flag bit 0x10000000) and Ne_UserId_Equals. Throws via Ne_Std_ThrowStdException if count too large."
+  "evidence": "decomp:re/decomp/1432184f0.c;xref:0x1432184f0",
+  "notes": "Bound name. Rounds bucket count to power of two (bsr), throws via Ne_Std_ThrowStdException if > 2^59, reallocates/refills bucket array (+0x28..+0x38, allocator +0x20 vt+0x18/+0x38) with list sentinel (+0x10), sets mask +0x40 and count +0x48, relinks list nodes by hash (xor of 64-bit pairs, type byte 3/7) and uses Ne_UserId_Equals for equal-key grouping. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_rehash_user_id_key",

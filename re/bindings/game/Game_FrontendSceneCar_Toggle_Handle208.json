@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1428ac180",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_FrontendSceneCar_Toggle_Handle208(void *self, uint8_t enable)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428ae540 (RacingPC lab re_groups/_decomp);xref:0x1428ab2bd,0x1428fe3f4",
-  "notes": "Body read: param_2 == 0 destroys the object at this+0x208 (vslot +8, free via allocator this+0x200 vslot +0x38); else if absent allocates 0x10 bytes via allocator this[0x30], sets vtable 0x1458e8588 and a handle from global 0x146c621e0 (key 0x1464d2748), stores constants at +0x210..+0x240 incl. a float from (this+0x258)->+0x28 minus 0.5, writes 16 bytes from that object +0x18 into the handle buffer. Object type only hinted by adjacent strings."
+  "evidence": "decomp:re/decomp/1428ac180.c;xref:0x1428ab2bd,0x1428fe3f4",
+  "notes": "Bound name. param_2==0 destroys the object at this+0x208 via vslot +8 and frees through allocator this+0x200 vslot +0x38; else allocates 0x10 bytes via allocator this[0x30], sets vtable 0x1458e8588 and a handle from global 0x146c621e0 (key 0x1464d2748), writes constants at +0x210..+0x240 (one float from this+0x258+0x28 minus 0.5) and uploads 16 bytes through the handle. Toggle of an optional sub-object at +0x208. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.frontend_scene_car_toggle_handle208",

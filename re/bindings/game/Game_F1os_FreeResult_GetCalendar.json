@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140b1af10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_F1os_FreeResult_GetCalendar(void *req)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140b1af60 (RacingPC lab re_groups/_decomp);xref:0x140b17bf0,0x140b17cf0,0x140b19c50",
-  "notes": "Same template as 0x142672850 (grep-verified, not read line by line): nulls and frees result record +0x1a8 (allocator +0x1a0) and owned objects +0x1c8 (allocator +0x1c0) and +0x1b8 (allocator +0x1b0)."
+  "evidence": "decomp:re/decomp/140b1af10.c;xref:0x15928dd68",
+  "notes": "Bound name. Body read: nulls and frees the result record at +0x1a8 (Game_F1os_ResultRecord_Destruct, allocator +0x1a0 vt+0x38) and the owned objects at +0x1c8 (allocator +0x1c0) and +0x1b8 (allocator +0x1b0) via their destructor vcall (slot 0, flag 0) then allocator free. Result-free helper consistent with name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1os_free_result_get_calendar",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144d9cda0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Openssl_EvpKeymgmt_DoAllProvided(void *libctx, void *fn, void *arg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144d9f760 (RacingPC lab re_groups/_decomp);xref:0x144f46000",
-  "notes": "(lib) Calls FUN_144c957d0(libctx, 10, fn, arg, FUN_144d9fbf0, SUB_144d9f680, FUN_144d9f690); matches OpenSSL EVP_KEYMGMT_do_all_provided -> evp_generic_do_all with OSSL_OP_KEYMGMT (10) and the from_algorithm/up_ref/free callbacks."
+  "evidence": "decomp:re/decomp/144d9cda0.c;xref:0x159374174",
+  "notes": "Pushes KeyMgmt_Free and Keymgmt_New callbacks and calls Ne_Ossl_MethodDoAllProvided_Impl(libctx,10,fn,arg): do_all over operation 10. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.openssl_evp_keymgmt_do_all_provided",

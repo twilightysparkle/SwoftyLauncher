@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1428cde10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "bool Game_FrontendSceneDriver_IsSpawnedAndIdle(void *sceneDriver)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428d01d0 (RacingPC lab re_groups/_decomp);xref:0x1417e8520,0x1418689b0,0x141997450,0x1428cb420",
-  "notes": "Twin of 0x1428c84f0 for the driver actor: flag +0x44c, u16 id +0x44a, owner (+0x98) hash map at +0x958..+0x98c, entry object busy bytes +0xf0 and +0xf1. Returns 1 when the id is absent or both bytes are 0."
+  "evidence": "decomp:re/decomp/1428cde10.c;xref:0x1417e8520,0x1418689b0,0x141997450,0x1428cb420",
+  "notes": "Bound name. Twin of the car variant on a driver actor: flag byte +0x44c (0 -> return 0), u16 id +0x44a, owner (+0x98) hash map at +0x958..+0x98c, returns 1 when id absent or entry busy bytes +0xf0 and +0xf1 are both 0. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.frontend_scene_driver_is_spawned_and_idle",

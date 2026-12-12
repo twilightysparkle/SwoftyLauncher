@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143db8f00",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_NormalDepthPass5_Ctor(void *self, void *allocator, void *gfx, void *props)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143dbb4d0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x140104f70",
-  "notes": "Whole body read: Render_GeometryPass_Ctor with 5 slots, vtable 0x1459b8c20, shared material once (refcount 0x146c3baf8, ptr 0x146c3baf0, registered under name 0x1459b8c48); slot 0 = material name, slot 1 = props 'normal', slot 2 = props 'depth', slots 3 and 4 = two literal names (0x1459b8c68, 0x14560ef17). No extra state object. Context from caller: Render_Gfx_BuildConfigObject (decompile timed out; factory role from KB name) creates this pass from render config. Better context needed: the two literal names would give the real pass name. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143db8f00.c;xref:0x159318680",
+  "notes": "Bound name; Render_GeometryPass_Ctor-derived ctor with 5 slots (material name, normal, depth, two literals); keep. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.normal_depth_pass5_ctor",

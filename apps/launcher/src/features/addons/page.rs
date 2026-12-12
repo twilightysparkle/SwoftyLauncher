@@ -1,4 +1,5 @@
 use super::SPLIT_AT;
+use super::model::{Facet, Group, Sort, State, chosen, pick, shown_addons};
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{Page, Shell};
 use crate::ui::label;
@@ -8,13 +9,18 @@ use crate::ui::tokens::space::GUTTER;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::path::PathBuf;
+use std::time::Duration;
 use swofty_core::addons::import::{self, Route};
 use swofty_core::profile::VANILLA;
 use swofty_i18n::{fill, tr, trf, trn};
+
+/// The list column width below which the toolbar's dropdowns show only their icons.
+const COMPACT_AT: f32 = 800.;
 
 impl Shell {
     pub(crate) fn pick_addons(&mut self, folder: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -168,23 +174,13 @@ impl Shell {
         let flagged = self.fix_bar(p, cx);
         let mut query = self.addons.search.read(cx).value().trim().to_lowercase();
         let highlight = self.sync_highlight(&mut query, cx);
+        self.keep_panel_addon(&query);
         let subtitle = self.addons_subtitle();
-        let actions = h_flex()
-            .gap(px(8.))
-            .when(!self.vanilla(), |d| {
-                d.child(self.check_button("check-conflicts-page", false, cx))
-                    .child(
-                        Button::new("turn-off-all")
-                            .outline()
-                            .icon(IconName::PowerOff)
-                            .label(tr("Turn off all"))
-                            .on_click(cx.listener(|this, _, window, cx| this.turn_off_all(window, cx))),
-                    )
-            })
-            .child(self.install_computer_button(cx));
+        let actions = self.header_actions(cx);
         let pending = self.pending_note(p);
         let saves = self.saves_banner(false, p, cx);
         let tracks = self.tracks_note(p, cx);
+        let updates = self.updates_strip(p, cx).or_else(|| self.vanilla_note(p, cx));
         let split = self.layout.content_width >= SPLIT_AT;
         let selected = self.navigation.open_addon.clone().filter(|id| {
             self.library
@@ -205,15 +201,39 @@ impl Shell {
             self.addons.selection.retain(|id| listed.contains(id));
         }
         let list = self.addon_list(&query, highlight.as_ref(), split, p, cx);
-        let detail = selected
-            .filter(|_| split)
-            .map(|id| self.addon_detail(&id, false, p, cx));
+        let detail = selected.filter(|_| split).map(|id| {
+            let panel = self.addon_detail(&id, false, p, cx);
+            if cx.reduce_motion() {
+                return panel;
+            }
+            div()
+                .h_full()
+                .flex_shrink_0()
+                .child(panel)
+                .with_animation(
+                    SharedString::from(format!("addon-detail-enter-{id}")),
+                    Animation::new(Duration::from_millis(150)).with_easing(ease_out_quint()),
+                    |el, t| el.opacity(0.65 + 0.35 * t),
+                )
+                .into_any_element()
+        });
+        let side = match detail {
+            Some(_) => super::panel_fit::panel_width(self.layout.content_width) + 20.,
+            None => 0.,
+        };
+        let toolbar = self.toolbar(
+            &query,
+            self.layout.content_width - 2. * GUTTER - side < COMPACT_AT,
+            p,
+            cx,
+        );
         v_flex()
             .size_full()
             .child(self.header(Page::Addons.label(), subtitle, actions, p))
             .children(saves)
             .children(pending)
             .children(flagged)
+            .children(updates)
             .children(tracks)
             .child(
                 h_flex()
@@ -223,8 +243,15 @@ impl Shell {
                     .px(px(GUTTER))
                     .pb(px(20.))
                     .gap(px(20.))
-                    .child(self.filters(&query, p, cx))
-                    .child(list)
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(toolbar)
+                            .child(self.notch_anchor(cx))
+                            .child(div().flex_1().min_h_0().flex().child(list)),
+                    )
                     .children(detail),
             )
             .into_any_element()
@@ -233,9 +260,9 @@ impl Shell {
     pub(crate) fn install_computer_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let shell = cx.entity().downgrade();
         Button::new("install-addon-computer")
-            .outline()
+            .primary()
             .icon(IconName::Upload)
-            .label(tr("Install addon from computer"))
+            .label(tr("Install from computer"))
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                 let (file, folder) = (shell.clone(), shell.clone());
                 menu.item(
@@ -255,37 +282,262 @@ impl Shell {
             })
     }
 
-    pub(super) fn list_heading(&self, p: Palette) -> AnyElement {
-        let title = match self.vanilla() {
+    pub(super) fn list_heading(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let vanilla = self.vanilla();
+        let sort = self.addons.sort;
+        let title = match vanilla {
             true => tr("INSTALLED").to_owned(),
+            false if sort != Sort::LoadOrder => {
+                trf!("SORTED BY {sort}", sort = sort.label().to_uppercase())
+            }
             false if !self.prefs.use_profiles => tr("LOAD ORDER").to_owned(),
             false => trf!(
                 "LOAD ORDER IN {name}",
                 name = self.library.profile.name.to_uppercase()
             ),
         };
-        div()
+        let (matched, total) = self.addons.shown;
+        let shown: Vec<String> = shown_addons(&self.addons.list_items)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let ticks = self.addons.selection.ticks(&shown);
+        let select_all = (!vanilla && !shown.is_empty()).then(|| {
+            div()
+                .id("addons-tick-all")
+                .cursor_pointer()
+                .child(super::list::tick_box(ticks, p))
+                .tooltip(|window, cx| Tooltip::new(tr("Select all shown")).build(window, cx))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.addons.selection.toggle_all(&shown);
+                    cx.notify();
+                }))
+        });
+        h_flex()
+            .h(px(34.))
             .px(px(12.))
-            .pt(px(8.))
-            .pb(px(6.))
-            .child(label(title, p))
+            .gap(px(8.))
+            .children(select_all)
+            .child(div().flex_1().min_w_0().child(label(title, p)))
+            .when(matched != total, |d| {
+                d.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(12.))
+                        .text_color(p.text_placeholder)
+                        .child(trf!("{matched} of {total}", matched = matched, total = total)),
+                )
+            })
+            .when(!vanilla && sort == Sort::LoadOrder, |d| {
+                d.child(
+                    h_flex()
+                        .id("load-order-note")
+                        .flex_shrink_0()
+                        .gap(px(5.))
+                        .text_size(px(12.))
+                        .text_color(p.text_muted)
+                        .child(Icon::new(IconName::Info).size(px(13.)))
+                        .child(tr("Lower in the list wins"))
+                        .tooltip(|window, cx| {
+                            Tooltip::new(tr(
+                                "When two addons change the same thing, the one lower in the list wins.",
+                            ))
+                            .build(window, cx)
+                        }),
+                )
+            })
             .into_any_element()
     }
 }
 
 impl Shell {
-    fn addons_subtitle(&self) -> String {
-        let installed = trn(
-            self.library.listed().count(),
-            "{count} addon installed",
-            "{count} addons installed",
-        );
+    fn header_actions(&self, cx: &mut Context<Self>) -> Div {
+        let shell = cx.entity().downgrade();
+        h_flex()
+            .gap(px(8.))
+            .child(self.install_computer_button(cx))
+            .when(!self.vanilla(), |d| {
+                d.child(self.check_button("check-conflicts-page", false, cx))
+                    .child(
+                        Button::new("addons-more")
+                            .outline()
+                            .icon(IconName::Ellipsis)
+                            .tooltip(tr("More"))
+                            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                                let shell = shell.clone();
+                                menu.item(
+                                    PopupMenuItem::new(tr("Turn off all"))
+                                        .icon(IconName::PowerOff)
+                                        .on_click(move |_, window, cx| {
+                                            shell.update(cx, |s, cx| s.turn_off_all(window, cx)).ok();
+                                        }),
+                                )
+                            }),
+                    )
+            })
+    }
+
+    /// The strip over the list while addons have updates: how many, Show to list them and
+    /// Update all for the ones the play bar would update.
+    fn updates_strip(&self, p: Palette, cx: &mut Context<Self>) -> Option<Div> {
         if self.vanilla() {
-            trf!(
-                "{installed} · {vanilla} plays the game without them",
-                installed = installed,
-                vanilla = VANILLA
-            )
+            return None;
+        }
+        let ready: Vec<&str> = self
+            .library
+            .listed()
+            .filter(|m| self.update_ready(m))
+            .map(|m| m.manifest.name.as_str())
+            .collect();
+        if ready.is_empty() {
+            return None;
+        }
+        let due = self.addon_updates().len();
+        let running = self.updating_addons();
+        let showing = chosen(&self.addons.facets, Group::State) == [Facet::State(State::Update)];
+        let show = (!showing).then(|| {
+            Button::new("updates-show")
+                .ghost()
+                .tap_sm()
+                .label(tr("Show"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    pick(
+                        &mut this.addons.facets,
+                        Group::State,
+                        Some(Facet::State(State::Update)),
+                    );
+                    cx.notify();
+                }))
+        });
+        let update = (due > 0 || running).then(|| {
+            Button::new("updates-all")
+                .primary()
+                .tap_sm()
+                .icon(IconName::CircleArrowUp)
+                .loading(running)
+                .disabled(running)
+                .label(update_all_label(running, due, ready.len()))
+                .on_click(cx.listener(|this, _, window, cx| this.update_addons(window, cx)))
+        });
+        Some(
+            h_flex()
+                .mx(px(GUTTER))
+                .mb(px(12.))
+                .px(px(14.))
+                .py(px(8.))
+                .gap(px(12.))
+                .flex_shrink_0()
+                .items_center()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(p.accent.opacity(0.45))
+                .bg(p.accent.opacity(0.08))
+                .child(
+                    Icon::new(IconName::CircleArrowUp)
+                        .size(px(18.))
+                        .flex_shrink_0()
+                        .text_color(p.accent),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(trn(
+                            ready.len(),
+                            "{count} update available",
+                            "{count} updates available",
+                        )),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.))
+                        .text_color(p.text_muted)
+                        .child(ready.join(", ")),
+                )
+                .children(show)
+                .children(update),
+        )
+    }
+}
+
+impl Shell {
+    /// The strip over the list in the vanilla profile: it plays without addons, and Switch to
+    /// the first profile that has them.
+    fn vanilla_note(&self, p: Palette, cx: &mut Context<Self>) -> Option<Div> {
+        if !self.vanilla() {
+            return None;
+        }
+        let other = self
+            .library
+            .profiles
+            .iter()
+            .find(|pr| !pr.vanilla())
+            .map(|pr| pr.name.clone());
+        let switch = other.map(|name| {
+            Button::new("vanilla-switch")
+                .outline()
+                .tap_sm()
+                .label(trf!("Switch to {name}", name = name))
+                .on_click(cx.listener(move |this, _, window, cx| this.switch_profile(&name, window, cx)))
+        });
+        Some(
+            h_flex()
+                .mx(px(GUTTER))
+                .mb(px(12.))
+                .px(px(14.))
+                .py(px(10.))
+                .gap(px(12.))
+                .flex_shrink_0()
+                .items_center()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(p.border)
+                .bg(p.surface)
+                .child(
+                    Icon::new(IconName::ShieldCheck)
+                        .size(px(18.))
+                        .flex_shrink_0()
+                        .text_color(p.text_muted),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(trf!("{vanilla} plays F1 25 without addons", vanilla = VANILLA)),
+                        )
+                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+                            "Your addons stay installed. Switch to a profile to turn them on and set their order.",
+                        ))),
+                )
+                .children(switch),
+        )
+    }
+}
+
+/// The label of the strip's update button: Update all when it updates every addon that has one,
+/// else how many it updates.
+pub(super) fn update_all_label(running: bool, due: usize, ready: usize) -> String {
+    match running {
+        true => tr("Updating…").to_owned(),
+        false if due >= ready => tr("Update all").to_owned(),
+        false => trn(due, "Update {count} addon", "Update {count} addons"),
+    }
+}
+
+impl Shell {
+    fn addons_subtitle(&self) -> String {
+        let installed = trf!("{count} installed", count = self.library.listed().count());
+        if self.vanilla() {
+            installed
         } else {
             let on = self.library.listed().filter(|m| self.addon_on(m)).count();
             let line = match self.prefs.use_profiles {
@@ -361,5 +613,18 @@ impl Shell {
                         .on_click(cx.listener(move |this, _, _, cx| this.open_page(Page::Section(i), cx))),
                 )
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::update_all_label;
+
+    #[test]
+    fn the_update_button_says_all_only_when_it_updates_every_one() {
+        assert_eq!(update_all_label(false, 3, 3), "Update all");
+        assert_eq!(update_all_label(false, 2, 3), "Update 2 addons");
+        assert_eq!(update_all_label(false, 1, 3), "Update 1 addon");
+        assert_eq!(update_all_label(true, 0, 3), "Updating…");
     }
 }

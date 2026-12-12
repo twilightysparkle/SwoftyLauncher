@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144862c20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_ProtobufC_Message_FreeUnpacked(void *msg, void *allocator)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1448655e0 (RacingPC lab re_groups/_decomp);xref:0x144621c70",
-  "notes": "(lib) protobuf-c style free_unpacked: walks descriptor fields (count +0x30, array +0x38, stride 0x40), frees repeated arrays (label 2) and string (0xe), bytes (0xf) and sub-message (0x10, recursive) values that differ from defaults, then unknown fields (count msg+8, array msg+0x10) and the message itself via allocator->free (+8) with allocator data +0x20."
+  "evidence": "decomp:re/decomp/144862c20.c;xref:0x1593352d0",
+  "notes": "Bound name. Walks descriptor fields (count desc+0x30, array desc+0x38, stride 0x40), frees repeated arrays and string/bytes/sub-message values (recursive call on type 0x10) unless equal to defaults, then unknown fields (msg+8 count, msg+0x10 array) and the message itself via allocator free slot (+8). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.protobuf_c_message_free_unpacked",

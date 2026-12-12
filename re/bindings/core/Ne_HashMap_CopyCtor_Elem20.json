@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140ce4590",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_CopyCtor_Elem20(void *dst, const void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140ce5050 (RacingPC lab re_groups/_decomp);xref:0x140c61030,0x140c65f80,0x140c678e0,0x140c69ef0",
-  "notes": "(lib) Copy constructor of an open-addressing (robin-hood style) hash map with 20-byte slots plus 1 info byte each. Copies allocator +0x08, hash seed +0x10, count +0x28, mask +0x30, max +0x38, info inc/shift +0x40/+0x44 and memcpy's the slot block ((mask+1+overflow)*0x15+8 bytes). Used for bank budget/transaction maps."
+  "evidence": "decomp:re/decomp/140ce4590.c;xref:0x159292910",
+  "notes": "Body read: copy constructor of robin-hood map with 20-byte slots + info bytes: copies allocator +8, seed +0x10, count/mask/max/info fields, allocates (slots+info)*0x15+8 via vt+0x10 and memcpy (FUN_1453784c0). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_copy_ctor_elem20",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140ce5050",
   "twin": "made on steam-26566308; the target 0x140ce5050 is KB 0x140ce4590: Career_SetupDataConfig_CopyConstruct (0xce4810) and Game_F1os_LogLargePayload_GetActiveChallengeCareer (0xcf3e10) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140ce4590",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140ce4590.c;xref:0x159292910",
+   "notes": "V211584 Blind re-read of the decompile by an independent reader: Copy-constructs a hash map: copies allocator and seed, sizes bucket array via load-factor math (80%), allocs (cap+extra)*0x15+8 bytes (20-byte elems + ctrl), memcpy's contents; element size 0x14 supported."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

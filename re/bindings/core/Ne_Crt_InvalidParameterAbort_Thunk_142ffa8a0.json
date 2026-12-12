@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142ff8310",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_142ffa8a0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142ffa8a0 (RacingPC lab re_groups/_decomp);xref:0x142f9a8b0",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort then int3; no-return failure path used when the map insert at 0x142ffa2e0 reports status 0."
+  "evidence": "decomp:re/decomp/142ff8310.c;xref:0x1592f23d0",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3 (swi(3)); no-return failure stub. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_142ffa8a0",

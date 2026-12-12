@@ -79,6 +79,9 @@ impl Shell {
                 },
                 View::Runs,
             ))
+            .when(self.reports_staff(), |d| {
+                d.child(tab("tt-tab-reports", tr("Reports").to_owned(), View::Reports))
+            })
             .into_any_element()
     }
 

@@ -4,6 +4,7 @@
 mod addons;
 mod detail;
 mod jobs;
+mod mock;
 mod page;
 
 pub(crate) use addons::{level_content_tag, used_text};
@@ -310,6 +311,7 @@ impl Levels {
 
 #[cfg(test)]
 mod tests {
+    use super::page::card_fit;
     use super::{Entry, Shared, Show, Sort, entries, shown, terms};
     use std::path::PathBuf;
     use swofty_core::games::overcooked_2::levels::api::Level;
@@ -395,6 +397,15 @@ mod tests {
         assert_eq!(draft.shared(), Some(Shared::No));
         assert_eq!(draft.author(), "maker");
         assert_eq!(draft.playable(), Some(&local[2].dir));
+    }
+
+    #[test]
+    fn cards_fill_the_row_up_to_a_limit() {
+        assert_eq!(card_fit(1200., usize::MAX), (3, 389.));
+        assert_eq!(card_fit(1600., usize::MAX), (5, 307.));
+        assert_eq!(card_fit(1600., 3), (3, 523.));
+        assert_eq!(card_fit(200., 3), (1, 199.));
+        assert_eq!(card_fit(1200., 0), (1, 1199.));
     }
 
     #[test]

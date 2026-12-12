@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d45150",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_PropList_GetIntAtIndex(void *list, uint64_t index, uint32_t *out)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d45cd0 (RacingPC lab re_groups/_decomp);xref:0x141072f10,0x142a6bee0",
-  "notes": "Reads element index from a property list (count uint16 at +0x10, pointer array at +0x08), checks the element type descriptor equals 0x14612bf38 (32-bit int) and copies the value to out. Returns 0, or error 0x22 (index out of range), 0x57 (null entry), 0x58 (type mismatch), each logged to the TLS errno trace ring."
+  "evidence": "decomp:re/decomp/140d45150.c;xref:0x140d45150",
+  "notes": "Same pattern as the U64 getter but compares type descriptor with DAT_146129f38 (32-bit int) and copies a 4-byte value to out; errors 0x22/0x57/0x58 logged to TLS errno list and trace ring. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.prop_list_get_int_at_index",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d45cd0",
   "twin": "made on steam-26566308; the target 0x140d45cd0 is KB 0x140d45150: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x142a6c4d5 is KB 0x142a6a115: Game_Input_OnControlSchemeAdded (0x2a60690) and Game_GameInputModule_ApplyRebindableGameplayActionsToActionMap (0x2a7d950) on either side both sit 0x23c0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d45150",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d45150.c;xref:0x140d45150",
+   "notes": "V211621 Blind re-read of the decompile by an independent reader: Same pattern as GetElem but copies a 4-byte int; role right, PropList class not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

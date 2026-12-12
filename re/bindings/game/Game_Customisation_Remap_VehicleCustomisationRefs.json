@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141446860",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Customisation_Remap_VehicleCustomisationRefs(void *self, uint32_t packedId)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141447040 (RacingPC lab re_groups/_decomp);xref:0x140fe65c0,0x141a22030,0x142057170",
-  "notes": "Iterates a bitmask-indexed table at +0x1d8/+0x1e0 (6-byte entries, id at +2) and for entries equal to packedId replaces the id with the +0x4a40 id of the object from 0x141447250, or 0x3fff0000. Then walks list +0xd0 and for matching tree entries (+0x28) resets to 0x3fff0000 and, via Ent_Get_VehicleCustomisation(+0x280) field +0x11c and 0x141447250, writes the new +0x4a40 id."
+  "evidence": "decomp:re/decomp/141446860.c;xref:0x140fe65c0,0x141a22030,0x142057170",
+  "notes": "Body: iterates a bitmask-indexed table at +0x1d8/+0x1e0 (6-byte entries, id at +2) and for entries equal to param_2 (packed id) replaces the id with +0x4a40 of Game_Customisation_Find_EntrantWithOtherRef result or 0x3fff0000; then walks tree list +0xd0 and resets matching entries (+0x28) to 0x3fff0000, re-resolving via Ent_Get_VehicleCustomisation_Thunk. Fits name; bound. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.customisation_remap_vehicle_customisation_refs",

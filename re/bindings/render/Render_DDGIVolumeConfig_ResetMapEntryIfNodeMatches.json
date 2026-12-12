@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143be6a10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void Render_DDGIVolumeConfig_ResetMapEntryIfNodeMatches(void *node, void *map)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143be8fe0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x143be94d0",
-  "notes": "If node is non-null, gets a child/attribute via node vt+0x90 (name 0x1458c2db6) and tests it with vt+0xe0 against 0x145614ae4; on result 0 it finds or inserts key 0 in the robin-hood hash map (entries +0x18 of {int key, int value}, distance bytes +0x20, count +0x28, mask +0x30, max load +0x38, step +0x40; first alloc 0x34 bytes tag 0x145614f08, grow via 0x143ed3df0) and sets its value to 0. Caller Render_DDGIVolumeConfig_Parse calls it three times on a new 0xd8-byte object holding three such maps (+0x00, +0x48, +0x90) with the XML node and its children 0x1458c2e72 / 0x1458c2e80. Better context needed: the two string constants would say which attribute is tested and what key 0 means. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143be6a10.c;xref:0x159316328",
+  "notes": "Bound name. If param_1 non-null, queries a child via vt+0x90 and tests with vt+0xe0; on result 0 finds or inserts key 0 in the robin-hood int-key map param_2 (Ne_RobinHoodMap_Rehash_IntKey_Elem8) and zeros its value dword at +4; body consistent with a reset-map-entry helper (DDGI class link comes from the binding record, not visible in body). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.ddgi_volume_config_reset_map_entry_if_node_matches",

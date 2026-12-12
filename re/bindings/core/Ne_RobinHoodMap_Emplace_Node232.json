@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1426ea3d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RobinHoodMap_Emplace_Node232(void *map, void *out_iter, void *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1426ec750 (RacingPC lab re_groups/_decomp);xref:0x142577080",
-  "notes": "(lib) Pops a 0xe8-byte node from the pool at map+8 (refills via 0x1426ecec0), copy-constructs the value (int key, two entrant identity blocks with vtable 0x145614e20, sub-objects with vtables 0x145794b30 and 0x145794b10), then inserts via 0x1426ec8f0; returns iterator {slot ptr, info ptr, inserted flag}. If the key already exists the node goes back to the pool."
+  "evidence": "decomp:re/decomp/1426ea3d0.c;xref:0x1592d575c",
+  "notes": "Pops a 0xe8-byte node from free list at map+8 (refill via Ne_HashMap_GrowNodePool_Elem232_1426eab40), copy-constructs value (int key, two 0x38-byte blocks with vtable 0x145612e20, sub-objects with 0x1457929d0), calls Ne_RobinHoodNodeMap_I32Key_InsertKeyPrepareEmptySpot_1426ea570, handles switch result and returns {slot ptr, info ptr, inserted flag}. Bound name fits. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_emplace_node232",

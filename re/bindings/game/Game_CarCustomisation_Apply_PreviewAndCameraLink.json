@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142002880",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_CarCustomisation_Apply_PreviewAndCameraLink(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142004480 (RacingPC lab re_groups/_decomp);xref:0x142002875,0x142005412,0x14200541a",
-  "notes": "Body read. Calls 0x1416c8280 (customisation preview) with flag from global, switches main camera via 0x1428be550 to entry [idx] of list +0xca8, hash lookup of u16 id, then adds/removes a (ptr,+0x10) pair in a vector of the camera found by name 'WritableCamera' (0x144538e90) depending on byte +0x6a26. Obfuscated offsets."
+  "evidence": "decomp:re/decomp/142002880.c;xref:0x1592c3264",
+  "notes": "Calls Game_SponsorLoadout_ApplyCustomisationPreview(+0xc10), selects camera from list +0xca8 via Game_FrontendSceneSystem_ChangeMainCamera, hash-looks up u16 id, and adds/removes a (ptr,+0x10) pair in the vector of the camera found by Game_CameraCollection_FindByName depending on byte +0x6a26. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.car_customisation_apply_preview_and_camera_link",

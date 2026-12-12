@@ -13,7 +13,7 @@ use swofty_core::install::Game;
 use swofty_core::online::multiplayer::client::{self as diag, Local, Session};
 use swofty_core::online::multiplayer::matching::{self, CAREER_PROFILE, Own, ROOM_PROFILE};
 use swofty_core::online::multiplayer::types::{
-    GameStatus, HostAddon, HostPrint, RoomMode, RoomSettings, RoomSummary, SessionState,
+    GameStatus, HostAddon, HostPrint, MemberState, RoomMode, RoomSettings, RoomSummary, SessionState,
 };
 use swofty_core::platform::process::GameProcess;
 use swofty_core::store::Store;
@@ -241,6 +241,7 @@ impl Multiplayer {
         if let Some(rooms) = preview::rooms(debug, std::env::var_os(preview::ROOMS_ENV).as_deref()) {
             lobby.rooms = listed_rooms(rooms);
             lobby.rooms_loaded = true;
+            lobby.rooms_previewed = true;
             demo = true;
         }
         let mut careers = Careers::default();
@@ -308,6 +309,21 @@ impl Multiplayer {
         swofty_core::tools::online::Lobby::of(&state)
     }
 
+    /// The interstitial covers native ad slots until the player closes it, even after the countdown.
+    pub(crate) fn outro_open(&self) -> bool {
+        self.outro.is_some()
+    }
+
+    /// The code of the room the page shows, once the room has one.
+    pub(crate) fn room_code(&self) -> Option<String> {
+        self.state.as_ref()?.room.as_ref().map(|r| r.code.clone())
+    }
+
+    /// The members of the room the page shows.
+    pub(crate) fn room_members(&self) -> &[MemberState] {
+        self.state.as_ref().map_or(&[], |s| s.members.as_slice())
+    }
+
     /// Whether the page shows a room: one this launcher is in, or a previewed one.
     pub(crate) fn in_room(&self) -> bool {
         self.session.is_some() || self.preview.is_some()
@@ -359,6 +375,7 @@ impl Multiplayer {
         (self.dialog, self.error) = (dialog, error);
         if left == Page::Coop {
             self.careers.refused = None;
+            self.careers.focus = None;
         }
     }
 
@@ -377,6 +394,11 @@ impl Multiplayer {
     /// Ends a step out of the room, so the Multiplayer page shows the room again.
     pub(crate) fn show_room(&mut self) {
         self.away = false;
+    }
+
+    /// The room this launcher is in, once the room server has said what it is.
+    pub(crate) fn room_state(&self) -> Option<&SessionState> {
+        self.session.as_ref().and(self.state.as_ref())
     }
 
     pub(crate) fn focus(&self) -> RoomFocus {
@@ -584,6 +606,8 @@ pub(crate) struct Lobby {
     pub(super) rooms_error: Option<String>,
     pub(super) rooms_at: Option<Instant>,
     pub(super) rooms_polling: bool,
+    /// The room list is a debug build's previewed one, which the room server's list never replaces.
+    pub(super) rooms_previewed: bool,
     pub(super) print: Option<OwnPrint>,
     pub(super) print_busy: bool,
 }
@@ -601,7 +625,7 @@ impl Lobby {
     }
 
     pub(super) fn rooms_due(&self, now: Instant) -> bool {
-        !self.rooms_polling && due(self.rooms_at, ROOMS_EVERY, now)
+        !self.rooms_polling && !self.rooms_previewed && due(self.rooms_at, ROOMS_EVERY, now)
     }
 
     pub(super) fn print_due(&self) -> bool {

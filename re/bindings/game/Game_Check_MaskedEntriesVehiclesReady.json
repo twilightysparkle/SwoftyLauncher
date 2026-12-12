@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435b2990",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint8_t Game_Check_MaskedEntriesVehiclesReady(void *self, uint32_t mask)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435b4f20 (RacingPC lab re_groups/_decomp);xref:0x14362bf80",
-  "notes": "Returns 0 if 0x14358b300(+0x60) is false. Iterates rb-tree +0x50; for each node entry (0x28 stride, +0x30..+0x38) whose bit index +1 is in mask and whose byte +0x25 is 0, resolves the node vehicle index (+0x20) in (+0x40)->+0xa0[idx] (lazy lookup by +0x18->+0x58->+0xe8) and requires flag 0x40 in its +0x32; returns 0 on the first miss, else 1. Context from caller: NetSafetyCarCinematic start gate."
+  "evidence": "decomp:re/decomp/1435b2990.c;xref:0x159304a90",
+  "notes": "Bound name fits: iterates rb-tree entries (stride 0x28), for those selected by param_2 bit mask and not flagged, resolves the vehicle object and requires flag 0x40 at +0x32; returns 0 if any is not ready, else 1. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.check_masked_entries_vehicles_ready",

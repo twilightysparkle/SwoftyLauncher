@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1417a9960",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Optional_Assign_InlineVec_Elem48(void *dst, const void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1417ab0e0 (RacingPC lab re_groups/_decomp);xref:0x142ab0d00",
-  "notes": "(lib) Copy-assigns an optional inline array of 0x30-byte polymorphic elements (count at +0x60, engaged flag at +0x70): destroys existing elements via their vtable when engaged, then copy-constructs each element (vtables 0x145661560/0x1456615a0, fields +0x10, +0x18..+0x27, +0x28, +0x2c) and sets count and engaged."
+  "evidence": "decomp:re/decomp/1417a9960.c;xref:0x142ab0d00",
+  "notes": "Bound name. Body copy-assigns an optional inline array of 0x30-byte polymorphic elements (count +0x60, engaged flag +0x70): destroys old via vslot 0, copy-constructs each with vtables 0x14565f560/0x14565f5a0. Matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.optional_assign_inline_vec_elem48",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1417ab0e0",
   "twin": "made on steam-26566308; the target 0x1417ab0e0 is KB 0x1417a9960: Game_FrontendSceneScreenF_Destructor (0x17a2ae0) and Ui_Rnd_SetDepartmentPipColourA (0x17acca0) on either side both sit 0x1780 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1417a9960",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1417a9960.c;xref:0x1417a9960",
+   "notes": "V210742 blind re-read of the body: If optional flag at +0x70 unset: copies count and constructs elements of 0x30 bytes, sets flag; else destroys existing via vcall then re-copies. Optional/inline vec assign of 48-byte elems."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

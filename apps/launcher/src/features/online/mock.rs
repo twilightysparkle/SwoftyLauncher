@@ -28,7 +28,7 @@ pub struct MockBoards {
 const NAMES: [&str; 14] = [
     "swofty",
     "Tommaso23",
-    "driver1",
+    "Jordi",
     "apex_hunter",
     "kerbs",
     "lateBraker",
@@ -89,12 +89,33 @@ fn mock_setup(d: usize, s: usize) -> Setup {
     }
 }
 
+/// The drivers who have a launcher account in the social mock, by their index in [`NAMES`]: their Time Trial id is
+/// that account's id, as it is on the server.
+const ACCOUNTS: [(usize, &str); 5] = [
+    (0, swofty_core::social::mock::ME),
+    (1, "100000000000000007"),
+    (2, swofty_core::social::mock::JORDI),
+    (3, swofty_core::social::mock::STRANGER),
+    (4, "100000000000000003"),
+];
+
 fn driver(i: usize) -> Driver {
+    let account = ACCOUNTS.iter().find(|(at, _)| *at == i).map(|(_, id)| *id);
     Driver {
-        id: format!("{}", 1000 + i),
+        id: account.map_or_else(|| format!("{}", 1000 + i), str::to_owned),
         name: NAMES[i % NAMES.len()].to_owned(),
         avatar: (i % 5 != 4).then(|| format!("mock:av-{}.png", i % 14)),
     }
+}
+
+/// The index of the driver with Time Trial id `id`.
+fn index_of(id: &str) -> usize {
+    ACCOUNTS
+        .iter()
+        .find(|(_, account)| *account == id)
+        .map(|(at, _)| *at)
+        .or_else(|| id.parse::<usize>().ok().map(|n| n % 1000))
+        .unwrap_or(0)
 }
 
 fn season_id(year: &str) -> String {
@@ -221,7 +242,7 @@ fn global() -> Vec<RankEntry> {
     let mut total: Vec<(usize, f32, u32, u32)> = (0..NAMES.len()).map(|d| (d, 0., 0, 0)).collect();
     for s in 0..YEARS.len() {
         for r in ranking(s) {
-            let at = r.driver.id.parse::<usize>().unwrap_or(1000) - 1000;
+            let at = index_of(&r.driver.id);
             total[at].1 += r.points / (100. * TRACKS.len() as f32) * 100.;
             total[at].2 += r.wins;
             total[at].3 += r.podiums;
@@ -366,7 +387,7 @@ impl BoardsApi for MockBoards {
     fn me(&self) -> Result<Option<Me>, OnlineError> {
         gate(self.mode)?;
         let entry = big_ranking(0).into_iter().nth(137).map(|mut r| {
-            r.driver.name = "swofty".into();
+            r.driver = driver(0);
             r
         });
         Ok(entry.map(|entry| Me {
@@ -447,7 +468,10 @@ impl BoardsApi for MockBoards {
             track: custom.map_or_else(|| track_card(s, t), custom_card),
             season: label(YEARS[s]),
             total: rows.len() as u32,
-            mine: rows.get(6).cloned(),
+            mine: rows
+                .iter()
+                .find(|r| r.driver.id == swofty_core::social::mock::ME)
+                .cloned(),
             rows,
             history,
         })
@@ -455,7 +479,7 @@ impl BoardsApi for MockBoards {
 
     fn profile(&self, id: &str, _: &Category) -> Result<Profile, OnlineError> {
         gate(self.mode)?;
-        let d = id.parse::<usize>().unwrap_or(1000) - 1000;
+        let d = index_of(id);
         let all = global();
         let entry = all.iter().find(|r| r.driver.id == id).cloned();
         let seasons = (0..YEARS.len())
@@ -486,7 +510,7 @@ impl BoardsApi for MockBoards {
             }
         };
         Ok(Profile {
-            driver: driver(d),
+            driver: big_driver(d),
             global: entry,
             seasons,
             bests: (0..6).map(|i| best(6 - i % 3, i)).collect(),

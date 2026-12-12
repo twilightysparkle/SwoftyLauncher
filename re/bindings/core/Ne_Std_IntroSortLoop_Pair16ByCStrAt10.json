@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d62c90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_IntroSortLoop_Pair16ByCStrAt10(void *first, void *last, int64_t depth_limit)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d63810 (RacingPC lab re_groups/_decomp);xref:0x140cbe120",
-  "notes": "(lib) std::sort introsort body over 16-byte elements {node ptr, value}, ascending by Ne_Crt_Strcmp of the C string at node +0x10; heap fallback through FUN_140d64340. Used to order name-keyed department event entries before serialising."
+  "evidence": "decomp:re/decomp/140d62c90.c;xref:0x140d62c90",
+  "notes": "Introsort loop over 16-byte pairs (two pointers) ordered by C-string at pointee+0x10 using strcmp FUN_14535d850; insertion sort under 0x210 bytes, partition and heap fallback. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_intro_sort_loop_pair16_by_c_str_at10",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140d63810",
   "twin": "made on steam-26566308; the target 0x140d63810 is KB 0x140d62c90: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d62c90",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140d62c90.c;xref:0x140d62c90",
+   "notes": "V211661 Blind re-read of the decompile by an independent reader: Introsort loop over 16-byte elements compared by strcmp of C-string pointer at element-object+0x10; insertion sort below 0x210 bytes, heap fallback via AdjustHeap, 3-way partition"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

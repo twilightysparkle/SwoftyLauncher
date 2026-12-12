@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1424e40d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_IntroSort_Elem64_ByteKey(uint8_t *first, uint8_t *last, uint64_t depth_budget)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1424e5cd0 (RacingPC lab re_groups/_decomp);xref:0x14247db60",
-  "notes": "(lib) std::sort style introsort over 0x40-byte records ordered by the first byte (ascending): insertion sort below 33 elements, partition via FUN_1424e6310 with recursion on the smaller half, heap sort when the depth budget runs out. Sorts an entrants static table by its byte id."
+  "evidence": "decomp:re/decomp/1424e40d0.c;xref:0x1592ce8b0",
+  "notes": "Body read: introsort on 0x40-byte records, insertion sort below 0x840 bytes (33 elems) comparing first byte ascending, partition by median guess helper, heap sort fallback, uses Ne_Crt_Memcpy. Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_intro_sort_elem64_byte_key",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1424e5cd0",
   "twin": "made on steam-26566308; the target 0x1424e5cd0 is KB 0x1424e40d0: Game_MessageBus_PostEntrantChangeEnd (0x24e4b00) and Sess_SortEntrantsByGarageOrder (0x24e9250) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1424e40d0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1424e40d0.c;xref:0x1424e40d0",
+   "notes": "V210995 blind re-read of the body: Introsort on 64-byte elements keyed on first byte; insertion sort below 0x840 bytes, calls Partition_MedianGuess_Elem64_ByteKey, heapsort fallback when depth exhausted."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

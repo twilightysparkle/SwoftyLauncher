@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140974130",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint32_t Ne_VariantArray_Get_Value16(void *arr, uint64_t index, uint16_t *out)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140974180 (RacingPC lab re_groups/_decomp);xref:0x1407c1e90,0x140da7280,0x1424946b0,0x142500e70",
-  "notes": "(lib) Typed getter on a variant array (count u16 +0x10, element ptrs +0x8): checks index (errno 0x22), null element (0x57) and that the element type id equals type desc 0x14612be68 (else 0x58), then copies the 2-byte value from vfunc +0x30. Returns 0 on success; errors are also logged to the errno trace ring."
+  "evidence": "decomp:re/decomp/140974130.c;xref:0x159289d18",
+  "notes": "Typed getter on an array of polymorphic elements (count u16 at +0x10, pointers at +8): index >= count -> errno 0x22; null element -> 0x57; element type id (vslot 8 then vslot 0x10) must equal the id of descriptor DAT_146129e68 else 0x58; on match copies the 2-byte value from vslot 0x30 into *param_3 and returns 0. Errors go through TLS errno chain and trace ring. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.variant_array_get_value16",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140974180",
   "twin": "made on steam-26566308; the target 0x140974180 is KB 0x140974130: Vm_NodeSet_Bool (0x973e70) and Vm_Set_Bool (0x975e00) on either side both sit 0x50 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140974130",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140974130.c;xref:0x159289d18",
+   "notes": "V211329 Blind re-read of the decompile by an independent reader: Bounds check index < ushort count (else 0x22), null slot (0x57), type id compare vs global (else 0x58); on match copies 16-bit value via vtbl 0x30 into *param_3, returns 0."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

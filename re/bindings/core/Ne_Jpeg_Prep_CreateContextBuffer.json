@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1449ded0c",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Jpeg_Prep_CreateContextBuffer(void *cinfo)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1449e16cc (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) libjpeg jcprepct.c create_context_buffer: allocs 5*rgroup_height row pointers per component (rgroup = max_v_samp_factor at +0x150), allocs the real 3*rgroup sample rows with alloc_sarray, copies them into the middle and duplicates the wraparound row pointers above and below, storing each component buffer in prep->color_buf (cinfo+0x1f0, +0x10). cxx=create_context_buffer."
+  "evidence": "decomp:re/decomp/1449ded0c.c;xref:0x1593421d0",
+  "notes": "bound name; allocs 5*rgroup row pointers per component via memory mgr, allocs 3*rgroup real rows, memcpy into the middle and duplicates wraparound pointers above/below (libjpeg create_context_buffer) Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.jpeg_prep_create_context_buffer",

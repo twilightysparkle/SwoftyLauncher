@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1424e16b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_StdSort_PtrArray_ByPrioByteThenU16(void **first, void **last, int64_t ideal)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1424e32b0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::sort introsort (median-of-9 partition, heap sort fallback when ideal<=0, insertion sort under 33 elements, self-recursive) over an array of object pointers. Comparator: key1 = byte +0x80 or 0xff when flag byte +0x81 is 0, then key2 = uint16 at +0x52, ascending. Better context needed: element type being sorted."
+  "evidence": "decomp:re/decomp/1424e16b0.c;xref:0x1592ce85c",
+  "notes": "Body read: introsort over pointer array; insertion sort below 0x108 bytes, heap sort when depth budget param_3 <=0, median-of-3/9 pivot, three-way partition, recurses on smaller half and self-recursive. Comparator key1 = byte +0x80 or 0xff when +0x81 is 0, key2 = ushort +0x52 ascending. Uses Ne_Crt_Memcpy. Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_sort_ptr_array_by_prio_byte_then_u16",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1424e32b0",
   "twin": "made on steam-26566308; the target 0x1424e32b0 is KB 0x1424e16b0: Sess_Parse_EntrantTemplateRef (0x24dffe0) and Game_MessageBus_PostEntrantChangeBegin (0x24e4790) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1424e16b0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1424e16b0.c;xref:0x1424e16b0",
+   "notes": "V210991 blind re-read of the body: Introsort of pointer array keyed by byte at obj+0x80 (0xFF if obj+0x81==0) then u16 at obj+0x52; sort role and keys right but 'Prio' meaning of the byte is not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

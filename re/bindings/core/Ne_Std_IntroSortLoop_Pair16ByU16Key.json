@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d62260",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_IntroSortLoop_Pair16ByU16Key(void *first, void *last, int64_t depth_limit)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d62de0 (RacingPC lab re_groups/_decomp);xref:0x140cbe120",
-  "notes": "(lib) std::sort introsort body over 16-byte elements {u16 key at +0, u64 value at +8}, ascending by the u16 key (median-of-3/9, heapsort fallback, insertion sort under 33 elems). Used to order department event entries by id before serialising."
+  "evidence": "decomp:re/decomp/140d62260.c;xref:0x140d62260",
+  "notes": "Introsort loop (insertion sort under 0x210 bytes, partition / heap fallback) over 16-byte pairs whose first member is a u16 key compared ascending. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_intro_sort_loop_pair16_by_u16_key",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140d62de0",
   "twin": "made on steam-26566308; the target 0x140d62de0 is KB 0x140d62260: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d62260",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140d62260.c;xref:0x140d62260",
+   "notes": "V211660 Blind re-read of the decompile by an independent reader: Introsort loop on 16-byte elements keyed by leading u16: insertion sort below 0x210 bytes, heapsort when depth budget exhausted, median-of-3/9 3-way partition and recursion"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

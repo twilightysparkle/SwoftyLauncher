@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141fa5500",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_GarageMonitorTvFeedVM_RestoreCameraAndScreen(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141fa7100 (RacingPC lab re_groups/_decomp);xref:0x141fa6f20",
-  "notes": "If active flag +0x6170: clears it and (+0x6f8)->+0x222, undoes override block +0x644..+0x660 (0x144541e90 call and clears a bit in (+0x668)->+0x54), restores the saved camera (+0x61b8 entity, +0x61c0, viewport +0x61c8) through Game_RacingCameraArbitrator_RequiresCrossfade(arbitrator +0x61b0, mode 2, blend 2) using components 0x146cc40a8/0x146cc59d8, then resets the screen object ((+0x6e8)->+0xa0): clears +399, restores default values, and calls vfunc +0x68 on sub-items 1 and 3."
+  "evidence": "decomp:re/decomp/141fa5500.c;xref:0x1592c273c",
+  "notes": "Bound name. Active-flag guarded restore of saved camera via Game_RacingCameraArbitrator_RequiresCrossfade (called twice) and Ne_Entity_FindComponent; consistent with restore camera and screen. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.garage_monitor_tv_feed_vm_restore_camera_and_screen",

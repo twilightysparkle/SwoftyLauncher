@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143029d10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RbMap_TryEmplace_U8Key_Value12(void *map, void *outPair, const uint8_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14302c2a0 (RacingPC lab re_groups/_decomp);xref:0x1412392f0",
-  "notes": "(lib) std::map try_emplace with u8 key at node +0x1c: lower-bound search, and if absent allocates a 0x30 node with a zeroed 12-byte value at +0x20 and inserts it via FUN_14302c430. Writes (node, inserted) to outPair."
+  "evidence": "decomp:re/decomp/143029d10.c;xref:0x1427600e3",
+  "notes": "Body read: lower-bound walk on u8 key at node+0x1c, if absent allocates 0x30 node with zeroed 12-byte value (+0x20 u32, +0x28 u64) and inserts through Ne_RbTree_InsertNode_Rebalance_143029ea0, writes (node,inserted). Fits binding. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.rb_map_try_emplace_u8_key_value12",

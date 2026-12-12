@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x145357250",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "double Ne_Crt_Log(double x)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x145359c10 (RacingPC lab re_groups/_decomp);xref:0x143f15700,0x144f5bfd0",
-  "notes": "(lib) CRT natural logarithm for double: scalar and AVX paths chosen by DAT_146016f0c, table driven (0x1455d3540, 0x1455d3d50, 0x1455d4560) with ln2 split 0.693147122859.. + 5.77e-08, special near-1 polynomial, and error handler func_0x000145377224 for zero, negative and NaN input."
+  "evidence": "decomp:re/decomp/145357250.c;xref:0x1593b4f8c",
+  "notes": "Bound name. Body: scalar vs AVX path on DAT_146014f0c, exponent extraction, near-1 polynomial (|x-1| < 0.0625), table lookups (0x1455d1540/d1d50/d2560), ln2 split 0.693147122859 + 5.77e-08, zero/negative/NaN routed to func_0x000145374864; natural log. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_log",

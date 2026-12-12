@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1412b88f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_HashMap_Erase_U16Key_NestedMapValue(void *map, uint16_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1412b8f30 (RacingPC lab re_groups/_decomp);xref:0x14123ff70",
-  "notes": "(lib) Erases a u16-keyed node from a robin-hood hash map (multiplier +0x20, slots +0x28, metadata +0x30, count +0x38, mask +0x40): clears the node's nested map at +8 and frees its free-list at +0x18, returns node to map free-list +8, then backward-shifts following slots and decrements count."
+  "evidence": "decomp:re/decomp/1412b88f0.c;xref:0x1592a4c34",
+  "notes": "Bound name. Body: looks up u16 key via multiplier at +0x20, clears nested map at node+8 (Ne_HashMap_ClearNodes), frees free-list at node+0x18, relinks node to map free-list +8, backward-shifts info bytes and decrements count at +0x38. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_erase_u16_key_nested_map_value",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1412b8f30",
   "twin": "made on steam-26566308; the target 0x1412b8f30 is KB 0x1412b88f0: Ne_Crt_FatalNoReturn (0x12a1830) and Ne_Bitset_ThrowInvalidPosition_C (0x12ca820) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1412b88f0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1412b88f0.c;xref:0x1412b88f0",
+   "notes": "V210396 blind re-read of the body: Robin-hood lookup by u16 key (*param_2), clears nested map at value+8, frees list nodes at +0x18 via allocator vslot 0x38, zeroes fields, relinks slot to free list, shifts probe bytes, count--."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1429f0570",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_Emplace_U16Key_PooledNode(void *map, void *out_iter, uint16_t *key, void *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1429f2930 (RacingPC lab re_groups/_decomp);xref:0x1428a5e10",
-  "notes": "(lib) Pops a node from the free list at map+0x08 (grows via 0x1429f2ff0 when empty), writes the u16 key at node+0 and constructs the value at node+0x10 (FUN_1429f3170), then probes (FUN_1429f2a10). Result code 1 = key exists (node returned to pool), 2/3 = store node ptr in slot array +0x28; out_iter = {slot ptr, ctrl ptr (+0x30), inserted bool}. Context from caller: used when spawning the frontend helmet."
+  "evidence": "decomp:re/decomp/1429f0570.c;xref:0x1592e10d8",
+  "notes": "Read: pops node from free list at map+8 (grows via helper when empty), writes u16 key at node+0, move-constructs value at node+0x10 (Ne_HashMapNode_MoveConstruct_Node1528), calls Ne_PooledNodeMap_FindOrReserveSlot_U16Key; switch on result: 0 abort, 1 key exists recycle node, 2/3 store node in slot array +0x28; fills out iterator and inserted flag (result!=1). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_emplace_u16_key_pooled_node",

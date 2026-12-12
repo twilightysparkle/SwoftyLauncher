@@ -34,6 +34,13 @@ pub(super) fn time_text(secs: u32) -> String {
     }
 }
 
+/// How many level cards fit in a row `width` wide, at most `most`, and how wide each one is.
+pub(super) fn card_fit(width: f32, most: usize) -> (usize, f32) {
+    let columns = (((width + GAP) / (CARD_W + GAP)).floor().max(1.) as usize).clamp(1, most.max(1));
+    let card_w = ((width - GAP * (columns - 1) as f32) / columns as f32).floor() - 1.;
+    (columns, card_w)
+}
+
 impl Shell {
     pub(crate) fn levels_page(&mut self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let Some(side) = self.games.side() else {
@@ -171,19 +178,7 @@ impl Shell {
             self.levels_empty(nothing, !search.is_empty(), cx)
         } else {
             let width = self.layout.content_width - FILTERS_W - 20.;
-            let columns = ((width + GAP) / (CARD_W + GAP)).floor().max(1.) as usize;
-            let card_w = ((width - GAP * (columns - 1) as f32) / columns as f32).floor() - 1.;
-            let rows: Vec<AnyElement> = ids
-                .chunks(columns)
-                .map(|chunk| {
-                    h_flex()
-                        .flex_shrink_0()
-                        .items_stretch()
-                        .gap(px(GAP))
-                        .children(chunk.iter().map(|id| self.level_card(id, card_w, p, cx)))
-                        .into_any_element()
-                })
-                .collect();
+            let rows = self.level_rows(&ids, width, usize::MAX, p, cx);
             let unusable = (show != Show::Downloaded)
                 .then(|| self.levels_unusable(p))
                 .flatten();
@@ -423,27 +418,39 @@ impl Shell {
         }
     }
 
-    /// Who made a level: their round avatar and their name.
-    pub(super) fn level_byline(&self, entry: &Entry, size: f32, p: Palette) -> Div {
+    /// Who made a level: their round avatar and their name, which opens their profile when the server says who
+    /// uploaded it.
+    pub(super) fn level_byline(&self, entry: &Entry, size: f32, p: Palette, cx: &mut Context<Self>) -> Div {
         let author = entry.author().to_owned();
         let avatar = entry.online.and_then(|l| l.avatar());
-        let id = entry.online.map_or(author.clone(), |l| l.uploader.id.clone());
+        let uploader = entry
+            .online
+            .map(|l| l.uploader.id.clone())
+            .filter(|id| !id.is_empty());
+        let id = uploader.clone().unwrap_or_else(|| author.clone());
         let image = avatar.as_ref().and_then(|u| self.levels.images.get(u));
-        h_flex()
+        let line = h_flex()
+            .id(SharedString::from(format!("level-by-{}", entry.id())))
             .gap(px(6.))
             .min_w_0()
+            .text_size(px(12.))
+            .text_color(p.text_muted)
             .child(crate::ui::face(image, &id, &author, size, p))
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(p.text_muted)
-                    .child(match author.is_empty() {
-                        true => tr("Unknown chef").to_owned(),
-                        false => author,
-                    }),
-            )
+            .child(div().min_w_0().truncate().child(match author.is_empty() {
+                true => tr("Unknown chef").to_owned(),
+                false => author,
+            }));
+        let line = match uploader {
+            Some(user) => line
+                .cursor_pointer()
+                .hover(move |s| s.text_color(p.text))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.open_profile(Some(user.clone()), cx);
+                })),
+            None => line,
+        };
+        h_flex().min_w_0().child(line)
     }
 
     pub(super) fn level_tags(&self, entry: &Entry, p: Palette) -> Div {
@@ -553,6 +560,28 @@ impl Shell {
             }))
     }
 
+    /// The cards of the levels `ids` in rows filling `width`, as many to a row as fit and at most `most`.
+    pub(crate) fn level_rows(
+        &self,
+        ids: &[String],
+        width: f32,
+        most: usize,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let (columns, card_w) = card_fit(width, most);
+        ids.chunks(columns)
+            .map(|chunk| {
+                h_flex()
+                    .flex_shrink_0()
+                    .items_stretch()
+                    .gap(px(GAP))
+                    .children(chunk.iter().map(|id| self.level_card(id, card_w, p, cx)))
+                    .into_any_element()
+            })
+            .collect()
+    }
+
     fn level_card(&self, id: &str, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let Some(entry) = self.levels.entry(id) else {
             return div().into_any_element();
@@ -584,7 +613,7 @@ impl Shell {
                             .truncate()
                             .child(e.name.clone()),
                     )
-                    .child(self.level_byline(&entry, 18., p))
+                    .child(self.level_byline(&entry, 18., p, cx))
                     .child(self.level_tags(&entry, p))
                     .children(self.level_addon_chips(&self.level_chips(e), p))
                     .child(div().flex_1())
@@ -599,7 +628,11 @@ impl Shell {
             .into_any_element()
     }
 
+    /// Opens the page of the level `id`, on the Levels page from wherever its card was.
     pub(crate) fn open_level(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.navigation.page != Page::Levels {
+            self.open_page(Page::Levels, cx);
+        }
         self.levels.open = Some(id.to_owned());
         self.levels.scroll.set_offset(Point::default());
         cx.notify();

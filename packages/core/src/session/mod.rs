@@ -169,6 +169,56 @@ pub struct Config {
     /// The copy Play uses for each game other than F1 25 (whose copy is `games.active`), by game id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub game_copies: BTreeMap<String, PathBuf>,
+    /// Which social popups show (Settings › Notifications).
+    #[serde(default, skip_serializing_if = "SocialPopups::is_default")]
+    pub social_popups: SocialPopups,
+    /// The status the player picked in the status menu; online, with the launcher's own away, when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub social_status: Option<crate::social::Status>,
+}
+
+/// The social popups the player wants. Everything shows except friends coming online.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SocialPopups {
+    #[serde(default = "on")]
+    pub messages: bool,
+    #[serde(default = "on")]
+    pub requests: bool,
+    #[serde(default = "on")]
+    pub invites: bool,
+    #[serde(default = "on")]
+    pub comments: bool,
+    #[serde(default = "on")]
+    pub replies: bool,
+    #[serde(default)]
+    pub online: bool,
+    /// No popups while F1 25 runs; they still land in Notifications.
+    #[serde(default = "on")]
+    pub mute_in_game: bool,
+    /// Show the message's text in a message popup.
+    #[serde(default = "on")]
+    pub previews: bool,
+}
+
+impl Default for SocialPopups {
+    fn default() -> Self {
+        Self {
+            messages: true,
+            requests: true,
+            invites: true,
+            comments: true,
+            replies: true,
+            online: false,
+            mute_in_game: true,
+            previews: true,
+        }
+    }
+}
+
+impl SocialPopups {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 fn on() -> bool {

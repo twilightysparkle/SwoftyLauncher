@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c17410",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_F1DataFeed_Record_Ctor_142c199a0(void *self, void *allocator)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c199a0 (RacingPC lab re_groups/_decomp);xref:0x142c2b720",
-  "notes": "Default-constructs the same 0x16a8-byte record as the copy ctor at 0x141ca4f10: sets inline string vtables and empty contents, +0x208 = 1, +0x288 = 0x100, 24 entries of 200 bytes with int +0x448 = 0xffffffff, and three allocator-bound members at +0x1660, +0x1680 (empty vectors) and +0x16a0."
+  "evidence": "decomp:re/decomp/142c17410.c;xref:0x1592e7330",
+  "notes": "Default constructor of a large record: sets Ne_FixedStringOverflowAllocator and inline-string vtables (g_Ne_InlineStr128Vtable, g_Ne_InlineStrVtable, caps 0x40/0x100/0x80/0x20/0x10) and empty contents across the 0x16a8-byte object. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1_data_feed_record_ctor_142c199a0",

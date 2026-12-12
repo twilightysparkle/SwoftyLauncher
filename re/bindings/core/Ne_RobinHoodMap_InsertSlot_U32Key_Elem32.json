@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1438f75a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RobinHoodMap_InsertSlot_U32Key_Elem32(void *map, uint64_t *out_slot_status, uint32_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1438f9b30 (RacingPC lab re_groups/_decomp);xref:0x143831e70",
-  "notes": "(lib) Robin-hood hash insert-or-find for uint32 keys with 0x20-byte entries: hash multiplier at map+0x10, entries +0x18, metadata +0x20, size +0x28, mask +0x30, max load +0x38, distance inc/shift +0x40/+0x44. Returns slot index plus status (1 found, 2 inserted in empty slot, 3 inserted after shifting, 0 overflow); grows or rehashes through 0x1438fa140."
+  "evidence": "decomp:re/decomp/1438f75a0.c;xref:0x1438f75a0",
+  "notes": "Body matches: multiplicative hash of u32 key (map+0x10), metadata bytes map+0x20, entries map+0x18 with stride 0x20, size +0x28, mask +0x30, load limit +0x38, shifts entries on insert, returns slot plus status 1/2/3, calls Ne_RobinHoodMap_U32Key_Rehash_Elem32 on overflow. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_insert_slot_u32_key_elem32",

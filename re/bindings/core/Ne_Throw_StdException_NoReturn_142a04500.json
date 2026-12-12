@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142a02140",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Throw_StdException_NoReturn_142a04500(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142a04500 (RacingPC lab re_groups/_decomp);xref:0x14295e460",
-  "notes": "(lib) Calls Ne_Std_ThrowExceptionNoReturn with the message at 0x14561570e then int3. Cold-path error stub (likely vector length/bad alloc) outlined from the caller; message text not visible."
+  "evidence": "decomp:re/decomp/142a02140.c;xref:0x1592e1564",
+  "notes": "thunk: calls Ne_Std_ThrowExceptionNoReturn(&UNK_14561370e) then int3; cold-path throw stub. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.throw_std_exception_no_return_142a04500",

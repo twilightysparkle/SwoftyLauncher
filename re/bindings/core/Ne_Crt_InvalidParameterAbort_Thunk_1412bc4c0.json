@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1412bbe80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_1412bc4c0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1412bc4c0 (RacingPC lab re_groups/_decomp);xref:0x141241200",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort then int3. Overflow abort stub."
+  "evidence": "decomp:re/decomp/1412bbe80.c;xref:0x1592a4cd0",
+  "notes": "Bound name. thunk: calls Ne_Crt_InvalidParameterAbort then int3. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_1412bc4c0",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1412bc4c0",
   "twin": "made on steam-26566308; the target 0x1412bc4c0 is KB 0x1412bbe80: Ne_Crt_FatalNoReturn (0x12a1830) and Ne_Bitset_ThrowInvalidPosition_C (0x12ca820) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1412bbe80",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1412bbe80.c;xref:0x1412bbe80",
+   "notes": "V210401 blind re-read of the body: Only calls Ne_Crt_InvalidParameterAbort then int3 trap; thunk."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

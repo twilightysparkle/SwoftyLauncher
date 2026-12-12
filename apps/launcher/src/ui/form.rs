@@ -3,19 +3,19 @@
 
 use std::rc::Rc;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::px;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::ui::theme::{Palette, palette};
 
-const ROW_PAD_X: f32 = 20.;
-const ROW_PAD_Y: f32 = 14.;
-const SECTION_RADIUS: f32 = 8.;
+const ROW_PAD_X: f32 = 22.;
+const ROW_PAD_Y: f32 = 16.;
+const SECTION_RADIUS: f32 = 10.;
 
 #[derive(IntoElement)]
 pub struct SettingsSection {
@@ -52,12 +52,13 @@ impl RenderOnce for SettingsSection {
             .gap(px(10.))
             .child(
                 h_flex()
+                    .h(px(28.))
                     .gap(px(12.))
-                    .items_end()
+                    .items_center()
                     .child(
                         v_flex().flex_1().min_w_0().gap(px(2.)).child(
                             div()
-                                .text_size(px(15.))
+                                .text_size(px(16.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(self.title),
                         ),
@@ -114,6 +115,14 @@ impl SettingRow {
         self.below = Some(below.into_any_element());
         self
     }
+
+    /// The title and description, for a search over rows.
+    pub fn search_text(&self) -> String {
+        match &self.description {
+            Some(d) => format!("{} {d}", self.title),
+            None => self.title.to_string(),
+        }
+    }
 }
 
 impl RenderOnce for SettingRow {
@@ -136,7 +145,7 @@ impl RenderOnce for SettingRow {
                             .gap(px(3.))
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_size(px(15.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(self.title),
                             )
@@ -144,7 +153,7 @@ impl RenderOnce for SettingRow {
                                 d.child(
                                     div()
                                         .text_size(px(13.))
-                                        .line_height(px(18.))
+                                        .line_height(px(19.))
                                         .text_color(p.text_muted)
                                         .child(text),
                                 )
@@ -193,36 +202,48 @@ impl RenderOnce for ValuePill {
 #[derive(IntoElement)]
 pub struct Notice {
     text: SharedString,
+    muted: bool,
 }
 
 impl Notice {
     pub fn warning(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into() }
+        Self {
+            text: text.into(),
+            muted: false,
+        }
+    }
+
+    /// A quiet note, such as why the rows around it can't be changed right now.
+    pub fn note(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            muted: true,
+        }
     }
 }
 
 impl RenderOnce for Notice {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = palette(cx);
+        let (icon, color) = if self.muted {
+            (IconName::Info, p.text_muted)
+        } else {
+            (IconName::CircleAlert, p.warning)
+        };
         h_flex()
             .w_full()
             .px(px(ROW_PAD_X))
             .py(px(12.))
             .gap(px(10.))
             .items_start()
-            .child(
-                Icon::new(IconName::CircleAlert)
-                    .size(px(16.))
-                    .text_color(p.warning)
-                    .flex_shrink_0(),
-            )
+            .child(Icon::new(icon).size(px(16.)).text_color(color).flex_shrink_0())
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .text_size(px(13.))
                     .line_height(px(18.))
-                    .text_color(p.warning)
+                    .text_color(color)
                     .child(self.text),
             )
     }
@@ -296,7 +317,6 @@ pub fn select(id: impl Into<ElementId>, choices: Vec<Choice>) -> impl IntoElemen
         .unwrap_or_default();
     Button::new(id)
         .outline()
-        .tap_sm()
         .label(current)
         .dropdown_caret(true)
         .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
@@ -314,6 +334,11 @@ pub fn select(id: impl Into<ElementId>, choices: Vec<Choice>) -> impl IntoElemen
 }
 
 pub fn segmented(id: &'static str, choices: Vec<Choice>, p: Palette) -> Div {
+    segmented_enabled(id, choices, true, p)
+}
+
+/// The segmented choice, greyed out and inert when `enabled` is false.
+pub fn segmented_enabled(id: &'static str, choices: Vec<Choice>, enabled: bool, p: Palette) -> Div {
     h_flex()
         .gap(px(2.))
         .p(px(2.))
@@ -324,8 +349,8 @@ pub fn segmented(id: &'static str, choices: Vec<Choice>, p: Palette) -> Div {
         .children(choices.into_iter().enumerate().map(|(i, choice)| {
             let pick = choice.pick;
             let button = Button::new(SharedString::from(format!("{id}-{i}")))
-                .tap_sm()
                 .label(choice.label)
+                .disabled(!enabled)
                 .on_click(move |_, window, cx| pick(window, cx));
             if choice.selected {
                 button.primary()
@@ -347,11 +372,11 @@ pub fn side_nav_item(
     let (click, key) = (on_select.clone(), on_select);
     h_flex()
         .id(id)
-        .h(px(36.))
+        .h(px(40.))
         .px(px(12.))
-        .gap(px(10.))
+        .gap(px(12.))
         .items_center()
-        .rounded(px(6.))
+        .rounded(px(8.))
         .border_1()
         .cursor_pointer()
         .text_size(px(14.))

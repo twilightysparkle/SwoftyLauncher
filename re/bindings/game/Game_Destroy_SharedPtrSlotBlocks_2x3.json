@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141935160",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Destroy_SharedPtrSlotBlocks_2x3(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141936940 (RacingPC lab re_groups/_decomp);xref:0x1425311a0,0x1425445b0,0x1427b2070,0x1430e2af0,0x1430f6240,0x143186dd0,0x14318afd0,0x14318dd00",
-  "notes": "Destructor for an object made of two halves (vtable 0x14571d120 at +0 and +0x370), each with three 0x120-byte blocks (vtable 0x145614f80). For every block, in reverse: releases each shared pointer in its vector, frees the buffer and, if the inline-array flag is set, runs the virtual destructor of each 0x30-byte inline item. Context from caller: F1 Life config and customisation replication data."
+  "evidence": "decomp:re/decomp/141935160.c;xref:0x1592b4450",
+  "notes": "Bound name. Body sets vtables and loops over blocks of 0x120 bytes: for each walks a vector of 0x10-byte entries, atomically decrements shared-pointer use/weak counts and calls vfunc 0 / vfunc 1 on zero, then frees the buffer via allocator vfunc +0x38. Matches destructor of 2 halves x 3 blocks of shared-pointer slot vectors. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.destroy_shared_ptr_slot_blocks_2x3",

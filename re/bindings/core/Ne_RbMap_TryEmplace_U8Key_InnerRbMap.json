@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1430297e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RbMap_TryEmplace_U8Key_InnerRbMap(void *map, void *outPair, const uint8_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14302bd70 (RacingPC lab re_groups/_decomp);xref:0x1412392f0",
-  "notes": "(lib) std::map try_emplace with u8 key at node +0x20: lower-bound search, and if absent allocates a 0x38 node whose value is an empty inner rb-tree (0x30 head node at +0x28, size +0x30 = 0), links and rebalances inline. Writes (node, inserted) to outPair."
+  "evidence": "decomp:re/decomp/1430297e0.c;xref:0x1427600cc",
+  "notes": "Body read: lower-bound walk on u8 key at node+0x20, if absent allocates 0x38 node and a 0x30 empty inner tree head (size +0x30 = 0 slot), inline red-black insert and recolour, writes (node,inserted) to param_2; max-size check calls Ne_Std_ThrowMapSetTooLong. Fits binding. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.rb_map_try_emplace_u8_key_inner_rb_map",

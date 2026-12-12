@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x145358e70",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "double Ne_Crt_Pow(double x, double y)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14535b830 (RacingPC lab re_groups/_decomp);xref:0x143239800,0x143e83460,0x1441ee1a0,0x1441eeb10,0x1441ef450,0x1441f0780,0x1450146e0,0x145014770",
-  "notes": "(lib) CRT double-precision pow: special cases for 0, 1, inf, NaN and negative bases with integer exponents, table driven log (0x1455cd840, 0x1455ce050, 0x1455d3540, 0x1455d3d50) and exp (0x1455d2eb0, 0x1455d30b0, 64 entries, scale 92.33248 = 64/ln2), AVX and scalar paths, errors via FUN_145377470. Not a hook point."
+  "evidence": "decomp:re/decomp/145358e70.c;xref:0x1593b4ff8",
+  "notes": "Bound name. Body: special cases for 0, 1, inf, NaN, negative base with integer exponent (via exponent bit tests), log of x by tables 0x1455cb840/cc050/d1540/d1d50, multiply by y, exp reconstruction with 92.33248 = 64/ln2 and tables 0x1455d0eb0/d10b0, errors through Ne_Crt_Math_HandleSpecialResult, AVX and scalar paths; pow(double,double). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_pow",

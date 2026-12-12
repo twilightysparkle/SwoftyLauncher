@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14476b910",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_Rehash_StrKeyPtr_Node192(void *map, uint64_t newBuckets, uint8_t freeOld)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14476e2d0 (RacingPC lab re_groups/_decomp);xref:0x14476db10",
-  "notes": "(lib) Robin-hood hash map rehash: slots are 8-byte node pointers (+0x28) with info bytes (+0x30), FNV-1a over the C string at *node times multiplier +0x20, 80 percent load factor at +0x48. Old storage is freed or recycled into 0xC0-byte node free lists at +0x8/+0x10. Context from caller: hull shape map keyed by name."
+  "evidence": "decomp:re/decomp/14476b910.c;xref:0x159333770",
+  "notes": "Bound name. Body confirms robin-hood rehash: 80 percent load (0x50/100), info bytes at +0x30, slots at +0x28, FNV-1a (0xcbf29ce484222325 / 0x100000001b3) over the C string at *node times +0x20, recycles old storage into 0xC0-byte node free lists at +0x8/+0x10. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_rehash_str_key_ptr_node192",
@@ -40,7 +40,18 @@
   "made_on_target": "0x14476e2d0",
   "twin": "made on steam-26566308; the target 0x14476e2d0 is KB 0x14476b910: Ne_Crt_ThrowOverflow_C (0x476e150) and Ne_RobinHoodMap_Str_FindIndex8 (0x476e990) on either side both sit 0x29c0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14476b910",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14476b910.c;xref:0x14476b910",
+   "notes": "V213449 blind re-read of the body: Robin-hood table rehash: FNV-1a over C string reached via *(ptr), reinserts slots; old block returned to 0xc0 (192) node pool."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143ed0c10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RobinHoodMap_InsertKeySlot_U64_Elem24(void *map, void *outIdxState, int64_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143ed31e0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) robin_hood flat-map insert helper for 64-bit keys and 0x18-byte elements: probes with info bytes, returns {slot index, state} in out (state 1 = key found, 2/3 = new slot opened after shifting elements up, 0 = gave up after 256 tries). Grows or rehashes through FUN_143ed37f0 when count reaches the limit at +0x38; first use allocates an 8-bucket table (0x166 bytes)."
+  "evidence": "decomp:re/decomp/143ed0c10.c;xref:0x143ed0c10",
+  "notes": "Bound name. Robin-hood hash insert for u64 key with 24-byte elements: probes control bytes (+0x20), compares keys (*param_3), shifts displaced entries (stride 0x18) and rehashes. Body consistent. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_insert_key_slot_u64_elem24",

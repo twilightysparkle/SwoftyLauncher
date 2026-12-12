@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x142f6b170",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142f6b170.c;pat:log-channel-NETWORK/VX;xref:0x142f662cb,0x142f6669f,0x142f66b7e,0x142f671c4,0x142f6738c,0x142f6770c",
-  "notes": "Logs VIRTUAL-SESSION 'VirtualSessionEntrant: ... completing a virtual lap from progress', PROGRESS setUnmodifiedProgressLap; sets +0x40=+0x48^lap; per sector MOX/OSQ time deltas via 0x142f6c8e0, 0x1436938a0, 0x142f6a010, stores +0xb54; per sector 0x14098c7a0; speed trap via 0x1438a9d10/0x1438a8550 ('virtualised a speed trap'); 'completed a virtual lap with time'; 0x142f2e520; tail 0x142f69b80. Better name: Game_VirtualSessionEntrant_CompleteVirtualLap (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/142f6b170.c;xref:0x142f662cb,0x142f6669f,0x142f66b7e,0x142f671c4,0x142f6738c,0x142f6770c",
+  "notes": "Bound name (odd doubled word kept). Per-entrant virtual-lap completion: sets +0x40 = +0x48 ^ lap, loops over the track sectors (list at [[this+8]+0x28]+0x60), clamps sector boundaries to 0..1 via the lap fraction, computes lap-time estimates with Sess_VirtualSession_EstimateLapTime and Game_TodCurveBinding_EvalAt, Sess_Unk_1436938a0 and Game_Network_MOXOSQLittleBitRandomnessVariance, stores +0xb54, with gated debug logs (0x27c4bd57, 0x2f3f0aa6). Body is consistent with the name; remaining tail not fully traced. lane: session Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.network_virtual_session_entrant_entrant",

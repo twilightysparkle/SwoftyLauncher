@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141786e40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "void *Hud_Ctor_Vm_1456f86a0(void *self, void **playerInfo)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1417885c0 (RacingPC lab re_groups/_decomp);xref:0x1414c84b0",
-  "notes": "Constructor: base vtable 1456f8680 then derived 1456f86a0; reads (*playerInfo)+0xe flag and +8 index into self+0xa8 and selects one of two constant strings into +0xb0 (index 0 or flag clear picks 14570a2ad, else 14570a2d0); default-initialises about 20 typed VM node holders, Ne_ResourceHandle_Init at +0x238, and stores delegate {FUN_141788f20, self} at +0x308/+0x310. Context from caller: Game_Read_MfdConfig, so an MFD-related view-model, probably per player/split-screen index."
+  "evidence": "decomp:re/decomp/141786e40.c;xref:0x1592b073c",
+  "notes": "Constructor: writes base vtable then derived, initialises many Vm node handle members, reads (*param_2+0xe,+8) flag/int, move-assigns handles with Vm_MoveAssign_NodeHandle, sets callback pair at +0x308/+0x310. Bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "hud.ctor_vm_1456f86a0",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140dbac50",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_DriverContractsMyTeam_StampDay56AndNotify(void *comp, void *contract_entry)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140dbb7d0 (RacingPC lab re_groups/_decomp);xref:0x140dbc7c0",
-  "notes": "Calls Career_Unk_140db6920(comp, entry+0x5c driver id), writes the current career day (minutes at comp+0x2a8 -> +0x2b0 divided by 1440) to entry+0x56, then posts bus message 0x145698fd0 carrying driver id (entry+0x5c) and the local player's team id (EntrantRecord team_stat_id from mode comp+0x278). Better context needed: which meeting outcome this branch of OnMeetingComplete represents."
+  "evidence": "decomp:re/decomp/140dbac50.c;xref:0x140dbc7c0",
+  "notes": "Calls Career_Unk_140db6920(comp, entry+0x5c), writes the current career day ((minutes at [comp+0x2a8]+0x2b0 >> 5) * 0x5b05b06 >> 32) to entry+0x56, finds the local player's entrant (Sess_Match_EntrantIdentity_Thunk over the 0x88-stride list at [comp+0x278]+0x2e0) and posts bus message vtable 0x145696f70 carrying driver id (entry+0x5c) and the team id (+0x58) or 0x3fff. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.driver_contracts_my_team_stamp_day56_and_notify",

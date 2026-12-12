@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143a846a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_ThrowStdException_Thunk_143a86c70(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143a86c70 (RacingPC lab re_groups/_decomp)",
-  "notes": "(thunk) Calls Ne_Std_ThrowStdException with the message object at 0x145614e38 and never returns (int3 after). Out-of-line cold path for a container length error."
+  "evidence": "decomp:re/decomp/143a846a0.c;xref:0x159313eec",
+  "notes": "thunk: calls Ne_Std_ThrowStdException(0x145612e38) then int3; no return. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_throw_std_exception_thunk_143a86c70",

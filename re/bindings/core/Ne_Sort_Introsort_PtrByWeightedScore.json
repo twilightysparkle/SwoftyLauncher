@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fba280",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_Introsort_PtrByWeightedScore(void **first, void **last, int64_t depth_budget, void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fbae00 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) std::sort style introsort (median-of-3/ninther via FUN_140fbbea0, heapsort fallback via FUN_140fbbbb0 when depth budget hits 0, insertion sort below 33 elements, recursion on the smaller half) over an array of pointers. Comparator is inlined: score = w * elem.f32[+4] * weighted_mean where weighted_mean = sum((elem.f32[+8] + e.value) * e.weight) / sum(e.weight) over 16-byte entries in elem vector +0x18..+0x20, and w = ctx.f32[+0x24] if elem.byte[0] <= 10 else 1 - ctx.f32[+0x24]; sorted by descending score. Better context needed: caller not identified, so the element type (likely a rated item with category id > 10 split) is unidentified."
+  "evidence": "decomp:re/decomp/140fba280.c;xref:0x140fba280",
+  "notes": "Bound name; introsort over pointer array (cutoff 0x108 bytes, depth budget param_3, float scoring comparator inlined); name kept. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_introsort_ptr_by_weighted_score",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140fbae00",
   "twin": "made on steam-26566308; the target 0x140fbae00 is KB 0x140fba280: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fba280",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fba280.c;xref:0x140fba280",
+   "notes": "V210050 blind re-read of the body: Complete introsort on pointer array with heap fallback, sort3 pivot and insertion; comparator = weight(+4) * sum((off+x)*y)/sum(y) over vector at +0x18, with blend param at ctx+0x24 flipped for kind byte >10."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

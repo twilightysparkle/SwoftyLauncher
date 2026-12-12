@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1445cca50",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_Replay_TakeBufferPairAndReinit_Locked(void *replay, void *outPair, void *a, void *b)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1445cf2c0 (RacingPC lab re_groups/_decomp);xref:0x142c4d370",
-  "notes": "Under critical section +0x128: FUN_1445ce590(replay), moves owned pointers +0x98 and +0xa8 (with allocators +0x90/+0xa0) into outPair and nulls them, then FUN_1445ce710(replay,a,replay+0x30,b,replay+0x60) to set up new ones. Counterpart of 0x1445cf360. Context from caller: saves live replay buffers before loading a full replay."
+  "evidence": "decomp:re/decomp/1445cca50.c;xref:0x142c4d370",
+  "notes": "Bound. Under critical section +0x128: Game_Replay_ReleaseBufferPair, moves owned pointer pairs +0x90/+0x98 and +0xa0/+0xa8 into param_2[0..3] and nulls them, then Game_Replay_InitBufferPair(param_1,a,+0x30,b,+0x60). Body matches. lane: game Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.replay_take_buffer_pair_and_reinit_locked",

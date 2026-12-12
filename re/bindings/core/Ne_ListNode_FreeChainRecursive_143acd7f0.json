@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143acb220",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_ListNode_FreeChainRecursive_143acd7f0(void **allocatorRef, void *node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143acd7f0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) If the allocator is set: frees the node payload buffer (+0x10) through the node allocator at +0x20, recurses on the child at +0x08, then frees the node itself via allocator vfn 0x38. Generic container node teardown."
+  "evidence": "decomp:re/decomp/143acb220.c;xref:0x1593149a8",
+  "notes": "If allocator *param_1 set: frees node payload (+0x10) via node allocator at +0x20 (vt+0x38), recurses on child at +0x08, frees node via allocator vt+0x38. Matches bound name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.list_node_free_chain_recursive_143acd7f0",

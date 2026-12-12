@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1425704a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "void Sess_ParticipantsSetup_Build_PlayerCandidateList(void *setup, uint64_t max_count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1425723d0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x14256f2b0",
-  "notes": "Clears the vector setup+0x130 (0x50-byte elements holding a 0x40-byte xor-masked id block and tag 0x10000000) and refills it with up to max_count unique ids from three sources: records returned by 0x14253b9a0([setup+0xd8], filter bytes {1,2,4}, max_count) (stride 0x1810, id at +0x17d0), a second id list (stride 0x40) filled through [[setup+0xe8]+0x3a0] vcall +0x30, and the entries of [0x146c66520]+0x110 (+0x50..+0x58, stride 0xa8) whose state [+0xa0]+0x48 is in bit mask 0x768, built with Game_XorMaskedId3_Ctor(type 7). Duplicates are skipped by comparing the decoded ids. Callers: Sess_ParticipantsSetup_ApplySelection passes the selectable entrant count or the count at +0x4a60; Caller 0x14257c6b0: wrapper that calls it with max 20 and returns 0. Better context needed: the names of 0x14253b9a0 and of the +0x3a0 service would prove that the ids are players. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/1425704a0.c;xref:0x1592cf978",
+  "notes": "Clears the vector at setup+0x130 (0x50-byte elements, tag 0x10000000) and refills it via Ne_Vector_PushBack_Elem0x50_14257d100 with unique ids from several sources, including records from the lobby list builder and Game_XorMaskedId3_Ctor(type 7) ids. Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.participants_setup_build_player_candidate_list",

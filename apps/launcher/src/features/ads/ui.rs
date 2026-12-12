@@ -1,6 +1,6 @@
 //! Where the shell shows its ad slots: under the news page's release notes, a
-//! banner over the Discover cards and under the Online filters, the side column
-//! of an addon's page, and a floating video while the game builds and starts.
+//! band across the top of Discover and above an addon's page, a banner under the
+//! Online filters, and a floating video while the game builds and starts.
 //! Signed-in supporters, admins, Swofty Launcher Support and addon creators,
 //! as the server's support status says, see none. `SWOFTY_ADS_VIDEO=1` shows
 //! the video without pressing Play, even while [`VIDEO_LIVE`] is off.
@@ -17,9 +17,8 @@ use gpui_kit::*;
 use std::time::{Duration, Instant};
 use swofty_i18n::tr;
 
-/// The room each side of a banner in a page header keeps for the title and the
-/// buttons, in logical pixels.
-const HEADER_SIDE: f32 = 500.;
+/// The narrowest page, in layout units, that shows a band across its top.
+const BAND_MIN: f32 = 760.;
 
 /// Whether the Play-start floating video unit (`video`) is live.
 const VIDEO_LIVE: bool = true;
@@ -48,6 +47,7 @@ impl Shell {
         gpui_kit::base::GlobalState::is_in_deferred_context(cx)
             || self.navigation.popover.is_some()
             || self.overlays.tasks.is_some()
+            || self.rooms.outro_open()
             || self.crashes.shown().is_some()
             || self.account.ban.is_some()
             || self.overlays.moving.is_some()
@@ -105,18 +105,27 @@ impl Shell {
         Some(self.ad_box(Unit::Home, p.background, p)?.into_any_element())
     }
 
-    /// Whether `unit` fits in the page header, centred between the title and the buttons.
-    pub(crate) fn ad_header_room(&self, unit: Unit) -> bool {
-        self.layout.content_width * crate::ui::scale::current()
-            >= f32::from(unit.size().width) + 2. * HEADER_SIDE
-    }
-
-    /// `unit` for the middle of the page header, when it fits there.
-    pub(crate) fn ad_header(&self, unit: Unit, p: Palette) -> Option<AnyElement> {
-        if !self.ad_header_room(unit) {
+    /// The band across the top of a page `width` layout units wide: `unit` centred on the surface under its
+    /// label. None for ad-free players, and on a page narrower than [`BAND_MIN`], so no gap is left either.
+    pub(crate) fn ad_band(&self, unit: Unit, width: f32, p: Palette) -> Option<AnyElement> {
+        if width < BAND_MIN || !Self::ad_fits(unit, width) {
             return None;
         }
-        Some(self.ad_box(unit, p.background, p)?.into_any_element())
+        let ad = self
+            .ad_box(unit, p.surface, p)
+            .or_else(|| super::stand_in::stand_in(unit, p))?;
+        Some(
+            h_flex()
+                .w_full()
+                .flex_shrink_0()
+                .justify_center()
+                .py(px(12.))
+                .bg(p.surface)
+                .border_b_1()
+                .border_color(p.border_variant)
+                .child(ad)
+                .into_any_element(),
+        )
     }
 
     /// A banner centred in `width` layout units, when it fits.
@@ -128,14 +137,6 @@ impl Shell {
             .ad_box(unit, p.background, p)
             .or_else(|| super::stand_in::stand_in(unit, p))?;
         Some(h_flex().w_full().justify_center().child(ad).into_any_element())
-    }
-
-    /// At the top of an addon page's side column, `width` layout units wide.
-    pub(crate) fn ad_addon(&self, width: f32, p: Palette) -> Option<AnyElement> {
-        if !Self::ad_fits(Unit::Addon, width) {
-            return None;
-        }
-        Some(self.ad_box(Unit::Addon, p.background, p)?.into_any_element())
     }
 
     /// The video from pressing Play until the game is running.

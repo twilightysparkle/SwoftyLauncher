@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1433747b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_F1osStore_RequestPackageTask(void *self, void *outTaskRef, uint32_t packageId)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143376d30 (RacingPC lab re_groups/_decomp);xref:0x142e6a0d0",
-  "notes": "Picks a platform/region store string from a switch on a platform id (0x143ad31b0) and a 2-char region code (0x4143, 0x5345), copies it into a request with packageId, calls Game_F1osTasksystem_CreateTask_RequestPackagePTask with tasksystem +0x48, appends the ref-counted task to vector +0x28..+0x40 and returns it in outTaskRef."
+  "evidence": "decomp:re/decomp/1433747b0.c;xref:0x142e6a0d0,0x1592fe994",
+  "notes": "Bound name. Switch on the platform id (func 0x143ad0be0) and 2-char region code (0x4143, 0x5345) selects a store string from the 0x1460c1e90..0x1460c2130 table, copies it into an inline string, sets param_3 (package id) in the request and calls Game_F1osTasksystem_CreateTask_RequestPackagePTask(this+0x48, ...); the returned ref-counted task is appended to the vector at +0x28..+0x40 and returned in param_2. Supports the name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1os_store_request_package_task",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142f91900",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint8_t Game_GhostLapHandler_Check_TasksSettled(void *handler)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142f93e90 (RacingPC lab re_groups/_decomp);xref:0x142f9a8b0",
-  "notes": "Returns 0 while less than 0.1 s has passed since timer +0x70, while any request id is pending (+0x94, +0x98, +0x130, +0x134, +0x1d0, +0x1d4) or while the rival finder +0x508 is in states 2..9; returns 1 when +0x138, +0x9c and +0x1d8 are all 4 (and +0x288 != 1); otherwise compares the values +0x110, +0x1b0, +0x300 and +0x258 together with 0x142fa2580/0x142fa2690 and a platform object state to decide. Callers: Game_GhostLapHandler_Update gates applying the personal best and the Racenet upload on it; 0x1414b5940 (a large UI update) writes the result into a bool VM node. Better context needed: meaning of +0x110/+0x1b0/+0x300/+0x258 (they look like lap times or ranks) for the final comparison. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/142f91900.c;xref:0x1592f11ac",
+  "notes": "Bound name. Returns 0 while <0.1 s since timer +0x70, while any pending request id (+0x94,+0x98,+0x130,+0x134,+0x1d0,+0x1d4) is non-zero or rival finder (+0x508) state is 2..9; returns 1 when states +0x138,+0x9c,+0x1d8 are all 4; otherwise compares counters (+0x110,+0x1b0,+0x300,+0x258) after Game_GhostLapHandler_PollAutosaveAndStorageState and Game_GhostLapHandler_Is_FullyOnline. Supports the name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.ghost_lap_handler_check_tasks_settled",

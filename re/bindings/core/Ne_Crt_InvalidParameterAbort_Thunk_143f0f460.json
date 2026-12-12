@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143f0ce90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_143f0f460(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143f0f460 (RacingPC lab re_groups/_decomp)",
-  "notes": "(thunk) Noreturn stub: calls Ne_Crt_InvalidParameterAbort then int3. Called from the rehash at 0x143f0f550."
+  "evidence": "decomp:re/decomp/143f0ce90.c;xref:0x15931bdb8",
+  "notes": "Bound name; thunk: calls Ne_Crt_InvalidParameterAbort then int3 (noreturn). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_143f0f460",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14392aa20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "char Ne_Utf8_Validate_CStr(const uint8_t *str, char stop_on_error)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14392cfb0 (RacingPC lab re_groups/_decomp);xref:0x1420674b0,0x14426f500,0x14430e310",
-  "notes": "(lib) Walks a NUL terminated byte string and checks UTF-8 lead and continuation bytes; rejects surrogates (ED A0..BF), EF BF BE/BF and bad continuation bytes. Returns 1 when the terminator is reached without an error, 0 for null input or invalid data."
+  "evidence": "decomp:re/decomp/14392aa20.c;xref:0x15930e4a4,0x14392b62e",
+  "notes": "Bound name. Walks a NUL terminated byte string; checks lead bytes via table at 14589097c, continuation bytes (&0xc0==0x80), special-cases ED (surrogates, range 0xa080 window) and EF BF BE/BF; returns 1 at the terminator with no error, 0 for null or invalid data (param_2 selects stop at first error vs continue). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.utf8_validate_c_str",

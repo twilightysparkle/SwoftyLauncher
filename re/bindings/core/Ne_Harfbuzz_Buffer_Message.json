@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14486f330",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint8_t Ne_Harfbuzz_Buffer_Message(void *buffer)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144871cf0 (RacingPC lab re_groups/_decomp);xref:0x144890140,0x1448c7b70,0x1448c8c30,0x1448ca310,0x1448cbae0",
-  "notes": "(lib) Returns 1 when buffer+0xc0 (message callback) is null, otherwise returns FUN_144877c40() (the message implementation). Matches HarfBuzz hb_buffer_t::message as called from GSUB/GPOS table application and Indic/Khmer reordering; identification is by pattern, not by a string."
+  "evidence": "decomp:re/decomp/14486f330.c;xref:0x1593353a8",
+  "notes": "Bound name. Returns 1 when buffer+0xc0 (message callback) is null, else returns Ne_Harfbuzz_Buffer_MessageVa(); matches body. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.harfbuzz_buffer_message",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142cad4e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint32_t Ne_MessageQueue_Post_Msg32_1457d94e0(void *queue, void *msg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142cafa70 (RacingPC lab re_groups/_decomp);xref:0x142e69950",
-  "notes": "(lib) Thread-safe queue post: if queue+0x68 (running) is 0 sets errno 0x58 and returns it; else under critical section +0x98 allocates 0x20 bytes from allocator +0x70, clones message (vtable 0x1457d94e0, fields +8, +0x10, +0x18), links to tail list +0x58/+0x60, signals event +0x88. Returns 0, or 0xC on allocation failure."
+  "evidence": "decomp:re/decomp/142cad4e0.c;xref:0x1592e94a8",
+  "notes": "Body confirms: if +0x68 is 0 sets errno 0x58 (TLS errno chain) and returns it; else EnterCriticalSection(+0x98), allocates 0x20 bytes via allocator +0x70 vt+0x18, sets vtable 0x1457d73a0, copies fields +8/+0x10/+0x18 of the source, links to tail list +0x58/+0x60, leaves the CS and Ne_Event_Set(+0x88); returns 0 or 0xC on alloc failure. Bound name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.message_queue_post_msg32_1457d94e0",

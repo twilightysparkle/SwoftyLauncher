@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14101a450",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_Registry_FindSharedByKey(void *self, void *out_shared, void *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14101b110 (RacingPC lab re_groups/_decomp);xref:0x140264b90,0x1420656d0",
-  "notes": "Resolves key through index 0x1410d18c0(+0x348) into pointer vector +0x370, reads the entry u16 id at +0x50, probes the open-addressing hash map (+0x3c0 seed, +0x3c8 slots, +0x3d0 control bytes, +0x3e0 mask) for that id and returns a ref-counted pointer pair (object +8, control block +0x10 with refcount incremented) or null pair. Context from caller: MyTeam cinematic assets."
+  "evidence": "decomp:re/decomp/14101a450.c;xref:0x140264b90,0x1420656d0",
+  "notes": "Looks up param_3 via Ne_HashMap_FindSlot_VariantKey on the index at +0x348 into pointer vector +0x370, reads the entry's u16 id (+0x50), probes the open-addressing swiss map (+0x3c0 seed, +0x3c8 slots, +0x3d0 control bytes, +0x3e0 mask) and returns a ref-counted pointer pair (object +8, control block +0x10 with atomic ++ of refcount) or null pair. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.registry_find_shared_by_key",

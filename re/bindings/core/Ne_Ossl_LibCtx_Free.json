@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144c9d680",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Ossl_LibCtx_Free(void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144ca0040 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Not physics: OpenSSL 3 OSSL_LIB_CTX_free pattern. Returns on NULL or when ctx is the default context (thread-local lookup, fallback global 0x145fbc290); if flag bit0 at +0x1c0 (ischild) is set it deinits the child provider, then runs context deinit and frees ctx via the file/line free helper (line 0xfb)."
+  "evidence": "decomp:re/decomp/144c9d680.c;xref:0x159369ad0",
+  "notes": "Bound name; body: NULL returns, resolves default ctx via RunOnce+thread-local, if ctx is not default: calls child-free slot if flag +0x1c0 bit0, LibCtx_Deinit and Crypto_Free (context.c line 0xfb) Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_lib_ctx_free",

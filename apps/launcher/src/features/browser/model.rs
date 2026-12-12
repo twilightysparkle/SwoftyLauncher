@@ -309,3 +309,11 @@ impl Verb {
         }
     }
 }
+
+/// The tabs above the comments on an addon's page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DetailTab {
+    #[default]
+    Overview,
+    Versions,
+}

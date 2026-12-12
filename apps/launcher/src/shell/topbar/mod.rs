@@ -2,16 +2,21 @@ mod bar;
 mod fit;
 mod overflow;
 mod popovers;
+mod social_notices;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
-use swofty_i18n::trn;
+use swofty_core::social::Status;
+use swofty_i18n::{tr, trn};
 
 use crate::shell::tabs::{ACTIONS, Action, Cursor, Key, Row, Step, Tab, online_pages};
 use crate::shell::{Page, Shell};
 use overflow::{Link, split_overflow};
+
+pub(crate) use social_notices::NoticeTab;
 
 pub(crate) const BAR_HEIGHT: f32 = 68.;
 pub(crate) const SUB_HEIGHT: f32 = 40.;
@@ -56,18 +61,99 @@ fn filled_icon(icon: IconName, cx: &App) -> Option<Arc<[u8]>> {
         .clone()
 }
 
+/// What the account chip says under the name: the activity while online and doing something, else the status.
+pub(crate) fn status_words(status: Status, activity: Option<String>) -> String {
+    match status {
+        Status::Online => activity
+            .filter(|a| !a.trim().is_empty())
+            .unwrap_or_else(|| tr("Online").to_owned()),
+        Status::Away => tr("Away").to_owned(),
+        Status::Dnd => tr("Do not disturb").to_owned(),
+        Status::Invisible => tr("Invisible").to_owned(),
+        Status::Offline => tr("Offline").to_owned(),
+    }
+}
+
+/// The colour of a presence dot, and whether it is drawn as a hollow ring.
+pub(crate) fn status_tone(status: Status, p: &crate::ui::theme::Palette) -> (Hsla, bool) {
+    match status {
+        Status::Online => (p.success, false),
+        Status::Away => (p.warning, false),
+        Status::Dnd => (p.error, false),
+        Status::Invisible | Status::Offline => (p.text_placeholder, true),
+    }
+}
+
+/// A presence dot `size` across in a 2 px ring of `ring`, the colour of what it sits on.
+pub(crate) fn presence_dot(status: Status, size: f32, ring: Hsla, p: crate::ui::theme::Palette) -> Div {
+    use crate::ui::scale::fixed;
+    let (tone, hollow) = status_tone(status, &p);
+    div()
+        .size(fixed(size + 4.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(ring)
+        .child(div().size(fixed(size)).rounded_full().map(|d| {
+            if hollow {
+                d.border_2().border_color(tone)
+            } else {
+                d.bg(tone)
+            }
+        }))
+}
+
 impl Shell {
+    /// The line under the player's name in the account chip.
+    pub(crate) fn account_status(&self) -> String {
+        status_words(self.social.my_status(), self.social.my_activity_text())
+    }
+
+    /// The count on the bell: unread social notifications and the launcher's new notices.
+    pub(crate) fn bell_count(&self, cx: &App) -> usize {
+        let social = if self.signed_in() {
+            self.social.notifications().iter().filter(|n| !n.read).count()
+        } else {
+            0
+        };
+        social + self.notices().len() + cx.global::<crate::shell::notices::Notices>().unread()
+    }
+
+    /// Whether someone is signed in, the debug stand-in included.
+    pub(crate) fn signed_in(&self) -> bool {
+        self.account.display_name().is_some()
+    }
+
     pub(crate) fn nav_mp(&self) -> bool {
         self.account.allowed() || (cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_MP").is_some())
     }
 
-    /// Whether the Co-op page shows: the server cleared the account for it.
+    /// Whether the Co-op page offers rooms rather than saying Co-op is rolling out: the server cleared the account
+    /// for it.
     pub(crate) fn nav_coop(&self) -> bool {
         self.account.coop() || (cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_COOP").is_some())
     }
 
     pub(crate) fn tab_home(&self, tab: Tab) -> Page {
         tab.home_with(self.nav_mp())
+    }
+
+    /// Opens `tab`: the page it was left on when it is the current tab, else its home. A tab of the right-hand
+    /// group opens the log in sheet while signed out.
+    pub(crate) fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        if tab.needs_session() && !self.signed_in() {
+            self.open_login_sheet(cx);
+            return;
+        }
+        let page = match self.navigation.page {
+            Page::Profile if self.profile_origin_tab() == Some(tab) => self.navigation.profile_from,
+            Page::Profile => self.tab_home(tab),
+            page if self.current_tab() == Some(tab) => page,
+            _ => self.tab_home(tab),
+        };
+        self.open_page(page, cx);
     }
 
     fn sub_nav_left(&self) -> Pixels {
@@ -97,8 +183,8 @@ impl Shell {
                 ],
                 3,
             ),
-            Some(Tab::Online) => {
-                let links: Vec<Link> = online_pages(self.nav_mp(), self.nav_coop(), self.tt_admin())
+            Some(Tab::Multiplayer) if self.tt_admin() => {
+                let links: Vec<Link> = online_pages(self.nav_mp(), true)
                     .into_iter()
                     .map(|page| match page {
                         Page::Multiplayer => Link::named(page, self.rooms_tab_label()),
@@ -195,6 +281,10 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
+        if self.navigation.page == Page::Browser && self.discover_key(ev, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let key = ev.keystroke.key.as_str();
         let plain = !ev.keystroke.modifiers.control && !ev.keystroke.modifiers.platform;
         if key == "escape" && self.navigation.page == Page::Addons && cx.stop_active_drag(window) {
@@ -205,6 +295,11 @@ impl Shell {
         if key == "escape" && self.navigation.page == Page::Addons && self.addons.clear_selection() {
             cx.stop_propagation();
             cx.notify();
+            return;
+        }
+        if key == "escape" && self.overlays.login_sheet {
+            self.close_login_sheet(cx);
+            cx.stop_propagation();
             return;
         }
         if key == "escape" && self.overlays.email_login.is_some() {
@@ -273,21 +368,16 @@ impl Shell {
             match cursor.row {
                 Row::Tabs if cursor.col < self.game_tabs().len() => {
                     let tab = self.game_tabs()[cursor.col];
-                    let page = if self.current_tab() == Some(tab) {
-                        self.navigation.page
-                    } else {
-                        self.tab_home(tab)
-                    };
-                    self.open_page(page, cx);
+                    self.open_tab(tab, cx);
                 }
                 Row::Tabs => match Action::ALL[cursor.col - self.game_tabs().len()] {
                     Action::Notifications => self.open_popover(Popover::Notices, cx),
                     Action::Settings => self.open_page(Page::Settings, cx),
                     Action::Account => {
-                        if self.account.display_name().is_some() {
+                        if self.signed_in() {
                             self.open_popover(Popover::Account, cx);
                         } else {
-                            crate::shell::account::Account::sign_in(self, cx);
+                            self.open_login_sheet(cx);
                         }
                     }
                 },

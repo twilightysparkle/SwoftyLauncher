@@ -122,6 +122,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.online_prepare(window, cx);
+        self.room_chat_prepare(window, cx);
         let crumbs = self.crumb_bar(OnlineTab::Multiplayer, self.room_crumb(Page::Multiplayer), p, cx);
         let body = match self.room_page(Page::Multiplayer, p, cx) {
             Some(room) => room,
@@ -146,7 +147,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if !self.nav_coop() && self.room_home() != Some(Page::Coop) {
+            return self.coop_locked();
+        }
         self.online_prepare(window, cx);
+        self.room_chat_prepare(window, cx);
         let crumbs = self.crumb_bar(OnlineTab::Coop, self.room_crumb(Page::Coop), p, cx);
         let body = match self.room_page(Page::Coop, p, cx) {
             Some(room) => room,
@@ -185,7 +190,7 @@ impl Shell {
         self.online_frame(id, main, card, ranking)
     }
 
-    /// The Multiplayer tab's name with the player's race room or how many rooms are open.
+    /// The Rooms page's name with the player's race room or how many rooms are open.
     pub(crate) fn rooms_tab_label(&self) -> String {
         let lobby = &self.rooms.lobby;
         rooms_label(
@@ -227,7 +232,7 @@ impl Shell {
 
     /// The page's ad banner, `width` wide, while ads are on and it fits.
     pub(crate) fn page_ad(&self, form_open: bool, width: f32, p: Palette) -> Option<AnyElement> {
-        shows_ad(form_open)
+        shows_ad(form_open, self.rooms.outro_open())
             .then(|| self.ad_banner(Unit::Online, width, p))
             .flatten()
     }

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14530e430",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_BuyRaw_Elem2(void *vec, uint64_t count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x145310df0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::vector<uint16> raw buy: allocates count*2 bytes (32-byte aligned path for >= 0x1000 bytes) and sets begin, end = begin, cap = begin + count*2. Throws bad_array_new_length on overflow. Called by 0x14531b8f0."
+  "evidence": "decomp:re/decomp/14530e430.c;xref:0x1593b2724",
+  "notes": "Count*2 byte allocation (aligned path with header pointer for >= 0x1000 bytes), sets begin, end=begin, cap=begin+count*2; throws bad array new length on overflow. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_buy_raw_elem2",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140b52320",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_StdMap_TryEmplace_U64Key_Node48(void *map, void *out_it_bool, const uint64_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140b52370 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::map<uint64,ptr>::try_emplace: lower_bound walk on key at node+0x20, returns existing node with inserted=0, else allocates a 0x30-byte node (value +0x28 zeroed), links it, red-black rebalances and returns {node, 1}. Throws map/set too long at 0x555555555555555 nodes."
+  "evidence": "decomp:re/decomp/140b52320.c;xref:0x15928ed04",
+  "notes": "Body read: std::map<u64,ptr> try_emplace: tree walk comparing key at node+0x20, existing node returns inserted=0; else allocates 0x30-byte node via vt+0x18, stores key, zero value, links, red-black recolor/rotate, count at +0x10 with 0x555555555555555 length guard. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_map_try_emplace_u64_key_node48",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140b52370",
   "twin": "made on steam-26566308; the target 0x140b52370 is KB 0x140b52320: Ne_Rng_Mt19937_Refill (0xb4f7a0) and Career_Get_FacilityNodeList (0xb537f0) on either side both sit 0x50 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140b52320",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140b52320.c;xref:0x15928ed04",
+   "notes": "V211448 Blind re-read of the decompile by an independent reader: Red-black tree try-emplace: descends by u64 key at node+0x20, returns existing if equal, else allocates 0x30-byte node, size++ and rebalances; max size check 0x555..; returns iterator+inserted flag."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

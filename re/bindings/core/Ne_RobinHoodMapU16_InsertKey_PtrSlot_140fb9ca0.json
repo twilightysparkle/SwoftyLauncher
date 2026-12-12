@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fb9120",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RobinHoodMapU16_InsertKey_PtrSlot_140fb9ca0(void *map, uint64_t *out_idx_state, uint16_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fb9ca0 (RacingPC lab re_groups/_decomp);xref:0x140f96590",
-  "notes": "(lib) Robin-hood hash map insert probe for a u16 key with 8-byte pointer slots (keys at +0x28, info bytes +0x30, count +0x38, mask +0x40, max load 80 percent at +0x48, hash multiplier +0x20). Returns slot index and state (1 found, 2 new empty slot, 3 new after shifting, 0 overflow); first allocation is 0x86 bytes, rehash via FUN_140fba3c0."
+  "evidence": "decomp:re/decomp/140fb9120.c;xref:0x140fb9120",
+  "notes": "Bound name; robin-hood insert probe for u16 key with 8-byte pointer slots, same scheme as the C-string twin (info bytes, 80 percent load, grow-and-retry); name kept, body consistent with note. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_u16_insert_key_ptr_slot_140fb9ca0",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140fb9ca0",
   "twin": "made on steam-26566308; the target 0x140fb9ca0 is KB 0x140fb9120: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fb9120",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fb9120.c;xref:0x140fb9120",
+   "notes": "V210047 blind re-read of the body: Robin-hood insert for u16 key: slots are 8-byte pointers dereferenced to ushort key, multiply-shift hash, metadata bytes, shift-up, rehash call (Rehash_KeyU16); returns slot idx + status."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

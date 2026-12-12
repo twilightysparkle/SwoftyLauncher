@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140cfcac0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_AsyncQueue_Post_Msg_14568abd8(void *queue, void *msg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140cfd580 (RacingPC lab re_groups/_decomp);xref:0x142d53340",
-  "notes": "(lib) Same thread-safe post pattern as 0x142b22400 with node vtable 0x14568abd8 (0x10 node, payload msg+8), Ne_Event_Set(queue+0x88). Returns 0, 0x58 or 0xc."
+  "evidence": "decomp:re/decomp/140cfcac0.c;xref:0x159292ee0",
+  "notes": "Body read: if queue active flag +0x68 clear records errno 0x58; else under critical section +0x98 allocates a 0x10 node (vtable 0x145688bb8, payload msg+8), appends to list at +0x58/+0x60, Ne_Event_Set(+0x88); returns 0 / 0x58 / 0xc. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.async_queue_post_msg_14568abd8",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140cfd580",
   "twin": "made on steam-26566308; the target 0x140cfd580 is KB 0x140cfcac0: Game_F1os_LogLargePayload_GetActiveChallengeCareer (0xcf3e10) and Game_OnlineDocumentComponent_Create (0xd03d10) on either side both sit 0xac0 above their KB addresses; the match 0x142d53c79 is KB 0x142d516e9: Ne_SharedPtr_Release (0x2d50750) and Sess_Loader_RequestCareerHubUnload (0x2d54ad0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140cfcac0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140cfcac0.c;xref:0x159292ee0",
+   "notes": "V211600 Blind re-read of the decompile by an independent reader: If queue enabled (+0x68): enters critical section (+0x98), allocs 0x10-byte node (vtable 145688bb8, payload param_2+8), appends to linked list (+0x58/+0x60), leaves lock, sets event (+0x88); else errno 0x58; async queue post fits."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

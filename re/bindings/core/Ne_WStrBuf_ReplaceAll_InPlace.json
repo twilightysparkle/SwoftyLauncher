@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c4c150",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_WStrBuf_ReplaceAll_InPlace(void *wbuf, const wchar_t *find, const wchar_t *replace)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c4e6e0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Replaces every occurrence of find with replace inside a fixed wide buffer (capacity +0x08, data +0x10) using wcsstr-like 0x14532d7c8: first counts the resulting length, returns errno 0x22 (TLS + trace ring) if it would not fit, else shifts the tail through a stack temp and copies replace over each hit. Returns 0 on success."
+  "evidence": "decomp:re/decomp/142c4c150.c;xref:0x1592e77ec",
+  "notes": "Bound name. Uses Ne_Crt_Wcsstr to count matches and the resulting length against capacity (+8), on overflow sets errno 0x22 via TLS and trace ring; otherwise loops wcsstr, shifts the tail through a stack temp and copies the replacement over each match in the wide buffer at +0x10. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.w_str_buf_replace_all_in_place",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143610da0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_CinematicSafetyCar_RestoreCameraAndHudFlags(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143613330 (RacingPC lab re_groups/_decomp);xref:0x143610cef,0x143610d41",
-  "notes": "Callback: lea at 0x143610cef in Game_CinematicSafetyCar_EndSequence 0x143610c50 stores it as fn ptr (+8) of a 0x18-byte closure (vtable 0x1457552f0, +0x10=this) passed to 0x1438ac4f0. Body: 0x144533ed0(cam mgr), re-registers camera by byte [this+0xf8] in list [[this+0x98]+0x28] (Game_Camera_FindCameraTransformByOwner, RequiresCrossfade), HideHud 0x143610f90, sets bit 2 in +0x144/+0x148 of global 0x14606ec30, rebuilds bit set from hash entry key 0x2b94ebf8, calls 0x14453f4e0(0x146cc3a80,0x15). Better name: Game_CinematicSafetyCar_EndSequenceCb (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/143610da0.c;xref:0x159305d2c",
+  "notes": "Bound name fits: callback that calls camera manager helper, re-registers camera by index via Game_Camera_FindCameraTransformByOwner and Game_RacingCameraArbitrator_RequiresCrossfade, calls Game_CinematicSafetyCar_HideHud and sets HUD/option flag bits (+0x144/+0x148 |= 2). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.cinematic_safety_car_restore_camera_and_hud_flags",

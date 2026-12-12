@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1436a4800",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "float Sess_Strategy_GetPracticeRatio_ForTyreIndex(void *sys, uint32_t slot)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1436a6d90 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x143696b53,0x143696c81,0x143696daf,0x143696edd,0x143697007",
-  "notes": "(this, idx 0..4). Gets session object (this+0x50 ->+0x88) with type test, iterates its entry list (+0x238/+0x298), calls FUN_14298e9f0 for a stats block of 0x1c8-byte per-index records; ratio = float@+0x1a4 / float@+0x1ac if both >0 and record ptr set. Falls back for idx<3 to neighbouring indices (avg), idx 3<->4 swap, then alternate blocks (+0x6fc/+0x704, +0x8c4/+0x8cc, +0x534/+0x53c, +0x36c/+0x374). Result clamped to [0.75 (0x3f400000), upper from 0x1455d8af0 when >1.4]; default 1.0 if nothing found. Call sites in 0x143695ff0 pass idx 0..4 consecutively. Practice meaning of the ratio is not proven here. Better name: Sess_Get_CompoundStatRatioClamped (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/1436a4800.c;xref:0x159307910",
+  "notes": "Bound name fits: per-index (0..4) record stride 0x1c8, ratio = float +0x1a4 / +0x1ac when both > 0 via Sess_Strategy_FindLocalPlayerMapEntry, falls back to neighbouring indices or alternative fields, default 1.0. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.strategy_get_practice_ratio_for_tyre_index",

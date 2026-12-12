@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141952c00",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_PushBack_Elem1008_RnDViewModel(void *vec, void *elem)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1419543e0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) vector::push_back for 0x3f0-byte elements: grows by 1.5x through allocator vec[0], copy/move-constructs with 0x141954510, destroys old elements with Vm_RnDViewModel_ReleaseMembers and frees the old block."
+  "evidence": "decomp:re/decomp/141952c00.c;xref:0x141952c00",
+  "notes": "push_back for 0x3f0-byte elements: 1.5x growth via allocator vtable +0x18, move-construct via Vm_RnDViewModel_MoveCtor, destroy old via Vm_PropertyRefBlock_ReleaseMembers, free via +0x38. Bound name confirmed by body. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_push_back_elem1008_rn_d_view_model",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1419543e0",
   "twin": "made on steam-26566308; the target 0x1419543e0 is KB 0x141952c00: Ne_Std_ThrowVectorSubscriptError (0x1952cb0) and Ui_Play_FacilityStageCutsceneByIndex (0x19707c0) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x141952c00",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141952c00.c;xref:0x141952c00",
+   "notes": "V210794 blind re-read of the body: Vector push_back with 0x3f0 (1008) byte elements, grow 1.5x, Vm_RnDViewModel_MoveCtor to relocate and Vm_PropertyRefBlock_ReleaseMembers to destroy old."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

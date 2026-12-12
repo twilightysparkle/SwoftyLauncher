@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(info.dir, store.addons_dir().join("imported-mod.sepang"));
         let m = &store.addons().unwrap()["imported-mod.sepang"];
         assert!(is_import(m));
-        assert!(!source::takes_updates(m));
+        assert!(!source::takes_updates(&store, m));
         assert_eq!(asked_id(m).as_deref(), Some("mod.sepang"));
         assert!(
             store
@@ -483,6 +483,26 @@ mod tests {
     }
 
     #[test]
+    fn browser_track_with_importer_origin_takes_updates_only_with_a_matching_receipt() {
+        let root = tmp("browser-track");
+        let store = Store::new(root.join("data"));
+        let id = "mod.sochi";
+        let src = track(&root.join("out"), id, "sochi", None, "1.1.0");
+        let current = listed(id, "1.1.0");
+        let next = listed(id, "1.2.0");
+        store
+            .install_listed(&src, None, id, &current.versions[0].version)
+            .unwrap();
+        let catalog = std::slice::from_ref(&next);
+        assert!(update_ids(&store, catalog).is_empty());
+        crate::catalog::record_install(&store, id, &current.versions[0]).unwrap();
+        assert_eq!(update_ids(&store, catalog), [id]);
+        crate::catalog::record_install(&store, id, &next.versions[0]).unwrap();
+        assert!(update_ids(&store, catalog).is_empty());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
     fn a_file_install_takes_updates_and_an_import_never_does() {
         let root = tmp("sources");
         let store = Store::new(root.join("data"));
@@ -509,10 +529,10 @@ mod tests {
         store.install_addon(&src).unwrap();
         let addons = store.addons().unwrap();
         for id in ["t.file", "t.listed", "t.old"] {
-            assert!(source::takes_updates(&addons[id]), "{id}");
+            assert!(source::takes_updates(&store, &addons[id]), "{id}");
         }
         for id in ["imported-mod.sepang", "t.import"] {
-            assert!(!source::takes_updates(&addons[id]), "{id}");
+            assert!(!source::takes_updates(&store, &addons[id]), "{id}");
         }
         let catalog = [
             listed("t.file", "2.0.0"),

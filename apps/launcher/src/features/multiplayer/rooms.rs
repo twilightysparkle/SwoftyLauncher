@@ -8,6 +8,7 @@ use swofty_core::online::multiplayer::types::RoomSummary;
 use swofty_i18n::{tr, trf, trn};
 
 use super::model::*;
+use crate::features::social::people::{Person, host_then_friends};
 use crate::shell::{Page, Shell};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::Tone;
@@ -173,6 +174,39 @@ impl Shell {
         let own = self.rooms.is_own_room(&room.code);
         let open = !tiles.is_empty() && self.rooms.expanded.as_deref() == Some(room.code.as_str());
         let (code, toggle) = (room.code.clone(), room.code.clone());
+        let key = format!("mp-room-{}", room.code);
+        let mut people: Vec<Person> = room.players.iter().map(Person::from).collect();
+        host_then_friends(&mut people, |x| self.person_friend(x));
+        let host = people.iter().find(|x| x.host).cloned().unwrap_or_else(|| Person {
+            id: room.host.id.clone(),
+            name: room.host.name.clone(),
+            avatar: room.host.avatar.clone(),
+            host: true,
+            ..Person::default()
+        });
+        let meta = if people.is_empty() {
+            div()
+                .text_size(px(12.))
+                .text_color(p.text_muted)
+                .truncate()
+                .child(room_meta(room))
+                .into_any_element()
+        } else {
+            h_flex()
+                .min_w_0()
+                .gap(px(10.))
+                .items_center()
+                .child(self.people_stack(&key, &people, p.background, p, cx))
+                .child(self.people_names(&key, &people, p, cx))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(12.))
+                        .text_color(p.text_placeholder)
+                        .child(format!("\u{00b7} {}", room_meta_players(room))),
+                )
+                .into_any_element()
+        };
         let addons = if tiles.is_empty() {
             div()
                 .flex_shrink_0()
@@ -217,12 +251,12 @@ impl Shell {
                     .py(px(12.))
                     .gap(px(14.))
                     .items_center()
-                    .child(self.face(&room.host.name, room.host.avatar.as_deref(), 36., p))
+                    .child(self.person_avatar(&format!("{key}-host"), &host, 36., p, cx))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .gap(px(2.))
+                            .gap(px(4.))
                             .child(
                                 div()
                                     .text_size(px(15.))
@@ -230,13 +264,7 @@ impl Shell {
                                     .truncate()
                                     .child(room.name.clone()),
                             )
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(p.text_muted)
-                                    .truncate()
-                                    .child(room_meta(room)),
-                            ),
+                            .child(meta),
                     )
                     .child(addons)
                     .when(full && !own, |d| {

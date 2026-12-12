@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144d9cd60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_Openssl_EvpKeymgmt_IsA(const void *keymgmt, const char *name)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144d9f720 (RacingPC lab re_groups/_decomp);xref:0x144f46000",
-  "notes": "(lib) Returns 1 when keymgmt != NULL and FUN_144c958d0(keymgmt+0x18 provider, keymgmt+4 name_id, NULL, name) is non-zero; matches OpenSSL EVP_KEYMGMT_is_a -> evp_is_a. Identification by shape and the decoder-ctx caller."
+  "evidence": "decomp:re/decomp/144d9cd60.c;xref:0x1449e58d7,0x144c8e8b4,0x144da6d2a",
+  "notes": "Null check, then Ne_Ossl_Evp_MdNidEquals(provider +0x18, name_id +4, 0, name) non-zero -> 1: EVP_KEYMGMT_is_a shape. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.openssl_evp_keymgmt_is_a",

@@ -297,6 +297,25 @@ bool fade_released = false;
 constexpr uint32_t FADE_EXIT_REQUEST = 1u << 0;
 std::atomic<bool> ftue_interrupt_raised{false};
 
+// Direct start skips the frontend's normal exit. Stop the persistent menu playlist by its Wwise
+// event, leaving the session's own music, speech and effects to their normal audio state.
+void stop_frontend_music()
+{
+    using ExecuteAction = int (*)(uint32_t, int, uint64_t, int, int, uint32_t);
+    auto execute = reinterpret_cast<ExecuteAction>(GetProcAddress(
+        GetModuleHandleW(nullptr),
+        "?ExecuteActionOnEvent@SoundEngine@AK@@YA?AW4AKRESULT@@IW4AkActionOnEventType@12@_KHW4AkCurveInterpolation@@I@Z"));
+    if (!execute)
+        return;
+
+    constexpr uint32_t play_music = 0xaec363df; // Wwise ID for play_music in metadata.bnk.
+    constexpr int stop = 0, linear = 4;
+    constexpr uint64_t all_objects = UINT64_MAX;
+    constexpr uint32_t all_playing_ids = 0;
+    int result = execute(play_music, stop, all_objects, 150, linear, all_playing_ids);
+    swofty::log("[direct] frontend music stop: Wwise result %d", result);
+}
+
 void release_frontend_fade()
 {
     auto *root = root_global ? *reinterpret_cast<uint8_t **>(root_global) : nullptr;
@@ -688,6 +707,7 @@ void link_mid(safetyhook::Context &c)
         driver.target.name == "session" && !fade_released) {
         session_at = GetTickCount64();
         release_frontend_fade();
+        stop_frontend_music();
         if (request["mode"].str() != "time_trial")
             despawn_frontend_scene("as the Grand Prix session starts");
         int id = testagent::session_id_of(request["session"].str());

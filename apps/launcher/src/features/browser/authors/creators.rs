@@ -1,6 +1,7 @@
 //! The Creators list, and the creators a search finds.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -13,7 +14,7 @@ use crate::features::browser::*;
 use crate::shell::Shell;
 use crate::ui::format;
 use crate::ui::label;
-use crate::ui::scale::px;
+use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
@@ -279,20 +280,38 @@ impl Shell {
             .pb(px(24.))
             .gap(px(GAP))
             .child(
-                v_flex()
-                    .gap(px(2.))
+                h_flex()
                     .pb(px(4.))
+                    .gap(px(12.))
+                    .items_start()
                     .child(
-                        div()
-                            .text_size(px(20.))
-                            .font_weight(FontWeight::BOLD)
-                            .child(tr("Creators")),
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .text_size(px(20.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(tr("Creators")),
+                            )
+                            .child(div().text_size(px(13.)).text_color(p.text_muted).child(trn(
+                                creators.len(),
+                                "{count} creator publishing to the registry, most downloaded first",
+                                "{count} creators publishing to the registry, most downloaded first",
+                            ))),
                     )
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(trn(
-                        creators.len(),
-                        "{count} creator publishing to the registry, most downloaded first",
-                        "{count} creators publishing to the registry, most downloaded first",
-                    ))),
+                    .child(
+                        Button::new("browser-activity")
+                            .ghost()
+                            .tap_sm()
+                            .icon(IconName::Activity)
+                            .label(tr("Activity"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.browser.activity_open = !this.browser.activity_open;
+                                cx.notify();
+                            })),
+                    ),
             )
             .children(rows)
             .children(empty);

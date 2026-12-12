@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c4c710",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "int Game_FullReplay_DecryptReadHeaderBag(void *self, const void *blob, uint64_t size, void *arg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c4eca0 (RacingPC lab re_groups/_decomp);xref:0x142c4d370",
-  "notes": "Needs size>0x30 and size%16==0: blob = 0x20 MAC + 0x10 IV + ciphertext. Verifies MAC (func 0x143958650) with fixed 32-byte key 0d877cbe0c077809.., decrypts (FUN_143957e30), strips PKCS7-style padding, wraps plaintext in Ne MemWriteStream + Ne_BagCodec_ReadBag, then passes the bag to func 0x14364f2e0 on +0x30. Returns 0 or error (0xe default); records error in TLS errno chain and frees bag entries. Crypto primitive identities inferred."
+  "evidence": "decomp:re/decomp/142c4c710.c;xref:0x1592e77f8",
+  "notes": "Needs size>0x30; first 0x20 bytes MAC verified against fixed 32-byte key (func 0x1439560c0, compare), then Ne_Aes256_CbcDecryptBuffer on the rest, PKCS7 padding strip, Ne_BagCodec_ReadBag on a MemWriteStream, passes the bag to func 0x14364cd50. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.full_replay_decrypt_read_header_bag",

@@ -446,3 +446,17 @@ fn a_removed_gpu_names_car_packs_and_frame_generation() {
         1
     );
 }
+
+#[test]
+fn graphics_allocation_with_low_system_headroom_prioritises_the_page_file() {
+    let log = format!(
+        "[perf] last 60 s: memory: RAM 14954/15676 MiB used, commit 30280/31353 MiB used\n{}",
+        GPU.replace("887a0005", "8007000e")
+    );
+    let d = diagnose(&ev(&log, &[])).unwrap();
+    assert_eq!(d.id, "windows_out_of_memory");
+    assert!(d.what.contains("96%"));
+    assert!(d.steps[0].contains("page file"));
+    let ample = log.replace("30280", "12000");
+    assert_eq!(diagnose(&ev(&ample, &[])).unwrap().id, "out_of_memory");
+}

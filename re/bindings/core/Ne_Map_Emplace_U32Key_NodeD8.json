@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1417bf0f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_Map_Emplace_U32Key_NodeD8(void *map, void *out_iter_bool, void *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1417c0870 (RacingPC lab re_groups/_decomp);xref:0x1417bfa20,0x142085160",
-  "notes": "(lib) std::map emplace: allocates a 0xd8-byte red-black node, copies value (u32 key at +0x20, bytes +0x28/+0x30, inline 128-char string +0x38, u64 +0xd0), finds the insert position by key compare (nil flag +0x19), throws Ne_Std_ThrowMapSetTooLong at max size 0x12f684bda12f684, inserts via 0x1417c0a20 and returns {iterator, true}."
+  "evidence": "decomp:re/decomp/1417bf0f0.c;xref:0x1417be49b,0x1592b1588",
+  "notes": "Bound name kept: allocates 0xd8-byte rb-tree node, copies u32 key and value (inline 128-char string), descends tree by key compare, throws Ne_Std_ThrowMapSetTooLong at max size, inserts via Ne_Rbtree_InsertFixup_1417bf2a0. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.map_emplace_u32_key_node_d8",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1417c0870",
   "twin": "made on steam-26566308; the target 0x1417c0870 is KB 0x1417bf0f0: Vm_Release_FinanceTabNodes (0x17b81b0) and Game_F1World_NavigateWithEntryPoint1 (0x17c4f60) on either side both sit 0x1780 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1417bf0f0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1417bf0f0.c;xref:0x1417bf0f0",
+   "notes": "V210759 blind re-read of the body: Allocates 0xd8 node, copies u32 key and payload, descends RB tree by u32 key, throws on max size, calls Rbtree_InsertFixup, returns iterator+inserted flag; map emplace."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

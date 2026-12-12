@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fbc780",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_HashMap_Rehash_KeyU8_StrVec_Elem30(void *map, uint64_t newBucketCount)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fbd300 (RacingPC lab re_groups/_decomp);xref:0x140f90ed0",
-  "notes": "(lib) Robin-hood hash map rehash for 0x30-byte elements {u8 key, 8-byte field, vector of 0x30-byte string elems}: allocates (n)*0x31+8 bytes, reinserts each live element using 0x140fbd180 and 0x140fbd840, destroys old values and frees the old block."
+  "evidence": "decomp:re/decomp/140fbc780.c;xref:0x15929b9dc",
+  "notes": "Bound name. Rehash: new block (n+extra)*0x31+8 via allocator vslot 0x10, memset info bytes, re-hashes each live element by u8 key (mult at +0x10), uses ShiftUp_Elem30 and Vector_MoveAssign_StrElem30, destroys old string vectors and frees old block. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_rehash_key_u8_str_vec_elem30",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140fbd300",
   "twin": "made on steam-26566308; the target 0x140fbd300 is KB 0x140fbc780: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fbc780",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fbc780.c;xref:0x140fbc780",
+   "notes": "V210054 blind re-read of the body: Open-addressing hashmap rehash; key read as single byte (*(byte*)slot), 0x30-byte elements moved with a string-vector (0x30 elem) move-assign and ShiftUp_Elem30; old buffer freed."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

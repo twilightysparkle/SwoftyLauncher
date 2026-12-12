@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143cc4640",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_ParticleMultiResPass_Ctor(void *self, void *allocator, void *gfx, void *props, void *owner)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143cc6c10 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x140104f70",
-  "notes": "Render_GeometryPass_Ctor with 0x11 slots, vtable 0x1459ae670, param_5 stored at +0x550, shared material created once (refcount 0x146538bc8; second material name hash 0x12d4bde570ba0c5f is shared with Render_ParticleWaterPass_Ctor). Binds props depthSRV, depthpyramidsource, spd, mainRTV, surface2RTV, halfRTV, quarterRTV, tinyRTV, depthDSV, depthDSVRO, halfSRV, quarterSRV, tinySRV to slots 0..0xe, material to 0xf; flag +0x558 set when props 'mirror' equals a literal, else slot 0x10 = props 'surface2'. 'Particle' in the name rests on the shared material and resource set, not on a string in this body. Caller Render_Gfx_BuildConfigObject decompile timed out. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143cc4640.c;xref:0x15931736c",
+  "notes": "Render_GeometryPass_Ctor, vtable 0x1459ac4f0, shared material once, binds prop-bag keys depthSRV/depthpyramidsource/spd/mainRTV/... via Ne_PropBag_GetString. Fits. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.particle_multi_res_pass_ctor",

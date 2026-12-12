@@ -201,18 +201,26 @@ pub(crate) struct Games {
     pub(crate) art: HashMap<GameId, Option<Arc<Image>>>,
 }
 
-/// The default tabs for a game. A game with its own addon store can also have Levels after Discover.
+/// The default tabs for a game. A game with its own addon store can also have Levels after Discover, and has
+/// Friends on the right as every game does.
 pub(crate) fn tabs_of(game: GameId) -> &'static [Tab] {
     let def = games::def(game);
     match def.addons {
         None => &Tab::ALL,
-        Some(_) if def.caps().levels => &[Tab::Home, Tab::Library, Tab::Discover, Tab::Levels, Tab::Store],
-        Some(_) => &[Tab::Home, Tab::Library, Tab::Discover, Tab::Store],
+        Some(_) if def.caps().levels => &[
+            Tab::Home,
+            Tab::Library,
+            Tab::Discover,
+            Tab::Levels,
+            Tab::Store,
+            Tab::Friends,
+        ],
+        Some(_) => &[Tab::Home, Tab::Library, Tab::Discover, Tab::Store, Tab::Friends],
     }
 }
 
 /// Whether a game has `page`: F1 25 has every page but Levels; a game with its own addon store has the news, its
-/// addons, its Addon Browser, its levels when it has custom levels, and the launcher's own pages.
+/// addons, its Addon Browser, its levels when it has custom levels, friends, and the launcher's own pages.
 pub(crate) fn has_page(game: GameId, page: Page) -> bool {
     let def = games::def(game);
     if page == Page::Levels {
@@ -222,7 +230,14 @@ pub(crate) fn has_page(game: GameId, page: Page) -> bool {
         None => true,
         Some(_) => matches!(
             page,
-            Page::News | Page::Addons | Page::Browser | Page::Downloads | Page::Store | Page::Settings
+            Page::News
+                | Page::Addons
+                | Page::Browser
+                | Page::Downloads
+                | Page::Store
+                | Page::Settings
+                | Page::Friends
+                | Page::Profile
         ),
     }
 }
@@ -321,8 +336,25 @@ impl Shell {
         }
     }
 
+    /// The tab lit in the bar: the open page's. Under a profile it is the tab of the page the profile was opened
+    /// from, or Friends when it was opened from outside the pages or from a page with no tab.
     pub(crate) fn current_tab(&self) -> Option<Tab> {
-        self.navigation.page.tab_with_tools(self.has_installed_tools())
+        match self.navigation.page {
+            Page::Profile => self
+                .profile_origin_tab()
+                .or_else(|| self.signed_in().then_some(Tab::Friends)),
+            page => page.tab_with_tools(self.has_installed_tools()),
+        }
+    }
+
+    /// The tab of the page the open profile was opened from, when it was opened from a page with one.
+    pub(crate) fn profile_origin_tab(&self) -> Option<Tab> {
+        if self.navigation.profile_outside {
+            return None;
+        }
+        self.navigation
+            .profile_from
+            .tab_with_tools(self.has_installed_tools())
     }
 
     /// The library the Addon Browser compares the catalog with: the active game's.
@@ -372,10 +404,14 @@ impl Shell {
         }
         crate::app::app_log::note(&format!("games: showing {}", game.info().name));
         let page = page_for(game, self.navigation.page);
+        let profile_from = page_for(game, self.navigation.profile_from);
         self.navigation.page = Page::News;
         self.navigation.cursor = None;
         self.navigation.open_addon = None;
         self.open_page(page, cx);
+        if self.navigation.page == Page::Profile {
+            self.navigation.profile_from = profile_from;
+        }
         self.rediscover_games(cx);
         cx.notify();
     }
@@ -738,9 +774,9 @@ impl Shell {
         cx.notify();
     }
 
-    /// Plays the side game's copy at `dir` from now on.
-    pub(crate) fn pick_side_copy(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
-        let Some(side) = self.games.side_mut() else {
+    /// Plays the copy of the side game `game` at `dir` from now on, and looks again at what Play set up for it.
+    pub(crate) fn pick_side_copy(&mut self, game: GameId, dir: PathBuf, cx: &mut Context<Self>) {
+        let Some(side) = self.games.sides.iter_mut().find(|s| s.game() == game) else {
             return;
         };
         side.picked = Some(dir.clone());
@@ -750,6 +786,7 @@ impl Shell {
         if let Err(e) = self.store.save_config(&config) {
             crate::app::app_log::action("save the copy picked").failed(&e);
         }
+        self.rediscover_games(cx);
         cx.notify();
     }
 
@@ -907,7 +944,7 @@ fn start_game(
 mod tests {
     use super::{Games, SideState, has_page, page_for, store_label, tabs_of};
     use crate::shell::Page;
-    use crate::shell::tabs::Tab;
+    use crate::shell::tabs::{Tab, group_split};
     use swofty_core::game::{GameId, StoreId};
     use swofty_core::session::Config;
 
@@ -926,6 +963,8 @@ mod tests {
             Page::Coop,
             Page::Online,
             Page::Moderation,
+            Page::Friends,
+            Page::Profile,
             Page::Section(2),
         ] {
             assert!(has_page(GameId::F1_25, page));
@@ -936,10 +975,17 @@ mod tests {
     }
 
     #[test]
-    fn overcooked_2_has_home_library_discover_levels_and_donate_and_no_f1_pages() {
+    fn overcooked_2_has_home_library_discover_levels_donate_and_friends_and_no_f1_pages() {
         assert_eq!(
             tabs_of(GameId::Overcooked2),
-            [Tab::Home, Tab::Library, Tab::Discover, Tab::Levels, Tab::Store]
+            [
+                Tab::Home,
+                Tab::Library,
+                Tab::Discover,
+                Tab::Levels,
+                Tab::Store,
+                Tab::Friends
+            ]
         );
         for page in [
             Page::News,
@@ -948,6 +994,8 @@ mod tests {
             Page::Levels,
             Page::Store,
             Page::Settings,
+            Page::Friends,
+            Page::Profile,
         ] {
             assert!(has_page(GameId::Overcooked2, page));
         }
@@ -968,9 +1016,28 @@ mod tests {
         assert!(page_for(GameId::Overcooked2, Page::Shaders) == Page::Addons);
         assert!(page_for(GameId::Overcooked2, Page::Section(1)) == Page::Addons);
         assert!(page_for(GameId::Overcooked2, Page::Multiplayer) == Page::News);
+        assert!(page_for(GameId::Overcooked2, Page::Friends) == Page::Friends);
+        assert!(page_for(GameId::Overcooked2, Page::Coop) == Page::News);
+        assert!(page_for(GameId::Overcooked2, Page::Online) == Page::News);
+        assert!(page_for(GameId::Overcooked2, Page::Moderation) == Page::News);
         assert!(page_for(GameId::Overcooked2, Page::Browser) == Page::Browser);
         for tab in tabs_of(GameId::Overcooked2) {
             assert!(has_page(GameId::Overcooked2, tab.home()));
+        }
+    }
+
+    #[test]
+    fn friends_is_the_right_hand_group_in_every_game_and_the_f1_online_tabs_stay_f1_only() {
+        for game in GameId::ALL {
+            let tabs = tabs_of(game);
+            assert_eq!(tabs.last(), Some(&Tab::Friends), "{game:?}");
+            let at = group_split(tabs).unwrap_or(tabs.len());
+            assert!(tabs[at..].contains(&Tab::Friends), "{game:?}");
+        }
+        let oc2 = tabs_of(GameId::Overcooked2);
+        assert_eq!(group_split(oc2), Some(oc2.len() - 1));
+        for tab in [Tab::TimeTrial, Tab::Multiplayer, Tab::Coop] {
+            assert!(!oc2.contains(&tab));
         }
     }
 

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1431e8910",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_F1os_FreeResult_SessionBrowserGetSessionByID(void *req)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1431eaea0 (RacingPC lab re_groups/_decomp);xref:0x1431e6e10,0x1431e6f10,0x1431ea000",
-  "notes": "Same template as 0x142672850 (grep-verified, not read line by line): nulls and frees result record +0x1a8 (allocator +0x1a0) and owned objects +0x1c8 (allocator +0x1c0) and +0x1b8 (allocator +0x1b0)."
+  "evidence": "decomp:re/decomp/1431e8910.c;xref:0x1431e6e10,0x1431e6f10,0x1431ea000,0x1592f7cec",
+  "notes": "Bound name. Nulls and frees three owned members: the result record at +0x1a8 (destructed via Game_F1os_ResultRecord_Destruct, freed through allocator +0x1a0) and two polymorphic objects at +0x1c8 and +0x1b8 (virtual dtor call, freed through allocators +0x1c0 / +0x1b0). Pure free-result template; the SessionBrowserGetSessionByID part rests on the binding record, not on this body. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1os_free_result_session_browser_get_session_by_id",

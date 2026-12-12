@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c89ab0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_ThreadedWorker_DestroyAndFree(void *allocator, void *worker)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c8c040 (RacingPC lab re_groups/_decomp);xref:0x142c47600",
-  "notes": "Tears down a worker object: CloseHandle(+0x228), Ne_Thread_Destroy(+0x150) and (+0x78), DeleteCriticalSection(+0x30), destroys container +0x10 (frees buffer +0x18, zeroes +0x18..+0x28) and tail-calls allocator vfunc +0x38 to free the object. Context from caller: FullRaceReplaySystem_Init (failure/cleanup path)."
+  "evidence": "decomp:re/decomp/142c89ab0.c;xref:0x1592e8578",
+  "notes": "Teardown: CloseHandle(+0x228), Ne_Thread_Destroy on +0x150 and +0x78, DeleteCriticalSection(+0x30), frees container +0x10 and tail-calls allocator vfunc +0x38 to free the object. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.threaded_worker_destroy_and_free",

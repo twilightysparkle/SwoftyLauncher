@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144c89990",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_Openssl_Crypto_Zalloc(size_t size)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144c8c350 (RacingPC lab re_groups/_decomp);xref:0x144ca6220,0x144caa2c0,0x144caba10,0x144da8fb0,0x144f46000,0x1452f8780",
-  "notes": "(lib) OpenSSL CRYPTO_zalloc shape: allocates through the malloc hook at 0x145f793b8 (default 0x144c8c1e0 goes to CRT malloc and clears the allow-customize flag at 0x145f793b0), then memsets the block to zero. Returns null for size 0."
+  "evidence": "decomp:re/decomp/144c89990.c;xref:0x1593681a4,0x144c6bd8c,0x144c9d290,0x144ca9093",
+  "notes": "If the malloc hook 0x145f773b8 is the default Ne_Openssl_Crypto_Malloc it returns NULL for size 0, clears flag 0x145f773b0 and calls the CRT malloc func_0x145358884, else calls the hook; then Ne_Crt_Memset zero on a non-NULL block. CRYPTO_zalloc shape. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.openssl_crypto_zalloc",

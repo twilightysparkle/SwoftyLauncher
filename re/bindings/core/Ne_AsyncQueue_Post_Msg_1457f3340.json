@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "uint64_t Ne_AsyncQueue_Post_Msg_1457f3340(void *queue, void *msg)",
   "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142ee26d0 (RacingPC lab re_groups/_decomp);xref:0x142e1abe0",
-  "notes": "(lib) Thread-safe message post: if queue+0x68 is 0 sets errno 0x58; else under critical section +0x98 allocates a 0x18 node (vtable 0x1457f3340, copies msg+8 qword and msg+0x10 byte), appends to list head +0x58 / tail +0x60, then SetEvent(+0x90). Returns 0 or an errno (0xc on alloc failure)."
+  "notes": "(lib) Thread-safe message post: if queue+0x68 is 0 sets errno 0x58; else under critical section +0x98 allocates a 0x18 node (vtable 0x1457f3340, copies msg+8 qword and msg+0x10 byte), appends to list head +0x58 / tail +0x60, then SetEvent(+0x90). Returns 0 or an errno (0xc on alloc failure). DISPUTE(V): blind verifier disagree"
  },
  "signature": {
   "id": "core.async_queue_post_msg_1457f3340",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d40940",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Abort_MapFull_U16KeyVariant(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d414c0 (RacingPC lab re_groups/_decomp);xref:0x140c588b0",
-  "notes": "(lib) Calls Ne_Crt_InvalidParameterAbort then int3. No-return failure stub used by the u16-key hash map rehash at 0x140d414d0 when the probe distance step drops below 3."
+  "evidence": "decomp:re/decomp/140d40940.c;xref:0x140d40940",
+  "notes": "thunk: calls FUN_145351784 (invalid-parameter abort) then int3; noreturn failure stub. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.abort_map_full_u16_key_variant",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d414c0",
   "twin": "made on steam-26566308; the target 0x140d414c0 is KB 0x140d40940: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140c59bd3 is KB 0x140c59113: Career_Auction_ResolveAiOffer (0xc4b630) and Career_Load_PendingDriverContract (0xc5bae0) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d40940",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d40940.c;xref:0x140d40940",
+   "notes": "V211619 Blind re-read of the decompile by an independent reader: No-return thunk: calls unnamed FUN_145351784() then int3; abort shape fits but 'MapFull U16KeyVariant' not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

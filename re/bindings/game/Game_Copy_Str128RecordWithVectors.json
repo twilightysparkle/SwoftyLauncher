@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c28c30",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_Copy_Str128RecordWithVectors(void *dst, const void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c2b1c0 (RacingPC lab re_groups/_decomp);xref:0x142c4d370",
-  "notes": "Copy-constructs a record: header 0x10, inline Str128 at +0x18 (data ptr +0x20 rebased), POD block +0xa8..+0xde, then three sub-containers copied by FUN_142c8b110 (+0xe0), FUN_142c8bb50 (+0x108), FUN_142c8b710 (+0x150), qword +0x100 and u16 +0x170. Context from caller: replay metadata copied during full replay load."
+  "evidence": "decomp:re/decomp/142c28c30.c;xref:0x1592e74b0",
+  "notes": "Copy constructor: header, inline Str128 with data pointer rebased, POD block copy, then three sub-container copies (FUN_142c895c0 at +0x108, FUN_142c89180 at +0x150, FUN_142c88b80 at +0xe0). Matches name; record owner not provable here. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.copy_str128_record_with_vectors",

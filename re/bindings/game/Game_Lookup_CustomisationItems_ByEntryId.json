@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1401aff40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_Lookup_CustomisationItems_ByEntryId(void *out, uint8_t entry_id)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1401aff40 (RacingPC lab re_groups/_decomp);xref:0x1401aae90",
-  "notes": "Clears three optional flags in out (+0x30, +0x68, +0xa0); 0xff id returns. Looks entry_id up in an FNV-hashed map inside g_Game_Manager+0x290 (buckets +0x658, mask +0x670) to get a (type byte, index) pair, finds the matching 0x108 customisation record (type +0x100, index +0x102) in the per-type list at +0x2f8, then queries g_FeTile_CustomisationSystem catalogs (+0x38 + type*0x10) for its tag 3 and tag 2 items and fills out+0x0 and out+0x38 item refs (guid, id) setting their flags. Context from caller: driver setup resolve, record is probably the team customisation."
+  "evidence": "decomp:re/decomp/1401aff40.c;xref:0x15926c27c",
+  "notes": "Clears three optional flags in the out struct (+0x30,+0x68,+0xa0), returns on id 0xff, looks the id up in an FNV-hashed map in g_Game_Manager+0x290 to get a (type,index) pair, finds the matching 0x108 record (type +0x100, index +0x102) in the per-type list and fills up to two sub-results via _g_FeTile_CustomisationSystem table vcalls. Bound name fits. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.lookup_customisation_items_by_entry_id",

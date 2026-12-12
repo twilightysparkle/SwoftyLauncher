@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142479ea0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "entrants",
   "proto": "void Ent_EntrantsSystem_ReplaceAllRecordSets(void *self, void *drivers, void *team_cust, void *vehicles, void *driver_cust, void *vehicle_cust, void *badges)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14247baa0 (RacingPC lab re_groups/_decomp);xref:0x1429232c0",
-  "notes": "Calls Ent_EntrantsSystem_ReplaceDriverRecords(drivers, +0x288), Wear_Insert_TeamCustomisationMapEntries(team_cust, +0x2e8), Ent_EntrantsSystem_ReplaceVehicleRecords(vehicles, +0x348), each followed by a message-bus post (payload type 2 with the container pointer), then Wear_EntrantsSystem_ReplaceDriverCustomisations(+0x2b8), ReplaceVehicleCustomisations(+0x3a8) and Ent_EntrantsSystem_ReplaceBadgeRecords(+0x3d8). Context from caller: applied after reading a replay header."
+  "evidence": "decomp:re/decomp/142479ea0.c;xref:0x1429232c0",
+  "notes": "Calls Ent_EntrantsSystem_ReplaceDriverRecords(+0x288), Wear_Insert_TeamCustomisationMapEntries(+0x2e8), Ent_EntrantsSystem_ReplaceVehicleRecords(+0x348), each followed by a bus post of the container, then Wear_EntrantsSystem_ReplaceDriverCustomisations(+0x2b8), _ReplaceVehicleCustomisations(+0x3a8), Ent_EntrantsSystem_ReplaceBadgeRecords(+0x3d8). Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "entrants.entrants_system_replace_all_record_sets",

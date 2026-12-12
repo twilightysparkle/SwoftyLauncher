@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14531a710",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_InsertRange_Elem2(void *vec, void *pos, const void *src, uint64_t count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14531d0d0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::vector<uint16> insert(pos, first, count): if spare capacity is enough it shifts the tail and copies count 2-byte elements in at pos; otherwise it allocates with 1.5x growth, copies prefix, new range and suffix, and swaps buffers via FUN_14531bb90."
+  "evidence": "decomp:re/decomp/14531a710.c;xref:0x14531a710",
+  "notes": "Bound. insert(pos,first,count) 2-byte elements: spare-capacity shift path, else 1.5x growth, copies prefix/range/suffix, Ne_Vector_ChangeArray_Elem2; matches body. No referencing site found (self cell). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_insert_range_elem2",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143c74ec0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void **Ne_OwnedPtr_MoveAssign_AllocDeleter(void **dst, void **src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143c77490 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Move-assigns an {allocator, object} owning pointer: steals src[1], destroys the previous object via its vfn 0x08 and frees it through the old allocator vfn 0x38, then copies the allocator."
+  "evidence": "decomp:re/decomp/143c74ec0.c;xref:0x143c74ec0",
+  "notes": "Bound name. Move-assign of {allocator, object} pair: steals src[1], destroys previous object via vfn 0x08 and frees through old allocator vfn 0x38, copies allocator pointer. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.owned_ptr_move_assign_alloc_deleter",

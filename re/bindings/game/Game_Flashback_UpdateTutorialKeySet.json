@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c14c40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Flashback_UpdateTutorialKeySet(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c171d0 (RacingPC lab re_groups/_decomp);xref:0x142c06fc0",
-  "notes": "For keys \"flashbacks_onboarding_tutorial_1\", \"flashbacks_onboarding_tutorial_2\", \"flashbacks_vo_tutorial\" and \"flashbacks_terminal_damage_tutorial\": if present in the string set at ((+0x40)->+0x148)+0x228 (0x14096b100 find) calls 0x14096c240 on it; then calls 0x14096c240 unconditionally on (+0x48)+0x228 for \"flashbacks_parent_onboarding_tutorial\" and \"flashback_message_shown\". Better context needed: whether 0x14096c240 erases or marks the key."
+  "evidence": "decomp:re/decomp/142c14c40.c;xref:0x1592e72dc",
+  "notes": "Builds Str128 keys (flashbacks_onboarding_tutorial_1/2, flashbacks_vo_tutorial, flashbacks_terminal_damage_tutorial per binding), looks each up in the string set at (+0x40)->+0x148+0x228 with func 0x14096b0b0 and updates it with 0x14096c1f0/0x14096c240. Consistent with name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.flashback_update_tutorial_key_set",

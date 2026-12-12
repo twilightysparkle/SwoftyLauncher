@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141533fc0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "uint64_t Hud_Mfd_Step_SetupParam_Minus5(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1415355b0 (RacingPC lab re_groups/_decomp);xref:0x142a90430",
-  "notes": "Mirror of 0x1415352e0 with -5.0: gates on bool nodes +0x7c8/+0x7e8, publishes UNK_1456f8760, target = int node +0x888 - 5.0 clamped to the same two global limits, Car_Setup_ResetParamToZeroStep(param, 2) on the param matching +0xb40/+0xb42, sets bool node +0xb68 true and state +0xb80 = 3."
+  "evidence": "decomp:re/decomp/141533fc0.c;xref:0x142a90430",
+  "notes": "Mirror of Plus5: same gating, default -5.0f (0xc0a00000) and target = int node +0x888 + -5.0f, same clamp and Car_Setup_ResetParamToZeroStep(param,2,value). Matches name; bound. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "hud.mfd_step_setup_param_minus5",

@@ -7,7 +7,7 @@ use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_i18n::{tr, trf};
@@ -410,10 +410,12 @@ impl Shell {
         let side = self.ad_rail_width().map_or(side, |w| side.max(w));
         let show_banner = !self.is_card_dismissed(crate::ui::discord::BANNER_CARD_ID);
         self.news_scroll.sync(&self.news, short, stacked, show_banner);
+        let nudge = self.login_nudge(p, cx);
         if stacked {
             return v_flex()
                 .size_full()
                 .child(self.header(Page::News.label(), self.news.subtitle(), refresh, p))
+                .children(nudge.map(|n| div().px(px(GUTTER)).pb(px(12.)).child(n)))
                 .child(self.stacked_news(short, cx))
                 .into_any_element();
         }
@@ -441,6 +443,7 @@ impl Shell {
             .pt(px(4.))
             .pb(px(20.))
             .gap(px(16.))
+            .children(nudge)
             .when(show_banner, |d| {
                 d.child(crate::ui::discord::banner(
                     short,
@@ -461,6 +464,78 @@ impl Shell {
                 }
             })
             .into_any_element()
+    }
+
+    /// The slim card over the Home page that asks a signed-out player to log in, until closed for the session.
+    fn login_nudge(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.signed_in() || self.account.nudge_hidden {
+            return None;
+        }
+        let circle = |i: usize| {
+            div()
+                .size(px(30.))
+                .ml(px(if i == 0 { 0. } else { -10. }))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .border_2()
+                .border_color(p.surface)
+                .bg(p.elevated)
+                .child(
+                    Icon::new(IconName::UserRound)
+                        .size(px(15.))
+                        .text_color(p.text_muted),
+                )
+        };
+        Some(
+            h_flex()
+                .flex_shrink_0()
+                .gap(px(14.))
+                .px(px(16.))
+                .py(px(10.))
+                .items_center()
+                .rounded(px(10.))
+                .border_1()
+                .border_color(p.border_variant)
+                .bg(p.surface)
+                .child(h_flex().flex_shrink_0().children((0..3).map(circle)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(match self.games.active {
+                            swofty_core::game::GameId::F1_25 => {
+                                tr("Log in to add friends, chat and race together")
+                            }
+                            _ => tr("Log in to add friends, chat and play together"),
+                        }),
+                )
+                .child(
+                    Button::new("news-login")
+                        .primary()
+                        .tap_sm()
+                        .icon(IconName::UserPlus)
+                        .label(tr("Log in"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            crate::shell::account::open_login_sheet(this, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("news-login-close")
+                        .ghost()
+                        .tap_sm()
+                        .icon(IconName::X)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.account.nudge_hidden = true;
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        )
     }
 
     pub(super) fn news_scrollbar(&self, pane: NewsPane, cx: &Context<Self>) -> Div {

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14290b0e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_Lookup_ByteKeyedEntry_IfFlag151(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14290d4a0 (RacingPC lab re_groups/_decomp);xref:0x1401aae90",
-  "notes": "Reads a byte key from the object at *(self+0x2c0)+0x2b0 (+0x80), probes an open-addressing hash map in self (multiplier +0x288, values +0x290, metadata +0x298, mask +0x2a8, info +0x2b8/+0x2bc) and returns entry+0x18 when the entry byte at +0x151 is non-zero, else null. Better context needed: what the keyed entries are (caller resolves a driver setup)."
+  "evidence": "decomp:re/decomp/14290b0e0.c;xref:0x1401aae90",
+  "notes": "Bound name. Reads byte key from *(self+0x2c0)+0x2b0 (+0x80), probes open-addressing hash map in self (multiplier +0x288, values +0x290, metadata +0x298, mask +0x2a8, info +0x2b8/+0x2bc) comparing the first byte of each entry, returns entry+0x18 only when entry byte +0x151 is non-zero, else null. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.lookup_byte_keyed_entry_if_flag151",

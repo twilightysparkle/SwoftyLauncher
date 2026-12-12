@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144381ec0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_Rehash_Pool24(void *map, uint64_t newBuckets, char freeOld)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144384490 (RacingPC lab re_groups/_decomp);xref:0x144220620",
-  "notes": "(lib) Same robin-hood rehash as 0x144383cf0 (mask +0x40, limit +0x48, info increment +0x50, uint key at node+0) but the old bucket block is recycled as 0x18-byte nodes into the free list at +8 when it is large enough and freeOld is 0."
+  "evidence": "decomp:re/decomp/144381ec0.c;xref:0x159329708",
+  "notes": "Body matches: same robin-hood rehash as Pool64 (mask +0x40, limit +0x48, info +0x50, uint key at node+0, mult +0x20), calls Ne_Crt_InvalidParameterAbort_Thunk_144384340 on overflow, old block recycled as 0x18-byte nodes (uVar23*9/0x18) into free list when not freeOld. Bound name kept Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_rehash_pool24",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144384490",
   "twin": "made on steam-26566308; the target 0x144384490 is KB 0x144381ec0: Ne_StringMap_EmplaceNode (0x434aff0) and Ne_Crt_ThrowOverflow_B (0x4385690) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144381ec0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144381ec0.c;xref:0x144381ec0",
+   "notes": "V213074 blind re-read of the body: Same Robin-Hood rehash for 8-byte elems; old block recycled into freelist of 24-byte (0x18 stride, <0x20) chunks, matching Pool24."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142402fb0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_ListenerHub_Dispatch_Event146070498(void *hub, void *event)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142404bb0 (RacingPC lab re_groups/_decomp);xref:0x141eeef30",
-  "notes": "(lib) Finds the listener bucket for type key 0x146070498 in the map at hub+0xc0 (0x28-byte buckets at +0xd8), bumps the dispatch depth at hub+0x1c, calls vfunc +8 of every listener (16-byte entries) not present in the pending-removal list +0x110..+0x118 (sets errno 2 before each call), then flushes pending removals with Ne_ListenerHub_RemoveListenerEntry when depth returns to 0."
+  "evidence": "decomp:re/decomp/142402fb0.c;xref:0x141eeef30",
+  "notes": "Bound name. Body read: looks up the listener bucket for key 0x14606e498 in the hub map at +0xc0 (0x28-byte buckets from +0xd8), increments the dispatch depth at +0x1c, calls vfunc +8 of every 16-byte listener entry with param_2 unless its id (obj+8) is in the pending-removal list +0x110..+0x118 (errno 2 plus trace ring before each call), then at depth 0 calls Ne_ListenerHub_RemoveListenerEntry for each pending entry and clears the list. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.listener_hub_dispatch_event146070498",
@@ -40,7 +40,18 @@
   "made_on_target": "0x142404bb0",
   "twin": "made on steam-26566308; the target 0x142404bb0 is KB 0x142402fb0: Career_MyTeamYoungDriverProgramme_SelectDriver (0x2400110) and Sess_WeekendManager_PrepareTrackLoad (0x240b9b0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x142402fb0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142402fb0.c;xref:0x142402fb0",
+   "notes": "V210955 blind re-read of the body: Dispatches to listener list keyed by constant 0x14606e498 (calls vtable+8 per listener, deferred removal); name says Event146070498 but the body key is 0x14606e498, digits do not match."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1445d4000",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_ReplayStream_SyncSecondaryBuffer(void *stream)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1445d6870 (RacingPC lab re_groups/_decomp);xref:0x1445d88b0",
-  "notes": "If secondary buffer +0xd0 exists: vtbl+0x38 then walks frames using peek vtbl+0xa8 (flag 0 forward, 1 backward) and steps vtbl+0xd0/+0xd8 until frame timestamp brackets m_time +0xd8; then func 0x1445d54a0(stream,0)."
+  "evidence": "decomp:re/decomp/1445d4000.c;xref:0x1445d88b0",
+  "notes": "Bound. If secondary object +0xd0 exists: vcall +0x38 on sub-object +0x2d8, peeks timestamp (vcall +0xa8, flag 0 fwd/1 back), steps vcall +0xd0/+0xd8 until it brackets float +0xd8, then func_0x0001445d2c30(stream,0). Body matches. lane: game Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.replay_stream_sync_secondary_buffer",

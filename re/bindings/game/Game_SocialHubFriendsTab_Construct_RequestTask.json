@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141dfe6a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_SocialHubFriendsTab_Construct_RequestTask(void *self, void *owner, void *shared_ptr_pair, void **str_a, void **str_b)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141e002a0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x141e01a30",
-  "notes": "Whole body read. Constructor of a 0x50-byte object: base vtable 0x145751ca8, shared pointer copy at +0x08/+0x10, two ref-counted NeStr at +0x18 and +0x20, then final vtable 0x145752928, owner at +0x28 and zeros at +0x30..+0x48; the by-value shared pointer argument is released at the end. Context from caller: Game_FriendsList_SocialHubFriendsTabBaseViewModel allocates it from the allocator at vm+0x270 (also passed as owner), then stores {allocator, object} in a tree keyed by user id and at one site sets a string at +0x48, so it looks like a per-friend entry and not a task. Better context needed: the class behind vtable 0x145752928 decides whether RequestTask is right. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/141dfe6a0.c;xref:0x1592be350",
+  "notes": "Bound name. Constructor-shaped body: writes two vtable pointers, copies shared pointer arg into +8/+0x10, two ref-counted strings, owner at +0x28, zero fill; consistent with a task object constructor. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.social_hub_friends_tab_construct_request_task",

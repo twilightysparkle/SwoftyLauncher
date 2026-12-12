@@ -337,6 +337,32 @@ impl Api {
         self.send("POST", path, Some(body), BOARD_TIMEOUT)
     }
 
+    /// A call with any method and an optional JSON body whose answer is read as JSON (`{}` and an empty answer
+    /// read as `null`), for the social API's PUT, PATCH and DELETE routes.
+    pub fn call_json<T: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<T, ApiError> {
+        let body = body.map(|b| ("application/json".to_owned(), b.to_string().into_bytes()));
+        self.send(method, path, body, BOARD_TIMEOUT)
+    }
+
+    /// A GET read as JSON that may take up to `timeout`, for the social events long poll.
+    pub fn get_json_within<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        timeout: Duration,
+    ) -> Result<T, ApiError> {
+        let bytes = self.get(path, timeout, 8 * 1024 * 1024)?;
+        serde_json::from_slice(&bytes).map_err(|e| ApiError {
+            status: 200,
+            message: format!("the server's answer to GET {path} is not valid: {e}"),
+            retry_after: None,
+        })
+    }
+
     /// A moderation call: a POST with a JSON body whose answer is ignored.
     pub fn post_json(&self, path: &str, body: &Value) -> Result<(), ApiError> {
         let body = ("application/json".to_owned(), body.to_string().into_bytes());
@@ -401,6 +427,18 @@ impl Api {
         self.request(method, path, &[], &content_type, &bytes, timeout)
     }
 
+    /// A call with any method and an optional JSON body whose answer comes back as sent, whatever its status, for
+    /// the social routes whose refusals carry fields of their own: the status, the `Retry-After` seconds and the body.
+    pub fn call_raw(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Option<u64>, String), ApiError> {
+        let bytes = body.map(|b| b.to_string().into_bytes()).unwrap_or_default();
+        self.exchange(method, path, &[], "application/json", &bytes, BOARD_TIMEOUT)
+    }
+
     fn request<T: serde::de::DeserializeOwned>(
         &self,
         method: &str,
@@ -410,6 +448,34 @@ impl Api {
         bytes: &[u8],
         timeout: Duration,
     ) -> Result<T, ApiError> {
+        let (status, retry_after, text) =
+            self.exchange(method, path, headers, content_type, bytes, timeout)?;
+        if !(200..300).contains(&status) {
+            let mut e = ApiError::from_body(status, &text);
+            e.retry_after = e.retry_after.or(retry_after);
+            return Err(e);
+        }
+        let text = if text.trim().is_empty() {
+            "null"
+        } else {
+            text.as_str()
+        };
+        serde_json::from_str(text).map_err(|e| ApiError {
+            status,
+            message: format!("the server's answer to {method} {path} is not valid: {e}"),
+            retry_after: None,
+        })
+    }
+
+    fn exchange(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        content_type: &str,
+        bytes: &[u8],
+        timeout: Duration,
+    ) -> Result<(u16, Option<u64>, String), ApiError> {
         if !http::bearer_allowed(&self.server) {
             return Err(ApiError::network(format!(
                 "refusing to send the session token to {} over plain http; use https",
@@ -419,7 +485,10 @@ impl Api {
         let url = format!("{}{path}", self.server);
         let auth = format!("Bearer {}", self.token);
         let mut request = match method {
+            "GET" => ureq::get(&url).force_send_body(),
             "PUT" => ureq::put(&url),
+            "PATCH" => ureq::patch(&url),
+            "DELETE" => ureq::delete(&url).force_send_body(),
             _ => ureq::post(&url),
         }
         .header("Authorization", &auth)
@@ -448,21 +517,7 @@ impl Api {
             .body_mut()
             .read_to_string()
             .map_err(|e| ApiError::network(format!("reading the answer to {method} {path}: {e}")))?;
-        if !(200..300).contains(&status) {
-            let mut e = ApiError::from_body(status, &text);
-            e.retry_after = e.retry_after.or(retry_after);
-            return Err(e);
-        }
-        let text = if text.trim().is_empty() {
-            "null"
-        } else {
-            text.as_str()
-        };
-        serde_json::from_str(text).map_err(|e| ApiError {
-            status,
-            message: format!("the server's answer to {method} {path} is not valid: {e}"),
-            retry_after: None,
-        })
+        Ok((status, retry_after, text))
     }
 }
 

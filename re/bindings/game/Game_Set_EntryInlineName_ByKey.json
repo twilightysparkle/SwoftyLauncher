@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1429d26c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t Game_Set_EntryInlineName_ByKey(void *owner, void *key, const char *name)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1429d4a80 (RacingPC lab re_groups/_decomp);xref:0x142c4d370",
-  "notes": "Scans pointer vector +0x268..+0x270 for entry whose first qword == key; copies name (max 127 chars) into the entry inline 128-byte string at +0x28 (ptr +0x20, capacity +0x18=0x80). Returns 0, or 0x22 if key not found. Context from caller: used while loading a full replay."
+  "evidence": "decomp:re/decomp/1429d26c0.c;xref:0x1592e06dc",
+  "notes": "Scans pointer vector +0x268..+0x270 for an entry whose first qword equals param_2; if none returns 0x22. Otherwise copies the NUL-terminated string param_3 (clamped to 127 chars) into a stack buffer then into the entry inline 128-byte buffer at +0x28, sets ptr +0x20 to it and capacity +0x18 to 0x80, returns 0. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.set_entry_inline_name_by_key",

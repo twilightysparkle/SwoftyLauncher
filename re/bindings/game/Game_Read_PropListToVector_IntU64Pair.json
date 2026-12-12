@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1445d0740",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint32_t Game_Read_PropListToVector_IntU64Pair(void *self, void *bag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1445d2fb0 (RacingPC lab re_groups/_decomp);xref:0x1429232c0",
-  "notes": "Finds a list property in bag (type 0x14612bcf0), clears vector +0x160..+0x170 (allocator +0x158, 0x20-byte elements) and for each list bag reads one int field (type 0x14612bbe0) and two 8-byte fields (type 0x14612bf18), pushing {int, u64, u64, 0}. Returns 0 or 0x57/0x58 (and clears the vector when the list itself is missing). Context from caller: replay header read. Better context needed: field name strings at 0x145bf286a/0x145bf287c/0x145bf2893."
+  "evidence": "decomp:re/decomp/1445d0740.c;xref:0x1429232c0",
+  "notes": "Bound. Looks up list property UNK_145bf06aa via Ne_StringPool_FindObjectByCStr (0x57 when missing, 0x58 on type mismatch), clears vector +0x160/+0x168, and per element reads one int and two u64 fields, push_back of 0x20-byte {int,u64,u64,0} with growth via allocator +0x158. Body matches. lane: game Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.read_prop_list_to_vector_int_u64_pair",

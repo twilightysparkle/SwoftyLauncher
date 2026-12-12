@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140bb9100",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_PracticeProgrammes_PickForSession(void *self, void *outList, uint64_t optOverride)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140bb90e0 (RacingPC lab re_groups/_decomp);xref:0x141d31c70,0x141f98af0,0x143509320,0x1437928a0",
-  "notes": "Fills outList (8 ptr slots, count at +0x38) with practice programme objects: iterates the session programme names (+0x278 -> +0x2b0 -> +0x218 list, 0x28 stride), maps them with Game_Get_PracticeProgrammeIndexByName into table (+0x310)+0x298, always takes index 4 first, skips index 6, then shuffles the rest with an RNG seeded by vfunc(+0x100)*100 + vfunc(+0xf8)*10 + int(+0x278)+0x1414 and appends until 3 entries. Deterministic per weekend/session."
+  "evidence": "decomp:re/decomp/140bb9100.c;xref:0x141d31c70,0x141f98af0,0x143509320,0x1437928a0",
+  "notes": "Fills outList (up to 3 of 8 ptr slots, count at +0x38) with practice programme objects: maps session programme names (+0x2b0 -> +0x218 list, stride 0x28) through Game_Get_PracticeProgrammeIndexByName into table +0x310/+0x298, takes index 4 first, skips index 6, then shuffles the rest with an MT19937 seeded from a mix of session settings (vfunc 0x100/0xf8 and +0x1414) and picks until 3 entries. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.practice_programmes_pick_for_session",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143ee6f10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Range_Destroy_Elem72_RefPtrPair(void *first, int64_t count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143ee94e0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Destroys count elements of 0x48 bytes: zeroes the header fields and releases two shared_ptr-style control blocks at elem+0x30 and elem+0x40 (strong count at +8, weak at +0xc, vfn0 dispose, vfn1 delete). Called twice from the large render function 0x143c697b0."
+  "evidence": "decomp:re/decomp/143ee6f10.c;xref:0x15931af30",
+  "notes": "Bound name; loop over param_2 elements of 0x48 bytes: zero header fields, atomically release shared_ptr-style control blocks at +0x30 and +0x40 (dec strong count at +8 then dispose vslot 0, dec weak at +0xc then vslot 8). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.range_destroy_elem72_ref_ptr_pair",

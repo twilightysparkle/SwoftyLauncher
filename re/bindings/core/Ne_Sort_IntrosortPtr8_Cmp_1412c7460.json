@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1412c6560",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_IntrosortPtr8_Cmp_1412c7460(void **first, void **last, int64_t depth, void *cmp_ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1412c6ba0 (RacingPC lab re_groups/_decomp);xref:0x141286fc0,0x141288010",
-  "notes": "(lib) std::sort style introsort over 8-byte elements with comparator FUN_1412c7460(ctx, a, b): median-of-three or ninther pivot, fat partition, heapsort fallback when depth budget hits 0, insertion sort below 33 elements (0x108 bytes)."
+  "evidence": "decomp:re/decomp/1412c6560.c;xref:0x1592a4f40",
+  "notes": "Bound name. Body confirms introsort over 8-byte pointers with comparator Ne_Sort_LessByEntryOrder(ctx,a,b): insertion below 0x108 bytes, heap sort fallback, median-of-3/9 pivot, recursion on smaller partition. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_introsort_ptr8_cmp_1412c7460",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1412c6ba0",
   "twin": "made on steam-26566308; the target 0x1412c6ba0 is KB 0x1412c6560: Ne_Crt_FatalNoReturn (0x12a1830) and Ne_Bitset_ThrowInvalidPosition_C (0x12ca820) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1412c6560",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1412c6560.c;xref:0x1412c6560",
+   "notes": "V210415 blind re-read of the body: Introsort of 8-byte pointers with a context param_4; comparator is Ne_Sort_LessByEntryOrder (name suffix Cmp_1412c7460 is an address, not provable from body); sort role is clear."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

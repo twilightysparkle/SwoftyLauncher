@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143468df0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14346b370 (RacingPC lab re_groups/_decomp);xref:0x1433adef0",
-  "notes": "Particle spawn initialiser with 40 float output pointers (10 vec4 attributes: position, two axes, velocity, scale, random direction, colour-like maxima, constants, size). Mixes Ne_Crt_Rand ranges from tuning globals (DAT_1460f9a30.., DAT_1460d0ca8..) with the shared per-instance float buffer DAT_1460fd6f0 (slot +0xc and +0x1b..+0x25) and interpolated 0x30-byte transforms from DAT_1460fd6b0 (blend DAT_1460fd6a0). Uses helper FUN_14346c8b0 on self+0x58. Context from caller: tyre kickup particle blocks; variant A of three identical templates."
+  "evidence": "decomp:re/decomp/143468df0.c;xref:0x1433adef0,0x1593020e4",
+  "notes": "Bound name. Signature has 40 float/dword output pointers (10 vec4 attributes); body mixes several Ne_Crt_Rand draws scaled by tuning globals with per-instance shared float buffer values and calls Game_Vfx_Compute_TyreSlipIntensity_VariantA, writing position/axes/velocity/scale/colour-like attributes. Supports a spawn-attribute initialiser. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.vfx_compute_particle_spawn_attribs_variant_a",

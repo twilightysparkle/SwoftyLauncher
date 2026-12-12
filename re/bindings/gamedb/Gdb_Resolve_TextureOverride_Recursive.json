@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142a129f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "gamedb",
   "proto": "const char *Gdb_Resolve_TextureOverride_Recursive(void *self, const char *texture_name)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142a14db0 (RacingPC lab re_groups/_decomp);xref:0x141fa26e0",
-  "notes": "Builds \"<str +0x160>.<str +0x260>\" then appends \".textures\", calls Gdb_Find_RowByLabel with column \"texture_override\" and the input name; if a row is found returns its decoded \"texture\" string field, otherwise recurses into parent object +0x368 or returns the input unchanged (null input returns empty string). Good hook for texture swaps."
+  "evidence": "decomp:re/decomp/142a129f0.c;xref:0x1592e17bc",
+  "notes": "Builds <str +0x160>.<str +0x260>.textures (255-char buffers), calls Gdb_Find_RowByLabel with column texture_override and the input name; if found decodes the texture string field (Gdb_Get_FieldInt, xor with k_Gdb_StringXorKey) and returns it, else recurses on parent at +0x368, null input returns an empty-string constant. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "gamedb.resolve_texture_override_recursive",

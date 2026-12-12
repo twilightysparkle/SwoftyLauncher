@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144da44a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Ossl_Encoder_DoAllProvided(void *libctx, void (*fn)(void *, void *), void *arg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144da6e60 (RacingPC lab re_groups/_decomp);xref:0x144da8fb0",
-  "notes": "OpenSSL OSSL_ENCODER_do_all_provided. Runs the inner encoder fetch with id 0 to force provider loading, iterates the temp method store (if any) and the libctx data slot index 10 store with callback FUN_144da7ca0, then frees the temp store."
+  "evidence": "decomp:re/decomp/144da44a0.c;xref:0x159374a14,0x144da6760,0x144da6779",
+  "notes": "BOUND NAME: runs inner fetch to force provider load, iterates temp method store and libctx data slot 10 store with callback; matches OSSL_ENCODER_do_all_provided. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_encoder_do_all_provided",

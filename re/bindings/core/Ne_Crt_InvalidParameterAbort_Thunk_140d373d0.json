@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d36850",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_140d373d0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d373d0 (RacingPC lab re_groups/_decomp);xref:0x140bfe040",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort then int3. Noreturn overflow trap for the adjacent hash map code."
+  "evidence": "decomp:re/decomp/140d36850.c;xref:0x140d36850",
+  "notes": "thunk: calls FUN_145351784 (invalid-parameter abort) then int3; noreturn overflow trap beside hash map code. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_140d373d0",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d373d0",
   "twin": "made on steam-26566308; the target 0x140d373d0 is KB 0x140d36850: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140bfff00 is KB 0x140bff450: Career_Get_TeamBankBudgetCategoryValue (0xbf58b0) and Career_DriverNumbers_CheckExisting (0xc026e0) on either side both sit 0xab0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d36850",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d36850.c;xref:0x140d36850",
+   "notes": "V211615 Blind re-read of the decompile by an independent reader: No-return thunk: calls unnamed FUN_145351784() then int3; shape of an abort thunk, but 'Crt InvalidParameter' role not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

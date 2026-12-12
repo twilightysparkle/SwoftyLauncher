@@ -67,7 +67,14 @@ fn the_trail_pushes_pops_and_cuts_back_to_a_crumb() {
     assert_eq!(t.crumbs(), [(2, "2016"), (3, "Suzuka")]);
     t.jump(2);
     assert_eq!(*t.current(), Screen::Season("2016".into()));
-    t.push(Screen::Profile("7".into()), "swofty");
+    t.push(
+        Screen::Board(BoardKey {
+            content: "c".into(),
+            track: "monza".into(),
+            weather: "dry".into(),
+        }),
+        "Monza",
+    );
     assert!(t.back());
     assert_eq!(t.depth(), 2);
     t.push(Screen::Season("2016".into()), "2016");

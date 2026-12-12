@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140ba54d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint32_t Game_InstantRace_Find_ByteOptionByText(void *self, void *str_ref)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140ba54b0 (RacingPC lab re_groups/_decomp);xref:0x141c2db00",
-  "notes": "Iterates the bitmap-slot set at self+0x2c0/+0x2c8 (count +0x2d0, 2-byte entries, first byte is the value), formats each byte value with Ui_Format_NumberText_KMSuffix and compares it (length, hash, strcmp) with the given string; returns the matching byte value or 0xff. Releases the string reference passed in. Better context needed: what the byte set holds."
+  "evidence": "decomp:re/decomp/140ba54d0.c;xref:0x141c2db00",
+  "notes": "Walks a swiss-table style byte-slot set at self+0x2c0/0x2c8 (count +0x2d0, 2-byte entries, first byte = value), formats each byte with Ui_Format_NumberText_KMSuffix and compares the resulting ref-counted string (length, hash bits, Ne_Crt_Strcmp) with the given string param_2; returns the matching byte or 0xff, releases both string refs. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.instant_race_find_byte_option_by_text",

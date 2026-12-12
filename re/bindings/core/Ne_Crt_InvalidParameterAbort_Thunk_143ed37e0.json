@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143ed1210",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_143ed37e0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143ed37e0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(thunk) Noreturn stub: calls Ne_Crt_InvalidParameterAbort then int3. Overflow-abort tail of the adjacent robin-hood map code."
+  "evidence": "decomp:re/decomp/143ed1210.c;xref:0x143ed1210",
+  "notes": "Bound thunk: calls Ne_Crt_InvalidParameterAbort then int3 (swi 3). No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_143ed37e0",

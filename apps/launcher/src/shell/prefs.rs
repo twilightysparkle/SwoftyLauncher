@@ -1,7 +1,7 @@
 use crate::shell::notices::{Notification, Notify};
 use gpui_kit::*;
 use std::collections::BTreeSet;
-use swofty_core::session::{Config, LaunchMode};
+use swofty_core::session::{Config, LaunchMode, SocialPopups};
 
 use super::Shell;
 use swofty_i18n::trf;
@@ -227,6 +227,22 @@ impl Shell {
             window.notify(Notification::error(e.to_string()), cx);
         }
         self.prefs.send_room_crash_logs = config.send_room_crash_logs;
+        cx.notify();
+    }
+
+    /// Changes one of the social popup choices (Settings › Notifications) and saves it.
+    pub(crate) fn set_social_popups(
+        &mut self,
+        change: impl FnOnce(&mut SocialPopups),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut config = self.store.config();
+        change(&mut config.social_popups);
+        if let Err(e) = self.store.save_config(&config) {
+            crate::app::app_log::action("save settings").failed(&e);
+            window.notify(Notification::error(e.to_string()), cx);
+        }
         cx.notify();
     }
 

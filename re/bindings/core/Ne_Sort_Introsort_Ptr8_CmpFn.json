@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14214a600",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_Introsort_Ptr8_CmpFn(void **first, void **last, uint64_t depth, void *cmp)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14214c200 (RacingPC lab re_groups/_decomp);xref:0x141fe7610",
-  "notes": "(lib) std::sort introsort body for 8-byte elements with comparator {fn, ctx} called as fn(ctx, a, b): insertion sort under 33 items, median-of-3 or ninther pivot, three-way partition, recursion on the smaller side, inline heap sort fallback when the depth budget is zero."
+  "evidence": "decomp:re/decomp/14214a600.c;xref:0x1592c6b28",
+  "notes": "Bound name. Body: 8-byte elements, comparator fn(ctx,a,b) from param_4[0]/[1]; insertion sort below 0x108 bytes (33 items) with Ne_Crt_Memcpy shift, median-of-3 or ninther pivot, three-way partition, recursion on smaller side with 1.5x-style depth budget, inline heap sort when depth hits 0. Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_introsort_ptr8_cmp_fn",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14214c200",
   "twin": "made on steam-26566308; the target 0x14214c200 is KB 0x14214a600: Vm_FinancePeriod_Bind (0x212df10) and site_Career_RnDPerfViewModelSlotDtor (0x2172bd1) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14214a600",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14214a600.c;xref:0x14214a600",
+   "notes": "V210889 blind re-read of the body: Introsort over 8-byte pointer elements with comparator callback param_4 (fn, ctx): median-of-3/9 partition, insertion sort below 0x108 bytes, heap sort fallback."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

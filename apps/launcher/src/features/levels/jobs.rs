@@ -77,8 +77,26 @@ impl Shell {
         cx.notify();
     }
 
+    /// Lists the levels as the Levels page does when it opens, for another page showing them, once the list is
+    /// old or was never fetched.
+    pub(crate) fn want_levels(&mut self, cx: &mut Context<Self>) {
+        if self.levels.stale() {
+            self.enter_levels(cx);
+        }
+    }
+
     pub(crate) fn fetch_levels(&mut self, cx: &mut Context<Self>) {
         if self.levels.fetching {
+            return;
+        }
+        if crate::features::social::mock() {
+            let l = &mut self.levels;
+            l.online = super::mock::levels();
+            l.checked = Some(Instant::now());
+            l.reached = true;
+            l.trouble = None;
+            self.load_level_images(cx);
+            cx.notify();
             return;
         }
         self.levels.fetching = true;

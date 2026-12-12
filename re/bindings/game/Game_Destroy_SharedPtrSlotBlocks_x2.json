@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1419360c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Destroy_SharedPtrSlotBlocks_x2(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1419378a0 (RacingPC lab re_groups/_decomp);xref:0x1425311a0,0x1425445b0,0x1427b2070,0x1430e2af0,0x1430f6240,0x143186dd0,0x14318afd0,0x14318ee50",
-  "notes": "Destroys two adjacent 0x120-byte blocks of the same type as in 0x141936940 (vtable 0x145614f80 at +0x120 and +0): releases the shared-pointer vector (+0xe0 allocator, +0xe8 begin, +0xf0 end), frees it, and destroys the inline 0x30-byte items (+0x60, count +0xc0) when flag +0xd0 is set. Context from caller: F1 Life config and customisation replication data."
+  "evidence": "decomp:re/decomp/1419360c0.c;xref:0x1592b4498",
+  "notes": "Bound name. Same block-teardown pattern as the 2x3 variant (shared-pointer vector release, buffer free, inline-item destroy) applied to two adjacent 0x120-byte blocks (+0x120 and +0); smaller twin read on its own body. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.destroy_shared_ptr_slot_blocks_x2",

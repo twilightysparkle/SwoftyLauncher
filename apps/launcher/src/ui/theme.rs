@@ -28,6 +28,9 @@ pub struct Palette {
     pub tab_levels: Hsla,
     pub tab_trial: Hsla,
     pub tab_store: Hsla,
+    pub tab_multiplayer: Hsla,
+    pub tab_coop: Hsla,
+    pub tab_friends: Hsla,
 }
 
 impl Global for Palette {}
@@ -63,6 +66,9 @@ impl Palette {
             tab_levels: hex(0xff8a3d),
             tab_trial: hex(0xf27b6b),
             tab_store: hex(0xe64980),
+            tab_multiplayer: hex(0xf27b6b),
+            tab_coop: hex(0x5fb3f9),
+            tab_friends: hex(0x6bcf86),
         }
     }
 }

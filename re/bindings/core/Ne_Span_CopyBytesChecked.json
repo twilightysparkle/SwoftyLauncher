@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142fa9090",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Span_CopyBytesChecked(void *dst_span, void *src_span)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142fab620 (RacingPC lab re_groups/_decomp);xref:0x142f9fdf0",
-  "notes": "(lib) Bounds-checked memcpy between two (ptr,size) spans: if dst ptr is null or src size exceeds dst size it sets the thread error code 5 and records it in the errno trace ring; otherwise an inlined optimized memmove of src size bytes. No game logic."
+  "evidence": "decomp:re/decomp/142fa9090.c;xref:0x142f9fdf0",
+  "notes": "Bound name. Body: null dst ptr or src size > dst size sets thread error 5 and logs it to the errno trace ring; otherwise inlined memmove of src size bytes. Matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.span_copy_bytes_checked",

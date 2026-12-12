@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fbcfa0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_HashMap_Rehash_KeyU16_Elem0C(void *map, uint64_t newBucketCount)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fbdb20 (RacingPC lab re_groups/_decomp);xref:0x140f90ed0",
-  "notes": "(lib) Robin-hood hash map rehash for trivially copyable 12-byte elements keyed by a u16 at +0: allocates n*0xd+8 bytes, reinserts every live element with shifting, frees the old block. Likely the per-team/driver renown or form value table given the caller."
+  "evidence": "decomp:re/decomp/140fbcfa0.c;xref:0x15929ba00",
+  "notes": "Bound name. Rehash of trivially copyable 12-byte elements keyed by u16 at +0: allocates n*0xd+8, memsets info bytes, reinserts with shifting copies of 12 bytes, frees old block via allocator vslot 0x38; abort thunk on info-increment underflow. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_rehash_key_u16_elem0_c",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140fbdb20",
   "twin": "made on steam-26566308; the target 0x140fbdb20 is KB 0x140fbcfa0: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fbcfa0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fbcfa0.c;xref:0x140fbcfa0",
+   "notes": "V210057 blind re-read of the body: Same rehash template; key is ushort (*(ushort*)slot), element stride 0xc (8+4 byte copies), backward-shift insertion."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

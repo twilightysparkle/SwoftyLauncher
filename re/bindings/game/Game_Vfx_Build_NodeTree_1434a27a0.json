@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1434a0220",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Vfx_Build_NodeTree_1434a27a0(void *self, void *allocator, uint32_t id, void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1434a27a0 (RacingPC lab re_groups/_decomp);xref:0x1433893d0",
-  "notes": "Node-tree builder with slots self+0x18 and +0x20 and id at +0x10. Embeds one named parameter node (float defaults 50.0/50.0/0.13) initialised by FUN_143467940 plus a 4-deep plain chain. Context from caller: tyre kickup VFX."
+  "evidence": "decomp:re/decomp/1434a0220.c;xref:0x1593029fc",
+  "notes": "Bound name fits: node tree builder with slots self+0x18/+0x20 and chained allocations through allocator vtable+0x18, one embedded parameter node via helper. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.vfx_build_node_tree_1434a27a0",

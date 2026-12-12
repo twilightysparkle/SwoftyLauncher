@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141f912f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_GarageMonitorTyreSelectVM_ShowProgrammeConfirm(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141f92ef0 (RacingPC lab re_groups/_decomp);xref:0x141f95a60",
-  "notes": "Queries an object at career+0xe40 (vtable+0x10) and builds a message id with snprintf from the programme name table at 0x145771078 indexed by vm+0x6e0 (0..5), using one of two format strings (0x145763cb1 with an extra suffix when the query returns 0, else 0x145763ca6). Displays it via Game_UiMessage_DisplayMessage with callback Game_GarageMonitorTyreSelectVM_OnTrackStateEvent and stores the handle at vm+0x6230. Better context needed: the two format strings."
+  "evidence": "decomp:re/decomp/141f912f0.c;xref:0x1592c2574",
+  "notes": "Bound name. Builds a message id with Ne_Crt_Snprintf (two formats) from a programme name table indexed by vm+0x6e0, displays via Game_UiMessage_DisplayMessage and assigns a listener handle (Ne_ListenerHandle_Assign/_Unregister); fits show-confirm. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.garage_monitor_tyre_select_vm_show_programme_confirm",

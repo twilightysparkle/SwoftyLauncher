@@ -11,7 +11,7 @@ use gpui_kit::*;
 use swofty_i18n::tr;
 
 use crate::features::multiplayer::PlayWord;
-use crate::shell::{Page, PlayState, Shell};
+use crate::shell::{PlayState, Shell};
 use crate::ui::theme::Palette;
 use swofty_core::install::Source;
 use swofty_core::session::LaunchMode;
@@ -117,12 +117,7 @@ impl Shell {
                             .checked(dev_mode)
                             .on_click(move |_, window, cx| {
                                 developer
-                                    .update(cx, |s, cx| {
-                                        s.set_developer(!dev_mode, window, cx);
-                                        if !dev_mode {
-                                            s.go(Page::Tools, cx);
-                                        }
-                                    })
+                                    .update(cx, |s, cx| s.set_developer(!dev_mode, window, cx))
                                     .ok();
                             }),
                     )

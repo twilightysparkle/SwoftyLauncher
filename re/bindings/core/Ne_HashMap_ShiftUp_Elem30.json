@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fbc600",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_HashMap_ShiftUp_Elem30(void *map, uint64_t endIdx, uint64_t startIdx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fbd180 (RacingPC lab re_groups/_decomp);xref:0x140f90ed0",
-  "notes": "(lib) Robin-hood insert helper: moves 0x30-byte elements [startIdx, endIdx) up by one slot (key byte, 8-byte field, vector moved with FUN_140fbd840) and rewrites the info bytes at map+0x20 adding the info increment +0x40, zeroing max-load +0x38 on info overflow."
+  "evidence": "decomp:re/decomp/140fbc600.c;xref:0x15929b9d0",
+  "notes": "Bound name. Robin-hood shift: moves 0x30-byte elements (u8 key, 8-byte field, vector via Ne_Vector_MoveAssign_StrElem30) up one slot between indices and rewrites info bytes at +0x20 adding increment +0x40, zeroing max-load +0x38 on byte overflow. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_shift_up_elem30",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140fbd180",
   "twin": "made on steam-26566308; the target 0x140fbd180 is KB 0x140fbc600: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fbc600",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fbc600.c;xref:0x140fbc600",
+   "notes": "V210053 blind re-read of the body: Shifts 0x30-byte slots up one position (byte+8+vector move-assign) and adjusts metadata bytes by distance, resetting max-probe flag on overflow; robin-hood shift-up."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

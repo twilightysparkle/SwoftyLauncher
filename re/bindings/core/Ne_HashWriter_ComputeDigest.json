@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1439338e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int32_t Ne_HashWriter_ComputeDigest(void *self, void *source)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143935e70 (RacingPC lab re_groups/_decomp);xref:0x142fe2c70,0x142fe3630",
-  "notes": "Allocates a 0x100 scratch buffer (+0x18, size +0x20) from allocator +0x10, creates a crypto hash object (0x14395c120; errno 0x50 on failure), feeds the source through 0x143936070, finalises into digest buffer +8 with 0x14395c8f0, frees the scratch buffer and calls CryptDestroyHash. Context from caller: mid-session save replay buffer validation."
+  "evidence": "decomp:re/decomp/1439338e0.c;xref:0x15930e708",
+  "notes": "Allocates 0x100 scratch via allocator vt+0x18 at +0x18, inits crypto ctx (Ne_WinCrypt_ProviderCtx_Init), runs Ne_HashWriter_UpdateTypeNodeList_Recursive over the source, finalizes into +8 with Ne_CryptoApi_HashFinalize32, frees scratch (vt+0x38), CryptDestroyHash; errno 0x50 on init failure. Matches bound name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_writer_compute_digest",

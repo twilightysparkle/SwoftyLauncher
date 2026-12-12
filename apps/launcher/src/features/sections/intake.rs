@@ -53,6 +53,27 @@ pub(super) fn installed_since(
 
 pub(super) const ADDON_DOCS: &str = "https://launcher.swofty.net/reference/addons/";
 
+fn web_link(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    url: impl Into<String>,
+    p: Palette,
+) -> Stateful<Div> {
+    let url = url.into();
+    h_flex()
+        .id(ElementId::Name(id.into()))
+        .gap(px(6.))
+        .items_center()
+        .cursor_pointer()
+        .text_size(px(14.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.accent_hover)
+        .hover(|s| s.underline())
+        .child(label.into())
+        .child(Icon::new(IconName::ExternalLink).size(px(14.)))
+        .on_click(move |_, _, cx| cx.open_url(&url))
+}
+
 pub(super) fn drop_choice(
     icon: IconName,
     title: &str,
@@ -338,12 +359,7 @@ impl Shell {
                             IconName::BookOpen,
                             tr("Making a Swofty addon?"),
                             tr("An addon is a folder with a swofty.json."),
-                            crate::features::tools::web_link(
-                                "not-addon-docs",
-                                tr("Read the addon docs"),
-                                ADDON_DOCS,
-                                p,
-                            ),
+                            web_link("not-addon-docs", tr("Read the addon docs"), ADDON_DOCS, p),
                             p,
                         )),
                 )

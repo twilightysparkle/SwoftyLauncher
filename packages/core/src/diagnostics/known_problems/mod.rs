@@ -219,6 +219,7 @@ const RULES: &[Rule] = &[
     |c| (c.evidence.code == Some(APP_CONTROL)).then(app_control),
     |c| quit_fault(c.evidence).then(|| stuck_weekend(c.evidence).unwrap_or_else(quit_fault_diagnosis)),
     hooks::crash_in_hook,
+    startup::storage_startup,
     startup::packed_game_data,
     |c| aggressive_ai_crash(c.evidence, &c.fatal).then(|| aggressive_ai(c.evidence)),
     |c| skip_cutscenes_crash(c.evidence, &c.fatal).then(|| skip_cutscenes(c.evidence)),

@@ -66,6 +66,7 @@ pub(super) fn update_identity(update: &Update) -> Addon {
         publishers: Vec::new(),
         downloads: 0,
         downloads_30d: 0,
+        comments: 0,
         coop_only: false,
         stars: 0,
         level_content: false,
@@ -189,7 +190,7 @@ impl Shell {
         self.updating_addons()
     }
 
-    pub(super) fn update_addons(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn update_addons(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(
             self.play_state(),
             PlayState::Running | PlayState::Elsewhere(_) | PlayState::Launching | PlayState::Preparing

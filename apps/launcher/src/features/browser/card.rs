@@ -44,7 +44,7 @@ fn highlighted_name(a: &Addon, query: &Query, p: Palette) -> StyledText {
     StyledText::new(a.name.clone()).with_highlights(marks)
 }
 
-fn card_stats(a: &Addon) -> Vec<AnyElement> {
+fn card_stats(a: &Addon, comments: u32) -> Vec<AnyElement> {
     let mut stats = vec![
         h_flex()
             .gap(px(4.))
@@ -52,6 +52,15 @@ fn card_stats(a: &Addon) -> Vec<AnyElement> {
             .child(format::compact(a.downloads))
             .into_any_element(),
     ];
+    if comments > 0 {
+        stats.push(
+            h_flex()
+                .gap(px(4.))
+                .child(Icon::new(IconName::MessageCircle).size(px(12.)))
+                .child(format::compact(u64::from(comments)))
+                .into_any_element(),
+        );
+    }
     if a.downloads_30d > 0 {
         stats.push(
             div()
@@ -332,7 +341,7 @@ impl Shell {
                     .text_color(p.text_placeholder)
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .children(card_stats(a)),
+                    .children(card_stats(a, self.browser.comments.count_for(a))),
             )
             .child(
                 h_flex()

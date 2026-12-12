@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143e8a830",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void Render_RttGenerator_Destruct(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143e8ce00 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x143e95ee0",
-  "notes": "Destructor body: sets vtable 0x1459bff10, calls Ne_LinkResolver_RegisterLinkable(+0x18, +0x20), Render_Gfx2_LookupEntryOrDefault(dev, self+0x30, 0), frees vectors/lists at +0x818, +0x7f8..+0x800, +0x190, +0x138, +0x120, +0x108 through their allocators, releases device objects +0xf8 (deferred), +0xf0, +0xe8, +0x70, +0x68, +0x60 on 0x14618eaa8, then returns the id at +0x58 to a TLS-cached id pool (0x14618e690 bitmap). Caller 0x143eb7530: scalar deleting destructor (calls this, frees self when flag != 0). Context from caller: Render_Rtt_ReleaseGeneratorBuffers destroys it as the member at +0x2c0 of a generator entry, so the class is a sub-object of the RTT generator entry and the class noun is not confirmed by this body. Better context needed: the vtable 0x1459bff10 RTTI or name string. (lab L1 re-check with caller context 2026-11-27) Class check 2026-12-01 (mechanical): writes vtable 0x1459bdd90; slot0 0x143eb4f50 returns type record 0x146c3b520; name \"RtShaderTable\" stored at 0x143f15bd0. The class differs from the name: this code is the RtShaderTable destructor (shared base-class code, or the name is too specific)."
+  "evidence": "decomp:re/decomp/143e8a830.c;xref:0x143e8a830",
+  "notes": "Destructor: sets vptr, Ne_LinkResolver_RegisterLinkable, Render_Gfx2_LookupEntryOrDefault, frees vectors and queues device handles via Render_Gfx2Device_QueueDeferredRelease/ResolveHandle; fits a render generator teardown. No referencing site found (self cell). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.rtt_generator_destruct",

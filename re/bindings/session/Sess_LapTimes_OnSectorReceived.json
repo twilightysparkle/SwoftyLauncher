@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x142f31d10",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "-",
-  "evidence": "pat:log-channel-LAPTIMES;decomp:re/decomp/142f31d10.c",
-  "notes": "Logs LAPTIMES 'received sector %d, on lap %d, to vehicle %d, and session time was %f'. No call/jmp/lea or absolute pointer reference to 0x142f31d10 in any section (rip-relative and 8-byte scans)."
+  "evidence": "decomp:re/decomp/142f31d10.c;xref:0x1592f0420",
+  "notes": "Bound name. Gated log (LAPTIMES channel hash 0x135536fe) of sector/lap/vehicle/session time from the message (+0x10 car, +0x14, +0x18, +0x2c), calls Game_VehicleLapTimesSystem_FindOrCreateLapTimesData and a store function with msg +0x20..+0x2c, updates per-car XOR-obfuscated best-sector tables (200-byte lap records, ring of 200), computes session time via QueryPerformanceCounter, and ends with Sess_LapTimes_BuildSectorComparison. Supports the name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.lap_times_on_sector_received",

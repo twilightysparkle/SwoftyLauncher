@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140b42bc0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_StdHash_ForcedRehash_Key8_140b42c10(void *hash, uint64_t buckets)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140b42c10 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::unordered_map::_Forced_rehash: throws length error above 2^59, rounds bucket count to a power of two, reallocates/fills the bucket vector (+0x28..+0x38) with the list head (+0x10), sets mask +0x40 and bucket count +0x48, then relinks every list node using FNV-1a over the 8-byte key at node+0x10."
+  "evidence": "decomp:re/decomp/140b42bc0.c;xref:0x15928e6a4",
+  "notes": "Body read: length check 0x800000000000000, power-of-two bucket count, allocates/fills bucket vector at +0x28..+0x38 with list head, sets mask +0x40 / count +0x48, relinks every node using FNV-1a over 8 key bytes. Fits forced rehash. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_hash_forced_rehash_key8_140b42c10",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140b42c10",
   "twin": "made on steam-26566308; the target 0x140b42c10 is KB 0x140b42bc0: Ai_CannedEvents_PushQueueMessage (0xb3fde0) and Ne_Crt_FatalTrapC (0xb43600) on either side both sit 0x50 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140b42bc0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140b42bc0.c;xref:0x15928e6a4",
+   "notes": "V211434 Blind re-read of the decompile by an independent reader: Rehash to forced bucket count: computes pow2 buckets, refills bucket array, re-links list nodes using FNV-1a over 8-byte key at node+0x10; std unordered style with 8-byte key."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

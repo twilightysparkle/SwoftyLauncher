@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c2e460",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_F1DataFeed_Record_MoveAssign_142c309f0(void *self, void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c309f0 (RacingPC lab re_groups/_decomp);xref:0x142c2b720",
-  "notes": "Assigns the 0x16a8-byte data feed record field by field (same layout as ctor 0x142c199a0: inline strings, scalars, 24 entries of 200 bytes), appends src vector of 12-byte elems (+0x1668) into self and pushes each 0xa8-byte elem of src +0x1688 via FUN_142cb7b90 into self+0x1680, then frees and zeroes both src vectors. Returns self."
+  "evidence": "decomp:re/decomp/142c2e460.c;xref:0x1592e74ec",
+  "notes": "Field-by-field assign of the 0x16a8-byte record (same layout as ctor 0x142c199a0), appends 12-byte elems from +0x1668 via memcpy and pushes 0xa8-byte elems via Ne_Vector_PushBack_Elem168_U64U32Str128 into +0x1680. Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1_data_feed_record_move_assign_142c309f0",

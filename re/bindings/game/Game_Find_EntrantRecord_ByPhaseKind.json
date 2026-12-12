@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140ab5c50",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint8_t *Game_Find_EntrantRecord_ByPhaseKind(void *mgr, uint32_t entrant_id, uint8_t kind, uint64_t opt_index)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140ab5ca0 (RacingPC lab re_groups/_decomp);xref:0x1407bb700",
-  "notes": "Switch on kind 0..3. Kinds 1/3 resolve an index via Game_TyreAllocation_FindIndexByByteKey(mgr+0x240, key 1|2 or 5) (overridable by opt_index hi-dword flag), find record with id==index+0xf in vector +0x220..+0x228 (stride 0xa0), match entrant id (lo byte + hi word, 0x3fff = none) in +0x20..+0x28 and return the 0x60-byte entry from +0x70..+0x78 that matches via Sess_Match_EntrantIdentity_Thunk. Kinds 0/2 use the rb-tree at +0x488 (byte key) and a temp copy of the pointer vector +0x288..+0x290. Decompile tail is merged with a neighbour body, so details are approximate. Context from caller: SeasonUI championship variables."
+  "evidence": "decomp:re/decomp/140ab5c50.c;xref:0x15928c760",
+  "notes": "Bound name. Body: switch on kind 0..3; kinds 0/2 look up the rb-tree at mgr+0x488 by a byte key and copy the node vector; kinds 1/3 resolve an index with Game_TyreAllocation_FindIndexByByteKey(mgr+0x240, key 1|2 or 5) (overridable by param_4), find the record id==index+0xf in +0x220..+0x228 (stride 0xa0), match the entrant id (lo byte + hi word, 0x3fff = none) in +0x20..+0x28 (stride 0x88) and scan +0x70..+0x78 (stride 0x60) with Sess_Match_EntrantIdentity_Thunk, returning the found record pointer. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.find_entrant_record_by_phase_kind",

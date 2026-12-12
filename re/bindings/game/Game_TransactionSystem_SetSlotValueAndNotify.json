@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142bb2160",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_TransactionSystem_SetSlotValueAndNotify(void *self, uint8_t key, uint64_t value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142bb46f0 (RacingPC lab re_groups/_decomp);xref:0x142e69950",
-  "notes": "Looks up byte key in robin-hood hash map at self+0xE0 (0x18-byte entries at +0xE8, metadata +0xF0, mask +0x100); if present writes value to entry+0x10 and posts an empty message object (vtable 0x1457d5e58) to g_Game_MessageBus via FUN_142cb58c0. Traps if the second lookup fails. Better context needed: what the key enumerates (purchase type or currency)."
+  "evidence": "decomp:re/decomp/142bb2160.c;xref:0x1592e68b0",
+  "notes": "Robin-hood lookup of a byte key in the map at self+0xE0 (0x18-byte entries), writes param_3 to entry+0x10 and posts a message (vtable 0x1457d5e58) via Ne_Bus_PostQueued_PaddockPassXpBoosterUpdate on g_Game_MessageBus; traps if the second lookup misses. Matches set-slot-value-and-notify; class name only from binding. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.transaction_system_set_slot_value_and_notify",

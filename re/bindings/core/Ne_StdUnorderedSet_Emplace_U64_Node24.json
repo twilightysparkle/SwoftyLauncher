@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140b42920",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_StdUnorderedSet_Emplace_U64_Node24(void *set, void *outPair, const uint64_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140b42970 (RacingPC lab re_groups/_decomp);xref:0x143c7a400",
-  "notes": "(lib) MSVC std::unordered_set<uint64> emplace: FNV-1a over 8 key bytes, bucket lookup, allocates 0x18 node from allocator +8, rehash through 0x140b42c10 when load factor exceeded, returns {node, inserted}."
+  "evidence": "decomp:re/decomp/140b42920.c;xref:0x15928e698",
+  "notes": "Body read: FNV-1a over 8 key bytes (0xcbf29ce484222325 / 0x100000001b3), bucket probe, key compare at node+0x10, allocator vt+0x18 for 0x18-byte node, load-factor check and rehash via 0x140b42bc0, list link, returns {node,inserted}. Fits unordered_set<u64> emplace. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_unordered_set_emplace_u64_node24",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140b42970",
   "twin": "made on steam-26566308; the target 0x140b42970 is KB 0x140b42920: Ai_CannedEvents_PushQueueMessage (0xb3fde0) and Ne_Crt_FatalTrapC (0xb43600) on either side both sit 0x50 above their KB addresses; the match 0x143c7a5b0 is KB 0x143c77fe0: Ne_DecalsSetProxy_Dtor (0x3c79520) and Ne_CustomisationDecalsSetPlugin_CloseConnection (0x3c7b5a0) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140b42920",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140b42920.c;xref:0x15928e698",
+   "notes": "V211433 Blind re-read of the decompile by an independent reader: Hash set emplace: FNV-1a over the 8 key bytes, bucket lookup comparing u64 at node+0x10, if absent allocates 0x18-byte list node, rehashes if load factor exceeded, links node; returns iterator and inserted flag."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141854190",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "entrants",
   "proto": "void Ent_BadgeCache_RequestBadge(void *cache, void *request, void *badgeDesc, void *callback)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141855970 (RacingPC lab re_groups/_decomp)",
-  "notes": "Async badge (emblem) texture request with dedupe. cache: +0 entrants system, +8 job queue (+0x58 next request id), +0x20/+0x28/+0x30 vector of 0x188-byte entries, +0x40 map requestId->entry index. Searches entries equal to badgeDesc (func 0x142473240) and switches on entry state +0x164: 0 failed -> callback with error 0x16 and handle 0x3fff0000; 1 pending -> append callback (FUN_141856aa0) to list +0x168; 2 -> set pending and re-queue; 3 ready -> callback with handle at +0x160. Otherwise appends a new entry (defaults 'none' strings, handle 0x3fff0000), copies desc fields, calls Ent_EntrantsSystem_AddBadge_2(cache[0], desc, 3) and queues job via FUN_14388e780 with completion FUN_141857060. No KB caller; Better context needed: owning class (MyTeam/livery UI)."
+  "evidence": "decomp:re/decomp/141854190.c;xref:0x1592b2734",
+  "notes": "Async badge texture request with dedupe over 0x188-byte entry vector, map requestId->index, issues Ui_SceneCapture_RequestCapture for new requests. Bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "entrants.badge_cache_request_badge",

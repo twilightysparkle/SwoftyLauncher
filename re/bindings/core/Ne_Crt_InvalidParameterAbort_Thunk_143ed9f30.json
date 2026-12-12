@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143ed7960",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_143ed9f30(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143ed9f30 (RacingPC lab re_groups/_decomp);xref:0x143c0c6d0",
-  "notes": "(thunk) Noreturn stub: calls Ne_Crt_InvalidParameterAbort then int3. Overflow failure path of the material bindless hash set rehash."
+  "evidence": "decomp:re/decomp/143ed7960.c;xref:0x15931aa5c",
+  "notes": "Bound name; thunk: calls Ne_Crt_InvalidParameterAbort then int3 (noreturn). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_143ed9f30",

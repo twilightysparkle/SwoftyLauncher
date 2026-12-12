@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144c9de20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_Ossl_LibCtx_ContextInit(void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144ca07e0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Not physics: OpenSSL 3 context_init pattern for a 0x1c8-byte OSSL_LIB_CTX. Creates lock at +0x0, oncelock at +0x198, 19 index locks at +0x100 with dyn index ints at +0xb0 set to -1, inits ex_data (index 0x10, data at +0x8) and property parsing; on failure frees all locks and memsets the struct. Returns 1 on success."
+  "evidence": "decomp:re/decomp/144c9de20.c;xref:0x159369b78",
+  "notes": "Bound name; body creates main lock at +0, lock at +0x198 and 19 locks at +0x100 with indices -1 at +0xb0, StoreNewLock, NewExDataEx(0x10), PropertyParse_Init, frees locks and memsets 0x1c8 on failure Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_lib_ctx_context_init",

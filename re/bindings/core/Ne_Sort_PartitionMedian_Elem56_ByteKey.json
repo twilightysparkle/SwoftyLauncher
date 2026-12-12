@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1424e5ac0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_Sort_PartitionMedian_Elem56_ByteKey(void **out_pair, uint8_t *first, uint8_t *last)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1424e76c0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::sort helper (_Partition_by_median_guess): median-of-3 (ninther when range > 0x8c0 bytes) then 3-way partition of 0x38-byte elements ordered by the unsigned byte at +0x00; writes the [equal_begin, equal_end) pointer pair to out_pair and returns it. Element size 0x38 matches the stint records used by the strategy code (0x1436a7350), key byte is the first field."
+  "evidence": "decomp:re/decomp/1424e5ac0.c;xref:0x1592ce8d4",
+  "notes": "Bound name. Body: pivot choice by median-of-3 (ninther when range > 0x8c0 bytes), element stride 0x38 swapped as 7 qwords, ordering by unsigned byte at +0, then 3-way partition keeping equal run; writes two pointers to param_1 (equal range) and returns it. Matches MSVC std::sort partition-by-median helper. REFS is a data cell only. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_partition_median_elem56_byte_key",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1424e76c0",
   "twin": "made on steam-26566308; the target 0x1424e76c0 is KB 0x1424e5ac0: Game_MessageBus_PostEntrantChangeEnd (0x24e4b00) and Sess_SortEntrantsByGarageOrder (0x24e9250) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1424e5ac0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1424e5ac0.c;xref:0x1424e5ac0",
+   "notes": "V210998 blind re-read of the body: Median-of-3/ninther pivot selection with 0x38-byte element swaps by first-byte key, then three-way partition around equal keys; returns pair of bounds in param_1."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

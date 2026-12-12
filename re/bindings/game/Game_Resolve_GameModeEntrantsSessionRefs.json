@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1418431e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t Game_Resolve_GameModeEntrantsSessionRefs(void *self, void *services, void *systemMap)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1418449c0 (RacingPC lab re_groups/_decomp);xref:0x14159b7b0,0x1419fe850",
-  "notes": "Looks up systems in the map (GameModeSystem -> +0x380, EntrantsSystem -> +0x388, SessionSystem -> +0x390, keys 0x146102c68 -> +0x398, 0x1460c0d80 -> +0x3a0, 0x14607bb70 -> +0x3c8), queries a component of type 2 from +0x3c8 into +0x3b8, a game-mode sub object into +0x3b0 and service 0x146cba218 into +0x3a8. Returns 0 on success else 0x16 with errno trace. Context from caller: broadcast vehicle view."
+  "evidence": "decomp:re/decomp/1418431e0.c;xref:0x14159b7b0,0x1419fe850",
+  "notes": "Looks up GameModeSystem/EntrantsSystem/SessionSystem keys plus three further keys in map p3 into +0x380..+0x3c8, queries component into +0x3b8 and game-mode sub-object into +0x3b0, service via vcall +0x28 into +0x3a8; fails with 0x16. Bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.resolve_game_mode_entrants_session_refs",

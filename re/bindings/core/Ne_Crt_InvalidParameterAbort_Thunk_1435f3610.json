@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435f1080",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_1435f3610(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435f3610 (RacingPC lab re_groups/_decomp);xref:0x14352ba70",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort then int3. Noreturn overflow trap used by the robin-hood rehash at 0x1435f3620."
+  "evidence": "decomp:re/decomp/1435f1080.c;xref:0x159305a2c,0x14352b3d9,0x1435f160f",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3; noreturn overflow trap, called from rehash at 0x1435f1090 (call site 0x1435f160f) and 0x14352b3d9. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_1435f3610",

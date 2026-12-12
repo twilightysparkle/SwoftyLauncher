@@ -216,14 +216,14 @@ pub(super) fn build_page(src: &Sources, e: &Entry, rows: &[Row], adjustable: boo
         kids.push(t);
     }
     chain_focus(sname, &mut kids, &rows_at)?;
-    scroll_rows(sname, &mut kids, &rows_at)?;
+    fr.before_focus = scroll_rows(sname, &mut kids, &rows_at)?;
     let first = kids[rows_at[0]].name().to_owned();
     finish(scr, fr, kids, &first)
 }
 
-pub(super) fn scroll_rows(sname: &str, kids: &mut [Node], rows_at: &[usize]) -> Result<()> {
+pub(super) fn scroll_rows(sname: &str, kids: &mut [Node], rows_at: &[usize]) -> Result<Vec<Node>> {
     if rows_at.len() <= VISIBLE_ROWS {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let paths: Vec<String> = rows_at
         .iter()
@@ -242,7 +242,8 @@ pub(super) fn scroll_rows(sname: &str, kids: &mut [Node], rows_at: &[usize]) -> 
         }
         add_events(&mut kids[k], evs)?;
     }
-    Ok(())
+    // The game keeps hidden rows across visits. Restore them before the frame focuses row zero.
+    Ok(super::home::scroll_to(&paths, 0, VISIBLE_ROWS, "opened_screen"))
 }
 
 pub(super) fn retitle(scr: &mut Node, e: &Entry) -> Result<()> {

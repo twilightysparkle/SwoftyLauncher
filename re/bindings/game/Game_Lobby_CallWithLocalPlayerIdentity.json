@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143115f50",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t Game_Lobby_CallWithLocalPlayerIdentity(void *self, uint32_t a, uint32_t b)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1431184e0 (RacingPC lab re_groups/_decomp);xref:0x142213b00",
-  "notes": "Returns 0 unless byte self+0xdc is set and (self+0x28)->+0x438 is non-null. Otherwise builds the local player identity record (Ne_Make_RandomIdBlock default, overwritten from g_Game_Manager+0x140 -> +0x198 -> +0x1c0 vfunc +0x38, flags 0x10000000) and forwards to FUN_143118600(self, identity, a, b). Better context needed: FUN_143118600 decides the role (caller reads a contract id for the lobby vehicle select)."
+  "evidence": "decomp:re/decomp/143115f50.c;xref:0x142213b00,0x1592f501c",
+  "notes": "Bound name. Returns 0 unless byte this+0xdc is set and [this+0x28]+0x438 non-null; otherwise builds a random id block (Ne_Make_RandomIdBlock), overwrites it from g_Game_Manager+0x140 -> +0x198 -> +0x1c0 vfunc +0x38 (local player identity), sets flags 0x10000000 and forwards to Game_NetworkEntrants_RequestRegisterEntrantForIdentity(this, identity, a, b). Supports the name. lane: session Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.lobby_call_with_local_player_identity",

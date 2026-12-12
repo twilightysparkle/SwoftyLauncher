@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435f3510",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_PooledList_SetCapacity_Node24(void *list, uint64_t capacity, uint64_t arg3)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435f5aa0 (RacingPC lab re_groups/_decomp);xref:0x14358b9f0,0x14358bde0",
-  "notes": "(lib) Capacity change for a pooled intrusive list: [0] allocator, [1]/[2] node block chain, [3] free list, [4]/[5] list sentinel, [6] size, [7] capacity, [8] extra. Growing allocates a 0x28 block header plus (delta * 0x18) nodes and threads them onto the free list; shrinking pops nodes back to the free list, and a non-zero smaller capacity rebuilds through a temporary list (recursive call and helper 0x1435f63b0). Returns 0, or errno 0xc on allocation failure."
+  "evidence": "decomp:re/decomp/1435f3510.c;xref:0x159305ab0,0x14358b9f0,0x14358bde0",
+  "notes": "Pooled intrusive list capacity change: on grow allocates 0x28 block header plus delta*0x18 nodes via allocator vtable +0x18 and threads them on free list [3]; on shrink pops nodes back to the free list, rebuilds via temp list and Ne_PooledList_InsertBefore_U64, destroys chains with Ne_PoolList_DestroyNodeChain_1435f34b0; sets size/capacity fields [7],[8]; errno 0xc/0x16 on failure. Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.pooled_list_set_capacity_node24_5f5aa0",

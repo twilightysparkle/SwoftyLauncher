@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1417bff60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Map_EraseSubtree_NodeAlloc(void *unused, void **alloc_ref, void *node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1417c16e0 (RacingPC lab re_groups/_decomp);xref:0x1417bfa20,0x142085160",
-  "notes": "(lib) Recursive red-black tree teardown: while node is not nil (+0x19 == 0) recurses into right child (+0x10), frees the node through the allocator (vtable +0x38) and continues with the left child (+0x00). Trivially destructible values."
+  "evidence": "decomp:re/decomp/1417bff60.c;xref:0x1417bebea,0x1417bffa4,0x1592b15dc",
+  "notes": "Bound name kept: recursive tree teardown, recurses on right (+0x10), frees node through allocator vtable +0x38, loops on left (+0) until nil flag at +0x19. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.map_erase_subtree_node_alloc",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1417c16e0",
   "twin": "made on steam-26566308; the target 0x1417c16e0 is KB 0x1417bff60: Vm_Release_FinanceTabNodes (0x17b81b0) and Game_F1World_NavigateWithEntryPoint1 (0x17c4f60) on either side both sit 0x1780 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1417bff60",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1417bff60.c;xref:0x1417bff60",
+   "notes": "V210764 blind re-read of the body: Recursive post-order erase: recurse right (+0x10), iterate left (*node), free node via allocator vtable +0x38, stops at sentinel (+0x19)"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

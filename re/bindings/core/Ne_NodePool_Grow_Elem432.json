@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435e7290",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_NodePool_Grow_Elem432(void **pool)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435e9820 (RacingPC lab re_groups/_decomp);xref:0x143541110",
-  "notes": "(lib) Node pool growth: counts existing blocks (list at pool+8) to double the block size from 4 up to 0x4000 nodes, allocates count*0x1b0+8 bytes from the allocator at pool+0x10, links the block, threads all 0x1b0-byte nodes into a free list and prepends it to pool+0."
+  "evidence": "decomp:re/decomp/1435e7290.c;xref:0x159305858",
+  "notes": "Pool growth: walks block list at pool+8 to double block size from 4 up to 0x4000 nodes, allocates n*0x1b0+8 via allocator at pool+0x10 (vtable +0x10), links block, threads 0x1b0 (432) byte nodes into a free list, prepends to pool+0; on alloc failure calls Ne_Crt_InvalidParameterNoReturn. Body matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.node_pool_grow_elem432",

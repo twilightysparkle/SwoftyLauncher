@@ -9,18 +9,42 @@ use gpui_kit::*;
 use swofty_core::online::multiplayer::types::Career;
 use swofty_i18n::{tr, trf};
 
-use super::career::{Listing, Offer, Pick, career_meta, career_title, outdated_lines, pickable};
+use super::career::{Listing, Offer, Pick, career_meta, career_title, outdated_lines, partner, pickable};
 use super::rooms::{action_card, list_loading, list_note};
+use crate::features::social::people::Person;
 use crate::shell::{Page, Shell};
 use crate::ui::format::capitalised;
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
-use crate::ui::{Callout, badge};
+use crate::ui::{Callout, EmptyState, badge};
 
 impl Shell {
+    /// Opens the Co-op page with career `id` marked in its list, once the list has it; one it doesn't list just
+    /// opens the page.
+    pub(crate) fn open_coop_career(&mut self, id: String, cx: &mut Context<Self>) {
+        self.rooms.careers.focus = Some(id);
+        self.open_page(Page::Coop, cx);
+        if self.navigation.page != Page::Coop {
+            self.rooms.careers.focus = None;
+        }
+    }
+
+    /// The Co-op page for a player Co-op isn't on for yet.
+    pub(crate) fn coop_locked(&self) -> AnyElement {
+        v_flex()
+            .size_full()
+            .child(EmptyState::new(IconName::Handshake, tr("Co-op is rolling out in waves"))
+            .body(tr(
+                "Two Player Career is on for some players while we test it. It shows up here as soon as it's on \
+                 for your account.",
+            )))
+            .into_any_element()
+    }
+
     /// The Co-op page's main column: starting a career and joining a partner's by its invite code, and the
     /// player's careers.
     pub(crate) fn coop_column(&mut self, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        self.rooms.careers.settle_focus();
         let careers = &self.rooms.careers;
         let listing = careers.listing();
         let title = match &listing {
@@ -230,6 +254,34 @@ impl Shell {
             .into_any_element()
     }
 
+    /// Who a saved career is with: the partner's picture and name, which open their profile, or the plain title
+    /// while the list doesn't tell who the partner is. `dim` greys it for a career another room has open.
+    fn coop_title(&self, career: &Career, dim: bool, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let colour = if dim { p.text_placeholder } else { p.text };
+        let Some(partner) = partner(career) else {
+            return div()
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(colour)
+                .truncate()
+                .child(career_title(career))
+                .into_any_element();
+        };
+        let who = Person::from(partner);
+        let key = format!("coop-{}", career.career_id);
+        h_flex()
+            .min_w_0()
+            .gap(px(6.))
+            .items_center()
+            .text_size(px(15.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(colour)
+            .child(div().flex_shrink_0().child(tr("With")))
+            .child(self.person_avatar(&key, &who, 20., p, cx))
+            .child(self.person_name(&key, &who, (15., colour), p, cx))
+            .into_any_element()
+    }
+
     /// A saved career in the list. The room server says which ones the player started, and only those have a
     /// delete button; it refuses anyone else whatever the launcher offers. One that a room has open can't be
     /// continued in a second room, so its row is greyed with the room first in its line.
@@ -251,6 +303,7 @@ impl Shell {
         let busy = self.rooms.occupied() || careers.offer() != Offer::Ready;
         let starting = (self.rooms.starting.is_some() && careers.pick == Pick::Saved(id.to_owned()))
             || careers.preparing.as_deref() == Some(id);
+        let focused = careers.focus.as_deref() == Some(id);
         // Only the player who started a career records its addons, and not while a room plays it.
         let addons = career.owned.then(|| {
             let ask = id.to_owned();
@@ -296,7 +349,8 @@ impl Shell {
         } else {
             let pick = Pick::Saved(id.to_owned());
             Button::new(SharedString::from(format!("coop-continue-{id}")))
-                .outline()
+                .when(focused, |b| b.primary())
+                .when(!focused, |b| b.outline())
                 .h(px(32.))
                 .px(px(18.))
                 .label(tr("Continue"))
@@ -317,20 +371,14 @@ impl Shell {
             .gap(px(14.))
             .items_center()
             .when(!first, |d| d.border_t_1().border_color(p.border_variant))
+            .when(focused, |d| d.bg(p.accent.opacity(0.12)))
             .child(badge(icon, 36., p))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(
-                        div()
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .when(open && !own, |d| d.text_color(p.text_placeholder))
-                            .truncate()
-                            .child(career_title(career)),
-                    )
+                    .child(self.coop_title(career, open && !own, p, cx))
                     .child(
                         div()
                             .text_size(px(12.))

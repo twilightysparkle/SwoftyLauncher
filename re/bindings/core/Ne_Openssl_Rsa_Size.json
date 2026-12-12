@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144fa2540",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_Openssl_Rsa_Size(const void *rsa)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144fa4f00 (RacingPC lab re_groups/_decomp);xref:0x144ca8c40,0x144f85350,0x1452a4e40",
-  "notes": "(lib) OpenSSL RSA_size pattern: returns (FUN_144d9ce10(rsa+0x28) + 7) / 8, i.e. byte length of the BIGNUM at +0x28 (modulus n). Identification from the callers (RSA sign and tbuf setup)."
+  "evidence": "decomp:re/decomp/144fa2540.c;xref:0x144ca8c40,0x144f85350,0x1452a4e40",
+  "notes": "Bn_NumBits(rsa+0x28) then (bits+7)/8; RSA_size. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.openssl_rsa_size",

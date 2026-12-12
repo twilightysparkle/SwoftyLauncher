@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142ff7d50",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RobinHoodMap_U32_InsertSlot(void *map, void *out_idx_status, uint32_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142ffa2e0 (RacingPC lab re_groups/_decomp);xref:0x142f9a8b0",
-  "notes": "(lib) Robin-hood map insert for a uint32 key with 16-byte slots (map +0x10 hash multiplier, +0x18 slots, +0x20 info bytes, +0x28 count, +0x30 mask, +0x38 max load, +0x40 info increment): returns slot index and status 1 = key already present, 2 = new empty slot, 3 = new slot after shifting, 0 = failed after 256 rehash attempts; grows or rehashes via 0x142ffa8b0. Callers then write key and value into the slot."
+  "evidence": "decomp:re/decomp/142ff7d50.c;xref:0x1592f23c4",
+  "notes": "Robin-hood insert for uint32 key (16-byte slots): hash = mult(+0x10) * key ^ >>0x21, info bytes at +0x20, finds equal key (status 1), shifts entries (status 3) or fills empty (status 2), rehashes via Ne_RobinHoodMap_Rehash_U32Key_Elem16_142ff8320, status 0 after 0x100 retries. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_u32_insert_slot",

@@ -2,7 +2,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::*;
 use std::time::Instant;
 
-use super::tabs::{Tab, after_access};
+use super::tabs::after_access;
 use super::{Page, Shell};
 
 /// Which page is open, where keyboard focus is in the tabs, and what the top bar has open.
@@ -15,6 +15,17 @@ pub(crate) struct Navigation {
     /// The addon the Addons page highlights, and since when.
     pub(crate) highlight: Option<(String, Instant)>,
     pub(crate) transition: usize,
+    /// The page a profile was opened from, whose tab stays lit under it and which Back goes to.
+    pub(crate) profile_from: Page,
+    /// The profile was opened from outside the pages (the account menu, Settings, a link), so Friends is lit under it.
+    pub(crate) profile_outside: bool,
+    /// The locked right-hand group of tabs is hovered, which frosts it over.
+    pub(crate) frost: bool,
+    /// Counts hovers of the locked group, keying its fade.
+    pub(crate) frost_seq: usize,
+    pub(crate) notice_tab: super::topbar::NoticeTab,
+    /// Where the profiles notch hangs: the page's list top and the area it is drawn in.
+    pub(crate) notch: super::profile_panel::NotchAnchor,
 }
 
 impl Shell {
@@ -25,6 +36,7 @@ impl Shell {
             Page::Browser if self.browser.has_back() => self.browse_back(cx),
             Page::Addons if self.navigation.open_addon.is_some() => self.close_addon_panel(cx),
             Page::Levels if self.levels.open.is_some() => self.close_level(cx),
+            Page::Profile => self.open_page(self.navigation.profile_from, cx),
             _ => return false,
         }
         true
@@ -55,8 +67,12 @@ impl Shell {
     }
 
     pub(crate) fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
-        let allowed = after_access(self.nav_mp(), self.nav_coop(), page);
+        let allowed = after_access(self.signed_in(), self.nav_mp(), page);
         let page = super::games::page_for(self.games.active, allowed);
+        if page == Page::Profile && self.navigation.page != Page::Profile {
+            self.navigation.profile_from = self.navigation.page;
+            self.navigation.profile_outside = false;
+        }
         if self.navigation.page != page {
             self.cancel_scroll();
             self.navigation.transition = self.navigation.transition.wrapping_add(1);
@@ -65,7 +81,10 @@ impl Shell {
         self.db_page_change(page, cx);
         let was = self.navigation.page;
         self.navigation.page = page;
-        if self.room_home() == Some(page) && was.tab() != Some(Tab::Online) {
+        if page == Page::Settings && was != Page::Settings {
+            self.settings_follow_game();
+        }
+        if self.room_home() == Some(page) && was.tab() != page.tab() {
             self.rooms.show_room();
         }
         if matches!(page, Page::Online | Page::Multiplayer | Page::Coop) {

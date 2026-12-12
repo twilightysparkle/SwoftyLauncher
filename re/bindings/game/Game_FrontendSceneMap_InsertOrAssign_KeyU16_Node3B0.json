@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1429f70c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_FrontendSceneMap_InsertOrAssign_KeyU16_Node3B0(void *map, void *outPair, uint8_t *key, void *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1429f9480 (RacingPC lab re_groups/_decomp);xref:0x1428deb70,0x1428e3300,0x1428e4e50,0x1428e6180",
-  "notes": "Chained hash map insert-or-assign keyed by u16 (node 0x3b0 bytes, key at +0x10, value at +0x18). Value has two optional sub-objects (flag at value+0x190 copied via 0x140c83880, flag at value+0x358 copied via 0x1416d39f0), two ref-counted strings (+0x360, +0x380), 24 bytes at +0x368, u16 at +0x388 and u64 at +0x390. Rehashes when load factor (float at map+0) is exceeded. Writes {node, inserted flag} to outPair. Context from caller: per-driver frontend scene data."
+  "evidence": "decomp:re/decomp/1429f70c0.c;xref:0x1592e1264",
+  "notes": "Chained hash map insert-or-assign: FNV-1a (0xcbf29ce484222325 / 0x100000001b3) over the two key bytes, bucket lookup, if key (u16 at node+0x10) missing allocates a 0x3b0-byte node, copies value (optional sub-objects with flag bytes, two refcounted strings, 24 bytes, u16), rehashes on load factor, links node; if found assigns value in place. Returns (node, inserted-bool). Key u16 and node size 0x3b0 confirmed; the Frontend scene class is not provable from the body (bound name kept). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.frontend_scene_map_insert_or_assign_key_u16_node3_b0",

@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x140a12d30",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/140a12d30.c;xref:0x140368c64,0x140368db0,0x140ac70fa,0x140ac75d0,0x140ac81df,0x140ac84eb,0x1421c5907,0x142d59bd5,0x149374523,0x1493745bb,0x14e924613,0x150e147c7,0x150e17e79,0x150e1e8c9,0x150e1fe60",
-  "notes": "Handles game-state transition (param_3 = state record, *param_3 compared with global state ids; param_2 = phase 0..3). Pushes/pops 0x40-byte state history at param_1[0x18e], stores state/phase at +0xcc0/+0xcb9, posts audio cues via vfunc +0x28 -> +0xd8 / +0x10 (phase string table UNK_145668580), timing via FUN_140a0e240/0e3a0/0e470 on param_1[0x186], telemetry hash at [0x1b9]+0x86b50, returns bool from listener maps at [0x18c]+0x10/+0x20."
+  "evidence": "decomp:re/decomp/140a12d30.c;xref:0x15928ad68",
+  "notes": "Bound name. Body: game-state transition handler (param_3 state record, param_2 phase 0..3): MyTeam career mode substitutes the state record, pushes the state onto a 0x40 byte history deque (param_1[0x18e]), looks it up in a hash map (param_1[0x192]), posts audio events via vcall +0x28 -> +0xd8/+0x10 with Wwise ids from Game_Get_WwiseIdFromString and the phase string table 0x145668580, and calls Snd_SpeechVO_FlushActiveJobs / ResetQueue / Snd_GameAudio_FlushActiveEmitters on transitions. Matches name; lane: audio Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.audio_post_state_event",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141fed6b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_DecalEditor_RestartTimerAndClearPending(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141fef2b0 (RacingPC lab re_groups/_decomp);xref:0x141fee5a0",
-  "notes": "Sets vm+0x3e0 = QueryPerformanceCounter + offset 0x14610a9f8; if the pause stamp vm+0x3e8 is nonzero it is consumed (elapsed added to +0x3e0, then cleared); zeroes 16 bytes at vm+0x5d0; if global byte 0x146068c40 is set calls 0x141ff1510(vm). Context from caller: Game_DecalEditor_CommitEdit tail-jumps here on command hash 0x6e2819ff when preview +0x5e4 is off (body merged into the caller decompile); 0x146068c40 is the flag toggled with lng_on/lng_off ('precision_mode_status' in 0x141fed950). Better context needed: what the 16 bytes at +0x5d0 hold (likely the move velocity integrated by the VM tick 0x141ff0620) to confirm the 'ClearPending' part. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/141fed6b0.c;xref:0x1592c2fa0",
+  "notes": "QueryPerformanceCounter plus global offset stored at vm+0x3e0; consumes pause stamp vm+0x3e8 (adds elapsed, clears); zeroes 16 bytes at vm+0x5d0; if global byte set calls Game_DecalEditor_Apply_SnappedMoveInput. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.decal_editor_restart_timer_and_clear_pending",

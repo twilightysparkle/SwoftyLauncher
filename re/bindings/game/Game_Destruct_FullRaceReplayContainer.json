@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c4cb70",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Destruct_FullRaceReplayContainer(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c4f100 (RacingPC lab re_groups/_decomp);xref:0x142c4d370",
-  "notes": "Sets vtable 0x1457d3060 (same as ctor 0x142c44a50), frees vector of 0x28-byte entries at [0x6e], map at [0x67], vector [0x60]; then base vtable 0x145857cd0 teardown: logs SaveGame SaveDataContainer '%s' still contains '%s' for leftover items, frees remaining tables and node lists. Non-deleting destructor."
+  "evidence": "decomp:re/decomp/142c4cb70.c;xref:0x1592e7804",
+  "notes": "Destructor: frees vector of 0x28-byte entries [0x6e], map [0x67], vector [0x60], then base teardown logging NETWORK-style leftover items via Ne_Log_Thunk over a robin-hood table. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.destruct_full_race_replay_container",

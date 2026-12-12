@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14391ac40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int32_t Ne_Errno_Set_FromLastOsError(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14391d1d0 (RacingPC lab re_groups/_decomp);xref:0x14391eff0,0x14391f360,0x14391f5a0,0x143920370,0x1439f2380",
-  "notes": "(lib) Calls 0x14391d130 (presumably GetLastError mapped to an errno code) and, when non zero, writes it into every node of the thread-local errno chain (TLS slot 0x14610a9d0). Returns the code."
+  "evidence": "decomp:re/decomp/14391ac40.c;xref:0x15930dcb8,0x143969fff,0x14391cef2,0x14391d132,0x14391de21",
+  "notes": "Bound name. Calls func_0x00014391aba0 (OS last error mapped to a code); when non zero walks the TLS errno chain (TLS slot DAT_1461089d0 via Ne_Tls_GetValue, next at +8) writing the code into every node, returns the code. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.errno_set_from_last_os_error",

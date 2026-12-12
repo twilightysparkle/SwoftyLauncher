@@ -1257,7 +1257,8 @@ fn check_resume_nodes(bytes: &[u8], rows: &[crate::stdlib::careers::ResumeRow]) 
         assert!(text.contains(&r.driver), "{}", r.driver);
         assert!(text.contains(&r.team), "{}", r.team);
     }
-    assert!(text.contains(pages::CONTINUE_DRIVER) && text.contains(pages::CONTINUE_MY_TEAM));
+    assert!(!text.contains(pages::CONTINUE_DRIVER));
+    assert!(!text.contains(pages::CONTINUE_MY_TEAM));
     assert!(text.contains("Last played 19/11/2026") && text.contains("Season 2, Race 4"));
     assert!(!text.contains('\u{b7}'), "the font has no middle dot");
 }

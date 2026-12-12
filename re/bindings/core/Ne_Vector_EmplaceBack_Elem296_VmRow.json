@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141ff10d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_EmplaceBack_Elem296_VmRow(void *vec, void *arg, uint8_t *flag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141ff2cd0 (RacingPC lab re_groups/_decomp);xref:0x141ff0620",
-  "notes": "(lib) std::vector emplace_back for 0x128-byte rows of nine linked VM node handles (+0x00..+0x100) plus a byte at +0x120. Constructs the new row with 0x141fefb00(slot, arg, *flag); on growth (1.5x) relinks every handle to the new storage, destroys the old range via 0x14214ccb0 and frees it."
+  "evidence": "decomp:re/decomp/141ff10d0.c;xref:0x1592c3030",
+  "notes": "Bound name. Body: element size 0x128 (div by 0x128 via multiplier), 1.5x growth, nine VM node handles at +0x00..+0x100 relinked to new storage, byte at +0x120 copied, constructs via Vm_Unk_141fedf00, destroys range with Vm_Destroy_Range_Elem296_VmRow. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_emplace_back_elem296_vm_row",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141ff2cd0",
   "twin": "made on steam-26566308; the target 0x141ff2cd0 is KB 0x141ff10d0: Ui_SponsorLogoBinding_Build (0x1fe42f0) and Game_SponsorLoadout_BuildList (0x1ff3ba0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x141ff10d0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141ff10d0.c;xref:0x141ff10d0",
+   "notes": "V210866 blind re-read of the body: Vector emplace_back for 0x128 (296) byte elements consisting of 9 VM node slots (relink on move) plus a flag byte; grow 1.5x, constructs new element via Vm_Unk_141fedf00, destroys old range with Vm_Destroy_Range_Elem296_VmRow."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

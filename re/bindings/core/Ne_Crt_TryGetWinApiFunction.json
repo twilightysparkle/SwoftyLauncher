@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x145366db0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_Crt_TryGetWinApiFunction(uint32_t fnId, const char *name, const uint32_t *modBegin, const uint32_t *modEnd)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x145369770 (RacingPC lab re_groups/_decomp);xref:0x145369364",
-  "notes": "(lib) MSVC UCRT winapi_thunks try_get_function: pointer-encoded cache at 0x1460168d0, module handle cache at 0x146016820, LoadLibraryExW(0x800) with fallback, GetProcAddress, stores encoded result or -1."
+  "evidence": "decomp:re/decomp/145366db0.c;xref:0x1453668bf,0x1453660b1,0x145366701",
+  "notes": "BOUND: encoded cache 0x1460148d0 per index, module handle cache 0x146014820, LoadLibraryExW(0x800) fallback, GetProcAddress; UCRT try_get_function. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_try_get_win_api_function",

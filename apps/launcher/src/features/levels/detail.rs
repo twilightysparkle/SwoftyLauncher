@@ -62,7 +62,7 @@ impl Shell {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(e.name.clone()),
             )
-            .child(self.level_byline(&entry, 22., p))
+            .child(self.level_byline(&entry, 22., p, cx))
             .child(self.level_tags(&entry, p))
             .child(
                 div()

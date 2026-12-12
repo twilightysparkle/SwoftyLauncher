@@ -21,6 +21,9 @@ pub enum Page {
     Moderation,
     Store,
     Settings,
+    Friends,
+    /// Someone's profile, over the tab it was opened from.
+    Profile,
     Section(usize),
 }
 
@@ -44,6 +47,8 @@ impl Page {
             Self::Moderation => tr("Moderation"),
             Self::Store => tr("Donate"),
             Self::Settings => tr("Settings"),
+            Self::Friends => tr("Friends"),
+            Self::Profile => tr("Profile"),
             Self::Section(_) => "",
         }
     }

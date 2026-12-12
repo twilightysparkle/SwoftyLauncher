@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1452d2130",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_Throw_Exception_Msg145386518(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1452d4af0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Noreturn helper: calls Ne_Std_ThrowStdException with the constant message at 0x145386518 and then traps. Better context needed: the string at 0x145386518 would tell which exception (likely a length/range error)."
+  "evidence": "decomp:re/decomp/1452d2130.c;xref:0x1452d2130",
+  "notes": "thunk: calls Ne_Std_ThrowStdException with constant message pointer 0x145384518 (decomp shows ...4518, name says ...6518) then int3 trap; noreturn. Bound name unchanged. No referencing site found (self cell). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_throw_exception_msg145386518",

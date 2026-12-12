@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x142cf24b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/142cf24b0.c;pat:log-channel-NETWORK",
-  "notes": "If mode +0x28 == 2: copies p2+0x10->+0x70, +0x18->+0x78 (+0x80=0), +0x20->+0x88, +0x28->+0x90, +0x30(u32)->+0x9c and logs NETWORK 'Received session time network clock phase base %+1.3fs'; else logs '... phase base in mode %s' with 'Offline' (mode 0) / 'Local'. Better name: Game_Network_SessionTime_OnPhaseBaseReceived (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/142cf24b0.c;xref:0x1592ea03c",
+  "notes": "Mode +0x28==2 copies clock fields p2+0x10..0x30 into +0x70..0x9c and logs NETWORK 'Received session time network clock phase base'; other modes log Offline/Local. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.network_received_session_time_network_clock",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14078da40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint8_t Game_Check_NamedEntryFlagBitForEntity(void *self, uint32_t entity_handle, uint32_t bit)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14078da80 (RacingPC lab re_groups/_decomp);xref:0x143241550",
-  "notes": "Resolves the handle with Sess_ResolveEntityHandle(+0x58) and takes its name string +0x68; scans object list (+0x5d8)->+0x88..+0x90 comparing each object's name (u16 id +0x44 resolved through chunked name table 0x1460c0900, 0x78 per chunk) and returns bit `bit` of the matching object's flags +0x28. Returns 1 when the entity or list is missing or no name matches. Context from caller: ForceDropInSpectator."
+  "evidence": "decomp:re/decomp/14078da40.c;xref:0x15927f974",
+  "notes": "Bound name. Body: Sess_ResolveEntityHandle(param_1+0x58) gives entity, takes its name +0x68; loops object list (+0x5d8)->+0x88..+0x90, resolves each object's u16 id (+0x44) through chunked name table (0x78 per chunk), Ne_Crt_Strcmp against the name and returns bit param_3 of flags +0x28; returns true when handle or list missing or no match. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.check_named_entry_flag_bit_for_entity",

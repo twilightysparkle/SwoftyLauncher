@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141c11530",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "uint64_t Hud_HudCust_Cycle_NextFilter(void *vm)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141c13130 (RacingPC lab re_groups/_decomp);xref:0x141c12410",
-  "notes": "Reads current layout (int node +0x678) and filter (int node +0x658), computes (filter + 1) mod filter count of that layout (0x28-byte entries at layout +0x28..+0x30), then falls into the shared tail of 0x141c13e60: writes the new index to int node +0x658 and sets the FILTER label string node +0x5d8. Body range overlaps 0x141c13e60 (tail merge), hence L1."
+  "evidence": "decomp:re/decomp/141c11530.c;xref:0x1592bacf0",
+  "notes": "Bound name. Reads layout node (+0x678) and filter int node (+0x658) with type check against int type desc, computes next filter index modulo layout filter count; consistent with cycle-next-filter. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "hud.hud_cust_cycle_next_filter",

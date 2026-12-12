@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144772ab0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_144775470(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144775470 (RacingPC lab re_groups/_decomp);xref:0x1446f9440",
-  "notes": "(thunk) Only calls Ne_Crt_InvalidParameterAbort then int3. Overflow abort stub next to the GUID hash map code."
+  "evidence": "decomp:re/decomp/144772ab0.c;xref:0x144772ab0",
+  "notes": "Bound name. Body: only calls Ne_Crt_InvalidParameterAbort then int3. No referencing site found (self cell). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_144775470",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144775470",
   "twin": "made on steam-26566308; the target 0x144775470 is KB 0x144772ab0: Ne_RobinHoodMap_Str_FindIndex8 (0x476e990) and Ne_HashMap_FatalStub_SkidmarksA (0x4777b10) on either side both sit 0x29c0 above their KB addresses; the match 0x1446f9e5b is KB 0x1446f74eb: Game_FfbThrustmaster_ConfigureEffects (0x46f74f0) and Game_Particles_FindVehicleIndex (0x47073b0) on either side both sit 0x2970 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144772ab0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144772ab0.c;xref:0x144772ab0",
+   "notes": "V213457 blind re-read of the body: Calls Ne_Crt_InvalidParameterAbort then int3; pure thunk."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

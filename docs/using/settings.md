@@ -123,7 +123,7 @@ When you press **Play** with less than 3 GB free on F1 25's own drive (the drive
 
 | Switch | What it does |
 |---|---|
-| **Developer mode** | Shows the [Tools](/using/tools) page with the `swofty dev` actions, as the same item in the **Play** menu does |
+| **Developer mode** | Enables `swofty dev` commands and the option to replay launcher tours. The **Play** menu has the same toggle. |
 | **Show the tours again** | With **Developer mode** on: shows the launcher's tours again, such as the one for the game picker |
 | **Clear old logs** | Off by default. On: clears old session logs when the launcher starts, as **Clear old** does, without asking. Off keeps every log |
 

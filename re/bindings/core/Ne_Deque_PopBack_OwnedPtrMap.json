@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143ebf640",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_Deque_PopBack_OwnedPtrMap(void *deque)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143ec1c10 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Pops the last element of a ring/deque (+0x10 block map, +0x18 map size, +0x20 offset, +0x28 count). The element is a robin-hood flat map with 0x18-byte entries {key, allocator, object}: each occupied entry gets object->vfn[1](0) then allocator->vfn[7](object), then the table is freed unless it is the inline sentinel. Caller 0x143dea7b0 passes obj+0xd8."
+  "evidence": "decomp:re/decomp/143ebf640.c;xref:0x143ebf640",
+  "notes": "Bound name. Pops the back element of a deque of owned pointers (block map at +0x10, index at +0x18), runs destructor sweep over the owned hash map (vfn 8 on occupied control bytes) and decrements the count at +0x28. Body consistent with bound name. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.deque_pop_back_owned_ptr_map",

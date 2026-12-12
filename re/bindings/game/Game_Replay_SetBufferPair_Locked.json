@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1445ccaf0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Replay_SetBufferPair_Locked(void *replay, void *first, void *second)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1445cf360 (RacingPC lab re_groups/_decomp);xref:0x142c482a0,0x142c48670",
-  "notes": "Under critical section +0x128: FUN_1445ce590(replay), move-assigns first into +0x90/+0x98 and second into +0xa0/+0xa8 (destroying the previous objects), then FUN_1445ce940(replay). Context from caller: restores the main module buffers taken by 0x1445cf2c0."
+  "evidence": "decomp:re/decomp/1445ccaf0.c;xref:0x142c482a0,0x142c48670",
+  "notes": "Bound. Under critical section +0x128: Game_Replay_ReleaseBufferPair, move-assigns param_2 into +0x90/+0x98 and param_3 into +0xa0/+0xa8 destroying previous objects (vcall +0 then allocator vcall +0x38), then Game_Replay_RecreateBuffersAndReset. Body matches. lane: game Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.replay_set_buffer_pair_locked",

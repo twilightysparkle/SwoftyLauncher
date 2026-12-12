@@ -35,7 +35,7 @@ impl Shell {
                 TtPage::reload(this, cx);
                 TtPage::load_runs(this, cx);
             }));
-        if self.account.session.is_none() {
+        if self.account.session.is_none() && !self.reports_staff() {
             let header = self.header(
                 tr("Time Trial"),
                 tr("Leaderboards for every track").to_owned(),
@@ -54,10 +54,10 @@ impl Shell {
                 .into_any_element();
         }
         let admin = self.tt_admin();
-        let pending_view = admin && self.tt.view == View::Runs;
-        let body = match pending_view {
-            true => self.tt_runs(p, window, cx),
-            false => {
+        let body = match self.tt.view {
+            View::Runs if admin => self.tt_runs(p, window, cx),
+            View::Reports if self.reports_staff() => self.reports_section(p, cx),
+            _ => {
                 let tracks = self.tt_tracks(p, cx);
                 let board = self.tt_board(p, window, cx);
                 h_flex()
@@ -71,7 +71,7 @@ impl Shell {
                     .into_any_element()
             }
         };
-        let tabs = admin.then(|| self.tt_tabs(p, cx));
+        let tabs = (admin || self.reports_staff()).then(|| self.tt_tabs(p, cx));
         let blocked = self.tt_integrity_notice(p, cx);
         let header = self.header(
             tr("Time Trial"),

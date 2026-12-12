@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142ea5ae0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "gamedb",
   "proto": "void Gdb_Read_ConfigTreeNode_Recursive(void *node, const char *path_0x208, void *key_str)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142ea8070 (RacingPC lab re_groups/_decomp);xref:0x140f7db60",
-  "notes": "Recursive hierarchical config loader: calls node vfunc +0x10 with the 0x208-byte path struct (name[0x100] + child table name at +0x100), builds the table name \"name.child\", opens a GdbTableCursor filtered by key_str (+0x10 chars), and for each row (Gdb_Get_RowByIndex) calls node vfunc +8 to create a child (shared ptr), copies the key string, recurses into the child and appends it to the child list at node+0x18. Destroys key_str at the end. Used to load the facility perk tree."
+  "evidence": "decomp:re/decomp/142ea5ae0.c;xref:0x1592ee74c",
+  "notes": "Bound name. Copies the 0x208-byte path struct, calls node vfunc +0x10, builds the table name 'name.child' from the 0x100-byte name and the child name at +0x100, opens a table cursor (Gdb_Init_TableCursor), loops rows with Gdb_Get_RowByIndex, calls node vfunc +8 to create child nodes and recurses with Gdb_Read_ConfigTreeNode_Recursive, appending the key string; refcounted release at end. Supports the name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "gamedb.read_config_tree_node_recursive",

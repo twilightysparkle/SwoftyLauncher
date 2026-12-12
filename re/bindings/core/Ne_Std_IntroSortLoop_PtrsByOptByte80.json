@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435f0650",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_IntroSortLoop_PtrsByOptByte80(void **first, void **last, int64_t depth_limit)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435f2be0 (RacingPC lab re_groups/_decomp);xref:0x14352ba70",
-  "notes": "(lib) std::sort introsort body (median-of-3/9, heapsort fallback, insertion sort under 33 elems) over an array of pointers, ascending by byte at +0x80 when flag +0x81 is set, else key 99. Recursive on itself."
+  "evidence": "decomp:re/decomp/1435f0650.c;xref:0x159305a20,0x143529661,0x1435f0deb,0x1435f0779",
+  "notes": "Introsort over pointer array (8-byte elements): key = byte at ptr+0x80 if ptr+0x81 nonzero else 99; insertion sort below 0x108 bytes, median-of-3/ninther pivot, 3-way partition, heapsort fallback when depth budget (param_3) <= 0, recurses on itself with param_3 reduced by 1.5x factor. Callers at 0x143529661 and self-calls fit. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_intro_sort_loop_ptrs_by_opt_byte80",

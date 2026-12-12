@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143218150",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t Game_AsyncQueue_PushUserIdRequest(void *queue, const void *msg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14321a6e0 (RacingPC lab re_groups/_decomp);xref:0x1430f6240,0x14318d2f0",
-  "notes": "If queue+0x68 (running) is 0 sets errno 0x58 and returns. Else enters the critical section +0x98, allocates 0x60 bytes from allocator +0x70 (errno 0xC on failure), copy-constructs a message (vtable 0x14579ce90, msg+8, inner vtable 0x145614e20 with 0x40 bytes from msg+0x18 and a dword at +0x58), appends it to the list head +0x58 / tail +0x60, leaves the lock and SetEvent(+0x90); returns 0 or the mapped OS error. Context from caller: both Game_Network_MOXSessionClearingRegistered and Game_CustomisationReplicationManager_OnPlayerSetEntryDiscarded pass g_Game_MessageBus+8, so this is a typed post to the game message bus. Better context needed: vtable 0x14579ce90 would confirm the message type (the 0x40-byte payload looks like a user id block but the code does not prove it). (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143218150.c;xref:0x1430f6240,0x14318d2f0,0x1592f8ab4",
+  "notes": "Bound name. If the queue is not running (+0x68 == 0) sets errno 0x58 (TLS errno chain and trace ring) and returns; else, under the critical section +0x98, allocates a 0x60-byte node from allocator +0x70 (errno 0xC on failure), copy-constructs a message (vtable 0x14579ad50, msg+8, inner id block vtable 0x145612e20 with 0x40 bytes from msg+0x18..0x50 and dword +0x58), appends it to the singly linked list (+0x58/+0x60) and signals the worker with SetEvent(+0x90), mapping GetLastError into errno. Supports a queue push; the id-block payload matches an identity/user-id request. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.async_queue_push_user_id_request",

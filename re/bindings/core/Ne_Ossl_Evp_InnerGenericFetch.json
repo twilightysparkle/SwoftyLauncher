@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144c93360",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_Ossl_Evp_InnerGenericFetch(void *methdata, void *prov, int operation_id, int name_id, const char *name, const char *properties, void *new_method, void *up_ref, void *free_method)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144c95d20 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Not physics: statically linked OpenSSL 3 inner_evp_generic_fetch. Gets the EVP method store and namemap from the libctx, builds meth_id = (name_id << 8) | operation_id, queries the method cache, else fills a construct-callback table and calls the method constructor, then caches the result. Raises ERR lib 6 (EVP) reasons 0x8010c/0x8010d and internal errors 0xc0103/0x80106. cxx=inner_evp_generic_fetch (inferred from pattern, no string seen)."
+  "evidence": "decomp:re/decomp/144c93360.c;xref:0x144c92d3b,0x144c92dda",
+  "notes": "Body reads libctx data via Ne_OsslLibCtx_GetData and namemap via Ne_Ossl_Namemap_Stored, rejects op id <1, resolves name via Name2Num, builds meth_id=(name_id&0x7fffff)<<8|op_id, tries Ne_Ossl_MethodStore_CacheGet, else fills construct-callback table and calls Ne_Ossl_Method_Construct then Ne_Ossl_MethodStoreCacheSet; error raise on miss. Matches inner_evp_generic_fetch. lane: core Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_evp_inner_generic_fetch",

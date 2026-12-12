@@ -12,11 +12,6 @@ pub(crate) fn checkbox(on: bool, p: Palette) -> Div {
     tick_box(on.then_some(IconName::Check), p)
 }
 
-/// A tick box with a dash: some of what it stands for is ticked.
-pub(crate) fn partial_checkbox(p: Palette) -> Div {
-    tick_box(Some(IconName::Minus), p)
-}
-
 fn tick_box(mark: Option<IconName>, p: Palette) -> Div {
     div()
         .size(ctl(14.))

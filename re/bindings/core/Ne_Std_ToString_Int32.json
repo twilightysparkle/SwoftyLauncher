@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14107adb0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_Std_ToString_Int32(void *out_string, int value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14107ba70 (RacingPC lab re_groups/_decomp);xref:0x140fd1650,0x1416c5b00,0x142b9f900,0x144440790",
-  "notes": "(lib) std::to_string(int): formats decimal digits backwards into a 21-byte stack buffer (with minus sign), then constructs an MSVC-layout std::string (SSO cap 15, heap via the allocator global 0x14618d130) in out_string and returns it."
+  "evidence": "decomp:re/decomp/14107adb0.c;xref:0x15929db24",
+  "notes": "Bound name; body is std::to_string(int): backward decimal digit loop with minus sign into stack buffer, builds MSVC std::string (SSO 15, heap via allocator vt+0x10). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_to_string_int32",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14107ba70",
   "twin": "made on steam-26566308; the target 0x14107ba70 is KB 0x14107adb0: Career_Load_RndHeads (0x1072f10) and Game_F1os_Create_RemoveMember (0x10975a0) on either side both sit 0xcc0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14107adb0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14107adb0.c;xref:0x14107adb0",
+   "notes": "V210144 blind re-read of the body: Converts int32 to decimal digits (sign handling, /10 loop) into SSO std::string with heap fallback."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

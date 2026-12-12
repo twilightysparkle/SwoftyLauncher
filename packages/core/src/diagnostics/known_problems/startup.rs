@@ -1,5 +1,4 @@
-//! F1 25 closing itself in its own code as it starts, before its window and before it made its graphics,
-//! with an addon on that carries its own copy of F1 25's packed game data (`game.dat`).
+//! F1 25 startup failures before the game window opens.
 
 use crate::diagnostics::launch::LoaderSeen;
 
@@ -41,5 +40,30 @@ pub(super) fn packed_game_data(c: &Crash) -> Option<Diagnosis> {
              that file replaced.{made_for}"
         ),
         steps,
+    })
+}
+
+// Steam 26566308, Game_Startup_InitSequence+0x148, after AttachStorageManager
+// and before Ne_Load_SystemConfigXml. This build often ships without launcher symbols.
+// A failed attach doesn't tell us whether a particular file was missing or locked.
+pub(super) fn storage_startup(c: &Crash) -> Option<Diagnosis> {
+    if !c.on_windows
+        || !c.evidence.loader.contains("before the game's window")
+        || !super::crash_record::frames_start_with(&c.fatal, 0, &[0x391a834, 0x43c2c78, 0x43e30c1])
+    {
+        return None;
+    }
+    Some(Diagnosis {
+        id: "storage_startup",
+        title: "F1 25 couldn't start its storage manager".to_owned(),
+        what: "The game closed before opening its window. This error doesn't tell us whether any save is damaged."
+            .to_owned(),
+        steps: vec![
+            "Restart Windows, open Steam, then launch F1 25 once without addons before rejoining the room."
+                .to_owned(),
+            "Check free space on the Windows drive and the game drive. If Documents syncs with OneDrive, wait for it to finish."
+                .to_owned(),
+            VERIFY.to_owned(),
+        ],
     })
 }

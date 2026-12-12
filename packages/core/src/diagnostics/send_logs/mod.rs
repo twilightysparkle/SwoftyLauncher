@@ -367,11 +367,7 @@ pub fn size(bytes: u64) -> String {
     }
 }
 
-fn now_secs() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
-}
+use crate::time::now_secs;
 
 /// `YYYYMMDD-HHMMSS` in UTC.
 pub fn utc_stamp(secs: i64) -> String {

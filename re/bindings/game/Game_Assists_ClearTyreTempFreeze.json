@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x1424237b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:re/decomp/1424237b0.c;doc:re/db/subsystems/game.md;xref:0x142421cd7",
-  "notes": "jmp thunk (no pdata) to 0x14c9fc800, body read: index of param_3 in [[this+0xf8]+0x28..+0x30] (0xff if none), entity [[[[this+0x100]+0x48]+0x28]+idx*8]+0x10, component 0x146ce8b00 via 0x143f9b3c0 when the type walk hits 0x146129ca8, clears bit 6 (&0xbf) of [[comp+0x58]+0x134]. Ref: lea r14 at 0x142421cd7 in 0x142421440 (callback pointer)."
+  "evidence": "decomp:re/decomp/1424237b0.c;xref:0x1424237b0;doc:re/db/subsystems/game.md",
+  "notes": "Thunk-sized stub: finds index of param_3 in vector [[this+0xf8]+0x28..+0x30] (0xff if none), takes entity at [[[[this+0x100]+0x48]+0x28]+idx*8]+0x10, resolves component 0x146ce8b00 by Ne_Entity_FindComponent and clears bit 6 (&0xbf) of byte [[comp+0x58]+0x134]. Body matches the bound name; the meaning of the bit is taken from the binding. No referencing site found (self cell). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.assists_clear_tyre_temp_freeze",

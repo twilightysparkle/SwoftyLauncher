@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c41500",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_FileStream_ReadBytes(void *fs, void *buf, uint64_t size)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c43a90 (RacingPC lab re_groups/_decomp);xref:0x142c4d370",
-  "notes": "If error flag (+8) clear and FILE* [0] set, calls CRT 0x145358808(buf,size,1,fp) and sets error flag when result != 1; on success adds size to position +0x10 and returns 1. Direction (fread) inferred from the sibling 0x142c4c770 which hashes the buffer afterwards."
+  "evidence": "decomp:re/decomp/142c41500.c;xref:0x1592e766c",
+  "notes": "Bound name. If error flag (+8) is clear: when FILE* at [0] is set, calls the CRT read (0x145355e48) with (buf,size,1,fp) and sets the error flag if the result != 1; on success adds size to the position at +0x10 and returns 1, else 0. Body consistent with a file read stream. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.file_stream_read_bytes",

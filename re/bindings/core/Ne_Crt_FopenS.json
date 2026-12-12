@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x145348918",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int32_t Ne_Crt_FopenS(void **outFile, const void *name, const void *mode)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14534b2d8 (RacingPC lab re_groups/_decomp);xref:0x142c2b720",
-  "notes": "(lib) Matches CRT fopen_s shape: null out pointer sets errno 0x16 (EINVAL) and calls the invalid-parameter handler; otherwise calls 0x14534b458(name, mode, 0x80) (looks like _fsopen with _SH_SECURE), stores the result to *outFile and returns errno if it is null, else 0."
+  "evidence": "decomp:re/decomp/145348918.c;xref:0x1593b48d8",
+  "notes": "Null out-pointer gives errno 0x16 plus invalid-parameter; else *pFile = open(name, mode, 0x80) via func_0x000145348a98, errno returned when null; fopen_s with _SH_SECURE. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_fopen_s",

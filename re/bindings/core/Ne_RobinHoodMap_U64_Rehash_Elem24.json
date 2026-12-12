@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141e7c660",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_U64_Rehash_Elem24(void *map, uint64_t new_bucket_count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141e7e260 (RacingPC lab re_groups/_decomp);xref:0x141dde630",
-  "notes": "(lib) Robin-hood hash map rehash: 0x18-byte entries (u64 key + two u64), info bytes at +0x20, mask +0x30, max load 80 percent at +0x38, info inc +0x40, hash multiplier at +0x10. Allocates entries*0x19+8 via allocator +8, reinserts every old entry with shift-up, frees old storage."
+  "evidence": "decomp:re/decomp/141e7c660.c;xref:0x141dde630",
+  "notes": "Robin-hood rehash: new capacity param_2, max load 80 percent, allocs (cap+extra)*0x19+8 via allocator vt+0x10, info bytes after 0x18-byte entries, reinserts each old entry (key*multiplier hash, info-byte probing with shift-up), frees old block via allocator vt+0x38; calls the abort thunk e7e250 on info-inc underflow. Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_u64_rehash_elem24",
@@ -40,7 +40,18 @@
   "made_on_target": "0x141e7e260",
   "twin": "made on steam-26566308; the target 0x141e7e260 is KB 0x141e7c660: Ui_Release_RnDDriverUpgradeRowNodes (0x1e45a90) and Game_TitleScreenVM_OnScreenActivated (0x1e9f230) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x141e7c660",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141e7c660.c;xref:0x141e7c660",
+   "notes": "V210855 blind re-read of the body: Rehash of open-addressing hash map with 0x18-byte (24) slots, u64 key at slot start hashed by multiply/xorshift, metadata byte array, 80% load factor; moves old entries to new table."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

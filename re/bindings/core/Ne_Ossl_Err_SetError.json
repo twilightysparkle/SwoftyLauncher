@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144c839a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Ossl_Err_SetError(int lib, int reason, const char *fmt, ...)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144c86360 (RacingPC lab re_groups/_decomp);xref:0x144c5ec40,0x144c92080,0x144c921b0,0x144c922c0,0x144c92440,0x144ca4b90,0x144ca5990,0x144ca6220",
-  "notes": "OpenSSL ERR_set_error. Varargs wrapper that only forwards to the va_list variant FUN_144c86390; always called after Err_New and Err_SetDebug with (lib, reason, fmt)."
+  "evidence": "decomp:re/decomp/144c839a0.c;xref:0x1449026b0,0x144ca9112,0x144ca91ec",
+  "notes": "Body: Ne_Crt_Chkstk then a tail call to Ne_Ossl_Err_VsetError, forwarding its register args (varargs wrapper = ERR_set_error); many direct callers. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_err_set_error",

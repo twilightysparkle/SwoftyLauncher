@@ -75,6 +75,13 @@ session_points::Env make_env()
     };
     e.flow_thread = on_flow_thread;
     e.ai_site = [] {
+        char value[16] = {};
+        const DWORD size = GetEnvironmentVariableA("SWOFTY_AI_CONTROLLER_SITE", value, sizeof value);
+        if (size && size < sizeof value) {
+            const std::string site(value, size);
+            if (site == "apply" || site == "vtable")
+                return site;
+        }
         std::string site = runtime::config()["ai_controller_site"].str("vtable");
         return site == "apply" ? site : std::string("vtable");
     };

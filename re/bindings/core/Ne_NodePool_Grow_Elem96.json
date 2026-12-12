@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d5f0e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_NodePool_Grow_Elem96(void *pool)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d5fc60 (RacingPC lab re_groups/_decomp);xref:0x140cc2750,0x140d5ee00",
-  "notes": "(lib) Node pool growth: block size doubles from 4 per existing block (cap 0x4000 nodes), allocates N*0x60+8 bytes via allocator at pool+0x10 (tag 0x34), links the block into the block list at pool+0x8, threads the 0x60-byte nodes into a free list and pushes it onto the free head at pool+0x0."
+  "evidence": "decomp:re/decomp/140d5f0e0.c;xref:0x140d5f0e0",
+  "notes": "Node pool grow for 0x60-byte nodes: chunk size starts at 4 and doubles per existing chunk (max 0x2000), allocates n*0x60+8 via allocator vtable +0x10, links chunk at param_1+8, threads the free list (0xc qwords stride), aborts on failure. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.node_pool_grow_elem96",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d5fc60",
   "twin": "made on steam-26566308; the target 0x140d5fc60 is KB 0x140d5f0e0: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140cc3927 is KB 0x140cc2e67: Career_DeptEvent_GetSpawnRate (0xcc2240) and Career_DeptEvent_ParseDepartment (0xcca850) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d5f0e0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140d5f0e0.c;xref:0x140d5f0e0",
+   "notes": "V211656 Blind re-read of the decompile by an independent reader: Pool grow: allocates block of n*0x60+8 (n doubling up to 0x2000), links 96-byte nodes into free list"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

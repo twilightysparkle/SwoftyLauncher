@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140cfca40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_ThrowStdException_Thunk_140cfd500(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140cfd500 (RacingPC lab re_groups/_decomp);xref:0x140ca0fd0",
-  "notes": "(thunk) Noreturn stub: calls Ne_Std_ThrowStdException with the constant at 0x145614e38 then int3. Cold error path of a container operation in the department events config reader."
+  "evidence": "decomp:re/decomp/140cfca40.c;xref:0x159292ec8",
+  "notes": "Thunk: calls FUN_1449e1690 with constant 0x145612e38 (std exception throw) then int3. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_throw_std_exception_thunk_140cfd500",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140cfd500",
   "twin": "made on steam-26566308; the target 0x140cfd500 is KB 0x140cfca40: Game_F1os_LogLargePayload_GetActiveChallengeCareer (0xcf3e10) and Game_OnlineDocumentComponent_Create (0xd03d10) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140cfca40",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140cfca40.c;xref:0x159292ec8",
+   "notes": "V211599 Blind re-read of the decompile by an independent reader: No-return thunk: calls FUN_1449e1690 with constant &UNK_145612e38 then int3; throw-helper thunk, but 'StdException' type not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142ea6340",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "gamedb",
   "proto": "uint32_t Gdb_Read_ClampedByteFieldThenDispatch(void *self, void *node, void *arg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142ea88d0 (RacingPC lab re_groups/_decomp);xref:0x140f85aa0",
-  "notes": "Finds a child field by name (string at 0x1456381c2) in the save node; if missing returns error 0x57, if its type differs from the type desc at 0x14612bd40 returns 0x58 (both recorded in the TLS errno chain and the errno trace ring). Otherwise reads the value, clamps it to a maximum of 2, stores the byte at self+0x08 and tail-calls virtual slot +0x50(self, node, arg). Likely a save version field; Better context needed: the field name string."
+  "evidence": "decomp:re/decomp/142ea6340.c;xref:0x1592ee77c",
+  "notes": "Bound name. Looks up child field by name (Ne_StringPool_FindObjectByCStr, string 0x1456361c2); missing -> error 0x57, type mismatch against type desc 0x146129d40 -> error 0x58 (written to the TLS errno chain and errno trace ring); otherwise reads the value, clamps it to max 2, stores it as byte at this+8 and tail-dispatches via vfunc +0x50. Supports the name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "gamedb.read_clamped_byte_field_then_dispatch",

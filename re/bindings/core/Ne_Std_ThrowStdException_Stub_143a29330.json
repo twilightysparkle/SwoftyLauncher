@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143a26d60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_ThrowStdException_Stub_143a29330(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143a29330 (RacingPC lab re_groups/_decomp);xref:0x1439d4160",
-  "notes": "(lib) Noreturn cold stub: Ne_Std_ThrowStdException with message at 0x145614e38 followed by int3."
+  "evidence": "decomp:re/decomp/143a26d60.c;xref:0x159312b24",
+  "notes": "Bound name. Body is Ne_Std_ThrowStdException(message 0x145612e38) followed by int3: noreturn cold stub. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_throw_std_exception_stub_143a29330",

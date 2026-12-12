@@ -102,7 +102,7 @@ pub fn checked<'a>(
     installed.values().filter(move |m| {
         !store.is_builtin(&m.id)
             && !crate::updates::managed::is_managed(&m.id)
-            && super::source::takes_updates(m)
+            && super::source::takes_updates(store, m)
     })
 }
 

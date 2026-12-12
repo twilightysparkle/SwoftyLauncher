@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14321d560",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RobinHoodMap_InsertKey_U8Key_Elem32(void *map, uint64_t *out_index_state, const uint8_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14321faf0 (RacingPC lab re_groups/_decomp);xref:0x1431986b0,0x143198b90",
-  "notes": "(lib) Robin-hood hash map insert-or-find for a 1-byte key with 0x20-byte slots (seed +0x10, slots +0x18, info bytes +0x20, count +0x28, mask +0x30, max +0x38, info inc/shift +0x40/+0x44). Writes the slot index and a state code to out (1 found, 2 inserted into empty, 3 inserted after shifting, 0 overflow), shifting elements up and rehashing via FUN_143220120 when full. Initial allocation is 8 slots."
+  "evidence": "decomp:re/decomp/14321d560.c;xref:0x14321d560",
+  "notes": "Bound name. Hashes 1-byte key (seed +0x10, multiply, xor-shift 0x21), probes info bytes (+0x20, inc +0x40, shift +0x44), compares first byte of 0x20-byte slots (+0x18); returns found(1)/inserted(2)/shifted(3) in out+8, shifts slots on insertion, grows/rehashes via Ne_RobinHoodMap_Rehash_U8Key_Elem32_14321db90, allocates first table 0x1d6 bytes. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_insert_key_u8_key_elem32",

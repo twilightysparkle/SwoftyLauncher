@@ -300,6 +300,17 @@ pub(super) fn out_of_graphics_memory(c: &Crash) -> Option<Diagnosis> {
     if !c.on_windows || !out_of_memory(e) {
         return None;
     }
+    // A D3D allocation also needs Windows commit. Don't infer a full graphics card from
+    // E_OUTOFMEMORY alone when the last system sample shows very little headroom.
+    if let Some(percent) = super::memory::commit_percent(e).filter(|p| *p >= 90) {
+        let mut d = super::memory::windows_memory(e);
+        d.title = "F1 25 couldn't allocate memory for graphics".to_owned();
+        d.what = format!(
+            "Windows had already committed {percent}% of its memory limit at the last check. \
+             F1 25 then failed to allocate a graphics resource. Close memory-heavy apps before trying again."
+        );
+        return Some(d);
+    }
     let (causes, mut steps) = graphics_causes(e);
     steps.extend([
         "Lower Texture Quality, and the resolution if it's above your screen's, in F1 25's graphics settings."

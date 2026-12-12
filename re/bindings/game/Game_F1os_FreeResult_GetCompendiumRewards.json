@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1426d0590",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_F1os_FreeResult_GetCompendiumRewards(void *req)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1426d2910 (RacingPC lab re_groups/_decomp);xref:0x1426ce150,0x1426ce250,0x1426d0240",
-  "notes": "Same template as 0x142672850 (grep-verified, not read line by line): nulls and frees result record +0x1a8 (allocator +0x1a0) and owned objects +0x1c8 (allocator +0x1c0) and +0x1b8 (allocator +0x1b0)."
+  "evidence": "decomp:re/decomp/1426d0590.c;xref:0x1426ce150,0x1426ce250,0x1426d0240",
+  "notes": "Bound. Body read: nulls and frees result record at +0x1a8 (Game_F1os_ResultRecord_Destruct, allocator +0x1a0 vt+0x38) and owned objects +0x1c8 / +0x1b8 (virtual dtor call then allocator free). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1os_free_result_get_compendium_rewards",

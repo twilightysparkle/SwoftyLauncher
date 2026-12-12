@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140ffcc70",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint32_t Game_OnlineContract_IsEntrantOtherPlayersExpiringSeat(void *self, uint32_t entrant_id)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140ffd930 (RacingPC lab re_groups/_decomp);xref:0x141a69860,0x141a6a660",
-  "notes": "Returns 1 when only one player participates or the player list (+0x2d0..+0x2d8) is empty; returns 0 if the lead player is not in co-op. Otherwise gets the entrant list (vfunc +0x1c8 on self+0x270), finds the record matching entrant_id (id_hi/id_lo), requires Game_OnlineContractNegotiationsV_IsOtherPlayersContractEndingThi for it and then returns whether it matches the player record chosen by mode self+0x290 (1 = first, 2 = second) via Sess_Match_EntrantIdentity_Thunk. Name is a best reading of the predicate."
+  "evidence": "decomp:re/decomp/140ffcc70.c;xref:0x141a69860,0x141a6a660",
+  "notes": "Returns 1 if Game_OnlineContractNegotiationsV_IsOnlyOnePlayerParticipating or player list (+0x2d0..+0x2d8) empty; 0 if Game_OnlineContract_IsLeadPlayerParticipatingCoOp is false; else fetches the entrant list (vfunc 0x1c8 on self+0x270), finds the record matching the entrant id (param_2), requires Game_OnlineContractNegotiationsV_IsOtherPlayersContractEndingThi.. and then matches the other player's slot (+0x290 == 1/2) with Sess_Match_EntrantIdentity_Thunk. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.online_contract_is_entrant_other_players_expiring_seat",

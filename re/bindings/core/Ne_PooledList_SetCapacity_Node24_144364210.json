@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144361c40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_PooledList_SetCapacity_Node24_144364210(void *list, uint64_t capacity, uint64_t maxCapacity)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144364210 (RacingPC lab re_groups/_decomp);xref:0x14419d7a0",
-  "notes": "(lib) Same code as 0x144353d10 for another element type: pooled doubly linked list with 0x18-byte nodes, grows by chaining a new node block into the free list at +0x18, shrinks by rebuilding through a temp list (element copy FUN_144364b20, block free FUN_144364da0). Stores capacity at +0x38 and max at +0x40; returns 0 or 0xc."
+  "evidence": "decomp:re/decomp/144361c40.c;xref:0x1593287b4",
+  "notes": "Bound name. Body: resize of pooled doubly linked list with 0x18-byte nodes (alloc 0x28 block header + count*0x18 nodes chained into free list, shrink by rebuilding via temp list and Ne_PooledList_InsertBefore_U64_144362550, Ne_Alloc_FreeNodeChain_1443627d0), stores capacity at +0x38/+0x40 (param_2/param_3), ENOMEM/EINVAL errno TLS + trace ring on failure; matches the name. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.pooled_list_set_capacity_node24_144364210",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144364210",
   "twin": "made on steam-26566308; the target 0x144364210 is KB 0x144361c40: Ne_StringMap_EmplaceNode (0x434aff0) and Ne_Crt_ThrowOverflow_B (0x4385690) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144361c40",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144361c40.c;xref:0x144361c40",
+   "notes": "V212981 blind re-read of the body: Resizes a pooled list: shrinks (moves nodes to free list) or grows by allocating 0x18-byte nodes, errno 0xc/0x16 handling. Addr 361c40 differs from name suffix 144364210 (recursive calls use suffix)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

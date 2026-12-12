@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142bf5870",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_Init_IdBlockStr128Record(void *rec)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142bf7e00 (RacingPC lab re_groups/_decomp);xref:0x142c4d370",
-  "notes": "Default-constructs a 0x12a-byte record: -1/0xff sentinels at +8/+0xc, 0x3fff0000 at +0x22, vtable 0x145614e20 at +0x40 with Ne_Make_RandomIdBlock 64-byte id at +0x48 and flags +0x88 (bit 0x20000000), inline Str128 at +0x90. Same layout is embedded at the tail of the full_race_replay container (0x142c44a50). Better context needed: real type name."
+  "evidence": "decomp:re/decomp/142bf5870.c;xref:0x1592e6ebc",
+  "notes": "Default-constructs a record: sentinels -1/0xff at +8/+0xc, 0x3fff0000 at +0x22, vtable 0x145612e20 at +0x40, Ne_Make_RandomIdBlock 64-byte id block, flags bit 0x20000000 at +0x88, inline Str128 (g_Ne_InlineStr128Vtable, cap 0x80) at +0x90. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.init_id_block_str128_record",

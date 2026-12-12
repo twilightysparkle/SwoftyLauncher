@@ -12,6 +12,7 @@ pub(crate) struct Overlays {
     pub(crate) moving: Option<Moving>,
     pub(crate) found_data: Option<FoundPrompt>,
     pub(crate) email_login: Option<EmailLoginDialog>,
+    pub(crate) login_sheet: bool,
     pub(crate) dropping: bool,
     pub(crate) onboarding: Option<Onboarding>,
 }

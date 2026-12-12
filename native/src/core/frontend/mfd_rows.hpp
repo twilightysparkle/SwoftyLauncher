@@ -6,5 +6,6 @@ namespace frontend::mfd_rows {
 
 void setup();
 void tick();
+bool set_classic_wing_text(const char *text);
 
 }

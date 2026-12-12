@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x14466e2f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
   "proto": "-",
   "evidence": "decomp:re/decomp/14466e2f0.c;xref:0x1409d5361,0x1446b57fd",
-  "notes": "When flag 0x40 of param2+0x132 set: heat from |param3+0x188|*(+0x28 xor +0x30 fields), convection a+b*v+c*v^2 (coeffs +0x20/+0x24/+0x28, v from dot of vectors at +0x558), ambient + 273.15 K, updates temps at +8 and +0xc by dt; rain branch when param2+0x9f40==100. Component not proven. Bound record keeps its name."
+  "notes": "Bound. When flag 0x40 of param_2+0x132 is set: heat = |param_3+0x188|*(+0x28 xor +0x30 fields), convection from |v| with coefficients +0x20/+0x24/+0x28 at ambient+273.15 K, rain branch when param_2+0x9f40==100, integrates temps at +8 and +0xc over dt (param_4). Body matches a brake/disc temperature model; component class not proven. lane: car Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "car.wheel_update_brake_temperature",

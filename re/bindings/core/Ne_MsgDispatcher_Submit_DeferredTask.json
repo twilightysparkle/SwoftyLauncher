@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14274a600",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_MsgDispatcher_Submit_DeferredTask(void *self, void *outHandle, void *msgSharedPtr, void *callbackPair)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14274c980 (RacingPC lab re_groups/_decomp);xref:0x141f6e200",
-  "notes": "Polls three predicate lists on the message object (+0x00, +0x10, +0x30; each entry vtable +0x18) to see if all are ready. If not ready it heap-allocates a 0x40 closure (fn 0x14274e170) and queues it through 0x14274e790 on the scheduler at self+0x90; if ready it allocates a 0x38 closure (fn 0x14274d6c0) and either creates a job directly (0x142743f00 or 0x1428540b0, job counter at scheduler +0xf0) or queues via 0x14274e790. Returns a 16-byte refcounted handle in outHandle. Role of the two paths is inferred, not proven."
+  "evidence": "decomp:re/decomp/14274a600.c;xref:0x1592d82b8",
+  "notes": "Body supports name: evaluates three predicate lists (vtable+0x18 on each entry); if any not ready it heap-allocates a 0x40 closure (fn 0x14274bdf0) and queues it via Game_F1WorldOs_QueueGenericErrorOp on scheduler at self+0x90; if all ready it builds a 0x38 closure (fn 0x14274b340) plus request objects (Game_F1WorldRequest_Construct_WithCallback / Game_Unk_142851d30) and registers a pending request entry; returns a shared handle via param_2. Fixed binding name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.msg_dispatcher_submit_deferred_task",

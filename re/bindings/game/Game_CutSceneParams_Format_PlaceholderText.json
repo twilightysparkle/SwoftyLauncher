@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14248b610",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_CutSceneParams_Format_PlaceholderText(void *a1, void *outStr256, void *ctx, void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14248d210 (RacingPC lab re_groups/_decomp);xref:0x14022ce90",
-  "notes": "If src+0x10 string is empty returns an empty 0x100 inline string. Otherwise fills three placeholder slots with Game_Character_FindPlaceholderSlot (keys at 0x14578de8e, 0x145611084 with ctx+0x310, 0x1456141d2), expands the template string src+0x10 through Game_Text_AssignOrAppendRefString and copies the result (max 255 chars) into outStr256. Context from caller: lead engineer from team."
+  "evidence": "decomp:re/decomp/14248b610.c;xref:0x14022ce90",
+  "notes": "Empty source string (+0x10) gives an empty 0x100 inline string; otherwise fills three placeholder slots with Game_Character_FindPlaceholderSlot (keys UNK_14578bd5e, UNK_14560f084 from ctx+0x310, UNK_1456121d2 chosen by g_Game_Manager+0x2e8), expands the template through Game_Text_AssignOrAppendRefString and copies the result into the 0x100 inline string. Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.cut_scene_params_format_placeholder_text",

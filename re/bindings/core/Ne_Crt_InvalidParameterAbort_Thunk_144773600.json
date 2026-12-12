@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144770c40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_144773600(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144773600 (RacingPC lab re_groups/_decomp)",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort and never returns (int3 after). Cold failure path next to the node pool grower at 0x144773610."
+  "evidence": "decomp:re/decomp/144770c40.c;xref:0x144770c40",
+  "notes": "Bound name. Body: calls Ne_Crt_InvalidParameterAbort then int3 (never returns). Thunk next to node pool grower; vtable-like data cell 0x159333890 only. No referencing site found (self cell). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_144773600",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144773600",
   "twin": "made on steam-26566308; the target 0x144773600 is KB 0x144770c40: Ne_RobinHoodMap_Str_FindIndex8 (0x476e990) and Ne_HashMap_FatalStub_SkidmarksA (0x4777b10) on either side both sit 0x29c0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144770c40",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144770c40.c;xref:0x144770c40",
+   "notes": "V213451 blind re-read of the body: Calls Ne_Crt_InvalidParameterAbort then int3; pure thunk."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

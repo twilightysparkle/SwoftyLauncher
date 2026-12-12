@@ -96,6 +96,7 @@ private:
     uint32_t groups_active();
     void recompute();
     void recompute_locked();
+    bool primary_camera(uintptr_t &viewport, uintptr_t &camera, uint8_t &type) const;
     void recover_driving_view();
     Kind classify_fallback_camera(uintptr_t viewport, uintptr_t expected_camera) const;
 
@@ -111,6 +112,7 @@ private:
     uintptr_t viewport_owner_slot = 0;
     std::vector<CameraUid> trackside_camera_uids;
     bool trust_camera = false;
+    bool finish_handoff = false;
     std::atomic<int> pause_logged{0};
 };
 
@@ -202,7 +204,14 @@ void ViewState::recompute_locked()
         flags |= frontend::view::CUTSCENE;
     if (spectating)
         flags |= frontend::view::SPECTATING;
-    bool player_view = in_session && (driving || paused);
+    uint32_t finish_kind = frontend::view::UNKNOWN;
+    if (finish_handoff && in_session && !driving && !paused && !replay && !cutscene && !spectating && !is_photo) {
+        uintptr_t viewport = 0, camera = 0;
+        uint8_t type = 0;
+        if (primary_camera(viewport, camera, type))
+            finish_kind = camera_kind(type);
+    }
+    bool player_view = in_session && (driving || paused || finish_kind != frontend::view::UNKNOWN);
     if (!in_session || !(player_view || replay || cutscene || spectating || is_photo))
         flags |= frontend::view::MENU;
 
@@ -216,6 +225,8 @@ void ViewState::recompute_locked()
         kind = frontend::view::OTHER;
     } else if (replay) {
         kind = assigned_camera.kind();
+    } else if (finish_kind != frontend::view::UNKNOWN) {
+        kind = finish_kind;
     } else {
         if (h_viewport_camera)
             kind = assigned_camera.kind();
@@ -348,18 +359,27 @@ safetyhook::MidHook install(const runtime::Sig &sig, safetyhook::MidHookFn fn)
     return std::move(*h);
 }
 
+bool ViewState::primary_camera(uintptr_t &viewport, uintptr_t &camera, uint8_t &type) const
+{
+    uintptr_t owner = 0;
+    if (!h_viewport_camera || !viewport_owner_slot || !swofty::mem::read(viewport_owner_slot, owner) || !owner)
+        return false;
+
+    viewport = owner + 0x98;
+    return swofty::mem::read(viewport, camera) && swofty::mem::object_like(camera) && swofty::mem::read(viewport + 0x20, type);
+}
+
 void ViewState::recover_driving_view()
 {
-    if (!h_viewport_camera || assigned_camera.kind() != UNKNOWN)
+    if (assigned_camera.kind() != UNKNOWN)
         return;
 
-    uintptr_t owner = 0, camera = 0;
+    uintptr_t viewport = 0, camera = 0;
     uint8_t type = 0;
-    if (!viewport_owner_slot || !swofty::mem::read(viewport_owner_slot, owner) || !owner ||
-        !swofty::mem::read(owner + 0x98, camera) || !swofty::mem::object_like(camera) || !swofty::mem::read(owner + 0xb8, type))
+    if (!primary_camera(viewport, camera, type))
         return;
 
-    const Kind fallback = type == 8 ? classify_fallback_camera(owner + 0x98, camera) : OTHER;
+    const Kind fallback = type == 8 ? classify_fallback_camera(viewport, camera) : OTHER;
     if (assigned_camera.recover(type, fallback))
         swofty::log("[view] recovered %s from the current primary viewport (native type %u)", kind_text(assigned_camera.kind()),
                     unsigned(type));
@@ -389,6 +409,7 @@ void ViewState::flow(uint32_t hash, uint32_t to)
             swofty::log("[view] photo mode cleared by the replay state leaving");
         break;
     }
+    finish_handoff = frontend::view_flow::finish_camera_handoff(finish_handoff, hash, to, groups_active());
     flow_seen.store(true, std::memory_order_relaxed);
     recompute_locked();
 }

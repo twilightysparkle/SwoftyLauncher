@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142ff6d00",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RobinHoodMap_CopyConstruct_InlineStr32(void *dst, void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142ff9290 (RacingPC lab re_groups/_decomp);xref:0x142f9a8b0",
-  "notes": "(lib) Copy constructor of a robin-hood hash map (hash seed 0xc4ceb9fe1a85ec53, 80 percent load, info bytes after the slot array): allocates slots plus info bytes, memcpys the info bytes and for each used slot allocates a 0x40 node from the free list (0x142ff9500) holding an inline 32-char string (copied +0x18..+0x30) and a value at +0x38."
+  "evidence": "decomp:re/decomp/142ff6d00.c;xref:0x1592f237c",
+  "notes": "Copy ctor of robin-hood map: seed constant 0xc4ceb9fe1a85ec53, 80 percent load math (x*0x50/100), allocates slots+info bytes via allocator vcall+0x10, Ne_Crt_Memcpy of info bytes, per used slot takes a 0x40 node from the free list (Ne_NodePool_GrowChunk_Node0x40_142ff6f70) with inline 32-char string and copies 0x20 bytes plus a qword. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_copy_construct_inline_str32",

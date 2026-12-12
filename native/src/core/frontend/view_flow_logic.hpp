@@ -53,6 +53,25 @@ static_assert(TRACKED_N <= 64, "the active set is one word");
 
 constexpr uint32_t GROUP_MASK_ALL = G_DRIVING | G_PAUSE | G_REPLAY | G_CUTSCENE | G_SPECTATE | G_SESSION;
 
+// The race flow hands the live viewport to PostRaceCameraControlInhibit
+// before WinnerSequence (or the terminal swipe) takes the picture.
+constexpr bool finish_camera_handoff(bool active, uint32_t hash, uint32_t to, uint32_t groups)
+{
+    if (!(groups & G_SESSION) || (groups & (G_REPLAY | G_CUTSCENE | G_SPECTATE)))
+        return false;
+    if (hash == djb2("PostRaceCameraControlInhibit")) {
+        if (to == 1)
+            return true;
+        if (to == 0 || to == 3)
+            return false;
+    }
+    if (to == 1 || to == 2) {
+        if (hash == djb2("F1SwipeTerminal") || hash == djb2("OutroLockFrameRate") || hash == djb2("PostRaceSceneSetup"))
+            return false;
+    }
+    return active;
+}
+
 constexpr uint32_t group_of(uint32_t hash)
 {
     for (size_t i = 0; i < TRACKED_N; i++)

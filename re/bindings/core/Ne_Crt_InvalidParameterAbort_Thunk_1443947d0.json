@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144392200",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_1443947d0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1443947d0 (RacingPC lab re_groups/_decomp);xref:0x1442870c0,0x1442c1a20",
-  "notes": "(thunk) Only calls Ne_Crt_InvalidParameterAbort and then int3; no-return overflow handler for the hash map at 0x144394200."
+  "evidence": "decomp:re/decomp/144392200.c;xref:0x159329b28,0x1443929ee",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3 (swi 3); bound name kept. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_1443947d0",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1443947d0",
   "twin": "made on steam-26566308; the target 0x1443947d0 is KB 0x144392200: Ne_HashMap_Rehash_1443908e0 (0x4392eb0) and Ne_AnimClipResourceFactory_CreateResource (0x43b7e50) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144392200",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144392200.c;xref:0x144392200",
+   "notes": "V213088 blind re-read of the body: Calls Ne_Crt_InvalidParameterAbort then int3; pure abort thunk. Suffix address cannot be checked from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use swofty_core::online::multiplayer::types::{
-    Career, CareerKind, MemberStage, MemberState, Phase, RoomInfo, RoomMode, RoomSettings, SessionState,
-    SessionStep, SetCandidate, StepState,
+    Career, CareerKind, CareerMember, MemberStage, MemberState, Phase, RoomInfo, RoomMode, RoomSettings,
+    SessionState, SessionStep, SetCandidate, StepState,
 };
 use swofty_i18n::{tr, trf};
 
@@ -83,6 +83,8 @@ pub(crate) struct Careers {
     pub(super) account: Option<String>,
     /// The saved career whose season addons go into its set before its room opens.
     pub(super) preparing: Option<String>,
+    /// The career a profile's Continue in Co-op asked the page to show, marked in the list while it lists it.
+    pub(super) focus: Option<String>,
 }
 
 impl Careers {
@@ -118,6 +120,21 @@ impl Careers {
     /// Whether an answer asked for with the sign-in `token` is still this account's to take.
     pub(crate) fn is_for(&self, token: &str) -> bool {
         self.account.as_deref() == Some(token)
+    }
+
+    /// Forgets the career a profile asked to show once the careers have read without it.
+    pub(super) fn settle_focus(&mut self) {
+        let keep = match self.listing() {
+            Listing::Loading => true,
+            Listing::Careers(list) => self
+                .focus
+                .as_ref()
+                .is_some_and(|id| list.iter().any(|c| &c.career_id == id)),
+            _ => false,
+        };
+        if !keep {
+            self.focus = None;
+        }
     }
 
     /// What the page shows where its careers go: the careers once any are listed, else why there are none.
@@ -334,7 +351,7 @@ pub(crate) fn coop_room_name(player: Option<&str>) -> String {
 
 /// The other member of `career`: its partner for the player who started it, and the player who started it for
 /// its partner.
-fn partner(career: &Career) -> Option<&str> {
+pub(crate) fn partner(career: &Career) -> Option<&CareerMember> {
     if career.members.len() < 2 {
         return None;
     }
@@ -343,7 +360,7 @@ fn partner(career: &Career) -> Option<&str> {
         .iter()
         .filter(|m| (m.user_id == career.owner) != career.owned);
     match (others.next(), others.next()) {
-        (Some(one), None) => Some(one.name.as_str()),
+        (Some(one), None) => Some(one),
         _ => None,
     }
 }
@@ -351,7 +368,7 @@ fn partner(career: &Career) -> Option<&str> {
 /// Who a saved career is with: the other member, or every member when the list doesn't tell which one that is.
 pub(crate) fn career_title(career: &Career) -> String {
     if let Some(partner) = partner(career) {
-        return trf!("With {partner}", partner = partner);
+        return trf!("With {partner}", partner = partner.name);
     }
     if career.members.len() < 2 {
         return tr("No partner yet").to_owned();
@@ -363,7 +380,7 @@ pub(crate) fn career_title(career: &Career) -> String {
 /// What the delete prompt asks for `career`.
 pub(crate) fn delete_question(career: &Career) -> String {
     match partner(career) {
-        Some(partner) => trf!("Delete the career with {partner}?", partner = partner),
+        Some(partner) => trf!("Delete the career with {partner}?", partner = partner.name),
         None => tr("Delete this career?").to_owned(),
     }
 }
@@ -373,7 +390,7 @@ pub(crate) fn delete_warning(career: &Career) -> String {
     match partner(career) {
         Some(partner) => trf!(
             "Its save is deleted for you and {partner}, and can't be restored.",
-            partner = partner
+            partner = partner.name
         ),
         None => tr("Its save is deleted and can't be restored.").to_owned(),
     }

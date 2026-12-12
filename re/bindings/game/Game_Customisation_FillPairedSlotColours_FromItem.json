@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141426f50",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Customisation_FillPairedSlotColours_FromItem(void *customisation, void *item, void *record)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141427730 (RacingPC lab re_groups/_decomp);xref:0x141fdd4d0",
-  "notes": "Whole body read but the value meaning is not proven: for the two slot bytes at 0x1456e8ae8..0x1456e8ae9 it engages the optional pair at record+0x60/+0x90 (flag +0xd0, default key 0xffff0013), builds a key from item+slot via 0x141426700, looks it up in the self+0x2a8 table +800 (returns if missing), takes the default entry via +200 and g_FeTile_CustomisationSystem, reuses a matching entry from record+0x1940+slot*0x1820 if present, overwrites the first N (entry+200 +0x38) u32 values with the +8 ids of the objects at item+0x80/+0xa0/+0xc0/+0xe0[slot], inserts via 0x1426abc00 and writes record+0x70+slot*0x30. Context from caller: called right after Game_Customisation_PickRandomEligibleItem under feature flag DAT_146066624 bit 1 in all callers, before the record is passed to Ent_EntrantsSystem_ReplaceVehicleCustomisation. Better context needed: whether the four per-slot ids are colours (the Colours noun is inferred) and what the two slot bytes are. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/141426f50.c;xref:0x141fdd4d0",
+  "notes": "Body loops over the two slot bytes 0x1456e69c8..69ca: sets default optional pair (+0x60/+0x90, key 0xffff0013, flag +0xd0), gets Game_Customisation_GetDriverNumberId, looks the item up in self+0x2a8 table +800 (vt+8), copies up to 4 colour ids (item +0x38 count) from param_2 +0x80/+0xa0/+0xc0/+0xe0 slots, and stores via Game_Upsert_CustomisationEntry_ById into param_3 (+0x1940, stride 0x1820, +0x78/+0x88). Matches name; bound. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.customisation_fill_paired_slot_colours_from_item",

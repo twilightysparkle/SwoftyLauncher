@@ -980,7 +980,7 @@ mod tests {
         };
         assert_eq!(
             serde_json::to_value(&race).unwrap(),
-            json!({"name": "Sunday league", "public": true, "max_members": 20, "category": "f1-2026"}),
+            json!({"name": "Sunday league", "public": true, "max_members": 10, "category": "f1-2026"}),
             "a module from before career rooms reads these settings"
         );
         let new = RoomSettings::career(Some("Co-op".into()), None);

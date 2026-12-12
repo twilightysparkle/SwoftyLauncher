@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435e7a80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_FindOrInsertSlot_ByteKey_B(void *map, uint64_t *out_slot_status, uint8_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435ea010 (RacingPC lab re_groups/_decomp);xref:0x143541110",
-  "notes": "(lib) Second instantiation of the robin-hood find-or-insert for a 1-byte key, identical to 0x1435e9240 except that growth goes through FUN_1435ea6d0."
+  "evidence": "decomp:re/decomp/1435e7a80.c;xref:0x159305870",
+  "notes": "Twin of the ByteKey_A robin-hood find-or-insert (same 1-byte key hash, probe, shift-up insert, 80 percent load) except growth calls Ne_RobinHoodMap_Rehash_KeyU8_1435e8140. Read on its own body; matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_find_or_insert_slot_byte_key_b",

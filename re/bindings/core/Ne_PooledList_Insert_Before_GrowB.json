@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1444e63b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int32_t Ne_PooledList_Insert_Before_GrowB(void *list, void *posNode, void **value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1444e8980 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Inserts one 8-byte value before posNode in a pooled doubly linked list. When size +0x30 equals capacity +0x38 it grows by 1.5x (clamped to max +0x40, errno 0xc when full) through 0x1444e8c20 and re-finds the position by index, then takes a node from the free list +0x18, links it and increments size."
+  "evidence": "decomp:re/decomp/1444e63b0.c;xref:0x15932dd28",
+  "notes": "Bound name. Body: if size(+0x30)==capacity(+0x38) grows 1.5x clamped to max (+0x40, errno 0xc when exceeded) via Ne_PooledList_SetCapacity_Ptr_B, re-finds position by index, then pops a node from free list +0x18, stores 8-byte value, links before param_2 and increments size. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.pooled_list_insert_before_grow_b",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1444e8980",
   "twin": "made on steam-26566308; the target 0x1444e8980 is KB 0x1444e63b0: Ne_WorldLayerModule_DeregisterLayer (0x44c1810) and Ne_HashMap_EmplaceNode (0x44ebe20) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1444e63b0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1444e63b0.c;xref:0x1444e63b0",
+   "notes": "V213322 blind re-read of the body: If size==limit grows capacity by 1.5x (min size+1, capped by max) via SetCapacity_Ptr_B, ENOMEM trace on overflow; then inserts node from free list before param_2 with value *param_3."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -14,18 +14,40 @@ use super::tracks::{Tracks, record_ui_lists};
 use super::{Built, GVDB, Pipeline, picture, registry};
 use crate::activation::handling::{self, HandlingMap};
 use crate::activation::ui::{Lists, MapUi, stamp as ui_stamp};
-use crate::addons::builtin::loader_dir;
+use crate::addons::builtin::{CORE_ID, loader_dir};
 use crate::addons::registry::Registry;
-use crate::addons::settings::SessionMod;
+use crate::addons::settings::{SessionMod, SessionSettings};
 use crate::asset::{AssetOp, ItemOp};
 use crate::content::runtime_assets::Runtime;
 use crate::content::shaders::BuildFiles;
 use crate::game_folder::baseline::sha256_file;
+use crate::manifest::{HudMfdRow, MfdRowIcon, MfdRowPage};
 use crate::online::multiplayer::fingerprint;
 use crate::row_ids::Overrides;
 use crate::stdlib::deps::Std;
 use crate::ui::{ERPS as MENU_ERPS, READS as MENU_READS, ui_file};
 use crate::{Result, io_err};
+
+// Give the two season packs one shared row. Leave it to the standalone add-on if that is still enabled.
+fn classic_front_wing_row(session: &mut SessionSettings) {
+    let enabled = |id| session.addons.iter().any(|a| a.enabled && a.id == id);
+    if enabled("majorpayne8779.classic-front-wing")
+        || !(enabled("swofty.swofty-seasons-2009") || enabled("swofty.swofty-seasons-2010"))
+    {
+        return;
+    }
+    if let Some(core) = session.addons.iter_mut().find(|a| a.enabled && a.id == CORE_ID) {
+        core.mfd_rows.push(HudMfdRow {
+            id: "classic_front_wing".into(),
+            page: MfdRowPage::CarSettings,
+            label: "FRONT WING".into(),
+            values: vec!["NOT AVAILABLE".into()],
+            default: 0,
+            read_only: false,
+            icon: Some(MfdRowIcon::Downforce),
+        });
+    }
+}
 
 /// Everything a build reads besides its ops, which its build hash is the digest of along with them.
 pub(super) struct Inputs {
@@ -220,6 +242,9 @@ impl Inputs {
             true => store.session_settings_on(p, copy)?,
             false => store.session_settings_on(&store.profile(profile)?, copy)?,
         };
+        if copy == crate::install::Source::Steam && game.identity.build_id == "26566308" {
+            classic_front_wing_row(&mut session);
+        }
         session.set_maps(
             fitted
                 .kept
@@ -399,5 +424,44 @@ mod careers_stamp_tests {
     #[test]
     fn a_file_that_isnt_json_is_stamped_by_its_bytes() {
         assert_ne!(stamp_of("not json"), stamp_of("not json!"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::manifest::AddonManifest;
+    use crate::profile::Profile;
+
+    #[test]
+    fn classic_front_wing_has_one_row_for_both_seasons_and_defers_to_the_standalone_addon() {
+        let shared = "majorpayne8779.classic-front-wing";
+        let years = ["swofty.swofty-seasons-2009", "swofty.swofty-seasons-2010"];
+        let mut installed = BTreeMap::from([(CORE_ID.to_owned(), crate::addons::builtin::core_manifest())]);
+        for id in years.into_iter().chain([shared]) {
+            let manifest = AddonManifest::parse(&format!(
+                r#"{{"schema_version":1,"id":"{id}","name":"Wing test","version":"1.0.0","author":"Swofty","compat":{{"game":"f1_25"}}}}"#
+            ))
+            .unwrap();
+            installed.insert(id.to_owned(), manifest);
+        }
+        let count = |profile: &Profile| {
+            let mut session = SessionSettings::build(profile, &installed, None).unwrap();
+            classic_front_wing_row(&mut session);
+            session
+                .addons
+                .iter()
+                .flat_map(|addon| &addon.mfd_rows)
+                .filter(|row| row.id == "classic_front_wing")
+                .count()
+        };
+        let mut profile = Profile::new("classic-wing");
+        assert_eq!(count(&profile), 0);
+        for id in years {
+            profile.set_enabled(id, true).unwrap();
+            assert_eq!(count(&profile), 1);
+        }
+        profile.set_enabled(shared, true).unwrap();
+        assert_eq!(count(&profile), 0);
     }
 }

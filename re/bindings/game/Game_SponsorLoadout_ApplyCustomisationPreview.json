@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1416c8280",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_SponsorLoadout_ApplyCustomisationPreview(void *self, uint32_t key, void *arg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1416c9870 (RacingPC lab re_groups/_decomp);xref:0x141ff3ba0",
-  "notes": "Builds a temporary list of vehicle customisations (0x68a0 bytes each) with FUN_1416c8ce0(key, arg); if the list is non-empty takes a name string (0x1416c8700), copies the first customisation with Game_VehicleCustomisation_Copy and passes the bundle to the object at self +0x18 via 0x1428e8730, then destroys all temporaries."
+  "evidence": "decomp:re/decomp/1416c8280.c;xref:0x1592aee58",
+  "notes": "Builds vehicle customisation list (Game_SponsorLoadout_BuildVehicleCustomisation, 0x68a0 byte elements), copies first with Game_VehicleCustomisation_Copy, hands bundle to object at this+0x18 and destroys temporaries. Bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.sponsor_loadout_apply_customisation_preview",

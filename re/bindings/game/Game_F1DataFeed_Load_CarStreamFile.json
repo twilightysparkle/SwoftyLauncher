@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142c1c090",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_F1DataFeed_Load_CarStreamFile(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142c1e620 (RacingPC lab re_groups/_decomp);xref:0x142c2b720",
-  "notes": "Returns when car index self+0x19bc is negative. Builds a directory string with snprintf, stores a timestamp (QueryPerformanceCounter) at +0x1698, formats a per-car file path using the entry (+0x88)+0x28[idx] field +0x78, opens it (wide path), reads the whole file (seek end, tell, alloc via self+0x10, read, close; errno 2 trace when open fails). Splits by newline and sscanf-parses each line into a 0x60-byte record {line index, 8 floats, 2 more values, default 1.0} appended to the vector at +0x1758, then builds an index object at +0x1770 over pointers to all records (FUN_142c3dc30). Hook point to inspect or replace recorded real-car stream data."
+  "evidence": "decomp:re/decomp/142c1c090.c;xref:0x1592e73e4",
+  "notes": "Builds a directory path with Ne_Crt_Snprintf, converts to wide (Ne_String_Utf8ToWide), opens per-car file, fseek end/start to read the whole file, parses entries with sscanf-like func and builds a kd-tree via Game_F1DataFeed_Build_KdTreeNode, calls Game_F1DataFeed_Get_CarStreamFileWriteTime. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1_data_feed_load_car_stream_file",

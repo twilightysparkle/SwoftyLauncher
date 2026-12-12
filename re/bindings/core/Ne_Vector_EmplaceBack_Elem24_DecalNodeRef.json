@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1411184b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_Vector_EmplaceBack_Elem24_DecalNodeRef(void *vec, void *ref, uint32_t *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141118af0 (RacingPC lab re_groups/_decomp);xref:0x1416d3d80",
-  "notes": "(lib) std::vector emplace_back for 24-byte elements {vtbl k_Game_DecalNodePrefixPtr, uint32 id copied from ref+8, uint32 value}. Grows 1.5x with element-wise copy and frees the old buffer. Returns 0."
+  "evidence": "decomp:re/decomp/1411184b0.c;xref:0x1416d3d80",
+  "notes": "Bound name. Body matches: 24-byte elements with vtable k_Game_DecalNodePrefixPtr, id copied from ref+8, value from param_3; 1.5x growth, element-wise copy, frees old buffer. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_emplace_back_elem24_decal_node_ref",
@@ -39,7 +39,18 @@
   "made_on_target": "0x141118af0",
   "twin": "made on steam-26566308; the target 0x141118af0 is KB 0x1411184b0: Gdb_Load_SponsorSlotDefinitions (0x1118000) and Career_Sponsors_SerialiseLoyaltyTrack (0x1119430) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1411184b0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1411184b0.c;xref:0x1411184b0",
+   "notes": "V210226 blind re-read of the body: Vector emplace_back with 0x18-byte elements (growth 1.5x, copy-construct with vtable k_Game_DecalNodePrefixPtr, u32 field at +8 and +0x10); matches DecalNodeRef."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

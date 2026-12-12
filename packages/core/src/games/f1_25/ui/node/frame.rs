@@ -18,6 +18,7 @@ pub struct Frame {
     pub back: Node,
     pub watchdog: Node,
     pub seconds: f32,
+    pub before_focus: Vec<Node>,
 }
 
 pub struct FrameSources<'a> {
@@ -73,6 +74,7 @@ pub fn frame(sname: &str, src: &FrameSources, tooltip_names: &[&str]) -> Result<
         back,
         watchdog,
         seconds: 10.0,
+        before_focus: Vec::new(),
     })
 }
 
@@ -87,6 +89,9 @@ pub fn finish(mut scr: Node, fr: Frame, mut kids: Vec<Node>, first_focus: &str) 
         "opened_screen",
         &[("duration", Attr::F32(fr.seconds))],
     );
+    let mut opened = vec![reset];
+    opened.extend(fr.before_focus);
+    opened.push(sig(&focus, "focus", "opened_screen"));
     let Frame {
         mut action,
         audio,
@@ -97,10 +102,7 @@ pub fn finish(mut scr: Node, fr: Frame, mut kids: Vec<Node>, first_focus: &str) 
         ..
     } = fr;
     *action.slot_mut(EVENTS)? = vec![
-        event(
-            "opened_screen",
-            vec![reset, sig(&focus, "focus", "opened_screen")],
-        ),
+        event("opened_screen", opened),
         event(
             "finishedTranIn",
             vec![

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1416884d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_Vector_EmplaceBack_Elem48_IdStrStrTriple(void *vec, uint32_t *id, char **cstr, void **str, uint64_t *triple)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141689ac0 (RacingPC lab re_groups/_decomp);xref:0x141ffa710",
-  "notes": "(lib) Same 48-byte element vector as 0x1416d60b0 but the last three qwords (+0x18,+0x20,+0x28) are copied from a 24-byte argument: {uint32 id, NeStr from C string, NeStr copy, 3 qwords}. Grows 1.5x and releases old elements. Returns 0."
+  "evidence": "decomp:re/decomp/1416884d0.c;xref:0x1592ae7b0",
+  "notes": "Bound name. Body: 48-byte element vector emplace_back, grows 1.5x, copy-constructs old elements with refcount +1, builds NeStr from C string, copies three qwords from param_5. Consistent. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_emplace_back_elem48_id_str_str_triple",
@@ -40,7 +40,18 @@
   "made_on_target": "0x141689ac0",
   "twin": "made on steam-26566308; the target 0x141689ac0 is KB 0x1416884d0: Vm_SponsorCard_SetAmountDisplayNegative (0x1684eb0) and Ui_Get_AcclaimIsIncreasing (0x1696000) on either side both sit 0x15f0 above their KB addresses; the match 0x141ffb296 is KB 0x141ff9696: Ui_MyTeamDecalEditor_Page (0x1ff64f0) and Game_CarDecals_BuildList (0x2001470) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1416884d0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1416884d0.c;xref:0x1416884d0",
+   "notes": "V210725 blind re-read of the body: Vector emplace_back with 48-byte elements (u32 id, two refcounted strings, 24-byte payload copied from param_5); realloc growth 1.5x, copy and destroy old."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

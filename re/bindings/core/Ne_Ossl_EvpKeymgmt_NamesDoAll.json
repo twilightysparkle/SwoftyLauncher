@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144d9cdf0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_Ossl_EvpKeymgmt_NamesDoAll(void *keymgmt, void (*fn)(const char *, void *), void *data)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144d9f7b0 (RacingPC lab re_groups/_decomp);xref:0x144da8fb0,0x144f46000",
-  "notes": "OpenSSL EVP_*_names_do_all pattern: returns 1 if provider (+0x18) is null, else walks the libctx namemap for name_id (+0x4) under its lock, collects names into a temp array and calls fn(name,data) for each. Context from caller: encoder/decoder setup for pkey, so the object is most likely an EVP_KEYMGMT."
+  "evidence": "decomp:re/decomp/144d9cdf0.c;xref:0x144da6707,0x144c8ee7c",
+  "notes": "Returns 1 if provider +0x18 null; otherwise read-locks namemap (via Namemap_Stored), mallocs name array, LHash_DoAll collects names for name_id (+4), unlocks, calls fn(name,data) per name, frees array (core_namemap.c lines 0x9e/0xaa). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_evp_keymgmt_names_do_all",

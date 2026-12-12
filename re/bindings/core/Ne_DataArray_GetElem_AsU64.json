@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d44d30",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_DataArray_GetElem_AsU64(void *arr, uint64_t index, uint64_t *out)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d458b0 (RacingPC lab re_groups/_decomp);xref:0x14245ab20",
-  "notes": "(lib) Typed element read from a data-document array (ptr table +0x08, u16 count +0x10). Returns 0x22 if index out of range, 0x57 if the element is null, 0x58 if its type descriptor differs from the one at 0x14612bf18, else copies the 8-byte value (vcall +0x30) to *out and returns 0. Errors go through the TLS errno/trace ring."
+  "evidence": "decomp:re/decomp/140d44d30.c;xref:0x140d44d30",
+  "notes": "Reads element index of a data array (ptr table +8, u16 count +0x10): 0x22 out of range, 0x57 null, 0x58 if type descriptor differs from the one at DAT_146129f18, else copies 8-byte value (vcall +0x30) to out and returns 0; errors logged to TLS errno list and trace ring. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.data_array_get_elem_as_u64",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140d458b0",
   "twin": "made on steam-26566308; the target 0x140d458b0 is KB 0x140d44d30: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d44d30",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140d44d30.c;xref:0x140d44d30",
+   "notes": "V211620 Blind re-read of the decompile by an independent reader: Bounds-checks index against ushort count, vcalls type id of slot object, compares to global type; on match copies the 8-byte value to out param, else errno 0x57/0x58/0x22 with trace ring."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

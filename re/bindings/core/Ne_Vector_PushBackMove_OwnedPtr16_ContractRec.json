@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d75820",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_PushBackMove_OwnedPtr16_ContractRec(void *vec, void *elem)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d763a0 (RacingPC lab re_groups/_decomp);xref:0x140d73c40,0x140d79500",
-  "notes": "(lib) Vector push_back by move for 16-byte {allocator, owned ptr} elements with 1.5x growth. On reallocation destroys old elements: the owned object has an inner vector at +0x28..+0x38 of owned pairs and an owned ptr at +0x18."
+  "evidence": "decomp:re/decomp/140d75820.c;xref:0x140d75820",
+  "notes": "Vector push_back of 16-byte elements (ptr, owned ptr): grows 1.5x via allocator vtable +0x18, moves elements nulling the source second member, destroys old elements (each owns a vector of pairs at +0x28 and a buffer at +0x10) and frees the old buffer via vtable +0x38; else appends in place. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_push_back_move_owned_ptr16_contract_rec",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d763a0",
   "twin": "made on steam-26566308; the target 0x140d763a0 is KB 0x140d75820: Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) and Career_Build_DriverContract (0xd7a950) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d75820",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d75820.c;xref:0x140d75820",
+   "notes": "V211674 Blind re-read of the decompile by an independent reader: Vector push_back with move of 16-byte (ptr,owner) elements and 1.5x growth; on realloc destroys old elements with record-specific cleanup of inner vector; ContractRec qualifier not provable"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144da5620",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "int Ne_Ossl_EncoderCtx_SetConstruct(void *ctx, void *construct)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144da7fe0 (RacingPC lab re_groups/_decomp);xref:0x144da8fb0",
-  "notes": "OpenSSL OSSL_ENCODER_CTX setter: stores arg at ctx+0x20 and returns 1; null ctx raises ERR lib 0x3b reason 0xc0102 (passed null) at line 0x14a. Field name (construct) inferred from OpenSSL struct order."
+  "evidence": "decomp:re/decomp/144da5620.c;xref:0x159374b7c,0x144da67d5",
+  "notes": "BOUND NAME: stores arg at ctx+0x20 (construct callback), null ctx error at encoder_lib.c line 0x14a; matches the name. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_encoder_ctx_set_construct",

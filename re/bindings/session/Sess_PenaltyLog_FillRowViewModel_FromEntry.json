@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141901070",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "void Sess_PenaltyLog_FillRowViewModel_FromEntry(void *self, void *rowVm, void *logEntry, void *entrantList)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141902850 (RacingPC lab re_groups/_decomp)",
-  "notes": "Fills one penalty/incident log row view-model: finds local player (and P2 for splitscreen) in entrantList (+8..+0x10, 0x88 stride) and the offending entrant by index logEntry+8, sets bool nodes, time string from logEntry+0x24 seconds, driver name/team name/badge path (Team_Format_RenderBadgePath), platform icon, lap text from logEntry+0x10, then Sess_PenaltyLog_FormatInfringementText (type logEntry+0xA, other car logEntry+0xB) and Sess_PenaltyLog_FormatPenaltyText (type logEntry+9, args +0xC/+0x18). Strings: #overrides.player_select.results_icons[p1_result_indicator]/[p2_result_indicator], #overrides.icons.session_crossplay_platform.icon_platforms_generic_console, {o:mixed}%s{/o}. Good hook to read or rewrite stewards log entries; no KB caller listed so the owning class is inferred from callees."
+  "evidence": "decomp:re/decomp/141901070.c;xref:0x1592b3b44",
+  "notes": "Bound name. Body walks the entrant list (stride 0x88) with Sess_Match_EntrantIdentity_Thunk to find the local player and the offending entrant (log entry +8), sets Vm_NodeSet_Bool/String nodes, formats time via Ne_Time_BreakDownMicroseconds from entry+0x24, badge path via Team_Format_RenderBadgePath, and calls Sess_PenaltyLog_FormatInfringementText / Sess_PenaltyLog_FormatPenaltyText into holders +0x1c0/+0x1e0/+0x200. Fits a penalty log row view-model fill. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.penalty_log_fill_row_view_model_from_entry",

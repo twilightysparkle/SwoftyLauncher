@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14530ca90",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Deque_PushBack_Ptr_Blk2(void *deque, void **value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14530f450 (RacingPC lab re_groups/_decomp);xref:0x14530eba0",
-  "notes": "(lib) MSVC std::deque<T*>::push_back with 2 elements per 0x10-byte block: grows the block map when full, allocates the block if missing, stores *value and increments size +0x20."
+  "evidence": "decomp:re/decomp/14530ca90.c;xref:0x1593b2550",
+  "notes": "Grows map when needed (Ne_Deque_GrowMap_Ptr8), masks offset, allocates a 0x10-byte block when the slot is empty, stores *value at element index (offset+size)&1 of block (offset+size)>>1 and increments size +0x20. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.deque_push_back_ptr_blk2",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14345ade0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Vfx_Build_NodeTree_14345d360(void *self, void *allocator, uint32_t id)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14345d360 (RacingPC lab re_groups/_decomp);xref:0x1433893d0",
-  "notes": "Same pattern as 0x14345b690 with a different tree shape: node slots at self+0x40..+0x60, id at +0x34, +0x38=-1, static u16 offset table at DAT_1460fa2fe.. initialised once. Context from caller: tyre kickup VFX."
+  "evidence": "decomp:re/decomp/14345ade0.c;xref:0x1433893d0,0x159301d60",
+  "notes": "Bound name. Same node-tree constructor with a different shape: slots self+0x40..+0x60, id at +0x34, +0x38 = -1, one-time static u16 offset table at 0x1460f82fe..0x1460f8346. Supports the name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.vfx_build_node_tree_14345d360",

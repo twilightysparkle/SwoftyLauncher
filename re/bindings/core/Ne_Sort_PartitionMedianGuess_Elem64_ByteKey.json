@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1424e4710",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_PartitionMedianGuess_Elem64_ByteKey(void **out_pair, uint8_t *first, uint8_t *last)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1424e6310 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::sort helper (_Partition_by_median_guess_unchecked) for 0x40-byte elements ordered by their first byte: median-of-3 (ninther when range > 0xA00 bytes / 40 elems), then three-way partition with whole-element 64-byte swaps; writes the [equal_begin, equal_end) pointer pair to out_pair. No game semantics visible. Better context needed: the caller would tell which 64-byte record with a uint8 sort key is being sorted."
+  "evidence": "decomp:re/decomp/1424e4710.c;xref:0x1592ce8bc",
+  "notes": "Body read: median-of-3 over first/mid/last 0x40-byte elements comparing first byte (ninther when range > 0xa00 bytes), with whole-element 64-byte swaps. Partition helper of the Elem64 introsort. Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_partition_median_guess_elem64_byte_key",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1424e6310",
   "twin": "made on steam-26566308; the target 0x1424e6310 is KB 0x1424e4710: Game_MessageBus_PostEntrantChangeEnd (0x24e4b00) and Sess_SortEntrantsByGarageOrder (0x24e9250) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1424e4710",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1424e4710.c;xref:0x1424e4710",
+   "notes": "V210996 blind re-read of the body: Median-of-3/ninther pivot selection (ninther for >0xa01 bytes) then three-way partition of 64-byte elements by first byte, returns equal-range bounds via param_1 (MSVC median-guess partition)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

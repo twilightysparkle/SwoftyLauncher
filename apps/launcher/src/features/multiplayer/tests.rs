@@ -82,6 +82,7 @@ fn room(members: u32, max: u32, digest: Option<&str>) -> RoomSummary {
             ..RoomAddons::default()
         }),
         created_at: 0,
+        players: Vec::new(),
     }
 }
 
@@ -388,6 +389,17 @@ fn a_poll_already_running_is_not_due_again() {
 }
 
 #[test]
+fn a_previewed_room_list_is_never_polled_over() {
+    let now = Instant::now();
+    let mut lobby = Lobby {
+        rooms_previewed: true,
+        ..Lobby::default()
+    };
+    lobby.refresh();
+    assert!(!lobby.rooms_due(now));
+}
+
+#[test]
 fn a_game_read_reports_a_change_only_when_the_status_moved() {
     let now = Instant::now();
     let mut lobby = Lobby {
@@ -456,7 +468,7 @@ fn a_room_offers_every_size_from_two_to_twenty_four_and_starts_at_the_servers_de
     assert_eq!(sizes.last(), Some(&24));
     assert_eq!(sizes.len(), 23);
     let default = RoomSettings::default().max_members;
-    assert_eq!(default, 20, "the room server's default size");
+    assert_eq!(default, 10, "the room server's default size");
     assert!(room_sizes().contains(&default));
 }
 
@@ -467,9 +479,14 @@ fn the_create_form_names_the_room_after_the_player() {
 }
 
 #[test]
-fn the_ad_banner_gives_way_to_the_create_form() {
-    assert!(shows_ad(false));
-    assert!(!shows_ad(true), "the form's players menu would open under the ad");
+fn the_ad_banner_gives_way_to_the_create_form_and_leave_screen() {
+    assert!(shows_ad(false, false));
+    assert!(
+        !shows_ad(true, false),
+        "the form's players menu would open under the ad"
+    );
+    assert!(!shows_ad(false, true), "the banner would cover the leave screen");
+    assert!(!shows_ad(true, true));
 }
 
 fn step(id: &str, state: &str) -> SessionStep {
@@ -1025,9 +1042,14 @@ mod room_fit {
 
     use swofty_core::online::multiplayer::matching::{Blocker, Unlisted};
 
-    use super::super::fix::{ADDONS_MISSING, FixFailure, FixView, RoomFix, SETTLE, missing_addons, patch};
+    use swofty_core::online::multiplayer::types::LaunchAsk;
+
+    use super::super::fix::{
+        ADDONS_MISSING, ASK_WAIT, FixFailure, FixView, Handed, NAMED_ASK_WAIT, RoomFix, SETTLE,
+        missing_addons, patch,
+    };
     use super::super::model::{Fit, Mark, OwnPrint, StepCard, join_steps, room_fit, room_tiles};
-    use super::{room, stepped};
+    use super::{room, session, stepped};
 
     fn sha(c: char) -> String {
         c.to_string().repeat(64)
@@ -1221,13 +1243,29 @@ mod room_fit {
     }
 
     #[test]
+    fn leaving_cancels_the_old_match_even_on_rejoining_the_same_host() {
+        use super::super::fix::MatchJob;
+
+        let mut room = RoomFix::default();
+        let old = MatchJob::new(&room.begin("host"));
+        assert!(room.owns(&old));
+        room = RoomFix::default();
+        let new = MatchJob::new(&room.begin("host"));
+        assert!(old.current().is_err());
+        assert!(!room.owns(&old));
+        assert!(new.current().is_ok());
+        assert!(room.owns(&new));
+        assert!(room.holds(Some("host"), None, Instant::now()));
+    }
+
+    #[test]
     fn the_room_launch_waits_for_the_match_and_a_failure_waits_for_retry() {
         let t0 = Instant::now();
         let mut fix = RoomFix::default();
         let host = print("sha256:h1");
-        assert!(!fix.holds(None, t0), "an older module sends no host print");
+        assert!(!fix.holds(None, None, t0), "an older module sends no host print");
         assert!(!fix.due(None, false));
-        assert!(fix.holds(Some(host.digest.as_str()), t0));
+        assert!(fix.holds(Some(host.digest.as_str()), None, t0));
         assert!(fix.due(Some(host.digest.as_str()), false));
         assert!(
             !fix.due(Some(host.digest.as_str()), true),
@@ -1254,7 +1292,7 @@ mod room_fit {
             )),
             t0,
         );
-        assert!(fix.holds(Some(host.digest.as_str()), t0 + SETTLE));
+        assert!(fix.holds(Some(host.digest.as_str()), None, t0 + SETTLE));
         assert!(
             !fix.due(Some(host.digest.as_str()), false),
             "a failure waits for Retry"
@@ -1269,18 +1307,122 @@ mod room_fit {
         assert!(!fix.retry());
         assert!(fix.due(Some(host.digest.as_str()), false));
         fix.begin(&host.digest);
-        fix.finish(Ok(()), t0);
+        fix.finish(Ok(Handed::default()), t0);
         assert!(
-            fix.holds(Some(host.digest.as_str()), t0),
+            fix.holds(Some(host.digest.as_str()), None, t0),
             "the session takes the room profile first"
         );
-        assert!(!fix.holds(Some(host.digest.as_str()), t0 + SETTLE));
+        assert!(!fix.holds(Some(host.digest.as_str()), None, t0 + SETTLE));
         assert!(
-            fix.holds(Some("sha256:h2"), t0 + Duration::from_secs(5)),
+            fix.holds(Some("sha256:h2"), None, t0 + Duration::from_secs(5)),
             "the host changed"
         );
         assert!(fix.due(Some("sha256:h2"), false));
         assert_eq!(fix.view(), None, "nothing to show once it is done");
+    }
+
+    fn ask(seq: u32, local: Option<&str>) -> LaunchAsk {
+        LaunchAsk {
+            seq,
+            row_ids: None,
+            id_addons: 0,
+            setting_addons: 0,
+            restart: true,
+            why: String::new(),
+            direct_start: String::new(),
+            profile: None,
+            local: local.map(str::to_owned),
+        }
+    }
+
+    fn matched(digest: &str, handed: Handed, at: Instant) -> RoomFix {
+        let mut fix = RoomFix::default();
+        fix.begin(digest);
+        fix.finish(Ok(handed), at);
+        fix
+    }
+
+    #[test]
+    fn a_joiners_launch_waits_for_the_match_once_the_session_has_the_hosts_print() {
+        let t0 = Instant::now();
+        let fix = RoomFix::default();
+        let joiner = session(Phase::Connecting("joining".into()), false);
+        let host = print("sha256:h1");
+        assert!(
+            fix.waits(&joiner, Some(&host), &ask(1, None), t0),
+            "the ask the session made with the host's print waits for the match"
+        );
+        assert!(!fix.waits(&joiner, None, &ask(1, None), t0), "no host print yet");
+        let hosting = session(Phase::Connecting("creating".into()), true);
+        assert!(
+            !fix.waits(&hosting, Some(&host), &ask(1, None), t0),
+            "the host matches nobody"
+        );
+        let fix = matched(&host.digest, Handed::default(), t0);
+        assert!(!fix.waits(&joiner, Some(&host), &ask(1, None), t0 + SETTLE));
+        assert!(
+            fix.waits(&joiner, Some(&print("sha256:h2")), &ask(1, None), t0 + SETTLE),
+            "a match for another host print doesn't count"
+        );
+    }
+
+    #[test]
+    fn the_launch_after_the_match_waits_for_an_ask_from_the_room_profiles_fingerprint() {
+        let t0 = Instant::now();
+        let host = print("sha256:h1");
+        let key = Some(host.digest.as_str());
+        let handed = Handed {
+            print: "room".into(),
+            out: Some(4),
+        };
+        let mut fix = matched(&host.digest, handed, t0);
+        let before = ask(4, Some("library"));
+        assert!(fix.holds(key, Some(&before), t0 + SETTLE));
+        assert!(fix.holds(key, Some(&before), t0 + NAMED_ASK_WAIT - Duration::from_millis(1)));
+        assert!(
+            !fix.holds(key, Some(&before), t0 + NAMED_ASK_WAIT),
+            "it can't wait forever on a session that never asks again"
+        );
+        let after = ask(5, Some("room"));
+        assert!(
+            fix.holds(key, Some(&after), t0),
+            "the session takes the room profile first"
+        );
+        assert!(!fix.holds(key, Some(&after), t0 + SETTLE));
+        fix.took();
+        assert!(
+            !fix.holds(key, Some(&ask(6, Some("game"))), t0 + SETTLE),
+            "a later ask comes from the game the launch started"
+        );
+    }
+
+    #[test]
+    fn an_ask_that_names_no_fingerprint_waits_a_while_for_the_session_to_ask_again() {
+        let t0 = Instant::now();
+        let host = print("sha256:h1");
+        let key = Some(host.digest.as_str());
+        let handed = Handed {
+            print: "room".into(),
+            out: Some(4),
+        };
+        let fix = matched(&host.digest, handed, t0);
+        assert!(
+            fix.holds(key, Some(&ask(4, None)), t0 + SETTLE),
+            "the ask out during the match"
+        );
+        assert!(
+            !fix.holds(key, Some(&ask(4, None)), t0 + ASK_WAIT),
+            "nothing changed for it to ask again"
+        );
+        assert!(
+            !fix.holds(key, Some(&ask(5, None)), t0 + SETTLE),
+            "asked again after the match"
+        );
+        let fix = matched(&host.digest, Handed::default(), t0);
+        assert!(
+            !fix.holds(key, Some(&ask(1, None)), t0 + SETTLE),
+            "no ask was out during the match"
+        );
     }
 
     #[test]
@@ -1726,6 +1868,29 @@ mod career {
     }
 
     #[test]
+    fn a_profiles_career_stays_marked_while_the_list_has_it() {
+        let mut c = Careers {
+            focus: Some("4411".into()),
+            ..Careers::default()
+        };
+        c.settle_focus();
+        assert_eq!(c.focus.as_deref(), Some("4411"), "kept while the careers read");
+        c.took(Ok(vec![joined("4411", &[("u1", "Ana")])]), Instant::now());
+        c.settle_focus();
+        assert_eq!(c.focus.as_deref(), Some("4411"), "listed");
+        c.focus = Some("9999".into());
+        c.settle_focus();
+        assert_eq!(
+            c.focus, None,
+            "a career the list doesn't have just opens the page"
+        );
+        c.focus = Some("4411".into());
+        c.took(Ok(Vec::new()), Instant::now());
+        c.settle_focus();
+        assert_eq!(c.focus, None, "no careers");
+    }
+
+    #[test]
     fn a_career_a_room_has_open_cant_be_continued_in_a_second_room() {
         let mut open = career("4411", &[("u1", "Ana"), ("u2", "Max")]);
         open.room = Some("F1-QW8RTZ".into());
@@ -1866,27 +2031,28 @@ mod career {
     #[test]
     fn losing_a_page_while_looking_at_its_room_follows_the_room() {
         let (mp, coop, tt) = (Page::Multiplayer, Page::Coop, Page::Online);
-        // Co-op access goes while the player looks at their co-op room: it lives under Multiplayer now.
-        assert!(after_access_change((true, false), coop, (Some(coop), Some(mp)), false) == mp);
+        // Co-op access goes while the player looks at their co-op room: it lives under Rooms now.
+        assert!(after_access_change((true, true), coop, (Some(coop), Some(mp)), false) == mp);
         assert!(
-            after_access_change((true, false), coop, (Some(coop), Some(mp)), true) == tt,
-            "a player who stepped out to the careers has no room on the screen to follow"
+            after_access_change((true, true), coop, (Some(coop), Some(mp)), true) == coop,
+            "a player who stepped out to the careers stays on the Co-op page, which says Co-op is rolling out"
         );
         assert!(
-            after_access_change((true, false), coop, (None, None), false) == tt,
-            "without a room, off to Time Trial"
-        );
-        assert!(
-            after_access_change((false, false), coop, (Some(coop), Some(mp)), false) == tt,
+            after_access_change((true, false), coop, (Some(coop), Some(mp)), false) == tt,
             "with neither page the room has nowhere to show"
         );
         // And the other way round: multiplayer access goes while the player looks at a race room.
-        assert!(after_access_change((false, true), mp, (Some(mp), Some(coop)), false) == coop);
+        assert!(after_access_change((true, false), mp, (Some(mp), Some(coop)), false) == coop);
+        assert!(after_access_change((true, false), mp, (None, None), false) == tt);
         assert!(
-            after_access_change((true, false), mp, (Some(mp), Some(mp)), false) == mp,
+            after_access_change((true, true), mp, (Some(mp), Some(mp)), false) == mp,
             "a page that is still the player's stays"
         );
-        assert!(after_access_change((true, false), Page::News, (Some(coop), Some(mp)), false) == Page::News);
+        assert!(after_access_change((true, true), Page::News, (Some(coop), Some(mp)), false) == Page::News);
+        assert!(
+            after_access_change((false, false), mp, (Some(mp), None), false) == Page::News,
+            "signing out leaves the Multiplayer tab for Home"
+        );
     }
 
     #[test]
@@ -2886,6 +3052,7 @@ mod career_sets {
             why: String::new(),
             direct_start: String::new(),
             profile: Some(set(2)),
+            local: None,
         });
         assert_eq!(
             target(Some(&asked), Some(&print)).unwrap().key(),

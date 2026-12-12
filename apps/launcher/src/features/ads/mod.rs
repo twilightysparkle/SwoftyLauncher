@@ -68,8 +68,7 @@ impl Unit {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Home => "right-rail-1",
-            Self::Addon => "left-rail-1",
-            Self::Discover | Self::Online => "leaderboard-1",
+            Self::Discover | Self::Addon | Self::Online => "leaderboard-1",
             Self::Video => "video",
             Self::Consent => "consent",
         }
@@ -78,8 +77,8 @@ impl Unit {
     /// In CSS pixels, which match the window's logical pixels whatever the UI scale.
     pub(crate) fn size(self) -> Size<Pixels> {
         match self {
-            Self::Home | Self::Addon => size(px(300.), px(250.)),
-            Self::Discover | Self::Online => size(px(728.), px(90.)),
+            Self::Home => size(px(300.), px(250.)),
+            Self::Discover | Self::Addon | Self::Online => size(px(728.), px(90.)),
             Self::Video => size(px(400.), px(225.)),
             Self::Consent => size(px(680.), px(420.)),
         }

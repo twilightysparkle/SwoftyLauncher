@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1412bb8c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t *Ne_RobinHoodMap_InsertSlot_U32Key_Elem8_1412bbf00(void *map, uint64_t *out_slot_state, uint32_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1412bbf00 (RacingPC lab re_groups/_decomp);xref:0x141241200",
-  "notes": "(lib) Robin-hood hash map find-or-reserve slot for a uint32 key with 8-byte elements (key in low 4 bytes). Returns slot index and state 0/1/2/3; first allocation 0x86 bytes, grows via FUN_1412bc4d0."
+  "evidence": "decomp:re/decomp/1412bb8c0.c;xref:0x1592a4cc4",
+  "notes": "Bound name. Body: find-or-reserve slot for uint32 key in 8-byte elements, state 1/2/3 output, first allocation 0x86, grows via Ne_RobinHoodMap_Rehash_U32Key_Elem8_1412bbe90. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_insert_slot_u32_key_elem8_1412bbf00",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1412bbf00",
   "twin": "made on steam-26566308; the target 0x1412bbf00 is KB 0x1412bb8c0: Ne_Crt_FatalNoReturn (0x12a1830) and Ne_Bitset_ThrowInvalidPosition_C (0x12ca820) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1412bb8c0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1412bb8c0.c;xref:0x1412bb8c0",
+   "notes": "V210400 blind re-read of the body: Robin-hood insert with u32 key (*param_3), compares u32 at slot*8 stride 8, shifts 8-byte elems, calls U32Key_Elem8 rehash; suffix not provable but sizes match."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

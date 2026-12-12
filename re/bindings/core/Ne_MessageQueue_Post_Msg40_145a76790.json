@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1443a0730",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint32_t Ne_MessageQueue_Post_Msg40_145a76790(void *queue, void *msg)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1443a2d00 (RacingPC lab re_groups/_decomp);xref:0x14424bda0",
-  "notes": "(lib) Queue-post variant for a 0x28-byte message (vtable 0x145a76790, qword +8, qword +0x10, dword +0x18, word +0x20): lock is at +0xD8, sets pending flag +0x6B and calls SetEvent on handle +0xD0 only when the flag was clear, mapping GetLastError to errno. Returns 0x58 if queue+0x68 not running."
+  "evidence": "decomp:re/decomp/1443a0730.c;xref:0x159329f30",
+  "notes": "Bound name. Body: if queue+0x68 is clear returns errno 0x58; else locks +0xd8, allocates 0x28 bytes via allocator +0x70 vt+0x18, fills qword +8, +0x10, dword +0x18, word +0x20 with vtable stores 0x145a74610, appends at tail (+0x58/+0x60), sets flag +0x6b and SetEvent(+0xd0) if it was clear. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.message_queue_post_msg40_145a76790",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1443a2d00",
   "twin": "made on steam-26566308; the target 0x1443a2d00 is KB 0x1443a0730: Ne_HashMap_Rehash_1443908e0 (0x4392eb0) and Ne_AnimClipResourceFactory_CreateResource (0x43b7e50) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1443a0730",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1443a0730.c;xref:0x1443a0730",
+   "notes": "V213128 blind re-read of the body: Under critical section allocs 0x28-byte message, copies fields from src, appends to linked queue (+0x58/+0x60), SetEvent to wake consumer; the 145a76790 suffix is only a tag"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

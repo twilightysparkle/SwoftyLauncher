@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142545a20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_F1Life_Spawn_SceneCharacters_AndNotify(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142547950 (RacingPC lab re_groups/_decomp);xref:0x1425445b0",
-  "notes": "Large setup step: picks a free kind-1 scene slot from +0x1a10 (slot type +200, not already used by an entry of +0xb8..+0xc0 stride 0x1820) and spawns the main character via 0x14254df60; collects kind 3 objects and for up to 3 of them looks up driver ids in the tree at +0x1b20 and the entrant list (stride 0x88), builds a driver description (first one with animation \"pose_04_idle\") and calls Game_FrontendSceneManager_FindOrCreateNewCustomDriver and SetupCustomDriver, caching the u16 handles in vector +0x1b38; then spawns further characters from 0x14253b9a0 results (0x1810-byte records), calls 0x14254ce80 and posts a bus message (vtable 0x1457963b8)."
+  "evidence": "decomp:re/decomp/142545a20.c;xref:0x1592cf3d8",
+  "notes": "Constructs a Game_Construct_PlayerLifeData, builds local customisation (Game_CustomisationReplicationManager_BuildLocalData, Game_NetworkCustomisationData_CopyCtor), collects kind 3 scene objects (Game_SceneObjectRegistry_CollectByKind), sorts them, finds or creates custom drivers (Game_FrontendSceneManager_FindOrCreateNewCustomDriver, Game_F1Life_SpawnCustomDriverCharacter) and posts a bus message (Ne_Post_BusMessage). Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1_life_spawn_scene_characters_and_notify",

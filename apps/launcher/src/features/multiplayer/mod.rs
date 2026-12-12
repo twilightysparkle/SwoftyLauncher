@@ -22,5 +22,6 @@ mod tracker;
 #[cfg(test)]
 mod tracker_tests;
 
+pub(crate) use career_set::kind_name;
 pub(crate) use state::{Multiplayer, RoomLaunch};
 pub(crate) use tracker::PlayWord;

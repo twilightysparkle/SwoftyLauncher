@@ -1,8 +1,7 @@
 //! The Resume Career list screen: one row per career, newest first, each with its mode, driver, team, place in
 //! the season, last played date and a status colour. It is built at Play with literal text from the career
-//! index, on the rows page ADDON SETTINGS uses; a press raises `swofty_resume:<row>` to the core and routes
-//! to the stock continue screen of the row's mode, where the core loads the career. A row that cannot load
-//! (`ResumeRow::loadable` false) only raises the command; the core shows why on the list screen.
+//! index, on the rows page ADDON SETTINGS uses. A press raises `swofty_resume:<row>` to the core.
+//! The core checks the live save slot before routing to the stock continue screen.
 
 use swofty_formats::pkg::{Node, Val};
 
@@ -48,13 +47,6 @@ pub fn status_colour(severity: &str) -> [u8; 4] {
         crate::stdlib::careers::SEVERITY_READY => READY,
         crate::stdlib::careers::SEVERITY_VERSION => VERSION,
         _ => MISSING,
-    }
-}
-
-fn continue_route(r: &ResumeRow) -> &'static str {
-    match r.mode.as_str() {
-        "my_team" => CONTINUE_MY_TEAM,
-        _ => CONTINUE_DRIVER,
     }
 }
 
@@ -302,18 +294,10 @@ fn row_node(src: &Sources, r: &ResumeRow) -> Result<Node> {
     ];
     let mut t = base_row(src, &row_name(r.index), texts, Some(status_colour(&r.severity)))?;
     let cmd = row_command(r.index);
-    let mut press = vec![
+    let press = vec![
         sig(&format!("{sname}.audio_theme_trigger"), "confirm", "pressed"),
         raise_cmd(sname, "pressed", &cmd, &cmd),
     ];
-    if r.loadable {
-        press.push(sig_with(
-            &format!("{sname}.Action"),
-            "route",
-            "pressed",
-            &[("key", continue_route(r).into())],
-        ));
-    }
     add_events(
         &mut t,
         vec![focused(who(r), &details(r)), event("pressed", press)],
@@ -325,7 +309,7 @@ fn row_node(src: &Sources, r: &ResumeRow) -> Result<Node> {
 pub fn build_resume_page(src: &Sources, rows: &[ResumeRow]) -> Result<(String, Vec<u8>)> {
     let sname = RESUME_SCREEN;
     let scr = src.screen(sname, PAGE_LAYOUT)?;
-    let fr = src.frame(sname)?;
+    let mut fr = src.frame(sname)?;
     let mut kids = vec![
         src.title(sname, "settings_edit_screen", TITLE)?,
         hidden("hide_filter", &["filter"]),
@@ -373,7 +357,7 @@ pub fn build_resume_page(src: &Sources, rows: &[ResumeRow]) -> Result<(String, V
         kids.push(row_node(src, r)?);
     }
     chain_focus(sname, &mut kids, &rows_at)?;
-    scroll_rows(sname, &mut kids, &rows_at)?;
+    fr.before_focus = scroll_rows(sname, &mut kids, &rows_at)?;
     let mut done = finish(scr, fr, kids, NEW_ROW)?;
     vm_page_bind(&mut done)?;
     settings_state_matrix(src, &mut done)?;

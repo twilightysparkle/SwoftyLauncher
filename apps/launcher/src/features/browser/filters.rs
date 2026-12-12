@@ -41,6 +41,19 @@ impl Sort {
             Self::Name => tr("Name A–Z"),
         }
     }
+
+    /// The word the Sort pill shows.
+    pub(super) fn short(self) -> &'static str {
+        match self {
+            Self::Match => tr("Best match"),
+            Self::Stars => tr("Stars"),
+            Self::Downloads => tr("Popular"),
+            Self::Trending => tr("Trending"),
+            Self::Updated => tr("Updated"),
+            Self::Newest => tr("New"),
+            Self::Name => tr("A–Z"),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -215,7 +228,7 @@ impl Shell {
     }
 
     pub(super) fn set_sort(&mut self, sort: Sort, cx: &mut Context<Self>) {
-        let searching = !self.browser.search.read(cx).value().trim().is_empty();
+        let searching = !super::finder::search_query(&self.browser.finder.text(cx)).is_empty();
         if searching {
             self.browser.search_sort = Some(sort);
         } else {
@@ -240,19 +253,9 @@ impl Shell {
             b.scroll.set_offset(Point::default());
             b.grid_scroll.scroll_to(ListOffset::default());
         }
-        b.landing = false;
+        b.landing = tab.is_none();
         b.tab = tab;
         cx.notify();
-    }
-
-    pub(super) fn show_categories(&mut self, cx: &mut Context<Self>) {
-        let b = &mut self.browser;
-        b.landing = true;
-        b.tab = None;
-        b.smooth.cancel();
-        b.scroll.set_offset(Point::default());
-        b.grid_scroll.scroll_to(ListOffset::default());
-        self.clear_filters(cx);
     }
 
     pub(crate) fn show_shader_addons(&mut self, cx: &mut Context<Self>) {

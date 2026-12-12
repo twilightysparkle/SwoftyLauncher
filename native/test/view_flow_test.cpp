@@ -43,6 +43,19 @@ int main()
         for (size_t j = i + 1; j < TRACKED_N; j++)
             if (TRACKED[i].hash == TRACKED[j].hash)
                 expect(false, "duplicate hash " + std::to_string(i) + "/" + std::to_string(j));
+    // The race flow left InGame for the post-race handoff in two Monza finishes.
+    constexpr auto post_race = djb2("PostRaceCameraControlInhibit");
+    constexpr auto winner = djb2("WinnerSequence");
+    const bool handoff = finish_camera_handoff(false, post_race, 1, G_SESSION);
+    expect(post_race == 0xbf42fef7 && handoff, "the finish handoff is in session");
+    expect(finish_camera_handoff(handoff, 0x0b88125c, 2, G_SESSION), "the texture purge keeps the handoff");
+    expect(!finish_camera_handoff(handoff, winner, 1, G_SESSION | G_CUTSCENE), "the winner sequence takes the view");
+    expect(!finish_camera_handoff(false, post_race, 2, G_SESSION), "the active parent does not reactivate the handoff");
+    expect(!finish_camera_handoff(handoff, djb2("F1SwipeTerminal"), 1, G_SESSION), "the terminal swipe ends the handoff");
+    expect(!finish_camera_handoff(handoff, djb2("PostRaceSceneSetup"), 1, G_SESSION), "results end the handoff");
+    expect(!finish_camera_handoff(handoff, 0, 1, G_SESSION | G_REPLAY), "replay takes precedence");
+    expect(!finish_camera_handoff(handoff, 0, 1, 0), "leaving the session ends the handoff");
+
     using namespace frontend::view;
     ViewportCamera camera;
     expect(!camera.observe(0, 3) && camera.kind() == UNKNOWN, "camera commits outside a session are ignored");

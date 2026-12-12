@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14253a8e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_PlayerLifeData_InsertDefaultForUser(void *store, void *user_id)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14253c810 (RacingPC lab re_groups/_decomp);xref:0x14318afd0",
-  "notes": "Hashes the user id (type byte at +0, id words at +8/+0x10 or +0x18/+0x20 for type 7) and returns early if it is already in the hash map at +0x118 (mask +0x130, end +0x100) or the one at +0x168 (mask +0x180, end +0x150). Otherwise FUN_14252e700 fills a large stack record, a per-platform constant is picked from tables at 0x14579e2c0..2fc by id type, an existing node in the third map at +0x1b8 (mask +0x1d0, end +0x1a0) donates its fields +0x16d8..+0x1818 (128-char inline name, two 32-char strings), and FUN_14253cf00(store, user_id, record) is called. Context from caller: Game_CustomisationReplicationManager_UpdatePlayerLifeData passes *(mgr+0x50) and a copy of the player's user id just before logging 'Updated player (%s) life data!'; insert semantics of FUN_14253cf00 not verified, so kept L1. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/14253a8e0.c;xref:0x1592cf294",
+  "notes": "Hashes the user id (type byte, id words at +8/+0x10 or +0x18/+0x20 for type 7), returns early if present in either hash map (+0x118/mask +0x130 and +0x168/mask +0x180) using Ne_UserId_Equals; otherwise inserts a default record. Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.player_life_data_insert_default_for_user",

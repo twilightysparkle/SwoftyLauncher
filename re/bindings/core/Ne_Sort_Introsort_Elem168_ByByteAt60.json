@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d3ae70",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_Introsort_Elem168_ByByteAt60(void *first, void *last, uint64_t depth_budget)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d3b9f0 (RacingPC lab re_groups/_decomp);xref:0x140c3b3d0",
-  "notes": "(lib) Introsort over 0xa8-byte elements (u16 id, inline 64-byte string buffer with self pointer at +0x18, payload to +0xa4) ordered ascending by the byte at +0x60: insertion sort under 33 elements, quicksort partition via FUN_140d3c390, heapsort fallback via FUN_140d3dbd0 when the depth budget runs out."
+  "evidence": "decomp:re/decomp/140d3ae70.c;xref:0x140d3ae70",
+  "notes": "Introsort of 0xa8-byte elements (u16 id, inline 64-byte string buf with self pointer at +0x18) keyed by byte at +0x60: insertion sort under 0x15a8 bytes, partition via FUN_140d3b810, heapsort fallback via Ne_Sort_AdjustHeap_Elem168_ByByteAt60. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_introsort_elem168_by_byte_at60",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140d3b9f0",
   "twin": "made on steam-26566308; the target 0x140d3b9f0 is KB 0x140d3ae70: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d3ae70",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140d3ae70.c;xref:0x140d3ae70",
+   "notes": "V211616 Blind re-read of the decompile by an independent reader: Introsort on 0xa8-byte (168) records: insertion sort below 0x15a8 bytes, partition via Ne_Sort_PartitionByMedian_Elem168_KeyU8, heap sort fallback via AdjustHeap; comparison key is the byte at record offset 0x60."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

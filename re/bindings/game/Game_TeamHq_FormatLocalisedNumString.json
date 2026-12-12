@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1419a3e40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_TeamHq_FormatLocalisedNumString(void *self, void *outStr, uint32_t num)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1419a5620 (RacingPC lab re_groups/_decomp);xref:0x1419a57e0",
-  "notes": "Fetches a fixed localisation key (0x14570bd8b) from the active language table (self +0xa0, index +0x160, vfunc +0x18), then formats it with one parameter named \"NUM\" (type 7, value num) via Ne_InternedString_Manage into outStr."
+  "evidence": "decomp:re/decomp/1419a3e40.c;xref:0x1592b5338",
+  "notes": "Bound name. Fetches a fixed localisation key from the active language table and formats it with one parameter NUM (numeric) into the output string via Ne_InternedString_Manage; small body, name matches data flow. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.team_hq_format_localised_num_string",

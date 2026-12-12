@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140b36140",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_StableSort_BufferedMerge_PtrByFloatA8(void **first, void **mid, void **last, int64_t count1, int64_t count2, void **temp_buf, int64_t temp_cap)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140b36190 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::stable_sort / inplace_merge helper (_Buffered_inplace_merge_unchecked) over an array of object pointers, recursive with rotate (0x1449e4fc0 = reverse) and temp buffer copies via Ne_Crt_Memcpy (inlined memmove tail). Comparator: ascending float key computed as (uint32 at obj+0xa8) XOR (uint32 at obj+0xb0), i.e. a float with a sign/flip mask applied. Better context needed: the caller would identify the object type (same key as 0x140b33d80)."
+  "evidence": "decomp:re/decomp/140b36140.c;xref:0x15928e3b0",
+  "notes": "Body read: buffered in-place merge of pointer arrays (std stable_sort helper): binary-search style advance with comparator float(u32@obj+0xa8 xor u32@obj+0xb0) ascending, temp-buffer copies via memmove FUN_1453784c0 with inlined size-switch tail, uses reverse/rotate; no recursion on a flag. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.stable_sort_buffered_merge_ptr_by_float_a8",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140b36190",
   "twin": "made on steam-26566308; the target 0x140b36190 is KB 0x140b36140: Game_F1os_Create_GetCCLeaderboard (0xb25110) and Ne_VmNode_SetFloat (0xb3c720) on either side both sit 0x50 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140b36140",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140b36140.c;xref:0x15928e3b0",
+   "notes": "V211422 Blind re-read of the decompile by an independent reader: Recursive buffered merge (MSVC _Buffered_merge style) on arrays of pointers, comparing float formed by XOR of dwords at +0xa8 and +0xb0 of pointed object; uses temp buffer param_6/param_7, rotates and recurses; stable merge by float key at 0xa8."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

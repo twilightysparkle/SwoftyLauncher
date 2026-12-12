@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143db02c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_RtTargetNrdScenePass_Ctor(void *self, void *allocator, void *gfx, void *props)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143db2890 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x140104f70",
-  "notes": "Whole body read: Render_GeometryPass_Ctor with 0xb slots, vtable 0x1459b88e0, shared material once (refcount 0x146c3b9e0); slots 1..3 and 10 = MD5-hashed literals, slots 4..8 = optional props 'target', 'targetNRD', 'depth', 'stencil', 'normal'; props 'scene' is hashed (global 0x146c641e0 vcall +0x78) and looked up in the gfx (vcall +0x260) scene tree at +0x58, and a name formatted from it goes to slot 9; int prop 'downscale' (default 1). Allocates a 0x138-byte state (vtable 0x1459b8810) holding the scene ptr +0x40, 1000.0 at +0x120, downscale +0x128, flags from device 0x14618eaa8 (+0x39e8, +0x3995) into +0x550. Context from caller: Render_Gfx_BuildConfigObject (decompile timed out; factory role from KB name) creates this pass from render config. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143db02c0.c;xref:0x1593185a8",
+  "notes": "Bound name; Render_GeometryPass_Ctor-derived ctor with 0xb slots (target, targetNRD, depth, stencil, normal, scene prop); keep. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.rt_target_nrd_scene_pass_ctor",

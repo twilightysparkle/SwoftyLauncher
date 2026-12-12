@@ -11,7 +11,6 @@ pub enum Screen {
     Landing,
     Season(String),
     Board(BoardKey),
-    Profile(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

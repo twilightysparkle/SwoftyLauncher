@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1412baf70",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_IntrosortPtr_ByPackedU16At0C(void **first, void **last, uint64_t depth_budget)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1412bb5b0 (RacingPC lab re_groups/_decomp);xref:0x14123dbe0",
-  "notes": "(lib) Introsort over an array of pointers ordered ascending by the 16-bit packed key derived from the int at elem+0xc ((v << 14) | (v >> 16), i.e. type in the top 2 bits, id below): median-of-3 or ninther pivot, three-way partition, heapsort when the depth budget is exhausted, insertion sort under 33 elements."
+  "evidence": "decomp:re/decomp/1412baf70.c;xref:0x1592a4cb8",
+  "notes": "Bound name. Body: introsort of pointer array keyed by ushort((v<<14)|(v>>16)) of int at elem+0xc; insertion sort under 0x108 bytes, heapsort when depth budget param_3 is exhausted, median-of-3 or ninther pivot, three-way partition, recursive on smaller part. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_introsort_ptr_by_packed_u16_at0_c",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1412bb5b0",
   "twin": "made on steam-26566308; the target 0x1412bb5b0 is KB 0x1412baf70: Ne_Crt_FatalNoReturn (0x12a1830) and Ne_Bitset_ThrowInvalidPosition_C (0x12ca820) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1412baf70",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1412baf70.c;xref:0x1412baf70",
+   "notes": "V210399 blind re-read of the body: Introsort over pointer array (heapsort fallback, median-of-3, insertion below 0x108 bytes); key = rotated packed u16 from int at obj+0xc ((x<<14)|(x>>16))."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

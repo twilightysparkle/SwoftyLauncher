@@ -17,19 +17,19 @@ use swofty_i18n::{tr, trn};
 pub(super) enum State {
     On,
     Off,
-    Conflicts,
     Update,
+    Problems,
 }
 
 impl State {
-    pub(super) const ALL: [State; 4] = [Self::On, Self::Off, Self::Conflicts, Self::Update];
+    pub(super) const ALL: [State; 4] = [Self::On, Self::Off, Self::Update, Self::Problems];
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::On => "On",
             Self::Off => tr("Off"),
-            Self::Conflicts => tr("Has conflicts"),
-            Self::Update => tr("Update available"),
+            Self::Update => tr("Updates"),
+            Self::Problems => tr("Problems"),
         }
     }
 }
@@ -40,6 +40,17 @@ pub(super) enum Group {
     Type,
     Source,
     State,
+    Conflicts,
+}
+
+impl Group {
+    pub(super) const ALL: [Group; 5] = [
+        Self::Category,
+        Self::Type,
+        Self::Source,
+        Self::State,
+        Self::Conflicts,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -48,6 +59,7 @@ pub(super) enum Facet {
     Type(Type),
     Source(Source),
     State(State),
+    Conflicts,
 }
 
 impl Facet {
@@ -57,6 +69,7 @@ impl Facet {
             Self::Type(_) => Group::Type,
             Self::Source(_) => Group::Source,
             Self::State(_) => Group::State,
+            Self::Conflicts => Group::Conflicts,
         }
     }
 
@@ -67,7 +80,26 @@ impl Facet {
             Self::Type(t) => t.label(),
             Self::Source(s) => s.label(),
             Self::State(s) => s.label(),
+            Self::Conflicts => tr("Has conflicts"),
         }
+    }
+}
+
+/// The facets of `group` that are chosen.
+pub(super) fn chosen(facets: &BTreeSet<Facet>, group: Group) -> Vec<Facet> {
+    facets.iter().copied().filter(|f| f.group() == group).collect()
+}
+
+/// Makes `pick` the only chosen facet of `group`, or chooses none of it.
+pub(super) fn pick(facets: &mut BTreeSet<Facet>, group: Group, pick: Option<Facet>) {
+    facets.retain(|f| f.group() != group);
+    facets.extend(pick.filter(|f| f.group() == group));
+}
+
+/// Chooses `f` when it isn't chosen, and the other way round.
+pub(super) fn flip(facets: &mut BTreeSet<Facet>, f: Facet) {
+    if !facets.remove(&f) {
+        facets.insert(f);
     }
 }
 
@@ -98,6 +130,7 @@ pub(super) enum AddonListItem {
     },
     Detail(String),
     End,
+    Empty,
     BrokenHeading,
     Broken(usize),
 }
@@ -110,6 +143,7 @@ impl AddonListItem {
             Self::Addon { id, .. } => format!("addon:{id}"),
             Self::Detail(id) => format!("detail:{id}"),
             Self::End => "end".to_owned(),
+            Self::Empty => "empty".to_owned(),
             Self::BrokenHeading => "broken-heading".to_owned(),
             Self::Broken(i) => format!("broken:{i}"),
         }
@@ -159,17 +193,79 @@ pub(super) fn back_offset(
     }
 }
 
+/// How the list is ordered: by load order, in folders, or flat by one of the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Sort {
+    #[default]
+    LoadOrder,
+    Name,
+    Author,
+    OnFirst,
+}
+
+impl Sort {
+    pub(super) const ALL: [Sort; 4] = [Self::LoadOrder, Self::Name, Self::Author, Self::OnFirst];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::LoadOrder => tr("Load order"),
+            Self::Name => tr("Name"),
+            Self::Author => tr("Author"),
+            Self::OnFirst => tr("On first"),
+        }
+    }
+}
+
+/// What `sort` orders an addon by; ties keep load order.
+pub(super) fn sort_key(sort: Sort, name: &str, author: &str, on: bool) -> (bool, String, String) {
+    match sort {
+        Sort::LoadOrder => (false, String::new(), String::new()),
+        Sort::Name => (false, name.to_lowercase(), String::new()),
+        Sort::Author => (false, author.to_lowercase(), name.to_lowercase()),
+        Sort::OnFirst => (!on, String::new(), String::new()),
+    }
+}
+
+/// The views of the panel of an addon with settings, its settings first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tab {
+    Settings,
+    Changelog,
+    Conflicts,
+}
+
+impl Tab {
+    pub(super) const ALL: [Tab; 3] = [Self::Settings, Self::Changelog, Self::Conflicts];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Settings => tr("Settings"),
+            Self::Changelog => tr("Changelog"),
+            Self::Conflicts => tr("Conflicts"),
+        }
+    }
+}
+
 pub(crate) struct AddonsPage {
     pub(super) search: Entity<InputState>,
     pub(super) window: AnyWindowHandle,
     pub(super) facets: BTreeSet<Facet>,
+    pub(super) sort: Sort,
+    pub(super) chips: ScrollHandle,
     pub(super) scroll: ListState,
     pub(super) smooth: crate::ui::scroll::SmoothScroll,
     pub(super) list_items: Vec<AddonListItem>,
+    /// How many addons the search and filters show, of how many are listed.
+    pub(super) shown: (usize, usize),
     pub(super) seen: Option<Instant>,
     pub(super) scroll_pending: bool,
     /// The addon a row click opened, and where the list was scrolled then.
     pub(super) opened_from: Option<(String, ListOffset)>,
+    pub(super) tab: Tab,
+    /// The addon whose whole description the panel shows.
+    pub(super) more: Option<String>,
+    /// The addon last shown in the side panel, which it goes back to.
+    pub(super) picked: Option<String>,
     pub(super) animating: bool,
     pub(super) read_at: Option<Instant>,
     pub(super) open_pairs: HashSet<(String, String)>,
@@ -208,12 +304,18 @@ impl AddonsPage {
             search,
             window: window.window_handle(),
             facets: BTreeSet::new(),
+            sort: Sort::LoadOrder,
+            chips: ScrollHandle::new(),
             scroll: ListState::new(0, ListAlignment::Top, px(200.)),
             smooth: Default::default(),
             list_items: Vec::new(),
+            shown: (0, 0),
             seen: None,
             scroll_pending: false,
             opened_from: None,
+            tab: Tab::Settings,
+            more: None,
+            picked: None,
             animating: false,
             read_at: None,
             open_pairs: HashSet::new(),
@@ -299,8 +401,13 @@ impl Conflicts {
 
 #[cfg(test)]
 mod tests {
-    use super::{AddonListItem, Conflicts, anchor, back_offset, row_of, shown_addons};
+    use super::{
+        AddonListItem, Conflicts, Facet, Group, Sort, State, anchor, back_offset, chosen, flip, pick, row_of,
+        shown_addons, sort_key,
+    };
+    use crate::services::library::Source;
     use gpui_kit::{ListOffset, px};
+    use std::collections::BTreeSet;
     use swofty_core::profile::conflicts::Report;
     use swofty_core::profile::folders::Key;
 
@@ -457,5 +564,52 @@ mod tests {
         c.take("Main", Err("Locate F1 25 first.".into()));
         assert!(!c.checking);
         assert!(c.report.is_some());
+    }
+
+    #[test]
+    fn picking_a_state_replaces_the_one_chosen_and_keeps_other_groups() {
+        let mut f = BTreeSet::from([Facet::State(State::On), Facet::Source(Source::Installed)]);
+        pick(&mut f, Group::State, Some(Facet::State(State::Update)));
+        assert_eq!(chosen(&f, Group::State), [Facet::State(State::Update)]);
+        assert_eq!(chosen(&f, Group::Source), [Facet::Source(Source::Installed)]);
+        pick(&mut f, Group::State, None);
+        assert!(chosen(&f, Group::State).is_empty());
+        assert_eq!(f.len(), 1);
+    }
+
+    #[test]
+    fn a_pick_from_another_group_chooses_nothing() {
+        let mut f = BTreeSet::from([Facet::State(State::Off)]);
+        pick(&mut f, Group::State, Some(Facet::Conflicts));
+        assert!(f.is_empty());
+    }
+
+    #[test]
+    fn several_categories_collapse_to_the_one_picked() {
+        let mut f = BTreeSet::from([Facet::Category(None), Facet::Conflicts]);
+        flip(&mut f, Facet::Category(Some(swofty_core::manifest::Category::Ai)));
+        assert_eq!(chosen(&f, Group::Category).len(), 2);
+        pick(&mut f, Group::Category, Some(Facet::Category(None)));
+        assert_eq!(chosen(&f, Group::Category), [Facet::Category(None)]);
+        flip(&mut f, Facet::Conflicts);
+        assert!(chosen(&f, Group::Conflicts).is_empty());
+    }
+
+    #[test]
+    fn sorting_orders_by_name_author_or_on_and_keeps_load_order_on_ties() {
+        let addons = [
+            ("Zebra", "amy", false),
+            ("apple", "Zed", true),
+            ("Mango", "amy", true),
+        ];
+        let order = |sort: Sort| {
+            let mut v = addons.to_vec();
+            v.sort_by_cached_key(|(n, a, on)| sort_key(sort, n, a, *on));
+            v.into_iter().map(|(n, _, _)| n).collect::<Vec<_>>()
+        };
+        assert_eq!(order(Sort::LoadOrder), ["Zebra", "apple", "Mango"]);
+        assert_eq!(order(Sort::Name), ["apple", "Mango", "Zebra"]);
+        assert_eq!(order(Sort::Author), ["Mango", "Zebra", "apple"]);
+        assert_eq!(order(Sort::OnFirst), ["apple", "Mango", "Zebra"]);
     }
 }

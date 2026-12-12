@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fb5400",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_140fb5f80(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fb5f80 (RacingPC lab re_groups/_decomp);xref:0x140f85aa0",
-  "notes": "(thunk) Noreturn stub: calls Ne_Crt_InvalidParameterAbort then int3. Overflow failure path of the facilities hash map insert."
+  "evidence": "decomp:re/decomp/140fb5400.c;xref:0x140fb5400",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3 (noreturn). No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_140fb5f80",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140fb5f80",
   "twin": "made on steam-26566308; the target 0x140fb5f80 is KB 0x140fb5400: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fb5400",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fb5400.c;xref:0x140fb5400",
+   "notes": "V210044 blind re-read of the body: Calls Ne_Crt_InvalidParameterAbort then int3; pure abort thunk."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

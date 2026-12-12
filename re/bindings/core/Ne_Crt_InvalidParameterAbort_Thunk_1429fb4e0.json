@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1429f9120",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_1429fb4e0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1429fb4e0 (RacingPC lab re_groups/_decomp);xref:0x1428f7470",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort then int3. Robin-hood map overflow handler used by the rehash at 0x1429fb680."
+  "evidence": "decomp:re/decomp/1429f9120.c;xref:0x1592e12c4",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3 (swi 3); no other behaviour. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_1429fb4e0",

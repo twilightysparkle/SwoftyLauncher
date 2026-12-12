@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140e0f0b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_140e0fc30(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140e0fc30 (RacingPC lab re_groups/_decomp);xref:0x140d85470,0x140d9e640,0x140e52290",
-  "notes": "(thunk) Noreturn stub: calls Ne_Crt_InvalidParameterAbort then int3. Used as the container bounds/overflow failure path."
+  "evidence": "decomp:re/decomp/140e0f0b0.c;xref:0x140e0f0b0",
+  "notes": "thunk: calls FUN_145351784 (invalid-parameter abort) then int3; body identical to the other abort thunks; noreturn trap beside the adjacent hash map code. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_140e0fc30",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140e0fc30",
   "twin": "made on steam-26566308; the target 0x140e0fc30 is KB 0x140e0f0b0: Ne_Sort_HeapSortDriverPairs (0xe0e5f0) and Ne_Crt_InvalidParameterAbortStub_140e0fd20 (0xe108a0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140e0f0b0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140e0f0b0.c;xref:0x140e0f0b0",
+   "notes": "V211791 Blind re-read of the decompile by an independent reader: Body only calls FUN_145351784 then int3 trap; abort thunk plausible but CRT invalid-parameter role and the suffix address are not provable from the body"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

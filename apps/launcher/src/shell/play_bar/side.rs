@@ -123,6 +123,7 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let copies = side.copies.clone();
         let active = copy.dir.clone();
+        let game = side.game();
         Button::new("side-copy-switcher")
             .ghost()
             .h(px(48.))
@@ -183,7 +184,9 @@ impl Shell {
                         })
                         .checked(c.dir == active)
                         .on_click(move |_, _, cx| {
-                            shell.update(cx, |s, cx| s.pick_side_copy(dir.clone(), cx)).ok();
+                            shell
+                                .update(cx, |s, cx| s.pick_side_copy(game, dir.clone(), cx))
+                                .ok();
                         }),
                     );
                 }

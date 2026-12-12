@@ -142,6 +142,7 @@ impl Shell {
             if let Some(hidden) = item.map(|m| !self.passes(m, query, None)) {
                 self.addons.seen = Some(at);
                 self.addons.scroll_pending = true;
+                self.addons.tab = super::model::Tab::Settings;
                 self.navigation.open_addon = Some(id.clone());
                 if let Some(key) = self
                     .library

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1447723d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_HashMap_FindOrInsertSlot_Guid_Elem24(void *map, uint64_t *out_index_status, const uint8_t *guid16)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144774d90 (RacingPC lab re_groups/_decomp);xref:0x1446f9440",
-  "notes": "(lib) Robin-hood hash map probe for a 16-byte key (FNV-1a over 16 bytes times seed +0x10) with 24-byte elements. Writes out {slot index, status}: 1 found, 2/3 slot opened for insert (elements shifted up), 0 failed after 256 retries. Grows or reseeds via FUN_144775480 when load limit +0x38 is hit; first use allocates 7+ slots (0x166 bytes)."
+  "evidence": "decomp:re/decomp/1447723d0.c;xref:0x1593338f0",
+  "notes": "Bound name. Body confirms: FNV-1a style hash over 16 key bytes times seed +0x10, robin-hood probe with info bytes, compares two 8-byte halves, 24-byte elements, status out 1 found / 2,3 inserted (elements shifted) / 0 fail after 0x100 retries, rehash via Ne_RobinHoodMap_Rehash_Guid16Inline24. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_find_or_insert_slot_guid_elem24",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144774d90",
   "twin": "made on steam-26566308; the target 0x144774d90 is KB 0x1447723d0: Ne_RobinHoodMap_Str_FindIndex8 (0x476e990) and Ne_HashMap_FatalStub_SkidmarksA (0x4777b10) on either side both sit 0x29c0 above their KB addresses; the match 0x1446f9e3e is KB 0x1446f74ce: Game_FfbThrustmaster_ConfigureEffects (0x46f74f0) and Game_Particles_FindVehicleIndex (0x47073b0) on either side both sit 0x2970 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1447723d0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1447723d0.c;xref:0x1447723d0",
+   "notes": "V213456 blind re-read of the body: Robin-hood FindOrInsertSlot: FNV over 16 key bytes, compares two qwords, 0x18-stride slots, shifts on insert, rehash call when full."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -29,6 +29,39 @@ pub struct Ban {
     pub by: Option<String>,
     #[serde(default)]
     pub at: Option<u64>,
+    #[serde(default)]
+    pub until: Ends,
+}
+
+/// When a ban or a mute ends, as the server said: at a time, never, or not said at all by an older server.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ends {
+    #[default]
+    Unsaid,
+    Never,
+    /// Unix seconds.
+    At(i64),
+}
+
+impl Ends {
+    /// Reads the `until` of a sign-in redirect: a number is the end, anything else sent means never.
+    fn from_query(value: Option<String>) -> Self {
+        match value {
+            None => Self::Unsaid,
+            Some(v) => v.parse::<f64>().map_or(Self::Never, |at| Self::At(at as i64)),
+        }
+    }
+
+    /// Whether the end has come by `now` (unix seconds).
+    pub fn passed(self, now: i64) -> bool {
+        matches!(self, Self::At(at) if at <= now)
+    }
+}
+
+impl<'de> Deserialize<'de> for Ends {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Option::<f64>::deserialize(d)?.map_or(Self::Never, |at| Self::At(at as i64)))
+    }
 }
 
 /// Why a sign-in did not give a session.
@@ -262,6 +295,7 @@ impl Pending {
                             reason: get("reason").unwrap_or_default(),
                             by: get("by").filter(|v| !v.is_empty()),
                             at: get("at").and_then(|v| v.parse().ok()),
+                            until: Ends::from_query(get("until")),
                         }));
                     }
                     let token = get("token").ok_or("the server sent no session token")?;
@@ -765,7 +799,8 @@ mod tests {
             SignInError::Banned(Ban {
                 reason: "cheating on boards".into(),
                 by: Some("mod".into()),
-                at: Some(5)
+                at: Some(5),
+                until: Ends::Unsaid,
             })
         );
         assert!(load(&dir).is_none());
@@ -962,6 +997,7 @@ mod tests {
                 reason: "griefing".into(),
                 by: Some("mod".into()),
                 at: Some(12345),
+                until: Ends::Unsaid,
             })
         );
 
@@ -1110,5 +1146,30 @@ mod tests {
         assert_eq!(removed.avatar, None);
         assert_eq!(load(&dir).unwrap().avatar, None);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_ban_says_when_it_ends_or_that_it_never_does() {
+        let read = |body: &str| serde_json::from_str::<Ban>(body).unwrap().until;
+        assert_eq!(
+            read(r#"{"reason":"x","until":1765600000}"#),
+            Ends::At(1_765_600_000)
+        );
+        assert_eq!(
+            read(r#"{"reason":"x","until":1765600000.5}"#),
+            Ends::At(1_765_600_000)
+        );
+        assert_eq!(read(r#"{"reason":"x","until":null}"#), Ends::Never);
+        assert_eq!(read(r#"{"reason":"x"}"#), Ends::Unsaid);
+        assert_eq!(
+            Ends::from_query(Some("1765600000".into())),
+            Ends::At(1_765_600_000)
+        );
+        assert_eq!(Ends::from_query(Some("None".into())), Ends::Never);
+        assert_eq!(Ends::from_query(None), Ends::Unsaid);
+        assert!(Ends::At(10).passed(10));
+        assert!(!Ends::At(10).passed(9));
+        assert!(!Ends::Never.passed(i64::MAX));
+        assert!(!Ends::Unsaid.passed(i64::MAX));
     }
 }

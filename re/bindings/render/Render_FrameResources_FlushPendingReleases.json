@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143bd43f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void Render_FrameResources_FlushPendingReleases(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143bd69c0 (RacingPC lab re_groups/_decomp)",
-  "notes": "Calls FUN_143bdb150(obj,3,0) on 11 members +0x2b0..+0x300, then walks the pending-resource hash map at +0x308 (entries 0x18: +8 resource ptr, +0x10 frame stamp; current frame at map+0x50). Per entry it RTTI-classifies the resource and hands it to the Gfx2 device (global 0x14618eaa8) via Render_Gfx2Device_ResolveHandle / QueueDeferredRelease / DeferRelease_A / DeferRelease_B / TrackResourceLocked / FUN_1439dce60 once age >= 3 frames or the resource is no longer in device maps +0x3f58/+0x4080, then erases the entry. Decompile body range is merged with code at 0x143bdb1xx; Better context needed: owner class of self (no KB caller)."
+  "evidence": "decomp:re/decomp/143bd43f0.c;xref:0x159316160",
+  "notes": "Bound name. Calls Render_FrameResources_FlushPendingSet(member,3,0) on 11 members +0x2b0..+0x300, then walks the pending-resource robin-hood map at +0x308, RTTI-classifies each resource and hands aged entries (frame stamp delta >= 3) to Render_Gfx2Device_QueueDeferredRelease / DeferRelease_A/B/C / TrackResourceLocked, erasing the entry; fits. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.frame_resources_flush_pending_releases",

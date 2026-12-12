@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1427e0480",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_F1os_Remove_BusHandlers_GetF1WorldData(void *op)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1427e2800 (RacingPC lab re_groups/_decomp);xref:0x1427d08d0",
-  "notes": "If flag op+0x1d0 is set: removes two bound functors (FUN_1427d1e20 and FUN_1427d1e50, each paired with op) from g_Game_MessageBus+8 for message ids 0x145661b5e and 0x145661b77 via 0x14398a8e0; when bus+0x68 is 0 it only records error 0x58 in the TLS error trace. Then clears op+0x1d0. Callers: Game_F1os_Finish_GetF1WorldData (operation finish) and 0x1427d0a30: 0x56-byte teardown that calls this first (same template as 0x14266fdd0, which then frees owned members). Kept at L1: same template as 0x142672bf0, checked by grep only, not read line by line. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/1427e0480.c;xref:0x1427d08d0",
+  "notes": "Bound name. If op+0x1d0 set: removes two bound functors (FUN_1427cfaa0 and Game_F1os_OnOnlineStateChanged_MapToEvent) from g_Game_MessageBus+8 for ids 0x145661b5e and 0x145661b77 via func_0x000143988350, errno 0x58 trace when bus+0x68==0; clears op+0x1d0. Class suffix from binding record. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1os_remove_bus_handlers_get_f1_world_data",

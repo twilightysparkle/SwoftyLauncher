@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143a1bca0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_Rehash_Fnv64Key_Elem16(void *map, uint64_t newBucketCount)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143a1e270 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Robin-hood hash map rehash: allocates newCount*0x11+8 bytes via allocator +0x08, 80 percent max load (+0x38), info bytes at +0x20, 16-byte entries at +0x18, re-inserts each live entry hashing the 8-byte key with FNV-1a times multiplier +0x10, then frees the old block."
+  "evidence": "decomp:re/decomp/143a1bca0.c;xref:0x159312998",
+  "notes": "Bound name. Body: count target = param_2, max load 80 percent (+0x38), allocates (n+maxprobe)*0x11+8 bytes via allocator vslot 0x10, memsets info bytes (+0x20), re-inserts every live 16-byte entry with FNV-1a over the 8-byte key times multiplier +0x10 using robin-hood shifting, then frees the old block via vslot 0x38. Matches the name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_rehash_fnv64_key_elem16",

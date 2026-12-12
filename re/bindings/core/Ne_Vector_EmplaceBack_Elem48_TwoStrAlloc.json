@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1422530c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_Vector_EmplaceBack_Elem48_TwoStrAlloc(void *vec, void *alloc, const char *strB, const char *strA)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142254cc0 (RacingPC lab re_groups/_decomp);xref:0x142241600",
-  "notes": "(lib) Vector emplace_back for 0x30-byte elements {NeStr a (+0 from strA), NeStr b (+8 from strB), allocator (+0x10), empty inner vector (+0x18..+0x28)} with 1.5x growth; on reallocation moves elements and destroys the old ones (inner vector elements are 0x28 bytes with four NeStr)."
+  "evidence": "decomp:re/decomp/1422530c0.c;xref:0x1592c8bc8",
+  "notes": "Bound name; body matches: 0x30-byte elements (count from byte diff * 0x5555..), 1.5x growth, new element {str from param_4, str from param_3, param_2 allocator, empty inner vector}, move-relocates and destroys old elements. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_emplace_back_elem48_two_str_alloc",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142254cc0",
   "twin": "made on steam-26566308; the target 0x142254cc0 is KB 0x1422530c0: Game_DataGathererPlayers_Update (0x21f3000) and Career_MyTeamSetupVM_ResetStepSelection (0x22684b0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1422530c0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1422530c0.c;xref:0x1422530c0",
+   "notes": "V210901 blind re-read of the body: Vector emplace_back, element 0x30 bytes: two refcounted strings built from two C strings, a value param_2, and an empty sub-vector; grow path moves old elements and destroys them (1.5x growth)."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

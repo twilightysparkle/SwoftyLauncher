@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1411b4dc0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_Rehash_ByteKey_Elem16_1411b5400(void *map, uint64_t new_bucket_count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1411b5400 (RacingPC lab re_groups/_decomp);xref:0x141101ce0",
-  "notes": "(lib) Byte-for-byte the same algorithm as 0x1411b4e20 (second template instantiation): robin-hood rehash of 16-byte elements keyed by first byte."
+  "evidence": "decomp:re/decomp/1411b4dc0.c;xref:0x1592a1bc8",
+  "notes": "Read fully: same algorithm as twin 1411b4e20 (byte key, 16-byte elements, robin-hood reinsertion). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_rehash_byte_key_elem16_1411b5400",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1411b5400",
   "twin": "made on steam-26566308; the target 0x1411b5400 is KB 0x1411b4dc0: Game_TyreWearDynamicObjective_Activate (0x119c930) and Ne_Bitset_ThrowInvalidPosition_A (0x11c0b30) on either side both sit 0x640 above their KB addresses; the match 0x14110383e is KB 0x141102dfe: Career_Load_SponsorDecalIncomeTiers (0x1101ce0) and Career_SponsorGoal_GetScaledRewardD4 (0x1106b30) on either side both sit 0xa40 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1411b4dc0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1411b4dc0.c;xref:0x1411b4dc0",
+   "notes": "V210285 blind re-read of the body: Robin-hood rehash, byte key, 16-byte elements; same as twin"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -163,3 +163,21 @@ fn the_games_low_disk_dialog_names_the_drive_and_the_space() {
     );
     assert_eq!(diagnose(&ev(&log.replace("652/2048", "lots"), &[])), None);
 }
+
+#[test]
+fn storage_attach_requires_the_early_abort_stack() {
+    let log = INIT_ABORT
+        .replace("39182a4", "391a834")
+        .replace(
+            "43c07f1 .xtls Game_Startup_InitSequence+0x291",
+            "43c2c78 .tls$ fn base+0x43c2b30+0x148",
+        )
+        .replace("43e0af1", "43e30c1");
+    assert_eq!(diagnose(&ev(&log, &[])).unwrap().id, "storage_startup");
+    for other in [
+        log.replace("43c2c78", "43c2c79"),
+        log.replace("before the game's window", "after the game's window"),
+    ] {
+        assert_ne!(diagnose(&ev(&other, &[])).map(|d| d.id), Some("storage_startup"));
+    }
+}

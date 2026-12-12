@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1429f7dd0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_InsertOrAssign_U16Key_Node208(void *map, void *out_iter_inserted, const uint8_t *key2, const void *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1429fa190 (RacingPC lab re_groups/_decomp);xref:0x1428ee9e0,0x1428ef440",
-  "notes": "(lib) Chained hash map insert_or_assign keyed by 2 bytes (FNV-1a over both bytes, basis 0xcbf29ce484222325). Existing node: overwrites the 0xA8-byte value (incl. inline u32 array memcpy at node+0x40, count +0x50); else allocates a 0xd0 node, rehashes when load factor (map+0) is exceeded, links it. Returns {node, inserted flag}. Context from caller: frontend scene object table."
+  "evidence": "decomp:re/decomp/1429f7dd0.c;xref:0x1592e1288",
+  "notes": "FNV-1a over the two key bytes (basis 0xcbf29ce484222325, prime 0x100000001b3); bucket lookup, existing node gets value overwritten (u32 array memcpy via Ne_Crt_Memcpy, count at +0x50); else allocates 0xd0 node through allocator vtable+0x18, rehashes when load factor float exceeded, links node; returns (iterator,inserted). Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_insert_or_assign_u16_key_node208",

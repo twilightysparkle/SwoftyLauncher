@@ -1,3 +1,4 @@
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -7,12 +8,27 @@ use swofty_i18n::{tr, trf, trn};
 
 use super::detail_cards::detail_about;
 use super::*;
+use crate::features::ads::Unit;
 use crate::shell::Shell;
 use crate::ui::format;
-use crate::ui::scale::px;
+use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{label, tag};
+
+/// The content width from which an addon's page sets its media beside the reading column.
+const TWO_COLUMNS: f32 = 1100.;
+/// The narrowest the reading column gets beside the media.
+const READ_MIN: f32 = 520.;
+/// The media column's share of the width beside the reading column.
+const MEDIA_SHARE: f32 = 0.42;
+/// The widest the media gets, so its 16:9 picture stays under about 300 px tall.
+const MEDIA_MAX_W: f32 = 560.;
+/// How tall a long description shows before its Show more.
+const ABOUT_MAX_H: f32 = 300.;
+/// A description longer than this, in bytes or lines, starts cut short.
+const LONG_ABOUT: usize = 700;
+const LONG_ABOUT_LINES: usize = 10;
 
 /// How many of `versions`, newest first, the Addons page shows before its older-versions toggle.
 pub(super) fn shown_versions(versions: &[&catalog::Version], installed: &semver::Version) -> usize {
@@ -216,7 +232,8 @@ impl Shell {
         )
     }
 
-    pub(super) fn browser_detail(&self, id: &str, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn browser_detail(&mut self, id: &str, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        self.show_comments(id, cx);
         let Some(listed) = self.browser.find(id) else {
             return div().into_any_element();
         };
@@ -225,33 +242,168 @@ impl Shell {
         let mono = cx.theme().mono_font_family.clone();
         let installed = self.installed_version(&a.id);
         let loading = full.is_none() && self.browser.loading.contains(id);
-        let side = v_flex()
-            .w(px(SIDE_W))
-            .flex_shrink_0()
-            .gap(px(16.))
-            .children(self.ad_addon(SIDE_W, p))
-            .children(self.published_by(listed, p, cx))
-            .children(self.more_from(listed, p, cx))
-            .child(self.browser_versions(a, installed.as_ref(), loading, &mono, p));
-        let main = v_flex()
+        let wide = self.layout.content_width >= TWO_COLUMNS;
+        let read = match self.browser.detail_tab {
+            DetailTab::Overview => self.short_about(a, &mono, p, cx).into_any_element(),
+            DetailTab::Versions => self
+                .browser_versions(a, installed.as_ref(), loading, &mono, p)
+                .into_any_element(),
+        };
+        let reading = v_flex()
             .flex_1()
-            .min_w_0()
+            .min_w(px(if wide { READ_MIN } else { 0. }))
             .gap(px(16.))
-            .children(self.browser_gallery(a, p, cx))
-            .children(self.trend_chart(a, p))
-            .child(detail_about(a, &mono, p));
+            .child(self.addon_tabs(a, p, cx))
+            .child(read)
+            .child(self.comments_tab(listed, p, cx));
+        let media = self.browser_gallery(a, p, cx).map(|gallery| {
+            div()
+                .max_w(px(MEDIA_MAX_W))
+                .map(|d| {
+                    if wide {
+                        d.w_full()
+                    } else {
+                        d.flex_1().min_w(px(320.))
+                    }
+                })
+                .child(gallery)
+        });
+        let published = self.published_by(listed, p, cx);
+        let more = self.more_from(listed, p, cx);
+        let trend = self.trend_chart(a, p);
+        let columns = if wide {
+            h_flex()
+                .items_start()
+                .gap(px(20.))
+                .child(reading)
+                .child(
+                    v_flex()
+                        .w(relative(MEDIA_SHARE))
+                        .max_w(px(MEDIA_MAX_W))
+                        .flex_shrink_0()
+                        .gap(px(16.))
+                        .children(media)
+                        .children(published)
+                        .children(more)
+                        .children(trend),
+                )
+                .into_any_element()
+        } else {
+            let side = (published.is_some() || more.is_some()).then(|| {
+                v_flex()
+                    .flex_1()
+                    .min_w(px(280.))
+                    .gap(px(16.))
+                    .children(published)
+                    .children(more)
+            });
+            v_flex()
+                .gap(px(16.))
+                .child(
+                    h_flex()
+                        .flex_wrap()
+                        .items_start()
+                        .gap(px(16.))
+                        .children(media)
+                        .children(side),
+                )
+                .child(reading)
+                .children(trend)
+                .into_any_element()
+        };
         let body = v_flex()
-            .id("browser-detail")
             .px(px(GUTTER))
             .pt(px(18.))
             .pb(px(24.))
-            .gap(px(18.))
+            .gap(px(16.))
             .child(self.browser_hero(listed, a, p, cx))
             .children(self.browser_working(a, p))
             .children(self.browser_failure(a, installed.is_some(), cx))
             .children(self.browser_needs(listed, installed.is_some()))
             .child(self.browser_facts(listed, a, installed.as_ref(), &mono, p))
-            .child(h_flex().items_start().gap(px(16.)).child(main).child(side));
-        self.scroll_area(body, cx).into_any_element()
+            .child(columns);
+        let page = v_flex()
+            .id("browser-detail")
+            .children(self.ad_band(Unit::Addon, self.layout.content_width, p))
+            .child(body);
+        self.scroll_area(page, cx).into_any_element()
+    }
+
+    /// The About card, cut to its first lines with a Show more while it is long, so the comments stay near.
+    fn short_about(&self, a: &Addon, mono: &SharedString, p: Palette, cx: &mut Context<Self>) -> Div {
+        let about = detail_about(a, mono, p);
+        let long = a.description.len() > LONG_ABOUT || a.description.lines().count() > LONG_ABOUT_LINES;
+        if !long {
+            return about;
+        }
+        let toggle = |label: &'static str| {
+            Button::new("browser-about-toggle")
+                .outline()
+                .tap_sm()
+                .label(label)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.browser.about_open = !this.browser.about_open;
+                    cx.notify();
+                }))
+        };
+        if self.browser.about_open {
+            return about.child(h_flex().pt(px(12.)).child(toggle(tr("Show less"))));
+        }
+        about.relative().max_h(px(ABOUT_MAX_H)).overflow_hidden().child(
+            h_flex()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .h(px(96.))
+                .pb(px(16.))
+                .items_end()
+                .justify_center()
+                .bg(linear_gradient(
+                    180.,
+                    linear_color_stop(p.surface.opacity(0.), 0.),
+                    linear_color_stop(p.surface, 0.6),
+                ))
+                .child(toggle(tr("Show more"))),
+        )
+    }
+
+    /// Overview · Versions (n), above the comments.
+    fn addon_tabs(&self, a: &Addon, p: Palette, cx: &mut Context<Self>) -> Div {
+        let versions = a.listed().len();
+        let tab = |which: DetailTab, text: String| {
+            let on = self.browser.detail_tab == which;
+            div()
+                .id(SharedString::from(format!("browser-detail-tab-{which:?}")))
+                .h(px(36.))
+                .px(px(4.))
+                .mr(px(20.))
+                .flex()
+                .items_center()
+                .border_b_2()
+                .border_color(if on { p.accent } else { transparent_black() })
+                .text_size(px(14.))
+                .font_weight(if on {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .text_color(if on { p.text } else { p.text_muted })
+                .cursor_pointer()
+                .hover(move |s| s.text_color(p.text))
+                .child(text)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.browser.detail_tab = which;
+                    cx.notify();
+                }))
+        };
+        h_flex()
+            .border_b_1()
+            .border_color(p.border_variant)
+            .child(tab(DetailTab::Overview, tr("Overview").to_owned()))
+            .child(tab(
+                DetailTab::Versions,
+                trf!("Versions ({count})", count = versions),
+            ))
     }
 }

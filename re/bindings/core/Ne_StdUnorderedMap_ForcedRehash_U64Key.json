@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143a2d7e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_StdUnorderedMap_ForcedRehash_U64Key(void *map, uint64_t buckets)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143a2fdb0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::unordered_map _Forced_rehash: rounds buckets to a power of two, reallocates the bucket vector (+0x28..+0x38) filled with the list sentinel (+0x10), sets mask +0x40 and count +0x48, then relinks every list node by FNV-1a hash of its 8-byte key at +0x10. Throws on overflow."
+  "evidence": "decomp:re/decomp/143a2d7e0.c;xref:0x159312c50",
+  "notes": "Bound name. Rounds the bucket count to a power of two (throws above 0x800000000000000), reallocates the bucket vector (+0x28..+0x38) filled with the list sentinel (+0x10), sets mask +0x40 and count +0x48 and relinks every list node by FNV-1a hash of its 8-byte key at +0x10. Matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_unordered_map_forced_rehash_u64_key",

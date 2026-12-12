@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1443fde80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t Game_DebugCam_UpdateFrame(void *self, float dt)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144400450 (RacingPC lab re_groups/_decomp);xref:0x140ad2ec0",
-  "notes": "Per-frame update: calls three helpers, if state +0x3a8==4 tries 0x14440ace0, else dispatches on input mode +400 (2 = Game_DebugCam_UpdateKeyboardMode, 1 = Game_DebugCam_UpdatePadMode) and Game_DebugCam_ToggleInputControlMode; then when +0x2a8 is set raycasts 300 units along -forward (+0x130) from position +0x140 with Ne_PhysWorld_RaycastClosest (mask 0x1f) and stores ray start +0x2b0, end +0x2c0, hit point +0x2d0, normal +0x2e0, fraction +0x2f0, hit body +0x300, hit flag +0x2aa."
+  "evidence": "decomp:re/decomp/1443fde80.c;xref:0x15932ac80",
+  "notes": "Calls Game_DebugCam_CommitPendingTargets, UpdateControlState, UpdateMouseInput; mode 4 tries UpdateOrbit, else input mode (+400) 2 = UpdateKeyboardMode, 1 = UpdatePadMode, then ToggleInputControlMode, ApplyShakeAndSway; when +0x2a8 set raycasts 300 units along -forward with Ne_PhysWorld_RaycastClosest and stores hit data. Bound name, matches. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.debug_cam_update_frame",

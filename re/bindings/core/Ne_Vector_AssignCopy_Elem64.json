@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144124190",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_AssignCopy_Elem64(void *dst_vec, void *src_vec)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144126760 (RacingPC lab re_groups/_decomp);xref:0x14405d220,0x14405d900,0x14407e600,0x14407ef00",
-  "notes": "(lib) After six junk advances of the global obfuscation RNG (g_Car_ObfRng, lazily seeded from QueryPerformanceCounter), clears dst (end = begin) and push_backs every 0x40-byte element of src (+8..+0x10) with 1.5x growth. Context from caller: network connection record lists."
+  "evidence": "decomp:re/decomp/144124190.c;xref:0x159321f2c",
+  "notes": "Bound name. Body read: six calls to the global obfuscation RNG (g_Car_ObfRng, lazily seeded from QueryPerformanceCounter/Frequency), then dst end=begin, and loop push_back of each 0x40-byte element of src (+8..+0x10) with 1.5x growth via allocator vcall +0x18, memcpy, free of old buffer vcall +0x38. Callers 0x14405d220,0x14405d900,0x14407e600,0x14407ef00 not re-checked. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_assign_copy_elem64",
@@ -39,7 +39,18 @@
   "made_on_target": "0x144126760",
   "twin": "made on steam-26566308; the target 0x144126760 is KB 0x144124190: Ne_UserId_ToDisplayString (0x4124cd0) and Ne_PresenceNameResolverEADP_UpdateToResolveList (0x4128c80) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144124190",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144124190.c;xref:0x144124190",
+   "notes": "V212570 blind re-read of the body: Resets dest end to begin then appends each 64-byte element of source with 1.5x growth realloc and memcpy; also inlined RNG init noise (g_Car_ObfRng) around it."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

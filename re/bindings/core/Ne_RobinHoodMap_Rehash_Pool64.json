@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144381720",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_Rehash_Pool64(void *map, uint64_t newBuckets, char freeOld)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144383cf0 (RacingPC lab re_groups/_decomp);xref:0x144220620",
-  "notes": "(lib) Rehash of a robin-hood hash map with pointer slots: recomputes mask (+0x40) and 80 percent load limit (+0x48), allocates buckets*9+8 bytes, resets info increment (+0x50=0x20), reinserts every old node pointer by key hash (int at node+0, multiplier at +0x20) with shift-up insertion, then either frees the old block or recycles it as 0x40-byte nodes into the free list at +8."
+  "evidence": "decomp:re/decomp/144381720.c;xref:0x1593296e4",
+  "notes": "Body matches: 80 percent limit at +0x48, mask +0x40, allocates buckets*9+8 bytes via allocator +0x18, ctrl memset, info increment +0x50=0x20, re-inserts pointer slots by int key at node+0 times +0x20, shift-up insertion, calls Ne_Crt_InvalidParameterAbort_Thunk_144383ce0 on overflow; old block recycled as 0x40-byte nodes into free list +0x10/+8 unless freeOld. Bound name kept Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_rehash_pool64",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144383cf0",
   "twin": "made on steam-26566308; the target 0x144383cf0 is KB 0x144381720: Ne_StringMap_EmplaceNode (0x434aff0) and Ne_Crt_ThrowOverflow_B (0x4385690) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144381720",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144381720.c;xref:0x144381720",
+   "notes": "V213072 blind re-read of the body: Robin-Hood-style rehash (ctrl bytes, 80% load, probe shifting) of 8-byte elems; old block returned to a freelist of 64-byte chunks (stride 0x40, <0x50 check) when not param_3."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

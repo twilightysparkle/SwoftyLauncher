@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142b57620",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RbTree_InsertNodeAt_Rebalance(void *tree, void *location, void *node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142b59bb0 (RacingPC lab re_groups/_decomp);xref:0x142ab0d00",
-  "notes": "(lib) MSVC std::_Tree insert-node: increments size at tree[1], links node under the parent given by location (parent ptr, left/right flag), updates head min/max, then runs the red-black recolour/rotate fix-up loop and blackens the root."
+  "evidence": "decomp:re/decomp/142b57620.c;xref:0x1592e4d2c",
+  "notes": "Bound name. Body: increments size at tree[1], links node under parent given by location (ptr, left/right flag), updates head min/max, runs the red-black recolour/rotate loop with colour byte at node+0x18 and nil flag at +0x19, blackens root. Consistent with MSVC std::_Tree insert. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.rb_tree_insert_node_at_rebalance",

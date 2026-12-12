@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142a8f0f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "void Hud_GameMfdSystem_Request_PanelSwitch(void *mfd_system, int32_t which)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142a914b0 (RacingPC lab re_groups/_decomp);xref:0x142a8eb65,0x142a8eb95,0x142a8ebe0,0x142a8ec29,0x142a8ec57,0x142a8ec87,0x142a8eccd,0x142a8ed13,0x142a8ed36,0x142a8ed59,0x142a8ed7c,0x142a8ed9f,0x142a8edc2,0x142a8ede5,0x142a8ee08,0x142a8ee2b,0x142a8ee4e,0x142a8ee71,0x142a8ee94,0x142a8eed7",
-  "notes": "Caller 0x142a8e070 (Game_GameMfdSystem_Update) calls it after each of 20 input checks with param_2 = player index (0/1), not a bool. Picks hash ids by param_2 (0x77c8bd01/0x7acaf3a6 vs 0x70e048ef/0xd4295434, states -0x19fd44a6/-0x59ad9f21); if the first MFD page matching is already in the wanted state it only refreshes timers (+0x690 = 5, QPC stamp +0x678), else calls 0x142a8cca0(this,idA,idB,state,1)."
+  "evidence": "decomp:re/decomp/142a8f0f0.c;xref:0x1592e22cc,0x142a8eb65",
+  "notes": "Picks hash ids by player index param_2 (0x77c8bd01/0x7acaf3a6, 0x70e048ef/0xd4295434, state -0x19fd44a6 / -0x59ad9f21); iterates MFD page lists (+0x98..+0xa0) and if the first matching page is already in the wanted state only resets its timers (+0x690=5, QueryPerformanceCounter stamp +0x678/+0x680), otherwise calls 0x142a8cca0 with the ids and flag 1 to request the switch. Fits name (lane: hud). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "hud.game_mfd_system_request_panel_switch",

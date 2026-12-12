@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143692190",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "void Sess_PitDecision_Update_GarageReleaseQueue(void *self, void *car_ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143694720 (RacingPC lab re_groups/_decomp);decomp:re/decomp/143692190.c;decomp:re/decomp/1436904f0.c;xref:0x143690a44",
-  "notes": "Per-car garage release logic. Resolves the entrant row (table +0x2e0, elem 0x88, car index at car_ctx+0xc4), checks session type at (+0x58)+0x1a8 +4 and flag byte +0x4b bit 0x10 to early-out, computes session time and a normalised session progress, evaluates a curve (Career_Eval_Curve) to get max cars allowed on track and counts cars in states DAT_14604a4a0/a4. Under critical section DAT_146103328 inspects the global queue DAT_1461032e8 of {u8 car, f32 time}: if this car is at the front and its time and global next-release time DAT_146103358 have passed, removes it, re-sorts, calls Sess_PitDecision_ChooseTyreAndFuel and Game_PitLane_VehicleWantsToLeaveGarage_Thunk, sets car_ctx+0x130 flag 0x20 and bit 1, and sets DAT_146103358 = now + random in [min,max] (defaults 6..18 s, or 1.5..3.5 s when DAT_14610335c is set; overridable from tuning at (+0xb8)+0x10..+0x48). Otherwise upserts {car, time} into the queue (shared tail Sess_PitDecision_UpsertPitCommitList). Modders: DAT_146103358 and the 6/18 and 1.5/3.5 constants control spacing of AI cars leaving the garage."
+  "evidence": "decomp:re/decomp/143692190.c;xref:0x159307718",
+  "notes": "Bound name fits: per car, reads session time, evaluates curve (Career_Eval_Curve), counts cars in pit states, decides release; updates queue (sorted pairs via Ne_Sort_Introsort_Pair8_U8Id_F32Key), calls Sess_PitDecision_ChooseTyreAndFuel and Game_PitLane_VehicleWantsToLeaveGarage_Thunk and sets next release time global. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.pit_decision_update_garage_release_queue",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1427b68c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Register_OptionRestrictions_FromEventGroups(void *self, void *options)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1427b8c40 (RacingPC lab re_groups/_decomp);xref:0x142588990",
-  "notes": "Only when self+0x4e58 is set: 0x142aac820 fills a vector of groups (stride 0x38); for each group item (+0x20..+0x28) and sub-item (+0x18..+0x20) it locks the weak object from vt+0x28 and, if its float +0x10 is non-zero and its descriptor ([obj]+0x18) has flag +0x20 and a name +0x18, hashes the name (djb2, seed 0x1505) and finds the matching entry ([+8]+8 == hash) in options+0x360..+0x368; every restriction of that entry (+0x18..+0x20, stride 0x38) is detached if already bound (Game_OptionBinding_Detach) and registered with Game_OptionRestriction_Register, and the name pointer is appended to the vector self+0x4e70..+0x4e80. Only listed caller 0x142588990 failed to decompile, so the call site was not seen. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/1427b68c0.c;xref:0x142588990",
+  "notes": "Bound name. Body: when self+0x4e58 set, Game_OptionRestrictionGroups_CopyVector fills groups (stride 0x38); per sub-item locks weak object, djb2-hashes (0x1505,*33) its name, matches against param_2+0x360 list, detaches via Game_OptionBinding_Detach and calls Game_OptionRestriction_Register, then appends the name pointer to the vector at self+0x4e70. Matches name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.register_option_restrictions_from_event_groups",

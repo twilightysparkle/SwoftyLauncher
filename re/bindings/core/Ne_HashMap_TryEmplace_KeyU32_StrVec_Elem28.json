@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fbb670",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_TryEmplace_KeyU32_StrVec_Elem28(void *map, void *outResult, const uint32_t *key, void *srcStrVec)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fbc1f0 (RacingPC lab re_groups/_decomp);xref:0x140f90ed0",
-  "notes": "(lib) Copies srcStrVec (vector of 0x28-byte strings) into a temp, then robin-hood probes the map for the u32 key; if absent inserts {key, moved vector} (shifting with FUN_140fbcf30, growing with FUN_140fbc8e0). outResult = {element ptr, info-byte ptr, inserted flag}; the temp is destroyed when the key already existed."
+  "evidence": "decomp:re/decomp/140fbb670.c;xref:0x15929b994",
+  "notes": "Bound name. Body copies a vector of 0x28-byte inline strings into a temp, robin-hood probes map (hash mult at +0x10, info bytes +0x20, elems 0x28) for the u32 key, inserts {key, vector} via Ne_Vector_Assign_FixedString40_Alloc with shift-up and Ne_RobinHoodMap_Rehash_Elem40 growth; returns {elem, info ptr, inserted}. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_try_emplace_key_u32_str_vec_elem28",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140fbc1f0",
   "twin": "made on steam-26566308; the target 0x140fbc1f0 is KB 0x140fbb670: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fbb670",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fbb670.c;xref:0x140fbb670",
+   "notes": "V210051 blind re-read of the body: Copies a vector of 0x28-byte strings (+allocator) into temp, probes u32-key robin-hood map with 0x28-byte slots (key, allocator, string vector), inserts/ shifts, returns slot ptr + index + inserted flag; rehash Elem40."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

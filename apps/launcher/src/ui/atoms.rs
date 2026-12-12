@@ -7,7 +7,6 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::*;
 use std::sync::{Arc, LazyLock};
-use swofty_core::profile::VANILLA;
 use swofty_i18n::{tr, trf};
 
 pub(crate) fn tag(label: impl Into<SharedString>, _: Palette) -> Pill {
@@ -107,14 +106,6 @@ pub(crate) fn monogram(text: &str, size: f32, p: Palette) -> Div {
         .child(letter)
 }
 
-pub(crate) fn avatar(name: &str, size: f32, p: Palette) -> Div {
-    if name == VANILLA {
-        badge(IconName::ShieldCheck, size, p)
-    } else {
-        monogram(name, size, p)
-    }
-}
-
 /// A colour of the accent's family picked by `id`, the same one each time.
 pub(crate) fn face_color(id: &str, p: Palette) -> Hsla {
     let hash = id
@@ -126,7 +117,8 @@ pub(crate) fn face_color(id: &str, p: Palette) -> Hsla {
     }
 }
 
-/// A person's round avatar: their picture, else the first letter of their name on their colour.
+/// A person's round avatar, the one every page draws: their picture, else the first letter of their name on the
+/// colour their id picks, so someone without a picture looks the same everywhere.
 pub(crate) fn face(image: Option<&Arc<Image>>, id: &str, name: &str, size: f32, p: Palette) -> Div {
     let face = div()
         .size(px(size))
@@ -136,15 +128,12 @@ pub(crate) fn face(image: Option<&Arc<Image>>, id: &str, name: &str, size: f32, 
     match image {
         Some(image) => face.child(img(image.clone()).size_full().rounded_full()),
         None => {
-            let c = face_color(id, p);
             let letter: String = name.trim().chars().take(1).flat_map(char::to_uppercase).collect();
             face.flex()
                 .items_center()
                 .justify_center()
-                .bg(c.opacity(0.16))
-                .border_1()
-                .border_color(c.opacity(0.45))
-                .text_color(c)
+                .bg(face_color(id, p))
+                .text_color(p.on_accent)
                 .text_size(px(size * 0.44))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(letter)

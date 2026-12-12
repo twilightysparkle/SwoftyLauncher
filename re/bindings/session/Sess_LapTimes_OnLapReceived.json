@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x142f32480",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "-",
-  "evidence": "pat:log-channel-LAPTIMES;decomp:re/decomp/142f32480.c",
-  "notes": "Body read: logs LAPTIMES 'received lap %d, to vehicle %d, and session time was %f' (msg +0x14/+0x10/+0x1c), writes 3 sector times via 0x14098c7a0 into the lap table of vehicle msg+0x10 (0x142f32ee0), sets lap-valid flag from msg+0x18 bit5, best-lap checks 0x142f2e520, posts 0x142f2e2a0. No call/jmp/lea or pointer ref found (rip-relative + 8-byte scans)."
+  "evidence": "decomp:re/decomp/142f32480.c;xref:0x1592f042c",
+  "notes": "Bound name. Gated LAPTIMES log (hash 0x135536fe) of lap/vehicle/session time (msg +0x14,+0x10,+0x1c); FindOrCreateLapTimesData(msg+0x10), then three sector-time stores via func 0x14098c7a0 for lap index msg+0x24, sets lap-valid flag from msg+0x18 bit5, Sess_LapTimes_IsNewFastestLap checks (overall and per class) and Sess_LapTimes_PostNewLapRecorded_Thunk. Supports the name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.lap_times_on_lap_received",

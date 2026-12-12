@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140b13050",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_CopyCtor_U32Key_PooledNodes(void *dst, void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140b130a0 (RacingPC lab re_groups/_decomp);xref:0x14123dbe0",
-  "notes": "(lib) Copy constructor of a robin-hood hash map with pooled nodes: initialises dst (hash multiplier 0xc4ceb9fe1a85ec53, info inc 0x20), and if src has elements allocates (mask+1+overflow)*9+8 bytes, copies the info bytes and for every occupied slot takes a node from the pool at dst+8 (FUN_140b132c0 grows it), copies the u32 key and copy-constructs the value with FUN_140b13410."
+  "evidence": "decomp:re/decomp/140b13050.c;xref:0x14123dbe0,0x15928db88",
+  "notes": "Body read: copy ctor of a robin-hood map with pooled nodes: copies allocator (+0x18), sets multiplier 0xc4ceb9fe1a85ec53, allocates (mask+1+overflow)*9+8 bytes via allocator vt+0x10, copies info bytes with memcpy, and per occupied slot takes a node from the pool, copies a u32 key and deep-copies the nested table with Ne_HashMap_CopyTable_U32Key_PooledNodes. Name fits. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_copy_ctor_u32_key_pooled_nodes",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140b130a0",
   "twin": "made on steam-26566308; the target 0x140b130a0 is KB 0x140b13050: Game_TodCurveBinding_EvalAt (0xb12c60) and Game_F1os_LogLargePayload_GetCalendar (0xb1b030) on either side both sit 0x50 above their KB addresses; the match 0x14123e756 is KB 0x14123e116: Career_Save_TeamDepartmentsState (0x123dbe0) and Career_Load_UpgradeCounts (0x1241200) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140b13050",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140b13050.c;xref:0x14123dbe0,0x15928db88",
+   "notes": "V211417 Blind re-read of the decompile by an independent reader: Copy-ctor of pooled hash map with u32 key: allocates table, copies control bytes, for each occupied slot takes pooled node, copies u32 key and copies nested table via CopyTable."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

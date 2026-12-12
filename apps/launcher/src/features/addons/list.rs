@@ -1,8 +1,9 @@
 use super::SPLIT_AT;
 use super::drag::{Dragged, drop_mark};
-use super::model::{AddonListItem, anchor, row_of};
-use crate::services::library::AddonItem;
-use crate::shell::Shell;
+use super::model::{AddonListItem, Sort, anchor, row_of, sort_key};
+use super::select::Ticks;
+use crate::services::library::{AddonItem, Source};
+use crate::shell::{Page, Shell};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::{Palette, palette};
 use crate::ui::{badge, label};
@@ -12,7 +13,6 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::collections::HashMap;
-use swofty_core::profile::VANILLA;
 use swofty_core::profile::folders::{Entry, Key};
 use swofty_i18n::{tr, trf};
 
@@ -39,7 +39,7 @@ impl Shell {
                 offset_in_item: px(0.),
             });
         }
-        let header = self.list_header(matched, total, p, cx);
+        self.addons.shown = (matched, total);
         let bulk = self.bulk_bar(p, cx);
         let body = if matched == 0 {
             no_matches(p, cx)
@@ -47,13 +47,18 @@ impl Shell {
             self.list_body(highlight.cloned(), p, cx)
         };
         v_flex()
+            .relative()
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap(px(6.))
-            .child(header)
-            .children(bulk)
             .child(body)
+            .children(bulk.map(|bar| {
+                bar.absolute()
+                    .left(px(16.))
+                    .right(px(16.))
+                    .bottom(px(16.))
+                    .occlude()
+            }))
             .into_any_element()
     }
 
@@ -176,7 +181,31 @@ impl Shell {
                     children.push(AddonListItem::Detail(id.to_owned()));
                 }
             };
-        for (at, entry) in self.library.entries.iter().enumerate() {
+        let sort = self.addons.sort;
+        if sort != Sort::LoadOrder {
+            let mut flat: Vec<(&str, usize)> = Vec::new();
+            for (at, entry) in self.library.entries.iter().enumerate() {
+                match entry {
+                    Entry::Addon(id) => flat.push((id, at)),
+                    Entry::Folder(_, members) => flat.extend(members.iter().map(|id| (id.as_str(), at))),
+                }
+            }
+            flat.retain(|(id, _)| passes(id));
+            flat.sort_by_cached_key(|(id, _)| {
+                let m = listed[id];
+                sort_key(sort, &m.manifest.name, &m.manifest.author, self.addon_on(m))
+            });
+            for (id, at) in flat {
+                push(&mut children, id, at, None);
+            }
+        }
+        let in_order = self
+            .library
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|_| sort == Sort::LoadOrder);
+        for (at, entry) in in_order {
             match entry {
                 Entry::Addon(id) if passes(id) => push(&mut children, id, at, None),
                 Entry::Addon(_) => {}
@@ -207,8 +236,12 @@ impl Shell {
                 }
             }
         }
-        if !vanilla {
+        if !vanilla && sort == Sort::LoadOrder {
             children.push(AddonListItem::End);
+        }
+        let only_builtin = listed.values().all(|m| m.source == Source::Builtin);
+        if !vanilla && !filtering && only_builtin && self.library.broken.is_empty() {
+            children.push(AddonListItem::Empty);
         }
         let needle = query.trim().to_lowercase();
         let broken: Vec<usize> = (0..self.library.broken.len())
@@ -261,39 +294,6 @@ impl Shell {
             }
             self.addons.drop = None;
         }
-    }
-
-    fn list_header(&self, matched: usize, total: usize, p: Palette, cx: &mut Context<Self>) -> Div {
-        let vanilla = self.vanilla();
-        h_flex()
-            .h(px(28.))
-            .gap(px(8.))
-            .flex_shrink_0()
-            .text_size(px(12.))
-            .text_color(p.text_muted)
-            .child(Icon::new(IconName::Layers).size(px(13.)))
-            .child(div().flex_1().min_w_0().truncate().child(if vanilla {
-                trf!("Switch away from {vanilla} to use addons", vanilla = VANILLA)
-            } else {
-                tr("Lower in the list wins when two addons change the same thing").to_owned()
-            }))
-            .when(matched != total, |d| {
-                d.child(div().flex_shrink_0().text_color(p.text_placeholder).child(trf!(
-                    "{matched} of {total}",
-                    matched = matched,
-                    total = total
-                )))
-            })
-            .when(!vanilla, |d| {
-                d.child(
-                    Button::new("new-folder")
-                        .ghost()
-                        .tap_xs()
-                        .icon(IconName::FolderPlus)
-                        .label(tr("New folder"))
-                        .on_click(cx.listener(|this, _, window, cx| this.new_folder(window, cx))),
-                )
-            })
     }
 
     fn list_body(
@@ -365,7 +365,7 @@ impl Shell {
                 )
                 .flex_1()
                 .min_h_0()
-                .pb(px(6.)),
+                .pb(px(if self.addons.selection.is_empty() { 6. } else { 76. })),
             )
             .children(self.inline_back(p, cx))
             .child(self.addons.smooth.overlay(&self.addons.scroll, cx))
@@ -408,7 +408,7 @@ impl Shell {
     ) -> AnyElement {
         let this = self;
         match this.addons.list_items.get(i).cloned() {
-            Some(AddonListItem::Heading) => this.list_heading(p),
+            Some(AddonListItem::Heading) => this.list_heading(p, cx),
             Some(AddonListItem::Folder {
                 key,
                 count,
@@ -449,6 +449,7 @@ impl Shell {
                     d.child(tr("Drop here to move to the end"))
                 })
                 .into_any_element(),
+            Some(AddonListItem::Empty) => no_addons(p, cx),
             Some(AddonListItem::BrokenHeading) => v_flex()
                 .px(px(12.))
                 .pt(px(14.))
@@ -459,6 +460,45 @@ impl Shell {
             None => div().into_any_element(),
         }
     }
+}
+
+/// What the list says under Built In while no other addon is installed.
+fn no_addons(p: Palette, cx: &mut Context<Shell>) -> AnyElement {
+    v_flex()
+        .items_center()
+        .gap(px(8.))
+        .py(px(48.))
+        .border_t_1()
+        .border_color(p.border_variant)
+        .child(badge(IconName::Package, 40., p))
+        .child(
+            div()
+                .pt(px(4.))
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(tr("No addons yet")),
+        )
+        .child(
+            div()
+                .max_w(px(380.))
+                .text_center()
+                .text_size(px(13.))
+                .line_height(px(19.))
+                .text_color(p.text_muted)
+                .child(tr(
+                    "Find seasons, tracks, cars and tools in Discover, or install an addon you downloaded with Install from computer.",
+                )),
+        )
+        .child(
+            Button::new("empty-discover")
+                .primary()
+                .tap_sm()
+                .mt(px(6.))
+                .icon(IconName::Compass)
+                .label(tr("Open Discover"))
+                .on_click(cx.listener(|this, _, _, cx| this.open_page(Page::Browser, cx))),
+        )
+        .into_any_element()
 }
 
 fn no_matches(p: Palette, cx: &mut Context<Shell>) -> AnyElement {
@@ -480,9 +520,16 @@ fn no_matches(p: Palette, cx: &mut Context<Shell>) -> AnyElement {
                 .child(tr("No addons match")),
         )
         .child(
+            div()
+                .text_size(px(13.))
+                .text_color(p.text_muted)
+                .child(tr("Try another search, or clear the filters to see every addon.")),
+        )
+        .child(
             Button::new("empty-clear")
-                .ghost()
+                .outline()
                 .tap_sm()
+                .mt(px(4.))
                 .label(tr("Clear filters"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.addons.facets.clear();
@@ -491,4 +538,31 @@ fn no_matches(p: Palette, cx: &mut Context<Shell>) -> AnyElement {
                 })),
         )
         .into_any_element()
+}
+
+/// The tick box of a row, a folder or the whole list: 16 px, rounded, filled with the accent
+/// when anything it stands for is ticked.
+pub(super) fn tick_box(ticks: Ticks, p: Palette) -> Div {
+    let mark = match ticks {
+        Ticks::None => None,
+        Ticks::Some => Some(IconName::Minus),
+        Ticks::All => Some(IconName::Check),
+    };
+    div()
+        .size(px(16.))
+        .flex_shrink_0()
+        .rounded(px(4.))
+        .border_1()
+        .flex()
+        .items_center()
+        .justify_center()
+        .map(|d| match mark {
+            Some(icon) => d
+                .bg(p.accent)
+                .border_color(p.accent)
+                .child(Icon::new(icon).size(px(12.)).text_color(p.on_accent)),
+            None => d
+                .border_color(p.text_placeholder)
+                .hover(move |s| s.border_color(p.accent)),
+        })
 }

@@ -73,6 +73,95 @@ impl Notification {
     }
 }
 
+/// What a toast is about, which sets how long it stays up.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ToastKind {
+    Message,
+    FriendRequest,
+    RoomInvite,
+    GameInvite,
+    FriendAccepted,
+    Comment,
+    FriendOnline,
+}
+
+impl ToastKind {
+    pub(crate) fn timeout(self) -> Duration {
+        Duration::from_secs(match self {
+            Self::Message | Self::FriendAccepted | Self::Comment => 6,
+            Self::FriendRequest => 10,
+            Self::RoomInvite | Self::GameInvite => 20,
+            Self::FriendOnline => 4,
+        })
+    }
+
+    /// The small mark on the sender's picture.
+    pub(crate) fn icon(self) -> gpui_kit::assets::IconName {
+        use gpui_kit::assets::IconName;
+        match self {
+            Self::Message => IconName::MessageCircle,
+            Self::FriendRequest | Self::FriendAccepted => IconName::UserPlus,
+            Self::RoomInvite => IconName::Flag,
+            Self::GameInvite => IconName::Gamepad2,
+            Self::Comment => IconName::MessageSquareText,
+            Self::FriendOnline => IconName::Users,
+        }
+    }
+}
+
+/// A rich popup from someone: their picture, a title, two lines of body, buttons, and a line counting down to
+/// when it goes.
+#[derive(Clone)]
+pub(crate) struct Toast {
+    /// The picture's link; the title's first letter stands in without one.
+    pub avatar: Option<String>,
+    pub title: SharedString,
+    pub body: SharedString,
+    pub actions: Vec<(SharedString, Action)>,
+    pub timeout: Duration,
+    pub kind: ToastKind,
+}
+
+impl Toast {
+    pub(crate) fn new(
+        kind: ToastKind,
+        title: impl Into<SharedString>,
+        body: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            avatar: None,
+            title: title.into(),
+            body: body.into(),
+            actions: Vec::new(),
+            timeout: kind.timeout(),
+            kind,
+        }
+    }
+
+    pub(crate) fn action(
+        mut self,
+        label: impl Into<SharedString>,
+        run: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.actions.push((label.into(), Rc::new(run)));
+        self
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct ToastEntry {
+    pub id: u64,
+    pub toast: Toast,
+    pub at: Instant,
+}
+
+impl ToastEntry {
+    /// When the toast goes.
+    pub(crate) fn ends(&self) -> Instant {
+        self.at + self.toast.timeout
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Entry {
     pub id: u64,
@@ -86,6 +175,7 @@ pub(crate) struct Entry {
 pub(crate) struct Notices {
     entries: Vec<Entry>,
     next: u64,
+    toasts: Vec<ToastEntry>,
 }
 
 impl Global for Notices {}
@@ -149,6 +239,29 @@ impl Notices {
         for e in &mut self.entries {
             e.popped = true;
         }
+        self.toasts.clear();
+    }
+
+    pub(crate) fn add_toast(&mut self, toast: Toast, at: Instant) -> u64 {
+        let id = self.next;
+        self.next += 1;
+        self.toasts.retain(|t| t.ends() > at);
+        self.toasts.insert(0, ToastEntry { id, toast, at });
+        self.toasts.truncate(CAP);
+        id
+    }
+
+    /// The toasts still up at `now`, newest first, at most [`POPUPS_SHOWN`].
+    pub(crate) fn toasts(&self, now: Instant) -> Vec<&ToastEntry> {
+        self.toasts
+            .iter()
+            .filter(|t| t.ends() > now)
+            .take(POPUPS_SHOWN)
+            .collect()
+    }
+
+    pub(crate) fn dismiss_toast(&mut self, id: u64) {
+        self.toasts.retain(|t| t.id != id);
     }
 
     pub(crate) fn popups(&self, now: Instant) -> Vec<&Entry> {
@@ -176,6 +289,14 @@ pub(crate) fn post(note: impl Into<Notification>, cx: &mut App) {
     let note = note.into();
     cx.update_global(|n: &mut Notices, _| {
         n.add(note, Instant::now());
+    });
+    cx.refresh_windows();
+}
+
+/// Puts up a toast over the page, from anywhere.
+pub(crate) fn post_toast(toast: Toast, cx: &mut App) {
+    cx.update_global(|n: &mut Notices, _| {
+        n.add_toast(toast, Instant::now());
     });
     cx.refresh_windows();
 }
@@ -249,6 +370,46 @@ mod tests {
         n.clear();
         assert!(n.entries().is_empty());
         assert_eq!(n.unread(), 0);
+    }
+
+    #[test]
+    fn toasts_stay_up_for_their_kind_three_at_most_newest_first() {
+        let mut n = Notices::default();
+        let t = Instant::now();
+        let dm = n.add_toast(Toast::new(ToastKind::Message, "Jordi", "see you on track"), t);
+        n.add_toast(Toast::new(ToastKind::RoomInvite, "Ashton", "invited you"), t);
+        n.add_toast(
+            Toast::new(ToastKind::FriendRequest, "Mia", "wants to be friends"),
+            t,
+        );
+        n.add_toast(Toast::new(ToastKind::FriendOnline, "Leo", "is online"), t);
+        let up: Vec<&str> = n.toasts(t).iter().map(|e| e.toast.title.as_ref()).collect();
+        assert_eq!(up, ["Leo", "Mia", "Ashton"]);
+        let later: Vec<&str> = n
+            .toasts(t + Duration::from_secs(7))
+            .iter()
+            .map(|e| e.toast.title.as_ref())
+            .collect();
+        assert_eq!(
+            later,
+            ["Mia", "Ashton"],
+            "the message and the online popup are gone after 6 and 4 s"
+        );
+        assert_eq!(n.toasts(t + Duration::from_secs(11)).len(), 1);
+        assert!(n.toasts(t + Duration::from_secs(20)).is_empty());
+        n.dismiss_toast(dm);
+        assert!(n.toasts.iter().all(|e| e.id != dm));
+    }
+
+    #[test]
+    fn opening_the_panel_clears_the_toasts_and_ids_never_repeat() {
+        let mut n = Notices::default();
+        let t = Instant::now();
+        let a = n.add(note("a"), t);
+        let b = n.add_toast(Toast::new(ToastKind::Comment, "Kenji", "replied"), t);
+        assert_ne!(a, b);
+        n.dismiss_popups();
+        assert!(n.toasts(t).is_empty());
     }
 
     #[test]

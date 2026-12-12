@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1436a3750",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "float Sess_Strategy_GetLowestAvgPracticeMetric_ByTyreClass(void *sys, int32_t *out_group)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1436a5ce0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x143696961,0x1436ae796",
-  "notes": "Walks (this+0x50)->+0x88 owner, finds first car in list +0x238/+0x240 failing a type test, then first entry of +0x298/+0x2a0 failing another type test; averages up to three per-source floats (+0x1b8 / +0x380 / +0x548 and +0x710 / +0x8d8) and writes class index 0..2 of the lowest nonzero average to *param_2, returning that float. Meaning of 'practice'/'tyre class' not proven by strings."
+  "evidence": "decomp:re/decomp/1436a3750.c;xref:0x1593078e0",
+  "notes": "Bound name fits: finds owner/first non-matching entries, for up to 3 sources averages stored floats (+0x1b8/+0x380/+0x548 and +0x710/+0x8d8) via Sess_Strategy_FindLocalPlayerMapEntry, writes class index 0..2 of the lowest nonzero average to *param_2 and returns it. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.strategy_get_lowest_avg_practice_metric_by_tyre_class",

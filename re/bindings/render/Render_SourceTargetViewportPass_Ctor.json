@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143df90a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_SourceTargetViewportPass_Ctor(void *self, void *allocator, void *gfx, void *props)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143dfb670 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x140104f70",
-  "notes": "Whole body read: Render_GeometryPass_Ctor with 7 slots, vtable 0x1459badf0, two literal hashed names at +0x550/+0x560, shared material once (refcount 0x146c3d1c0, ptr 0x146c3d1b8). Binds slot 0 material, slots 1..6 props 'target', 'source', 'depth', 'stencil', 'surface2', 'viewport'; allocates a 0xb0-byte state (vtable 0x1459bacf0, floats 0.01, 0.5, 0.35 at +0x90..+0x98) into +0x570. Context from caller: Render_Gfx_BuildConfigObject (decompile timed out; factory role from KB name) creates this pass from render config. Better context needed: literal names at 0x1459bae18/0x1459bae3c would give the effect name. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143df90a0.c;xref:0x159318c2c",
+  "notes": "Bound name. Body calls Render_GeometryPass_Ctor with 7 slots, binds a shared material once and reads propbag strings target/source/depth/stencil/surface2/viewport into hashed names; constructor shape matches. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.source_target_viewport_pass_ctor",

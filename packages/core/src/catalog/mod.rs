@@ -83,6 +83,10 @@ pub struct Addon {
     pub downloads_30d: u64,
     #[serde(default)]
     pub stars: u64,
+    /// The comments people left on it, replies included. A server that doesn't count them, or a count the
+    /// launcher can't read, reads as none.
+    #[serde(default, deserialize_with = "listed_count", skip_serializing_if = "is_zero")]
+    pub comments: u32,
     /// An Overcooked 2 addon whose content custom levels use.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub level_content: bool,
@@ -165,6 +169,17 @@ fn listed_platforms<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<
     out.sort();
     out.dedup();
     Ok(out)
+}
+
+fn listed_count<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<u32, D::Error> {
+    let raw = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(raw
+        .and_then(|v| v.as_u64())
+        .map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX)))
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// A `requires` list the launcher can't read counts as unlisted, so the
@@ -328,7 +343,9 @@ pub fn updates<'a>(
 pub fn store_updates(store: &Store, catalog: &[Addon], launcher: &semver::Version) -> Result<Vec<Update>> {
     let addons = store.addons()?;
     let installed = addons.values().filter(|m| {
-        !store.is_builtin(&m.id) && !crate::updates::managed::is_managed(&m.id) && source::takes_updates(m)
+        !store.is_builtin(&m.id)
+            && !crate::updates::managed::is_managed(&m.id)
+            && source::takes_updates(store, m)
     });
     Ok(updates(installed, catalog, launcher))
 }
@@ -674,11 +691,7 @@ pub fn fetch_bytes_as(url: &str, token: Option<&str>, limit: u64) -> std::result
         .map_err(|e| Trouble::Failed(format!("{url}: {e}")))
 }
 
-pub fn now_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
-}
+pub use crate::time::now_secs;
 
 /// `secs` since the Unix epoch as `2026-10-23T01:02:03Z`.
 pub fn iso(secs: i64) -> String {
@@ -1181,6 +1194,7 @@ mod tests {
             downloads: 0,
             downloads_30d: 0,
             stars: 0,
+            comments: 0,
             level_content: false,
             coop_only: false,
             trend: None,
@@ -1676,6 +1690,20 @@ mod tests {
         assert_eq!(addons[0].kind_labels(), ["Code"]);
         assert_eq!(addons[0].stars, 0);
         assert!(parse("<html>").is_none());
+    }
+
+    #[test]
+    fn a_comment_count_reads_leniently() {
+        let count = |field: &str| {
+            let text = format!(r#"{{"addons":[{{"id":"a","name":"A"{field}}}]}}"#);
+            parse(&text).unwrap()[0].comments
+        };
+        assert_eq!(count(r#","comments":31"#), 31);
+        assert_eq!(count(""), 0);
+        assert_eq!(count(r#","comments":null"#), 0);
+        assert_eq!(count(r#","comments":"7""#), 0);
+        assert_eq!(count(r#","comments":-2"#), 0);
+        assert_eq!(count(r#","comments":99999999999"#), u32::MAX);
     }
 
     #[test]

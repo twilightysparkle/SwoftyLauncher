@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143a294d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_StdUnorderedMap_TryEmplace_U64_Node68(void *map, void *outIterBool, const uint64_t *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143a2baa0 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) MSVC std::unordered_map try_emplace with FNV-1a over the 8-byte key. On miss allocates a 0x68 node whose value is itself an empty unordered container (0x18 sentinel, 16 bucket slots, mask 7, max load 1.0f), rehashes when load factor exceeds map[0], links the node and returns {node, inserted}."
+  "evidence": "decomp:re/decomp/143a294d0.c;xref:0x159312b9c",
+  "notes": "Bound name. FNV-1a of 8-byte key, bucket lookup; on miss allocates a 0x68 node whose value is an empty nested unordered container (sentinel 0x18, 16 bucket slots, max load 1.0f, mask 7), rehashes when load factor exceeds param_1[0], links the node and returns {node, inserted}. Matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_unordered_map_try_emplace_u64_node68",

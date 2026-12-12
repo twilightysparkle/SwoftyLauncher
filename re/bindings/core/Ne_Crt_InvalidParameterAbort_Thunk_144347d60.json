@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144345790",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_144347d60(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144347d60 (RacingPC lab re_groups/_decomp);xref:0x1441834c0",
-  "notes": "(thunk) Only calls Ne_Crt_InvalidParameterAbort and then int3; called by the rehash at 0x144347d70 when the probe distance step cannot be halved further."
+  "evidence": "decomp:re/decomp/144345790.c;xref:0x144345790",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3 (no return); body matches the bound record. No referencing site found (self cell). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_144347d60",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144347d60",
   "twin": "made on steam-26566308; the target 0x144347d60 is KB 0x144345790: Ne_Make_StrFromBuffer (0x4339fc0) and Ne_StringMap_EmplaceNode (0x434aff0) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144345790",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144345790.c;xref:0x144345790",
+   "notes": "V212722 blind re-read of the body: Calls Ne_Crt_InvalidParameterAbort then swi(3) trap; pure thunk"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

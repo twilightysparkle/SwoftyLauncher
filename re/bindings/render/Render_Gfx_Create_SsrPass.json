@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14012a1a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_Gfx_Create_SsrPass(void **factory, void **out, void *params)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14012a1a0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x140104f70",
-  "notes": "Factory template: clones params into a stack resource desc, allocates 0x560 bytes (align 0x10) from factory[0], constructs with 0x143c9af70, writes {allocator, object} to out, releases the desc. Only caller Render_Gfx_BuildConfigObject 0x140104f70 failed to decompile (timeout), so the call site could not be read. Better context needed: the ctor 0x143c9af70 decides the pass class. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/14012a1a0.c;xref:0x15926b4b4",
+  "notes": "Factory template with 0x560 alloc and ctor call Render_ScreenSpaceReflectionPass_Ctor; matches SSR pass name. Bound name kept. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.gfx_create_ssr_pass",

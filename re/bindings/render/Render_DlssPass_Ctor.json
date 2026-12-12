@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143c930e0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_DlssPass_Ctor(void *self, void *owner, void *gfx, void *props)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143c956b0 (RacingPC lab re_groups/_decomp)",
-  "notes": "Render pass ctor (base Render_GeometryPass_Ctor with 0x17 input slots, vtable 0x1458eae50). Binds named targets from the pass property bag: source, target, motionVectors, transparencyMask, velocity, velocity2, linear_depth, depth, stencil, taa_input (opt), guide_diffuse, guide_specular, guide_subsurface, normals_roughness, specularHitDistance, exposureBuffer (opt), hudlessBackbuffer, viewportRes, mainRenderTarget, lastFrame, accumulatedGroundTruth (opt). Creates shared material once (refcount 0x1464d47e0), allocates 0xa10 impl (vtable 0x1458eabf0) stored at +0x570, resolves 3 functions each for feature id 0 and 0x3e9 (1001) via 0x145381b80 and queries support via 0x145381a90 (looks like NVIDIA Streamline DLSS and DLSS Ray Reconstruction); result flags DAT_1464d47d0 (feature 0, only when adapter vendor at device+0x880 == 0x10de) and DAT_1464d47d1 (feature 1001). Those two bytes are the upscaler-available switches."
+  "evidence": "decomp:re/decomp/143c930e0.c;xref:0x1593171b0",
+  "notes": "Render_GeometryPass_Ctor, vtable 0x1458e8cd0, shared material, binds about 0x17 slots from prop-bag keys (source, target, velocity, depth, guide_* etc.), then allocs 0xa10 object with vtable 0x1458e8a70 and registers 6 settings via func_0x00014537f1c0. Pass ctor fits. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.dlss_pass_ctor",

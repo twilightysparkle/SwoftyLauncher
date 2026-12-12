@@ -111,7 +111,7 @@ impl Source {
             Self::Builtin
         } else if package || tool == Some(swofty_core::dbedit::package::ORIGIN_TOOL) {
             Self::DbEditor
-        } else if tool == Some(swofty_core::updates::managed::ID) {
+        } else if !swofty_core::catalog::source::takes_updates(store, m) {
             Self::Importer
         } else {
             Self::Installed

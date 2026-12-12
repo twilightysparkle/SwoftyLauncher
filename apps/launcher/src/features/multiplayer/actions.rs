@@ -64,7 +64,7 @@ impl Shell {
     /// Where the player's page stands once access to the rooms or to Co-op changed: a room they were looking at
     /// on a page that went with the access takes them to the page it lives under now.
     pub(crate) fn page_after_access(&self) -> Page {
-        let access = (self.nav_mp(), self.nav_coop());
+        let access = (self.signed_in(), self.nav_mp());
         let room = (self.rooms.home, self.room_home());
         after_access_change(access, self.navigation.page, room, self.rooms.away)
     }
@@ -128,10 +128,6 @@ impl Shell {
     pub(crate) fn room_play_word(&self) -> Option<PlayWord> {
         let m = &self.rooms;
         play_word(m.busy(), m.leaving, m.state.as_ref())
-    }
-
-    pub(crate) fn room_starting_label(&self) -> Option<&'static str> {
-        self.room_play_word().map(PlayWord::label)
     }
 
     pub(crate) fn face(&self, name: &str, url: Option<&str>, size: f32, p: Palette) -> Div {
@@ -331,6 +327,11 @@ impl Shell {
         }
     }
 
+    /// Joins the room with `code` the way typing the code does, as an invite or a friend's room asks.
+    pub(crate) fn room_join_by_code(&mut self, code: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.room_play(Start::Join(code), window, cx);
+    }
+
     pub(crate) fn room_leave(&mut self, cx: &mut Context<Self>) {
         if Multiplayer::leave_and_close(self, cx) {
             cx.notify();
@@ -391,7 +392,24 @@ impl Multiplayer {
             .flat_map(|s| &s.members)
             .filter_map(|x| x.avatar.as_ref());
         let hosts = m.lobby.rooms.iter().filter_map(|r| r.host.avatar.as_ref());
-        let wanted: Vec<String> = members.chain(hosts).cloned().collect();
+        let players = m
+            .lobby
+            .rooms
+            .iter()
+            .flat_map(|r| &r.players)
+            .filter_map(|x| x.avatar.as_ref());
+        let partners = m
+            .careers
+            .list
+            .iter()
+            .flat_map(|c| &c.members)
+            .filter_map(|x| x.avatar.as_ref());
+        let wanted: Vec<String> = members
+            .chain(hosts)
+            .chain(players)
+            .chain(partners)
+            .cloned()
+            .collect();
         Self::load_faces(host, wanted, cx);
     }
 
@@ -779,7 +797,7 @@ impl Multiplayer {
         };
         m.host_print = session.host_print();
         let launched = m.game.launching || needs.running;
-        let target = fix::target(m.state.as_ref(), m.host_print.as_ref());
+        let target = fix::target(Some(&session.state()), m.host_print.as_ref());
         let key = target.as_ref().map(fix::Target::key);
         if !m.fix.due(key.as_deref(), launched) {
             return;
@@ -788,7 +806,7 @@ impl Multiplayer {
         else {
             return;
         };
-        let progress = m.fix.begin(&key);
+        let job = fix::MatchJob::new(&m.fix.begin(&key));
         let career = matches!(target, fix::Target::Career { .. });
         match &target {
             fix::Target::Host(print) => diag::line(format!(
@@ -805,11 +823,12 @@ impl Multiplayer {
         let (store, profile) = (needs.store.clone(), needs.profile.to_owned());
         let token = needs.token.map(str::to_owned);
         cx.spawn(async move |this, cx| {
+            let worker = job.clone();
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     match &target {
-                        fix::Target::Host(print) => fix::run(&store, &profile, &dir, print, &progress),
+                        fix::Target::Host(print) => fix::run(&store, &profile, &dir, print, &worker),
                         fix::Target::Career { set, left_out, host } => {
                             let room_addons = token
                                 .as_deref()
@@ -831,7 +850,7 @@ impl Multiplayer {
                                 left_out,
                                 *host,
                                 room_addons,
-                                &progress,
+                                &worker,
                             )
                         }
                     }
@@ -839,6 +858,10 @@ impl Multiplayer {
                 .await;
             this.update(cx, |host, cx| {
                 let m = host.split().0;
+                if !m.fix.owns(&job) {
+                    diag::line("launcher: discarded an addon match from a previous room");
+                    return;
+                }
                 let result = match result {
                     Ok((local, lines)) => {
                         if career {
@@ -851,10 +874,15 @@ impl Multiplayer {
                         for line in &lines {
                             diag::line(format!("launcher: {line}"));
                         }
-                        if let Some(session) = &m.session {
+                        let out = m.session.as_ref().and_then(|session| {
+                            let out = session.state().launch.map(|a| a.seq);
                             session.update_local(&local);
-                        }
-                        Ok(())
+                            out
+                        });
+                        Ok(fix::Handed {
+                            print: local.fingerprint.digest.clone(),
+                            out,
+                        })
                     }
                     Err(why) => {
                         diag::line(format!("launcher: couldn't build the room's addons: {why}"));
@@ -989,7 +1017,9 @@ impl Multiplayer {
         let Some(withdrawn) = m.game.withdraw(m.session.as_ref(), m.leaving) else {
             return;
         };
-        diag::line("launch: the session no longer asks for F1 25; the room's Play is cancelled");
+        diag::line(
+            "launch: the session no longer asks for this launch of F1 25; the room's Play is cancelled",
+        );
         match withdrawn {
             Withdrawn::Checks => <H as Host<Launching>>::split(host).0.play_pending.cancel(),
             Withdrawn::Prompt if window.has_active_dialog(cx) => window.close_dialog(cx),
@@ -999,7 +1029,8 @@ impl Multiplayer {
     }
 
     /// Starts F1 25 for the room when the session asks, the game is closed and the launcher has put the
-    /// game folder back.
+    /// game folder back. The session's state and the host's print are read afresh, so an ask that comes with
+    /// the host's addons waits for their match ([`fix::RoomFix::waits`]).
     pub(super) fn launch<H: Host<Self> + PromptHost<Launching>>(
         host: &mut H,
         window: &mut Window,
@@ -1009,19 +1040,20 @@ impl Multiplayer {
         let Some(session) = &m.session else {
             return;
         };
-        let key = fix::target(m.state.as_ref(), m.host_print.as_ref()).map(|t| t.key());
-        if m.fix.holds(key.as_deref(), Instant::now()) {
-            return;
-        }
         let Some(ask) = m.game.due(session, needs.busy || needs.running) else {
             return;
         };
+        let (state, print) = (session.state(), session.host_print());
+        if m.fix.waits(&state, print.as_ref(), &ask, Instant::now()) {
+            return;
+        }
         if let Some(dir) = needs.game_dir {
             diag::forget_status(dir);
         }
         let Some(mut room) = m.game.begin(session, ask, &needs.store.root) else {
             return;
         };
+        m.fix.took();
         if let Some(built) = m.played.built() {
             room.profile = Some(built.to_owned());
         }

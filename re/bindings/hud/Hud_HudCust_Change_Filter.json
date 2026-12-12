@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14380f420",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "void Hud_HudCust_Change_Filter(void *self, int32_t filter_index)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1438119b0 (RacingPC lab re_groups/_decomp);xref:0x143810790",
-  "notes": "Stores filter_index at +0x90, looks up old and new filter entries (0x28 stride) of layout +0x94 in data (+0x68)+0x2e0. For every element (0xf0 stride) of the layout that belongs to it, looks up its saved entry in the map at data+0x640 and re-sends events 0x1d (float +0x10), 0x21 (position +4) and 0x24 (u32 +0x14), or the element callback +0xa8 with the new filter, depending on visibility byte +0xc and FUN_14380fa60. Then picks the first selectable element index into +0x8c, signals behaviour hash 0xe867d70b, calls 0x143811410(data, data+0x590) and FUN_14380fbf0, and sets dirty byte +0x9c = 1."
+  "evidence": "decomp:re/decomp/14380f420.c;xref:0x15930a718",
+  "notes": "Bound name fits (note-based): stores filter index at +0x90, looks up old and new filter entries of layout in data+0x2e0, re-sends element events for elements stored in map at data+0x640. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "hud.hud_cust_change_filter",

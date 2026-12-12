@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1428c6130",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "bool Game_FrontendSceneCar_IsSpawnedAndIdle(void *sceneCar)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1428c84f0 (RacingPC lab re_groups/_decomp);xref:0x1417e6e02,0x1417e7056,0x141997972,0x142549c0d,0x1427b235d,0x1428ccc58,0x142ab068a",
-  "notes": "Body read: returns 0 if byte this+0x6981 is 0; else hash lookup of u16 key at this+0xc0 in the map at (this+0x98)+0xf78 (0x18-byte entries); not found -> 1; found -> (entry->+0x94 == 0 && entry->+0x95 == 0). Meaning of the flags (spawned / idle) not proven."
+  "evidence": "decomp:re/decomp/1428c6130.c;xref:0x1417e6e02,0x1417e7056,0x141997972,0x142549c0d,0x1427b235d,0x1428ccc58,0x142ab068a",
+  "notes": "Bound name. Returns 0 when byte this+0x6981 is 0; else open-addressing hash lookup of u16 key this+0xc0 in map at (this+0x98)+0xf78 (0x18-byte entries); absent -> 1; found -> entry+0x94==0 && entry+0x95==0. Matches an active flag plus two busy bytes; exact meaning of the flags not proven. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.frontend_scene_car_is_spawned_and_idle",

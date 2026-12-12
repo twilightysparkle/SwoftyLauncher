@@ -11,6 +11,8 @@
 
 #include "core/career/content_state.hpp"
 #include "core/career/resume_press_logic.hpp"
+#include "core/career/wizard_state.hpp"
+#include "core/frontend/ui_vm.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/runtime/settings.hpp"
 
@@ -20,8 +22,8 @@
 // raises `swofty_resume:<index>` to this view model, which sets the selected career content (g_FeTile_SelectedCareerContent)
 // to the customisation car group of the row's data group, as the game's 2025 and 2026 content tiles do before they route
 // (the frontend starts it at 0x3fff0000, no group, and the car customisation screens list only the cars of the selected
-// group), maps the row to its save slot and keeps it as the target; the same
-// press routes the screen to the stock continue screen of the row's mode, and when that screen finishes its transition in
+// group), maps the row to its save slot and keeps it as the target. Only a matched slot opens the stock continue
+// screen of the row's mode. When that screen finishes its transition in,
 // the resume gate (resume_gate_guard.cpp) rewrites card 0 to the target and loads it, after a Load Anyway / Back question
 // for a row that is not ready. A row that cannot load (its own team, car or driver row is missing) has no route in the
 // launcher's page: its press shows why on the list screen and selects nothing.
@@ -63,7 +65,17 @@ public:
         if (!c.name || !command_index(c.name, index))
             return false;
         swofty::log("[career] resume screen: command '%s' raised by a row press", c.name);
-        pressed(index);
+        if (const char *route = pressed(index)) {
+            if (!career::wizard::fire_route(frontend::ui_vm_native(*this), route)) {
+                {
+                    std::lock_guard<std::mutex> g(mu);
+                    target_on = false;
+                }
+                swofty::log("[career] resume screen: row %zu: could not open the continue screen", index);
+                runtime::popup_show(REFUSE_TITLE, "The continue screen could not open. Please restart the game and try again.",
+                                    "swofty_core");
+            }
+        }
         return true;
     }
 };
@@ -109,47 +121,45 @@ size_t rows()
     return entries_locked().size();
 }
 
-bool pressed(size_t index)
+const char *pressed(size_t index)
 {
     std::lock_guard<std::mutex> g(mu);
+    target_on = false;
     const Entry *e = find(entries_locked(), index);
     if (!e) {
         swofty::log("[career] resume screen: row %zu is not in settings.json's resume_list; nothing was selected", index);
-        return false;
+        return nullptr;
     }
     if (press(*e) == Action::Refuse) {
         swofty::log("[career] resume screen: row %zu (%s, key %s) cannot load (%s); nothing is selected and the list says why",
                     index, e->my_team ? "My Team" : "Driver Career", e->key.c_str(), e->status.c_str());
         runtime::popup_show(REFUSE_TITLE, refuse_text(*e), "swofty_core");
-        return false;
+        return nullptr;
+    }
+    Selection sel;
+    if (!select(runtime::career_listed_slots(), *e, sel)) {
+        swofty::log("[career] resume screen: row %zu (%s, key %s): no matching save slot; staying on the list", index,
+                    e->my_team ? "My Team" : "Driver Career", e->key.c_str());
+        runtime::popup_show(REFUSE_TITLE,
+                            "The game could not find this save in the current profile. Check the profile in the launcher "
+                            "and restart the game.",
+                            "swofty_core");
+        return nullptr;
     }
     std::string group =
         group_choice(e->group, career::content::group_of_mode(e->game_mode), runtime::career_saves_content_for_slot(e->key));
+    std::string suffix = suffix_for(group, career::content::suffix_of_group(group));
     select_content(index, group);
-    set_wizard_group_early(index, group, suffix_for(group, career::content::suffix_of_group(group)));
-    Selection sel;
-    if (!select(runtime::career_listed_slots(), *e, sel)) {
-        swofty::log("[career] resume screen: row %zu (%s, key %s): no such career in the save slots the core listed; the stock "
-                    "continue screen opens without a selection",
-                    index, e->my_team ? "My Team" : "Driver Career", e->key.c_str());
-        return false;
-    }
+    set_wizard_group_early(index, group, suffix);
     target_on = true;
     target_at = GetTickCount64();
-    target_ = {sel,
-               e->my_team,
-               press(*e) == Action::Ask,
-               index,
-               dialog_text(*e),
-               group,
-               suffix_for(group, career::content::suffix_of_group(group)),
-               e->game_mode};
+    target_ = {sel, e->my_team, press(*e) == Action::Ask, index, dialog_text(*e), group, suffix, e->game_mode};
     swofty::log("[career] resume screen: row %zu (%s, key %s) is slot id %llu guid %016llx, %s%s%s; the %s continue screen "
                 "loads it next",
                 index, e->my_team ? "My Team" : "Driver Career", e->key.c_str(), (unsigned long long)sel.id,
                 (unsigned long long)sel.guid, e->ready ? "ready" : "not ready (", e->ready ? "" : e->status.c_str(),
                 e->ready ? "" : ") and asks first", e->my_team ? "My Team" : "Driver Career");
-    return true;
+    return continue_route(e->my_team);
 }
 
 void route_ran(const std::string &route)

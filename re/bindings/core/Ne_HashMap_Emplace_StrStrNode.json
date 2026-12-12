@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14238e290",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_Emplace_StrStrNode(void *map, void *out_result)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14238fe90 (RacingPC lab re_groups/_decomp);xref:0x1421aac60",
-  "notes": "(lib) Hash map emplace: builds a node (FUN_14238fff0), probes/inserts (FUN_142390140) and on result 0/1 (already present) destroys the node two inline strings (vtable 0x145614ec0 at +0x0 and +0x28) and returns it to the free list at map+0x8 (result 0 also calls FUN_142390470); results 2/3 store the node in the slot table (+0x28). Writes {slot ptr, ctrl ptr (+0x30), inserted flag} to out_result."
+  "evidence": "decomp:re/decomp/14238e290.c;xref:0x1592cbb80",
+  "notes": "Calls Ne_HashMap_NodeConstruct_StrStr then Ne_RobinHoodMap_FindOrInsertSlotStr_A; on result 0/1 destroys the node's two string members and returns node to free list at +8, on 2/3 stores node in slot array +0x28; fills iterator pair and inserted flag. Matches bound name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_emplace_str_str_node",
@@ -39,7 +39,18 @@
   "made_on_target": "0x14238fe90",
   "twin": "made on steam-26566308; the target 0x14238fe90 is KB 0x14238e290: Game_FanZoneSeasonResults_Exit (0x238f640) and Vm_MyTeamCorporateDriverCard_ReleaseNodes (0x23a1490) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14238e290",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14238e290.c;xref:0x14238e290",
+   "notes": "V210937 blind re-read of the body: Constructs string-string node, FindOrInsertSlotStr, on existing frees node back to pool, else stores in bucket; returns iterator + inserted flag."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

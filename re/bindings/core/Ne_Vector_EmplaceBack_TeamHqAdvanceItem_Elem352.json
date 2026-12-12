@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1422c18f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_EmplaceBack_TeamHqAdvanceItem_Elem352(void *vec, void *a2, void *a3, uint16_t *a4, void *a5, void *a6, void *a7, void *a8)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1422c34f0 (RacingPC lab re_groups/_decomp);xref:0x1422be310,0x14232c880",
-  "notes": "(lib) Vector emplace_back for 0x160-byte elements {alloc,+8 begin,+0x10 end,+0x18 cap}: grows by 1.5x, move-constructs each old element (10 intrusive VM node handles relinked plus a moved vector at +0x100..+0x118), constructs the new one with FUN_1422b85f0, destroys old elements with Vm_TeamHqAdvanceItem_ReleaseNodes_3aaca0."
+  "evidence": "decomp:re/decomp/1422c18f0.c;xref:0x1592c9708",
+  "notes": "Bound name; body matches: 0x160-byte elements (diff*0x2e8ba..), 1.5x growth, relinks the intrusive VM node handles of old elements, constructs the new one with Ui_Ctor_NotificationDayGroupVm and destroys old ones with Vm_TeamHqAdvanceItem_ReleaseNodes_3aaca0. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_emplace_back_team_hq_advance_item_elem352",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1422c34f0",
   "twin": "made on steam-26566308; the target 0x1422c34f0 is KB 0x1422c18f0: Career_Populate_RnDAdvanceResults (0x22c1af0) and Career_TeamHqMyTeamVM_OnDepartmentEventOutcomeChosen (0x22c3df0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1422c18f0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1422c18f0.c;xref:0x1422c18f0",
+   "notes": "V210908 blind re-read of the body: Vector emplace_back with 0x160 (352) byte elements and realloc/move; constructs via Ui_Ctor_NotificationDayGroupVm, releases via Vm_TeamHqAdvanceItem_ReleaseNodes; element type name mixed."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

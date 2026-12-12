@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140fb9700",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_NodePool_GrowBlock_Elem24_140fba280(void *pool)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140fba280 (RacingPC lab re_groups/_decomp);xref:0x140f96590",
-  "notes": "(lib) Bulk node pool grow: block size doubles per existing block (4 nodes up to 0x4000), allocates count*0x18+8 bytes from the allocator at pool+0x10, links the block into the block list at pool+8 and threads all 0x18-byte nodes into the free list headed at pool+0."
+  "evidence": "decomp:re/decomp/140fb9700.c;xref:0x140fb9700",
+  "notes": "Body read: block size starts at 4 and doubles per linked block up to 0x4000, allocates n*0x18+8 via allocator vtable +0x10 at pool+0x10, links block at pool+8, threads 0x18-byte nodes into free list at pool+0; failure calls Ne_Crt_InvalidParameterNoReturn. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.node_pool_grow_block_elem24_140fba280",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140fba280",
   "twin": "made on steam-26566308; the target 0x140fba280 is KB 0x140fb9700: Career_Format_MoraleDepartmentEffectText (0xfa0f30) and Career_Init_MyTeamRewardTypeRegistry (0xfc14c0) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140fb9700",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140fb9700.c;xref:0x140fb9700",
+   "notes": "V210049 blind re-read of the body: Allocates block of n*0x18+8 bytes (n doubles 4..0x2000 by chain length), links 24-byte nodes into a freelist, chains block into pool head; abort on alloc failure."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

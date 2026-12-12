@@ -85,11 +85,19 @@ impl Dock {
         lingering || input.failed > self.dismissed
     }
 
-    pub(crate) fn frame(&mut self, now: Instant, input: Input) -> Option<Frame> {
+    #[cfg(test)]
+    fn frame(&mut self, now: Instant, input: Input) -> Option<Frame> {
+        self.frame_with_motion(now, input, false)
+    }
+
+    fn frame_with_motion(&mut self, now: Instant, input: Input, reduce_motion: bool) -> Option<Frame> {
         let target = self.wants_shown(now, input);
         if target != self.shown {
             self.shown = target;
             self.moved = Some(now);
+        }
+        if reduce_motion {
+            self.moved = None;
         }
         let progress = self.moved.map_or(1., |at| {
             (now.saturating_duration_since(at).as_secs_f32() / SLIDE.as_secs_f32()).clamp(0., 1.)
@@ -156,7 +164,8 @@ impl Shell {
         let now = Instant::now();
         let input = self.dock_input();
         let fake = cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_DOWNLOAD").is_some();
-        let frame = self.dock.frame(now, input);
+        let reduce_motion = cx.reduce_motion();
+        let frame = self.dock.frame_with_motion(now, input, reduce_motion);
         if frame.as_ref().is_some_and(|f| f.animating) {
             window.request_animation_frame();
         }
@@ -183,8 +192,7 @@ impl Shell {
                 "Project Halo".to_owned(),
                 (!unknown).then_some(0.45),
             )
-        } else if let Some(frame) = frame.as_ref().filter(|f| f.out < 0.95) {
-            let _ = frame;
+        } else if frame.as_ref().is_some_and(|f| f.out < 0.95) {
             let line = self.dock_line()?;
             if line.failed {
                 self.dock.dismiss(input.failed);
@@ -213,7 +221,9 @@ impl Shell {
         } else {
             crate::shell::BAR_HEIGHT
         };
+        let offset = if fake { 0. } else { frame.map_or(0., |f| f.out) };
         let row = h_flex()
+            .opacity(1. - offset)
             .id("download-notch")
             .relative()
             .w(crate::ui::scale::fixed(WIDTH))
@@ -258,6 +268,14 @@ impl Shell {
                     .w(relative(f))
                     .bg(p.accent)
                     .into_any_element(),
+                None if reduce_motion => div()
+                    .absolute()
+                    .left_0()
+                    .bottom_0()
+                    .h(crate::ui::scale::fixed(3.))
+                    .w(relative(0.3))
+                    .bg(p.accent)
+                    .into_any_element(),
                 None => div()
                     .absolute()
                     .left_0()
@@ -294,6 +312,20 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reduced_motion_shows_and_hides_without_animation() {
+        let now = Instant::now();
+        let mut dock = Dock::default();
+        let frame = dock.frame_with_motion(now, busy(), true).unwrap();
+        assert_eq!(frame.out, 0.);
+        assert!(!frame.animating);
+        let on_downloads = Input {
+            on_downloads: true,
+            ..Default::default()
+        };
+        assert!(dock.frame_with_motion(now, on_downloads, true).is_none());
+    }
 
     fn busy() -> Input {
         Input {

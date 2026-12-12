@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "uint32_t Ne_MessageQueue_Post_Msg24_1457f54b0(void *queue, void *msg)",
   "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142eeee40 (RacingPC lab re_groups/_decomp);xref:0x142e69950",
-  "notes": "(lib) Same queue-post template as 0x142cafa70 for a 0x18-byte message (vtable 0x1457f54b0, qword +8, dword +0x10): checks running flag +0x68, locks +0x98, clones, appends to list +0x58/+0x60, sets event +0x88. Returns 0, 0x58 if not running, 0xC if out of memory."
+  "notes": "(lib) Same queue-post template as 0x142cafa70 for a 0x18-byte message (vtable 0x1457f54b0, qword +8, dword +0x10): checks running flag +0x68, locks +0x98, clones, appends to list +0x58/+0x60, sets event +0x88. Returns 0, 0x58 if not running, 0xC if out of memory. DISPUTE(V): blind verifier disagree"
  },
  "signature": {
   "id": "core.message_queue_post_msg24_1457f54b0",

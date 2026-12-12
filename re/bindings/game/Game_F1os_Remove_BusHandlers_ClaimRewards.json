@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1428093b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_F1os_Remove_BusHandlers_ClaimRewards(void *op)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14280b730 (RacingPC lab re_groups/_decomp);xref:0x142808070",
-  "notes": "If flag op+0x1d0 is set: removes two bound functors (FUN_1428096e0 and FUN_142809710, each paired with op) from g_Game_MessageBus+8 for message ids 0x145661b5e and 0x145661b77 via 0x14398a8e0; when bus+0x68 is 0 it only records error 0x58 in the TLS error trace. Then clears op+0x1d0. Callers: Game_F1os_Finish_ClaimRewards (operation finish) and 0x1428081d0: 0x56-byte teardown that calls this first (same template as 0x14266fdd0, which then frees owned members). Kept at L1: same template as 0x142672bf0, checked by grep only, not read line by line. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/1428093b0.c;xref:0x142808070",
+  "notes": "Bound name. If op+0x1d0 set: removes two bound functors (FUN_142807360, FUN_142807390) from g_Game_MessageBus+8 for ids 0x145661b5e and 0x145661b77, errno 0x58 trace when bus+0x68==0; clears op+0x1d0. Same shape as the GetF1WorldData twin. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.f1os_remove_bus_handlers_claim_rewards",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14252ae70",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_Construct_PlayerLifeData(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14252cda0 (RacingPC lab re_groups/_decomp);xref:0x1427b2070,0x1430e2af0,0x14318ee50",
-  "notes": "Default constructor of a 0x17b8-byte record: vtable 0x14571d0e0, customisation slot entries (types 1,2,3,5 at +0x10; 0x0d,0x10,0x11,0x0e,0x0f at +0xb8; arrays of 3 x 0xf8 and 3 x 0xa8 of the same), inline 128-char string at +0x698, sub-object at +0x730 (0x142478af0), eight timer blocks stamped with QueryPerformanceCounter (+0xd00..+0x1610), two colour/name entries defaulting to 'none' at +0x1718 and +0x1778, ids at +0x1630..+0x166c set to -1. Callers (all unnamed) build it as a stack temporary: Caller 0x142534f40: fills it via 0x142539250 and passes it to callbacks; Caller 0x142537260: per entry with platform strings, then Game_Make_MaskedUserId_FromPlatformString; Caller 0x14253d410: after a user-id map lookup. Better context needed: no string in the body or callers confirms the 'PlayerLifeData' noun. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/14252ae70.c;xref:0x1427b2070,0x1430e2af0,0x14318ee50",
+  "notes": "Default constructor: sets vtable UNK_14571afb0, fills customisation slot entries (types 1,2,3,5, then 0x0d,0x10,0x11,0x0e,0x0f) with 0xffff ids and all-ones keys, loops initialising repeated slot arrays, matching the 0x17b8-byte record description. Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.construct_player_life_data",

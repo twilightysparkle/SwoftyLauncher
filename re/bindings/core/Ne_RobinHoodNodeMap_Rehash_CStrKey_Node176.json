@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144770dc0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodNodeMap_Rehash_CStrKey_Node176(void *map, uint64_t newBuckets, char forceFree)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144773780 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Not physics: robin-hood hash map rehash (80 percent load factor, info byte inc 0x20 at +0x50, info shift +0x54, mask +0x40, count +0x38, keys +0x28, info +0x30). Slots are 8-byte node pointers, key is a C string at node+0x10 hashed with FNV-1a times multiplier +0x20. Allocator object +0x18 (vtbl +0x10 alloc, +0x38 free); old table is either freed or recycled into a free list of 0xb0-byte nodes at +0x8/+0x10."
+  "evidence": "decomp:re/decomp/144770dc0.c;xref:0x1593338a8",
+  "notes": "Bound name. Body confirms robin-hood rehash: 80 percent load, info byte inc 0x20 at +0x50, shift +0x54, mask +0x40, FNV-1a over the C string at node+0x10 times +0x20, old storage recycled into 0xb0-byte node lists; failure path uses Ne_Crt_InvalidParameterAbort_Thunk_144773600. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_node_map_rehash_c_str_key_node176",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144773780",
   "twin": "made on steam-26566308; the target 0x144773780 is KB 0x144770dc0: Ne_RobinHoodMap_Str_FindIndex8 (0x476e990) and Ne_HashMap_FatalStub_SkidmarksA (0x4777b10) on either side both sit 0x29c0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144770dc0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144770dc0.c;xref:0x144770dc0",
+   "notes": "V213453 blind re-read of the body: Robin-hood rehash: FNV-1a over C string at *(elem+0x10), reinserts; old block returned to 0xb0 (176) node pool."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

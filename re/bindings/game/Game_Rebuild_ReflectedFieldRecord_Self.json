@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1411cdca0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Rebuild_ReflectedFieldRecord_Self(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1411ce2e0 (RacingPC lab re_groups/_decomp);xref:0x1411d5ea0",
-  "notes": "Destroys all entries of the writer array at +0x2c8 (count u16 at +0x2d0, allocator at +0x2c0) and resets the count, then writes one reflected field (name 0x14568ddb0, type global 0x14612bf08) with value from self vfunc +0x8 via Gdb_Write_ReflectedFieldA, appends it and calls self vfunc +0x10 with the writer. Context from caller: engine management on race session end."
+  "evidence": "decomp:re/decomp/1411cdca0.c;xref:0x1411d5ea0",
+  "notes": "Destroys all entries of the writer array at +0x2c8 (count u16 +0x2d0, allocator +0x2c0) and resets the count, then writes one reflected field (name UNK_14568bd90, type global 0x146129f08) with the value from self vfunc +0x8 via Gdb_Write_ReflectedFieldA, appends it and calls self vfunc +0x10 with the writer. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.rebuild_reflected_field_record_self",

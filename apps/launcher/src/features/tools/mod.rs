@@ -1,3 +1,5 @@
+//! Browse, install, and run standalone Tools.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -22,7 +24,7 @@ use crate::ui::tokens::space::GUTTER;
 const CREATOR_DOCS: &str = "https://launcher.swofty.net/reference/tools/publishing";
 
 #[derive(Default)]
-pub(super) struct Standalone {
+pub(crate) struct ToolsPage {
     installed: Option<Result<Vec<Tool>, String>>,
     catalog: Option<Vec<catalog::Listing>>,
     catalog_loading: bool,
@@ -32,13 +34,10 @@ pub(super) struct Standalone {
     lobby_channels: BTreeMap<String, SyncSender<Snapshot>>,
 }
 
-impl super::Carousel {
+impl ToolsPage {
     pub(crate) fn new(data: &std::path::Path) -> Self {
         Self {
-            standalone: Standalone {
-                installed: Some(Tools::new(data).list().map_err(|e| e.to_string())),
-                ..Standalone::default()
-            },
+            installed: Some(Tools::new(data).list().map_err(|e| e.to_string())),
             ..Self::default()
         }
     }
@@ -46,36 +45,35 @@ impl super::Carousel {
 
 impl Shell {
     pub(crate) fn standalone_tools_busy(&self) -> bool {
-        self.tools.standalone.busy || !self.tools.standalone.running.is_empty()
+        self.tools.busy || !self.tools.running.is_empty()
     }
 
     pub(crate) fn has_installed_tools(&self) -> bool {
         self.tools
-            .standalone
             .installed
             .as_ref()
             .is_some_and(|items| items.as_ref().is_ok_and(|tools| !tools.is_empty()))
     }
 
     pub(crate) fn enter_tools(&mut self, cx: &mut Context<Self>) {
-        if !self.tools.standalone.busy {
+        if !self.tools.busy {
             self.set_tool_inventory(Tools::new(&self.store.root).list().map_err(|e| e.to_string()));
         }
-        if self.tools.standalone.catalog.is_none() {
+        if self.tools.catalog.is_none() {
             self.fetch_tool_catalog(cx);
         }
     }
 
     fn set_tool_inventory(&mut self, installed: Result<Vec<Tool>, String>) {
         let had_tools = self.has_installed_tools();
-        self.tools.standalone.installed = Some(installed);
+        self.tools.installed = Some(installed);
         if had_tools != self.has_installed_tools() {
             self.navigation.cursor = None;
         }
     }
 
     pub(crate) fn publish_tool_lobbies(&self) {
-        let channels = &self.tools.standalone.lobby_channels;
+        let channels = &self.tools.lobby_channels;
         if channels.is_empty() {
             return;
         }
@@ -91,8 +89,8 @@ impl Shell {
         }
     }
 
-    pub(crate) fn standalone_tools(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let state = &self.tools.standalone;
+    pub(crate) fn tools_page(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let state = &self.tools;
         let installed = state.installed.as_ref().and_then(|items| items.as_ref().ok());
         let actions = h_flex()
             .gap(px(8.))
@@ -217,8 +215,8 @@ impl Shell {
             (permissions.account_read, tr("Read your Launcher profile")),
             (permissions.lobby_read, tr("Read lobby details")),
         ];
-        let running = self.tools.standalone.running.contains(&m.id);
-        let disabled = self.tools.standalone.busy || running;
+        let running = self.tools.running.contains(&m.id);
+        let disabled = self.tools.busy || running;
         let open = m.id.clone();
         let access = m.id.clone();
         let remove = m.id.clone();
@@ -321,10 +319,10 @@ impl Shell {
         cx: &mut Context<Self>,
         change: impl FnOnce(&Tools) -> swofty_core::Result<String> + Send + 'static,
     ) {
-        if self.tools.standalone.busy {
+        if self.tools.busy {
             return;
         }
-        self.tools.standalone.busy = true;
+        self.tools.busy = true;
         let tools = Tools::new(&self.store.root);
         cx.spawn_in(window, async move |this, cx| {
             let (result, installed) = cx
@@ -336,7 +334,7 @@ impl Shell {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.set_tool_inventory(installed);
-                this.tools.standalone.busy = false;
+                this.tools.busy = false;
                 match result {
                     Ok(message) => window.notify(Notification::success(message), cx),
                     Err(e) => window.notify(Notification::error(e.to_string()), cx),
@@ -350,7 +348,7 @@ impl Shell {
     }
 
     fn fetch_tool_catalog(&mut self, cx: &mut Context<Self>) {
-        let state = &mut self.tools.standalone;
+        let state = &mut self.tools;
         if state.catalog_loading {
             return;
         }
@@ -362,7 +360,7 @@ impl Shell {
                 .spawn(async { catalog::Catalog::fetch() })
                 .await;
             this.update(cx, |this, cx| {
-                let state = &mut this.tools.standalone;
+                let state = &mut this.tools;
                 state.catalog_loading = false;
                 match catalog {
                     Ok(catalog) => {
@@ -393,12 +391,12 @@ impl Shell {
             return;
         };
         let id = id.to_owned();
-        if !self.tools.standalone.running.insert(id.clone()) {
+        if !self.tools.running.insert(id.clone()) {
             return;
         }
         let receiver = access.lobby_read.then(|| {
             let (send, receive) = mpsc::sync_channel(1);
-            self.tools.standalone.lobby_channels.insert(id.clone(), send);
+            self.tools.lobby_channels.insert(id.clone(), send);
             self.publish_tool_lobbies();
             receive
         });
@@ -462,8 +460,8 @@ impl Shell {
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                this.tools.standalone.running.remove(&id);
-                this.tools.standalone.lobby_channels.remove(&id);
+                this.tools.running.remove(&id);
+                this.tools.lobby_channels.remove(&id);
                 if let Err(e) = result {
                     window.notify(Notification::error(e), cx);
                 }

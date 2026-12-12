@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143da87c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_RayTracedGeometryPass_Ctor(void *self, void *alloc, void *renderer, void *propBag)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143daad90 (RacingPC lab re_groups/_decomp)",
-  "notes": "Constructor of a pass derived from Render_GeometryPass_Ctor with 0x18 (24) input slots, vtable 0x1459b86b0. Binds slots by index through the binder at self+0x20: 4 target, 5 target_alpha, 6 targetNRD, 7 target_alphaNRD, 8 depth, 9 normal, 10 surface, 11 surface2, 12 albedo, 13 a name formatted from the scene property, 14 heatmap, 19 vrsImage, 21 hit_distance, 22 guide_albedo, 23 guide_specular, and several MD5-hashed fixed names (slots 1-3, 15-18, 20). On first instance (counter 0x146c3b930) it creates a shared material stored at 0x146c3b928. Allocates a 0x470-byte worker stored at self+0x550 with float defaults (500.0, 0.01, 400.0, 0.067, 1.0, 2.0, 8000.0) and registers callback FUN_143da7090 in the scene object's list at +0x3c8. NRD/hit_distance/guide names suggest a ray-traced pass feeding a denoiser; the exact effect is not named in the body."
+  "evidence": "decomp:re/decomp/143da87c0.c;xref:0x159318524",
+  "notes": "Bound name; Render_GeometryPass_Ctor-derived ctor with 0x18 slots (target, target_alpha, targetNRD, depth, normal, surface, albedo ...); keep. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.ray_traced_geometry_pass_ctor",

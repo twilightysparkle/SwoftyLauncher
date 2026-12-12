@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14530cb60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Deque_AssignRange_Ptr_Blk2(void *deque, void *src_iter, void *src_end_iter)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14530f520 (RacingPC lab re_groups/_decomp);xref:0x14530edc0",
-  "notes": "(lib) MSVC std::deque<T*> range assign with 2 elements per block: overwrites existing elements from the source iterator, pops the surplus from the back, then push_backs the remainder (grows map via FUN_14530f260, allocs 0x10-byte blocks). Fields +8 map, +0x10 map size, +0x18 offset, +0x20 size."
+  "evidence": "decomp:re/decomp/14530cb60.c;xref:0x1593b255c,0x145e17f70,0x145e17f80",
+  "notes": "Overwrites existing elements from the source iterator (2 elements per block), pops surplus from the back when the source ends, else push_backs the remainder with map growth and 0x10-byte block allocation. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.deque_assign_range_ptr_blk2",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14297b740",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_PassiveObjective_Bind_Dependencies(void *self, void *arg, void *dep_map)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14297db00 (RacingPC lab re_groups/_decomp);xref:0x1429558a0",
-  "notes": "Looks up two entries in the robin-hood map dep_map by type keys 0x146049ab8 and 0x146070cf8 and stores them at self+0x8 and self+0x10; when both exist calls the virtual at vtable+0x68(self, arg, dep_map), otherwise sets errno 0x16 with the errno trace. Context from caller: MyTeam attribute modifier passive objective. Better context needed: which systems the two type keys are."
+  "evidence": "decomp:re/decomp/14297b740.c;xref:0x1429558a0",
+  "notes": "Bound name. Looks up two entries in robin-hood map param_3 via Ne_RobinHoodMap_U64_FindIndex (key 0x146047ab8 and k_Live_DifficultySystemKey), stores them at self+0x8 and +0x10; when both exist calls virtual vtable+0x68(self,arg,map), otherwise sets errno 0x16 in the TLS trace and errno ring. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.passive_objective_bind_dependencies",

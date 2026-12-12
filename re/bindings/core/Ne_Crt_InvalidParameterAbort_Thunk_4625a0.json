@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141461dc0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1414625a0 (RacingPC lab re_groups/_decomp);xref:0x1413f8480",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort then int3; noreturn failure stub used by the hash map rehash at 0x1414625b0."
+  "evidence": "decomp:re/decomp/141461dc0.c;xref:0x1592a9d4c",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3 (noreturn), bound name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_4625a0",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1414625a0",
   "twin": "made on steam-26566308; the target 0x1414625a0 is KB 0x141461dc0: Sess_Mark_EntrantListAvailable (0x1461a60) and Ne_HashMap_ThrowLengthError_Decals (0x146b510) on either side both sit 0x7e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x141461dc0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141461dc0.c;xref:0x141461dc0",
+   "notes": "V210644 blind re-read of the body: Calls Ne_Crt_InvalidParameterAbort then int3; thunk to abort."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

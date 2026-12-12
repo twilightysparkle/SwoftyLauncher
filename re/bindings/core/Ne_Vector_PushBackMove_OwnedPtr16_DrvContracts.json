@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d83cd0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_PushBackMove_OwnedPtr16_DrvContracts(void *vec, void *elem)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d84850 (RacingPC lab re_groups/_decomp);xref:0x140d73c40,0x140d80d10",
-  "notes": "(lib) Vector push_back by move for 16-byte {allocator, owned ptr} elements with 1.5x growth; old storage elements are freed through their allocator vfunc +0x38."
+  "evidence": "decomp:re/decomp/140d83cd0.c;xref:0x140d83cd0",
+  "notes": "Vector push_back of 16-byte elements (ptr, owned ptr): grows 1.5x via allocator vtable +0x18, moves elements (nulling the source second member), destroys old elements and frees the old buffer via vtable +0x38; else appends in place. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_push_back_move_owned_ptr16_drv_contracts",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d84850",
   "twin": "made on steam-26566308; the target 0x140d84850 is KB 0x140d83cd0: Career_Needs_DriverContract (0xd83c10) and Career_ContractRenewal_Deserialise (0xd85470) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d83cd0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d83cd0.c;xref:0x140d83cd0",
+   "notes": "V211675 Blind re-read of the decompile by an independent reader: Same push_back-move of 16-byte owned-ptr elements with 1.5x growth, old elements destroyed via vcall +0x38; DrvContracts element type not provable from body"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142cb63a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_RobinHoodMap_Rehash_StrKeyPtr_Node104(void *map, uint64_t newBuckets, uint8_t freeOld)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142cb8930 (RacingPC lab re_groups/_decomp);xref:0x142beaf10",
-  "notes": "(lib) Robin-hood map rehash: 8-byte node pointer slots at +0x28, info bytes +0x30, FNV-1a over the C string at node+0x10 times multiplier +0x20, 80 percent load factor. Old storage is freed or recycled into 0x68-byte node free lists (+0x8/+0x10). Context from caller: DRS allowed lap groups keyed by name."
+  "evidence": "decomp:re/decomp/142cb63a0.c;xref:0x1592e9664",
+  "notes": "Body confirms: robin-hood rehash, 80 percent load (x*0x50/100), 8-byte slots at +0x28 and info bytes at +0x30, allocator vt+0x10 for new storage, memset of info bytes, re-inserts by FNV-1a (0xcbf29ce484222325 / 0x100000001b3) over the C string at node+0x10 times multiplier +0x20; old storage freed via vt+0x38 or recycled into 0x68-byte node free list (+8/+0x10). Bound name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_rehash_str_key_ptr_node104",

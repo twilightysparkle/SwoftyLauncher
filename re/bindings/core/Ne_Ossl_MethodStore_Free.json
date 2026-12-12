@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144f88c60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Ossl_MethodStore_Free(void *store)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144f8b620 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Not physics: OpenSSL 3 ossl_method_store_free pattern. If the sparse array at +0x8 exists it runs a per-algorithm cleanup callback over it, frees the array, frees two locks at +0x10 and +0x18, then frees the store (file/line free, line 0x111)."
+  "evidence": "decomp:re/decomp/144f88c60.c;xref:0x144c92d4d,0x144da4538,0x144c92dec",
+  "notes": "Bound name; body matches: doall ReleaseDict over sparse array, free array, two locks, store. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_method_store_free",

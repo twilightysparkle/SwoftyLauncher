@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1420572d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_MyTeamSetup_Assign_DriverCustomisation(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142058ed0 (RacingPC lab re_groups/_decomp);xref:0x142057170",
-  "notes": "Driver counterpart of 0x1420589d0: if the stored driver customisation key (0x14606f424) is invalid it gets the driver customisation via FUN_1416e7570 and Wear_Get_DriverCustomisation_Thunk and reads the key at +0xc540, else reuses the stored key. Writes g_FeTile_DriverCustomisationKey, records it by team id and entity id in the map at (self+0x2b8)+0x70 and posts the same bus message (vtable 0x1456e7c20)."
+  "evidence": "decomp:re/decomp/1420572d0.c;xref:0x1592c3b70",
+  "notes": "Same lazy init of g_Game_MyTeamSetupData; if stored driver key (uRam14606d424) has 0x3fff sentinel builds Vm_DriverCustomisation_BuildPreviewEntry and Wear_Get_DriverCustomisation_Thunk, reads key at +0xc540 into g_FeTile_DriverCustomisationKey, records via Ne_UnorderedMap_FindOrEmplace_U32Key_B and posts bus message; else reuses stored key. Matches bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.my_team_setup_assign_driver_customisation",

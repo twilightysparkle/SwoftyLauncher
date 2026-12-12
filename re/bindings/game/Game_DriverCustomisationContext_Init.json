@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14166db30",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_DriverCustomisationContext_Init(void *ctx, void *a2, void *entrants, void *game_mode, void *pair16)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14166f120 (RacingPC lab re_groups/_decomp);xref:0x141a13c10,0x1420543d0,0x142262b10",
-  "notes": "Fills ctx: +0x30 entrants, +0x00/+0x08 from pair16, +0x38 a2, +0x40 game_mode; resolves the player driver packed id into +0x48 (global 0x146068bd8 or entrants +0x238 -> +0x260/+0x1b0, overridden by the local EntrantRecord id when the mode has a CareerComponent), stores Wear_Get_DriverCustomisation in +0x10, and for non-MyTeam modes sets bool +0x18 = driver is the first entry in the latest season team list (via mode +0x1030 vfns 0xf8/0xd8); calls FUN_14166f5a0(ctx,0) if customisation +0x180 is set. Meaning of bool +0x18 is inferred."
+  "evidence": "decomp:re/decomp/14166db30.c;xref:0x1592ae480",
+  "notes": "Fills ctx fields (+0x30 entrants, +0x00/+8 from pair, +0x38, +0x40), resolves player driver id via Ent_Get_Driver_Thunk, optionally overridden by matching entrant in career mode (Sess_Match_EntrantIdentity_Thunk), stores Wear_Get_DriverCustomisation_Thunk result at +0x10 and a flag at +0x18. Bound name, body consistent. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.driver_customisation_context_init",

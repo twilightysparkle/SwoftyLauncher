@@ -18,6 +18,8 @@ pub(crate) struct Account {
     pub(crate) avatar: Option<Arc<Image>>,
     pub(crate) avatar_link: Option<String>,
     pub(crate) picture_busy: bool,
+    /// The Home page's log in card was closed this session.
+    pub(crate) nudge_hidden: bool,
 }
 
 impl Account {
@@ -377,6 +379,8 @@ impl Host<Account> for Shell {
     }
 
     fn changed(&mut self, change: AccountChange, cx: &mut Context<Self>) {
+        self.overlays.login_sheet = false;
+        self.navigation.frost = false;
         crate::features::store::StorePage::sync(self, cx);
         if matches!(change, AccountChange::Left) {
             self.room_leave(cx);
@@ -396,7 +400,13 @@ impl Host<Account> for Shell {
             crate::features::browser::Browser::fetch_catalog(self, cx);
         }
         self.follow_online_access(cx);
+        self.social_follow_account(cx);
     }
+}
+
+/// Opens the Log in sheet, from anywhere that offers to log in.
+pub(crate) fn open_login_sheet(shell: &mut Shell, _window: &mut Window, cx: &mut Context<Shell>) {
+    shell.open_login_sheet(cx);
 }
 
 pub(crate) fn account_guard(game_busy: bool) -> Result<(), &'static str> {
@@ -426,7 +436,7 @@ mod account_tests {
     }
 
     #[test]
-    fn the_co_op_page_shows_only_for_an_account_the_server_cleared_for_it() {
+    fn co_op_access_is_what_the_server_said_and_never_adds_a_multiplayer_page() {
         use crate::shell::Page;
         use crate::shell::tabs::online_pages;
         let signed_in = |said: serde_json::Value| {
@@ -440,26 +450,27 @@ mod account_tests {
                 ..Account::default()
             }
         };
-        let pages = |account: &Account| online_pages(account.allowed(), account.coop(), false);
+        let pages = |account: &Account| online_pages(account.allowed(), false);
 
         let out = Account::default();
         assert!(!out.coop(), "signed out");
-        assert!(pages(&out) == vec![Page::Online]);
+        assert!(pages(&out).is_empty());
 
         let unsaid = signed_in(serde_json::json!({"allowed": true}));
         assert!(
             !unsaid.coop(),
             "a sign-in the server said nothing about co-op for"
         );
-        assert!(pages(&unsaid) == vec![Page::Multiplayer, Page::Online]);
+        assert!(pages(&unsaid) == vec![Page::Multiplayer]);
         let refused = signed_in(serde_json::json!({"allowed": true, "coop": false}));
-        assert!(pages(&refused) == vec![Page::Multiplayer, Page::Online]);
+        assert!(!refused.coop());
 
         let cleared = signed_in(serde_json::json!({"allowed": true, "coop": true}));
         assert!(cleared.coop());
-        assert!(pages(&cleared) == vec![Page::Multiplayer, Page::Coop, Page::Online]);
+        assert!(pages(&cleared) == vec![Page::Multiplayer]);
         let alone = signed_in(serde_json::json!({"allowed": false, "coop": true}));
-        assert!(pages(&alone) == vec![Page::Coop, Page::Online]);
+        assert!(alone.coop());
+        assert!(pages(&alone).is_empty());
     }
 
     #[test]

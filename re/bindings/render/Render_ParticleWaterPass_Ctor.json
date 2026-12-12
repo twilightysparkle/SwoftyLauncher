@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143d679b0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_ParticleWaterPass_Ctor(void *self, void *allocator, void *gfx, void *props, void *arg5, void *arg6)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143d69f80 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x140104f70",
-  "notes": "Whole body read: Render_GeometryPass_Ctor with 0x10 slots, vtable 0x1459b55c0, stores arg5/arg6 at +0x550/+0x558, inline 128-char string at +0x560 defaulting to the literal 'ParticleWater' and overwritten by props 'name' when present; shared material once (refcount 0x146545c78). Binds props mainRTV, surface2, mainDSV, halfRTV, quarterRTV, tinyRTV, halfSRV, quarterSRV, tinySRV, depthSRV, depthpyramidsource, spd, mask0Uav, mask1Uav, mask2Uav to slots 0..0xe and the material to 0xf. Context from caller: Render_Gfx_BuildConfigObject (decompile timed out; factory role from KB name) creates this pass from render config. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143d679b0.c;xref:0x15931808c",
+  "notes": "Bound name; Render_GeometryPass_Ctor-derived pass with 0x10 slots, default inline name literal 'ParticleWater' overwritten by prop 'name'; keep. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.particle_water_pass_ctor",

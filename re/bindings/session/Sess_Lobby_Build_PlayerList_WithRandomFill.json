@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142539a70",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "void Sess_Lobby_Build_PlayerList_WithRandomFill(void *self, void *outVec, void *slotTypeList, uint8_t fillWithRandom, int32_t maxCount)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14253b9a0 (RacingPC lab re_groups/_decomp)",
-  "notes": "Builds a participant list into outVec (elements 0x1810 bytes, user id at +0x17d0): for every slot-type byte in slotTypeList+8..+0x10 it walks the linked list at self+0xa0+type*0x50, skips the local user (vcall +0x38 on self+0x28->+0x140->+0x198->+0x1c0) and entries already present (Ne_UserId_Equals, id kinds 3 and 7 compared by XOR-obfuscated qwords), and appends up to maxCount entries (default 0x15 = 21 when the stack arg is -1). If fillWithRandom is set it copies the ref-counted name entries of the hash set at self+0x278..+0x298, shuffles them with a freshly seeded MT19937 (Ne_Rng_Mt19937_Refill) and appends one filler record per element of the vector self+0x248..+0x250, each with a 128-char name from the shuffled pool and an id from Ne_Make_RandomIdBlock. Looks like the source of fake/AI lobby names. Better context needed: caller to confirm which screen consumes the list."
+  "evidence": "decomp:re/decomp/142539a70.c;xref:0x1592cf288",
+  "notes": "Builds participant list into outVec (0x1810-byte elements, user id at +0x17d0): walks per-slot-type linked lists, skips existing entries with Ne_UserId_Equals, copies Game_NetworkCustomisationData_CopyCtor records, and fills remaining slots with random ids (Ne_Make_RandomIdBlock, Ne_Rng_Mt19937_Refill). Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.lobby_build_player_list_with_random_fill",

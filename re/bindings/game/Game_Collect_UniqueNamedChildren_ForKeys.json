@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144165f20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_Collect_UniqueNamedChildren_ForKeys(void *self, void *outVec, void *keys)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1441684f0 (RacingPC lab re_groups/_decomp);xref:0x1414c84b0",
-  "notes": "Initialises outVec {allocator=self+8, begin, end, cap}. For each of keys+0x30 interned-string keys at keys+0x10 it fetches a table (func_0x144167970), finds the item whose name matches (20-bit hash at +6 then pointer/strcmp), and appends pointers to that item's 0x60-byte children (+0x10..+0x18) whose name is not already present in outVec. Finally erases entries whose +0x10 string equals the constant at 145a634d2. Better context needed: the table type and the excluded name."
+  "evidence": "decomp:re/decomp/144165f20.c;xref:0x144165f20",
+  "notes": "Initialises outVec with allocator self+8; for each key fetches a table, matches item by 20-bit hash then strcmp, appends unique children pointers (0x60 stride, dedup by name), then strips entries equal to a constant string; fits unique named children collection. No referencing site found (self cell). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.collect_unique_named_children_for_keys",

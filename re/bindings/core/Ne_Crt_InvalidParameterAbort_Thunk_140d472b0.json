@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d46730",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_140d472b0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d472b0 (RacingPC lab re_groups/_decomp);xref:0x140c69ef0,0x140c71530",
-  "notes": "(thunk) Only calls Ne_Crt_InvalidParameterAbort then int3; hash map overflow abort stub."
+  "evidence": "decomp:re/decomp/140d46730.c;xref:0x140d46730",
+  "notes": "thunk: calls FUN_145351784 (invalid-parameter abort) then int3; noreturn overflow trap next to the u8-key hash map rehash. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_140d472b0",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d472b0",
   "twin": "made on steam-26566308; the target 0x140d472b0 is KB 0x140d46730: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140c71faa is KB 0x140c714ea: Career_Bank_ReadFacilityBudget (0xc71530) and Game_CareerEventsSequencer_Initialise (0xc72940) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d46730",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d46730.c;xref:0x140d46730",
+   "notes": "V211623 Blind re-read of the decompile by an independent reader: No-return thunk: calls unnamed FUN_145351784() then int3; abort shape fits but 'Crt InvalidParameter' role not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

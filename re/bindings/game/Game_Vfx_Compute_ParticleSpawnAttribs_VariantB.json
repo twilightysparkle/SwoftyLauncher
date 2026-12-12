@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14346c0f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "-",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14346e670 (RacingPC lab re_groups/_decomp);xref:0x1433adef0",
-  "notes": "Same code as 0x14346b370 with a different tuning-constant block (DAT_1460f2fb0, DAT_1460f9a90.., DAT_1460d0d00.., toggles DAT_1460c8f38..f44) and helper FUN_14346fbb0. Context from caller: tyre kickup particle blocks."
+  "evidence": "decomp:re/decomp/14346c0f0.c;xref:0x15930212c",
+  "notes": "Bound name fits: writes spawn position/velocity/colour/size attribute outputs (param_4..param_43) from Ne_Crt_Rand ranges and tuning constants, calls Game_Vfx_Compute_TyreSlipIntensity_VariantB; tyre kickup particle block, variant B constants. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.vfx_compute_particle_spawn_attribs_variant_b",

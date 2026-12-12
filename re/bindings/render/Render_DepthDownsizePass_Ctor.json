@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143d17960",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_DepthDownsizePass_Ctor(void *self, void *allocator, void *gfx, void *props)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143d19f30 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x140104f70",
-  "notes": "Whole body read: Render_GeometryPass_Ctor with 7 slots, vtable 0x1459b27f0; slot 0 = MD5-hashed literal, slot 1 props 'output', slot 2 'depth', slots 3..6 optional 'depthDownsize1'..'depthDownsize4'; int prop (0x14560e659) into +0x560; when it is 0 allocates a 0x590-byte shared state (vtable 0x1459b2330, global 0x1465456c8) with five Gfx2 buffers (sizes 0x20,0x10,0x80,0x30,0x70) and 12 float constants at +0x4d8; finally formats a name from self+0x528 into +0x550. Context from caller: Render_Gfx_BuildConfigObject (decompile timed out; factory role from KB name and sibling InitResourceEntry) creates this pass from render config. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143d17960.c;xref:0x1593179c0",
+  "notes": "Bound name. Calls Render_GeometryPass_Ctor, sets own vtable, hashes literal (MD5) for slot 0, props at slots 1/2 (output, depth) and optional slots 3..6 (depthDownsize1..4), int prop to +0x560, allocates 0x590-byte shared state with four Gfx2 buffers once. Consistent with name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.depth_downsize_pass_ctor",

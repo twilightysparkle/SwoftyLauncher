@@ -215,6 +215,23 @@ fn page_tiles_take_a_row_after_the_page_s_tiles() {
 }
 
 #[test]
+fn reopening_a_scrolled_page_shows_every_row_that_navigation_can_hide() {
+    let mut rows: Vec<_> = (0..VISIBLE_ROWS + 2)
+        .map(|i| node(&format!("r{i}"), "GRUP", vec![], vec![], &[], &[]))
+        .collect();
+    let at: Vec<_> = (0..rows.len()).collect();
+    let restore = page::scroll_rows("settings", &mut rows, &at).unwrap();
+    assert_eq!(restore.len(), 2);
+    for (signal, target) in restore.iter().zip(["settings.r0", "settings.r1"]) {
+        let o = signal.o().unwrap();
+        assert_eq!(o.str_at("to_object_name").unwrap(), target);
+        assert_eq!(o.str_at("to_pin_name").unwrap(), "show");
+    }
+    let fits = page::scroll_rows("settings", &mut rows, &at[..VISIBLE_ROWS]).unwrap();
+    assert!(fits.is_empty());
+}
+
+#[test]
 fn only_what_scrolling_hides_gets_scroll_signals() {
     let items: Vec<String> = (0..5).map(|i| format!("t{i}")).collect();
     let pins = |to| -> Vec<(String, String)> {

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1419a8de0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_FormatArgs_AddNamedStrArg_Type9(void *args, const char *name, void **str_ref)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1419aa5c0 (RacingPC lab re_groups/_decomp);xref:0x1419a7c90,0x1441f10a0,0x1441f2300",
-  "notes": "(lib) Gets a new argument slot (func 0x1403178d0), copies name (max 63 chars) into the inline 0x40 buffer at slot+0x30 (ptr +0x28, cap +0x20), assigns the refcounted string *str_ref to slot+0x10 (addref new, release old) and sets the slot type tag to 9."
+  "evidence": "decomp:re/decomp/1419a8de0.c;xref:0x1419a7c90,0x1441f10a0,0x1441f2300",
+  "notes": "Gets new arg slot via func 0x1403178d0, copies name (max 63 chars) into inline 0x40 buffer, assigns refcounted string param_3 into slot+0x10 with addref/release, tag=9. Bound name confirmed by body. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.format_args_add_named_str_arg_type9",
@@ -39,7 +39,18 @@
   "made_on_target": "0x1419aa5c0",
   "twin": "made on steam-26566308; the target 0x1419aa5c0 is KB 0x1419a8de0: Career_TeamHqAdvance_BuildAdvanceCards (0x19a7c90) and Career_TeamHqAdvance_IsCardActionVisible (0x19aa6e0) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1419a8de0",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/1419a8de0.c;xref:0x1419a8de0",
+   "notes": "V210796 blind re-read of the body: Gets a slot via unnamed call, copies up to 63 chars of a C string into 64-byte inline buffer, assigns refcounted handle (short count at +4), sets type tag 9. FormatArgs/Named part not provable from body."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

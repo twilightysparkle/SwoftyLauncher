@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x143885700",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "fe_popup",
   "proto": "undefined8(longlong ui_conn_mgr,double *dt)",
-  "evidence": "decomp:re/decomp/143885700.c;str:s_UIConnectionManager_BroadcastNotifications;pat:inlined-region-of-0x143883040",
-  "notes": "cxx=game::UIConnectionManager::broadcastNotifications; KB addr is mid-function (true pdata entry is 0x143883040); broadcasts connection/notification state to listeners (mgr+0xd8..+0xe0); TOP_LEVEL_UI log; L1 inlined region"
+  "evidence": "decomp:re/decomp/143885700.c;xref:0x15930b690;str:s_UIConnectionManager_BroadcastNotifications",
+  "notes": "Bound name. Body: if dirty flag +0x81, calls listeners in +0xd8..+0xe0 with state byte +0x80; handles connection-lost timer (+0x90) and Game_UIConnectionManager_ShowConnectionLostPopup, Game_TOPLevelUI_ThereOngoingReconnectingIgnore; consistent. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "fe_popup.broadcast_notifications",

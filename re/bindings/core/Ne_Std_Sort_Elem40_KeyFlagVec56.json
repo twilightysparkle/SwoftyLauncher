@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1436b7690",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Std_Sort_Elem40_KeyFlagVec56(void *first, void *last, int64_t ideal, char by_count)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1436b9c20 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Introsort (std::sort body) over 0x28-byte elements {float key +0x0, bool flag +0x4, allocator +0x8, vector begin/end/cap +0x10/+0x18/+0x20 of 0x38-byte items}. Insertion sort when range <= 0x528 bytes, heap fallback via FUN_1436bb460 when ideal<=0, median via FUN_1436bb7a0, element move via FUN_1436bb310. Comparator: flagged elements first; when by_count!=0 order by vector item count then key, else by key then item count. Better context needed: owner of the 0x28 record (no KB caller)."
+  "evidence": "decomp:re/decomp/1436b7690.c;xref:0x159307bd4",
+  "notes": "Bound name kept. Body is std::sort introsort on 0x28-byte elements {float key +0, bool flag +4, allocator +8, vector begin/end/cap +0x10/+0x18/+0x20 of 0x38-byte items}: insertion sort for ranges <= 0x528 bytes, heap sort fallback via Ne_Std_AdjustHeap_Elem40_KeyFlagVec56 when depth budget <= 0, median-of-3/9 via _Step helper, moves via Ne_Vector_MoveAssign_Elem56; compare = flag, key (param_4 selects key vs vector size priority), vector element count. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.std_sort_elem40_key_flag_vec56",

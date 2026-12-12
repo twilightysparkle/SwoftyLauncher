@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d5fb20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk_140d606a0(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d606a0 (RacingPC lab re_groups/_decomp);xref:0x140cb8260",
-  "notes": "(thunk) Noreturn stub calling Ne_Crt_InvalidParameterAbort then int3; hash-map overflow path used by rehash 0x140d606b0."
+  "evidence": "decomp:re/decomp/140d5fb20.c;xref:0x140d5fb20",
+  "notes": "thunk: calls FUN_145351784 (invalid-parameter abort) then int3; body identical to the 8 sibling thunks; noreturn trap beside adjacent hash map / container code. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_140d606a0",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d606a0",
   "twin": "made on steam-26566308; the target 0x140d606a0 is KB 0x140d5fb20: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140cb8dfc is KB 0x140cb833c: Career_Read_SponsorDiscoveryAndFacilityRequestConfig (0xcb8260) and Gdb_Check_DuplicateShortId (0xcb9950) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d5fb20",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/140d5fb20.c;xref:0x140d5fb20",
+   "notes": "V211657 Blind re-read of the decompile by an independent reader: Only calls FUN_145351784 then int3 trap; abort thunk plausible but CRT invalid-parameter role and the suffix address not provable from body"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

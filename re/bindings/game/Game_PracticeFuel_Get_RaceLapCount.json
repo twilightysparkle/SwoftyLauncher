@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14295e240",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint32_t Game_PracticeFuel_Get_RaceLapCount(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142960600 (RacingPC lab re_groups/_decomp);xref:0x142972120",
-  "notes": "Gets the current game mode (self+0x1e0 -> +0x88 -> +0x260), finds the index of the session with byte key 1 (else 2) through Game_TyreAllocation_FindIndexByByteKey on the weekend data (+0x240), locates the matching track record (mode +0x1eb list, 0x30 stride) and its layout entry, then returns Game_RaceLength_ComputeLapCount(base laps from layout +0xe0 table[index], session +0x28, session +0x34). Returns 0 when any lookup fails. Good hook to read the race distance used for practice fuel targets."
+  "evidence": "decomp:re/decomp/14295e240.c;xref:0x142972120",
+  "notes": "Bound name. Gets game mode (self+0x1e0->+0x88->+0x260), finds session index with byte key 1 (else 2) through Game_TyreAllocation_FindIndexByByteKey on weekend data (+0x240), locates matching track record (mode +0x1eb list, stride 0x30) and layout entry, and returns Game_RaceLength_ComputeLapCount of the layout value, 0 on failure. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.practice_fuel_get_race_lap_count",

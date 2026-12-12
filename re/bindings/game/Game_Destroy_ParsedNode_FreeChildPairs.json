@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142518bd0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Destroy_ParsedNode_FreeChildPairs(void *allocator, void *node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14251ab00 (RacingPC lab re_groups/_decomp);xref:0x14251ac40",
-  "notes": "If node is non-null: for each {allocator, child} pair in node vector +0x80..+0x88 frees the child's two vectors (+0x40 with allocator +0x38, +0x20 with allocator +0x18) and the child itself, frees the pair vector with allocator +0x78, then frees node through allocator vfunc +0x38. Context from caller: Game_ErsBoost_Parse cleanup."
+  "evidence": "decomp:re/decomp/142518bd0.c;xref:0x14251ac40",
+  "notes": "If node is non-null: for each {allocator, child} pair in the vector at node+0x80..+0x88 clears the child's vectors (+0x40 with allocator +0x38, +0x20 with allocator +0x18) and frees the child via the allocator vfunc +0x38, then frees the pair vector with allocator +0x78 and the node itself through the param_1 allocator vfunc +0x38. Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.destroy_parsed_node_free_child_pairs",

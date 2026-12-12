@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142253d60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_Vector_EmplaceBack_Elem40_TwoStr_142255960(void *vec, const char *strB, const char *strA)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142255960 (RacingPC lab re_groups/_decomp);xref:0x142241600",
-  "notes": "(lib) Vector emplace_back for 0x28-byte elements {NeStr (+0 from strA), NeStr (+8 from strB), two null NeStr (+0x10,+0x18), int32 1 (+0x20)} with 1.5x growth; moves and destroys old elements on reallocation. Body identical to 0x1422553c0 (duplicate template instance)."
+  "evidence": "decomp:re/decomp/142253d60.c;xref:0x1592c8be0",
+  "notes": "Bound name; body is the twin of the 0x28-byte emplace_back (same growth and move logic), read on its own. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_emplace_back_elem40_two_str_142255960",
@@ -40,7 +40,18 @@
   "made_on_target": "0x142255960",
   "twin": "made on steam-26566308; the target 0x142255960 is KB 0x142253d60: Game_DataGathererPlayers_Update (0x21f3000) and Career_MyTeamSetupVM_ResetStepSelection (0x22684b0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x142253d60",
+   "claimed": "L2",
+   "verdict": "partial",
+   "evidence": "decomp:re/decomp/142253d60.c;xref:0x142253d60",
+   "notes": "V210903 blind re-read of the body: Vector emplace_back, element 0x28 bytes: two strings from two C strings, two zero qwords, int=1; body identical to 1422537c0; role right but suffix 142255960 does not match this address and cannot be proven."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

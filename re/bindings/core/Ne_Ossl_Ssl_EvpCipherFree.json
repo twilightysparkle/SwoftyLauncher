@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144c62fb0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Ossl_Ssl_EvpCipherFree(void *cipher)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144c65970 (RacingPC lab re_groups/_decomp);xref:0x1450b5420",
-  "notes": "OpenSSL ssl_evp_cipher_free pattern: for a non-null cipher, checks a getter (func 0x144903290, presumably get0_provider) and only then calls the free FUN_144c986b0, so only fetched ciphers are released."
+  "evidence": "decomp:re/decomp/144c62fb0.c;xref:0x159365c48",
+  "notes": "Bound name: non-null check, getter (func 0x1449008d0) then Ne_Ossl_EvpCipher_FreeImpl only for fetched cipher; consistent. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.ossl_ssl_evp_cipher_free",

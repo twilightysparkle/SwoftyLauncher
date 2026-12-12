@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1439056f0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Tree_EraseSubtree_NestedTreeValue_143907c80(void **alloc, void *node)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143907c80 (RacingPC lab re_groups/_decomp);xref:0x1438a7690",
-  "notes": "(lib) Recursive red-black tree subtree free where each node value (node+0x28) is itself a tree: erases the inner tree via 0x143907d00, frees the inner head node (+0x30) with its allocator (+0x28), then frees the node through the outer allocator vtable +0x38."
+  "evidence": "decomp:re/decomp/1439056f0.c;xref:0x1439056f0",
+  "notes": "Body matches: recurses on child [2], erases nested tree at node+0x28 via Ne_Tree_EraseSubtree_Nested_L1_143905770 (root = head+8), frees inner head node with its allocator vt+0x38, then frees the node via allocator *param_1 vt+0x38. No referencing site found (self cell). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.tree_erase_subtree_nested_tree_value_143907c80",

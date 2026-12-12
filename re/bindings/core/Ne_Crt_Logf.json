@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1453583d0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "float Ne_Crt_Logf(float x)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14535ad90 (RacingPC lab re_groups/_decomp);xref:0x140687320,0x1433adef0,0x143b8e420,0x143f15700",
-  "notes": "(lib) CRT single-precision natural log (table driven, constants 0.69311523 ln2 hi, lookup tables at 0x1455d61c0/63d0/65e0, AVX and scalar paths selected by DAT_146016f0c). Error paths call math-error handler 0x14537714c. Not a hook point."
+  "evidence": "decomp:re/decomp/1453583d0.c;xref:0x1593b4fbc",
+  "notes": "Bound name. Body: AVX and scalar float paths on DAT_146014f0c, exponent extraction, near-1 polynomial, table lookups 0x1455d41c0/d43d0/d45e0, ln2 hi 0.69311523 + 3.1946183e-05, error cases to func_0x00014537478c; natural log of a float. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_logf",

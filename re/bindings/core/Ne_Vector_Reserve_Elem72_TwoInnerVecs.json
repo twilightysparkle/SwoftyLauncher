@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140e09f40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_Reserve_Elem72_TwoInnerVecs(void *vec, uint64_t n)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140e0aac0 (RacingPC lab re_groups/_decomp);xref:0x140d73c40,0x140d79500",
-  "notes": "(lib) Vector reserve for 0x48-byte elements: u32 key +0 plus two inner vectors (+8..+0x20 and +0x28..+0x40) that are moved to the new buffer and the old ones freed. Element layout matches the per-driver exclusion record used by the driver contracts team picker (list at comp+0x3c8)."
+  "evidence": "decomp:re/decomp/140e09f40.c;xref:0x140e09f40",
+  "notes": "Vector reserve for 0x48-byte elements: if capacity < param_2 allocates param_2*0x48 via allocator vtable +0x18, move-constructs elements (u32, pairs, two inner vectors at +0x10 and +0x30 stolen from the source), destroys the old elements' inner vectors, frees the old block and updates begin/end/cap. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_reserve_elem72_two_inner_vecs",
@@ -39,7 +39,18 @@
   "made_on_target": "0x140e0aac0",
   "twin": "made on steam-26566308; the target 0x140e0aac0 is KB 0x140e09f40: Career_DriverAcademies_MapFindOrAdd (0xe09d60) and Ne_Sort_IntrosortDriverPtrsByKey (0xe0db80) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140e09f40",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140e09f40.c;xref:0x140e09f40",
+   "notes": "V211789 Blind re-read of the decompile by an independent reader: Vector reserve for 72-byte (0x48) elements: allocs param_2*0x48, moves elements field-wise zeroing two inner vectors, destroys/frees old inner vectors and buffer, updates begin/end/cap"
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

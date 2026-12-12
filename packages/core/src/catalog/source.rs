@@ -7,14 +7,15 @@ use std::path::{Path, PathBuf};
 
 use crate::Result;
 use crate::manifest::AddonManifest;
+use crate::store::Store;
 
 /// The skipped Addon Browser versions, by addon id.
 pub const SKIPPED_FILE: &str = "state/skipped-updates.json";
 
-/// Whether the play bar offers `m` the Addon Browser's newer versions of its id: an addon installed
-/// from the Addon Browser or from a file does, an import ([`crate::addons::imported::is_import`]) doesn't.
-pub fn takes_updates(m: &AddonManifest) -> bool {
-    !crate::addons::imported::is_import(m)
+/// A published addon may still name the Simplified Importer as its creation tool.
+/// Only a Browser receipt for the installed version distinguishes it from a local import.
+pub fn takes_updates(store: &Store, m: &AddonManifest) -> bool {
+    !crate::addons::imported::is_import(m) || super::installed_from(store, m).is_some()
 }
 
 fn skipped_path(root: &Path) -> PathBuf {

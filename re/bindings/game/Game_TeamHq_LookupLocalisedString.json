@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1419b2e80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void *Game_TeamHq_LookupLocalisedString(void **ctx, void *outStr, void *key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1419b4660 (RacingPC lab re_groups/_decomp);xref:0x1419b20e0",
-  "notes": "Looks up key in the active language table of ctx[0] (+0x1a0, index +0x160, vfunc +0x18) and assigns the result into outStr with Ne_String_AssignWithMode(ctx[1], ...). Temporary string ref is released."
+  "evidence": "decomp:re/decomp/1419b2e80.c;xref:0x1592b54dc",
+  "notes": "Bound name. Looks up the key in the language table of ctx[0] and assigns the result into the output string with Ne_String_AssignWithMode, releasing the temporary string; plain localised-string lookup helper. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.team_hq_lookup_localised_string",

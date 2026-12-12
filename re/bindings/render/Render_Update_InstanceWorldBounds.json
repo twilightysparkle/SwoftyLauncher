@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143d3e970",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void Render_Update_InstanceWorldBounds(void *instance)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143d40f40 (RacingPC lab re_groups/_decomp)",
-  "notes": "Recomputes a render instance's world-space bounds from its transform (+0x1f0: three 4-float rows, +0x9c reflection offset, +0xa4 min radius, +0xa8 u16 bone index, 0xffff = unskinned) and model data (+0x1e8->+0x60: +0x30 local sphere, +0x38 AABB, +0x40 flags +0x128/+0x129/+0x12a). Flips the previous-transform double buffer (+0xd0/+0x100, index byte +0x143, ptrs +0x130/+0x138), writes world sphere center+radius to +0x10 and +0x20, AABB extents +0x30..+0x54, LOD/size factor +0x84 (1/r^2 scaled by u16 +0x88 /256, -1 = unset), flag bits in +0x8e (4, 8), and for reflective objects queries FUN_143d44810 for reflection plane height stored at +0x190/+0x194. Strings: \"odd dims - all zero on %s\" (channel ANDREW_WRIGHT), \"REFLECTIONS\" \"no support %s refl os %f pos %f %f %f rad %f\", \"second reflection os %f\". Caller not identified. Better context needed: caller would confirm whether this runs per frame or only on transform change."
+  "evidence": "decomp:re/decomp/143d3e970.c;xref:0x159317e34",
+  "notes": "Bound name. Flips the double-buffer index at +0x143, copies the 3x4 transform from +0x1f0 to the current slot, builds world sphere from model local sphere (+0x30) scaled by max axis length, calls Render_Bounds_InitFromAabb, optional ground probe via Render_HeightGrid_ProbeGroundOffset, expands AABB corners. Consistent with name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.update_instance_world_bounds",

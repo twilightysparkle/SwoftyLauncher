@@ -480,6 +480,8 @@ bool ui_vm_ready() { return host.ready(); }
 
 bool ui_vm_attach(const std::string &screen) { return host.attach(screen); }
 
+void *ui_vm_native(const swofty::ui::ViewModel &model) { return swofty::ui::Host::native(model); }
+
 bool ui_vm_set_path(const std::string &path, int type, const void *value) { return host.set_path(path, type, value); }
 
 int ui_vm_set_ref(const std::string &path, const std::string &target) { return host.set_ref(path, target); }

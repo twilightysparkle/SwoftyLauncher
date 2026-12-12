@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14272e7a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Activate_EntriesForKey_SubscribeBus(void *self, int64_t key)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142730b20 (RacingPC lab re_groups/_decomp);xref:0x142588990",
-  "notes": "Releases and clears the active list self+0xc8..+0xd0 (16-byte shared pointers, allocator +0xc0), finds key in the hash map self+0x88..+0xbc (elem 0x28), appends that entry's shared-pointer vector (+0x10..+0x18) to the active list and calls vt+0x20 on every active item. Once only (flag self+0x70) it subscribes handler {0x1427330f0, self} on g_Game_MessageBus under the message name at 0x145670aa7 (errno 0x58 when the bus is not live). Only listed caller 0x142588990 failed to decompile, so the call site was not seen. Better context needed: what the key and the entries are. (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/14272e7a0.c;xref:0x142588990",
+  "notes": "Bound. Body: releases active list self+0xc8..0xd0, looks up key via Ne_HashMap_FindByCStr_Elem16 in the map self+0x88.., appends the entry shared-ptr vector to the active list and calls vt+0x20 on items; once-only flag subscribes Game_Objectives_BusCallback_Thunk_CallFUN_142730a20 on g_Game_MessageBus+8. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.activate_entries_for_key_subscribe_bus",

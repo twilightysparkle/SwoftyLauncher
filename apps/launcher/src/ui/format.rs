@@ -64,13 +64,7 @@ pub fn ago(elapsed_secs: f64) -> String {
 
 /// [`ago`] for a Unix timestamp in seconds.
 pub fn ago_since(epoch_secs: f64) -> String {
-    ago(now_secs() - epoch_secs)
-}
-
-fn now_secs() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0., |d| d.as_secs_f64())
+    ago(swofty_core::time::now_secs() as f64 - epoch_secs)
 }
 
 /// The text with its first letter in upper case.

@@ -29,7 +29,7 @@ pub(super) struct Fetched {
     pub(super) rooms: Option<std::result::Result<RoomListing, String>>,
 }
 
-pub(super) fn images<'a>(
+pub(crate) fn images<'a>(
     dir: &Path,
     urls: impl IntoIterator<Item = &'a String>,
     known: &BTreeSet<String>,
@@ -124,23 +124,22 @@ impl Browser {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
-                let ticked = this.update(cx, |host, cx| {
-                    let (b, needs) = host.split();
-                    if needs.locked {
-                        return;
-                    }
-                    if b.stale() {
-                        Self::fetch_catalog(host, cx);
-                    } else {
-                        Self::sync_stars(host, cx);
-                    }
-                    cx.notify();
-                });
+                let ticked = this.update(cx, |host, cx| Self::refresh_if_stale(host, cx));
                 if ticked.is_err() {
                     break;
                 }
             }
         })
+    }
+
+    /// Fetches the catalog, and syncs the stars after it, when the last fetch is [`STALE`] and nothing holds the
+    /// data folder.
+    pub(super) fn refresh_if_stale<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
+        let (b, needs) = host.split();
+        if !needs.locked && b.stale() {
+            Self::fetch_catalog(host, cx);
+            cx.notify();
+        }
     }
 
     pub(super) fn record(
@@ -500,6 +499,31 @@ impl Shell {
 
     pub(super) fn open_details(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.root_focus, cx);
+        self.browser.detail_tab = DetailTab::Overview;
+        self.browser.comments.leave();
+        self.browser.about_open = false;
         self.browse(View::Addon(id.to_owned()), cx);
+    }
+
+    /// Opens Discover on an addon's page from a link: `<addon id>`, then optionally `:versions`, or `:comments`
+    /// and a comment id to scroll to.
+    pub(crate) fn open_addon_link(&mut self, link: &str, cx: &mut Context<Self>) {
+        let mut parts = link.splitn(3, ':');
+        let Some(id) = parts.next().filter(|id| !id.is_empty()) else {
+            return;
+        };
+        match (parts.next().unwrap_or_default(), parts.next()) {
+            ("comments", Some(comment)) => crate::features::comments::open_comment(self, id, comment, cx),
+            ("comments", None) => {
+                self.discover_addon(id, cx);
+                self.browser.comments.jump = true;
+            }
+            (tab, _) => {
+                self.discover_addon(id, cx);
+                if tab == "versions" {
+                    self.browser.detail_tab = DetailTab::Versions;
+                }
+            }
+        }
     }
 }

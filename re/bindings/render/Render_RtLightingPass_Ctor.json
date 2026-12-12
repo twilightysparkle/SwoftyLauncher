@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143da13a0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_RtLightingPass_Ctor(void *self, void *owner, void *gfx, void *props)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143da3970 (RacingPC lab re_groups/_decomp)",
-  "notes": "Render pass ctor (base Render_GeometryPass_Ctor with 0x24 input slots, vtable 0x1459b8030) for the ray-traced lighting/path-trace resolve. Binds from the property bag: target, copydst, copydst2, targetSkyLight, specularHitDistance, splitSignalDiffuse/Specular, guideDiffuse/Specular, and optional unfilteredSplitSignalDiffuse/Specular, targetShadows, albedo, normal, surface, surface2, shadow_mask, gbuffer_depth, stencil, restir, hitPointBuffer, hitCountBuffer, pathSegmentBuffer, pathCountBuffer, extended_gbuffer_1..4, ddgi, rrStyleTargetForMlExportInNRDMode, plus 3 MD5-hashed fixed names. Creates two shared materials once (refcount 0x146c3b828, ptrs 0x146c3b818/0x146c3b820). Property 'mode' compared to a constant sets +0x558=1. Looks up 'scene' in the scene map, allocates 0x340 impl (vtable 0x1459b77d0) at +0x550 and registers callbacks FUN_143d9a940 / 0x143d9a9d0 in scene lists +0x3c8 / +0x3e0. No KB caller."
+  "evidence": "decomp:re/decomp/143da13a0.c;xref:0x1593184b8",
+  "notes": "Bound name; Render_GeometryPass_Ctor-derived ctor with 0x24 input slots for ray-traced lighting (target, copydst, guide*, split signal props); keep. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.rt_lighting_pass_ctor",

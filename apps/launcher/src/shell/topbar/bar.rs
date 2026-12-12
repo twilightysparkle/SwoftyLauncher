@@ -8,12 +8,12 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_i18n::tr;
+use swofty_i18n::{tr, trn};
 
 use super::fit::{self, Account};
 use super::overflow::Link;
-use super::{BAR_HEIGHT, Popover, SUB_HEIGHT, filled_icon};
-use crate::shell::tabs::{Row, Tab};
+use super::{BAR_HEIGHT, Popover, SUB_HEIGHT, filled_icon, presence_dot};
+use crate::shell::tabs::{Row, Tab, group_split};
 use crate::shell::{Page, Shell};
 
 impl Shell {
@@ -23,15 +23,26 @@ impl Shell {
         layout_width: f32,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> AnyElement {
         let shown_tabs = self.game_tabs();
         let labels: Vec<&str> = shown_tabs.iter().map(|t| t.label()).collect();
-        let step = fit::choose(
-            fit::bar_width(layout_width, window_buttons(window)),
-            &labels,
-            self.account.display_name().map(|n| n.chars().count()),
-            BAR_HEIGHT,
-        );
+        let split = group_split(shown_tabs);
+        let status = self.account_status();
+        let who = self
+            .account
+            .display_name()
+            .map(|n| (n.chars().count(), status.chars().count()));
+        let locked = if who.is_none() {
+            shown_tabs.iter().filter(|t| t.needs_session()).count()
+        } else {
+            0
+        };
+        let strip = fit::Strip {
+            labels: &labels,
+            split,
+            locked,
+        };
+        let step = fit::choose(fit::bar_width(layout_width, window_buttons(window)), &strip, who);
         let collapsed = step.collapsed();
         let account = step.account();
         let current = self.current_tab();
@@ -51,15 +62,10 @@ impl Shell {
         let tabs = if collapsed {
             self.tab_menu(current, focus, p, cx).into_any_element()
         } else {
-            h_flex()
-                .gap(fixed(2.))
-                .children(shown_tabs.iter().enumerate().map(|(i, tab)| {
-                    self.tab_button(*tab, Some(*tab) == current, focus == Some(i), step.tight(), p, cx)
-                }))
-                .into_any_element()
+            self.tab_strip(shown_tabs, current, focus, step.tight(), p, cx)
         };
         let action_focus = |a: usize| focus == Some(shown_tabs.len() + a);
-        let notices = self.notices().len() + cx.global::<crate::shell::notices::Notices>().unread();
+        let notices = self.bell_count(cx);
         let actions = h_flex()
             .flex_shrink_0()
             .gap(fixed(4.))
@@ -86,34 +92,54 @@ impl Shell {
             .items_center()
             .justify_end()
             .gap(fixed(10.))
+            .pr(fixed(fit::ACCOUNT_MARGIN))
             .child(actions)
-            .child(self.account_block(account, action_focus(2), p, cx));
+            .child(self.account_block(account, status, action_focus(2), p, cx));
+        let bar = h_flex()
+            .id("top-bar")
+            .w_full()
+            .h_full()
+            .items_stretch()
+            .gap(fixed(fit::GAP))
+            .child(h_flex().id("top-bar-left").flex_1().child(left))
+            .child(
+                self.game_fade(
+                    "game-fade-tabs",
+                    0.,
+                    h_flex()
+                        .id("top-bar-tabs")
+                        .flex_shrink_0()
+                        .items_center()
+                        .child(tabs),
+                    cx.reduce_motion(),
+                ),
+            )
+            .child(right);
+        #[cfg(target_os = "windows")]
+        {
+            let radii = gpui_kit::component::window_corner_radii(window, cx);
+            h_flex()
+                .h(fixed(BAR_HEIGHT))
+                .flex_shrink_0()
+                .rounded_tl(radii.top_left)
+                .rounded_tr(radii.top_right)
+                .bg(p.chrome)
+                .overflow_hidden()
+                .child(
+                    bar.flex_1()
+                        .min_w_0()
+                        .window_control_area(WindowControlArea::Drag),
+                )
+                .child(caption_controls(window, p))
+                .into_any_element()
+        }
+        #[cfg(not(target_os = "windows"))]
         crate::ui::title_bar(p)
             .h(fixed(BAR_HEIGHT))
             .pl(fixed(0.))
             .border_0()
-            .child(
-                h_flex()
-                    .id("top-bar")
-                    .w_full()
-                    .h_full()
-                    .items_stretch()
-                    .gap(fixed(fit::GAP))
-                    .child(h_flex().id("top-bar-left").flex_1().child(left))
-                    .child(
-                        self.game_fade(
-                            "game-fade-tabs",
-                            0.,
-                            h_flex()
-                                .id("top-bar-tabs")
-                                .flex_shrink_0()
-                                .items_center()
-                                .child(tabs),
-                            cx.reduce_motion(),
-                        ),
-                    )
-                    .child(right),
-            )
+            .child(bar)
+            .into_any_element()
     }
 
     pub(super) fn icon_button(
@@ -175,7 +201,7 @@ impl Shell {
                         .text_color(p.on_accent)
                         .text_size(fixed(10.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(count.to_string()),
+                        .child(badge_text(count)),
                 )
             })
     }
@@ -183,166 +209,269 @@ impl Shell {
     pub(super) fn account_block(
         &self,
         account: Account,
+        status: String,
         focused: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let ring = move |d: Stateful<Div>| d.when(focused, |d| d.border_2().border_color(p.accent));
-        match self.account.display_name() {
-            Some(name) => {
-                let face = match &self.account.avatar {
-                    Some(image) => div()
-                        .size(fixed(34.))
-                        .flex_shrink_0()
-                        .rounded_full()
-                        .overflow_hidden()
-                        .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover))
-                        .into_any_element(),
-                    None => div()
-                        .size(fixed(34.))
-                        .flex_shrink_0()
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(p.elevated)
-                        .text_size(fixed(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(
-                            name.chars()
-                                .next()
-                                .map(|c| c.to_uppercase().to_string())
-                                .unwrap_or_default(),
-                        )
-                        .into_any_element(),
-                };
-                ring(
-                    h_flex()
-                        .id("account-block")
-                        .occlude()
-                        .h(fixed(44.))
-                        .flex_shrink_0()
-                        .items_center()
-                        .gap(fixed(10.))
-                        .px(fixed(6.))
-                        .rounded(fixed(8.))
-                        .bg(p.surface)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(p.hover)),
-                )
-                .child(face)
+        let open = self.navigation.popover == Some(Popover::Account);
+        let Some(name) = self.account.display_name() else {
+            let busy = self.account.busy;
+            let game_busy = self.game_busy();
+            return h_flex()
+                .id("login")
+                .occlude()
+                .h(fixed(40.))
+                .flex_shrink_0()
+                .items_center()
+                .gap(fixed(8.))
+                .px(fixed(if account == Account::IconOnly { 11. } else { 16. }))
+                .rounded(fixed(8.))
+                .border_1()
+                .border_color(if focused { p.text } else { transparent_black() })
+                .cursor_pointer()
+                .text_size(fixed(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.on_accent)
+                .bg(p.accent)
+                .hover(move |s| s.bg(p.accent_hover))
+                .when(busy || game_busy, |d| d.opacity(0.6))
+                .when(game_busy, |d| {
+                    d.tooltip(|window, cx| Tooltip::new(tr("Close the game to log in")).build(window, cx))
+                })
+                .child(Icon::new(IconName::UserPlus).size(fixed(18.)))
                 .children((account != Account::IconOnly).then(|| {
-                    div()
-                        .max_w(fixed(if account == Account::Small { 110. } else { 190. }))
-                        .truncate()
-                        .text_size(fixed(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(name)
-                }))
-                .children((account != Account::IconOnly).then(|| {
-                    Icon::new(IconName::ChevronDown)
-                        .size(fixed(18.))
-                        .text_color(p.text_muted)
-                }))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.navigation.cursor = None;
-                    this.open_popover(Popover::Account, cx);
-                }))
-                .into_any_element()
-            }
-            None => {
-                let busy = self.account.busy || self.game_busy();
-                let game_busy = self.game_busy();
-                let discord = ring(
-                    h_flex()
-                        .id("mp-login")
-                        .occlude()
-                        .h_full()
-                        .flex_shrink_0()
-                        .items_center()
-                        .gap(fixed(10.))
-                        .px(fixed(20.))
-                        .cursor_pointer()
-                        .text_size(fixed(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(0xffffff))
-                        .bg(rgb(crate::ui::discord::BLURPLE))
-                        .hover(|s| s.bg(rgb(crate::ui::discord::BLURPLE_HOVER)))
-                        .when(busy, |d| d.opacity(0.5))
-                        .when(game_busy, |d| {
-                            d.tooltip(|window, cx| {
-                                Tooltip::new(tr("Close the game to sign in or out")).build(window, cx)
-                            })
-                        }),
-                )
-                .child(
-                    svg()
-                        .data(crate::ui::discord::LOGO)
-                        .size(fixed(18.))
-                        .text_color(rgb(0xffffff)),
-                )
-                .children((account != Account::IconOnly).then(|| {
-                    if self.account.busy {
-                        tr("Signing in…")
-                    } else if account == Account::Small {
-                        tr("Log in")
+                    if busy {
+                        tr("Signing in\u{2026}")
                     } else {
-                        tr("Log in with Discord")
+                        tr("Log in")
                     }
                 }))
-                .on_click(cx.listener(|this, _, _, cx| crate::shell::account::Account::sign_in(this, cx)));
-
-                let email_tip = if game_busy {
-                    tr("Close the game to sign in or out")
-                } else {
-                    tr("Log in with Email")
-                };
-                let email_show_label = account == Account::Full;
-                let email = ring(
-                    h_flex()
-                        .id("mp-email-login")
-                        .occlude()
-                        .when(email_show_label, |d| d.px(fixed(12.)).gap(fixed(6.)))
-                        .when(!email_show_label, |d| d.w(fixed(42.)))
-                        .h_full()
-                        .flex_shrink_0()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .text_size(fixed(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .bg(p.elevated)
-                        .text_color(p.text)
-                        .hover(move |s| s.bg(p.hover))
-                        .when(busy, |d| d.opacity(0.5))
-                        .tooltip(move |window, cx| Tooltip::new(email_tip).build(window, cx)),
-                )
-                .child(
-                    svg()
-                        .data(crate::dialogs::email_login::LOGO)
-                        .size(fixed(16.))
-                        .text_color(p.text),
-                )
-                .children(email_show_label.then(|| tr("Email")))
-                .on_click(cx.listener(|this, _, window, cx| this.open_email_login(window, cx)));
-
-                h_flex()
-                    .id("mp-login-group")
-                    .h_full()
-                    .flex_shrink_0()
-                    .items_stretch()
-                    .child(discord)
+                .on_click(cx.listener(|this, _, _, cx| this.open_login_sheet(cx)))
+                .into_any_element();
+        };
+        let face = self.my_face(&name, 28., p).child(
+            presence_dot(self.social.my_status(), 10., p.chrome, p)
+                .absolute()
+                .right(fixed(-2.))
+                .bottom(fixed(-2.)),
+        );
+        let square = account == Account::IconOnly;
+        h_flex()
+            .id("account-block")
+            .occlude()
+            .h(fixed(44.))
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .gap(fixed(8.))
+            .when(square, |d| d.w(fixed(44.)))
+            .when(!square, |d| d.px(fixed(8.)))
+            .rounded(fixed(8.))
+            .border_1()
+            .border_color(if focused { p.accent } else { transparent_black() })
+            .cursor_pointer()
+            .hover(move |s| s.bg(p.hover))
+            .when(open, |d| d.bg(p.selected))
+            .child(face)
+            .children((!square).then(|| {
+                v_flex()
+                    .min_w_0()
+                    .max_w(fixed(if account == Account::Small {
+                        fit::CHIP_TEXT_SMALL
+                    } else {
+                        fit::CHIP_TEXT
+                    }))
                     .child(
                         div()
-                            .w(fixed(1.))
-                            .h_full()
-                            .flex_shrink_0()
-                            .bg(hsla(0., 0., 1., 0.16)),
+                            .truncate()
+                            .text_size(fixed(14.))
+                            .line_height(fixed(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.text)
+                            .child(name),
                     )
-                    .child(email)
-                    .into_any_element()
-            }
+                    .when(account == Account::Full, |d| {
+                        d.child(
+                            div()
+                                .truncate()
+                                .text_size(fixed(12.))
+                                .line_height(fixed(15.))
+                                .text_color(p.text_muted)
+                                .child(status),
+                        )
+                    })
+            }))
+            .children((!square).then(|| {
+                Icon::new(IconName::ChevronDown)
+                    .size(fixed(14.))
+                    .text_color(p.text_muted)
+            }))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.navigation.cursor = None;
+                this.open_popover(Popover::Account, cx);
+            }))
+            .into_any_element()
+    }
+
+    /// The signed-in player's round picture, or their initial, `size` across, ready for a presence dot.
+    pub(super) fn my_face(&self, name: &str, size: f32, p: Palette) -> Div {
+        let id = self
+            .account
+            .session
+            .as_ref()
+            .and_then(|s| s.id.clone())
+            .unwrap_or_else(|| name.to_owned());
+        let image = self
+            .account
+            .avatar
+            .as_ref()
+            .filter(|_| self.account.session.as_ref().is_some_and(|s| s.avatar.is_some()));
+        div()
+            .relative()
+            .flex_shrink_0()
+            .size(fixed(size))
+            .child(crate::ui::face(image, &id, name, size, p).size(fixed(size)))
+    }
+
+    /// The tabs: the left-hand group, the rule, and Time Trial, Multiplayer, Co-op and Friends, the last three locked
+    /// signed out.
+    pub(super) fn tab_strip(
+        &self,
+        tabs: &[Tab],
+        current: Option<Tab>,
+        focus: Option<usize>,
+        tight: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let at = group_split(tabs).unwrap_or(tabs.len());
+        let mut left = Vec::new();
+        for (i, tab) in tabs[..at].iter().enumerate() {
+            left.push(self.tab_button(*tab, Some(*tab) == current, focus == Some(i), tight, p, cx));
         }
+        let strip = h_flex().items_center().gap(fixed(2.)).children(left);
+        if at == tabs.len() {
+            return strip.into_any_element();
+        }
+        let rule = div()
+            .id("tab-rule")
+            .w(fixed(1.))
+            .h(fixed(28.))
+            .mx(fixed(8.))
+            .flex_shrink_0()
+            .bg(p.border);
+        let lock_at = if self.signed_in() {
+            tabs.len()
+        } else {
+            at + tabs[at..].iter().take_while(|t| !t.needs_session()).count()
+        };
+        let mut right = Vec::new();
+        for (i, tab) in tabs.iter().enumerate().take(lock_at).skip(at) {
+            right.push(self.tab_button(*tab, Some(*tab) == current, focus == Some(i), tight, p, cx));
+        }
+        let locked = (lock_at < tabs.len()).then(|| {
+            self.locked_group(
+                &tabs[lock_at..],
+                focus.is_some_and(|f| (lock_at..tabs.len()).contains(&f)),
+                tight,
+                p,
+                cx,
+            )
+        });
+        strip
+            .child(rule)
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap(fixed(2.))
+                    .children(right)
+                    .children(locked),
+            )
+            .into_any_element()
+    }
+
+    /// The right-hand group while signed out: locked tabs that frost over on hover with a line saying to log in
+    /// (only "Log in" over a single tab, which the whole line would spill past), and open the log in sheet on a
+    /// click.
+    fn locked_group(
+        &self,
+        tabs: &[Tab],
+        focused: bool,
+        tight: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let frost = self.navigation.frost || focused;
+        let faces: Vec<AnyElement> = tabs.iter().map(|t| locked_tab(*t, frost, !tight, p)).collect();
+        let veil = frost.then(|| {
+            let veil = h_flex()
+                .absolute()
+                .inset_0()
+                .items_center()
+                .justify_center()
+                .rounded(fixed(10.))
+                .bg(hsla(0., 0., 0., 0.35))
+                .child(
+                    h_flex()
+                        .flex_shrink_0()
+                        .gap(fixed(7.))
+                        .px(fixed(14.))
+                        .py(fixed(7.))
+                        .items_center()
+                        .rounded_full()
+                        .border_1()
+                        .border_color(p.border)
+                        .bg(p.elevated.opacity(0.92))
+                        .whitespace_nowrap()
+                        .text_size(fixed(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.text)
+                        .child(
+                            Icon::new(IconName::Lock)
+                                .size(fixed(14.))
+                                .text_color(p.accent_hover),
+                        )
+                        .child(match tabs.len() {
+                            1 => tr("Log in"),
+                            _ => tr("Log into the launcher to access this section"),
+                        }),
+                );
+            if cx.reduce_motion() {
+                veil.into_any_element()
+            } else {
+                veil.with_animation(
+                    ("tab-frost", self.navigation.frost_seq),
+                    Animation::new(std::time::Duration::from_millis(120)).with_easing(ease_out_quint()),
+                    |el, t| el.opacity(t),
+                )
+                .into_any_element()
+            }
+        });
+        h_flex()
+            .id("locked-tabs")
+            .relative()
+            .h(fixed(BAR_HEIGHT - 8.))
+            .px(fixed(4.))
+            .gap(fixed(2.))
+            .items_center()
+            .occlude()
+            .cursor_pointer()
+            .children(faces)
+            .children(veil)
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if this.navigation.frost != *hovered {
+                    this.navigation.frost = *hovered;
+                    this.navigation.frost_seq = this.navigation.frost_seq.wrapping_add(1);
+                    cx.notify();
+                }
+            }))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.navigation.cursor = None;
+                this.navigation.popover = None;
+                this.open_login_sheet(cx);
+            }))
+            .into_any_element()
     }
 
     pub(super) fn tab_button(
@@ -354,6 +483,18 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let friends = (tab == Tab::Friends && self.signed_in())
+            .then(|| (self.social.unread_total(), self.social.friends_online()));
+        let badge = friends.and_then(|(unread, online)| {
+            if unread > 0 {
+                Some((badge_text(unread), p.accent, p.on_accent))
+            } else {
+                (online > 0).then(|| (badge_text(online), p.success, p.chrome))
+            }
+        });
+        let online = friends
+            .filter(|(unread, online)| *unread == 0 && *online > 0)
+            .map(|(_, online)| online);
         v_flex()
             .id(SharedString::from(format!("tab-{}", tab.label())))
             .h(fixed(BAR_HEIGHT - 8.))
@@ -376,24 +517,50 @@ impl Shell {
                 };
                 d.border_color(if focused { p.accent } else { transparent_black() })
             })
-            .child(match filled_icon(tab.icon(), cx).filter(|_| active) {
-                Some(data) => svg()
-                    .data(&data)
-                    .size(fixed(26.))
-                    .text_color(tab.tint(&p))
-                    .into_any_element(),
-                None => Icon::new(tab.icon()).size(fixed(26.)).into_any_element(),
-            })
+            .relative()
+            .child(
+                div()
+                    .relative()
+                    .child(match filled_icon(tab.icon(), cx).filter(|_| active) {
+                        Some(data) => svg()
+                            .data(&data)
+                            .size(fixed(26.))
+                            .text_color(tab.tint(&p))
+                            .into_any_element(),
+                        None => Icon::new(tab.icon()).size(fixed(26.)).into_any_element(),
+                    })
+                    .children(badge.map(|(n, bg, text)| {
+                        div()
+                            .absolute()
+                            .top(fixed(-5.))
+                            .left(fixed(17.))
+                            .min_w(fixed(17.))
+                            .h(fixed(17.))
+                            .px(fixed(4.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .border_2()
+                            .border_color(p.chrome)
+                            .bg(bg)
+                            .text_color(text)
+                            .text_size(fixed(10.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(n)
+                    })),
+            )
             .child(tab.label())
+            .when_some(online, |d, count| {
+                d.tooltip(move |window, cx| {
+                    Tooltip::new(trn(count, "{count} friend online", "{count} friends online"))
+                        .build(window, cx)
+                })
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.navigation.cursor = None;
                 this.navigation.popover = None;
-                let page = if this.current_tab() == Some(tab) {
-                    this.navigation.page
-                } else {
-                    this.tab_home(tab)
-                };
-                this.open_page(page, cx);
+                this.open_tab(tab, cx);
             }))
             .into_any_element()
     }
@@ -406,6 +573,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let tabs = self.game_tabs();
+        let split = group_split(tabs);
         let shown = focus
             .filter(|i| *i < tabs.len())
             .map(|i| tabs[i])
@@ -419,22 +587,16 @@ impl Shell {
             .dropdown_caret(true)
             .when(focus.is_some(), |b| b.border_color(p.accent))
             .dropdown_menu_with_anchor(Anchor::TopLeft, move |mut menu, _, _| {
-                for tab in tabs.iter().copied() {
+                for (i, tab) in tabs.iter().copied().enumerate() {
+                    if Some(i) == split {
+                        menu = menu.separator();
+                    }
                     let shell = shell.clone();
                     menu = menu.item(
                         PopupMenuItem::new(tab.label())
                             .checked(Some(tab) == current)
                             .on_click(move |_, _, cx| {
-                                shell
-                                    .update(cx, |s, cx| {
-                                        let page = if s.current_tab() == Some(tab) {
-                                            s.navigation.page
-                                        } else {
-                                            s.tab_home(tab)
-                                        };
-                                        s.open_page(page, cx);
-                                    })
-                                    .ok();
+                                shell.update(cx, |s, cx| s.open_tab(tab, cx)).ok();
                             }),
                     );
                 }
@@ -585,6 +747,142 @@ impl Shell {
             }))
             .into_any_element()
     }
+}
+
+/// A count on a badge: the number, or 99+ past 99.
+pub(super) fn badge_text(n: usize) -> String {
+    if n > 99 { "99+".to_owned() } else { n.to_string() }
+}
+
+/// A tab of the right-hand group while signed out: its icon and label dimmed with a lock after the label, and
+/// drawn as if through frosted glass while the group is hovered.
+fn locked_tab(tab: Tab, frost: bool, lock: bool, p: Palette) -> AnyElement {
+    let face = move || {
+        v_flex()
+            .gap(fixed(4.))
+            .items_center()
+            .text_size(fixed(13.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(p.text_muted)
+            .child(Icon::new(tab.icon()).size(fixed(26.)))
+            .child(
+                h_flex()
+                    .gap(fixed(4.))
+                    .items_center()
+                    .child(div().opacity(0.7).child(tab.label()))
+                    .when(lock, |d| {
+                        d.child(Icon::new(IconName::Lock).size(fixed(12.)).opacity(0.7))
+                    }),
+            )
+    };
+    const SMEAR: [(f32, f32); 8] = [
+        (-3., 0.),
+        (3., 0.),
+        (0., -3.),
+        (0., 3.),
+        (-1.5, -1.5),
+        (1.5, 1.5),
+        (-1.5, 1.5),
+        (1.5, -1.5),
+    ];
+    let body = if frost {
+        div()
+            .relative()
+            .child(
+                div()
+                    .absolute()
+                    .top(fixed(6.))
+                    .left(fixed(0.))
+                    .right(fixed(0.))
+                    .h(fixed(30.))
+                    .rounded_full()
+                    .bg(tab.tint(&p).opacity(0.10))
+                    .shadow(vec![BoxShadow {
+                        color: tab.tint(&p).opacity(0.15),
+                        offset: point(fixed(0.), fixed(0.)),
+                        blur_radius: fixed(18.),
+                        spread_radius: fixed(4.),
+                        inset: false,
+                    }]),
+            )
+            .child(face().opacity(0.))
+            .children(
+                SMEAR
+                    .iter()
+                    .map(|(x, y)| face().absolute().left(fixed(*x)).top(fixed(*y)).opacity(0.2)),
+            )
+            .into_any_element()
+    } else {
+        face().into_any_element()
+    };
+    v_flex()
+        .h(fixed(BAR_HEIGHT - 8.))
+        .px(fixed(if lock { 22. } else { 10. }))
+        .items_center()
+        .justify_center()
+        .child(body)
+        .into_any_element()
+}
+
+#[cfg(target_os = "windows")]
+fn caption_controls(window: &Window, p: Palette) -> impl IntoElement {
+    let controls = window.window_controls();
+    let (maximize_icon, maximize_label) = if window.is_maximized() {
+        (IconName::WindowRestore, tr("Restore"))
+    } else {
+        (IconName::WindowMaximize, tr("Maximize"))
+    };
+    let button = |area, icon, title: &'static str, close| {
+        h_flex()
+            .id(title)
+            .window_control_area(area)
+            .w(gpui_kit::component::TITLE_BAR_HEIGHT)
+            .h_full()
+            .justify_center()
+            .items_center()
+            .text_color(p.text_muted)
+            .hover(move |s| {
+                if close {
+                    s.bg(p.error).text_color(p.chrome)
+                } else {
+                    s.bg(p.hover).text_color(p.text)
+                }
+            })
+            .tooltip(move |window, cx| Tooltip::new(title).build(window, cx))
+            .child(Icon::new(icon).size(fixed(16.)))
+    };
+    h_flex()
+        .flex_shrink_0()
+        .h_full()
+        .border_l_1()
+        .border_color(p.border_variant)
+        .when(controls.minimize, |d| {
+            d.child(button(
+                WindowControlArea::Min,
+                IconName::WindowMinimize,
+                tr("Minimize"),
+                false,
+            ))
+        })
+        .when(controls.maximize, |d| {
+            d.child(button(
+                WindowControlArea::Max,
+                maximize_icon,
+                maximize_label,
+                false,
+            ))
+        })
+        .child(button(
+            WindowControlArea::Close,
+            IconName::WindowClose,
+            tr("Close"),
+            true,
+        ))
+}
+
+/// How wide the window's own buttons are at the bar's right end.
+pub(super) fn window_controls_width(window: &Window) -> f32 {
+    window_buttons(window) as f32 * f32::from(gpui_kit::component::TITLE_BAR_HEIGHT)
 }
 
 fn window_buttons(window: &Window) -> usize {

@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x145374ab0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "uint64_t Ne_Crt_Math_HandleSpecialResult(uint64_t a1, uint64_t a2, uint64_t resultBits, int kind)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x145377470 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) CRT libm special-case helper for one math function (name string at 0x1455d3490, opcode 0x1d): kinds 3/4/5 return the result with the quiet-NaN bit 0x8000000000000 set; kinds 2, 6, 7/8, 9 raise a math error through func 0x145373110 with matherr type 2/1/4/3, FP exception flags 4/8/0x12/0x11 and errno 0x22 (ERANGE) or 0x21 (EDOM); other kinds return the result unchanged."
+  "evidence": "decomp:re/decomp/145374ab0.c;xref:0x145374ab0",
+  "notes": "BOUND: kinds 3/4/5 return value with quiet-NaN bit 0x8000000000000; kinds 2/6/7/8/9 call the math error raiser 0x145370750 with table 0x1455d1490, opcode 0x1d; consistent with the bound libm special-result helper. No referencing site found (self cell). Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_math_handle_special_result",

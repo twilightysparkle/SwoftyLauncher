@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14388d2c0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "bool Hud_Load_ElementLayoutFile(void *self, void *allocator, const char *fileName, void *outData)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14388f850 (RacingPC lab re_groups/_decomp);xref:0x1437d66c0,0x143810790",
-  "notes": "Opens path L\"%s/%s\" (self+0x18 dir, fileName) and parses nested sections with a schema reader: header fields go to outData+0x48 (u32), +0x4c (u32), +0x50 (bool); then for each element record it reads id, two u32/float values, a bool and two floats, inserts by id (func_0x1438137e0) and writes +4, +8, +0xc, +0x10 clamped to [0,1] and +0x14 clamped to [0.5,2.0]. Returns true if the file opened. Context from caller: Game_HudCustomisation_CopyUiData, likely HUD element position, opacity and scale; good hook for custom HUD layouts."
+  "evidence": "decomp:re/decomp/14388d2c0.c;xref:0x15930b834",
+  "notes": "Bound name. Builds path via Ne_WStrBuf_Printf_Fixed, Ne_FileDevice_LoadFromPath, XML reader with schema parse; header fields to param_4+0x48/0x4c/0x50 and per-element records (id, floats clamped) inserted into param_4; consistent. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "hud.load_element_layout_file",

@@ -32,6 +32,7 @@ pub(crate) struct Pick {
 pub(crate) enum View {
     Boards,
     Runs,
+    Reports,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

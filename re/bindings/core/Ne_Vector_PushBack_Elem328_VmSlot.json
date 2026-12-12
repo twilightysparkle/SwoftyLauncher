@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142156d80",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Vector_PushBack_Elem328_VmSlot(void *vec, void *elem)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142158980 (RacingPC lab re_groups/_decomp);xref:0x142045a00",
-  "notes": "(lib) Vector push_back for 0x148-byte elements (allocator +0, begin +8, end +0x10, cap +0x18) with 1.5x growth: relocates each element by moving its ten intrusive VM node handles (fixing watcher back-pointers) and the id at +0x140, constructs the new element with FUN_1421591a0, destroys the old range with FUN_142158570 and frees old storage."
+  "evidence": "decomp:re/decomp/142156d80.c;xref:0x1592c6cb4",
+  "notes": "Bound name. Body: size = (end-begin)*inverse of 0x148 (0x148-byte elements), grows 1.5x via allocator vtable +0x18, relocates each element by moving ten intrusive node handles with back-pointer fixups and copying the uint32 at +0x140, constructs the new one via Ne_VmSlot_CopyConstruct_Elem328, destroys old range via Vm_NodeHandleRow10_DestroyRange_Elem0x148, frees old buffer via vtable +0x38. Matches name. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.vector_push_back_elem328_vm_slot",
@@ -39,7 +39,18 @@
   "made_on_target": "0x142158980",
   "twin": "made on steam-26566308; the target 0x142158980 is KB 0x142156d80: Vm_FinancePeriod_Bind (0x212df10) and site_Career_RnDPerfViewModelSlotDtor (0x2172bd1) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x142156d80",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142156d80.c;xref:0x142156d80",
+   "notes": "V210892 blind re-read of the body: Vector grow-or-append, element 0x148 bytes (328, 1.5x growth), relocates 10 vm-slot node handles with relink fixups, then calls Ne_VmSlot_CopyConstruct_Elem328 for the new element."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

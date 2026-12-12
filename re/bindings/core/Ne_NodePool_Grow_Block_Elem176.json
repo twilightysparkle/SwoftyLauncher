@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x144770c50",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_NodePool_Grow_Block_Elem176(void *pool)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x144773610 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Grows a free-list node pool with 0xb0 byte nodes: block element count doubles per existing block (4, 8, ... capped past 0x2000), allocates count*0xb0+8 bytes via the allocator at pool+0x10, links the block at pool+8, chains the new nodes together and pushes them in front of the free list head at pool+0."
+  "evidence": "decomp:re/decomp/144770c50.c;xref:0x15933389c",
+  "notes": "Bound name. Body confirms free-list node pool grower with 0xb0-byte nodes: count 4 doubling per block (cap past 0x2000), alloc count*0xb0+8 via allocator pool+0x10, link at pool+8, chain nodes, push on free list head. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.node_pool_grow_block_elem176",
@@ -40,7 +40,18 @@
   "made_on_target": "0x144773610",
   "twin": "made on steam-26566308; the target 0x144773610 is KB 0x144770c50: Ne_RobinHoodMap_Str_FindIndex8 (0x476e990) and Ne_HashMap_FatalStub_SkidmarksA (0x4777b10) on either side both sit 0x29c0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x144770c50",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/144770c50.c;xref:0x144770c50",
+   "notes": "V213452 blind re-read of the body: Free-list node pool grow: doubling 4..0x2000, allocs n*0xb0+8, links 176-byte nodes."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

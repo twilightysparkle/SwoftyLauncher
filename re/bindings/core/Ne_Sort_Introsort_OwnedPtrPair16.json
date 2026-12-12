@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14239fc40",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Sort_Introsort_OwnedPtrPair16(void *first, void *last, int64_t depthBudget)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1423a1840 (RacingPC lab re_groups/_decomp);xref:0x142270af0",
-  "notes": "(lib) std::sort style introsort over 16-byte elements {allocator*, owned object*} with comparator FUN_1423a2320: median-of-three/ninther pivot (FUN_1423a2790), three-way partition, recursion on the smaller side, heap sort fallback (FUN_1423a2560) when depth budget hits 0, insertion sort below 33 elements. Element swaps move the owned pointer and destroy displaced non-null ones via vtbl[0] and allocator vtbl+0x38."
+  "evidence": "decomp:re/decomp/14239fc40.c;xref:0x1592cbeb0",
+  "notes": "Bound name; body is a std::sort style introsort over 16-byte {allocator*, owned object*} elements: insertion sort below 0x210 bytes, ninther/median pivot via Ne_Sort3_OwnedPtrPair16_1423a0b90, three-way partition, recursion on smaller side, heap fallback via Ne_Heap_AdjustHeap_OwnedPtrPair16_1423a0960 when depth budget hits 0; comparator Ne_Sort_Less_ObjPair_ByIntPropThenF3b0_Desc; moves release owned object via vtable[0] and allocator slot 0x38. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.sort_introsort_owned_ptr_pair16",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1423a1840",
   "twin": "made on steam-26566308; the target 0x1423a1840 is KB 0x14239fc40: Vm_MyTeamCorporateDriverCard_ReleaseNodes (0x23a1490) and Vm_TeamHqAdvanceItem_ReleaseNodes_3aaca0 (0x23ac8a0) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x14239fc40",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14239fc40.c;xref:0x14239fc40",
+   "notes": "V210943 blind re-read of the body: Introsort over 16-byte elements (raw ptr + owned ptr released via vtable[0] and owner vtable+0x38); compare is Ne_Sort_Less_ObjPair_ByIntPropThenF3b0_Desc; heap fallback via AdjustHeap_OwnedPtrPair16, Sort3 helper, insertion sort below 0x210 bytes."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

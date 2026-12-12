@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1449d448c",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Jpeg_AddQuantTable(void *cinfo, int which_tbl, const unsigned int *basic_table, int scale_factor, char force_baseline)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1449d6e4c (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) libjpeg jpeg_add_quant_table: checks global_state == 100 (CSTATE_START, else error 0x15), table index < 4 (error 0x20), allocs quant_tbl_ptrs[which] at cinfo+0x70 if missing, then writes 64 uint16 values (basic*scale+50)/100 clamped to 1..32767 (255 when force_baseline) and clears sent_table at +0x80. cxx=jpeg_add_quant_table."
+  "evidence": "decomp:re/decomp/1449d448c.c;xref:0x159341dec",
+  "notes": "Body matches libjpeg jpeg_add_quant_table: state==100 check (error 0x15), index<4 (error 0x20), alloc table at cinfo+0x70+idx*8 if missing, 64 shorts = (basic*scale+50)/100 clamped 1..32767 (255 if force_baseline), sent_table=0. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.jpeg_add_quant_table",

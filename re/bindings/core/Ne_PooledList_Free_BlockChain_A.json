@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1444e5730",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_PooledList_Free_BlockChain_A(void **allocatorSlot, void *block)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1444e7d00 (RacingPC lab re_groups/_decomp)",
-  "notes": "(lib) Recursively frees a pooled-list block chain: releases the node buffer at block+0x10 through the allocator at block+0x20, recurses into the next block at block+8, then frees the 0x28 block header through *allocatorSlot (vfunc +0x38)."
+  "evidence": "decomp:re/decomp/1444e5730.c;xref:0x15932dcf8",
+  "notes": "Bound name. Body: if block non-null, frees node buffer at block+0x10 via allocator at block+0x20 vt+0x38, recurses into block+8, then frees the block header via allocator *param_1 vt+0x38. Matches. Raised by engine-re with --force 2026-12-11 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.pooled_list_free_block_chain_a",
@@ -40,7 +40,18 @@
   "made_on_target": "0x1444e7d00",
   "twin": "made on steam-26566308; the target 0x1444e7d00 is KB 0x1444e5730: Ne_WorldLayerModule_DeregisterLayer (0x44c1810) and Ne_HashMap_EmplaceNode (0x44ebe20) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x1444e5730",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/1444e5730.c;xref:0x1444e5730",
+   "notes": "V213319 blind re-read of the body: Recursively frees chained blocks (next at +8, sub-object at +0x10 via vtable+0x38) then frees block via allocator vtable+0x38."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

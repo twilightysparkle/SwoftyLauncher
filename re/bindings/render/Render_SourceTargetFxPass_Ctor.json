@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143c39570",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "render",
   "proto": "void *Render_SourceTargetFxPass_Ctor(void *self, void *allocator, void *gfx, void *props)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143c3bb40 (RacingPC lab re_groups/_decomp, L1 re-check with callers);xref:0x140104f70",
-  "notes": "Calls Render_GeometryPass_Ctor with 3 slots, sets vtable 0x1458c7f10, hashes two literal names into +0x550/+0x560, creates the shared 0x210-byte material once (refcount 0x1464d43f8, ptr 0x1464d43f0), binds slot 0 material, slot 1 props 'target', slot 2 props 'source' via binder at +0x20, and allocates a 0x98-byte state object (vtable 0x1458c7e30, floats 0.8 and 1.0 at +0x88) into +0x570. Caller Render_Gfx_BuildConfigObject decompile timed out, so its use is known only from the KB name (config pass factory). Better context needed: the literal strings at 0x1458c7f38/0x1458c7f5c would give the effect name ('Fx' is a guess). (lab L1 re-check with caller context 2026-11-27)"
+  "evidence": "decomp:re/decomp/143c39570.c;xref:0x159316b44",
+  "notes": "Render_GeometryPass_Ctor, vtable 0x1458c5d90, two literal hashed names into +0x550/+0x560, shared material once (0x1464d23f0), binds slot0 material and prop-bag keys source/target into slots 1,2 (optional via Ne_StringHashMap_FindSlot), allocs 0x98 object with critical section into +0x570. Fits. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "render.source_target_fx_pass_ctor",

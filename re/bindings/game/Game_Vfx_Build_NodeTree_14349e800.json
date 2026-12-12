@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x14349c280",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "void Game_Vfx_Build_NodeTree_14349e800(void *self, void *allocator, uint32_t id, void *ctx)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14349e800 (RacingPC lab re_groups/_decomp);xref:0x143389624",
-  "notes": "Builds one VFX emitter instance; used for confetti_a.idf, confetti_b.idf, smoke_thick.idf inside 0x143386e50. Read by disassembly only. Better name: Render_Vfx_EmitterInstance_Build (bound record keeps its name)."
+  "evidence": "decomp:re/decomp/14349c280.c;xref:0x159302978",
+  "notes": "Bound name fits: builds a node tree with two sub-nodes (0x68 and 0x58 bytes, float defaults 100.0/10.0 and 50.0/20.0) initialised by FUN_143488b30 and FUN_14347fd60, allocator vtable+0x18; emitter instance builder. Bound record keeps the name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.vfx_build_node_tree_14349e800",

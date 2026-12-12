@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142308ae0",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t Game_MyTeamContract_BuildComparisonChart(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x14230a6e0 (RacingPC lab re_groups/_decomp);xref:0x142308150",
-  "notes": "Rebuilds the chart element array at +0x2bc0 (0x170-byte elems, count +0x2d30): creates an axis with min 0 and max 100, two data series coloured with each driver's team colour (team +0x57c, fallback 0xffffffff), then for every stat row in +0x22f0..+0x22f8 adds the two values (row nodes +0x350 and +0x88) as points and dispatches a UI event by name via Ne_UiEvent_DispatchByName."
+  "evidence": "decomp:re/decomp/142308ae0.c;xref:0x1592c9d50",
+  "notes": "Destroys old chart series (Game_ChartViewModel_DestroyMembers_Series, 0x170 stride, count +0x2d30), builds axis with max 100 (Vm_Add_ChildItem_Size208/1F8, Ui_Chart_Bind_AxisOrientation), two data series coloured by team colour, adds per-stat values (Vm_Add_IndexedListChildHandle, Vm_Set_ChildValue_IntOrString) and dispatches a UI event. Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.my_team_contract_build_comparison_chart",

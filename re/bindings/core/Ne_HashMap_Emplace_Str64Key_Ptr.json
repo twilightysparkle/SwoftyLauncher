@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x143683170",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_HashMap_Emplace_Str64Key_Ptr(void *map, void *outIter, void *srcNode, void **value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x143685700 (RacingPC lab re_groups/_decomp);xref:0x1407caec0,0x1407d2860,0x1407f7370,0x140a24a40,0x140ae61b0,0x140f6a7b0,0x1429673c0,0x143238450",
-  "notes": "(lib) Takes a node from the freelist at +0x8 (refills via 0x143685e60), builds an inline 64-char string key copied from src +0x18..+0x57, stores *value at node[0xb], inserts via FUN_143685830 and handles result codes 0..3 (duplicate returns node to freelist). Writes iterator (slot ptr, ctrl ptr) and inserted flag to outIter."
+  "evidence": "decomp:re/decomp/143683170.c;xref:0x159307454",
+  "notes": "Bound name; body takes a node from the freelist at map+8 (refill func_0x1436838d0), builds an inline 64-char key copied from src+0x18..0x57, stores *param_4 at node+0x58, calls Ne_RobinHoodMap_FindOrReserveSlot_StrKey_1436832a0 and switches on result 0..3 (duplicate returns node to freelist), writes iterator slot/ctrl pointers and an inserted flag. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.hash_map_emplace_str64_key_ptr",

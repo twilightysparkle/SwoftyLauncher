@@ -158,14 +158,18 @@ impl RoomGame {
     }
 
     /// Drops the launch taken up while it waits on its Play checks or a prompt once the session no longer
-    /// asks for it: the session is gone, being left or over, or its ask went. The session is not told, as it
-    /// withdrew the ask itself. Says what the launch waited on, for the caller to stop.
+    /// asks for it: the session is gone, being left or over, its ask went, or it made a newer ask, which the
+    /// room launch then takes up in its place. The session is not told, as it withdrew the ask itself. Says what
+    /// the launch waited on, for the caller to stop.
     pub(crate) fn withdraw(
         &mut self,
         session: Option<&impl RoomSession>,
         leaving: bool,
     ) -> Option<Withdrawn> {
-        if !self.pending || (!leaving && session.is_some_and(|s| s.still_asks())) {
+        let kept = !leaving
+            && session
+                .is_some_and(|s| s.still_asks() && s.launch_ask().is_none_or(|a| a.seq == self.ask_seq));
+        if !self.pending || kept {
             return None;
         }
         self.pending = false;
@@ -277,6 +281,7 @@ mod tests {
                     why: String::new(),
                     direct_start: "lobby".into(),
                     profile: None,
+                    local: None,
                 }),
                 ..Self::default()
             }
@@ -462,6 +467,36 @@ mod tests {
         assert!(game.launching);
         assert_eq!(asking.said(), ["launched"]);
         assert!(gone.said().is_empty() && over.said().is_empty());
+    }
+
+    #[test]
+    fn a_launch_whose_ask_the_session_replaced_is_dropped_for_the_new_ask() {
+        let first = Told::asking(5, None);
+        let second = Told::asking(6, None);
+        let mut game = taken_up(&first);
+        assert_eq!(
+            game.withdraw(Some(&second), false),
+            Some(Withdrawn::Checks),
+            "the checks of the first ask stop"
+        );
+        assert!(!game.pending && !game.launching);
+        let ask = game.due(&second, false).expect("the new ask is taken up");
+        assert_eq!(ask.seq, 6);
+        assert!(game.begin(&second, ask, Path::new("unused")).is_some());
+        assert!(game.pending && game.launching);
+        assert_eq!(
+            game.withdraw(Some(&second), false),
+            None,
+            "the new ask still holds"
+        );
+        game.launch_result(Some(&second), true);
+        assert_eq!(
+            game.withdraw(Some(&Told::asking(7, None)), false),
+            None,
+            "a launch the session was told of is its own"
+        );
+        assert!(first.said().is_empty());
+        assert_eq!(second.said(), ["launched"]);
     }
 
     #[test]

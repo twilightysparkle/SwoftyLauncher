@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141522030",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "hud",
   "proto": "void Hud_Reset_VmBoolAndTextNodes(void *self)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141523620 (RacingPC lab re_groups/_decomp);xref:0x1415212b0",
-  "notes": "Sets bool VM node at self+8 to false and node at self+0x28 to true (Vm_NodeSet_Bool after type check), sets string holders +0x40 and +0x60 to constants 14568fd06 and 145614b56 via Vm_Holder_SetCStr, and writes 1 to self+0xa0. Better context needed: caller Game_Read_OverridesOsdConfig_2 would say which OSD widget this resets."
+  "evidence": "decomp:re/decomp/141522030.c;xref:0x1415212b0",
+  "notes": "Body: sets VM bool node self+8 to false and self+0x28 to true (Vm_NodeSet_Bool after type check against g_Vm_BoolTypeDesc), sets string holders +0x40/+0x60 via Vm_Holder_SetCStr, writes 1 to +0xa0. Matches name; bound. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "hud.reset_vm_bool_and_text_nodes",

@@ -11,20 +11,35 @@ pub enum Tab {
     Tools,
     /// The custom levels of a game that has them; not one of F1 25's tabs.
     Levels,
-    Online,
     Store,
+    TimeTrial,
+    Multiplayer,
+    Coop,
+    Friends,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [Tab::Home, Tab::Library, Tab::Discover, Tab::Online, Tab::Store];
+    pub const ALL: [Tab; 8] = [
+        Tab::Home,
+        Tab::Library,
+        Tab::Discover,
+        Tab::Store,
+        Tab::TimeTrial,
+        Tab::Multiplayer,
+        Tab::Coop,
+        Tab::Friends,
+    ];
 
-    pub const WITH_TOOLS: [Tab; 6] = [
+    pub const WITH_TOOLS: [Tab; 9] = [
         Tab::Home,
         Tab::Library,
         Tab::Discover,
         Tab::Tools,
-        Tab::Online,
         Tab::Store,
+        Tab::TimeTrial,
+        Tab::Multiplayer,
+        Tab::Coop,
+        Tab::Friends,
     ];
 
     pub fn label(self) -> &'static str {
@@ -34,8 +49,11 @@ impl Tab {
             Self::Discover => tr("Discover"),
             Self::Tools => tr("Tools"),
             Self::Levels => tr("Levels"),
-            Self::Online => tr("Online"),
             Self::Store => tr("Donate"),
+            Self::TimeTrial => tr("Time Trial"),
+            Self::Multiplayer => tr("Multiplayer"),
+            Self::Coop => tr("Co-op"),
+            Self::Friends => tr("Friends"),
         }
     }
 
@@ -46,8 +64,11 @@ impl Tab {
             Self::Discover => IconName::PackageSearch,
             Self::Tools => IconName::Wrench,
             Self::Levels => IconName::ChefHat,
-            Self::Online => IconName::Trophy,
             Self::Store => IconName::Heart,
+            Self::TimeTrial => IconName::Trophy,
+            Self::Multiplayer => IconName::Flag,
+            Self::Coop => IconName::Handshake,
+            Self::Friends => IconName::Users,
         }
     }
 
@@ -57,9 +78,22 @@ impl Tab {
             Self::Library => p.tab_library,
             Self::Discover | Self::Tools => p.tab_discover,
             Self::Levels => p.tab_levels,
-            Self::Online => p.tab_trial,
             Self::Store => p.tab_store,
+            Self::TimeTrial => p.tab_trial,
+            Self::Multiplayer => p.tab_multiplayer,
+            Self::Coop => p.tab_coop,
+            Self::Friends => p.tab_friends,
         }
+    }
+
+    /// Whether the tab is in the bar's right-hand group: Time Trial, Multiplayer, Co-op and Friends.
+    pub fn online(self) -> bool {
+        self == Self::TimeTrial || self.needs_session()
+    }
+
+    /// Whether the tab needs a session, which locks it signed out: Multiplayer, Co-op and Friends.
+    pub fn needs_session(self) -> bool {
+        matches!(self, Self::Multiplayer | Self::Coop | Self::Friends)
     }
 
     pub fn home(self) -> Page {
@@ -69,18 +103,27 @@ impl Tab {
             Self::Discover => Page::Browser,
             Self::Tools => Page::Tools,
             Self::Levels => Page::Levels,
-            Self::Online => Page::Online,
             Self::Store => Page::Store,
+            Self::TimeTrial => Page::Online,
+            Self::Multiplayer => Page::Multiplayer,
+            Self::Coop => Page::Coop,
+            Self::Friends => Page::Friends,
         }
     }
 
-    /// The page a click on the tab opens: Multiplayer for the Online tab with access to the rooms, else home().
+    /// The page a click on the tab opens: Rooms for the Multiplayer tab with access to the rooms, else Time Trial,
+    /// and home() for every other tab.
     pub fn home_with(self, access: bool) -> Page {
         match self {
-            Self::Online if access => Page::Multiplayer,
+            Self::Multiplayer if !access => Page::Online,
             tab => tab.home(),
         }
     }
+}
+
+/// Where the right-hand group starts in `tabs`, the place of the rule between the two groups.
+pub fn group_split(tabs: &[Tab]) -> Option<usize> {
+    tabs.iter().position(|t| t.online()).filter(|at| *at > 0)
 }
 
 pub const ACTIONS: usize = 3;
@@ -102,9 +145,12 @@ impl Page {
             Self::News => Some(Tab::Home),
             Self::Browser | Self::Modpacks => Some(Tab::Discover),
             Self::Levels => Some(Tab::Levels),
-            Self::Online | Self::Multiplayer | Self::Coop | Self::Moderation => Some(Tab::Online),
+            Self::Online => Some(Tab::TimeTrial),
+            Self::Multiplayer | Self::Moderation => Some(Tab::Multiplayer),
+            Self::Coop => Some(Tab::Coop),
+            Self::Friends => Some(Tab::Friends),
             Self::Store => Some(Tab::Store),
-            Self::Settings => None,
+            Self::Settings | Self::Profile => None,
             Self::Tools => Some(Tab::Tools),
             Self::Addons
             | Self::Shaders
@@ -114,6 +160,11 @@ impl Page {
             | Self::Database
             | Self::Section(_) => Some(Tab::Library),
         }
+    }
+
+    /// Whether the page needs a session: every page of the Multiplayer, Co-op and Friends tabs.
+    pub fn needs_session(self) -> bool {
+        self.tab().is_some_and(Tab::needs_session)
     }
 
     pub fn tab_with_tools(self, installed: bool) -> Option<Tab> {
@@ -128,13 +179,13 @@ impl Page {
             Self::Addons => tr("Addons"),
             Self::Browser => tr("Browser"),
             Self::Online => tr("Time Trial"),
+            Self::Multiplayer => tr("Rooms"),
             _ => self.nav_label(),
         }
     }
 }
 
-/// The pages of the Online tab with a trail bar: Time Trial, and Multiplayer and Co-op for a player with access
-/// to them.
+/// The pages with a trail bar: Time Trial, Rooms and Co-op.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OnlineTab {
     Multiplayer,
@@ -153,35 +204,31 @@ impl OnlineTab {
     }
 }
 
-/// The pages under the Online tab: Multiplayer first with access to the rooms, Co-op after it with access to
-/// that, then Time Trial, and Moderation for a Time Trial admin.
-pub fn online_pages(access: bool, coop: bool, admin: bool) -> Vec<Page> {
+/// The pages under the Multiplayer tab: Rooms with access to them, and Moderation for staff.
+pub fn online_pages(access: bool, admin: bool) -> Vec<Page> {
     let mut pages = Vec::new();
     if access {
         pages.push(Page::Multiplayer);
     }
-    if coop {
-        pages.push(Page::Coop);
-    }
-    pages.push(Page::Online);
     if admin {
         pages.push(Page::Moderation);
     }
     pages
 }
 
-/// Where the Online tab stands once access to the rooms or to Co-op is given or taken away: off the page that
-/// went with it.
-pub fn after_access(access: bool, coop: bool, page: Page) -> Page {
+/// Where `page` stands for a player who is `signed_in`, with `access` to the rooms or without: the pages of the
+/// Multiplayer, Co-op and Friends tabs need a session, so signed out they land on Home (Time Trial doesn't), and
+/// Rooms without access lands on Time Trial. The Co-op page stays for everyone signed in and says when Co-op isn't on for them.
+pub fn after_access(signed_in: bool, access: bool, page: Page) -> Page {
     match page {
+        page if !signed_in && page.needs_session() => Page::News,
         Page::Multiplayer if !access => Page::Online,
-        Page::Coop if !coop => Page::Online,
         page => page,
     }
 }
 
-/// The Online page a room's page lives under: Co-op for a co-op room and Multiplayer for a race room. A player
-/// who can open only one of the two has the room there, so a room always has one page and never two.
+/// The page a room's page lives under: Co-op for a co-op room and Rooms for a race room. A player who can open
+/// only one of the two has the room there, so a room always has one page and never two.
 pub fn room_home(coop_room: bool, access: bool, coop: bool) -> Page {
     match (coop_room, access, coop) {
         (true, _, true) | (false, false, true) => Page::Coop,
@@ -189,13 +236,13 @@ pub fn room_home(coop_room: bool, access: bool, coop: bool) -> Page {
     }
 }
 
-/// The Multiplayer page's name with what is going on there: the player's room, or how many rooms are open once
-/// the list has loaded.
+/// The Rooms page's name with what is going on there: the player's room, or how many rooms are open once the
+/// list has loaded.
 pub fn rooms_label(in_room: bool, open: Option<usize>) -> String {
     match (in_room, open) {
-        (true, _) => tr("Multiplayer \u{b7} in a room").to_owned(),
-        (false, Some(count)) => trf!("Multiplayer \u{b7} {count} open", count = count),
-        (false, None) => tr("Multiplayer").to_owned(),
+        (true, _) => tr("Rooms \u{b7} in a room").to_owned(),
+        (false, Some(count)) => trf!("Rooms \u{b7} {count} open", count = count),
+        (false, None) => tr("Rooms").to_owned(),
     }
 }
 
@@ -274,9 +321,17 @@ mod tests {
         assert_eq!(Page::Browser.tab(), Some(Tab::Discover));
         assert_eq!(Page::Shaders.tab(), Some(Tab::Library));
         assert_eq!(Page::Section(3).tab(), Some(Tab::Library));
-        assert_eq!(Page::Multiplayer.tab(), Some(Tab::Online));
-        assert_eq!(Page::Moderation.tab(), Some(Tab::Online));
+        assert_eq!(Page::Online.tab(), Some(Tab::TimeTrial));
+        assert_eq!(Page::Multiplayer.tab(), Some(Tab::Multiplayer));
+        assert_eq!(Page::Moderation.tab(), Some(Tab::Multiplayer));
+        assert_eq!(Page::Coop.tab(), Some(Tab::Coop));
+        assert_eq!(Page::Friends.tab(), Some(Tab::Friends));
         assert_eq!(Page::Settings.tab(), None);
+        assert_eq!(
+            Page::Profile.tab(),
+            None,
+            "a profile keeps the tab it was opened from"
+        );
         assert_eq!(Page::Tools.tab(), Some(Tab::Tools));
         for tab in Tab::ALL {
             assert_eq!(tab.home().tab(), Some(tab));
@@ -293,108 +348,126 @@ mod tests {
         assert_eq!(Page::Modpacks.tab_with_tools(true), Some(Tab::Discover));
         assert!(Tab::Tools.home() == Page::Tools);
         assert!(!Tab::ALL.contains(&Tab::Tools));
-        assert_eq!(&Tab::WITH_TOOLS[2..4], &[Tab::Discover, Tab::Tools]);
+        assert_eq!(
+            &Tab::WITH_TOOLS[2..6],
+            &[Tab::Discover, Tab::Tools, Tab::Store, Tab::TimeTrial]
+        );
     }
 
     #[test]
-    fn the_tabs_never_name_the_gated_page() {
+    fn the_bar_has_two_groups_with_the_online_tabs_on_the_right() {
         let labels: Vec<&str> = Tab::ALL.iter().map(|t| t.label()).collect();
-        assert_eq!(labels, ["Home", "Library", "Discover", "Online", "Donate"]);
-        assert!(labels.iter().all(|l| !l.to_lowercase().contains("multiplayer")));
+        assert_eq!(&labels[..4], ["Home", "Library", "Discover", "Donate"]);
+        assert_eq!(&labels[4..], ["Time Trial", "Multiplayer", "Co-op", "Friends"]);
+        assert_eq!(group_split(&Tab::ALL), Some(4));
+        assert_eq!(group_split(&Tab::WITH_TOOLS), Some(5));
+        assert_eq!(
+            group_split(&[Tab::Home, Tab::Library, Tab::Discover, Tab::Levels, Tab::Store]),
+            None,
+            "a game without the online tabs has no rule"
+        );
+        for (i, tab) in Tab::ALL.iter().enumerate() {
+            assert_eq!(tab.online(), i >= 4);
+            assert_eq!(tab.needs_session(), i >= 5, "Time Trial works signed out");
+        }
     }
 
     #[test]
-    fn online_opens_multiplayer_with_access_and_time_trial_without() {
-        assert!(Tab::Online.home_with(true) == Page::Multiplayer);
-        assert!(Tab::Online.home_with(false) == Page::Online);
+    fn the_online_tabs_have_their_own_tints() {
+        let p = crate::ui::theme::Palette::dark();
+        assert_eq!(Tab::TimeTrial.tint(&p), p.tab_trial);
+        assert_eq!(Tab::Multiplayer.tint(&p), p.tab_multiplayer);
+        assert_ne!(Tab::Coop.tint(&p), Tab::Friends.tint(&p));
+        assert_ne!(Tab::Coop.tint(&p), Tab::Multiplayer.tint(&p));
+    }
+
+    #[test]
+    fn multiplayer_opens_rooms_with_access_and_time_trial_without() {
+        assert!(Tab::Multiplayer.home_with(true) == Page::Multiplayer);
+        assert!(Tab::Multiplayer.home_with(false) == Page::Online);
+        assert!(Tab::TimeTrial.home_with(false) == Page::Online);
+        assert!(
+            Tab::Coop.home_with(false) == Page::Coop,
+            "Co-op always opens its own page"
+        );
+        assert!(Tab::Friends.home_with(false) == Page::Friends);
         for tab in Tab::ALL {
             assert_eq!(tab.home_with(true).tab(), Some(tab));
-            if tab != Tab::Online {
+            if tab != Tab::Multiplayer {
+                assert!(tab.home_with(false) == tab.home());
                 assert!(tab.home_with(true) == tab.home());
             }
         }
     }
 
     #[test]
-    fn multiplayer_is_the_first_online_page_with_access() {
-        assert!(online_pages(false, false, false) == vec![Page::Online]);
-        assert!(online_pages(false, false, true) == vec![Page::Online, Page::Moderation]);
-        assert!(online_pages(true, false, false) == vec![Page::Multiplayer, Page::Online]);
-        assert!(online_pages(true, false, true) == vec![Page::Multiplayer, Page::Online, Page::Moderation]);
-    }
-
-    #[test]
-    fn co_op_comes_after_multiplayer_and_only_with_its_own_access() {
-        assert!(online_pages(true, true, false) == vec![Page::Multiplayer, Page::Coop, Page::Online]);
-        assert!(online_pages(false, true, false) == vec![Page::Coop, Page::Online]);
-        assert!(
-            online_pages(true, true, true)
-                == vec![Page::Multiplayer, Page::Coop, Page::Online, Page::Moderation]
-        );
-        for admin in [false, true] {
-            assert!(
-                !online_pages(true, false, admin).contains(&Page::Coop),
-                "access to the rooms alone shows no Co-op page"
-            );
+    fn the_multiplayer_tab_has_rooms_and_moderation_for_staff() {
+        assert!(online_pages(true, false) == vec![Page::Multiplayer]);
+        assert!(online_pages(true, true) == vec![Page::Multiplayer, Page::Moderation]);
+        assert!(online_pages(false, true) == vec![Page::Moderation]);
+        for (access, admin) in [(false, false), (true, false), (true, true)] {
+            let pages = online_pages(access, admin);
+            assert!(!pages.contains(&Page::Coop), "Co-op is a tab of its own");
+            assert!(!pages.contains(&Page::Online), "and so is Time Trial");
         }
-        assert_eq!(Page::Coop.tab(), Some(Tab::Online));
-        assert_eq!(Page::Coop.sub_label(), "Co-op");
+        assert_eq!(Page::Multiplayer.sub_label(), "Rooms");
         assert!(OnlineTab::Coop.page() == Page::Coop);
-        assert!(
-            Tab::Online.home_with(false) == Page::Online,
-            "the Online tab opens Time Trial for a player with Co-op alone"
-        );
+        assert!(OnlineTab::TimeTrial.page() == Page::Online);
     }
 
     #[test]
-    fn losing_access_leaves_the_multiplayer_page() {
-        assert!(after_access(false, false, Page::Multiplayer) == Page::Online);
-        assert!(after_access(false, false, Page::Online) == Page::Online);
-        assert!(after_access(false, false, Page::News) == Page::News);
-        assert!(after_access(false, false, Page::Moderation) == Page::Moderation);
-        assert!(after_access(true, false, Page::Multiplayer) == Page::Multiplayer);
+    fn signed_out_the_session_pages_land_on_home_and_time_trial_stays_open() {
+        for page in [Page::Multiplayer, Page::Moderation, Page::Coop, Page::Friends] {
+            assert!(page.needs_session());
+            assert!(after_access(false, true, page) == Page::News);
+            assert!(after_access(false, false, page) == Page::News);
+        }
+        for page in [
+            Page::News,
+            Page::Browser,
+            Page::Addons,
+            Page::Store,
+            Page::Settings,
+            Page::Profile,
+            Page::Online,
+        ] {
+            assert!(!page.needs_session());
+            assert!(after_access(false, false, page) == page);
+        }
+    }
+
+    #[test]
+    fn rooms_without_access_land_on_time_trial_and_co_op_always_stays() {
+        assert!(after_access(true, false, Page::Multiplayer) == Page::Online);
         assert!(after_access(true, false, Page::Online) == Page::Online);
+        assert!(after_access(true, false, Page::Moderation) == Page::Moderation);
+        assert!(after_access(true, true, Page::Multiplayer) == Page::Multiplayer);
+        assert!(after_access(true, false, Page::Coop) == Page::Coop);
+        assert!(after_access(true, false, Page::Friends) == Page::Friends);
+        assert!(after_access(true, false, Page::News) == Page::News);
     }
 
     #[test]
-    fn losing_co_op_access_leaves_the_co_op_page_and_nothing_else() {
-        assert!(after_access(true, false, Page::Coop) == Page::Online);
-        assert!(after_access(true, true, Page::Coop) == Page::Coop);
-        assert!(after_access(false, true, Page::Coop) == Page::Coop);
-        assert!(after_access(false, true, Page::Multiplayer) == Page::Online);
-        assert!(after_access(true, false, Page::Multiplayer) == Page::Multiplayer);
-    }
-
-    #[test]
-    fn a_rooms_page_lives_under_co_op_or_multiplayer_by_its_mode() {
+    fn a_rooms_page_lives_under_co_op_or_rooms_by_its_mode() {
         assert!(room_home(true, true, true) == Page::Coop);
         assert!(room_home(false, true, true) == Page::Multiplayer);
         assert!(
             room_home(true, true, false) == Page::Multiplayer,
-            "a co-op room joined by its code without the Co-op page still has a page"
+            "a co-op room joined by its code without Co-op access still has a page"
         );
         assert!(
             room_home(false, false, true) == Page::Coop,
-            "and a race room without the Multiplayer page"
+            "and a race room without the Rooms page"
         );
         assert!(room_home(true, false, true) == Page::Coop);
         assert!(room_home(false, true, false) == Page::Multiplayer);
-        for coop_room in [false, true] {
-            for (access, coop) in [(true, true), (true, false), (false, true)] {
-                let home = room_home(coop_room, access, coop);
-                assert!(
-                    online_pages(access, coop, false).contains(&home),
-                    "the room's page is one the player can open"
-                );
-            }
-        }
     }
 
     #[test]
-    fn the_multiplayer_page_names_what_is_going_on_there() {
-        assert_eq!(rooms_label(false, None), "Multiplayer");
-        assert_eq!(rooms_label(false, Some(3)), "Multiplayer \u{b7} 3 open");
-        assert_eq!(rooms_label(true, Some(3)), "Multiplayer \u{b7} in a room");
+    fn the_rooms_page_names_what_is_going_on_there() {
+        assert_eq!(rooms_label(false, None), "Rooms");
+        assert_eq!(rooms_label(false, Some(3)), "Rooms \u{b7} 3 open");
+        assert_eq!(rooms_label(true, Some(3)), "Rooms \u{b7} in a room");
     }
 
     #[test]
@@ -409,9 +482,17 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_reaches_the_actions_after_the_tabs() {
+    fn the_bar_reaches_the_actions_after_the_tabs_and_the_rule_is_no_stop() {
         let mut c = Cursor::on_tab(Some(Tab::Store));
         c.apply(Key::Right, TOP, 0);
+        assert_eq!(
+            Tab::ALL[c.col],
+            Tab::TimeTrial,
+            "right of Donate is Time Trial, past the rule"
+        );
+        for _ in 0..4 {
+            c.apply(Key::Right, TOP, 0);
+        }
         assert_eq!(c.col, Tab::ALL.len());
         assert_eq!(Action::ALL[c.col - Tab::ALL.len()], Action::Notifications);
     }

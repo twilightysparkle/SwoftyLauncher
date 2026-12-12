@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x141e7c650",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_Crt_InvalidParameterAbort_Thunk(void)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x141e7e250 (RacingPC lab re_groups/_decomp);xref:0x141dde630",
-  "notes": "(thunk) Calls Ne_Crt_InvalidParameterAbort then int3. Noreturn overflow handler used by the robin-hood rehash at 0x141e7e260."
+  "evidence": "decomp:re/decomp/141e7c650.c;xref:0x141dde630",
+  "notes": "thunk: calls Ne_Crt_InvalidParameterAbort then int3; no-return overflow handler used by the rehash at 0x141e7c660 (called from it). Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.crt_invalid_parameter_abort_thunk_e7e250",
@@ -40,7 +40,18 @@
   "made_on_target": "0x141e7e250",
   "twin": "made on steam-26566308; the target 0x141e7e250 is KB 0x141e7c650: Ui_Release_RnDDriverUpgradeRowNodes (0x1e45a90) and Game_TitleScreenVM_OnScreenActivated (0x1e9f230) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-10",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x141e7c650",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/141e7c650.c;xref:0x141e7c650",
+   "notes": "V210854 blind re-read of the body: Calls Ne_Crt_InvalidParameterAbort then swi(3); thunk."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

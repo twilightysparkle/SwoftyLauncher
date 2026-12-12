@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x140d40780",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void *Ne_RobinHoodMap_CopyConstruct_Elem16_140d41300(void *dst, void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d41300 (RacingPC lab re_groups/_decomp);xref:0x140c5bae0",
-  "notes": "(lib) Copy constructor of a robin-hood map with 16-byte trivially copyable elements: copies allocator +0x08, default multiplier 0xc4ceb9fe1a85ec53, and if src is non-empty allocates (n)*0x11+8 bytes and memcpy's data plus info bytes along with count/mask/max/info fields."
+  "evidence": "decomp:re/decomp/140d40780.c;xref:0x140d40780",
+  "notes": "Copy constructor of a robin-hood map with 16-byte elements: copies allocator ptr, default multiplier 0xc4ceb9fe1a85ec53, and if source non-empty allocates (n+extra)*0x11+8 via allocator vtable and memcpy's data plus info bytes with count/mask/limit fields. No referencing site found (self cell). Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.robin_hood_map_copy_construct_elem16_140d41300",
@@ -40,7 +40,18 @@
   "made_on_target": "0x140d41300",
   "twin": "made on steam-26566308; the target 0x140d41300 is KB 0x140d40780: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x140c5c85b is KB 0x140c5bd9b: Career_Load_PendingDriverContract (0xc5bae0) and Career_Bank_ReadSaveData (0xc5e450) on either side both sit 0xac0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-11",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x140d40780",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140d40780.c;xref:0x140d40780",
+   "notes": "V211618 Blind re-read of the decompile by an independent reader: Copy-constructs a robin-hood map: copies allocator, hash seed, counts, allocates (cap+n)*0x11+8 bytes with 0x10-byte elements and memcpy-copies the buckets and control bytes."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",

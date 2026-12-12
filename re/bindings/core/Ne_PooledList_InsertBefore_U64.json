@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x1435f3e20",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "core",
   "proto": "void Ne_PooledList_InsertBefore_U64(void *list, void *pos, uint64_t *value)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x1435f63b0 (RacingPC lab re_groups/_decomp);xref:0x14358bde0",
-  "notes": "(lib) Doubly linked list with node pool: when size +0x30 equals capacity +0x38 it grows 1.5x up to max +0x40 via 0x1435f5aa0 (errno 0xc if at max) and re-walks to the same position; then takes a node from free list +0x18, stores value at node+0x10 and links it before pos."
+  "evidence": "decomp:re/decomp/1435f3e20.c;xref:0x159305abc,0x14358bde0",
+  "notes": "Inserts a u64 before position node: when size [+0x30] equals capacity [+0x38] grows 1.5x (capped at max +0x40, errno 0xc if at max) via Ne_PooledList_SetCapacity_Node24_5f5aa0 and re-walks to the same position; then pops node from free list [+0x18], stores value at node+0x10 and links before pos, size++. Matches. Raised by engine-re with --force 2026-12-10 at user request (lane owner review requested)."
  },
  "signature": {
   "id": "core.pooled_list_insert_before_u64",

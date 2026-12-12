@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142a13c60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "session",
   "proto": "void *Sess_CopyAssign_Struct288_142a16020(void *dst, const void *src)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142a16020 (RacingPC lab re_groups/_decomp);xref:0x1413e5330",
-  "notes": "Copy-assignment operator of a 0x288-byte settings-like struct, returns dst. Copies header +0x00..0x10, inline qword array +0x10 (count +0x70), POD block +0x80..0xFC, inline uint32 arrays at +0x100 (count +0x108) and +0x110 (count +0x160), sub-object +0x170 via 0x140bea760, vector of 0x88-byte elements at +0x198/0x1A0/0x1A8 (allocator +0x190; element copy-ctor 0x1407c7770, assign 0x140be9540, dtor 0x1407c7900), POD +0x1B0..0x220, vector of 0x20-byte PODs at +0x228 (allocator +0x220), POD +0x240..0x260, byte vector at +0x268 (allocator +0x260), uint32 +0x280 and byte +0x284. Better context needed: Sess_Apply_ContentAvailability would name the struct."
+  "evidence": "decomp:re/decomp/142a13c60.c;xref:0x1592e17e0",
+  "notes": "Copy-assignment of a 0x288-byte struct: header qwords, count-prefixed u64 array at +0x10 (count +0x70) and u32 arrays at +0x100/+0x110 via Ne_Crt_Memcpy, Game_OptionRestrictionVec_CopyAssign_Elem56 at +0x170, vector of 0x88-byte elements (+0x198..), vector of 0x20-byte elements (+0x228), byte vector (+0x268), tail byte +0x284 and dword +0x280; self-assignment guarded; returns dst. Matches name (settings-like struct; lane: session). Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "session.copy_assign_struct288_142a16020",

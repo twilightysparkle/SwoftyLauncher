@@ -5,11 +5,11 @@
  "author": "vogtmarcel07-cloud",
  "row": {
   "addr": "0x142457f60",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "game",
   "proto": "uint64_t Game_Find_LowestUnusedIndex_Elem88(void *vec)",
-  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x142459b60 (RacingPC lab re_groups/_decomp);xref:0x1411284f0,0x14276e330,0x142c2b720",
-  "notes": "Collects the int at +0x48 of every 0x88-byte element in vector +0x8..+0x10 into a temporary array, sorts it (FUN_1424e3ed0) and returns the first position i where sorted[i] != i (the element count if all indices 0..n-1 are used). Used to allocate the next free slot index."
+  "evidence": "decomp:re/decomp/142457f60.c;xref:0x1411284f0,0x14276e330,0x142c2b720",
+  "notes": "Collects int at +0x48 of each 0x88-byte element of the vector at +8..+0x10 into a temporary array, sorts it and returns the first position where value != index (element count if none). Matches the bound name. Raised by engine-re with --force at user request (lane owner review requested)."
  },
  "signature": {
   "id": "game.find_lowest_unused_index_elem88",
