@@ -234,7 +234,7 @@ void report_mismatches(const std::vector<std::string> &bad)
 
 void udp_first(const udp_tel::Spec *sp)
 {
-    if (sp->id > 15)
+    if (sp->id > 16)
         return;
     uint64_t bit = uint64_t(1) << sp->id;
     if (first_seen[sp->format - 2024].fetch_or(bit) & bit)

@@ -266,7 +266,8 @@ impl Bundle {
         }
         let overcooked_2 = &from.overcooked_2;
         line("Overcooked 2", &overcooked_2.line());
-        line("Data folder", &store.root.display().to_string());
+        let data_folder = crate::data::relocate::link::real_folder(&store.root);
+        line("Data folder", &data_folder.display().to_string());
         let moving = |name: &str| {
             self.entries
                 .iter()

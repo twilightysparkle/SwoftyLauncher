@@ -16,6 +16,20 @@ use super::{Install, now_secs};
 
 pub const DIRECT_START_FILE: &str = "swofty/direct_start.json";
 
+fn room_environment(command: &mut Command, netplay: Option<&str>, row_ids: Option<&Path>) {
+    use swofty_core::online::multiplayer::client::LAUNCH_ENV;
+    use swofty_core::row_ids::ENV;
+
+    // A launcher restarted from a room must not pass that room's settings to the next game.
+    command.env_remove(LAUNCH_ENV).env_remove(ENV);
+    if let Some(armed) = netplay {
+        command.env(LAUNCH_ENV, armed);
+        if let Some(file) = row_ids {
+            command.env(ENV, file);
+        }
+    }
+}
+
 pub struct Launch {
     child: Child,
     status: Option<ExitStatus>,
@@ -58,12 +72,7 @@ impl Launch {
             mode,
             steam_saves_once,
         ));
-        if let Some(armed) = netplay {
-            c.env(swofty_core::online::multiplayer::client::LAUNCH_ENV, armed);
-        }
-        if let Some(file) = row_ids {
-            c.env(swofty_core::row_ids::ENV, file);
-        }
+        room_environment(&mut c, netplay, row_ids);
         let request_file = install.dir.join(DIRECT_START_FILE);
         std::fs::remove_file(&request_file).ok();
         let direct_start = match direct_start {
@@ -259,4 +268,25 @@ pub(crate) fn cli_path(store: &Store) -> Option<PathBuf> {
 
 pub(super) fn expected_cli(store: &Store) -> PathBuf {
     swofty_core::platform::cli::expected(&store.root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+    use swofty_core::online::multiplayer::client::LAUNCH_ENV;
+    use swofty_core::row_ids::ENV;
+
+    #[test]
+    fn only_room_launches_pass_multiplayer_settings_to_the_game() {
+        let mut cmd = Command::new("swofty");
+        let file = Path::new("room.json");
+        for (armed, rows) in [(Some("join"), Some(file)), (None, None), (Some("host"), None)] {
+            cmd.env(LAUNCH_ENV, "stale").env(ENV, "old.json");
+            room_environment(&mut cmd, armed, rows);
+            let value = |name: &str| cmd.get_envs().find(|(key, _)| *key == name).unwrap().1;
+            assert_eq!(value(LAUNCH_ENV), armed.map(OsStr::new));
+            assert_eq!(value(ENV), rows.map(Path::as_os_str));
+        }
+    }
 }

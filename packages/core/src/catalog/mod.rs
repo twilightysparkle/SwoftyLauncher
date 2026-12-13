@@ -539,17 +539,39 @@ fn get(url: &str, timeout: Duration) -> std::result::Result<ureq::Body, Trouble>
 /// [`get`] with the signed-in `token`, sent only where a token may go
 /// ([`crate::online::server::http::bearer_allowed`]).
 fn get_as(url: &str, timeout: Duration, token: Option<&str>) -> std::result::Result<ureq::Body, Trouble> {
+    answer(url, catalog_request(url, timeout, token))
+}
+
+fn catalog_request(
+    url: &str,
+    timeout: Duration,
+    token: Option<&str>,
+) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
     let mut request = ureq::get(url).header("User-Agent", agent_name());
     if let Some(token) = token.filter(|_| crate::online::server::http::bearer_allowed(url)) {
         request = request.header("Authorization", &format!("Bearer {token}"));
     }
-    let request = request
+    request
         .config()
         .timeout_global(Some(timeout))
         .timeout_connect(Some(Duration::from_secs(15)))
         .http_status_as_error(false)
-        .build();
-    answer(url, request)
+        .build()
+}
+
+// A room can need an addon just as the registry restarts. Retry only the
+// read of its metadata, leaving downloads and permanent failures alone.
+fn addon_details(url: &str, token: Option<&str>) -> std::result::Result<ureq::Body, Trouble> {
+    let request = || catalog_request(url, TIMEOUT, token);
+    let response = request()
+        .call()
+        .map_err(|e| Trouble::Offline(format!("{url}: {e}")))?;
+    if matches!(response.status().as_u16(), 502..=504) {
+        drop(response);
+        std::thread::sleep(Duration::from_secs(1));
+        return answer(url, request());
+    }
+    checked_body(url, response)
 }
 
 fn answer(
@@ -559,6 +581,13 @@ fn answer(
     let response = request
         .call()
         .map_err(|e| Trouble::Offline(format!("{url}: {e}")))?;
+    checked_body(url, response)
+}
+
+fn checked_body(
+    url: &str,
+    response: ureq::http::Response<ureq::Body>,
+) -> std::result::Result<ureq::Body, Trouble> {
     let status = response.status().as_u16();
     if status >= 400 {
         return Err(Trouble::Failed(format!("{url}: HTTP {status}")));
@@ -672,7 +701,7 @@ pub fn fetch_one(root: &Path, id: &str) -> std::result::Result<Addon, Trouble> {
 /// [`fetch_one`] asked as the signed-in `token`, for an addon the registry shows only to some accounts.
 pub fn fetch_one_as(root: &Path, id: &str, token: Option<&str>) -> std::result::Result<Addon, Trouble> {
     let url = format!("{}/v1/addons/{id}", base_url());
-    let text = get_as(&url, TIMEOUT, token)?
+    let text = addon_details(&url, token)?
         .with_config()
         .limit(CATALOG_LIMIT)
         .read_to_string()
@@ -1632,6 +1661,32 @@ mod tests {
         assert_eq!(cached(&dir).unwrap(), addons);
         assert_eq!(registry.requests.lock().unwrap().len(), 1);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn addon_details_retry_one_gateway_failure_only() {
+        let gateway = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+        let registry = serve(vec![gateway.clone(), ok(b"recovered", true)]);
+        assert_eq!(
+            addon_details(&registry.url, None)
+                .unwrap()
+                .read_to_string()
+                .unwrap(),
+            "recovered"
+        );
+        assert_eq!(registry.requests.lock().unwrap().len(), 2);
+
+        let down = serve(vec![gateway.clone(), gateway]);
+        assert!(matches!(addon_details(&down.url, None), Err(Trouble::Failed(t)) if t.ends_with("HTTP 502")));
+        assert_eq!(down.requests.lock().unwrap().len(), 2);
+
+        let missing = serve(vec![
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+        ]);
+        assert!(
+            matches!(addon_details(&missing.url, None), Err(Trouble::Failed(t)) if t.ends_with("HTTP 404"))
+        );
+        assert_eq!(missing.requests.lock().unwrap().len(), 1);
     }
 
     #[test]

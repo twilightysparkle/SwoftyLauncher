@@ -345,7 +345,10 @@ pub(crate) fn room_status(state: &SessionState) -> Status {
             hint: None,
         };
     }
-    let problem = state.problem.clone();
+    let problem = match state.steps.iter().find(|s| s.state == StepState::Failed) {
+        Some(step) if online_check_failed(step) => Some(failure(step, state.problem.as_ref())),
+        _ => state.problem.clone(),
+    };
     let (tone, hint) = match (&problem, progress.step) {
         (Some(_), _) => (Tone::Blocked, None),
         (None, Step::InLobby) => (Tone::Good, Some(lobby_hint(state.host, &state.phase))),
@@ -408,6 +411,7 @@ pub(crate) struct StepRow {
     pub(crate) hint: Option<&'static str>,
     /// The step failed on addons the player adds to the Library ([`super::fix::ADDONS_MISSING`]).
     pub(crate) missing: bool,
+    pub(crate) online_check_failed: bool,
 }
 
 /// The steps of a module that reports them. The room page draws them as one row ([`super::tracker::Tracker`]).
@@ -483,7 +487,7 @@ impl StepRow {
         let detail = (warning || matches!(shown, StepState::Active | StepState::Failed | StepState::Skipped))
             .then(|| step.detail.as_deref().map(crate::ui::format::capitalised))
             .flatten()
-            .filter(|_| !career || keeps_detail(step))
+            .filter(|_| !online_check_failed(step) && (!career || keeps_detail(step)))
             .filter(|d| problem.as_ref().is_none_or(|p| !repeats(d, &p.text)));
         Self {
             id: step.id.clone(),
@@ -498,6 +502,7 @@ impl StepRow {
             problem,
             fixes,
             hint: hint.filter(|_| step.id == "race" && !career),
+            online_check_failed: online_check_failed(step),
             missing: shown == StepState::Failed
                 && step
                     .problem
@@ -559,9 +564,26 @@ pub(crate) fn fix_lines(plan: &[FixStep]) -> Vec<String> {
         .collect()
 }
 
+// This code also occurs on the latest launcher. Keep the technical detail in the log bundle.
+fn online_check_failed(step: &SessionStep) -> bool {
+    step.id == "game"
+        && step.state == StepState::Failed
+        && step
+            .problem
+            .as_ref()
+            .is_some_and(|p| p.code == "hook_missing_privilege")
+}
+
 /// A failed step's problem as the card's problem buttons read it: whether trying again helps comes from the step,
 /// else from the session's problem.
 fn failure(step: &SessionStep, session: Option<&Problem>) -> Problem {
+    if online_check_failed(step) {
+        return Problem {
+            text: tr("F1 25 couldn't complete the online checks for this room.").to_owned(),
+            detail: Some(tr("Send logs before leaving so we can check why startup failed.").to_owned()),
+            retry: false,
+        };
+    }
     let retry = |p: Option<bool>| p.or(session.map(|s| s.retry)).unwrap_or(false);
     match &step.problem {
         Some(p) => Problem {

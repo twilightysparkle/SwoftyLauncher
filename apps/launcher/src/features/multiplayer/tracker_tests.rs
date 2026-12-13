@@ -738,6 +738,31 @@ fn an_ask_the_launcher_took_up_is_not_a_restart_to_press() {
 }
 
 #[test]
+fn online_check_failure_offers_logs_instead_of_a_spurious_update() {
+    let (mut state, here) = named("game-crashed");
+    let game = state.steps.iter_mut().find(|s| s.id == "game").unwrap();
+    game.detail = Some("internal diagnostic".into());
+    let problem = game.problem.as_mut().unwrap();
+    problem.code = "hook_missing_privilege".into();
+    problem.text = "Update the launcher.".into();
+    problem.retry = Some(false);
+    for host in [true, false] {
+        state.host = host;
+        let p = page(&state, here);
+        assert!(title(&p).unwrap().contains("online checks"));
+        assert_eq!(acts(&p), vec![Act::SendLogs, Act::Leave]);
+        assert!(!texts(&p).join(" ").contains("internal diagnostic"));
+        assert!(
+            room_status(&state)
+                .problem
+                .unwrap()
+                .text
+                .contains("online checks")
+        );
+    }
+}
+
+#[test]
 fn a_failed_step_stops_the_row_there_and_offers_what_helps() {
     let (state, here) = named("game-crashed");
     let p = page(&state, here);

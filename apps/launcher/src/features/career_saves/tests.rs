@@ -972,3 +972,40 @@ fn a_save_stuck_in_a_started_weekend_offers_the_version_before_it() {
     assert!(banner_from(&d, loc.source.clone(), "p".into()).is_none());
     std::fs::remove_dir_all(&d).ok();
 }
+
+#[test]
+fn restore_lists_distinct_copies_beyond_six_and_identifies_same_second_saves() {
+    let d = std::env::temp_dir().join(format!("swofty-restore-history-{}", std::process::id()));
+    std::fs::remove_dir_all(&d).ok();
+    let root = d.join("saves").join("p").join("plain");
+    for n in 1..=10 {
+        let name = n.min(9).to_string();
+        write_generation(
+            &root,
+            n,
+            "save",
+            Some("s1"),
+            &[
+                ("gm_driver_career", "game", &[("0x01", name.as_str())]),
+                ("driver_career_SaveSlotGameModeComponent", "game", &[]),
+            ],
+        );
+    }
+    let view = super::plain::build_plain(&d, "launcher-p", &[]).unwrap();
+    let copies = &view.modes[0].older;
+    assert_eq!(
+        copies.iter().map(|o| o.generation).collect::<Vec<_>>(),
+        [8, 7, 6, 5, 4, 3, 2, 1]
+    );
+    let a = super::plain::Older {
+        generation: 731,
+        at: 1_700_000_014,
+    };
+    let b = super::plain::Older {
+        generation: 732,
+        ..a.clone()
+    };
+    assert!(a.stamp().ends_with(":34 · #731"));
+    assert_ne!(a.stamp(), b.stamp());
+    std::fs::remove_dir_all(&d).ok();
+}

@@ -2267,6 +2267,23 @@ fn sends_the_room_logs_trace_and_state_without_secrets() {
 }
 
 #[test]
+fn large_room_trace_fits_the_relay_and_keeps_the_last_event() {
+    let root = tmp("long-room-trace");
+    let (store, game) = fake_data(&root);
+    let trace = game.join(NET_TRACE);
+    put(&trace, "first event\n");
+    let mut file = std::fs::File::create(&trace).unwrap();
+    file.write_all(&vec![b'x'; 16 << 20]).unwrap();
+    file.write_all(b"\nlast event\n").unwrap();
+    drop(file);
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "20261026-101010");
+    let trace = entry(&bundle.zip().unwrap(), "game/net-trace.log");
+    assert!(trace.len() <= 12 << 20);
+    assert!(trace.ends_with("last event\n"));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn leaves_out_room_files_that_are_not_there() {
     let root = tmp("no-room");
     let (store, game) = fake_data(&root);

@@ -288,6 +288,10 @@ typedef struct SwoftyOverlay {
 #define SWOFTY_CAR_FLAG_IN_GARAGE (1u << 6)
 #define SWOFTY_CAR_FLAG_DRS_ALLOWED (1u << 7)
 #define SWOFTY_CAR_FLAG_LAP_INVALID (1u << 8)
+/* Set only for 2026-regulation cars in Car Telemetry 2 (packet 16). */
+#define SWOFTY_CAR_FLAG_OVERTAKE_KNOWN (1u << 9)
+#define SWOFTY_CAR_FLAG_OVERTAKE_AVAILABLE (1u << 10)
+#define SWOFTY_CAR_FLAG_OVERTAKE_ACTIVE (1u << 11)
 
 /* SwoftySessionState.flag. */
 #define SWOFTY_FLAG_NONE 0u

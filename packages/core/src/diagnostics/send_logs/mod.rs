@@ -45,7 +45,9 @@ pub const KEPT_DIR: &str = "logs";
 pub const KEPT: usize = 10;
 pub const LAUNCH_LOGS: [&str; 2] = ["state/launcher-run.log", "state/wrapper-run.log"];
 pub const NET_TRACE: &str = "swofty/net-trace.log";
-pub const NET_TRACE_CAP: u64 = 16 << 20;
+/// The relay extractor rejects an entire report above 12 MiB per entry.
+/// The on-disk multiplayer trace may reach 16 MiB, so reserve space for the truncation notice.
+pub const NET_TRACE_CAP: u64 = (12 << 20) - GAP_NOTE;
 /// How many saved fingerprint comparisons a bundle carries, newest first.
 const PRINTS_SENT: usize = 3;
 

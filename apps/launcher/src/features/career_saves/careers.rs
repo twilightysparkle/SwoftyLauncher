@@ -107,11 +107,12 @@ impl Shell {
                 .label(tr("Restore"))
                 .dropdown_caret(true)
                 .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
+                    menu = menu.max_h(px(320.)).scrollable(true).min_w(px(300.));
                     for o in &older {
                         let (shell, source, mode, generation) =
                             (shell.clone(), source.clone(), mode.clone(), o.generation);
                         menu = menu.item(
-                            PopupMenuItem::new(trf!("From {when}", when = ago(o.at as f64))).on_click(
+                            PopupMenuItem::new(trf!("From {when}", when = o.stamp())).on_click(
                                 move |_, window, cx| {
                                     shell
                                         .update(cx, |s, cx| {

@@ -49,7 +49,7 @@
 // followed by a Swofty Track packet: the same 29-byte header with packetId 200 and
 // packetVersion 1, then u32 swoftyTrackId at 29 (packages/core/src/games/f1_25/game_db/udp_ids.rs, the same on every PC: a listed id,
 // else 0x80000000 | FNV-1a 32 of "<addon>/<code>"), u8 the game's statId at 33 and char[64] "<addon>/<code>"
-// (NUL-terminated) at 34: 98 bytes. The 2026 Session packet's layout is not catalogued, so it is left alone.
+// (NUL-terminated) at 34: 98 bytes. Track rewriting is limited to the 2024 and 2025 formats.
 
 namespace runtime::udp_ids {
 

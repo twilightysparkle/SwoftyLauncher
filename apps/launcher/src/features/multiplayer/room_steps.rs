@@ -220,6 +220,12 @@ impl Shell {
                 .icon(IconName::RefreshCw)
                 .label(tr("Retry"))
                 .on_click(cx.listener(|this, _, _, cx| this.room_retry(cx))),
+            Act::SendLogs => Button::new("mp-problem-logs")
+                .outline()
+                .tap_sm()
+                .icon(crate::dialogs::send_logs::icon())
+                .label(crate::dialogs::send_logs::label())
+                .on_click(cx.listener(|this, _, window, cx| this.send_logs(window, cx))),
             Act::Leave => Button::new("mp-problem-leave")
                 .outline()
                 .tap_sm()

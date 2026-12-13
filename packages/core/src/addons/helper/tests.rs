@@ -219,6 +219,39 @@ while read -r l; do echo '{"id":1,"result":{"subtitle":"s","body":{"blocks":[]}}
 }
 
 #[test]
+fn updating_another_addon_stops_helpers_and_allows_them_to_restart() {
+    let root = tmp("update-other");
+    let store = Store::new(root.join("data"));
+    let dir = store.addons_dir().join("t.helper");
+    addon(
+        &dir,
+        r#"read -r l; echo '{"id":0,"result":{"api":1}}'
+while read -r l; do echo '{"id":1,"result":{"subtitle":"s","body":{"blocks":[]}}}'; done
+"#,
+    );
+    let h = store
+        .helpers()
+        .get(&AddonManifest::load(&dir).unwrap(), &dir)
+        .unwrap();
+    let state = Memory::default();
+    let (data, cache) = (root.join("state"), root.join("cache"));
+    std::fs::create_dir_all(&cache).unwrap();
+    let p = profile("default");
+    let cx = Cx::new("t.helper", &p, &data, &cache, None, &state);
+    h.view(&cx, "items").unwrap();
+    assert!(h.running());
+    let template = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates/addon");
+    store.install_addon(&template).unwrap();
+    assert!(h.running());
+    store.install_addon(&template).unwrap();
+    assert!(!h.running());
+    h.view(&cx, "items").unwrap();
+    assert!(h.running());
+    h.stop();
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn removing_an_addon_stops_its_helper_before_deleting_it() {
     let root = tmp("remove");
     let store = Store::new(root.join("data"));

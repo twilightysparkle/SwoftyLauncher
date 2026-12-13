@@ -222,9 +222,9 @@ static void car_status_and_telemetry_2026()
     CHECK(f->session.packets_seen & (1u << 6) && f->session.packets_seen & (1u << 7));
 }
 
-static void session_packet()
+static void session_packet(int format, size_t size)
 {
-    Bytes p = packet(2025, 1, 753);
+    Bytes p = packet(format, 1, size);
     p[29] = 2;
     p[30] = uint8_t(-3);
     p[31] = 21;
@@ -242,6 +242,7 @@ static void session_packet()
     SwoftyTelemetryFeed *f = fresh();
     CHECK(tel::decode(p.data(), p.size(), *f, nullptr));
     const SwoftySessionState &s = f->session;
+    CHECK(s.udp_format == uint32_t(format) && (s.packets_seen & (1u << 1)));
     CHECK(s.weather == 2 && s.track_temp == -3.0f && s.air_temp == 21.0f && s.total_laps == 57);
     CHECK(s.track_length == 5303 && s.session_type == 15 && s.track == 10);
     CHECK(s.session_time_left == 3000.0f && s.pit_speed_limit == 80);
@@ -272,11 +273,29 @@ static void participants_packet()
     CHECK(f->cars[1].ai_controlled == 1);
 
     Bytes w = packet(2026, 4, 1470);
-    w[29] = 1;
+    w[29] = 24;
+    const size_t last = 30 + 23 * 60;
+    put16(w, last + 1, 65535);
+    put16(w, last + 3, 314);
+    put16(w, last + 5, 486);
+    w[last + 7] = 1;
+    w[last + 8] = 27;
+    w[last + 9] = 8;
+    memcpy(&w[last + 10], "Alex de Silva", 13);
     put16(w, 30 + 1, 300);
     put16(w, 30 + 5, 481);
     CHECK(tel::decode(w.data(), w.size(), *f, nullptr));
     CHECK(f->participants[0].driver_id == 300 && f->participants[0].team == 481 && f->participants[0].name[0] == 0);
+    const SwoftyParticipant &player = f->participants[23];
+    CHECK(player.driver_id == 65535 && player.team == 486);
+    CHECK(player.my_team == 1 && player.race_number == 27 && player.nationality == 8);
+    CHECK(!strcmp(player.name, "Alex de Silva"));
+    memset(&w[last + 10], 'A', 33);
+    CHECK(tel::decode(w.data(), w.size(), *f, nullptr));
+    CHECK(strlen(player.name) == 32);
+    memset(&w[last + 7], 0, 35);
+    CHECK(tel::decode(w.data(), w.size(), *f, nullptr));
+    CHECK(!player.name[0] && !player.nationality && !player.race_number && !player.my_team);
 }
 
 static void event_packets()
@@ -318,6 +337,42 @@ static void event_packets()
     CHECK(f->session.red_flag == 0 && f->session.flag == SWOFTY_FLAG_NONE);
 }
 
+static void overtake_2026()
+{
+    Bytes p = packet(2026, 16, 269);
+    auto *f = fresh();
+    auto &flags = f->cars[23].flags;
+    flags = SWOFTY_CAR_FLAG_STATUS;
+    uint8_t *e = p.data() + 29 + 23 * 10;
+    e[8] = 1;
+    e[4] = 1;
+    CHECK(!tel::decode(p.data(), p.size() - 1, *f, nullptr));
+    CHECK(flags == SWOFTY_CAR_FLAG_STATUS);
+    CHECK(tel::decode(p.data(), p.size(), *f, nullptr));
+    CHECK(f->session.packets_seen & (1u << 16));
+    CHECK(flags == (SWOFTY_CAR_FLAG_STATUS | SWOFTY_CAR_FLAG_OVERTAKE_KNOWN | SWOFTY_CAR_FLAG_OVERTAKE_AVAILABLE));
+    CHECK(f->cars[0].flags == 0);
+    e[4] = 0;
+    e[5] = 1;
+    CHECK(tel::decode(p.data(), p.size(), *f, nullptr));
+    CHECK(flags & SWOFTY_CAR_FLAG_OVERTAKE_ACTIVE);
+    CHECK(!(flags & SWOFTY_CAR_FLAG_OVERTAKE_AVAILABLE));
+    e[5] = 0;
+    e[0] = e[1] = 1;
+    CHECK(tel::decode(p.data(), p.size(), *f, nullptr));
+    CHECK(flags == (SWOFTY_CAR_FLAG_STATUS | SWOFTY_CAR_FLAG_OVERTAKE_KNOWN));
+    e[8] = 0;
+    CHECK(tel::decode(p.data(), p.size(), *f, nullptr));
+    CHECK(flags == SWOFTY_CAR_FLAG_STATUS);
+    e[8] = e[4] = 1;
+    CHECK(tel::decode(p.data(), p.size(), *f, nullptr));
+    Bytes lap = packet(2026, 2, 1399);
+    CHECK(tel::decode(lap.data(), lap.size(), *f, nullptr));
+    CHECK(flags & SWOFTY_CAR_FLAG_OVERTAKE_KNOWN);
+    CHECK(flags & SWOFTY_CAR_FLAG_OVERTAKE_AVAILABLE);
+    CHECK(flags & SWOFTY_CAR_FLAG_LAP_DATA);
+}
+
 static void rejects()
 {
     SwoftyTelemetryFeed *f = fresh();
@@ -325,6 +380,9 @@ static void rejects()
     CHECK(!tel::decode(p.data(), p.size(), *f, nullptr));
     Bytes q = packet(2023, 2, 1285);
     CHECK(!tel::decode(q.data(), q.size(), *f, nullptr));
+    Bytes session = packet(2026, 1, 926);
+    CHECK(!tel::decode(session.data(), 925, *f, nullptr));
+    CHECK(!tel::decode(session.data(), 753, *f, nullptr));
     Bytes r = packet(2026, 7, 1444);
     CHECK(!tel::decode(r.data(), r.size(), *f, nullptr));
     CHECK(!tel::decode(nullptr, 0, *f, nullptr));
@@ -349,9 +407,12 @@ int main()
     lap_data_2024_and_2026();
     car_status_and_telemetry();
     car_status_and_telemetry_2026();
-    session_packet();
+    session_packet(2024, 753);
+    session_packet(2025, 753);
+    session_packet(2026, 926);
     participants_packet();
     event_packets();
+    overtake_2026();
     rejects();
     if (failures)
         printf("%d failure(s)\n", failures);

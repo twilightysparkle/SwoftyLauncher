@@ -239,6 +239,9 @@ impl Store {
             let verb = if fresh { "install" } else { "update" };
             return Err(Error::Other(format!("Couldn't {verb} {}: {e}", m.name)));
         }
+        // Another helper can hold files in this addon. Keep all helpers stopped
+        // through replacement, including any restarted while staging the update.
+        let _pause = (!fresh).then(|| self.helpers.pause());
         swap_in_held(
             &staging,
             &dest,

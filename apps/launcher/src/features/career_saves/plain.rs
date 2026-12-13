@@ -96,7 +96,21 @@ fn place(season: Option<u32>, round: Option<u32>) -> Option<String> {
     }
 }
 
-const OLDER: usize = 6;
+impl Older {
+    pub(super) fn stamp(&self) -> String {
+        let t = swofty_core::social::clock::local(self.at);
+        format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}:{:02} · #{}",
+            t.year,
+            t.month,
+            t.day_of_month,
+            t.hour,
+            t.minute,
+            self.at.rem_euclid(60),
+            self.generation
+        )
+    }
+}
 
 pub(super) fn build_plain(root: &Path, source: &str, given: &[String]) -> Option<PlainView> {
     let plain = Plain::of_source(root, source);
@@ -112,19 +126,15 @@ pub(super) fn build_plain(root: &Path, source: &str, given: &[String]) -> Option
         .modes()
         .into_iter()
         .map(|mode| {
-            let mut seen = vec![signature(newest, &mode)];
+            let mut seen: std::collections::HashSet<_> = signature(newest, &mode).into_iter().collect();
             let mut older = Vec::new();
             for m in gens.iter().skip(1) {
-                if older.len() >= OLDER {
-                    break;
-                }
                 let Some(sig) = signature(m, &mode) else {
                     continue;
                 };
-                if seen.contains(&Some(sig.clone())) {
+                if !seen.insert(sig) {
                     continue;
                 }
-                seen.push(Some(sig));
                 older.push(Older {
                     generation: m.generation,
                     at: m.written_at,

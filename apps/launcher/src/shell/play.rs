@@ -294,8 +294,6 @@ pub(crate) struct PlayNeeds<'a> {
     pub(crate) locked: bool,
     /// The conflict check is running; Play waits for it.
     pub(crate) checking_addons: bool,
-    /// The signed-in account may join sessions, so the game starts ready for one.
-    pub(crate) online: bool,
     pub(crate) mode: LaunchMode,
 }
 
@@ -317,11 +315,8 @@ impl Prompted for Launching {
 
 impl Host<Launching> for Shell {
     fn split(&mut self) -> (&mut Launching, PlayNeeds<'_>) {
-        let (locked, online, mode) = (
-            self.data_move_locked(),
-            self.account.allowed(),
-            self.launch_mode(),
-        );
+        let locked = self.data_move_locked();
+        let mode = self.launch_mode();
         (
             &mut self.launching,
             PlayNeeds {
@@ -332,7 +327,6 @@ impl Host<Launching> for Shell {
                 dismissed: &mut self.crashes.dismissed,
                 locked,
                 checking_addons: self.addons.conflicts.checking,
-                online,
                 mode,
             },
         )
@@ -517,7 +511,9 @@ impl Launching {
             host.prompt(Prompt::Notice(low), window, cx);
         }
         let (launching, needs) = host.split();
-        let armed = (room.is_some() || needs.online).then(|| {
+        // Rooms always request their own launch. Loading the room plugin on normal Play
+        // takes the request queue before Time Trial can register its leaderboard reader.
+        let armed = room.as_ref().map(|_| {
             swofty_core::online::multiplayer::client::launch_env_value(&needs.store.root, SESSION_MODULE_WAIT)
         });
         match Launch::start(

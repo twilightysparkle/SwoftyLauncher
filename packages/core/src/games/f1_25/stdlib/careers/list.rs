@@ -335,6 +335,32 @@ fn kept_slots(plain: &Plain, generation: u64, c: &crate::saves::plain::Container
         .unwrap_or_default()
 }
 
+/// Read the same slot component the core injects. The manifest describes the live managers
+/// when the backup was made and may omit a slot that is present in the saved bytes.
+fn restored_slots(plain: &Plain, m: &Manifest, mode: &str) -> Option<Vec<SaveCareer>> {
+    let component = m.halves(mode).find(|c| c.name.ends_with(SLOT_SUFFIX))?;
+    let bytes = std::fs::read(plain.bag_path(m.generation, component)).ok()?;
+    let bag = crate::saves::bag::decode(&bytes).ok()?;
+    let BagValue::List(list) = bag_at(&bag, "data")?.get("slots")? else {
+        return None;
+    };
+    let slots = slots_of(&bag);
+    if slots.len() != list.items.len() {
+        return None;
+    }
+    Some(
+        slots
+            .into_iter()
+            .filter(is_career)
+            .map(|slot| SaveCareer {
+                mode: mode.to_owned(),
+                slot,
+                kept: component.source == Source::Kept,
+            })
+            .collect(),
+    )
+}
+
 /// The careers of generation `m` of `plain`.
 fn generation_careers(plain: &Plain, m: &Manifest) -> Vec<SaveCareer> {
     m.containers
@@ -599,8 +625,12 @@ fn session_careers(file: Option<&std::path::Path>, plain: Option<&Plain>) -> Lis
                 continue;
             };
             read.careers.retain(|c| c.mode != mode);
-            read.careers
-                .extend(generation_careers(p, &m).into_iter().filter(|c| c.mode == mode));
+            if let Some(slots) = restored_slots(p, &m, &mode) {
+                read.careers.extend(slots);
+            } else {
+                read.careers
+                    .extend(generation_careers(p, &m).into_iter().filter(|c| c.mode == mode));
+            }
             source.push_str(&format!(
                 "; {mode} from generation {generation} of {}",
                 p.root.display()
@@ -1749,6 +1779,46 @@ mod tests {
         let after = list_save_with(&root, "default", false, &ea, || Some(own.clone()));
         assert_eq!(keys(&after), ["00000000000000bb"]);
         assert_ne!(before.state(), after.state());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn restore_lists_the_playable_slot_even_when_the_manifest_omits_it() {
+        use crate::saves::bag::{List, Value};
+        use crate::saves::plain::fixture::pair;
+
+        let root = scratch("restore-slots");
+        let steam = game_copy(&root, false);
+        save_file(&crate::saves::launcher::remote_dir(&root, "p"));
+        let p = Plain::at(crate::saves::plain::root_of_profile(&root, "p"));
+        let mode = "driver_career_1990";
+        generation(&p, 3, "save", pair(mode, "game", vec![]));
+        let mut m = p.manifest(3).unwrap();
+        let component = m
+            .containers
+            .iter_mut()
+            .find(|c| c.name.ends_with(SLOT_SUFFIX))
+            .unwrap();
+        let mut list = List::new();
+        list.items = vec![
+            slot_bag((217, 0xdd), (478, 9), (1, 13), 1_793_205_412, 0),
+            slot_bag((218, 0xee), (478, 9), (1, 13), 1_793_205_412, 1),
+        ];
+        let mut data = Bag::new();
+        data.push("slots", Value::List(list));
+        let mut bag = Bag::new();
+        bag.push("data", Value::Bag(data));
+        let bytes = crate::saves::bag::encode(&bag).unwrap();
+        component.bytes = bytes.len() as u64;
+        std::fs::write(p.bag_path(3, component), bytes).unwrap();
+        std::fs::write(
+            p.generation_dir(3).join("manifest.json"),
+            serde_json::to_vec(&m).unwrap(),
+        )
+        .unwrap();
+        p.restore_mode(3, mode, 1).unwrap();
+        let restored = list_save_with(&root, "p", true, &steam, || None);
+        assert_eq!(keys(&restored), ["00000000000000dd"]);
         std::fs::remove_dir_all(&root).ok();
     }
 

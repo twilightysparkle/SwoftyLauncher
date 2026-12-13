@@ -87,6 +87,7 @@ pub(crate) struct Node {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Act {
     RestartGame,
+    SendLogs,
     Retry,
     Leave,
     /// The Library, to add the host's addons the Addon Browser doesn't have.
@@ -248,6 +249,9 @@ fn focus(
                     );
                     acts.push(Act::Retry);
                 } else {
+                    if row.online_check_failed {
+                        acts.push(Act::SendLogs);
+                    }
                     acts.push(Act::Leave);
                 }
             }

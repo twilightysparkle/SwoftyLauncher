@@ -324,7 +324,7 @@ Swofty Track (200), packetVersion 1, 98 B
   34  char   m_trackKey[64]  "<addon id>/<track code>", NUL-terminated
 ```
 
-The game's own packet ids are `0..=15`. Overlays that don't know packet id 200 skip it; a tool that fails on an unknown packet id needs `SWOFTY_UDP_TRACK_PACKET=0`, which keeps the `m_trackId` rewrite and sends no Swofty Track packet. Stock tracks keep their `m_trackId` and get no Swofty Track packet. The 2026 Session packet's layout is not catalogued, so in that format the track id stays as the game sends it.
+The game's own packet ids are `0..=16`. Overlays that don't know packet id 200 skip it; a tool that fails on an unknown packet id needs `SWOFTY_UDP_TRACK_PACKET=0`, which keeps the `m_trackId` rewrite and sends no Swofty Track packet. Stock tracks keep their `m_trackId` and get no Swofty Track packet. In 2026 format the core reads session data without changing the outgoing track id.
 
 `swofty/udp_ids.json` carries `tracks` (`statId` -> key, the tracks the launcher gave a `statId`), `track_ids` (key -> Swofty track id, every track package in the build) and `track_udp` (key -> listed `m_trackId`); the core adds the track records it gives a `statId` at boot.
 
@@ -360,7 +360,9 @@ session                 type, track length, safety car, red flag,  Session (1)
 events                  retirement, collision (bus), overtake     Event (3)
 ```
 
-What memory does not give stays with UDP, and in the 2026 format it stays zero: `tyre_temp`, `brake_temp`, `tyre_wear`, `fuel`, `fuel_laps`, `tyre_age_laps`, the lap and sector times, `driver_status`, `grid_position`, the weather and temperatures, `total_laps`, `session_time_left`, `pit_speed_limit`, and the participant names. Everything above in 2024 and 2025 formats comes from the packets.
+For 2026-regulation cars, Car Telemetry 2 (packet 16) sets `SWOFTY_CAR_FLAG_OVERTAKE_KNOWN` in `SwoftyCarState.flags`. Check `SWOFTY_CAR_FLAG_OVERTAKE_AVAILABLE` and `SWOFTY_CAR_FLAG_OVERTAKE_ACTIVE` separately. Active aero can change independently of both.
+
+The 926-byte 2026 Session packet supplies the countdown, lap total, weather, temperatures and pit speed limit. The 2026 participant packet supplies names, nationalities, race numbers and My Team flags for up to 24 cars. Other fields can still be zero when unavailable, including `tyre_temp`, `brake_temp`, `tyre_wear`, `fuel`, `fuel_laps`, `tyre_age_laps`, the lap and sector times, `driver_status` and `grid_position`. Everything above in 2024 and 2025 formats comes from the packets.
 
 The participant index of the car and participant reads is the game's vehicle id for memory-filled values. The two agree when the game creates its cars in participant order, which the [cross-check](#memory-source) tests.
 
