@@ -15,6 +15,11 @@ use crate::services::library::Library;
 use crate::shell::host::Host;
 use crate::ui::format;
 
+/// Why an installed addon of `game` isn't updated now: the game plays it from the store while it runs.
+pub(crate) fn close_to_update(game: &str) -> String {
+    trf!("Close {game} before updating addons.", game = game)
+}
+
 pub(super) fn install_failure_toast(name: &str, verb: Verb, refused: bool, error: String) -> Notification {
     Notification::error(error).title(verb.failure_title(name, refused))
 }
@@ -104,6 +109,12 @@ impl Browser {
         if needs.building.is_some_and(|busy| busy.holds(id)) {
             b.toasts
                 .push(Notification::warning(crate::features::update::BUILDING));
+            return false;
+        }
+        if let Some(game) = needs.playing_in_place
+            && installed_version(needs.library, id).is_some()
+        {
+            b.toasts.push(Notification::warning(close_to_update(game)));
             return false;
         }
         if let Some(existing) = b.queue.jobs().iter().find(|job| {

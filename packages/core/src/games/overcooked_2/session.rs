@@ -87,27 +87,11 @@ pub fn read_status(dir: &Path) -> Option<Status> {
     crate::read_json(&dir.join(STATUS_FILE)).ok()
 }
 
-/// `20261129-001502` for the UTC time `secs`.
-pub fn stamp(secs: i64) -> String {
-    let iso = crate::catalog::iso(secs);
-    iso.chars()
-        .filter(|c| c.is_ascii_digit() || *c == 'T')
-        .collect::<String>()
-        .replace('T', "-")
-}
+pub use crate::games::store::stamp;
 
 /// The next unused session folder for the time `secs`.
 pub fn next_dir(store: &Store, secs: i64) -> PathBuf {
-    let sessions = store.sessions_dir();
-    let base = stamp(secs);
-    let dir = (1..)
-        .map(|n| match n {
-            1 => sessions.join(&base),
-            n => sessions.join(format!("{base}-{n}")),
-        })
-        .find(|d| !d.exists())
-        .expect("an unused session folder");
-    std::path::absolute(&dir).unwrap_or(dir)
+    store.next_session_dir(secs)
 }
 
 /// The session for the copy in `game_dir` with the addons on in `store`, kept in `dir`.

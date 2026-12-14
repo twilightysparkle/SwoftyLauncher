@@ -39,11 +39,41 @@
   "made_on_target": "0x142e0fb90",
   "twin": "made on steam-26566308; the target 0x142e0fb90 is KB 0x142e0d600: Sess_StoryRollingStart_OnStateEnter (0x2e0a410) and Game_Handle_SpecGarageCrewEvent_Thunk (0x2e1a2f0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Team_Append_ShowroomStatsRow_Elem20",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x142e0d600 matched on Steam 26566308 at 0x142e0fb90;xref:0x142e107c4",
+   "notes": "gh:Swofty-Developments The showroom caller also supplies the stats vector and row. Five-bit length shift and 32-byte end increment on direct and growing insertions. Returns zero."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e0fb90",
+    "target": "0x142e0fb90"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "027bae7d805359362bf7606fff9dcdbc23f403550e0a80ff5c12bc76b56bff58"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

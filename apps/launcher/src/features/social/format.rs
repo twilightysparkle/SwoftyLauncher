@@ -44,6 +44,11 @@ pub(crate) fn status_name(status: Status) -> &'static str {
     }
 }
 
+/// What an F1 Manager 2024 room is called wherever a friend's room, an invite or a recent player shows.
+pub(crate) fn shared_career() -> &'static str {
+    tr("F1 Manager 2024 · shared career")
+}
+
 /// The line under a friend's name: what they are doing when online, their status, or when they were last seen.
 pub(crate) fn status_line(user: &UserCard, now: i64) -> String {
     let Some(p) = user.presence.as_ref() else {
@@ -54,7 +59,10 @@ pub(crate) fn status_line(user: &UserCard, now: i64) -> String {
         Status::Online => p
             .activity
             .as_ref()
-            .map(|a| a.text.clone())
+            .map(|a| match a.room.as_ref().is_some_and(|r| r.shared_career()) {
+                true => shared_career().to_owned(),
+                false => a.text.clone(),
+            })
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| tr("Online").to_owned()),
         status => status_name(status).to_owned(),

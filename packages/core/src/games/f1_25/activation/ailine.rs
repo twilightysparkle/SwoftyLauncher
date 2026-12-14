@@ -8,7 +8,7 @@ const ABSOLUTE_SPACE: f32 = 2.2;
 const CENTRE_SHARE: f32 = 0.35;
 const SIDE_SHARE: f32 = 0.15;
 const MIXED: u8 = 4;
-const WAYPOINT_TYPES: [&str; 9] = [
+pub(crate) const WAYPOINT_TYPES: [&str; 9] = [
     "left_racing_limit",
     "right_racing_limit",
     "left_track_limit",

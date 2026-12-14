@@ -95,6 +95,12 @@ impl AddonOption {
                     return Err(format!("default {} is not on the slider's grid", self.default));
                 }
             }
+            OptionType::Text => {
+                return Err(
+                    "a text option is for F1 Manager 24 addons: F1 25 addons use toggle, slider or choice"
+                        .into(),
+                );
+            }
             OptionType::Choice => {
                 if range {
                     return Err("a choice takes values, not min, max or step".into());
@@ -180,6 +186,7 @@ impl AddonOption {
                     text: c.label.clone().unwrap_or_else(|| c.value.clone()),
                 })
                 .collect(),
+            OptionType::Text => Vec::new(),
         }
     }
 
@@ -197,6 +204,7 @@ impl AddonOption {
                 let s = v.as_str()?;
                 self.values.iter().position(|c| c.value == s)
             }
+            OptionType::Text => v.is_string().then_some(0),
         }
     }
 
@@ -206,6 +214,7 @@ impl AddonOption {
             OptionType::Toggle => Some(Value::Bool(i == 1)),
             OptionType::Slider => self.grid().ok().map(|g| g.json(g.value(i))),
             OptionType::Choice => Some(Value::String(self.values[i].value.clone())),
+            OptionType::Text => Some(v.clone()),
         }
     }
 
@@ -216,6 +225,7 @@ impl AddonOption {
 
     pub fn text(&self, v: &Value) -> String {
         match (self.kind, self.index(v)) {
+            (OptionType::Text, _) => v.as_str().map_or_else(|| v.to_string(), str::to_owned),
             (OptionType::Toggle, Some(i)) => (if i == 1 { "On" } else { "Off" }).into(),
             (_, Some(i)) => self.states().swap_remove(i).text,
             (_, None) => v.to_string(),
@@ -228,5 +238,32 @@ impl AddonOption {
             Value::Bool(b) => b.to_string(),
             _ => self.text(v),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::manifest::{AddonOption, OptionType};
+
+    fn text() -> AddonOption {
+        serde_json::from_value(json!({
+            "id": "bridge", "type": "text", "default": "", "binds": "native", "hidden": true
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_text_option_reads_as_a_string_and_is_refused_in_an_f1_25_manifest() {
+        let o = text();
+        assert_eq!(o.kind, OptionType::Text);
+        assert!(o.validate().unwrap_err().contains("F1 Manager 24"));
+        assert!(o.states().is_empty());
+        assert_eq!(o.index(&json!("a")), Some(0));
+        assert_eq!(o.index(&json!(1)), None);
+        assert_eq!(o.normalise(&json!("a")), Some(json!("a")));
+        assert_eq!(o.text(&json!("http://x")), "http://x");
+        assert_eq!(o.default_value(), json!(""));
     }
 }

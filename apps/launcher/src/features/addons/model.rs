@@ -266,6 +266,7 @@ pub(crate) struct AddonsPage {
     pub(super) more: Option<String>,
     /// The addon last shown in the side panel, which it goes back to.
     pub(super) picked: Option<String>,
+    pub(super) panel_hidden: bool,
     pub(super) animating: bool,
     pub(super) read_at: Option<Instant>,
     pub(super) open_pairs: HashSet<(String, String)>,
@@ -293,6 +294,11 @@ impl AddonsPage {
         self.smooth.cancel();
     }
 
+    /// Lists only the addons that have an update, as the updates strip's Show does.
+    pub(crate) fn show_updates(&mut self) {
+        pick(&mut self.facets, Group::State, Some(Facet::State(State::Update)));
+    }
+
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Shell>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr("Search addons")));
         let changed = cx.subscribe(&search, |_, _, e: &InputEvent, cx| {
@@ -316,6 +322,7 @@ impl AddonsPage {
             tab: Tab::Settings,
             more: None,
             picked: None,
+            panel_hidden: false,
             animating: false,
             read_at: None,
             open_pairs: HashSet::new(),

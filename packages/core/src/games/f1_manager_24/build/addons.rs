@@ -1,0 +1,398 @@
+//! The addons a build takes, in load order: what it needs of each one's `swofty.json`, its folder and its option
+//! values, and the core's option values. [`Source`] is where they come from; [`Folder`] reads the game's addon folder
+//! itself.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::records::Dropped;
+use crate::Result;
+
+pub const GAME_DIR: &str = "games/f1_manager_24";
+pub const ADDONS_DIR: &str = "addons";
+pub const ENABLED_FILE: &str = "enabled.json";
+pub const ADDON_DATA_DIR: &str = "addon-data";
+pub const OPTIONS_FILE: &str = crate::games::store::OPTIONS_FILE;
+
+/// The kinds of addon this game has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// Files under `ui/`, mapped onto `/Game/UIGameface/`.
+    Ui,
+    /// Prebuilt containers under `paks/`.
+    Pak,
+    /// Operations on the game database under `database/`.
+    Database,
+    /// A track package, which may carry all three.
+    Track,
+}
+
+impl Kind {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "ui" => Some(Self::Ui),
+            "pak" => Some(Self::Pak),
+            "database" => Some(Self::Database),
+            "track" => Some(Self::Track),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ui => "ui",
+            Self::Pak => "pak",
+            Self::Database => "database",
+            Self::Track => "track",
+        }
+    }
+}
+
+/// One container set of a `pak` addon's `paks/` folder and the option values it is mounted for. A `pak` addon with
+/// no `paks` list mounts every set it has; with one, only the listed sets whose `when` all hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PakSet {
+    /// The set's name in `paks/`, without its extension.
+    pub set: String,
+    /// Option id to value: every pair must be what the addon's option is set to. Empty mounts the set always.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub when: BTreeMap<String, String>,
+}
+
+/// One addon a build takes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OnAddon {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub kinds: Vec<Kind>,
+    /// The addon's entry module, as a path under `/Game/UIGameface/`.
+    pub entry: Option<String>,
+    /// The manifest's `options`, each `{ "id": ..., "default": ..., ... }`; they become `option` records.
+    pub option_list: Vec<Value>,
+    /// The option values the player set.
+    pub saved: Map<String, Value>,
+    pub dir: PathBuf,
+    /// The Swofty Std native capabilities it asks for, as its manifest names them.
+    pub native: Vec<String>,
+    /// The manifest's `paks`: which of its container sets are mounted for which option values.
+    pub paks: Vec<PakSet>,
+}
+
+impl OnAddon {
+    /// What the addon's option `id` is set to: the player's value, else the manifest's default, as text.
+    pub fn option(&self, id: &str) -> Option<String> {
+        let text = |v: &Value| match v {
+            Value::String(s) => Some(s.clone()),
+            Value::Bool(b) => Some(b.to_string()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        };
+        self.saved.get(id).and_then(text).or_else(|| {
+            self.option_list
+                .iter()
+                .find(|o| o.get("id").and_then(Value::as_str) == Some(id))
+                .and_then(|o| o.get("default"))
+                .and_then(text)
+        })
+    }
+
+    /// The names of the container sets this addon mounts, or `None` when it lists none and mounts them all.
+    pub fn mounted_sets(&self) -> Option<Vec<&str>> {
+        match self.paks.is_empty() {
+            true => None,
+            false => Some(
+                self.paks
+                    .iter()
+                    .filter(|p| {
+                        p.when
+                            .iter()
+                            .all(|(id, want)| self.option(id).as_deref() == Some(want))
+                    })
+                    .map(|p| p.set.as_str())
+                    .collect(),
+            ),
+        }
+    }
+
+    pub fn has(&self, kind: Kind) -> bool {
+        self.kinds.contains(&kind)
+    }
+
+    /// The addon carries `kind`'s files: it is of that kind, or a track, which carries every kind.
+    pub fn carries(&self, kind: Kind) -> bool {
+        self.has(kind) || self.has(Kind::Track)
+    }
+}
+
+/// Where a build finds the addons on.
+pub trait Source {
+    /// The addons on, installed and whole, in load order; and each one left out.
+    fn on(&self) -> (Vec<OnAddon>, Vec<Dropped>);
+
+    /// The player's picks where addons conflict, by [`crate::games::Conflict::key`].
+    fn picks(&self) -> super::records::Picks {
+        super::records::Picks::default()
+    }
+
+    /// Runtime records the launcher adds itself: the DB Editor's texts for careers' mail.
+    fn strings(&self) -> Vec<super::records::Record> {
+        Vec::new()
+    }
+
+    /// The URL of the options bridge the in-game core reads and sets option values through while the game runs.
+    fn bridge(&self) -> Option<String> {
+        None
+    }
+
+    /// The launcher's home data for the main menu.
+    fn home(&self) -> Option<super::super::home::Home> {
+        None
+    }
+
+    /// The own ids that have to be readable without a track built for them: see [`super::apply::StandIn`].
+    fn standins(&self, _schemas: &super::records::Schemas) -> Vec<super::apply::StandIn> {
+        Vec::new()
+    }
+}
+
+/// Another source with the options bridge URL `url` and the launcher's home data `home`, which leaves out the
+/// multiplayer room addon's `native` list unless a room session holds a live grant (`live`,
+/// [`super::super::native::live_grant`]).
+pub struct Bridged<'a> {
+    pub source: &'a dyn Source,
+    pub url: Option<String>,
+    pub home: Option<super::super::home::Home>,
+    pub live: bool,
+    held: Mutex<Vec<String>>,
+}
+
+impl<'a> Bridged<'a> {
+    pub fn new(
+        source: &'a dyn Source,
+        url: Option<String>,
+        home: Option<super::super::home::Home>,
+        live: bool,
+    ) -> Bridged<'a> {
+        Bridged {
+            source,
+            url,
+            home,
+            live,
+            held: Mutex::default(),
+        }
+    }
+
+    /// The native capabilities the multiplayer room addon asked for that the last [`Source::on`] left out: all of
+    /// them without a live grant.
+    pub fn held(&self) -> Vec<String> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
+
+impl Source for Bridged<'_> {
+    fn on(&self) -> (Vec<OnAddon>, Vec<Dropped>) {
+        let (mut on, dropped) = self.source.on();
+        let mut held = Vec::new();
+        if !self.live {
+            for a in on
+                .iter_mut()
+                .filter(|a| a.id == super::super::multiplayer::ADDON_ID)
+            {
+                held = std::mem::take(&mut a.native);
+            }
+        }
+        *self.held.lock().unwrap_or_else(PoisonError::into_inner) = held;
+        (on, dropped)
+    }
+
+    fn picks(&self) -> super::records::Picks {
+        self.source.picks()
+    }
+
+    fn strings(&self) -> Vec<super::records::Record> {
+        self.source.strings()
+    }
+
+    fn bridge(&self) -> Option<String> {
+        self.url.clone()
+    }
+
+    fn home(&self) -> Option<super::super::home::Home> {
+        self.home.clone()
+    }
+
+    fn standins(&self, schemas: &super::records::Schemas) -> Vec<super::apply::StandIn> {
+        self.source.standins(schemas)
+    }
+}
+
+/// The fields of a `swofty.json` a build reads.
+#[derive(Debug, Clone, Deserialize)]
+struct Manifest {
+    id: String,
+    name: String,
+    version: String,
+    #[serde(default)]
+    author: String,
+    compat: Compat,
+    #[serde(default)]
+    kind: Option<Value>,
+    #[serde(default)]
+    entry: Option<String>,
+    #[serde(default)]
+    options: Vec<Value>,
+    #[serde(default)]
+    native: Vec<String>,
+    #[serde(default)]
+    paks: Vec<PakSet>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Compat {
+    game: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct Enabled {
+    #[serde(default)]
+    enabled: Vec<String>,
+}
+
+/// The kinds a manifest's `kind` names, one string or a list; the names this game doesn't have are given back.
+pub fn kinds(kind: Option<&Value>) -> (Vec<Kind>, Vec<String>) {
+    let names: Vec<&str> = match kind {
+        Some(Value::String(s)) => vec![s.as_str()],
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    };
+    let mut known = Vec::new();
+    let mut unknown = Vec::new();
+    for n in names {
+        match Kind::parse(n) {
+            Some(k) if !known.contains(&k) => known.push(k),
+            Some(_) => {}
+            None => unknown.push(n.to_owned()),
+        }
+    }
+    (known, unknown)
+}
+
+/// The entry module of an addon in `dir` with the id `id`, as a path under `/Game/UIGameface/`: the manifest's, or
+/// `swofty/addons/<id>/main.js` when the addon has that file.
+pub fn entry_of(dir: &Path, id: &str, named: Option<&str>) -> Option<String> {
+    if let Some(e) = named
+        .map(|e| e.trim().trim_start_matches('/'))
+        .filter(|e| !e.is_empty())
+    {
+        return Some(match e.ends_with(".js") {
+            true => e.to_owned(),
+            false => format!("{e}.js"),
+        });
+    }
+    let default = format!("swofty/addons/{id}/main.js");
+    dir.join("ui").join(&default).is_file().then_some(default)
+}
+
+/// The addon folder of a data folder: `<data>/games/f1_manager_24/addons/<id>/`, the ones on and their order in
+/// `enabled.json`, option values in `addon-data/<id>/options.json`, the player's picks in the store's `picks.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    pub dir: PathBuf,
+}
+
+impl Folder {
+    pub fn new(root: &Path) -> Self {
+        Self {
+            dir: root.join(GAME_DIR),
+        }
+    }
+
+    fn enabled(&self) -> Vec<String> {
+        crate::read_json::<Enabled>(&self.dir.join(ENABLED_FILE))
+            .map(|e| e.enabled)
+            .unwrap_or_default()
+    }
+
+    fn read(&self, id: &str) -> Result<OnAddon> {
+        let dir = self.dir.join(ADDONS_DIR).join(id);
+        let m: Manifest = crate::read_json(&dir.join(crate::manifest::MANIFEST_FILE))?;
+        if m.id != id {
+            return Err(crate::Error::Manifest(format!("its swofty.json names {}", m.id)));
+        }
+        if m.compat.game != swofty_addon::game::F1_MANAGER_24.id {
+            return Err(crate::Error::Manifest(format!(
+                "compat.game {} is not {}",
+                m.compat.game,
+                swofty_addon::game::F1_MANAGER_24.id
+            )));
+        }
+        let (kinds, _) = kinds(m.kind.as_ref());
+        let set = self.dir.join(ADDON_DATA_DIR).join(id).join(OPTIONS_FILE);
+        let saved = match crate::read_json::<Value>(&set) {
+            Ok(Value::Object(values)) => values,
+            _ => Map::new(),
+        };
+        Ok(OnAddon {
+            entry: entry_of(&dir, id, m.entry.as_deref()),
+            id: m.id,
+            name: m.name,
+            version: m.version,
+            author: m.author,
+            kinds,
+            option_list: m.options,
+            saved,
+            dir,
+            native: m.native,
+            paks: m.paks,
+        })
+    }
+
+    /// Every addon in the folder that reads, on or off, by id.
+    pub fn installed(&self) -> Vec<OnAddon> {
+        let Ok(entries) = std::fs::read_dir(self.dir.join(ADDONS_DIR)) else {
+            return Vec::new();
+        };
+        let mut ids: Vec<String> = entries
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+            .collect();
+        ids.sort();
+        ids.iter().filter_map(|id| self.read(id).ok()).collect()
+    }
+}
+
+impl Source for Folder {
+    fn on(&self) -> (Vec<OnAddon>, Vec<Dropped>) {
+        let mut on = Vec::new();
+        let mut left = Vec::new();
+        for id in self.enabled() {
+            if on.iter().any(|a: &OnAddon| a.id == id) {
+                continue;
+            }
+            match self.read(&id) {
+                Ok(a) => on.push(a),
+                Err(e) => left.push(Dropped::of(&id, format!("{id} is left out: {e}"))),
+            }
+        }
+        (on, left)
+    }
+
+    fn picks(&self) -> super::records::Picks {
+        crate::games::f1_manager_24::addons::Store::at(self.dir.clone()).picks()
+    }
+
+    fn strings(&self) -> Vec<super::records::Record> {
+        crate::games::f1_manager_24::career::strings::records(&self.dir)
+    }
+
+    fn standins(&self, schemas: &super::records::Schemas) -> Vec<super::apply::StandIn> {
+        crate::games::f1_manager_24::tracks::careers::standins(self, schemas)
+    }
+}

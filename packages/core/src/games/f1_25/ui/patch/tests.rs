@@ -2040,3 +2040,75 @@ fn the_team_picker_leaves_route_files_without_its_groups_alone() {
     assert_eq!(team_picker_select_routes(&other, &mut placed).unwrap(), other);
     assert!(placed.picker.is_empty());
 }
+
+#[test]
+fn a_cloned_route_opens_its_screen_from_the_main_menu_and_back_returns_there() {
+    // A ui.tile on the home screen fires its route in fe_home's group, so the route must be one of fe_home's
+    // routes (as mod_menu is for ADDON SETTINGS), and Back from the screen goes back to the main menu.
+    let homes = crate::ui::pages::home_plan(1);
+    let pages = vec![(
+        "open_addon_0".to_owned(),
+        "swofty_addon_0".to_owned(),
+        crate::ui::pages::home_of(0),
+    )];
+    let screens = [("mine".to_owned(), "settings_container".to_owned())];
+    let d = routes(
+        &routes_file(),
+        route_groups(&homes, &pages),
+        screen_route_groups(&screens),
+        &[],
+    )
+    .unwrap();
+    let clone = RouteClone {
+        id: "open_mine".into(),
+        clone_of: "mine".into(),
+        opens: "mine".into(),
+    };
+    let d = clone_route_groups(&d, &[clone], &["mine".to_owned()]).unwrap();
+    let p = Pkg::parse(&d).unwrap();
+    let home_ids = route_ids_of(&p, "fe_home");
+    assert!(home_ids.contains(&"open_mine".to_owned()), "{home_ids:?}");
+    let home = group(&p, "fe_home")
+        .unwrap()
+        .o()
+        .unwrap()
+        .at("Routes")
+        .unwrap()
+        .a()
+        .unwrap();
+    let open = canonical(home.iter().find(|r| id_of(r) == Some("open_mine")).unwrap());
+    let menu = canonical(home.iter().find(|r| id_of(r) == Some(MOD_MENU)).unwrap());
+    assert_eq!(
+        open,
+        menu.replace(HOME, "mine").replace(MOD_MENU, "open_mine"),
+        "{open}"
+    );
+    let back = canonical(
+        group(&p, "mine")
+            .unwrap()
+            .o()
+            .unwrap()
+            .at("Routes")
+            .unwrap()
+            .a()
+            .unwrap()
+            .iter()
+            .find(|r| id_of(r) == Some("back"))
+            .unwrap(),
+    );
+    let home_back = canonical(
+        group(&p, HOME)
+            .unwrap()
+            .o()
+            .unwrap()
+            .at("Routes")
+            .unwrap()
+            .a()
+            .unwrap()
+            .iter()
+            .find(|r| id_of(r) == Some("back"))
+            .unwrap(),
+    );
+    assert_eq!(back, home_back.replace(HOME, "mine"), "{back}");
+    assert!(back.contains("fe_home"), "{back}");
+}

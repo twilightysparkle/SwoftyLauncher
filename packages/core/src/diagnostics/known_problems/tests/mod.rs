@@ -12,12 +12,14 @@ mod memory;
 mod overlay_rival;
 mod render_slots;
 mod saves;
+mod season_data;
 mod session_exit;
 mod slow_init;
 mod stall;
 mod startup;
 mod stuck;
 mod system;
+mod track_data;
 mod tyres;
 mod withdrawn;
 

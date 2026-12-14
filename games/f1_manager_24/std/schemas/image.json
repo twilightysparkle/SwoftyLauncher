@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/image.json",
+  "title": "image record data",
+  "description": "Replaces a game image by its image key (the record key, for example track.16.banner, team.3.logo, staff.254.face or staff.254.body; staff images replace the face or body of that StaffID everywhere the game draws it). file is relative to the addon's folder ui/swofty/addons/<id>/. game instead names an image the game itself loads, by the path its own UI passes to its Texture component (for example TeamLogos/Standard/Ferrari); nothing is copied.",
+  "type": "object",
+  "oneOf": [
+    {
+      "required": [
+        "file"
+      ],
+      "not": {
+        "required": [
+          "game"
+        ]
+      }
+    },
+    {
+      "required": [
+        "game"
+      ],
+      "not": {
+        "required": [
+          "file"
+        ]
+      }
+    }
+  ],
+  "properties": {
+    "file": {
+      "type": "string",
+      "pattern": "^[^/\\\\][^\\\\]*\\.(png|svg|jpg|jpeg|webp)$",
+      "not": {
+        "pattern": "\\.\\."
+      },
+      "description": "PNG, SVG, JPG or WebP file in the addon's folder"
+    },
+    "game": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_]+(/[A-Za-z0-9_-]+)+$",
+      "description": "a game image by its Texture path under the game's UI image roots, such as TeamLogos/Standard/Ferrari: letters, digits, _ and - in two or more /-separated parts; no dots, scheme, quotes or leading slash"
+    },
+    "when": {
+      "type": "object",
+      "description": "Applies the record only while one of the addon's own options matches: is (equal to the value) or not (different from it). Applied live as the player changes the option; a ui.element record that switches off brings the stock element back. career (a career type, see the career registry) can be used instead of or with option: the record then applies only while a career of that type is active.",
+      "properties": {
+        "option": {
+          "type": "string",
+          "minLength": 1,
+          "description": "an option key of the same addon"
+        },
+        "is": {
+          "description": "the record applies while the option equals this"
+        },
+        "not": {
+          "description": "the record applies while the option differs from this"
+        },
+        "career": {
+          "description": "a career type that the record applies in: a key of the same addon's career records, a full <addon id>/<key>, or a list of either (any of them). With option, both must hold.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "option"
+          ]
+        },
+        {
+          "required": [
+            "career"
+          ]
+        }
+      ],
+      "if": {
+        "required": [
+          "option"
+        ]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "required": [
+              "is"
+            ]
+          },
+          {
+            "required": [
+              "not"
+            ]
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "is": false,
+          "not": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "file": "img/sepang-minimap.svg"
+    },
+    {
+      "game": "TeamLogos/Standard/Ferrari",
+      "when": {
+        "career": "2020"
+      }
+    },
+    {
+      "file": "logos/team3.png",
+      "when": {
+        "option": "logos",
+        "is": true
+      }
+    }
+  ]
+}

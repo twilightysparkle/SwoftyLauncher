@@ -80,6 +80,9 @@ impl Shell {
         }
         self.db_page_change(page, cx);
         let was = self.navigation.page;
+        if was == Page::SaveEditor && page != Page::SaveEditor {
+            self.career_save(cx);
+        }
         self.navigation.page = page;
         if page == Page::Settings && was != Page::Settings {
             self.settings_follow_game();
@@ -87,7 +90,10 @@ impl Shell {
         if self.room_home() == Some(page) && was.tab() != page.tab() {
             self.rooms.show_room();
         }
-        if matches!(page, Page::Online | Page::Multiplayer | Page::Coop) {
+        let manager = self.games.active == swofty_core::game::GameId::F1Manager24;
+        if manager && page == Page::Multiplayer && was != Page::Multiplayer {
+            self.enter_manager_rooms(cx);
+        } else if !manager && matches!(page, Page::Online | Page::Multiplayer | Page::Coop) {
             crate::features::online::Online::enter(self, cx);
         }
         if page == Page::Shaders {
@@ -104,6 +110,9 @@ impl Shell {
         }
         if page == Page::Levels {
             self.enter_levels(cx);
+        }
+        if page == Page::SaveEditor && was != Page::SaveEditor {
+            self.enter_save_editor(cx);
         }
         if matches!(page, Page::Addons | Page::Browser) {
             self.read_local_levels();

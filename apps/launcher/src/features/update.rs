@@ -600,7 +600,7 @@ impl Updates {
     pub(crate) fn watch<H: Host<Self>>(cx: &mut Context<H>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
-                if this.update(cx, |host, cx| Self::tick(host, cx)).is_err() {
+                if this.update(cx, |host, cx| Self::tick(host, false, cx)).is_err() {
                     break;
                 }
                 cx.background_executor().timer(TICK).await;
@@ -608,12 +608,12 @@ impl Updates {
         })
     }
 
-    fn tick<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
+    pub(crate) fn tick<H: Host<Self>>(host: &mut H, manual: bool, cx: &mut Context<H>) {
         let (u, needs) = host.split();
         let now = update::now_secs();
         let check_launcher = needs.store.config().updates.check;
-        let addon_due = u.addon.probe_due(now);
-        let launcher_due = check_launcher && u.launcher.probe_due(now);
+        let addon_due = !manual && u.addon.probe_due(now);
+        let launcher_due = manual || (check_launcher && u.launcher.probe_due(now));
         if u.checking
             || matches!(u.phase, Phase::Installing | Phase::Restarting)
             || !(addon_due || launcher_due)
@@ -622,6 +622,7 @@ impl Updates {
             return;
         }
         u.checking = true;
+        cx.notify();
         let (mut addon, mut launcher) = (u.addon.clone(), u.launcher.clone());
         let can_install = u.copy.is_ok();
         let store = needs.store.clone();

@@ -20,6 +20,7 @@
 #include "core/hud/room_cover.hpp"
 #include "core/testing/agent/agent_logic.hpp"
 #include "core/testing/title_skip.hpp"
+#include "core/boxes/options_store.hpp"
 
 // The direct start: the game goes from boot to its target with no title, no legal screens' waits and no
 // menu. SWOFTY_DIRECT_START in the game's environment, or swofty\direct_start.json written by the launcher for
@@ -437,6 +438,33 @@ bool env_flag(const char *name)
     char v[8];
     DWORD n = GetEnvironmentVariableA(name, v, sizeof v);
     return n > 0 && n < sizeof v && v[0] != '0';
+}
+
+// SWOFTY_TEST_EQUAL_PERFORMANCE=1|0 sets the game's car_performance_state option (realistic 0, equal 1) before the
+// Grand Prix loads, the way the Equal Performance option in the game's settings does.
+void test_equal_performance()
+{
+    char v[8];
+    DWORD n = GetEnvironmentVariableA("SWOFTY_TEST_EQUAL_PERFORMANCE", v, sizeof v);
+    if (n == 0 || n >= sizeof v)
+        return;
+    int want = v[0] != '0' ? 1 : 0;
+    uintptr_t find = swofty::api ? swofty::api->resolve("Game_OptionsStore_FindOption") : 0,
+              slot = swofty::api ? swofty::api->resolve("g_Game_OptionsStore") : 0;
+    void *store = slot && runtime::readable(reinterpret_cast<void *>(slot), 8) ? *reinterpret_cast<void **>(slot) : nullptr;
+    void *option = nullptr;
+    int before = -1;
+    if (!find || !store ||
+        runtime::options_store::find(find, store, "car_performance_state", option) != runtime::options_store::Found::ok) {
+        swofty::log("[direct] equal performance: no car_performance_state option in the options store");
+        return;
+    }
+    runtime::options_store::get_index(option, before);
+    bool set = runtime::options_store::set_index(option, want);
+    int after = -1;
+    runtime::options_store::get_index(option, after);
+    swofty::log("[direct] equal performance: car_performance_state %d -> %d (asked %d, set %s)", before, after, want,
+                set ? "ok" : "failed");
 }
 
 // The terrain count (a diagnostic) is read on the KB build only: no code on Steam 26566308 loads it from the code section.
@@ -1266,6 +1294,7 @@ ds::Setup new_grand_prix(std::string &why)
     swofty::log("[direct] Grand Prix: setup mode %s (%p) set on %p", setup_name.c_str(), gsm, e);
     *reinterpret_cast<void **>(e + ENTITY_LIST) = list;
     swofty::log("[direct] Grand Prix: entrant list %s (stat id %u) is %p", list_name.c_str(), unsigned(id), list);
+    test_equal_performance();
     // 3. The track by name in E's track system: 16-byte entries at +0x28..+0x30, the record at +8, its name at +0x78.
     uint8_t *tracks = *reinterpret_cast<uint8_t **>(e + ENTITY_TRACKS);
     uint8_t *track = nullptr;

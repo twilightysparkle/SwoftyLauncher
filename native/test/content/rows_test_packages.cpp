@@ -262,6 +262,32 @@ void package_team_row_tests()
         content::lower_package("mod.a/f1_2016", rec, lookup, plan, {}, nullptr, with, &constructors);
         return plan;
     };
+    auto category = [&](bool paired, bool same_title) {
+        Value race = Value::object({{"entrant_list", "sw_f1_2010"}, {"title", "SWOFTY 2010"}, {"season", 2010}});
+        auto find = [&](const std::string &reg, const std::string &key) -> const Value * {
+            if (paired && reg == "content.package" && key == "mod.a/sw_2010")
+                return &race;
+            return lookup(reg, key);
+        };
+        Value tt = Value::object({{"entrant_list", "sw_f1_2010_tt"},
+                                  {"title", same_title ? "SWOFTY 2010" : "Other"},
+                                  {"season", 2010},
+                                  {"teams", Value::array({team("mercedes", Value(), "game/mercedes")})}});
+        content::Plan plan;
+        content::lower_package("mod.a/sw_2010_tt", tt, find, plan);
+        std::pair<int, int> counts{};
+        for (std::size_t i = 0; i < plan.ops.size(); ++i) {
+            auto table = plan.ops[i]["table"].as_string();
+            counts.first += table == content::CATEGORY;
+            counts.second += table == "game_setup.scenarios";
+        }
+        return counts;
+    };
+    check(category(true, true) == std::pair{0, 1},
+          "a matching time trial list keeps its scenario without a second lobby category");
+    check(category(false, true) == std::pair{1, 1} && category(true, false) == std::pair{1, 1},
+          "standalone and separately titled lists keep their lobby categories");
+
     auto field = [](const content::Plan &p, const std::string &at, const char *name) -> std::string {
         for (std::size_t i = 0; i < p.ops.size(); i++) {
             const Value &op = p.ops[i];

@@ -1,0 +1,11 @@
+//! Starting a career in a season of a career type (mechanism B): the stock New Career makes a fresh career, and the
+//! launcher rewrites its save into the season from the season database the build made.
+
+pub mod dates;
+pub mod routes;
+pub mod shift;
+pub mod start;
+#[cfg(test)]
+mod tests;
+
+pub use start::{Of, Started, career_of, start};

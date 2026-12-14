@@ -206,6 +206,7 @@ impl Shell {
             PlayState::Elsewhere(_) => (IconName::Play, tr("Play"), p.elevated, p.text_muted, false),
         };
         let ready = matches!(state, PlayState::Ready | PlayState::Crashed(_)) && starting.is_none();
+        let invited = ready && self.games.invited == Some(swofty_core::game::GameId::F1_25);
         let needed =
             matches!(state, PlayState::Ready | PlayState::Crashed(_)) && starting == Some(PlayWord::Needed);
         let missing = matches!(state, PlayState::NotInstalled);
@@ -218,6 +219,7 @@ impl Shell {
             .flex_shrink_0()
             .when(ready, |d| d.rounded_l(px(9.)))
             .when(!ready, |d| d.rounded(px(9.)))
+            .when(invited, |d| d.shadow(super::invited_ring(p)))
             .bg(bg)
             .text_color(fg)
             .flex()

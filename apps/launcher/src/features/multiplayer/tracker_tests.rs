@@ -342,7 +342,7 @@ fn each_state_renders_one_story() {
         Row {
             name: "join-refused",
             current: Some("room"),
-            title: Some("Your Discord account does not have Co-op access."),
+            title: Some("Your Discord account does not have Multiplayer Access."),
             warned: false,
             closed: true,
             acts: &[],
@@ -548,7 +548,7 @@ fn a_career_rooms_wait_is_its_live_status_with_what_the_session_leaves_out() {
 fn a_join_the_room_server_turned_away_says_its_sentence_on_the_failed_step() {
     let (mut state, here) = named("join-refused");
     for why in [
-        "Your Discord account does not have Co-op access.",
+        "Your Discord account does not have Multiplayer Access.",
         "This career is already open in another room.",
         "This room continues a career that already has two players.",
         "This room needs a newer session module; restart the launcher to update it.",

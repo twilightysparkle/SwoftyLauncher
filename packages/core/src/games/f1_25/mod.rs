@@ -41,6 +41,11 @@ pub static DEF: GameDef = GameDef {
         Kind::Native,
         Kind::Simplified,
     ],
+    discover: super::Discover {
+        categories: &crate::manifest::Category::ALL,
+        platforms: &crate::manifest::Platform::ALL,
+        code: true,
+    },
     online: true,
     time_trial: true,
     levels: false,

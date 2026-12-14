@@ -21,9 +21,9 @@ use swofty_i18n::{tr, trf, trn};
 
 use crate::dialogs::data_move::install_folder;
 use crate::shell::Shell;
-use crate::ui::Overlay;
 use crate::ui::format::{ago_since, size};
 use crate::ui::theme::Palette;
+use crate::ui::theme::ScrollArea;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -216,7 +216,7 @@ impl Shell {
         cx.notify();
     }
 
-    pub(crate) fn found_data_overlay(&self, p: Palette, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    pub(crate) fn found_data_view(&self, p: Palette, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let prompt = self.overlays.found_data.as_ref()?;
         let body = match prompt.stage {
             Stage::Switching => v_flex()
@@ -234,18 +234,18 @@ impl Shell {
             Stage::Asking => self.found_data_card(prompt, p, cx).into_any_element(),
         };
         Some(
-            Overlay::new("found-data-modal")
-                .opaque(p.background)
-                .below_title_bar()
-                .scrolls()
+            crate::ui::takeover("found-data", p)
+                .child(crate::ui::title_bar(p))
                 .child(
-                    v_flex()
-                        .w(px(668.))
-                        .max_w_full()
-                        .px(px(24.))
-                        .py(px(32.))
-                        .items_center()
-                        .child(body),
+                    v_flex().flex_1().min_h_0().scroll_y("found-data-scroll").child(
+                        v_flex()
+                            .flex_shrink_0()
+                            .min_h_full()
+                            .items_center()
+                            .justify_center()
+                            .p(px(24.))
+                            .child(v_flex().w_full().max_w(px(620.)).items_center().child(body)),
+                    ),
                 ),
         )
     }

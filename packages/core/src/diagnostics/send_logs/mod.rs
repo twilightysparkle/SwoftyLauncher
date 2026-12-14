@@ -10,6 +10,7 @@ mod addons;
 pub mod automatic;
 mod collect;
 mod crashes;
+mod f1_manager_24;
 mod files;
 mod overcooked_2;
 pub mod perf;
@@ -21,6 +22,7 @@ pub mod upload;
 pub use automatic::{Automatic, Outcome, RoomRun};
 pub use collect::newest_sessions;
 pub use crashes::{Crash, newest_crash, recent_crashes, summarise_crash};
+pub use f1_manager_24::f1_manager_24_copy;
 use files::{file_name, modified};
 pub use overcooked_2::overcooked_2_copy;
 pub use redact::{redact_env, redact_json, redact_page_tokens, secret_name};
@@ -47,7 +49,7 @@ pub const LAUNCH_LOGS: [&str; 2] = ["state/launcher-run.log", "state/wrapper-run
 pub const NET_TRACE: &str = "swofty/net-trace.log";
 /// The relay extractor rejects an entire report above 12 MiB per entry.
 /// The on-disk multiplayer trace may reach 16 MiB, so reserve space for the truncation notice.
-pub const NET_TRACE_CAP: u64 = (12 << 20) - GAP_NOTE;
+pub const NET_TRACE_CAP: u64 = RELAY_ENTRY_CAP - GAP_NOTE;
 /// How many saved fingerprint comparisons a bundle carries, newest first.
 const PRINTS_SENT: usize = 3;
 
@@ -65,7 +67,9 @@ const WINDOW_KEEP: u64 = 512 << 10;
 const EVIDENCE_KEEP: u64 = 64 << 10;
 const GAP_NOTE: u64 = 128;
 const PERF_READ: u64 = 1 << 20;
-const DUMP_CAP: u64 = 24 << 20;
+// The relay checks uncompressed bytes, even for a dump that compresses to a tiny ZIP.
+const RELAY_ENTRY_CAP: u64 = 12 << 20;
+const DUMP_CAP: u64 = RELAY_ENTRY_CAP;
 /// How many crash reports a bundle carries, newest first; only the newest keeps its minidump, the others
 /// are listed in `crash/dumps.txt`.
 pub const CRASHES_SENT: usize = 5;
@@ -140,12 +144,13 @@ pub fn check_message(raw: &str) -> std::result::Result<String, String> {
     }
 }
 
-/// Whether the data folder holds a launch log or a game session of F1 25 or
-/// Overcooked 2, the logs that show what happened when the game ran.
+/// Whether the data folder holds a launch log or a game session of F1 25, Overcooked 2 or F1 Manager 2024, the
+/// logs that show what happened when the game ran.
 pub fn has_session(store: &Store) -> bool {
     LAUNCH_LOGS.iter().any(|l| store.root.join(l).is_file())
         || !newest_sessions(store, 1).is_empty()
         || !overcooked_2::newest_sessions(&store.root, 1).is_empty()
+        || !f1_manager_24::newest_sessions(&store.root, 1).is_empty()
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -194,6 +199,8 @@ pub struct Report {
     pub automatic: Option<Automatic>,
     /// The Overcooked 2 copy Play uses, from [`overcooked_2_copy`].
     pub overcooked_2: Option<crate::games::Found>,
+    /// The F1 Manager 2024 copy Play uses, from [`f1_manager_24_copy`].
+    pub f1_manager_24: Option<crate::games::Found>,
 }
 
 impl Report {
@@ -206,6 +213,7 @@ impl Report {
             room,
             automatic: Some(automatic),
             overcooked_2: None,
+            f1_manager_24: None,
         }
     }
 }

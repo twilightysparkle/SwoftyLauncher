@@ -29,6 +29,9 @@ impl Shell {
     }
 
     pub(crate) fn turn_off_warning(&self, id: &str) -> Option<SavesWarning> {
+        if self.games.side().is_some() {
+            return None;
+        }
         let of = self.library.registry.turn_off_warning(&self.library.profile, id);
         let on = self.library.profile.enabled().any(|e| e == id);
         match on {
@@ -44,7 +47,23 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let registry = self.library.registry.clone();
+        if on
+            && self
+                .games
+                .side()
+                .is_some_and(|s| s.needs_steam.iter().any(|a| a == id))
+        {
+            window.notify(
+                Notification::error(tr(
+                    "Its tracks need the Steam copy of the game; this copy can't load them.",
+                ))
+                .title(tr("Needs the Steam copy")),
+                cx,
+            );
+            cx.notify();
+            return;
+        }
+        let registry = self.lib().registry.clone();
         let warning = (!on).then(|| self.turn_off_warning(id)).flatten();
         let Some(warning) = warning else {
             self.update_profile(window, cx, |p| registry.set_enabled(p, id, on));
@@ -70,6 +89,10 @@ impl Shell {
     }
 
     pub(crate) fn remove_addon(&mut self, id: &str, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.games.side().is_some() {
+            self.confirm_uninstall_side_addon(id, window, cx);
+            return;
+        }
         let removes_plain = tr("Its files are deleted and it is taken out of every profile. \
                                You can install it again later.");
         let removes_db = tr(
@@ -77,23 +100,26 @@ impl Shell {
                                   To keep them, use Share addon (.zip) in the DB Editor's Export menu first.",
         );
         let db_editor = self
-            .library
+            .lib()
             .addons
             .iter()
             .any(|a| a.manifest.id == id && a.source == crate::services::library::Source::DbEditor);
         let removes = if db_editor { removes_db } else { removes_plain };
         let shell = cx.entity().downgrade();
-        let store = self.store.clone();
+        let store = self.game_store();
         let id = id.to_owned();
         let name = name.to_owned();
-        let warning = self.saves_warning(
-            &id,
-            self.library
-                .addons
-                .iter()
-                .find(|a| a.manifest.id == id)
-                .and_then(|a| SavesWarning::of(&a.manifest)),
-        );
+        let warning = match store.is_side() {
+            true => None,
+            false => self.saves_warning(
+                &id,
+                self.library
+                    .addons
+                    .iter()
+                    .find(|a| a.manifest.id == id)
+                    .and_then(|a| SavesWarning::of(&a.manifest)),
+            ),
+        };
         let p = palette(cx);
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (shell, store, id, name) = (shell.clone(), store.clone(), id.clone(), name.clone());
@@ -125,7 +151,10 @@ impl Shell {
                                     shell
                                         .update(cx, |s, cx| {
                                             s.navigation.open_addon = None;
-                                            s.reload_in_background(cx);
+                                            match s.games.side().is_some() {
+                                                true => s.reload_lib(cx),
+                                                false => s.reload_in_background(cx),
+                                            }
                                         })
                                         .ok();
                                 }
@@ -148,25 +177,28 @@ impl Shell {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut swofty_core::profile::Profile) -> swofty_core::Result<()>,
     ) {
-        if let Err(e) = self.store.update_profile(&self.library.profile.name, f) {
+        if let Err(e) = self.game_store().update_profile(&self.lib().profile.name, f) {
             crate::app::app_log::action("change the profile").failed(&e);
             window.notify(Notification::error(e.to_string()), cx);
         }
-        self.reload(cx);
+        self.reload_lib(cx);
     }
 
     pub(crate) fn switch_profile(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.prefs.use_profiles
-            && name != self.library.profile.name
-            && self.library.profile.name != VANILLA
-        {
+        if !self.prefs.use_profiles && name != self.lib().profile.name && self.lib().profile.name != VANILLA {
             return;
         }
-        self.launching.play_pending.cancel();
-        if let Err(e) = self.store.set_active_profile(name) {
+        let store = self.game_store();
+        if !store.is_side() {
+            self.launching.play_pending.cancel();
+        }
+        if let Err(e) = store.set_active_profile(name) {
             crate::app::app_log::action("switch profile").failed(&e);
             window.notify(Notification::error(e.to_string()), cx);
         }
-        self.reload_in_background(cx);
+        match store.is_side() {
+            true => self.reload_lib(cx),
+            false => self.reload_in_background(cx),
+        }
     }
 }

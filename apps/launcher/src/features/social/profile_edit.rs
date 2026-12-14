@@ -588,7 +588,7 @@ impl Shell {
             ))
             .child(field(
                 match self.games.active {
-                    GameId::F1_25 => tr("Favourite team").to_owned(),
+                    GameId::F1_25 | GameId::F1Manager24 => tr("Favourite team").to_owned(),
                     GameId::Overcooked2 => tr("Favourite F1 team").to_owned(),
                 },
                 self.team_select(draft.team.as_deref(), saving, p, cx),

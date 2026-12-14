@@ -596,6 +596,7 @@ impl Shell {
     }
 
     pub(crate) fn play(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.games.invited = None;
         let room = self.rooms.game.take_held();
         let is_room = room.is_some();
         if !Launching::play_for(self, room, window, cx) && is_room {

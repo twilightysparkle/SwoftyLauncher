@@ -1,6 +1,6 @@
 use std::io::IsTerminal;
 use std::path::PathBuf;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Result, bail};
@@ -249,19 +249,8 @@ const SETTLE_TIMEOUT: Duration = Duration::from_secs(600);
 const OPEN_AGAIN: Duration = Duration::from_secs(3);
 
 fn open_in_browser(url: &str) {
-    let (opener, lead): (&str, &[&str]) = if cfg!(windows) {
-        ("rundll32.exe", &["url.dll,FileProtocolHandler"])
-    } else {
-        ("xdg-open", &[])
-    };
-    match Command::new(opener)
-        .args(lead)
-        .arg(url)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(_) => say("info", &format!("opened {url} in the browser")),
+    match swofty_core::home::open_in_browser(url) {
+        Ok(()) => say("info", &format!("opened {url} in the browser")),
         Err(e) => say("warning", &format!("could not open {url}: {e}")),
     }
 }

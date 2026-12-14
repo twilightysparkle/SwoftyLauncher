@@ -9,9 +9,11 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
+use swofty_core::game::GameId;
 use swofty_core::social::Status;
-use swofty_i18n::{tr, trn};
+use swofty_i18n::tr;
 
+use crate::features::browser::{updates_game, updates_line};
 use crate::shell::tabs::{ACTIONS, Action, Cursor, Key, Row, Step, Tab, online_pages};
 use crate::shell::{Page, Shell};
 use overflow::{Link, split_overflow};
@@ -30,7 +32,14 @@ pub(crate) enum Popover {
 pub(crate) struct Notice {
     pub icon: IconName,
     pub text: String,
-    pub page: Option<Page>,
+    pub to: Option<NoticeTo>,
+}
+
+/// Where a launcher notice in the bell leads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum NoticeTo {
+    /// The addons with updates in this game's Library.
+    Updates(GameId),
 }
 
 pub(crate) struct SubNav {
@@ -126,7 +135,12 @@ impl Shell {
         self.account.display_name().is_some()
     }
 
+    /// Whether the Multiplayer tab opens its rooms: F1 25's need the server's beta access, and F1 Manager 2024's page
+    /// opens for anyone signed in and says itself when the server refuses the account.
     pub(crate) fn nav_mp(&self) -> bool {
+        if self.games.active == GameId::F1Manager24 {
+            return self.signed_in();
+        }
         self.account.allowed() || (cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_MP").is_some())
     }
 
@@ -183,7 +197,7 @@ impl Shell {
                 ],
                 3,
             ),
-            Some(Tab::Multiplayer) if self.tt_admin() => {
+            Some(Tab::Multiplayer) if self.tt_admin() && !own_store => {
                 let links: Vec<Link> = online_pages(self.nav_mp(), true)
                     .into_iter()
                     .map(|page| match page {
@@ -247,19 +261,16 @@ impl Shell {
             .map(|text| Notice {
                 icon: IconName::CircleArrowUp,
                 text,
-                page: None,
+                to: None,
             })
             .collect();
-        let n = self.addon_updates().len();
-        if n > 0 {
+        let by_game = self.updates_by_game();
+        let shown = self.games.active;
+        if let (Some(text), Some(game)) = (updates_line(&by_game, shown), updates_game(&by_game, shown)) {
             out.push(Notice {
                 icon: IconName::Download,
-                text: trn(
-                    n,
-                    "{count} addon update available",
-                    "{count} addon updates available",
-                ),
-                page: Some(Page::Browser),
+                text,
+                to: Some(NoticeTo::Updates(game)),
             });
         }
         out
@@ -319,6 +330,15 @@ impl Shell {
             _ => false,
         };
         if back && self.navigation.cursor.is_none() && self.page_back(cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if key == "z"
+            && m == Modifiers::secondary_key(cx)
+            && self.navigation.page == Page::SaveEditor
+            && self.root_focus.is_focused(window)
+        {
+            self.career_undo(cx);
             cx.stop_propagation();
             return;
         }

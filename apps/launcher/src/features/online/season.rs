@@ -30,24 +30,29 @@ impl Shell {
         if let Some(search) = &self.online.search {
             filter.query = search.read(cx).value().to_string();
         }
-        self.online.filter_tracks = filter.clone();
-        let shown: Vec<TrackCard> = filter
-            .apply(&page.tracks, &mine_keys)
-            .into_iter()
-            .cloned()
-            .collect();
-        let custom: Vec<TrackCard> = match &self.online.overview {
-            Load::Ready(o) => o.custom.iter().filter(|t| t.key.content == id).cloned().collect(),
-            _ => Vec::new(),
+        let shown = filter.apply(&page.tracks, &mine_keys);
+        let overview = match &self.online.overview {
+            Load::Ready(overview) if self.online.overview_category == self.online.category => {
+                Some(overview.clone())
+            }
+            _ => None,
         };
-        let custom_shown: Vec<TrackCard> = filter.apply(&custom, &mine_keys).into_iter().cloned().collect();
+        let custom_shown = filter.apply_to(
+            overview
+                .iter()
+                .flat_map(|o| &o.custom)
+                .filter(|t| t.key.content == id),
+            &mine_keys,
+        );
+        let tracks: Vec<_> = shown.iter().chain(&custom_shown).copied().collect();
+        let mut bylines = self.online_bylines(&tracks).into_iter();
         let main_width = self.layout.content_width
             - 56.
             - 20.
             - RAIL_W
             - if wide { 20. + super::ranking::RIGHT_W } else { 0. };
-        let rows = self.track_rows(&shown, &mut items, p, cx);
-        let custom_rows = self.track_rows(&custom_shown, &mut items, p, cx);
+        let rows = self.track_rows(&shown, &mut bylines, &mut items, p, cx);
+        let custom_rows = self.track_rows(&custom_shown, &mut bylines, &mut items, p, cx);
         let ranking = self.rank_column(id, tr("SEASON RANKING"), &mut items, p, cx);
         self.online.items = items;
         let header = self.season_header(&page.season, p);
@@ -241,11 +246,13 @@ impl Shell {
             .gap(px(10.))
             .child(
                 h_flex()
+                    .flex_wrap()
                     .gap(px(10.))
                     .items_center()
                     .child(
                         div()
-                            .w(px(260.))
+                            .w(px(240.))
+                            .max_w_full()
                             .children(self.online.search.as_ref().map(Input::new)),
                     )
                     .child(

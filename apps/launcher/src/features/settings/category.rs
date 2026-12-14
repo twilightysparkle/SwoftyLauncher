@@ -67,14 +67,14 @@ impl GameCategory {
     const ALL: [Self; 4] = [Self::Game, Self::Addons, Self::TimeTrial, Self::Multiplayer];
 
     /// The categories `game` has, in rail order. F1 25 has Multiplayer only for a player who sees multiplayer
-    /// (`multiplayer`); Overcooked 2 has the Game category alone.
+    /// (`multiplayer`); Overcooked 2 and F1 Manager 2024 have the Game category alone.
     pub(super) fn of(game: GameId, multiplayer: bool) -> Vec<Self> {
         match game {
             GameId::F1_25 => Self::ALL
                 .into_iter()
                 .filter(|c| multiplayer || *c != Self::Multiplayer)
                 .collect(),
-            GameId::Overcooked2 => vec![Self::Game],
+            GameId::Overcooked2 | GameId::F1Manager24 => vec![Self::Game],
         }
     }
 

@@ -144,8 +144,14 @@ impl Shell {
         }
         if !self.browser.details.contains_key(id) && self.browser.asked.insert(id.to_owned()) {
             let id = id.to_owned();
+            let visit = self.browser.feed.visit();
             cx.spawn(async move |this, cx| {
-                this.update(cx, |s, cx| Browser::fetch_details(s, &id, cx)).ok();
+                this.update(cx, |s, cx| {
+                    if s.browser.feed.current(&visit) {
+                        Browser::fetch_details(s, &id, cx);
+                    }
+                })
+                .ok();
             })
             .detach();
         }

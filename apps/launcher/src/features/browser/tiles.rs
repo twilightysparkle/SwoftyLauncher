@@ -30,12 +30,12 @@ fn tile_faces(width: f32) -> usize {
 
 /// The rows above the All addons heading on Discover's landing: the category heading and tiles, then the sideways
 /// rows.
-pub(super) fn landing_rows(width: f32) -> usize {
-    shelf_rows(width) + 1 + Strip::ALL.len()
+pub(super) fn landing_rows(shelves: usize, width: f32) -> usize {
+    shelf_rows(shelves, width) + 1 + Strip::ALL.len()
 }
 
-fn shelf_rows(width: f32) -> usize {
-    shelves().count().div_ceil(shelf_columns(width))
+fn shelf_rows(shelves: usize, width: f32) -> usize {
+    shelves.div_ceil(shelf_columns(width))
 }
 
 fn shelved(addons: &[Addon], tab: Tab, stars: impl Fn(&Addon) -> u64) -> Vec<&Addon> {
@@ -59,8 +59,9 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let shelves = self.browser.shelves();
         if let Some(&strip) = row
-            .checked_sub(shelf_rows(width) + 1)
+            .checked_sub(shelf_rows(shelves.len(), width) + 1)
             .and_then(|i| Strip::ALL.get(i))
         {
             return self.landing_strip(strip, width, p, cx);
@@ -82,7 +83,8 @@ impl Shell {
             .pb(px(GAP))
             .gap(px(GAP))
             .children(
-                shelves()
+                shelves
+                    .into_iter()
                     .skip((row - 1) * columns)
                     .take(columns)
                     .map(|tab| self.shelf_tile(tab, tile_w, p, cx)),

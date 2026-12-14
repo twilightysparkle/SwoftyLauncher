@@ -1,0 +1,9 @@
+id	notes
+career.slots	The game's own save and load of a named slot (career.save_slot, career.load_slot, import mode "reload").
+race.read.fields	The per-car race fields: position, lap, lap distance, gaps, pit phase, tyres, fuel, ERS, damage, part wear, lap and sector times, finished/retired, world pose. Waits on a runtime pass.
+race.incidents	race.puppet.incidents through reflection on URaceSimRaceControlDataAsset's IncidentResponseTable: needs the UE 5.1 FProperty and UDataTable layouts (UStruct::ChildProperties, FField::Next and NamePrivate, FProperty::Offset_Internal, UDataTable::RowMap) pinned for this build.
+race.cmd.args	The argument layouts of the commands that take more than a byte: pit stop request, tyre pick, fuel load, setup update and submit, qualifying part replacement.
+game.state.fields	game.state()'s fields from DataStore mirrors and the game's own state: screen, career_loaded, team_id, day, advancing, saving, weekend_stage, in_session.
+race.cmd.radio_args	CommsResponse(car, bool, dilemma): the dilemma argument's type, and the comms view's this (bound in a second race-view registrar in .xtext).
+career.humans.deadlines	The hard-deadline checks for human teams (seats, staff, supplier, parts, strategy, sponsors, budget): career DB reads, the SetTeamActions/ProcessTeamActions context DayEnd builds, and the argument layouts of the two direct player-team checks (part install pick, staff contract offers).
+career.flow.blocker_args	The inbox and fanfare views' this (for MailRead, MarkAllAsRead, CloseFanfare) and CloseFanfare's arguments.

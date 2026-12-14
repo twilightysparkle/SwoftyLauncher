@@ -16,8 +16,10 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
+use swofty_core::game::GameId;
 use swofty_core::social::client::Muted;
 use swofty_core::social::comments::Sort;
+use swofty_core::social::{Notification, NotificationKind};
 use swofty_i18n::tr;
 
 use crate::shell::Shell;
@@ -166,4 +168,36 @@ pub(crate) fn open_comment(shell: &mut Shell, addon: &str, comment: &str, cx: &m
     c.highlight = Some(comment.to_owned());
     c.scroll_to = true;
     cx.notify();
+}
+
+/// The game an addon is for, as its newest version the registry lists says, when that is a game this launcher knows.
+pub(crate) fn addon_game(a: &Addon) -> Option<GameId> {
+    a.latest
+        .iter()
+        .chain(&a.versions)
+        .find_map(|v| GameId::parse(&v.game))
+}
+
+/// The game of the addon a comment notification is about, as far as the launcher knows without asking the
+/// registry: the game the notification names, else the game whose catalog in `catalogs` lists the addon. None for
+/// any other notification.
+pub(crate) fn known_game<'a>(
+    n: &Notification,
+    catalogs: impl IntoIterator<Item = (GameId, &'a [Addon])>,
+) -> Option<GameId> {
+    if !matches!(
+        n.kind,
+        NotificationKind::CommentOnAddon | NotificationKind::CommentReply | NotificationKind::CommentPinned
+    ) {
+        return None;
+    }
+    let field = |key: &str| n.data.get(key).and_then(serde_json::Value::as_str);
+    if let Some(game) = field("game").and_then(GameId::parse) {
+        return Some(game);
+    }
+    let addon = field("addon")?;
+    catalogs
+        .into_iter()
+        .find(|(_, listed)| listed.iter().any(|a| a.id == addon))
+        .map(|(game, _)| game)
 }

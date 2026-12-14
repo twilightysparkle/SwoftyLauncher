@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
-use std::io::BufRead;
+use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -116,7 +117,22 @@ fn shell_session(store: &Store, game: &Path, a: &ShellArgs, run_id: &str) -> Res
         .and_then(|_| swofty_core::install::Game::locate(&store.root, game.to_path_buf()).ok())
         .and_then(|g| sandbox::live_saves(&g));
     let launch_json = store.root.join("state/launch.json");
-    let saved = std::fs::read(&launch_json).ok();
+    let saved = match std::fs::read(&launch_json) {
+        Ok(bytes) => Some(bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Ok(infra(format!("could not back up {}: {e}", launch_json.display()))),
+    };
+    let original = store.active_profile();
+    // A fresh store lists its default profile without a file. Preserve it before the
+    // temporary profile becomes the only saved profile and cannot be deleted.
+    let default = swofty_core::store::DEFAULT_PROFILE;
+    let profiles = store.profile_names()?;
+    if profiles.len() == 2
+        && !store.profiles_dir().join(format!("{default}.json")).is_file()
+        && profiles.iter().any(|name| name == default)
+    {
+        store.save_profile(&store.profile(default)?)?;
+    }
     let profile = format!("test-{run_id}");
     let out = PathBuf::from("swofty-test").join(run_id);
     std::fs::create_dir_all(&out)?;
@@ -154,13 +170,30 @@ fn shell_session(store: &Store, game: &Path, a: &ShellArgs, run_id: &str) -> Res
         tests: Vec::new(),
     };
     let code = shell_loop(h, &b, a.base.as_deref(), &out, fixture);
-    if store.profile_names().is_ok_and(|n| n.contains(&profile)) {
-        store.delete_profile(&profile).ok();
-    }
-    match saved {
-        Some(bytes) => std::fs::write(&launch_json, bytes).ok(),
-        None => std::fs::remove_file(&launch_json).ok(),
+    let profile_cleanup = (|| -> Result<()> {
+        if store.active_profile() == profile {
+            store.set_active_profile(&original)?;
+        }
+        if store.profile_names()?.contains(&profile) {
+            store.delete_profile(&profile)?;
+        }
+        Ok(())
+    })();
+    let launch_cleanup = match saved {
+        Some(bytes) => std::fs::write(&launch_json, bytes),
+        None => match std::fs::remove_file(&launch_json) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        },
     };
+    if let Err(e) = profile_cleanup {
+        return Ok(infra(format!(
+            "could not clean up the test profile {profile}: {e}"
+        )));
+    }
+    if let Err(e) = launch_cleanup {
+        return Ok(infra(format!("could not restore {}: {e}", launch_json.display())));
+    }
     code
 }
 
@@ -205,21 +238,37 @@ fn shell_loop(
     ));
     let mut run = h.launcher.launch(h.profile, &[], &env, out)?;
     let times = Times::default();
-    let mut ok = agent
-        .hello(times.start, times.poll, &mut *run)
-        .map_err(anyhow::Error::msg);
-    if let Err(e) = &ok {
-        eprintln!("swofty: {e}");
-    } else {
+    let hello = agent.hello(times.start, times.poll, &mut *run);
+    if hello.is_ok() {
         eprintln!(
             "type a command (title, home, route <name>, tile <id>, read <path>, wait <event> [s], wait screen=<name> [s], pad <button>, capture [name], career load <slot|newest> [at <place>], advance <days>, save now, quit); end with Ctrl-D"
         );
     }
-    let stdin = std::io::stdin();
-    let mut lines = stdin.lock().lines();
-    while ok.is_ok() && !run.finished() {
+    let input = hello.is_ok().then(|| {
+        let (send, recv) = mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lock().lines() {
+                if send.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        recv
+    });
+    let mut input_error = None;
+    while let Some(input) = &input {
+        if run.finished() {
+            break;
+        }
         eprint!("> ");
-        let Some(Ok(line)) = lines.next() else { break };
+        let line = match next_line(input, times.poll, || run.finished()) {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err(e) => {
+                input_error = Some(format!("could not read shell input: {e}"));
+                break;
+            }
+        };
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -249,13 +298,12 @@ fn shell_loop(
         for (name, v) in &agent.client.events[before..] {
             println!("  [{name}] {v}");
         }
-        ok = Ok(());
     }
     if agent.hello {
         agent.client.send("quit", Value::Null, None).ok();
         until_polled(times.quit, times.poll, || run.finished());
     }
-    h.finish(&mut *run).ok();
+    let finish = h.finish(&mut *run);
     agent.client.poll();
     agent.keep().ok();
     br.started_game = true;
@@ -275,15 +323,48 @@ fn shell_loop(
     }
     let id = agent.run.id.clone();
     h.close_run(Some(agent), &mut br);
-    for n in br.error.iter().chain(&br.notes) {
+    let errors = [hello.err(), input_error, finish.err()];
+    for n in errors.iter().flatten().chain(br.error.iter()).chain(&br.notes) {
         eprintln!("swofty: {n}");
     }
     if sandboxed {
         eprintln!("capture its saves with: swofty test fixture capture <name> --run {id}");
     }
     eprintln!("results: {}", out.display());
-    Ok(match br.error {
-        Some(_) => ExitCode::from(exit::INFRA),
-        None => ExitCode::SUCCESS,
+    Ok(if br.error.is_some() || errors.iter().any(Option::is_some) {
+        ExitCode::from(exit::INFRA)
+    } else {
+        ExitCode::SUCCESS
     })
+}
+
+fn next_line(
+    input: &Receiver<io::Result<String>>,
+    poll: Duration,
+    mut finished: impl FnMut() -> bool,
+) -> io::Result<Option<String>> {
+    while !finished() {
+        match input.recv_timeout(poll) {
+            Ok(line) => return line.map(Some),
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_open_input_stream_does_not_keep_the_shell_running_after_the_game_exits() {
+        let (_send, input) = mpsc::sync_channel(1);
+        let mut checks = 0;
+        let line = next_line(&input, Duration::from_millis(1), || {
+            checks += 1;
+            checks == 2
+        });
+        assert_eq!(line.unwrap(), None);
+    }
 }

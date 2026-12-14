@@ -458,7 +458,7 @@ extern "C" __declspec(dllexport) int SwoftyCorePostfxSetData(const char *addon_i
             if (p.addon_id == addon_id && p.name == pass) {
                 known = true;
                 running = running || (pipeline.device_armed && !pipeline.broken && !p.off && !p.ruled_off && p.on &&
-                                      !pipeline.config.addon_off(p.addon_id));
+                                      !pipeline.config.addon_off(p.addon_id) && (!p.requires_data || size));
             }
     }
     if (!known)

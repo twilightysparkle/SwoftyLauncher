@@ -1,0 +1,32 @@
+{
+  "records": [
+    {
+      "registry": "menu.page",
+      "key": "hello",
+      "data": {
+        "title": "Hello",
+        "component": "HelloPage"
+      }
+    },
+    {
+      "registry": "menu.entry",
+      "key": "hello",
+      "data": {
+        "label": "Hello",
+        "opens": "hello",
+        "when": {
+          "option": "menu_button",
+          "is": true
+        }
+      }
+    },
+    {
+      "registry": "ui.element",
+      "key": "race.fastest_lap",
+      "data": {
+        "mode": "overlay",
+        "component": "FastestLapBanner"
+      }
+    }
+  ]
+}

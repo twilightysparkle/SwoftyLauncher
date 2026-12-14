@@ -1,0 +1,57 @@
+{
+  "id": "swofty.hello-weekend",
+  "name": "Hello Weekend",
+  "version": "0.2.2",
+  "author": "Swofty",
+  "description": "The Swofty Std example: a box in the race weekend view with the session, the lap and the flag, its own banner for every new fastest lap in place of the game's, which shows only the player's drivers, and a page in the SWOFTY menu, with an optional button for it on the main menu.",
+  "license": "MIT",
+  "kind": [
+    "ui"
+  ],
+  "compat": {
+    "game": "f1_manager_24",
+    "std": "^1"
+  },
+  "entry": "swofty/addons/swofty.hello-weekend/main.js",
+  "options": [
+    {
+      "id": "corner",
+      "type": "choice",
+      "label": "Corner",
+      "description": "Where the box sits in the race weekend view.",
+      "values": [
+        {
+          "value": "top-right",
+          "label": "Top right"
+        },
+        {
+          "value": "top-left",
+          "label": "Top left"
+        },
+        {
+          "value": "bottom-left",
+          "label": "Bottom left"
+        },
+        {
+          "value": "bottom-right",
+          "label": "Bottom right"
+        }
+      ],
+      "default": "top-right"
+    },
+    {
+      "id": "show_flag",
+      "type": "toggle",
+      "label": "Show the flag",
+      "description": "Show the current flag under the lap.",
+      "default": true
+    },
+    {
+      "id": "menu_button",
+      "type": "toggle",
+      "label": "Main menu button",
+      "description": "Add a Hello button to the main menu. The page is always in the SWOFTY menu.",
+      "default": false
+    }
+  ]
+}

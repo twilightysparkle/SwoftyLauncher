@@ -132,3 +132,17 @@ std::vector<logic::ListCars> lists_of(const uint8_t *entrant_setup, std::vector<
 }
 
 }
+
+namespace runtime {
+
+bool current_game_mode_is_time_trial()
+{
+    namespace mem = swofty::mem;
+    uintptr_t slot = swofty::api && swofty::api->resolve ? swofty::api->resolve("g_Game_Manager") : 0, mgr = 0, ctx = 0;
+    if (!slot || !mem::read(slot, mgr) || !mgr || !mem::read(mgr + offsetof(swofty::game::GameManager, mode_context), ctx) ||
+        !ctx)
+        return false;
+    return era_picker::time_trial(reinterpret_cast<void *>(ctx));
+}
+
+}

@@ -13,7 +13,7 @@ use swofty_core::social::{Badge, Friend, FriendRequest, UserCard, clock};
 use swofty_i18n::{tr, trf};
 
 use super::format;
-use super::invite::{InviteTo, game_invite_sent};
+use super::invite::{InviteTo, game_invite_sent, takes_game_invites};
 use super::session::now_secs;
 use super::state::Load;
 use crate::shell::Shell;
@@ -68,9 +68,9 @@ impl Shell {
         let p = palette(cx);
         let body = match self.social.load.clone() {
             Load::Ready => self.friends_ready(window, p, cx),
-            Load::Loading => {
-                EmptyState::new(IconName::LoaderCircle, tr("Loading friends…")).into_any_element()
-            }
+            Load::Loading => EmptyState::new(IconName::LoaderCircle, tr("Loading friends…"))
+                .spinning()
+                .into_any_element(),
             Load::Unavailable => EmptyState::new(IconName::Users, tr("Friends aren't available right now"))
                 .body(tr("The server can't be reached, or it doesn't have friends yet."))
                 .action(
@@ -204,6 +204,9 @@ impl Shell {
                     .child(EmptyState::new(IconName::Users, tr("No friends yet")).body(
                         match self.games.active {
                             GameId::F1_25 => tr("Add friends by their username to chat and race together."),
+                            GameId::F1Manager24 => {
+                                tr("Add friends by their username to chat and see who's managing a team.")
+                            }
                             _ => tr("Add friends by their username to chat and play together."),
                         },
                     ))
@@ -457,14 +460,15 @@ impl Shell {
             .into_any_element()
     }
 
-    /// "Play <game> together": the friends online now, those in the game first, each with Invite, or the line
-    /// saying nobody is.
+    /// "Play <game> together": the friends online now, those in the game first, each with Invite when the game
+    /// takes game invites (else headed "Online", with no Invite), or the line saying nobody is.
     fn play_together(&self, game: GameId, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let (playing, rest) = self.social.data.by_game(game);
         let friends: Vec<&Friend> = playing.into_iter().chain(rest).collect();
         let now = now_secs();
         let at = std::time::Instant::now();
         let to = InviteTo::Game(game);
+        let invites = takes_game_invites(game);
         let rows: Vec<AnyElement> = friends
             .iter()
             .enumerate()
@@ -484,18 +488,20 @@ impl Shell {
                     .on_click(cx.listener(move |this, _, window, cx| this.social_select(&open, window, cx)))
                     .child(self.social_face_dot(u, 32., p.surface, p))
                     .child(name_lines(&display_name(u), &format::status_line(u, now), p))
-                    .child(
-                        Button::new(SharedString::from(format!("play-invite-{}", u.id)))
-                            .when_else(sent, |b| b.ghost().icon(IconName::Check), |b| b.primary())
-                            .tap_sm()
-                            .label(if sent { tr("Invited") } else { tr("Invite") })
-                            .disabled(sent)
-                            .when(sent, |b| b.tooltip(game_invite_sent(game)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.invite_to_game(friend.clone(), game, cx);
-                            })),
-                    )
+                    .when(invites, |row| {
+                        row.child(
+                            Button::new(SharedString::from(format!("play-invite-{}", u.id)))
+                                .when_else(sent, |b| b.ghost().icon(IconName::Check), |b| b.primary())
+                                .tap_sm()
+                                .label(if sent { tr("Invited") } else { tr("Invite") })
+                                .disabled(sent)
+                                .when(sent, |b| b.tooltip(game_invite_sent(game)))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.invite_to_game(friend.clone(), game, cx);
+                                })),
+                        )
+                    })
                     .into_any_element()
             })
             .collect();
@@ -506,7 +512,10 @@ impl Shell {
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text_placeholder)
-                    .child(trf!("Play {game} together", game = game.info().name).to_uppercase()),
+                    .child(match invites {
+                        true => trf!("Play {game} together", game = game.info().name).to_uppercase(),
+                        false => tr("Online").to_uppercase(),
+                    }),
             )
             .child(match rows.is_empty() {
                 true => div()

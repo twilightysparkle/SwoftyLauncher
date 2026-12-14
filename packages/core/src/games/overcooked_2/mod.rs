@@ -5,7 +5,6 @@
 
 pub mod addons;
 pub mod core_dir;
-pub mod folders;
 pub mod inbox;
 pub mod launch;
 pub mod levels;
@@ -15,6 +14,8 @@ pub mod proton;
 pub mod session;
 pub mod steam;
 
+pub use crate::games::store::folders;
+
 #[cfg(test)]
 mod steam_tests;
 #[cfg(test)]
@@ -23,16 +24,15 @@ mod tests;
 use std::path::{Path, PathBuf};
 
 use super::detect::ByStores;
-use super::{Addons, Exec, GameDef, How, Installed, Launch, Listing, Loader, Note, Process, Setup, Started};
-use crate::catalog::requires::Event;
-use crate::catalog::{self, Addon, Version};
-use crate::manifest::AddonManifest;
+use super::{Exec, GameDef, How, Launch, Loader, Note, Process, Setup, Started};
+use crate::catalog;
 use crate::platform::ClientNote;
 use crate::{Error, Result};
 
 pub static DEF: GameDef = GameDef {
     info: &swofty_addon::game::OVERCOOKED_2,
     addon_kinds: &[],
+    discover: super::Discover::NONE,
     online: false,
     time_trial: false,
     levels: true,
@@ -40,7 +40,7 @@ pub static DEF: GameDef = GameDef {
     build: None,
     loader: Some(&Doorstop),
     launch: Some(&Play),
-    addons: Some(&Shelf),
+    addons: Some(&SHELF),
 };
 
 /// The Swofty Core, loaded into the game's Mono runtime by Unity Doorstop.
@@ -236,6 +236,7 @@ pub fn start_with(
         exe: plan.exe,
         placed,
         record: recorded.then(|| placed::record_path(&written.dir)),
+        serving: None,
     })
 }
 
@@ -280,54 +281,4 @@ pub fn running_session(store: &addons::Store) -> Option<PathBuf> {
 }
 
 /// The Overcooked 2 addon store as the games seam offers it.
-pub struct Shelf;
-
-impl Addons for Shelf {
-    fn dir(&self, root: &Path) -> PathBuf {
-        addons::Store::new(root).dir
-    }
-
-    fn addons_dir(&self, root: &Path) -> PathBuf {
-        addons::Store::new(root).addons_dir()
-    }
-
-    fn list(&self, root: &Path) -> Listing {
-        addons::Store::new(root).listing()
-    }
-
-    fn install(&self, root: &Path, src: &Path) -> Vec<Result<Installed>> {
-        addons::Store::new(root)
-            .install(src)
-            .into_iter()
-            .map(|r| r.map(|a| addons::installed(&a)))
-            .collect()
-    }
-
-    fn set_enabled(&self, root: &Path, id: &str, on: bool) -> Result<()> {
-        addons::Store::new(root).set_enabled(id, on)
-    }
-
-    fn uninstall(&self, root: &Path, id: &str) -> Result<()> {
-        addons::Store::new(root).uninstall(id)
-    }
-
-    fn feed(&self, root: &Path) -> catalog::Feed {
-        catalog::Feed::game(DEF.info.id, addons::Store::new(root).catalog_path())
-    }
-
-    fn install_listed(
-        &self,
-        root: &Path,
-        addon: &Addon,
-        v: &Version,
-        progress: &dyn Fn(Event),
-    ) -> Result<Vec<AddonManifest>> {
-        if !v.game.is_empty() && v.game != DEF.info.id {
-            return Err(Error::Other(format!(
-                "the registry lists {} {} for {}, not {}",
-                addon.id, v.version, v.game, DEF.info.name
-            )));
-        }
-        addons::Store::new(root).install_listed(root, addon, v, progress)
-    }
-}
+pub static SHELF: crate::games::store::Shelf<manifest::Manifest> = crate::games::store::Shelf::new();

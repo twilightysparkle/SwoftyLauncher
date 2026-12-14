@@ -39,11 +39,41 @@
   "made_on_target": "0x14351d430",
   "twin": "made on steam-26566308; the target 0x14351d430 is KB 0x14351aea0: Career_Read_UpgradeHashnameList (0x351ce70) and Career_Is_RnDPlayerControlled (0x351e5e0) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Career_Filter_UpgradePtrList_ByLastOwnerId",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x14351aea0 matched on Steam 26566308 at 0x14351d430;xref:0x14351d04b",
+   "notes": "gh:Swofty-Developments Two arguments, void result. Compares the upper half and low byte of the final owner record with the supplied ID, moves the tail down on mismatch and decrements the pointer count."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14351d430",
+    "target": "0x14351d430"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "d67fd34f22af867f6ad619d9208b6519be5fed4b68ada1979346d089293d5f9d"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

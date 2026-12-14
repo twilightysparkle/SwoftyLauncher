@@ -244,7 +244,7 @@ impl Shell {
         let native = a.native(&current_version());
         let coop = (self.coop_shown() && self.browser.coop_fit(a))
             .then(|| coop_badge(format!("{id}-coop"), a.coop_only, p));
-        let platforms = match self.browser.typed() {
+        let platforms = match self.browser.has_platforms() {
             true => Where::tags(a.platforms()),
             false => Vec::new(),
         };
@@ -266,8 +266,23 @@ impl Shell {
                 .when(self.level_content(a), |d| {
                     d.child(crate::features::levels::level_content_tag(p))
                 })
-                .when(native, |d| d.child(native_badge(id, p))),
+                .when(native, |d| d.child(native_badge(id.clone(), p)))
+                .when(self.track_needs_steam(a), |d| {
+                    d.child(
+                        tag(tr("Needs the Steam copy"), p)
+                            .text_color(p.warning)
+                            .border_color(p.warning.opacity(0.5)),
+                    )
+                }),
         )
+    }
+
+    /// An installed addon of the side game whose tracks have an id of their own, on a copy that can't take them.
+    /// The catalog doesn't say which tracks an addon has, so an addon not installed yet is not tagged.
+    fn track_needs_steam(&self, a: &Addon) -> bool {
+        self.games
+            .side()
+            .is_some_and(|s| s.needs_steam.iter().any(|n| n == &a.id))
     }
 
     pub(super) fn browser_card(

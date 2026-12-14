@@ -39,11 +39,41 @@
   "made_on_target": "0x14437eb20",
   "twin": "made on steam-26566308; the target 0x14437eb20 is KB 0x14437c550: Ne_StringMap_EmplaceNode (0x434aff0) and Ne_Crt_ThrowOverflow_B (0x4385690) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Vm_Register_TypeHandler_14437eb20",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x14437c550 matched on Steam 26566308 at 0x14437eb20;xref:0x1441c7dc6",
+   "notes": "gh:Swofty-Developments The registration sequence calls this two-argument routine for NeUIViewModelMsgSendEvent on Steam. Independent body shows a 16-byte callback and context pair inserted into the first argument's registry. Returns zero on success or an error code."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14437eb20",
+    "target": "0x14437eb20"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "887070bc8451e72fe3ea7ad78baffa9bca5afd32a9f71e4b825b30518af81023"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

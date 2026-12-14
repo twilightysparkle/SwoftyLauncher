@@ -55,6 +55,9 @@ impl Root {
             .env("SWOFTY_DATA_DIR", self.0.join("data"))
             .env("SWOFTY_STEAM_ROOT_ONLY", self.0.join("steam"))
             .env("SWOFTY_OC2_CORE_DIR", self.0.join("dist"))
+            .env("SWOFTY_F1M_IGNORE_PROCESSES", "1")
+            .env("SWOFTY_F1M_SAVED_DIR", self.0.join("saved"))
+            .env_remove("SWOFTY_F1M_PLACE")
             .env("SWOFTY_USAGE", "0")
             .env_remove("SWOFTY_STEAM_ROOT")
             .env_remove("LD_PRELOAD")
@@ -125,7 +128,8 @@ fn games_json_lists_f1_25_not_found_and_overcooked_2_found_on_steam() {
                 "name": "Overcooked 2",
                 "support": "full",
                 "found": [{ "dir": oc2, "store": "steam", "build_id": 123 }]
-            }
+            },
+            { "id": "f1_manager_24", "name": "F1 Manager 2024", "support": "full", "found": [] }
         ])
     );
 }
@@ -145,14 +149,15 @@ fn games_finds_f1_25_where_swofty_game_list_does() {
 }
 
 #[test]
-fn games_says_both_games_are_supported() {
+fn games_says_every_game_is_supported() {
     let root = Root::new("text");
     let lib = root.library();
     let oc2 = root.app(&lib, 728_880, "Overcooked! 2", "123", "Overcooked2.exe");
     assert_eq!(
         root.games(&[]),
         format!(
-            "F1 25: supported\n  not found\nOvercooked 2: supported\n  Steam      {}\n",
+            "F1 25: supported\n  not found\nOvercooked 2: supported\n  Steam      {}\nF1 Manager 2024: supported\n  not \
+             found\n",
             oc2.display()
         )
     );
@@ -658,4 +663,47 @@ fn levels_list_and_download_read_the_levels_server() {
     assert_eq!(out, format!("downloaded a1b2c3d4e5f6 v3 to {}\n", dir.display()));
     assert!(dir.join("level.json").is_file() && dir.join("thumbnail.png").is_file());
     assert!(run(&["levels", "mine"]).contains("downloaded"));
+}
+
+#[test]
+fn f1_manager_24_addons_build_restore_and_a_dry_run_play() {
+    let root = Root::new("f1m");
+    fn with<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+        [&["--game", "f1_manager_24"][..], rest].concat()
+    }
+    root.write(
+        "src/overlay/swofty.json",
+        r#"{"id":"swofty.f1m-overlay","name":"Overlay","version":"1.0.0","compat":{"game":"f1_manager_24"},"kind":"ui"}"#,
+    );
+    root.write(
+        "src/overlay/ui/swofty/addons/swofty.f1m-overlay/main.js",
+        "define([], () => {});",
+    );
+    root.write("game/F1Manager24.exe", "MZ");
+    let src = root.0.join("src/overlay").display().to_string();
+    let game = root.0.join("game").display().to_string();
+    let out = root.ok(&with(&["addons", "install", &src]));
+    assert!(out.contains("installed swofty.f1m-overlay 1.0.0 (on)"), "{out}");
+    assert!(root.ok(&with(&["addons", "list"])).contains("swofty.f1m-overlay"));
+    root.ok(&with(&["build", "--game", &game]));
+    let out = root.ok(&with(&["play", "--dry-run", "--dir", &game]));
+    assert!(out.contains(&format!("copy {game}")), "{out}");
+    let saved_paks = root.0.join("saved").join("Paks");
+    assert!(
+        out.contains(&format!(
+            "place {}",
+            saved_paks.join("zzzz_swofty_P.pak").display()
+        )),
+        "{out}"
+    );
+    assert!(!out.contains("~mods"), "{out}");
+    let out = root.ok(&with(&["restore"]));
+    assert!(out.starts_with("restored: "), "{out}");
+    let e = root.fails(&with(&["apply"]));
+    assert!(
+        e.contains(
+            "this command is for F1 25; for F1 Manager 2024 use addons, play, build, restore, career or games"
+        ),
+        "{e}"
+    );
 }

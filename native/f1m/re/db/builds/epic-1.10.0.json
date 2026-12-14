@@ -1,0 +1,347 @@
+{
+ "schema": 1,
+ "build": {
+  "exe": "F1Manager24.exe",
+  "sha256": "e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1",
+  "size": 486163456,
+  "pe_timestamp": 1732564587,
+  "image_base": "0x140000000",
+  "distribution": "Epic",
+  "version": "1.10.0",
+  "packed": true,
+  "file_version": "1.10.0.447131"
+ },
+ "note": "F1 Manager 2024 Epic 1.10.0 (ProductVersion 1.10.0.447131, built 2024-11-25), the copy we hold; 1.11 shipped on all platforms on 25 Feb 2025, so the current Epic build is not this one. Only the rows whose Steam patterns still match resolve; the misses were not hand-found. Ported with buildport.py.",
+ "sections": {
+  ".udata": ".srdata",
+  ".xtext": ".edata"
+ },
+ "overrides": {},
+ "hints": {
+  "ue.find_function_checked": {
+   "match": "0x142686780",
+   "target": "0x142686780"
+  },
+  "ue.process_event": {
+   "match": "0x142687b50",
+   "target": "0x142687b50"
+  },
+  "ue.game_engine_tick": {
+   "match": "0x144230210",
+   "target": "0x144230210"
+  },
+  "ue.guobjectarray": {
+   "match": "0x14269615b",
+   "target": "0x147858ed0"
+  },
+  "ue.name_pool": {
+   "match": "0x1424fd19d",
+   "target": "0x1477b9800"
+  },
+  "career.import": {
+   "match": "0x14218d580",
+   "target": "0x14218d580"
+  },
+  "career.import_step1": {
+   "match": "0x14218d6a9",
+   "target": "0x141f465d0"
+  },
+  "career.import_step2": {
+   "match": "0x14218d6be",
+   "target": "0x141f388a0"
+  },
+  "career.import_restore": {
+   "match": "0x14218d6d5",
+   "target": "0x141f38b70"
+  },
+  "career.import_step3": {
+   "match": "0x14218d6e7",
+   "target": "0x141f39d80"
+  },
+  "race.ai_setup": {
+   "match": "0x142353ed0",
+   "target": "0x142353ed0"
+  },
+  "race.manager_tick": {
+   "match": "0x1422caf40",
+   "target": "0x1422caf40"
+  },
+  "race.cmd.clear_air": {
+   "match": "0x142265400",
+   "target": "0x142265400"
+  },
+  "race.cmd.kerbs": {
+   "match": "0x142265480",
+   "target": "0x142265480"
+  },
+  "race.cmd.defend": {
+   "match": "0x142265560",
+   "target": "0x142265560"
+  },
+  "race.cmd.attack": {
+   "match": "0x142265900",
+   "target": "0x142265900"
+  },
+  "race.cmd.ers_overtake": {
+   "match": "0x142265620",
+   "target": "0x142265620"
+  },
+  "race.cmd.team_orders": {
+   "match": "0x142265380",
+   "target": "0x142265380"
+  },
+  "race.cmd.delegation": {
+   "match": "0x142265610",
+   "target": "0x142265610"
+  },
+  "race.cmd.retire": {
+   "match": "0x1422650e0",
+   "target": "0x1422650e0"
+  },
+  "race.cmd.delay_pit": {
+   "match": "0x1422655f0",
+   "target": "0x1422655f0"
+  },
+  "race.cmd.delay_pit_if_infront": {
+   "match": "0x142265600",
+   "target": "0x142265600"
+  },
+  "race.cmd.pit_on_sc": {
+   "match": "0x142265980",
+   "target": "0x142265980"
+  },
+  "race.cmd.strategy_set_active": {
+   "match": "0x142265330",
+   "target": "0x142265330"
+  },
+  "race.cmd.setup_update": {
+   "match": "0x1422668e0",
+   "target": "0x1422668e0"
+  },
+  "race.cmd.fuel_load": {
+   "match": "0x142266230",
+   "target": "0x142266230"
+  },
+  "race.cmd.quali_replace_part": {
+   "match": "0x142265d00",
+   "target": "0x142265d00"
+  },
+  "race.cmd.set_playback_rate": {
+   "match": "0x142265990",
+   "target": "0x142265990"
+  },
+  "race.cmd.sim_pause": {
+   "match": "0x142265f00",
+   "target": "0x142265f00"
+  },
+  "race.time_scale_push": {
+   "match": "0x1422c0720",
+   "target": "0x1422c0720"
+  },
+  "race.cmd_registrar": {
+   "match": "0x1422498a0",
+   "target": "0x1422498a0"
+  },
+  "race.sim.pit_call_in": {
+   "match": "0x142264539",
+   "target": "0x1422bf320"
+  },
+  "race.sim.delegation": {
+   "match": "0x142265614",
+   "target": "0x1422bf1b0"
+  },
+  "race.sim.retire": {
+   "match": "0x1422650dc",
+   "target": "0x1422bf4d0"
+  },
+  "race.sim.delay_pit": {
+   "match": "0x1422655e4",
+   "target": "0x1422bf170"
+  },
+  "race.sim.delay_pit_if_infront": {
+   "match": "0x1422655f4",
+   "target": "0x1422bf190"
+  },
+  "race.sim.pit_on_sc": {
+   "match": "0x142265976",
+   "target": "0x1422bf340"
+  },
+  "race.sim.pit_release": {
+   "match": "0x151be5fb3",
+   "target": "0x1422bf3b0"
+  },
+  "race.read.driver_commands": {
+   "match": "0x142265421",
+   "target": "0x1422ae7e0"
+  },
+  "race.read.car_init": {
+   "match": "0x14228e4d0",
+   "target": "0x14228e4d0"
+  },
+  "race.read.sim_car_setup": {
+   "match": "0x1422b4a60",
+   "target": "0x1422b4a60"
+  },
+  "race.control.carai_init": {
+   "match": "0x142295d40",
+   "target": "0x142295d40"
+  },
+  "career.humans.ai_team_daily_pass": {
+   "match": "0x1423858d0",
+   "target": "0x1423858d0"
+  },
+  "career.humans.ai_team_process": {
+   "match": "0x1423861d0",
+   "target": "0x1423861d0"
+  },
+  "career.humans.ai_parts_pass": {
+   "match": "0x14239e800",
+   "target": "0x14239e800"
+  },
+  "career.humans.build_ai_team_list": {
+   "match": "0x141f32190",
+   "target": "0x141f32190"
+  },
+  "career.humans.ai_team_filter_site": {
+   "match": "0x141f321e9",
+   "target": "0x141f2d5d0"
+  },
+  "career.humans.ai_team_filter": {
+   "match": "0x141f2d5d0",
+   "target": "0x141f2d5d0"
+  },
+  "career.humans.player_team_id": {
+   "match": "0x141ff01a0",
+   "target": "0x141ff01a0"
+  },
+  "career.humans.ai_manages_player_flag": {
+   "match": "0x141ff22a0",
+   "target": "0x141ff22a0"
+  },
+  "career.flow.advance_handler": {
+   "match": "0x1423a46b0",
+   "target": "0x1423a46b0"
+  },
+  "career.flow.is_advancing": {
+   "match": "0x141ff20d0",
+   "target": "0x141ff20d0"
+  },
+  "career.flow.request_stop": {
+   "match": "0x141fea360",
+   "target": "0x141fea360"
+  },
+  "career.flow.can_advance_day": {
+   "match": "0x141f67570",
+   "target": "0x141f67570"
+  },
+  "career.flow.day_tick": {
+   "match": "0x141ffa610",
+   "target": "0x141ffa610"
+  },
+  "career.flow.mail_read": {
+   "match": "0x1423a6f70",
+   "target": "0x1423a6f70"
+  },
+  "career.flow.mail_mark_all_read": {
+   "match": "0x1423a70e0",
+   "target": "0x1423a70e0"
+  },
+  "race.cmd.comms_response": {
+   "match": "0x1422e5df0",
+   "target": "0x1422e5df0"
+  },
+  "career.humans.part_to_install": {
+   "match": "0x141f6c8a0",
+   "target": "0x141f6c8a0"
+  },
+  "career.humans.staff_contract_offer": {
+   "match": "0x141fafaa0",
+   "target": "0x141fafaa0"
+  },
+  "career.humans.ai_select_actions": {
+   "match": "0x1423884f0",
+   "target": "0x1423884f0"
+  },
+  "career.humans.ai_set_team_actions": {
+   "match": "0x142386580",
+   "target": "0x142386580"
+  },
+  "career.humans.part_to_install_player_cmp": {
+   "match": "0x141f6d159",
+   "target": "0x141f6d159"
+  },
+  "career.humans.staff_offer_player_cmp": {
+   "match": "0x141fafebc",
+   "target": "0x141fafebc"
+  },
+  "career.engine.choice_continue": {
+   "match": "0x1423a7d70",
+   "target": "0x1423a7d70"
+  },
+  "career.flow.fanfares_registrar": {
+   "match": "0x14239b750",
+   "target": "0x14239b750"
+  },
+  "ue.fmemory_free": {
+   "match": "0x142411810",
+   "target": "0x142411810"
+  },
+  "ue.gmalloc": {
+   "match": "0x142411813",
+   "target": "0x1477808d8"
+  },
+  "ue.fmemory_malloc": {
+   "match": "0x14241c180",
+   "target": "0x14241c180"
+  },
+  "ue.gengine": {
+   "match": "0x140b32ce2",
+   "target": "0x1479c3830"
+  },
+  "race.sim.session_end": {
+   "match": "0x1422b1e60",
+   "target": "0x1422b1e60"
+  }
+ },
+ "unresolvable": {
+  "career.export": "no match in .srdata",
+  "race.sim_step": "no match in .srdata",
+  "race.car_array_guard": "no match in .srdata",
+  "race.cmd.pit_release": "no match in .srdata",
+  "race.cmd.pit_request": "no match in .srdata",
+  "race.cmd.pit_call_in": "no match in .srdata",
+  "race.cmd.pace": "no match in .srdata",
+  "race.cmd.ers": "no match in .srdata",
+  "race.cmd.lift_coast": "no match in .srdata",
+  "race.cmd.setup_submit": "no match in .srdata",
+  "race.cmd.tyre_select": "no match in .srdata",
+  "race.time_scale_pop": "no match in .srdata",
+  "race.control.controller_for": "no match in .srdata",
+  "race.read.car_count_guard": "no match in .srdata",
+  "career.humans.ai_teams_dayend": "no match in .srdata",
+  "career.flow.advance_or_stop": "no match in .srdata",
+  "career.flow.advance_days": "no match in .srdata",
+  "career.flow.close_fanfare": "no match in .srdata",
+  "career.new.custom_team_setup": "no match in .srdata",
+  "career.new.custom_team_loadout": "no match in .srdata",
+  "career.engine.set_choice_for_season": "no match in .srdata",
+  "career.db.current_season": "no match in .srdata",
+  "career.gui.fanfares_class": "no match in .srdata",
+  "career.gui.mail_class": "no match in .srdata",
+  "career.flow.mail_registrar": "no match in .srdata",
+  "race.cmd.comms_registrar": "no match in .srdata",
+  "track.slots.enum_params": "no match in .srdata"
+ },
+ "capabilities": {
+  "game": true,
+  "career.live": false,
+  "career.humans": false,
+  "career.looks": true,
+  "career.flow": false,
+  "race.read": false,
+  "race.control": false,
+  "race.puppet": false,
+  "track.slots": false,
+  "track.ai_base": true
+ }
+}

@@ -138,6 +138,34 @@ fn encodes_the_slash_and_colon() {
 }
 
 #[test]
+fn a_transient_http_error_is_retried_but_a_missing_board_is_not() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    fn serve(listener: &TcpListener, status: &str) {
+        let (mut client, _) = listener.accept().unwrap();
+        let mut request = [0u8; 1024];
+        assert!(client.read(&mut request).unwrap() > 0);
+        write!(
+            client,
+            "HTTP/1.1 {status}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        )
+        .unwrap();
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let api = HttpBoards::with_server(&format!("http://{}", listener.local_addr().unwrap()));
+    let server = std::thread::spawn(move || {
+        serve(&listener, "503 Service Unavailable");
+        serve(&listener, "200 OK");
+        serve(&listener, "404 Not Found");
+    });
+    assert!(api.overview(&Category::default()).unwrap().is_empty());
+    assert_eq!(api.overview(&Category::default()).unwrap_err().status, 404);
+    server.join().unwrap();
+}
+
+#[test]
 fn an_unreachable_server_is_a_network_error() {
     let e = HttpBoards::with_server("http://127.0.0.1:1")
         .overview(&Category::default())

@@ -1,10 +1,12 @@
-//! `swofty --game overcooked_2 play`: start a game whose Play the launcher does itself, with its Swofty Core.
+//! `swofty --game <id> play`: start a game whose Play the launcher does itself, with its Swofty Core.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use clap::Args;
+use swofty_core::game::GameId;
+use swofty_core::games::f1_manager_24;
 use swofty_core::games::overcooked_2::{addons::Store, core_dir, launch, session};
 use swofty_core::games::{GameDef, How, Launch, Probe, Setup, Started};
 use swofty_core::platform::ClientNote;
@@ -134,6 +136,16 @@ impl Execute for PlayArgs {
             );
             return Ok(ExitCode::SUCCESS);
         }
+        if self.dry_run && game.info.game == GameId::F1Manager24 {
+            let how = How {
+                direct: self.how.direct,
+                start_store: invocation.store.config().launch.start_store,
+            };
+            for line in f1_manager_24::play::dry_run(root, &dir, how)? {
+                println!("{line}");
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
         if self.dry_run {
             return dry_run(root, &dir).map(|()| ExitCode::SUCCESS);
         }
@@ -152,6 +164,9 @@ impl Execute for PlayArgs {
             usage.end(&status.session_end(game.info.name, false));
         }
         println!("exited {status}");
+        if game.info.game != GameId::Overcooked2 {
+            return Ok(ExitCode::SUCCESS);
+        }
         match session::read_status(&started.session) {
             Some(s) => {
                 println!(

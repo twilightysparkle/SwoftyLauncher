@@ -291,7 +291,7 @@ Careers that use its drivers won't load without it.
 ```
 
 - **`id`** (string): `[a-z][a-z0-9_]*`, at most 40 characters, unique within your addon. `addon` is taken by the `addon` key of an op's `when`.
-- **`type`** (string): `toggle`, `slider` or `choice`.
+- **`type`** (string): `toggle`, `slider` or `choice`. (`text` exists only for F1 Manager 24 options and is refused here.)
 - **`label`** (string, optional): shown to players. Defaults to `id`.
 - **`description`** (string, optional): shown under the label.
 - **`default`**: `true` or `false` for a toggle, a number on the slider's grid, or one of the choice values.

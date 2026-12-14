@@ -252,6 +252,19 @@ struct ReadSim {
 int main()
 {
     {
+        // Rewind's horizontal pass feeds vertical and display. A budget trip must stop the whole instance.
+        struct Pass {
+            int inst;
+            bool off = false;
+        };
+        std::vector<Pass> passes = {{0}, {1}, {1}, {1}, {1}, {2}, {-1}, {-1}};
+        disable_effect(passes, passes[2]);
+        CHECK(!passes[0].off && passes[1].off && passes[2].off && passes[3].off && passes[4].off);
+        CHECK(!passes[5].off && !passes[6].off && !passes[7].off);
+        disable_effect(passes, passes[6]);
+        CHECK(passes[6].off && !passes[7].off && !passes[0].off && !passes[5].off);
+    }
+    {
         // The split step wins the race: the closing list records its step barrier before the picture's list is
         // submitted. Before the fix and after, the passes run in the closing list.
         BackPlace p;

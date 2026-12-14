@@ -2,10 +2,14 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_core::social::{Notification, NotificationKind};
+use swofty_core::catalog::Addon;
+use swofty_core::game::GameId;
+use swofty_core::social::{Notification, NotificationKind, RoomRef};
 use swofty_i18n::{tr, trf};
 
+use crate::features::comments::known_game;
 use crate::features::social::Social;
+use crate::features::social::format::shared_career;
 use crate::features::social::invite::invited_game;
 use crate::shell::Shell;
 use crate::ui::scale::px;
@@ -93,7 +97,13 @@ pub(super) fn words(n: &Notification) -> Option<Words> {
         NotificationKind::FriendAccepted => (trf!("{name} accepted your friend request", name = actor), None),
         NotificationKind::RoomInvite => {
             let room = &n.data["room"];
+            let shared = serde_json::from_value::<RoomRef>(room.clone()).is_ok_and(|r| r.shared_career());
             let sentence = match room["mode"].as_str() {
+                _ if shared => trf!(
+                    "{name} invited you to {kind}",
+                    name = actor,
+                    kind = shared_career()
+                ),
                 Some("coop") => trf!("{name} invited you to their Co-op career", name = actor),
                 _ => trf!("{name} invited you to a race room", name = actor),
             };
@@ -157,6 +167,12 @@ pub(super) fn words(n: &Notification) -> Option<Words> {
     })
 }
 
+/// The game a comment notification is about, when it isn't `shown`: the panel names it, as opening the comment
+/// switches to it.
+pub(super) fn other_game(n: &Notification, shown: GameId, catalogs: &[(GameId, &[Addon])]) -> Option<GameId> {
+    known_game(n, catalogs.iter().copied()).filter(|g| *g != shown)
+}
+
 /// The buttons a social notification offers.
 pub(super) fn acts(kind: NotificationKind) -> &'static [Act] {
     match kind {
@@ -181,6 +197,7 @@ impl Shell {
     ) -> Option<AnyElement> {
         let words = words(n)?;
         let gone = expired(n, now_secs());
+        let elsewhere = other_game(n, self.games.active, &self.held_catalogs());
         let actor = n.actor.clone().unwrap_or_default();
         let face = crate::ui::face(None, &actor.id, &words.actor, 32., p);
         let bold = words
@@ -256,6 +273,7 @@ impl Shell {
                                 .text_size(px(11.))
                                 .text_color(p.text_placeholder)
                                 .child(crate::ui::format::ago_since(n.at as f64))
+                                .when_some(elsewhere, |d, game| d.child("\u{b7}").child(game.info().name))
                                 .when(gone, |d| {
                                     d.child("\u{b7}")
                                         .child(div().text_color(p.warning).child(tr("Expired")))
@@ -298,7 +316,7 @@ impl Shell {
             }
             Act::View => {
                 self.navigation.popover = None;
-                Social::open_comment(self, n, cx);
+                Social::open_comment(self, n, window, cx);
             }
         }
     }
@@ -306,7 +324,8 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::{Act, acts, expired, words};
+    use super::{Act, acts, expired, other_game, words};
+    use swofty_core::game::GameId;
     use swofty_core::social::{Notification, NotificationKind, UserCard};
 
     fn note(kind: NotificationKind, data: serde_json::Value) -> Notification {
@@ -440,5 +459,39 @@ mod tests {
             &note(NotificationKind::RoomInvite, serde_json::json!({})),
             500
         ));
+    }
+
+    #[test]
+    fn an_f1_manager_room_invite_says_shared_career() {
+        let invite = note(
+            NotificationKind::RoomInvite,
+            serde_json::json!({"room": {"code": "F1M-AB12", "mode": "race", "game": "f1_manager_24"}}),
+        );
+        assert_eq!(
+            words(&invite).unwrap().sentence,
+            "Jordi invited you to F1 Manager 2024 \u{b7} shared career"
+        );
+    }
+
+    #[test]
+    fn a_comment_from_another_game_names_that_game() {
+        let comment = note(
+            NotificationKind::CommentOnAddon,
+            serde_json::json!({"addon": "swofty.f1m-bahrain-reverse", "game": "f1_manager_24"}),
+        );
+        assert_eq!(
+            other_game(&comment, GameId::F1_25, &[]),
+            Some(GameId::F1Manager24)
+        );
+        assert_eq!(other_game(&comment, GameId::F1Manager24, &[]), None);
+        let invite = note(
+            NotificationKind::GameInvite,
+            serde_json::json!({"game": "overcooked_2"}),
+        );
+        assert_eq!(
+            other_game(&invite, GameId::F1_25, &[]),
+            None,
+            "a game invite's sentence names its game"
+        );
     }
 }

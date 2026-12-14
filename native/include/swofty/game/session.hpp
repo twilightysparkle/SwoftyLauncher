@@ -733,6 +733,8 @@ inline constexpr address<"Sess_RetirementSequence_OnEnter"> Sess_RetirementSeque
 inline constexpr address<"Sess_RetirementSequence_PlayTerminalDamage"> Sess_RetirementSequence_PlayTerminalDamage{}; // L2 experimental
 inline constexpr address<"Sess_RetirementSequence_ShouldEnd"> Sess_RetirementSequence_ShouldEnd{}; // L2 experimental
 inline constexpr address<"Sess_RetirementSequence_Update"> Sess_RetirementSequence_Update{}; // L2 experimental
+using Sess_RuleManager_FindSubsystem_ByName_t = void *(void *mgr, const char *name);
+inline constexpr fn<"Sess_RuleManager_FindSubsystem_ByName", Sess_RuleManager_FindSubsystem_ByName_t> Sess_RuleManager_FindSubsystem_ByName{}; // L2 experimental
 inline constexpr address<"Sess_RuleManager_HandleSessionEvents"> Sess_RuleManager_HandleSessionEvents{}; // L2 experimental
 using Sess_RuleManager_Initialise_t = uint32_t(void *self, void *systems, void *components);
 inline constexpr fn<"Sess_RuleManager_Initialise", Sess_RuleManager_Initialise_t> Sess_RuleManager_Initialise{}; // L2 experimental
@@ -843,6 +845,8 @@ inline constexpr address<"Sess_StartLightsSync_MustAdvance"> Sess_StartLightsSyn
 inline constexpr address<"Sess_StartLights_Enter"> Sess_StartLights_Enter{}; // L2 experimental
 inline constexpr address<"Sess_StartLights_Init"> Sess_StartLights_Init{}; // L2 experimental
 inline constexpr address<"Sess_Start_VehiclesInGarages"> Sess_Start_VehiclesInGarages{}; // L2 experimental
+using Sess_StateCareerHub_PostUiMessage_12_A6_t = void(void *self);
+inline constexpr fn<"Sess_StateCareerHub_PostUiMessage_12_A6", Sess_StateCareerHub_PostUiMessage_12_A6_t> Sess_StateCareerHub_PostUiMessage_12_A6{}; // L2 experimental
 inline constexpr address<"Sess_State_EnterOnTrackCommon"> Sess_State_EnterOnTrackCommon{}; // L2 experimental
 inline constexpr address<"Sess_State_HandleFlowInterrupt"> Sess_State_HandleFlowInterrupt{}; // L2 experimental
 inline constexpr address<"Sess_State_OnPauseRequested"> Sess_State_OnPauseRequested{}; // L2 experimental

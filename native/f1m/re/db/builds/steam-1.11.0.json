@@ -1,0 +1,30 @@
+{
+ "schema": 1,
+ "build": {
+  "exe": "F1Manager24.exe",
+  "sha256": "1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356",
+  "size": 553445376,
+  "pe_timestamp": 1739474423,
+  "image_base": "0x140000000",
+  "distribution": "Steam",
+  "version": "1.11.0",
+  "packed": true
+ },
+ "note": "F1 Manager 2024 Steam 1.11.0 (buildid 17356935), the KB build: its patterns are the signatures in signatures.json. Denuvo: original code in .udata, relocated bodies in .xtext (both readable on disk); the core scans the section each row names.",
+ "sections": {},
+ "overrides": {},
+ "hints": {},
+ "unresolvable": {},
+ "layout": {
+  ".udata": {
+   "characteristics": "0x60000020",
+   "rank": 1,
+   "rva": "0x1000"
+  },
+  ".xtext": {
+   "characteristics": "0xe0000020",
+   "rank": 1,
+   "rva": "0x808d000"
+  }
+ }
+}

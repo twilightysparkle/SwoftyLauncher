@@ -35,10 +35,19 @@ testring.zip
     "track_overrides": [               // set path to value on the cloned Track row
       { "path": "allow_night_start", "value": "False" }
     ],
+    "skip_tables": ["track_trivia"],   // per-track tables where the track gets no row cloned from its base
+    "table_overrides": [               // set path to value on the track's own row in a per-track table
+      { "table": "tyre_wear_scale_e1ca72", "path": "Softer", "value": "1.2" }
+    ],
     "sprint": ["f1_2026"]              // the data sets in which the track's weekend is a sprint weekend; none by default
   },
   "career_only": false,                // true: no Grand Prix or Time Trial box offers the track
   "ers": { "HotLapDeployFactor": 0.7 }, // per-track ERS values written into every 2026 car handling file
+  "trackinfo_tiles": "on",             // long tracks only: room for 256 height tiles instead of the game's 100
+  "names": {                           // the track's own names in the menus; English where a language has none
+    "title": "Test Ring",
+    "gp_long_name": { "eng": "Test Ring Grand Prix", "ger": "Großer Preis von Testring" }
+  },
   "copy_directories": [                // source folders in the package and their destination in the game
     { "source": "mipmaps/", "destination": "asset_groups/environment_package/tracks/testring/mipmaps/" }
   ],
@@ -102,6 +111,13 @@ mytrack: sprint f1_2025: mytrack has no weekend format in that data set, so it t
 ```
 
 - An override `value` is a string, such as `"1.55"` or `"64,64,64"`. A JSON number is also accepted and written as its text: `1.55` sets `"1.55"`.
+- An added track gets a row cloned from its slot track, or its base track, in each per-track table ([How tracks are installed](/reference/installing-tracks#the-database)). So a track on the Spa slot shows Spa's trivia. `skip_tables` names the tables where it gets no row: `track_trivia` (trivia), `replay_hero_shots` (replay hero cameras), `specialist_track_data_91e0d1` and `specialist_track_data_ed5bc1` (specialist objectives), `tyre_wear_scale_e1ca72`, `tyre_wear_scale_070c09` and `tyre_wear_scale_2d566a`, `pp_tyre_wear_4c25f0` and `pp_tyre_wear_7b6f82` (practice tyre wear), `pp25_*` and `pp26_*` (practice programmes), `pit_spline_generation` and `pit_track_slide`. Leave a table out only when you know the game copes without the row: stock F1 25 has trivia for 32 tracks and per-race DNFs for 44, so some stock tracks run without trivia. `canned_dnfs` can't be left out, as the game reads it for every track without checking; the build clones it anyway and warns:
+
+```text
+mytrack: canned_dnfs: mytrack still gets a row cloned from spa; the game reads this table for every track without checking, so skip_tables can't leave it out
+```
+
+- `table_overrides` set a `path` on the track's own row in the per-track `table`, with the same path rules as `overrides`. Trivia rows are `TrackTriviaTrivia_<n>.trivia`, each holding a text key such as `lng_track_trivia_1_bahrain_1`; `TrackTriviaTrivia_*.trivia` sets them all. A table the track has no row in, or a path with no field, warns and changes nothing. A track code that already has a row (`bahrain24`) keeps it, and `table_overrides` apply to that row.
 - Keep every path in the package inside the package.
 
 A build leaves out a package with neither `copy_from_track` nor `copy_slot`, or with a `manifest.json` that doesn't read, and builds the rest of the profile. It warns:
@@ -130,13 +146,29 @@ Menus read `TrackNameData_0.title` and the other `TrackNameData_0` fields on the
 { "path": "TrackNameData_0.title", "value": "lng_track_jpn_gp_title_short" }
 ```
 
-To give the track a name of its own, with new keys and strings, ship it in a data addon with `track.add`, `lang.set` and `db.set` ([A track with its own name](/reference/data/track-names)).
+To give the track names of its own, list them under `names` in the manifest. Each key is a `TrackNameData_0` field: `title`, `country_name`, `circuit`, `city_name`, `city_name_short`, `gp_long_name`, `gp_long_name_multiline`, `gp_long_name_multiline_previous`, `gp_short_name` or `acronym_name`. Its value is one text for every language, or an object of texts by language code that holds `eng`:
+
+```json
+"names": {
+  "title": "Test Ring",
+  "country_name": { "eng": "Germany", "ger": "Deutschland", "fre": "Allemagne" }
+}
+```
+
+- Each field gets a language key of the track's own, `lng_swofty_track_<code>_<field>` (`lng_swofty_track_testring_title`), and the cloned `TrackData` row in every dataset points that field at it, over an `activation.overrides` entry for the same field. Fields `names` leaves out keep the base track's names, or your overrides.
+- The key gets a string in each of the game's languages (`bra`, `dut`, `eng`, `fre`, `ger`, `ita`, `jap`, `mex`, `pol`, `spa`, `zhs`) and in any other code you name. A language without a text of its own gets the English one.
+- The strings are `lang.default`s: an addon's `lang.set` for the same key and language wins, whatever the load order.
+- The build prints `testring: 2 own name(s) from its manifest in 22 language string(s)`.
+- A field that is no `TrackNameData_0` field, a name without an English text, or a language code with anything but lowercase letters makes the manifest invalid, and the build leaves the track out.
+- Without the in-game loader the strings can't reach the game: the build warns, and the track shows its base track's names.
+
+A data addon with `track.add`, `lang.set` and `db.set` can still name the track itself ([A track with its own name](/reference/data/track-names)).
 
 ## Using the package elsewhere
 
 The package is the EGO GameDatabases Editor format, so the same zip also installs with the editor. `copy_slot` needs editor 1.6.1 or later. Neither way replaces a stock track: `copy_slot` adds a new track id, and a package with the track code `bahrain24` fills the game's empty `bahrain24` slot.
 
-The editor adds no text, so a new language key such as `lng_my_track_title` shows no name there. For a package that shows a name in both, set `TrackNameData_0.title` to a stock key, such as the base track's own.
+The editor adds no text, so a new language key such as `lng_my_track_title` shows no name there. For a package that shows a name in both, set `TrackNameData_0.title` to a stock key, such as the base track's own, in `activation.overrides`, and the track's own name in `names`: the editor reads the override, and Swofty's `names` wins over it.
 
 ## Racing line and other binary XML
 
@@ -176,6 +208,36 @@ The build names the first line that breaks a rule and counts the rest:
 ```text
 Test Ring would crash F1 25 when a session on it starts: the game can't load its AI data, because corner start 12 starts at gate 0, the first gate of the lap, where no corner can start. Ask the track's author to fix it. Turn Test Ring off in this profile, and set any race weekend that uses it back to another track.
 ```
+
+## Limits the build warns about
+
+Some limits of F1 25 come from reading the game's code rather than from a crash seen in game, or matter only for some players. The build doesn't stop on them. It warns, names the track and says what to change, and builds the track as it is. A track within every limit gets no warning.
+
+- **Waypoints per AI gate.** The game reads at most 9 waypoints per gate of the racing line, one of each type from `left_racing_limit` to `right_run_off`, with ids 0 to 8 in that order. Fewer are fine: the game fills in the missing ones. A gate with more waypoints, an id past 8, ids out of order or another type stops the game loading the AI data there:
+
+  ```text
+  testring: Test Ring's AI racing line has more waypoints than F1 25 reads: gate 3 has 10 waypoints. The game reads at most 9 waypoints per gate, one of each type from left_racing_limit to right_run_off, with ids 0 to 8 in that order, and stops loading the AI data at a gate with others, so a session on Test Ring can crash as it loads. Ask the track's author to fix it.
+  ```
+- **Marshal light zones.** The game copies every `marshal_light_zone` of the track markup into a list of 21 in its UDP telemetry session data, so zones past 21 overwrite the session fields after that list, which telemetry apps then read wrong:
+
+  ```text
+  testring: Test Ring has 22 marshal light zones (marshal_light_zone in its track markup), and F1 25 copies them all into a list of 21 in its UDP telemetry session data, so the zones past 21 overwrite the session fields after that list. Ask the track's author to merge neighbouring zones into 21 or fewer.
+  ```
+
+The build measures the lap along the racing line's `track` route, from gate to gate, and compares it with the `length_metres` of the base track's `tracks.Track` row. Two values a track takes from its base don't scale with the lap:
+
+- **ERS harvest limit.** A rule of thumb, not a game limit: a lap needs about 1.69 MJ of harvest per km, and never less than 7.5 MJ. The build warns when the manifest's `ers.HarvestLimitMGUK` is below that, or when the manifest gives none and the lap is at least 1.5 times the base track's, so the cars keep the base track's limit ([ERS](/reference/installing-tracks#ers)):
+
+  ```text
+  testring: Test Ring's lap is 25.38 km, 5.2 times imola's 4.91 km, and its manifest sets no ers.HarvestLimitMGUK, so the cars keep imola's harvest limit. A rule of thumb, not a game limit: a lap needs about 1.69 MJ of harvest per km, and never less than 7.5 MJ; set it to 42.89 MJ or more.
+  ```
+- **AI difficulty lap times.** The cloned track row keeps the `ai_track_difficulties` lap times of the track it is cloned from (`copy_slot`, else `copy_from_track`). When the lap is at least 1.5 times that track's and no `track_overrides` path sets an `ai_track_difficulties.<vehicle package>.time`, the build warns:
+
+  ```text
+  testring: Test Ring's lap is 25.38 km, 4.7 times bahrain's 5.41 km, but its manifest's track_overrides set no ai_track_difficulties times, so the AI difficulty levels are matched to bahrain's lap times. Set ai_track_difficulties.<vehicle package>.time in track_overrides to this track's lap times.
+  ```
+
+More than 256 AI markers on one channel of a lane, which a very long track can reach, no longer crash the game: the in-game core's AI marker cap guard handles them, so the build doesn't check for them.
 
 ## Check the build
 

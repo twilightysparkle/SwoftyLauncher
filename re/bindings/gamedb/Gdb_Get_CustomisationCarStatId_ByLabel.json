@@ -39,11 +39,41 @@
   "made_on_target": "0x1413ff540",
   "twin": "made on steam-26566308; the target 0x1413ff540 is KB 0x1413fef00: Ne_CrowdPlugin_FindZoneIndex (0x13f3f30) and Ne_StdMap_At_141403b30 (0x1404170) on either side both sit 0x640 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Gdb_Get_CustomisationCarStatId_ByLabel",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x1413fef00 matched on Steam 26566308 at 0x1413ff540;xref:0x143875504",
+   "notes": "gh:Swofty-Developments The label selects a customisation_car_group in customisation.customisation_cars. The result payload yields a 32-bit stat or the zero default."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1413ff540",
+    "target": "0x1413ff540"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "2df07f7a24360a4f6c849126527bea18abb3511000fc52c63db806c0bbfb0248"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

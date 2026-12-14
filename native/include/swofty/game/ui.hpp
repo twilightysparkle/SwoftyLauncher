@@ -73,6 +73,8 @@ inline constexpr fn<"Ui_Init_CarDriverTeamSelectors", Ui_Init_CarDriverTeamSelec
 inline constexpr address<"Ui_Init_TeamHqMyTeamTabData"> Ui_Init_TeamHqMyTeamTabData{}; // L2 experimental
 inline constexpr address<"Ui_Init_TeamHqTabButtonData_B"> Ui_Init_TeamHqTabButtonData_B{}; // L2 experimental
 inline constexpr address<"Ui_Link_ResearchRegistryNode"> Ui_Link_ResearchRegistryNode{}; // L2 experimental
+using Ui_Mark_ElementAndAncestors_Flag170_t = void(void *elem);
+inline constexpr fn<"Ui_Mark_ElementAndAncestors_Flag170", Ui_Mark_ElementAndAncestors_Flag170_t> Ui_Mark_ElementAndAncestors_Flag170{}; // L2 experimental
 inline constexpr address<"Ui_MyTeamButtonDivider_Init"> Ui_MyTeamButtonDivider_Init{}; // L2 experimental
 inline constexpr address<"Ui_MyTeamCareerTabDevelopment_Init"> Ui_MyTeamCareerTabDevelopment_Init{}; // L2 experimental
 inline constexpr address<"Ui_MyTeamCareerTabResearch_Init"> Ui_MyTeamCareerTabResearch_Init{}; // L2 experimental
@@ -166,6 +168,8 @@ inline constexpr address<"Ui_Update_RnDDepartmentNames"> Ui_Update_RnDDepartment
 inline constexpr address<"Ui_Update_RnDDeptPropertyNodes"> Ui_Update_RnDDeptPropertyNodes{}; // L2 experimental
 using Ui_Video_FindResourceOrWarn_t = void *(void *self, void *video_ref);
 inline constexpr fn<"Ui_Video_FindResourceOrWarn", Ui_Video_FindResourceOrWarn_t> Ui_Video_FindResourceOrWarn{}; // L2 experimental
+using Ui_Walk_ElementSubtree_InvokeSlot35_t = void(void *element, void *arg, uint8_t force);
+inline constexpr fn<"Ui_Walk_ElementSubtree_InvokeSlot35", Ui_Walk_ElementSubtree_InvokeSlot35_t> Ui_Walk_ElementSubtree_InvokeSlot35{}; // L2 experimental
 inline constexpr site<"site_Ui_F1CsMinimapCarMarker_VehicleCount"> site_Ui_F1CsMinimapCarMarker_VehicleCount{}; // L2 experimental
 inline constexpr site<"site_Ui_F1CsMinimapCarMarker_VehicleSlot"> site_Ui_F1CsMinimapCarMarker_VehicleSlot{}; // L2 experimental
 

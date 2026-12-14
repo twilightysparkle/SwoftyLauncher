@@ -2,6 +2,7 @@
 // Built and run by native/test/run_tests.sh room_cover.
 
 #include "core/hud/room_cover_logic.hpp"
+#include "core/services/session_message.hpp"
 
 #include <cstdio>
 
@@ -18,6 +19,27 @@ static void expect(bool ok, const char *what)
 
 int main()
 {
+    {
+        int queued = 0, revealed = 0;
+        auto offer = [&](const char *id) {
+            return session_message::offer(
+                id,
+                [&] {
+                    ++queued;
+                    return true;
+                },
+                [&] { ++revealed; });
+        };
+        expect(!offer("online_services_generic_exception_online_with_code") &&
+                   !offer("online_services_generic_exception_offline") && !offer(nullptr) && queued == 0 && revealed == 2,
+               "the game keeps service dialogs and no response context reaches the room queue");
+        expect(offer("multiplayer_lan_msg") && offer("swofty_message") && queued == 2 && revealed == 2,
+               "ordinary room prompts still reach the listener");
+        expect(!session_message::offer(
+                   "other", [] { return false; }, [&] { ++revealed; }) &&
+                   revealed == 2,
+               "an unclaimed prompt stays with the game");
+    }
     rc::Event ev;
     {
         rc::Cover c;

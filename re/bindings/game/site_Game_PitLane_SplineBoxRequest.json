@@ -42,11 +42,41 @@
   "made_on_target": "0x1434c12bb",
   "twin": "made on steam-26566308; the target 0x1434c12bb is KB 0x1434bed3b: Game_PitLane_MoveDownSpline (0x34c0ec0) and Game_PitLane_VehicleExiting (0x34c1f00) on either side both sit 0x2580 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "global",
+   "item": "site_Game_PitLane_SplineBoxRequest",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:independent Steam 26566308 instruction and data-flow review 0x1434c0ec0 at 0x1434c12bb;xref:0x1434c12e1",
+   "notes": "gh:Swofty-Developments Spline branch tests the slot 12 request and reads the two cached axes after the helper using the scaled index."
+  }
+ ],
  "proofs": [
   {
    "by": "UnorthodoxStoneND",
    "date": "2026-12-01",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1434c12bb",
+    "target": "0x1434c12bb"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "8f787964aac807b9b2174255107c9150757ad5111e57bc5994f6a7ef482a611c"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

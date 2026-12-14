@@ -11,7 +11,7 @@ const PANEL_SHARE: f32 = 0.38;
 pub(super) const TWO_COLUMNS: f32 = 560.;
 
 /// The side panel's width on a page `content` wide: a share of it, so big windows give settings the room.
-pub(super) fn panel_width(content: f32) -> f32 {
+pub(crate) fn panel_width(content: f32) -> f32 {
     (content * PANEL_SHARE).clamp(DETAIL_W, PANEL_MAX)
 }
 

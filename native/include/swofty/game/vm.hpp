@@ -41,6 +41,8 @@ inline constexpr address<"Vm_Get_VirtualHelpPromptVisible"> Vm_Get_VirtualHelpPr
 inline constexpr address<"Vm_Holder_SetCStr"> Vm_Holder_SetCStr{}; // L2 experimental
 using Vm_Init_UpgradeLoadoutSlot_t = void *(void *self);
 inline constexpr fn<"Vm_Init_UpgradeLoadoutSlot", Vm_Init_UpgradeLoadoutSlot_t> Vm_Init_UpgradeLoadoutSlot{}; // L2 experimental
+using Vm_Invoke_IndexedVfunc1B8_UntilZero_t = void(void *obj);
+inline constexpr fn<"Vm_Invoke_IndexedVfunc1B8_UntilZero", Vm_Invoke_IndexedVfunc1B8_UntilZero_t> Vm_Invoke_IndexedVfunc1B8_UntilZero{}; // L2 experimental
 using Vm_List_AppendChild_t = void **(void *list);
 inline constexpr fn<"Vm_List_AppendChild", Vm_List_AppendChild_t> Vm_List_AppendChild{}; // L2 experimental
 inline constexpr address<"Vm_MyTeamCorporateDriverCard_ReleaseNodes"> Vm_MyTeamCorporateDriverCard_ReleaseNodes{}; // L2 experimental
@@ -54,11 +56,33 @@ inline constexpr address<"Vm_MyTeamWorkforce_Bind"> Vm_MyTeamWorkforce_Bind{}; /
 inline constexpr address<"Vm_NodeSet_Bool"> Vm_NodeSet_Bool{}; // L2 experimental
 using Vm_Node_Clear_t = bool(void *unused, void *node);
 inline constexpr fn<"Vm_Node_Clear", Vm_Node_Clear_t> Vm_Node_Clear{}; // L2 experimental
+using Vm_Node_RemoveAllChildren_t = bool(void *node);
+inline constexpr fn<"Vm_Node_RemoveAllChildren", Vm_Node_RemoveAllChildren_t> Vm_Node_RemoveAllChildren{}; // L2 experimental
 using Vm_NotificationButton_BuildNameCommand_t = void *(void *out, void *src, void *a3, void *a4);
 inline constexpr fn<"Vm_NotificationButton_BuildNameCommand", Vm_NotificationButton_BuildNameCommand_t> Vm_NotificationButton_BuildNameCommand{}; // L2 experimental
 using Vm_Raise_NodeEvent_WithArgPairs_t = void(void *el, uint32_t *eventId, void *key1, void *val1, void *key2, void *val2);
 inline constexpr fn<"Vm_Raise_NodeEvent_WithArgPairs", Vm_Raise_NodeEvent_WithArgPairs_t> Vm_Raise_NodeEvent_WithArgPairs{}; // L2 experimental
 inline constexpr address<"Vm_Register_CustomisationAndMenuViewModelTypes"> Vm_Register_CustomisationAndMenuViewModelTypes{}; // L2 experimental
+using Vm_Register_TypeHandler_14437db80_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_14437db80", Vm_Register_TypeHandler_14437db80_t> Vm_Register_TypeHandler_14437db80{}; // L2 experimental
+using Vm_Register_TypeHandler_14437e700_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_14437e700", Vm_Register_TypeHandler_14437e700_t> Vm_Register_TypeHandler_14437e700{}; // L2 experimental
+using Vm_Register_TypeHandler_14437eb20_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_14437eb20", Vm_Register_TypeHandler_14437eb20_t> Vm_Register_TypeHandler_14437eb20{}; // L2 experimental
+using Vm_Register_TypeHandler_14437ef40_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_14437ef40", Vm_Register_TypeHandler_14437ef40_t> Vm_Register_TypeHandler_14437ef40{}; // L2 experimental
+using Vm_Register_TypeHandler_14437f220_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_14437f220", Vm_Register_TypeHandler_14437f220_t> Vm_Register_TypeHandler_14437f220{}; // L2 experimental
+using Vm_Register_TypeHandler_14437f500_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_14437f500", Vm_Register_TypeHandler_14437f500_t> Vm_Register_TypeHandler_14437f500{}; // L2 experimental
+using Vm_Register_TypeHandler_14437fb30_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_14437fb30", Vm_Register_TypeHandler_14437fb30_t> Vm_Register_TypeHandler_14437fb30{}; // L2 experimental
+using Vm_Register_TypeHandler_14437fe10_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_14437fe10", Vm_Register_TypeHandler_14437fe10_t> Vm_Register_TypeHandler_14437fe10{}; // L2 experimental
+using Vm_Register_TypeHandler_1443800f0_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_1443800f0", Vm_Register_TypeHandler_1443800f0_t> Vm_Register_TypeHandler_1443800f0{}; // L2 experimental
+using Vm_Register_TypeHandler_1443803d0_t = uint64_t(void *registry, void *context);
+inline constexpr fn<"Vm_Register_TypeHandler_1443803d0", Vm_Register_TypeHandler_1443803d0_t> Vm_Register_TypeHandler_1443803d0{}; // L2 experimental
 using Vm_Release_FinanceTabNodes_t = void(void *self);
 inline constexpr fn<"Vm_Release_FinanceTabNodes", Vm_Release_FinanceTabNodes_t> Vm_Release_FinanceTabNodes{}; // L2 experimental
 using Vm_Release_Node_t = void(void *registry, void *node);

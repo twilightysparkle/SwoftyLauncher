@@ -88,9 +88,16 @@ fn dispatch(store: &Store, cli: Cli) -> Result<ExitCode> {
         named_profile: cli.profile,
         game: swofty_core::games::def(cli.game),
     };
-    if invocation.game.addons.is_some() && !cli.command.for_every_game() {
+    if invocation.game.info.game != swofty_core::game::GameId::F1_25
+        && !cli.command.for_every_game()
+        && !cli.command.for_game(invocation.game)
+    {
+        let commands = match invocation.game.build {
+            Some(_) => "addons, play, build, restore, career or games",
+            None => "addons, levels, play, games or run (its Steam launch option)",
+        };
         anyhow::bail!(
-            "this command is for F1 25; for {} use addons, levels, play, games or run (its Steam launch option)",
+            "this command is for F1 25; for {} use {commands}",
             invocation.game.info.name
         );
     }
@@ -110,6 +117,18 @@ impl Command {
                 | Command::Run(_)
                 | Command::UsageSession(_)
         )
+    }
+}
+
+impl Command {
+    /// Whether the command works for `game`, a game other than F1 25: `build` and `restore` for a game that builds
+    /// its addons into its own folder, and `career` for F1 Manager 2024.
+    fn for_game(&self, game: &swofty_core::games::GameDef) -> bool {
+        match self {
+            Command::Build(_) | Command::Restore(_) => game.build.is_some(),
+            Command::Career(_) => game.info.game == swofty_core::game::GameId::F1Manager24,
+            _ => false,
+        }
     }
 }
 
@@ -135,6 +154,7 @@ impl Execute for Command {
             Command::Games(args) => args.execute(invocation),
             Command::Play(args) => args.execute(invocation),
             Command::Levels(cmd) => cmd.execute(invocation),
+            Command::Career(cmd) => cmd.execute(invocation),
             Command::Saves(cmd) => cmd.execute(invocation),
             Command::Laps(cmd) => cmd.execute(invocation),
             Command::Steam(args) => args.execute(invocation),

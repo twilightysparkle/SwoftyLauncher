@@ -440,6 +440,19 @@ impl Pipeline<'_, '_> {
                             _ => {}
                         }
                     }
+                    for (i, (rel, text)) in placed.generated.iter().enumerate() {
+                        let src = built.overlay.join(format!("registry-generated-{i}.json"));
+                        std::fs::write(&src, text).map_err(io_err(&src))?;
+                        if built.plan.loader.insert(rel.clone(), src).is_some() {
+                            return Err(Error::Other(format!("{rel} is placed twice")));
+                        }
+                    }
+                    if !placed.generated.is_empty() {
+                        built.lines.push(format!(
+                            "ers: {} car.profile file(s) for the tracks' deploy limits (DeployLimitMGUK)",
+                            placed.generated.len()
+                        ));
+                    }
                     let data: usize = placed.index.addons.iter().map(|a| a.data.len()).sum();
                     let named: usize = placed
                         .index

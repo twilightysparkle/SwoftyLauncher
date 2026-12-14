@@ -1,18 +1,25 @@
 //! Every game the launcher knows, as a [`GameDef`]: its identity from `swofty_addon::game` and the
 //! services it has. A game has a capability when it has the service behind it.
 
+pub mod core_dir;
+mod core_options;
 pub mod detect;
 pub mod f1_25;
+pub mod f1_manager_24;
+pub mod heroic;
 pub mod overcooked_2;
+pub mod store;
 
 #[cfg(test)]
 mod tests;
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use swofty_addon::game::{GameId, GameInfo, Support};
 use swofty_addon::manifest::Kind;
 
+pub use core_options::{CoreOption, State as CoreOptionState};
 pub use detect::{Detect, Found, Probe};
 
 /// Builds a profile for the game. Methods arrive when the build pipeline is split by game.
@@ -24,6 +31,14 @@ pub trait Build: Sync {
         _m: &mut crate::manifest::AddonManifest,
     ) -> swofty_addon::Result<()> {
         Ok(())
+    }
+
+    /// Builds what Play places for the copy in `game_dir` with the addons on in `root`, in the data folder, without
+    /// changing the copy or starting the game; gives a line for each thing built or left out.
+    fn build(&self, _root: &Path, _game_dir: &Path) -> crate::Result<Vec<String>> {
+        Err(crate::Error::Other(
+            "this game builds through its profiles".into(),
+        ))
     }
 }
 
@@ -64,6 +79,82 @@ pub enum Setup {
     /// works. Steam keeps its settings in memory, so it closes while the option is set and, when `restarts`, opens
     /// again after.
     SteamLaunchOption { restarts: bool },
+    /// The addon files Play keeps between sessions (`files` of them) where the game loads mods from, so a start
+    /// from the game's store has the addons too: in the game folder, or, `outside`, in the game's own folder of
+    /// the player's app data. Taking them out is a restore; the next Play or addon change puts them back.
+    KeptFiles { files: usize, outside: bool },
+}
+
+/// A career that Play with the addons on now would leave with a weekend that can't load: its race is in a track slot
+/// that only an addon fills, and no addon on fills it. The launcher asks the player before it starts the game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CareerAtRisk {
+    /// The career's manager and save, such as `Alex Smith (save1)`.
+    pub career: String,
+    pub save: PathBuf,
+    /// The track slot, by key.
+    pub slot: String,
+    /// The track it races there, as the installed addon that has it names it.
+    pub track: Option<String>,
+    /// That addon, which is off, by id and name.
+    pub addon: Option<(String, String)>,
+    /// The round of this season it races there next; none when only the seasons to come do.
+    pub round: Option<i64>,
+    /// The game's date of that round, `YYYY-MM-DD`.
+    pub date: Option<String>,
+    /// Its races there that haven't finished, by the game's race id: what a swap back to a stock track changes.
+    pub races: Vec<i64>,
+    /// The stock track [`Launch::put_back`] puts on that round, by name; none when no round of this season can change.
+    pub back: Option<String>,
+}
+
+/// A track an old career's rounds can move to, by the id the track's addon has now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlotChoice {
+    pub to: i64,
+    pub name: String,
+    /// Its addon is on, so a career can play it.
+    pub on: bool,
+}
+
+/// A career with rounds in a track slot a track addon of the old kind used (Sochi 16, Paul Ricard 8), where the addon now
+/// has an id of its own. Play moves it after a backup; with more than one `choices` the player says which track those
+/// rounds were, once per career, and [`Launch::migrate_careers`] takes the answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CareerMigration {
+    /// The career's id, which the answer names: its saves (autosave and save1 alike) share it.
+    pub key: String,
+    /// The manager's name.
+    pub career: String,
+    pub saves: Vec<PathBuf>,
+    pub slot: i64,
+    /// The stock track the slot is, such as "Paul Ricard".
+    pub slot_name: String,
+    /// The unfinished and finished rounds of those saves at the slot, by the game's race id.
+    pub races: Vec<i64>,
+    pub choices: Vec<SlotChoice>,
+}
+
+impl CareerAtRisk {
+    /// The line for the log about this career.
+    pub fn line(&self) -> String {
+        f1_manager_24::tracks::careers::line(self)
+    }
+}
+
+impl CareerMigration {
+    /// The line for the log when the player is asked which track the rounds were.
+    pub fn asking_line(&self) -> String {
+        format!(
+            "asking which track {}'s {} rounds were",
+            self.career, self.slot_name
+        )
+    }
+
+    /// More than one installed addon that is on had the slot: the player is asked.
+    pub fn ask(&self) -> bool {
+        self.choices.iter().filter(|c| c.on).count() > 1
+    }
 }
 
 /// A program for the caller to run in its own place: what Steam's launch option turns Steam's launch into.
@@ -115,6 +206,65 @@ pub trait Launch: Sync {
         Ok(())
     }
 
+    /// The careers Play with the addons on in `root` now would leave with a weekend that can't load; the launcher
+    /// asks about them before it starts the game.
+    fn careers_at_risk(&self, _root: &Path) -> Vec<CareerAtRisk> {
+        Vec::new()
+    }
+
+    /// The newest career save of the copy in `game_dir` when it names tracks with an id of their own that this copy
+    /// can't load, which crashes the game at start; the F1 Manager page offers to move it aside.
+    fn career_unloadable(&self, _root: &Path, _game_dir: &Path) -> Option<UnloadableCareer> {
+        None
+    }
+
+    /// The installed addons whose tracks the copy in `game_dir` can't take, which need the Steam copy.
+    fn needs_steam_copy(&self, _root: &Path, _game_dir: &Path) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Whether the copy in `game_dir` can't take a track with an id of its own.
+    fn own_ids_unavailable(&self, _game_dir: &Path) -> bool {
+        false
+    }
+
+    /// A line for Settings when the launcher places no native files in the copy in `game_dir`, saying why.
+    fn native_note(&self, _game_dir: &Path) -> Option<String> {
+        None
+    }
+
+    /// Moves the career save `save` into the launcher's backups and out of the saves folder, saying where it went.
+    fn move_career_aside(&self, _root: &Path, _save: &Path) -> crate::Result<AsideCareer> {
+        Err(crate::Error::Other("this game has no careers to move".into()))
+    }
+
+    /// The careers moved aside that can still be put back, newest first.
+    fn careers_aside(&self, _root: &Path) -> Vec<AsideCareer> {
+        Vec::new()
+    }
+
+    /// Puts a career moved aside back in the saves folder.
+    fn restore_career_aside(&self, _root: &Path, _aside: &AsideCareer) -> crate::Result<String> {
+        Err(crate::Error::Other("this game has no careers to move".into()))
+    }
+
+    /// The careers with rounds in a free stock slot that an addon on now has at an id of its own.
+    fn careers_to_migrate(&self, _root: &Path) -> Vec<CareerMigration> {
+        Vec::new()
+    }
+
+    /// Moves those careers' rounds and records to the new ids, backing each save up first: the careers with one choice
+    /// (that addon on), and the others as `answers` (career key, slot, id) settles them. Gives a line for each.
+    fn migrate_careers(&self, _root: &Path, _answers: &[(String, i64, i64)]) -> crate::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    /// Puts [`CareerAtRisk::back`] on the rounds of this season `risk` races on a track that is off, in its save; the
+    /// save it replaces is kept in the backups.
+    fn put_back(&self, _root: &Path, _risk: &CareerAtRisk) -> crate::Result<()> {
+        Err(crate::Error::Other("this game has no careers to change".into()))
+    }
+
     /// The change Play made for the copy in `game_dir` that is still there and can be taken back.
     fn made_setup(&self, _root: &Path, _game_dir: &Path) -> Option<Setup> {
         None
@@ -144,9 +294,30 @@ pub trait Launch: Sync {
     }
 
     /// Takes out of the game folder what sessions of this data folder left there when the launcher or the game
-    /// died, once their game isn't running; gives a line for each thing done or left.
+    /// died, once their game isn't running, or, for a game whose Play keeps the addons in its folder, brings the
+    /// folder in line with the addons on; gives a line for each thing done or left.
     fn tidy(&self, _root: &Path) -> Vec<String> {
         Vec::new()
+    }
+
+    /// Whether a change to the addons is waiting for the game to close before [`Launch::tidy`] brings the game's files
+    /// in line with it.
+    fn waits_for_exit(&self, _root: &Path) -> bool {
+        false
+    }
+
+    /// The game a Play pressed at `since` gave up waiting for that started after all, to follow as if
+    /// [`Launch::start`] had found it.
+    fn follow(&self, _root: &Path, _game_dir: &Path, _since: std::time::SystemTime) -> Option<Started> {
+        None
+    }
+
+    /// Takes every file Play keeps in the game folder between sessions back out, for a game whose Play keeps them
+    /// there; they go back in at the next Play. Gives a line for each thing done or left.
+    fn restore(&self, _root: &Path) -> crate::Result<Vec<String>> {
+        Err(crate::Error::Other(
+            "this game's Play takes its files back out when the game closes".into(),
+        ))
     }
 }
 
@@ -167,6 +338,47 @@ pub struct Followed {
     /// The exe file name the game runs as, such as `Overcooked2.exe`.
     pub exe: String,
     probe: Option<crate::platform::process::ExitProbe>,
+    relaunch: Option<Relaunch>,
+}
+
+/// A game its store may start again after it exits (the Epic Games Launcher does for a game started without its
+/// sign-in): followed by its exe name, so a new process of the game keeps the session going, and for `grace` after
+/// the last one is gone.
+#[derive(Debug)]
+pub struct Relaunch {
+    pub grace: std::time::Duration,
+    /// Called with what is left of the grace while no process of the game runs.
+    pub gap: fn(std::time::Duration),
+    seen: std::sync::Mutex<std::time::Instant>,
+}
+
+impl Relaunch {
+    pub fn new(grace: std::time::Duration, gap: fn(std::time::Duration)) -> Self {
+        Self {
+            grace,
+            gap,
+            seen: std::sync::Mutex::new(std::time::Instant::now()),
+        }
+    }
+
+    fn seen(&self, now: std::time::Instant, alive: bool) -> bool {
+        let mut seen = self
+            .seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if alive {
+            *seen = now;
+            return true;
+        }
+        let gone = now.saturating_duration_since(*seen);
+        match self.grace.checked_sub(gone) {
+            Some(left) if !left.is_zero() => {
+                (self.gap)(left);
+                true
+            }
+            _ => false,
+        }
+    }
 }
 
 impl Followed {
@@ -175,11 +387,28 @@ impl Followed {
             pid,
             exe: exe.to_owned(),
             probe: crate::platform::process::ExitProbe::open(pid).ok(),
+            relaunch: None,
         }
     }
 
+    pub fn relaunching(mut self, relaunch: Relaunch) -> Self {
+        self.relaunch = Some(relaunch);
+        self
+    }
+
     pub fn running(&self) -> bool {
-        crate::platform::process::running_named(&self.exe).contains(&self.pid)
+        self.running_among(
+            &crate::platform::process::running_named(&self.exe),
+            std::time::Instant::now(),
+        )
+    }
+
+    /// Whether the game still runs given the pids of every process named like it, listed at `now`.
+    pub fn running_among(&self, listed: &[u32], now: std::time::Instant) -> bool {
+        match &self.relaunch {
+            None => listed.contains(&self.pid),
+            Some(r) => r.seen(now, !listed.is_empty()),
+        }
     }
 }
 
@@ -281,6 +510,27 @@ pub struct Started {
     pub placed: Vec<PathBuf>,
     /// The record of [`Started::placed`] kept until they are out, so a later start can finish the job.
     pub record: Option<PathBuf>,
+    /// What the start keeps up while the game runs, such as F1 Manager 2024's options bridge; it stops with the start.
+    pub serving: Option<Serving>,
+}
+
+/// Something a start keeps up while its game runs, stopped when dropped.
+pub struct Serving {
+    _kept: Box<dyn std::any::Any + Send>,
+}
+
+impl Serving {
+    pub fn new(kept: impl std::any::Any + Send) -> Self {
+        Self {
+            _kept: Box::new(kept),
+        }
+    }
+}
+
+impl std::fmt::Debug for Serving {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Serving")
+    }
 }
 
 impl Started {
@@ -361,6 +611,36 @@ pub struct Installed {
     pub icon: Option<PathBuf>,
     /// It adds content custom levels use, so a level can list it.
     pub level_content: bool,
+    /// Why it isn't ready to play, though it is whole ([`store::Shelved::not_ready`]).
+    pub not_ready: Vec<NotReady>,
+    /// The native capabilities it asks for (F1 Manager 2024's Swofty Std native), shown like a permission.
+    pub native: Vec<String>,
+}
+
+/// A career save naming tracks the copy can't load.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnloadableCareer {
+    pub save: PathBuf,
+    pub career: String,
+    /// The tracks, each as `Name (id)`.
+    pub tracks: Vec<String>,
+}
+
+/// A career save moved into the launcher's backups, which can be put back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AsideCareer {
+    pub backup: PathBuf,
+    pub original: PathBuf,
+    pub career: String,
+}
+
+/// Why the Library shows an installed addon as not ready to play.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotReady {
+    /// Its track takes the place of the game's own track in this slot (by key) in every career.
+    StockTrack(String),
+    /// Its track has this id of its own, past the game's tracks, which this launcher doesn't add to the game yet.
+    NewTrackId(u32),
 }
 
 /// An installed addon folder the store can't read, with why.
@@ -370,11 +650,82 @@ pub struct Unreadable {
     pub reason: String,
 }
 
-/// What a game's own addon store holds, addons in name order.
+/// A save whose career type comes from an addon that is off or not installed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CareerWarning {
+    /// The save's name.
+    pub save: String,
+    /// The career type's name, such as `2021 Season`.
+    pub career: String,
+    pub addon: String,
+    /// What the Library calls the addon; its id when it isn't installed.
+    pub addon_name: String,
+    pub installed: bool,
+}
+
+/// A career type an installed addon adds, with the saves of that type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddonCareer {
+    /// `<addon id>/<key>`.
+    pub id: String,
+    pub name: String,
+    pub year: Option<i64>,
+    pub saves: Vec<String>,
+}
+
+/// The career types of a game's saves and addons.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Careers {
+    pub warnings: Vec<CareerWarning>,
+    /// The career types each installed addon adds, by addon id.
+    pub of_addon: std::collections::BTreeMap<String, Vec<AddonCareer>>,
+}
+
+/// What a game's own addon store holds, addons in name order, and the conflicts between them its last build found.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Listing {
     pub addons: Vec<Installed>,
     pub unreadable: Vec<Unreadable>,
+    pub conflicts: Vec<Conflict>,
+}
+
+/// A target that several addons claim and only one can have, as a build resolved it: one `track` per slot, one
+/// `ui.element` replacer per element, one file per path. The addons that lose show it on their pages, where the
+/// player can pick the one that wins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Conflict {
+    pub registry: String,
+    /// What the addons claim in the registry: a slot, an element, a path.
+    pub target: String,
+    /// The addons that claim it, in load order.
+    pub addons: Vec<String>,
+    /// The addon that has it.
+    pub winner: String,
+    pub by: Won,
+}
+
+/// Why the winner of a [`Conflict`] has the target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Won {
+    /// The player picked it.
+    Pick,
+    /// Its record has the higher `priority`.
+    Priority,
+    /// It loads later.
+    LoadOrder,
+}
+
+impl Conflict {
+    /// The name the player's pick for it is kept under: `<registry>/<target>`.
+    pub fn key(&self) -> String {
+        format!("{}/{}", self.registry, self.target)
+    }
+
+    /// Whether `addon` claims the target and another addon has it.
+    pub fn lost_by(&self, addon: &str) -> bool {
+        self.winner != addon && self.addons.iter().any(|a| a == addon)
+    }
 }
 
 /// The addons of a game that keeps them in its own store under `<data>/games/<id>/`, apart from F1 25's
@@ -382,6 +733,12 @@ pub struct Listing {
 pub trait Addons: Sync {
     /// The game's folder in the data folder `root`.
     fn dir(&self, root: &Path) -> PathBuf;
+    /// Whether the running game reads the installed addons from their folders here (its assemblies and the files
+    /// they load), so an update has to wait for it to close. A game Play gives copies of the addons' files to
+    /// keeps playing those while the store changes.
+    fn loads_in_place(&self) -> bool {
+        false
+    }
     /// The folder the addons are installed in.
     fn addons_dir(&self, root: &Path) -> PathBuf;
     fn list(&self, root: &Path) -> Listing;
@@ -389,6 +746,24 @@ pub trait Addons: Sync {
     fn install(&self, root: &Path, src: &Path) -> Vec<crate::Result<Installed>>;
     fn set_enabled(&self, root: &Path, id: &str, on: bool) -> crate::Result<()>;
     fn uninstall(&self, root: &Path, id: &str) -> crate::Result<()>;
+
+    /// The vanilla profile, then the game's own addon profiles by name.
+    fn profile_names(&self, root: &Path) -> crate::Result<Vec<String>>;
+    fn active_profile(&self, root: &Path) -> String;
+    /// The profile `name`: its addons in load order, on or off, and their option values.
+    fn profile(&self, root: &Path, name: &str) -> crate::Result<crate::profile::Profile>;
+    /// Writes the active profile's load order and the addons it has on.
+    fn save_profile(&self, root: &Path, p: &crate::profile::Profile) -> crate::Result<()>;
+    /// Makes `to` the active profile; the game's files follow at the next apply.
+    fn switch_profile(&self, root: &Path, to: &str) -> crate::Result<()>;
+    /// Makes the profile `name`, a copy of `from` or with no addon on.
+    fn create_profile(&self, root: &Path, name: &str, from: Option<&str>) -> crate::Result<()>;
+    fn rename_profile(&self, root: &Path, from: &str, to: &str) -> crate::Result<()>;
+    fn plan_profile_deletion(&self, root: &Path, name: &str) -> crate::Result<crate::store::ProfileDeletion>;
+    fn delete_profile(&self, root: &Path, name: &str) -> crate::Result<crate::store::ProfileDeletion>;
+    /// The Library's folders for the game's addons.
+    fn folders(&self, root: &Path) -> crate::profile::folders::Folders;
+    fn save_folders(&self, root: &Path, folders: &crate::profile::folders::Folders) -> crate::Result<()>;
     /// The Addon Browser's catalog for the game.
     fn feed(&self, root: &Path) -> crate::catalog::Feed;
     /// Downloads `v` of `addon` from the catalog, checks it and installs it.
@@ -399,11 +774,78 @@ pub trait Addons: Sync {
         v: &crate::catalog::Version,
         progress: &dyn Fn(crate::catalog::requires::Event),
     ) -> crate::Result<Vec<crate::manifest::AddonManifest>>;
+
+    /// Gives the conflict kept under `key` ([`Conflict::key`]) to `addon` from the next build on, or, with `None`,
+    /// leaves it to the build's own rule again.
+    fn pick(&self, _root: &Path, _key: &str, _addon: Option<&str>) -> crate::Result<()> {
+        Err(crate::Error::Other(
+            "this game's addons have no conflicts to pick in".into(),
+        ))
+    }
+
+    /// The options of the game's own core with the values the next build uses, which the launcher lists in the
+    /// game's Swofty card.
+    fn core_options(&self, _root: &Path) -> Vec<CoreOption> {
+        Vec::new()
+    }
+
+    /// Why Play would refuse the game's next build, such as the core missing a folder it needs, which the launcher
+    /// shows on the game's Swofty card.
+    fn core_problems(&self, _root: &Path) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The career types of the game's saves and addons, which the Library warns about and lists on the addon's page.
+    fn careers(&self, _root: &Path) -> Careers {
+        Careers::default()
+    }
+
+    /// Sets one of the core's options from the next build on.
+    fn set_core_option(&self, _root: &Path, id: &str, _value: serde_json::Value) -> crate::Result<()> {
+        Err(crate::Error::Other(format!(
+            "this game's core has no option {id}"
+        )))
+    }
+
+    /// The options of the installed addon `id` with the values the next build uses, which the launcher lists under
+    /// its row; none for an addon without options or a game whose addons have none.
+    fn addon_options(&self, _root: &Path, _id: &str) -> Vec<CoreOption> {
+        Vec::new()
+    }
+
+    /// Sets the option `key` of the addon `id` from the next build on.
+    fn set_addon_option(
+        &self,
+        _root: &Path,
+        id: &str,
+        key: &str,
+        _value: serde_json::Value,
+    ) -> crate::Result<()> {
+        Err(crate::Error::Other(format!("{id} has no option {key}")))
+    }
+}
+
+/// What Discover offers for a game's addons: the categories its addons can have, the platforms they are tested on,
+/// and whether any of them runs code. A game with no categories has a flat list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Discover {
+    pub categories: &'static [crate::manifest::Category],
+    pub platforms: &'static [crate::manifest::Platform],
+    pub code: bool,
+}
+
+impl Discover {
+    pub const NONE: Discover = Discover {
+        categories: &[],
+        platforms: &[],
+        code: false,
+    };
 }
 
 pub struct GameDef {
     pub info: &'static GameInfo,
     pub addon_kinds: &'static [Kind],
+    pub discover: Discover,
     pub online: bool,
     pub time_trial: bool,
     /// Custom levels the launcher lists, shares and plays, made in the game's own editor.
@@ -450,12 +892,20 @@ impl GameDef {
 
     /// The copy Play uses: the one picked in the game switcher while it is still found, else the first one found.
     pub fn play_copy(&self, config: &crate::session::Config) -> Option<Found> {
-        let found = self.find(&Probe::here(config));
-        detect::play_copy(&found, config.game_copies.get(self.info.id).map(PathBuf::as_path)).cloned()
+        self.play_copy_in(&Probe::here(config))
+    }
+
+    pub fn play_copy_in(&self, probe: &Probe<'_>) -> Option<Found> {
+        let found = self.find(probe);
+        detect::play_copy(
+            &found,
+            probe.config.game_copies.get(self.info.id).map(PathBuf::as_path),
+        )
+        .cloned()
     }
 }
 
-pub static ALL: [&GameDef; 2] = [&f1_25::DEF, &overcooked_2::DEF];
+pub static ALL: [&GameDef; 3] = [&f1_25::DEF, &overcooked_2::DEF, &f1_manager_24::DEF];
 
 pub fn def(game: GameId) -> &'static GameDef {
     ALL.iter()

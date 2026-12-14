@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/colour.json",
+  "title": "colour record data",
+  "description": "Sets a team slot's colours while the record applies: the record key is team.<TeamID> (the stock team slot, 1-10). The game takes these from static CSS variables per slot; the std sets the same variables inline on the page body, so every screen that shows the team (standings, tower, team select, results, fanfares) uses them, and removes them when the record stops applying, which brings the stock colours back.",
+  "type": "object",
+  "required": [
+    "primary"
+  ],
+  "properties": {
+    "primary": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "the team's main colour (--team<N>): stripes, tiles, row gradients, indicators"
+    },
+    "fanfare1": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "the main colour of the fanfare, championship and new-season screens (--team<N>-fanfare1); default primary"
+    },
+    "fanfare2": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "the accent colour of those screens (--team<N>-fanfare2); default fanfare1"
+    },
+    "when": {
+      "type": "object",
+      "description": "Applies the record only while one of the addon's own options matches: is (equal to the value) or not (different from it). Applied live as the player changes the option; a ui.element record that switches off brings the stock element back. career (a career type, see the career registry) can be used instead of or with option: the record then applies only while a career of that type is active.",
+      "properties": {
+        "option": {
+          "type": "string",
+          "minLength": 1,
+          "description": "an option key of the same addon"
+        },
+        "is": {
+          "description": "the record applies while the option equals this"
+        },
+        "not": {
+          "description": "the record applies while the option differs from this"
+        },
+        "career": {
+          "description": "a career type that the record applies in: a key of the same addon's career records, a full <addon id>/<key>, or a list of either (any of them). With option, both must hold.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "option"
+          ]
+        },
+        {
+          "required": [
+            "career"
+          ]
+        }
+      ],
+      "if": {
+        "required": [
+          "option"
+        ]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "required": [
+              "is"
+            ]
+          },
+          {
+            "required": [
+              "not"
+            ]
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "is": false,
+          "not": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "primary": "#F596C8",
+      "fanfare1": "#F596C8",
+      "fanfare2": "#FFFFFF",
+      "when": {
+        "career": "2020"
+      }
+    }
+  ]
+}

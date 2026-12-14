@@ -42,11 +42,41 @@
   "made_on_target": "0x1434bcd2d",
   "twin": "made on steam-26566308; the target 0x1434bcd2d is KB 0x1434ba7ad: Game_PitLane_UpdateMovement (0x34ba960) and Game_Pitlane_SetVehicleStatus (0x34beac0) on either side both sit 0x2580 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "global",
+   "item": "site_Game_PitLane_UpdateOtherBoxRequest",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:independent Steam 26566308 instruction and data-flow review 0x1434ba960 at 0x1434bcd2d;xref:0x1434bcd60",
+   "notes": "gh:Swofty-Developments Alternate request checks for absence before the helper, selects index 12 and blends a cached row after scaling by 144."
+  }
+ ],
  "proofs": [
   {
    "by": "UnorthodoxStoneND",
    "date": "2026-12-01",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1434bcd26",
+    "target": "0x1434bcd2d"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "9d1f85756c1cdf6eaaf1ee64b19965476778c591c4dd609edba8d0e4542f4e8e"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

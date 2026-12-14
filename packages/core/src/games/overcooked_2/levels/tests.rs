@@ -685,7 +685,7 @@ fn the_running_game_is_found_by_the_session_its_process_was_given() {
 }
 
 fn stored(id: &str, version: &str, enabled: bool, dir: &Path) -> crate::games::Installed {
-    crate::games::overcooked_2::addons::installed(&crate::games::overcooked_2::addons::Stored {
+    crate::games::store::installed(&crate::games::overcooked_2::addons::Stored {
         manifest: serde_json::from_value(serde_json::json!({
             "id": id,
             "name": id,

@@ -42,6 +42,11 @@ pub(crate) fn command(root: &Path, game: &GameDef, shelf: &dyn Addons, cmd: Addo
         }
         AddonsCommand::Verify { .. } => bail!("addons verify is for F1 25 addons"),
     }
+    if let Some(launch) = game.launch {
+        for line in launch.tidy(root) {
+            println!("{line}");
+        }
+    }
     Ok(())
 }
 

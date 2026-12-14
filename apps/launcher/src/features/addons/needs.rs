@@ -29,7 +29,7 @@ impl Shell {
             return Vec::new();
         }
         let order: HashMap<&str, usize> = self
-            .library
+            .lib()
             .profile
             .enabled()
             .enumerate()
@@ -43,7 +43,7 @@ impl Shell {
                     id: r.id.clone(),
                     kind,
                 };
-                let Some(dep) = self.library.addons.iter().find(|a| a.manifest.id == r.id) else {
+                let Some(dep) = self.lib().addons.iter().find(|a| a.manifest.id == r.id) else {
                     return Some(need(NeedKind::Missing));
                 };
                 if !dep.enabled {

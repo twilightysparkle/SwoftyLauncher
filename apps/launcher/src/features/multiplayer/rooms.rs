@@ -12,7 +12,7 @@ use crate::features::social::people::{Person, host_then_friends};
 use crate::shell::{Page, Shell};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::Tone;
-use crate::ui::{Pill, badge};
+use crate::ui::{EmptyPanel, Pill, RoomTile, badge, fit_columns};
 
 impl Shell {
     /// The Multiplayer page's main column: creating a room and joining one by its invite code, then the open
@@ -41,7 +41,12 @@ impl Shell {
             .when_some(error, |d, e| {
                 d.child(div().text_size(px(13.)).text_color(p.error).child(e))
             })
-            .child(v_flex().gap(px(8.)).child(head).child(self.room_list(p, cx)))
+            .child(
+                v_flex()
+                    .gap(px(8.))
+                    .child(head)
+                    .child(self.room_list(width, p, cx)),
+            )
             .into_any_element()
     }
 
@@ -128,7 +133,7 @@ impl Shell {
         )
     }
 
-    fn room_list(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn room_list(&self, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let lobby = &self.rooms.lobby;
         if let Some(why) = &self.rooms.refused {
             return div()
@@ -145,30 +150,21 @@ impl Shell {
                 Some(_) => tr("The room list didn't load. It tries again in a few seconds."),
                 None => tr("Create one, or join a private room with its invite code."),
             };
-            return list_note(IconName::Users, tr("No open rooms").to_owned(), body, p);
+            return EmptyPanel::new(IconName::Users, tr("No open rooms right now"))
+                .body(body)
+                .into_any_element();
         }
-        v_flex()
-            .rounded(px(6.))
-            .border_1()
-            .border_color(p.border)
-            .overflow_hidden()
-            .children(
-                lobby
-                    .rooms
-                    .iter()
-                    .enumerate()
-                    .map(|(i, r)| self.room_row(r, i == 0, p, cx)),
-            )
+        div()
+            .w_full()
+            .grid()
+            .grid_cols(fit_columns(width, 300., 3))
+            .gap(px(12.))
+            .children(lobby.rooms.iter().map(|r| self.room_tile(r, p, cx)))
             .into_any_element()
     }
 
-    pub(super) fn room_row(
-        &self,
-        room: &RoomSummary,
-        first: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// An open room as a tile of the list: its host or its players, its seats, its addons, and the way in.
+    fn room_tile(&self, room: &RoomSummary, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let tiles = self.rooms.tiles(room);
         let full = room.members >= room.max_members;
         let own = self.rooms.is_own_room(&room.code);
@@ -184,28 +180,26 @@ impl Shell {
             host: true,
             ..Person::default()
         });
-        let meta = if people.is_empty() {
-            div()
-                .text_size(px(12.))
-                .text_color(p.text_muted)
-                .truncate()
-                .child(room_meta(room))
-                .into_any_element()
+        let who = if people.is_empty() {
+            h_flex()
+                .min_w_0()
+                .gap(px(8.))
+                .items_center()
+                .child(self.person_avatar(&format!("{key}-host"), &host, 20., p, cx))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(13.))
+                        .text_color(p.text_muted)
+                        .child(trf!("Hosted by {host}", host = host.name)),
+                )
         } else {
             h_flex()
                 .min_w_0()
                 .gap(px(10.))
                 .items_center()
-                .child(self.people_stack(&key, &people, p.background, p, cx))
+                .child(self.people_stack(&key, &people, p.surface, p, cx))
                 .child(self.people_names(&key, &people, p, cx))
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .text_size(px(12.))
-                        .text_color(p.text_placeholder)
-                        .child(format!("\u{00b7} {}", room_meta_players(room))),
-                )
-                .into_any_element()
         };
         let addons = if tiles.is_empty() {
             div()
@@ -218,7 +212,7 @@ impl Shell {
             h_flex()
                 .id(SharedString::from(format!("mp-addons-{}", room.code)))
                 .flex_shrink_0()
-                .h(px(32.))
+                .h(px(28.))
                 .px(px(10.))
                 .gap(px(6.))
                 .items_center()
@@ -243,61 +237,45 @@ impl Shell {
                 .on_click(cx.listener(move |this, _, _, cx| this.room_toggle_addons(toggle.clone(), cx)))
                 .into_any_element()
         };
-        v_flex()
-            .when(!first, |d| d.border_t_1().border_color(p.border_variant))
-            .child(
-                h_flex()
-                    .px(px(16.))
-                    .py(px(12.))
-                    .gap(px(14.))
-                    .items_center()
-                    .child(self.person_avatar(&format!("{key}-host"), &host, 36., p, cx))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .truncate()
-                                    .child(room.name.clone()),
-                            )
-                            .child(meta),
-                    )
-                    .child(addons)
-                    .when(full && !own, |d| {
-                        d.child(Pill::new(tr("Full")).tone(Tone::Warning))
-                    })
-                    .child(if own {
-                        Button::new(SharedString::from(format!("mp-open-{}", room.code)))
-                            .primary()
-                            .h(px(32.))
-                            .px(px(18.))
-                            .label(tr("Open room"))
-                            .on_click(cx.listener(|this, _, _, cx| this.room_step_in(cx)))
-                    } else {
-                        Button::new(SharedString::from(format!("mp-join-{}", room.code)))
-                            .outline()
-                            .h(px(32.))
-                            .px(px(18.))
-                            .label(tr("Join"))
-                            .disabled(self.rooms.occupied())
-                            .on_click(cx.listener(move |this, _, _, cx| this.room_open(code.clone(), cx)))
-                    }),
+        let action = if own {
+            Button::new(SharedString::from(format!("mp-open-{}", room.code)))
+                .primary()
+                .h(px(30.))
+                .px(px(16.))
+                .label(tr("Open room"))
+                .on_click(cx.listener(|this, _, _, cx| this.room_step_in(cx)))
+        } else {
+            Button::new(SharedString::from(format!("mp-join-{}", room.code)))
+                .outline()
+                .h(px(30.))
+                .px(px(16.))
+                .label(tr("Join"))
+                .disabled(self.rooms.occupied())
+                .on_click(cx.listener(move |this, _, _, cx| this.room_open(code.clone(), cx)))
+        };
+        let total = room.max_members.max(room.members).max(1);
+        let seats = (0..total)
+            .map(|i| (i < room.members).then_some(p.accent))
+            .collect();
+        let strip = open.then(|| {
+            self.addon_strip(
+                ("mp-row-addons", "mp-row-addons-more"),
+                &tiles,
+                &self.rooms.addons_scroll,
+                p.surface,
+                p,
+                cx,
             )
-            .when(open, |d| {
-                d.child(div().pl(px(66.)).pr(px(16.)).pb(px(14.)).child(self.addon_strip(
-                    ("mp-row-addons", "mp-row-addons-more"),
-                    &tiles,
-                    &self.rooms.addons_scroll,
-                    p.background,
-                    p,
-                    cx,
-                )))
-            })
-            .into_any_element()
+        });
+        let tile = RoomTile::new(key, room.name.clone())
+            .host(who)
+            .seats(seats, room_meta_players(room))
+            .lead(addons);
+        let tile = match full && !own {
+            true => tile.lead(Pill::new(tr("Full")).tone(Tone::Warning)),
+            false => tile,
+        };
+        tile.action(action).below(strip).into_any_element()
     }
 }
 

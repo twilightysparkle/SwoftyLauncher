@@ -34,6 +34,114 @@ pub struct Extension {
     pub layer: usize,
     pub before: Room,
     pub after: Room,
+    /// Warnings about where added placements landed, for the build log.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+/// The track manifest key that tells the build where the grid slots, garages and pit boxes it adds go.
+pub const PLAN_KEY: &str = "grid_extension";
+
+/// A track's own plan for the placements the build adds (manifest key `grid_extension`). Without it the build
+/// spaces each added placement from the two before it.
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    /// World offset from grid slot n-2 to grid slot n: one row back.
+    #[serde(default)]
+    pub grid_step: Option<[f32; 3]>,
+    /// World offset from garage n-1 to garage n: one bay on. Its two in-garage spots move by the same.
+    #[serde(default)]
+    pub garage_step: Option<[f32; 3]>,
+    /// World offset from pit box n-1 to pit box n; `garage_step` when left out.
+    #[serde(default)]
+    pub pit_box_step: Option<[f32; 3]>,
+    /// Exact world positions of added placements by name (`GridSlot25`, `F1Garage13`, `PitGarage25`,
+    /// `PitBox13`); they win over the steps.
+    #[serde(default)]
+    pub positions: BTreeMap<String, [f32; 3]>,
+    /// A point at the end of the pit lane the garages count towards, such as the pit release line: the build
+    /// warns about every added garage, in-garage spot or pit box past it.
+    #[serde(default)]
+    pub pit_limit: Option<[f32; 3]>,
+}
+
+impl Plan {
+    /// The plan a track manifest's unknown keys hold, if it has one.
+    pub fn of(extra: &BTreeMap<String, Json>) -> Result<Option<Self>> {
+        let Some(value) = extra.get(PLAN_KEY) else {
+            return Ok(None);
+        };
+        let plan: Self =
+            serde_json::from_value(value.clone()).map_err(|e| Error::Map(format!("{PLAN_KEY}: {e}")))?;
+        for name in plan.positions.keys() {
+            let ok = !name.contains('$')
+                && kind_of(name).is_some_and(|(kind, n)| {
+                    (1..=PLACEMENT_SLOTS).contains(&n) && name[kind.len()..] == n.to_string()
+                });
+            if !ok {
+                return Err(Error::Map(format!(
+                    "{PLAN_KEY}.positions: {name} is not a GridSlot, F1Garage, PitGarage or PitBox from 1 to {PLACEMENT_SLOTS}"
+                )));
+            }
+        }
+        Ok(Some(plan))
+    }
+
+    fn step(&self, kind: &str) -> Option<[f32; 3]> {
+        match kind {
+            "GridSlot" => self.grid_step,
+            "PitBox" => self.pit_box_step.or(self.garage_step),
+            _ => self.garage_step,
+        }
+    }
+
+    fn position(&self, kind: &str, n: u32) -> Option<[f32; 3]> {
+        self.positions.get(&format!("{kind}{n}")).copied()
+    }
+}
+
+fn at_of(t: &[f32; 16]) -> [f32; 3] {
+    [t[12], t[13], t[14]]
+}
+
+/// The note for added garages, in-garage spots and pit boxes past the plan's pit limit, if any are.
+fn past_limit(spots: &Spots, before: Room, plan: &Plan, added: &[(&'static str, u32)]) -> Option<String> {
+    let limit = plan.pit_limit?;
+    let first = spots.get(&("F1Garage", 1)).map(|s| at_of(&s.transform));
+    let last = spots
+        .get(&("F1Garage", before.garages))
+        .map(|s| at_of(&s.transform));
+    let way = match (first, last) {
+        (Some(a), Some(b)) if before.garages > 1 => [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        _ => plan.garage_step?,
+    };
+    let len = way.iter().map(|v| v * v).sum::<f32>().sqrt();
+    if !len.is_normal() {
+        return None;
+    }
+    let mut past = Vec::new();
+    let mut most = 0f32;
+    for &(kind, n) in added {
+        if kind == "GridSlot" {
+            continue;
+        }
+        let Some(spot) = spots.get(&(kind, n)) else {
+            continue;
+        };
+        let p = at_of(&spot.transform);
+        let d = (0..3).map(|i| (p[i] - limit[i]) * way[i]).sum::<f32>() / len;
+        if d > 0.0 {
+            past.push(format!("{kind}{n}"));
+            most = most.max(d);
+        }
+    }
+    (!past.is_empty()).then(|| {
+        format!(
+            "{} land(s) up to {most:.1} m past {PLAN_KEY}.pit_limit; a car there may leave the pit lane or be retired",
+            past.join(", ")
+        )
+    })
 }
 
 struct Spot {
@@ -234,7 +342,7 @@ fn uid(code: &str, name: &str) -> String {
     crate::game_folder::baseline::hex(&Md5::digest(format!("grid:{code}:{name}").as_bytes()))
 }
 
-pub fn extend(code: &str, layers: &mut [Node], cars: u32) -> Result<Option<Extension>> {
+pub fn extend(code: &str, layers: &mut [Node], cars: u32, plan: Option<&Plan>) -> Result<Option<Extension>> {
     let mut spots = spots(layers);
     let before = room(&spots);
     if before.holds(cars) {
@@ -254,6 +362,7 @@ pub fn extend(code: &str, layers: &mut [Node], cars: u32) -> Result<Option<Exten
     let layer = last.layer;
     let prefix = last.name[..last.name.rfind('$').map_or(0, |i| i + 1)].to_owned();
     let mut edits = Vec::new();
+    let mut added = Vec::new();
     for (kind, step) in KINDS {
         for n in top(&spots, kind) + 1..=wanted(kind, cars) {
             let missing = |m: u32| Error::Map(format!("the world has no {kind}{m} to space {kind}{n} from"));
@@ -262,21 +371,47 @@ pub fn extend(code: &str, layers: &mut [Node], cars: u32) -> Result<Option<Exten
                     .and_then(|m| spots.get(&(kind, m)))
                     .ok_or_else(|| missing(n.saturating_sub(back)))
             };
-            let (a, b) = (near(step)?, near(2 * step)?);
-            let src = spots
-                .iter()
-                .filter(|((k, m), s)| *k == kind && m % step == n % step && s.layer == layer)
-                .map(|(_, s)| s.name.clone())
-                .next_back()
-                .ok_or_else(|| Error::Map(format!("the grid's layer has no {kind} to copy")))?;
-            let mut t = a.transform;
-            for ((v, a), b) in t[12..15]
-                .iter_mut()
-                .zip(&a.transform[12..15])
-                .zip(&b.transform[12..15])
-            {
-                *v = 2.0 * a - b;
-            }
+            let copied = || {
+                spots
+                    .iter()
+                    .filter(|((k, m), s)| *k == kind && m % step == n % step && s.layer == layer)
+                    .map(|(_, s)| s)
+                    .next_back()
+                    .ok_or_else(|| Error::Map(format!("the grid's layer has no {kind} to copy")))
+            };
+            let t = match (
+                plan.and_then(|p| p.position(kind, n)),
+                plan.and_then(|p| p.step(kind)),
+            ) {
+                (Some(p), _) => {
+                    let mut t = match near(step) {
+                        Ok(a) => a.transform,
+                        Err(_) => copied()?.transform,
+                    };
+                    t[12..15].copy_from_slice(&p);
+                    t
+                }
+                (None, Some(d)) => {
+                    let mut t = near(step)?.transform;
+                    for (v, d) in t[12..15].iter_mut().zip(d) {
+                        *v += d;
+                    }
+                    t
+                }
+                (None, None) => {
+                    let (a, b) = (near(step)?, near(2 * step)?);
+                    let mut t = a.transform;
+                    for ((v, a), b) in t[12..15]
+                        .iter_mut()
+                        .zip(&a.transform[12..15])
+                        .zip(&b.transform[12..15])
+                    {
+                        *v = 2.0 * a - b;
+                    }
+                    t
+                }
+            };
+            let src = copied()?.name.clone();
             let name = format!("{prefix}{kind}{n}");
             let id = uid(code, &name);
             let mut set = BTreeMap::from([
@@ -312,13 +447,19 @@ pub fn extend(code: &str, layers: &mut [Node], cars: u32) -> Result<Option<Exten
                     transform: t,
                 },
             );
+            added.push((kind, n));
         }
     }
     apply_edits(&mut layers[layer], &edits, &|_| None)?;
+    let notes = plan
+        .and_then(|p| past_limit(&spots, before, p, &added))
+        .into_iter()
+        .collect();
     Ok(Some(Extension {
         layer,
         before,
         after: room(&spots),
+        notes,
     }))
 }
 
@@ -449,15 +590,16 @@ pub(crate) mod tests {
     #[test]
     fn leaves_a_world_with_room_alone() {
         let mut layers = world();
-        assert_eq!(extend("map", &mut layers, 24).unwrap(), None);
-        assert_eq!(extend("map", &mut layers, 22).unwrap(), None);
+        assert_eq!(extend("map", &mut layers, 24, None).unwrap(), None);
+        assert_eq!(extend("map", &mut layers, 22, None).unwrap(), None);
     }
 
     #[test]
     fn adds_slots_garages_and_boxes_one_row_and_bay_on() {
         let mut layers = world();
-        let ext = extend("map", &mut layers, 28).unwrap().unwrap();
+        let ext = extend("map", &mut layers, 28, None).unwrap().unwrap();
         assert_eq!(ext.layer, 1);
+        assert!(ext.notes.is_empty());
         assert_eq!(
             ext.after,
             Room {
@@ -509,7 +651,9 @@ pub(crate) mod tests {
     #[test]
     fn fills_every_placement_slot_and_no_more() {
         let mut layers = world();
-        let ext = extend("map", &mut layers, PLACEMENT_SLOTS).unwrap().unwrap();
+        let ext = extend("map", &mut layers, PLACEMENT_SLOTS, None)
+            .unwrap()
+            .unwrap();
         assert_eq!(
             ext.after,
             Room {
@@ -544,7 +688,7 @@ pub(crate) mod tests {
         for cars in [PLACEMENT_SLOTS + 1, 40, 64, u32::MAX] {
             let mut layers = world();
             let before = spots(&layers).len();
-            let err = extend("map", &mut layers, cars).unwrap_err().to_string();
+            let err = extend("map", &mut layers, cars, None).unwrap_err().to_string();
             assert!(
                 err.contains("past the 32 PitGarage placements the game holds"),
                 "{cars}: {err}"
@@ -552,8 +696,8 @@ pub(crate) mod tests {
             assert_eq!(spots(&layers).len(), before, "{cars} cars wrote no entry");
         }
         let mut layers = world();
-        extend("map", &mut layers, 28).unwrap().unwrap();
-        assert!(extend("map", &mut layers, PLACEMENT_SLOTS + 1).is_err());
+        extend("map", &mut layers, 28, None).unwrap().unwrap();
+        assert!(extend("map", &mut layers, PLACEMENT_SLOTS + 1, None).is_err());
         assert_eq!(ids(&layers, "GridSlot").into_iter().max(), Some(28));
     }
 
@@ -580,7 +724,7 @@ pub(crate) mod tests {
             entries.push(grouped("PitBox", g, [12.0 * g as f32, 0.0, 4.0]));
         }
         let mut layers = vec![layer(entries)];
-        extend("map", &mut layers, 8).unwrap().unwrap();
+        extend("map", &mut layers, 8, None).unwrap().unwrap();
         let group = |name: &str| {
             value_text(
                 &layers[0],
@@ -599,10 +743,121 @@ pub(crate) mod tests {
         assert_ne!(group("GridSlot8").unwrap(), group("PitGarage8").unwrap());
     }
 
+    fn plan(json: Json) -> Plan {
+        Plan::of(&BTreeMap::from([(PLAN_KEY.to_owned(), json)]))
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_plan_steps_and_places_what_it_names() {
+        let mut layers = world();
+        let plan = plan(json!({
+            "grid_step": [0.0, 0.0, -10.0],
+            "garage_step": [20.0, 0.0, 0.0],
+            "positions": { "GridSlot26": [1.0, 2.0, 3.0] }
+        }));
+        let ext = extend("map", &mut layers, 28, Some(&plan)).unwrap().unwrap();
+        assert!(ext.notes.is_empty());
+        let p = "vehicles_current_myteam$";
+        assert_eq!(at(&layers, &format!("{p}GridSlot25")), [0.0, 0.0, -98.0]);
+        assert_eq!(at(&layers, &format!("{p}GridSlot26")), [1.0, 2.0, 3.0]);
+        assert_eq!(at(&layers, &format!("{p}GridSlot28")), [1.0, 2.0, -7.0]);
+        assert_eq!(at(&layers, &format!("{p}F1Garage13")), [200.0, 0.0, 10.0]);
+        assert_eq!(at(&layers, &format!("{p}F1Garage14")), [220.0, 0.0, 10.0]);
+        assert_eq!(at(&layers, &format!("{p}PitGarage25")), [197.0, 0.0, 12.0]);
+        assert_eq!(at(&layers, &format!("{p}PitGarage28")), [223.0, 0.0, 12.0]);
+        assert_eq!(at(&layers, &format!("{p}PitBox14")), [220.0, 0.0, 4.0]);
+    }
+
+    #[test]
+    fn a_plan_spaces_a_world_with_one_row_and_bay() {
+        let entries = vec![
+            placement("v", "GridSlot", 1, [0.0, 0.0, 0.0]),
+            placement("v", "GridSlot", 2, [6.0, 0.0, 0.0]),
+            placement("v", "PitGarage", 1, [12.0, 0.0, 12.0]),
+            placement("v", "PitGarage", 2, [18.0, 0.0, 12.0]),
+            garage("v", 1, 15.0),
+            placement("v", "PitBox", 1, [15.0, 0.0, 4.0]),
+        ];
+        let mut layers = vec![layer(entries.clone())];
+        assert!(extend("map", &mut layers, 4, None).is_err());
+        let mut layers = vec![layer(entries)];
+        let plan = plan(json!({
+            "grid_step": [0.0, 0.0, -8.0],
+            "garage_step": [15.0, 0.0, 0.0],
+            "pit_box_step": [15.0, 0.0, 1.0]
+        }));
+        let ext = extend("map", &mut layers, 4, Some(&plan)).unwrap().unwrap();
+        assert_eq!(
+            ext.after,
+            Room {
+                grid_slots: 4,
+                garages: 2,
+                pit_boxes: 2
+            }
+        );
+        assert_eq!(at(&layers, "v$GridSlot4"), [6.0, 0.0, -8.0]);
+        assert_eq!(at(&layers, "v$F1Garage2"), [30.0, 0.0, 10.0]);
+        assert_eq!(at(&layers, "v$PitGarage3"), [27.0, 0.0, 12.0]);
+        assert_eq!(at(&layers, "v$PitBox2"), [30.0, 0.0, 5.0]);
+    }
+
+    #[test]
+    fn a_pit_limit_names_the_added_spots_past_it() {
+        let mut guessed = world();
+        let mut layers = world();
+        let near = plan(json!({ "pit_limit": [195.0, 0.0, 0.0] }));
+        extend("map", &mut guessed, 28, None).unwrap().unwrap();
+        let ext = extend("map", &mut layers, 28, Some(&near)).unwrap().unwrap();
+        let places = |l: &[Node]| {
+            spots(l)
+                .into_values()
+                .map(|s| (s.name, s.transform))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(places(&layers), places(&guessed), "a pit limit moves nothing");
+        assert_eq!(
+            ext.notes,
+            [format!(
+                "PitGarage26, PitGarage27, PitGarage28, F1Garage14, PitBox14 land(s) up to 18.0 m past \
+                 {PLAN_KEY}.pit_limit; a car there may leave the pit lane or be retired"
+            )]
+        );
+        let mut layers = world();
+        let far = plan(json!({ "pit_limit": [500.0, 0.0, 0.0] }));
+        assert!(
+            extend("map", &mut layers, 28, Some(&far))
+                .unwrap()
+                .unwrap()
+                .notes
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_plan_is_read_only_from_its_key_and_checked() {
+        assert_eq!(Plan::of(&BTreeMap::new()).unwrap(), None);
+        for bad in [
+            json!({ "positions": { "GridSlot0": [0.0, 0.0, 0.0] } }),
+            json!({ "positions": { "GridSlot025": [0.0, 0.0, 0.0] } }),
+            json!({ "positions": { "GridSlot33": [0.0, 0.0, 0.0] } }),
+            json!({ "positions": { "Garage3": [0.0, 0.0, 0.0] } }),
+            json!({ "positions": { "x$PitBox3": [0.0, 0.0, 0.0] } }),
+            json!({ "grid_step": [0.0, 0.0] }),
+            json!({ "gridstep": [0.0, 0.0, -8.0] }),
+        ] {
+            let extra = BTreeMap::from([(PLAN_KEY.to_owned(), bad.clone())]);
+            let err = Plan::of(&extra).unwrap_err().to_string();
+            assert!(err.contains(PLAN_KEY), "{bad}: {err}");
+        }
+        assert_eq!(plan(json!({})), Plan::default());
+    }
+
     #[test]
     fn refuses_a_world_it_cannot_space() {
         let mut layers = vec![layer(vec![placement("v", "GridSlot", 1, [0.0; 3])])];
-        assert!(extend("map", &mut layers, 4).is_err());
+        assert!(extend("map", &mut layers, 4, None).is_err());
     }
 
     #[test]

@@ -782,6 +782,13 @@ handling swofty.swofty-seasons-2013/sw_2013_vehicle_package equal performance ->
 handling mclaren-carmodel.layer: CarPhysics2/baseVtfAsset: eaid://sw_2013_vehicle_package/teams/fom_car/handling/fom_car.vtf, so equal performance drives the season's base car
 ```
 
+In a Grand Prix with Equal Performance on, every car also drives the AI pace of one car. The game picks each AI car's pace record by the hash of its vehicle's asset name, and a SWOFTY season box names one record per team, so the cars kept their own pace under the option. The core gives every slot the record of slot 0's car, in every session but Time Trial, which stays as it is. With the option off, or in a stock box whose cars already share one record, nothing changes.
+
+```text
+[equal-perf] Equal Performance is on (session type 7): every slot takes slot 0's AI record (499b9c332cfee50f)
+[equal-perf] vehicle slot 1 (AI hash 42110ba0ce4badb1) takes the AI record of slot 0's car (499b9c332cfee50f): Equal Performance is on (session type 7)
+```
+
 ### Rev lights
 
 The steering wheel LEDs and the HUD rev bar take their thresholds from an `entrants.engines` row. With equal performance off, each car takes its vehicle's `engine`. With equal performance on, as in Time Trial, every car takes the setup mode's `equal_performance_engine`, which is the F1 2025 Mercedes row (9,800 to 12,200 rpm) in every stock mode.

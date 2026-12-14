@@ -308,13 +308,13 @@ fn map_worlds_get_room_for_the_grid() {
         };
         let file = ErpFile::open(&root.as_ref().unwrap().join(code).join(&pkg.erp)).unwrap();
         assert_eq!(
-            extend_grid(&file, code, 22, &swofty_formats::erp::Packer::default())
+            extend_grid(&file, code, 22, None, &swofty_formats::erp::Packer::default())
                 .unwrap()
                 .map(|e| e.2),
             None,
             "{code}"
         );
-        let (i, res, ext) = extend_grid(&file, code, 28, &swofty_formats::erp::Packer::default())
+        let (i, res, ext) = extend_grid(&file, code, 28, None, &swofty_formats::erp::Packer::default())
             .unwrap()
             .unwrap();
         eprintln!("{code}: {} {:?} -> {:?}", res.name, ext.before, ext.after);

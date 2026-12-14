@@ -1,0 +1,2 @@
+row	notes
+track.slots.enum_params	ERaceTrack's FEnumParams: the loader checks the stock enum there, then points it at the extended table (track_slots.h)

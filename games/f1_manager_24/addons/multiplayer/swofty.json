@@ -1,0 +1,11 @@
+{
+  "id": "swofty.f1m-multiplayer",
+  "name": "Multiplayer",
+  "version": "0.1.6",
+  "author": "Swofty",
+  "description": "The room you are in, its players and a sync button, in the SWOFTY menu. The launcher installs it while you are in an F1 Manager 2024 room and turns it off when you leave.",
+  "license": "MIT",
+  "kind": ["ui"],
+  "compat": { "game": "f1_manager_24", "std": "^1" },
+  "entry": "swofty/addons/swofty.f1m-multiplayer/main.js"
+}

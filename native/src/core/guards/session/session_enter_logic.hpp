@@ -101,6 +101,31 @@ inline Fix decide(uint64_t manager, uint64_t rsp, uint64_t hash, Read read, void
     return f;
 }
 
+constexpr int32_t SESSION_TIME_TRIAL = 18;
+
+struct EqualSweep {
+    uint32_t last = NO_INDEX;
+    uint64_t reference = 0;
+    uint32_t swapped = 0, kept = 0;
+
+    uint64_t pick(uint32_t index, uint64_t hash, bool equal_on, int32_t session_type)
+    {
+        if (!equal_on || session_type == SESSION_TIME_TRIAL || index == NO_INDEX)
+            return hash;
+        if (last == NO_INDEX || index <= last) {
+            reference = hash;
+            swapped = 0;
+            kept = 0;
+        }
+        last = index;
+        if (hash == reference)
+            kept++;
+        else
+            swapped++;
+        return reference;
+    }
+};
+
 struct Print {
     uint64_t manager = 0, begin = 0, end = 0, group = 0, head = 0, root = 0, size = 0, root_key = 0, leftmost = 0;
 

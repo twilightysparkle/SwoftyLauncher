@@ -18,12 +18,15 @@ pub(crate) const SETTLE: Duration = Duration::from_secs(2);
 pub(crate) struct RoomNow {
     pub(crate) code: String,
     pub(crate) coop: bool,
+    /// An F1 Manager 2024 room, which plays a career its players share.
+    pub(crate) shared_career: bool,
     pub(crate) members: usize,
     pub(crate) seats: u32,
 }
 
 /// What the launcher is doing: in a room or a career, playing `playing` (F1 25 or another game), or just open
-/// on the game `shown`. Rooms are F1 25's, so a room names F1 25 whatever else runs.
+/// on the game `shown`. A room names its game whatever else runs: F1 Manager 2024 for a shared career, F1 25 for
+/// the rest.
 pub(crate) fn activity(
     playing: Option<GameId>,
     time_trial: bool,
@@ -38,6 +41,12 @@ pub(crate) fn activity(
     };
     let f1 = playing == Some(GameId::F1_25);
     match (playing, room) {
+        (_, Some(r)) if r.shared_career => report(
+            ActivityKind::Room,
+            super::format::shared_career().to_owned(),
+            room,
+            GameId::F1Manager24,
+        ),
         (_, Some(r)) if r.coop && f1 => report(
             ActivityKind::Coop,
             tr("In a Co-op career").to_owned(),

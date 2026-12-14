@@ -53,7 +53,7 @@ const moved: Record<string, string> = {
 
 export default defineConfigWithTheme<DocsThemeConfig>({
   title: "Swofty Launcher",
-  description: "Mod support for F1 25 and Overcooked 2 on Windows and Linux",
+  description: "Mod support for F1 25, Overcooked 2 and F1 Manager 2024 on Windows and Linux",
   base,
   lang: "en-AU",
   appearance: "force-dark",

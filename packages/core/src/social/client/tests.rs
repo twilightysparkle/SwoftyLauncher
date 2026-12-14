@@ -248,12 +248,12 @@ fn recent_players_carry_where_and_when_and_a_server_without_the_list_is_unavaila
     let (client, t) = serve(vec![
         (
             "200 OK",
-            r#"{"players":[{"id":"7","handle":"max","last_at":1700000000000,"room_name":"Sunday league","kind":"coop","friendship":"outgoing"},{"id":"8","handle":"jo","kind":"drift"}]}"#,
+            r#"{"players":[{"id":"7","handle":"max","last_at":1700000000000,"room_name":"Sunday league","kind":"coop","friendship":"outgoing"},{"id":"8","handle":"jo","kind":"drift"},{"id":"9","handle":"ana","room_name":"Paddock","kind":"shared_career","game":"f1_manager_24"}]}"#,
         ),
         ("404 Not Found", "404: Not Found"),
     ]);
     let players = client.recent(20).unwrap();
-    assert_eq!(players.len(), 2);
+    assert_eq!(players.len(), 3);
     let max = &players[0];
     assert_eq!(
         (max.user.handle.as_str(), max.last_at, max.room_name.as_str()),
@@ -268,6 +268,8 @@ fn recent_players_carry_where_and_when_and_a_server_without_the_list_is_unavaila
         (PlayedKind::Race, Friendship::None),
         "an unknown kind reads as a race"
     );
+    assert_eq!(players[2].kind, PlayedKind::SharedCareer);
+    assert!(players[2].shared_career() && !max.shared_career());
     assert!(matches!(client.recent(20), Err(SocialError::Unavailable)));
     let seen = t.join().unwrap();
     assert!(

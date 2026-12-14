@@ -4,11 +4,12 @@
 
 import type { Game } from "../theme/types";
 import f1_25 from "./f1_25";
+import f1_manager_24 from "./f1_manager_24";
 import overcooked_2 from "./overcooked_2";
 
 export { shared } from "./shared";
 
-export const games: Game[] = [f1_25, overcooked_2];
+export const games: Game[] = [f1_25, overcooked_2, f1_manager_24];
 
 export function gameOf(relativePath: string, frontmatterGame?: string) {
   const path = `/${relativePath.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "")}`;

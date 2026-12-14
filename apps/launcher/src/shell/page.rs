@@ -9,6 +9,8 @@ pub enum Page {
     Browser,
     Modpacks,
     Levels,
+    /// F1 Manager 2024's DB Editor: its career saves, opened and edited.
+    SaveEditor,
     Downloads,
     Shaders,
     Importer,
@@ -35,6 +37,7 @@ impl Page {
             Self::Browser => tr("Addon Browser"),
             Self::Modpacks => tr("Mod Packs"),
             Self::Levels => tr("Levels"),
+            Self::SaveEditor => tr("DB Editor"),
             Self::Downloads => tr("Downloads"),
             Self::Shaders => tr("Shaders"),
             Self::Importer => tr("Simplified Importer"),

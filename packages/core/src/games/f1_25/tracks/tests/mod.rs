@@ -7,7 +7,7 @@ use swofty_formats::gvdb::{Gvdb, Record};
 use swofty_formats::hash::fnv1a64;
 
 use super::refs::{GAME_MODES, MissingFix, MissingTrack};
-use super::schedule::{OptionTrack, SORTED_ORDER};
+use super::schedule::{OptionTrack, SORTED_ORDER, round_track_codes};
 use super::*;
 use crate::content::track_package::TrackPackage;
 use crate::store::Store;
@@ -107,6 +107,7 @@ fn build_track(addon: &str, code: &str, base: &str) -> BuildTrack {
             ..Default::default()
         },
         ers: Default::default(),
+        names: Default::default(),
         copy_directories: Vec::new(),
         ui: None,
         career_only: false,

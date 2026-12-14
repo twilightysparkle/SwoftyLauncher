@@ -21,7 +21,7 @@ impl Shell {
     pub(super) fn installed_manifests(
         &self,
     ) -> std::collections::BTreeMap<String, swofty_core::manifest::AddonManifest> {
-        self.library
+        self.lib()
             .addons
             .iter()
             .map(|a| (a.manifest.id.clone(), a.manifest.clone()))
@@ -36,8 +36,8 @@ impl Shell {
             .as_ref()
             .map_or(0, |r| r.built_at.to_bits());
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        self.library.profile.enabled().for_each(|id| id.hash(&mut hasher));
-        let key = (self.library.loaded, built, hasher.finish());
+        self.lib().profile.enabled().for_each(|id| id.hash(&mut hasher));
+        let key = (self.lib().loaded, built, hasher.finish());
         if self.addons.problems_key == Some(key) {
             return;
         }
@@ -46,14 +46,14 @@ impl Shell {
     }
 
     fn diagnose_now(&mut self) -> order::Diagnosis {
-        if self.vanilla() {
+        if self.vanilla() || self.games.side().is_some() {
             return order::Diagnosis::empty();
         }
         let installed = self.installed_manifests();
         self.addons.careers =
             swofty_core::stdlib::careers::read(&swofty_core::stdlib::careers::data_path(&self.store.root));
         let tracks: HashSet<&str> = self
-            .library
+            .lib()
             .addons
             .iter()
             .filter(|a| a.track)
@@ -61,11 +61,11 @@ impl Shell {
             .collect();
         let store = &self.store;
         let pinned = |id: &str| store.is_builtin(id) || order::is_pinned(id);
-        order::ProfileOrder::new(&self.library.profile, &installed, &pinned).diagnose(
+        order::ProfileOrder::new(&self.lib().profile, &installed, &pinned).diagnose(
             self.addons.conflicts.report.as_ref(),
             &self.addons.careers,
             &|id| tracks.contains(id),
-            &|id| self.library.place(id),
+            &|id| self.lib().place(id),
         )
     }
 
@@ -98,7 +98,7 @@ impl Shell {
     }
 
     fn default_place(&self, id: &str) -> Option<swofty_core::profile::folders::Key> {
-        let a = self.library.addons.iter().find(|a| a.manifest.id == id)?;
+        let a = self.lib().addons.iter().find(|a| a.manifest.id == id)?;
         swofty_core::profile::folders::default_place(
             a.source == crate::services::library::Source::Builtin,
             a.category(),
@@ -109,7 +109,7 @@ impl Shell {
         let order::FixState::Ready(plan, _) = self.addons.diagnosis.fix.clone() else {
             return;
         };
-        let profile = self.library.profile.name.clone();
+        let profile = self.lib().profile.name.clone();
         if let Err(e) = self
             .store
             .apply_fix(&profile, &plan, &|id| self.default_place(id))

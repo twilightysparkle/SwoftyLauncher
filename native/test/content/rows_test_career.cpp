@@ -1,4 +1,5 @@
 #include "rows_test.hpp"
+#include "core/apply/content/boot_ahead.hpp"
 
 #include <cstring>
 #include <vector>
@@ -776,6 +777,18 @@ void virtual_list_tests(const std::string &regs)
     check(e.text(lists + "10000.entrant_0.entrant_reference").has_value(), "a virtual list keeps its entrant rows");
     check(!e.text(lists + "10000.stat_id").has_value() || e.text(lists + "10000.stat_id") != e.text(lists + "1.stat_id"),
           "a virtual list does not share the real list's stat id");
+    apply::ids::Store host;
+    std::vector<std::string> lines;
+    auto log = [](const std::string &) {};
+    auto pools = content::boot_ids(st, host, db.base(), "test", false, lines, log);
+    host.pin(content::SCENARIO_IDS, "mod.vl/real", 228, "test");
+    auto race = content::expansion_ids(st, host, "test", log, pools, true);
+    auto regular = content::expansion_ids(st, host, "test", log, pools, false);
+    auto short_id = race(content::SCENARIO_IDS, "mod.vl/real", -1);
+    check(short_id >= 15 && short_id < 31 && regular(content::SCENARIO_IDS, "mod.vl/real", -1) == 228 &&
+              host.get(content::SCENARIO_IDS, "mod.vl/real").id == 228,
+          "only the race expansion sees the short id and the registry keeps the original scenario");
+
     check(all.find("virtual lists: host swofty_virtual_list added") != std::string::npos, "the host is added and logged");
     check(all.find("virtual lists: 2 moved above the count") != std::string::npos, "the move is logged");
 }

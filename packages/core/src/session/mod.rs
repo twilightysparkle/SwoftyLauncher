@@ -169,6 +169,9 @@ pub struct Config {
     /// The copy Play uses for each game other than F1 25 (whose copy is `games.active`), by game id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub game_copies: BTreeMap<String, PathBuf>,
+    /// The folders the player added by hand for each game other than F1 25 (whose are `games.added`), by game id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub game_folders: BTreeMap<String, Vec<PathBuf>>,
     /// Which social popups show (Settings › Notifications).
     #[serde(default, skip_serializing_if = "SocialPopups::is_default")]
     pub social_popups: SocialPopups,

@@ -1,6 +1,7 @@
 //! Room chat: the column on the right of a room's page (a drawer when the window is narrow), its grouped
 //! messages and its composer.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
@@ -9,6 +10,8 @@ use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::{Disableable, Icon, Selectable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use swofty_core::game::GameId;
+use swofty_core::games::f1_manager_24::multiplayer::Room;
 use swofty_core::online::multiplayer::types::MemberState;
 use swofty_core::social::client::{Muted, SocialError};
 use swofty_core::social::{Badge, Event, RoomMessage, RoomUser, clock, mock};
@@ -21,10 +24,8 @@ use crate::shell::Shell;
 use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 
-/// The chat column's width.
-pub(crate) const WIDTH: f32 = 340.;
-/// The narrowest room content that keeps the chat as a column; narrower, it is a drawer.
-pub(crate) const COLUMN_MIN: f32 = 1180.;
+/// The chat column's width: the side rail's, as every room and lobby page has it.
+pub(crate) const WIDTH: f32 = crate::ui::RAIL_WIDTH;
 const BODY_MAX: usize = 300;
 /// From this many characters the composer shows how many are used.
 const COUNT_FROM: usize = 250;
@@ -106,7 +107,7 @@ pub(crate) struct RoomChatView {
 
 /// Whether the room's content is wide enough to show the chat as a column.
 pub(crate) fn fits_column(content_width: f32) -> bool {
-    content_width >= COLUMN_MIN
+    crate::ui::fits_rail(content_width)
 }
 
 /// Adds `new` lines to `lines`: no repeats, in time order, the newest [`KEPT`].
@@ -150,6 +151,50 @@ pub(crate) fn system_text(m: &RoomMessage) -> String {
         Some("host") => trf!("{name} is the host now", name = name),
         Some("kicked") => trf!("{name} was removed", name = name),
         _ => String::new(),
+    }
+}
+
+/// A player of the room the chat is in, whichever game's room that is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ChatMember {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) host: bool,
+    pub(crate) me: bool,
+    pub(crate) connected: bool,
+}
+
+impl From<&MemberState> for ChatMember {
+    fn from(m: &MemberState) -> Self {
+        Self {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            host: m.host,
+            me: m.me,
+            connected: m.connected,
+        }
+    }
+}
+
+/// The people of an F1 Manager 2024 room, each with whether their launcher is connected to it.
+pub(crate) fn manager_members(room: &Room, online: &BTreeMap<String, bool>) -> Vec<ChatMember> {
+    room.members
+        .iter()
+        .map(|m| ChatMember {
+            id: m.user.clone(),
+            name: m.name.clone(),
+            host: m.host,
+            me: m.user == room.user,
+            connected: online.get(&m.user).copied().unwrap_or(false),
+        })
+        .collect()
+}
+
+/// The code of the room the chat is in: the room of the game on screen, F1 Manager 2024's or else F1 25's.
+pub(crate) fn room_code_of(active: GameId, f1_25: Option<String>, manager: Option<String>) -> Option<String> {
+    match active {
+        GameId::F1Manager24 => manager,
+        _ => f1_25,
     }
 }
 
@@ -228,7 +273,56 @@ impl Shell {
     }
 
     fn chat_room_code(&self) -> Option<String> {
-        self.rooms.room_code()
+        room_code_of(
+            self.games.active,
+            self.rooms.room_code(),
+            self.manager.view.room.as_ref().map(|r| r.code.clone()),
+        )
+    }
+
+    /// The people of the room the chat is in, whichever game's room that is.
+    fn chat_members(&self) -> Vec<ChatMember> {
+        match self.games.active {
+            GameId::F1Manager24 => self
+                .manager
+                .view
+                .room
+                .as_ref()
+                .map(|room| manager_members(room, &self.manager.view.online))
+                .unwrap_or_default(),
+            _ => self.rooms.room_members().iter().map(ChatMember::from).collect(),
+        }
+    }
+
+    /// Whether the player is in a room of the game on screen, which has a chat. A room page shows the chat's
+    /// toggle and rail only then.
+    pub(crate) fn room_chat_available(&self) -> bool {
+        self.chat_room_code().is_some()
+    }
+
+    /// The width the chat takes beside a room page's content: its column while it shows, else nothing.
+    pub(crate) fn room_chat_column_width(&self) -> f32 {
+        let column = fits_column(self.layout.content_width) && !self.social.room_chat.collapsed;
+        if column && self.room_chat_available() {
+            WIDTH
+        } else {
+            0.
+        }
+    }
+
+    /// The chat panel a room page puts beside its content, with whether it is a drawer over the page rather than
+    /// a column: nothing while the player is in no room or the chat is folded away.
+    pub(crate) fn room_chat_rail(&self, p: Palette, cx: &mut Context<Self>) -> Option<(Div, bool)> {
+        if !self.room_chat_available() {
+            return None;
+        }
+        let wide = fits_column(self.layout.content_width);
+        let shown = if wide {
+            !self.social.room_chat.collapsed
+        } else {
+            self.social.room_chat.drawer
+        };
+        shown.then(|| (self.room_chat_panel(!wide, p, cx), !wide))
     }
 
     fn my_room_id(&self) -> String {
@@ -517,13 +611,7 @@ impl Shell {
 
     /// Someone the launcher knows more about than the chat says: a friend, or a debug build's made-up person.
     /// The room chat panel: its header, its lines and the composer. `drawer` closes it instead of folding it.
-    pub(crate) fn room_chat_panel(
-        &self,
-        members: &[MemberState],
-        drawer: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    pub(crate) fn room_chat_panel(&self, drawer: bool, p: Palette, cx: &mut Context<Self>) -> Div {
         let chat = &self.social.room_chat;
         let code = self.chat_room_code().unwrap_or_default();
         let lines = self
@@ -534,6 +622,7 @@ impl Shell {
             .map(Vec::as_slice)
             .unwrap_or_default();
         let me = self.my_room_id();
+        let members = self.chat_members();
         let online = members.iter().filter(|m| m.connected).count();
         let host = members
             .iter()
@@ -1077,7 +1166,8 @@ fn mock_later(code: &str, cast: &Cast, n: usize, now: i64) -> Option<RoomMessage
 impl Shell {
     /// The player as a debug build's chat writes them.
     fn room_chat_mock_me(&self) -> RoomUser {
-        let member = self.rooms.room_members().iter().find(|m| m.me);
+        let members = self.chat_members();
+        let member = members.iter().find(|m| m.me);
         mock_user(
             &self.my_room_id(),
             member.map_or("", |m| m.name.as_str()),
@@ -1086,7 +1176,7 @@ impl Shell {
     }
 
     fn room_chat_mock_cast(&self) -> Cast {
-        let members = self.rooms.room_members();
+        let members = self.chat_members();
         Cast {
             others: members
                 .iter()
@@ -1132,6 +1222,50 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use swofty_core::games::f1_manager_24::multiplayer::Member;
+
+    #[test]
+    fn the_chat_is_in_the_room_of_the_game_on_screen() {
+        let f1 = Some("F1-AAAAAA".to_owned());
+        let manager = Some("F1-BBBBBB".to_owned());
+        assert_eq!(room_code_of(GameId::F1_25, f1.clone(), manager.clone()), f1);
+        assert_eq!(
+            room_code_of(GameId::F1Manager24, f1.clone(), manager.clone()),
+            manager
+        );
+        assert_eq!(room_code_of(GameId::F1Manager24, f1, None), None);
+        assert_eq!(room_code_of(GameId::F1_25, None, manager), None);
+    }
+
+    #[test]
+    fn a_manager_room_s_members_come_with_who_is_connected_and_who_is_me() {
+        let member = |user: &str, host: bool| Member {
+            user: user.to_owned(),
+            name: user.to_uppercase(),
+            host,
+            ..Member::default()
+        };
+        let room = Room {
+            user: "b".to_owned(),
+            members: vec![member("a", true), member("b", false), member("c", false)],
+            ..Room::default()
+        };
+        let online = BTreeMap::from([("a".to_owned(), true), ("b".to_owned(), true)]);
+        let got = manager_members(&room, &online);
+        let flags: Vec<_> = got
+            .iter()
+            .map(|m| (m.id.as_str(), m.host, m.me, m.connected))
+            .collect();
+        assert_eq!(
+            flags,
+            [
+                ("a", true, false, true),
+                ("b", false, true, true),
+                ("c", false, false, false)
+            ]
+        );
+        assert_eq!(got[0].name, "A");
+    }
     use core::prelude::v1::test;
     use swofty_core::online::server::sign_in::Ends;
 

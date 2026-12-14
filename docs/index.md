@@ -2,7 +2,7 @@
 layout: false
 title: Swofty Launcher
 titleTemplate: Addons, multiplayer and mods on Windows and Linux
-description: Swofty Launcher is a launcher and mod loader for F1 25 and Overcooked 2 on Windows, Linux and the Steam Deck. Install addons from one browser, race friends in rooms and Co-op careers, and press Play.
+description: Swofty Launcher is a launcher and mod loader for F1 25, Overcooked 2 and F1 Manager 2024 on Windows, Linux and the Steam Deck. Install addons from one browser, race friends in rooms and Co-op careers, and press Play.
 
 hero:
   name: Swofty Launcher
@@ -78,11 +78,6 @@ multiplayer:
       title: Custom levels online
       text: The host's custom level loads for every player on Swofty Launcher, and the lobby shows who is missing an addon.
       link: /overcooked-2/levels/online
-    - game: F1 Manager 2024
-      art: /games/f1-manager-2024.png
-      title: Shared careers
-      text: Friends each run a team in one career. Everyone's moves are merged after every race weekend.
-      soon: true
   note: F1 25 multiplayer is open to <a href="/using/donate">supporters</a>.
 
 addons:
@@ -174,9 +169,10 @@ games:
     - id: f1-manager-2024
       name: F1 Manager 2024
       art: /games/f1-manager-2024.png
-      status: Coming soon
-      soon: true
+      status: Available
       summary: Edit any career save, put new tracks on your calendar and change addon options inside the game.
+      docs: /f1-manager-2024/
+      docsText: F1 Manager 2024 docs
       visual: f1m-editor
       features:
         - icon: data
@@ -197,9 +193,6 @@ games:
         - icon: undo
           title: Restore
           text: Play applies your addons and keeps them between sessions. Restore puts the game back exactly as it was.
-        - icon: users
-          title: Shared careers
-          text: Run a career with friends, one team each, merged after every race weekend.
         - icon: code
           title: Standard library
           text: Addons add tracks, movies, menu pages, options and news as records.

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::games::core_dir::under;
 use crate::{Error, Result};
 
 pub const ENV: &str = "SWOFTY_OC2_CORE_DIR";
@@ -34,11 +35,6 @@ pub struct Versions {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreDir(pub PathBuf);
-
-/// `dir` joined with the `/`-separated `rel`, one part at a time, so the path has the system's separators.
-fn under(dir: &Path, rel: &str) -> PathBuf {
-    rel.split('/').fold(dir.to_path_buf(), |p, part| p.join(part))
-}
 
 impl CoreDir {
     pub fn target_assembly(&self) -> PathBuf {
@@ -70,24 +66,7 @@ impl CoreDir {
 /// The core for the launcher whose exe is `exe`, first match wins: [`ENV`], [`BUNDLED`] beside the exe's `bin/`
 /// folder, then [`CHECKOUT`] in a folder above the exe.
 pub fn find_for(env: Option<PathBuf>, exe: Option<&Path>) -> Option<CoreDir> {
-    if let Some(dir) = env.filter(|d| !d.as_os_str().is_empty()) {
-        return Some(CoreDir(dir));
-    }
-    let exe_dir = exe?.parent()?;
-    let bundle = exe_dir
-        .ancestors()
-        .find(|d| d.file_name().is_some_and(|n| n == "bin"))
-        .and_then(Path::parent)
-        .unwrap_or(exe_dir);
-    let bundled = under(bundle, BUNDLED);
-    if CoreDir::holds_core(&bundled) {
-        return Some(CoreDir(bundled));
-    }
-    exe_dir
-        .ancestors()
-        .map(|d| under(d, CHECKOUT))
-        .find(|d| CoreDir::holds_core(d))
-        .map(CoreDir)
+    crate::games::core_dir::find_for(BUNDLED, CHECKOUT, env, exe, CoreDir::holds_core).map(CoreDir)
 }
 
 /// The core for this launcher.

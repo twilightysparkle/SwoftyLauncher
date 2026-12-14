@@ -101,9 +101,16 @@ pub struct TrackFilter {
 
 impl TrackFilter {
     pub fn apply<'a>(&self, tracks: &'a [TrackCard], mine: &HashSet<BoardKey>) -> Vec<&'a TrackCard> {
+        self.apply_to(tracks.iter(), mine)
+    }
+
+    pub fn apply_to<'a>(
+        &self,
+        tracks: impl Iterator<Item = &'a TrackCard>,
+        mine: &HashSet<BoardKey>,
+    ) -> Vec<&'a TrackCard> {
         let q = self.query.trim().to_lowercase();
         let mut out: Vec<&TrackCard> = tracks
-            .iter()
             .filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q) || t.key.track.contains(&q))
             .filter(|t| match self.laps {
                 LapsFilter::All => true,
@@ -114,7 +121,7 @@ impl TrackFilter {
             .filter(|t| !self.mine || mine.contains(&t.key))
             .collect();
         match self.sort {
-            Sort::Name => out.sort_by_key(|t| t.name.to_lowercase()),
+            Sort::Name => out.sort_by_cached_key(|t| t.name.to_lowercase()),
             Sort::Record => out.sort_by_key(|t| t.record.as_ref().map_or(u64::MAX, |r| r.time_ms)),
             Sort::Drivers => out.sort_by(|a, b| b.drivers.cmp(&a.drivers).then_with(|| a.name.cmp(&b.name))),
             Sort::Laps => out.sort_by(|a, b| b.laps.cmp(&a.laps).then_with(|| a.name.cmp(&b.name))),

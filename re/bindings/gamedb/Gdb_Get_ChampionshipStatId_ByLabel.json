@@ -39,11 +39,41 @@
   "made_on_target": "0x140aec110",
   "twin": "made on steam-26566308; the target 0x140aec110 is KB 0x140aec0c0: Career_Rebuild_SeasonStandings (0xae8090) and Career_Teardown_Weekend (0xaece50) on either side both sit 0x50 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Gdb_Get_ChampionshipStatId_ByLabel",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x140aec0c0 matched on Steam 26566308 at 0x140aec110;xref:0x1434edae4",
+   "notes": "gh:Swofty-Developments One label passed into championship_events.Championships under Championship. Returns the 32-bit value at offset eight in the resulting field or zero."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140aec110",
+    "target": "0x140aec110"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "bf9559609a4a787c2b413876f855a526ce65b74b2e3109e403e3c5efbc455694"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

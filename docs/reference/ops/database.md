@@ -228,6 +228,28 @@ content set 2025: dropped track_layer_override track_layer_override (override my
 
 Add the layer row before the override row names it. The keys past the new count stay in the database, where the game ignores them. A content set or layer table the build cannot read is left as it is, and the build goes on.
 
+### Limits the build warns about
+
+Some game structures have a fixed size that one addon stays inside but several addons together can pass, such as season packs that each add their own entrant lists, upgrade types or track layer. After every addon's database ops the build counts the rows of the whole profile. Past a limit it warns, names the addons and how many rows each adds, and builds the database as it is. A profile within every limit gets no warning.
+
+- **Entrant lists per setup mode.** An entrant setup mode keeps its `entrant_lists` and its `selectable_entrant_lists` in fixed arrays of 32 each, and the game's parser appends past the end, over the setup mode's other data. The count comes from the game's code; what the overrun does in game has not been seen yet. Lists marked with [`virtual-list`](#virtual-list) are taken out of the fields before the count:
+
+  ```text
+  warning: database: entrant setup mode swofty_f1 names 40 entrant lists in entrant_lists (1 the game's; Season 1950 adds 2, Season 1951 adds 2, ...), and F1 25 keeps at most 32: the setup mode holds the lists in a fixed array of 32 and the game's parser appends past its end, over the setup mode's other data. Mark the lists a box only needs when it is pressed as virtual with the virtual-list op, or turn some of these addons off. The count is read from the game's code; what the overrun does in game has not been seen yet.
+  ```
+- **Upgrade types.** When a career session loads, the game copies a team's `upgrade_type_metadata` rows into a 1 KB stack buffer, 32 rows of 0x20 bytes, and doesn't check that the buffer was given. The game has 19. With 45 the game crashed loading Practice 1 of a career, and an addon that moves the copy off the stack in game fixed it. The tables are counted one by one and the warning groups those with the same rows:
+
+  ```text
+  warning: database: 46 upgrade_type_metadata tables hold 45 upgrade types (19 the game's; R&D Departments adds 26), and F1 25 copies a team's upgrade types into a 1 KB stack buffer of 32 when a career session loads: past 32 the copy writes through a null pointer, and with 45 the game crashed loading Practice 1 of a career. Keep the upgrade types at 32 or fewer, unless an addon moves that buffer off the stack in game.
+  ```
+- **Track layers.** Season packs that each add their own `track_data.track_layers` row loaded in game with 14 rows (the game's 11 and 3 added) and crashed loading a race with 15. That the layers caused the crash is likely, not proven. The launcher's own `swofty_career` layer is not counted: it came after that test.
+
+  ```text
+  warning: database: track_data.track_layers has 15 rows besides the launcher's own (11 the game's; Season 1950 adds 1, Season 1951 adds 1, Season 1952 adds 1, Season 1953 adds 1). Season packs that each add their own track layer loaded in game with 14 such rows and crashed loading a race with 15; the layers are the likely cause, not a proven one. If a race crashes while it loads, turn some of these addons off or have them share one track layer.
+  ```
+
+A row's addon is the one whose `add-row` added it, else the last addon to write its `_metadata_`. The build doesn't check how many setup modes match a game mode: an era tile press collected them in a 256-byte stack buffer that held 9, and the in-game core now grows that list on the heap. [Setup layouts](/reference/std/setup-layout#tabs-without-a-section) that leave a tab empty get their own warning.
+
 ### remove-row
 
 ```json

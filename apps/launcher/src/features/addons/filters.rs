@@ -90,7 +90,7 @@ impl Shell {
 
     /// How many listed addons pass the search and the other groups' filters and match `f`.
     fn addon_facet_count(&self, query: &str, f: Facet) -> usize {
-        self.library
+        self.lib()
             .listed()
             .filter(|m| self.passes(m, query, Some(f.group())) && self.matches_facet(m, f))
             .count()
@@ -118,6 +118,22 @@ impl Shell {
             .child(div().ml_auto().child(self.type_pill(query, compact, p, cx)))
             .child(self.source_pill(query, compact, p, cx))
             .child(self.sort_pill(compact, p, cx))
+            .when(
+                self.addons.panel_hidden && self.layout.content_width >= super::SPLIT_AT,
+                |d| {
+                    d.child(
+                        Button::new("open-addon-panel")
+                            .ghost()
+                            .h(px(CHIP_H))
+                            .icon(IconName::PanelRightClose)
+                            .tooltip(tr("Show addon details"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.addons.panel_hidden = false;
+                                cx.notify();
+                            })),
+                    )
+                },
+            )
             .when(!vanilla, |d| {
                 d.child(
                     Button::new("new-folder")
@@ -143,7 +159,7 @@ impl Shell {
 
 impl Shell {
     fn chip_row(&self, query: &str, p: Palette, cx: &mut Context<Self>) -> Div {
-        let items: Vec<&AddonItem> = self.library.listed().collect();
+        let items: Vec<&AddonItem> = self.lib().listed().collect();
         let categories: Vec<Facet> = Category::ALL
             .into_iter()
             .map(|c| Facet::Category(Some(c)))

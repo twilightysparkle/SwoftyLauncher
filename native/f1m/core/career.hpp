@@ -1,0 +1,35 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "platform.hpp"
+#include "status.hpp"
+
+// career.live through the game's own steps, run on the game thread under the save handler's lock: the export
+// (DatabaseManager_ExportImage) and the import's steps as SaveGameHandler_ImportCareer runs them (ReleaseCache,
+// LoadImage, OnLoadImageFailed on a refusal, RebuildCache). Layouts from the RE lane's structs/SaveGameHandler.h and
+// the import's body.
+namespace f1m {
+
+namespace career {
+// USaveGameHandler: the career's database manager, the lock the import and saves take, and the byte the import
+// writes LoadImage's result to when it refuses an image.
+inline constexpr uintptr_t HANDLER_DBM = 0x70, HANDLER_LOCK = 0x80, HANDLER_LOADED = 0x249;
+// An image above this is refused before the game sees it.
+inline constexpr size_t MAX_IMAGE = size_t(1) << 30;
+} // namespace career
+
+struct CareerSites {
+    uintptr_t export_image = 0, release_cache = 0, load_image = 0, on_load_failed = 0, rebuild_cache = 0;
+};
+
+// The live career database's bytes. busy while another thread holds the lock (a save, load or import). The game's
+// own copy of the image is left allocated: freeing it needs FMemory::Free, which the database has no row for.
+Status export_career(Platform &p, const CareerSites &s, uintptr_t handler, std::string *bytes);
+
+// Replaces the live career database with `bytes` (one SQLite image). failed when the game's LoadImage refuses it, after
+// the game's own failure step has put the career back. `note` gets anything worth a log line.
+Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size, std::string *note);
+
+} // namespace f1m

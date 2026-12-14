@@ -41,10 +41,10 @@ impl Shell {
         }
         self.addons.shown = (matched, total);
         let bulk = self.bulk_bar(p, cx);
-        let body = if matched == 0 {
-            no_matches(p, cx)
-        } else {
-            self.list_body(highlight.cloned(), p, cx)
+        let body = match (matched, total) {
+            (0, 0) if !self.addons.list_items.is_empty() => self.list_body(highlight.cloned(), p, cx),
+            (0, _) => no_matches(p, cx),
+            _ => self.list_body(highlight.cloned(), p, cx),
         };
         v_flex()
             .relative()
@@ -64,7 +64,7 @@ impl Shell {
 
     /// An installed addon this launcher can't read: its name, why, and Remove.
     pub(super) fn broken_row(&self, i: usize, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let Some(u) = self.library.broken.get(i) else {
+        let Some(u) = self.lib().broken.get(i) else {
             return div().into_any_element();
         };
         let (id, name) = (u.id.clone(), u.name.clone());
@@ -144,17 +144,14 @@ impl Shell {
         let filtering = !query.is_empty() || !self.addons.facets.is_empty();
         let (positions, _) = self.positions();
         let indices: HashMap<&str, usize> = self
-            .library
+            .lib()
             .addons
             .iter()
             .enumerate()
             .map(|(i, a)| (a.manifest.id.as_str(), i))
             .collect();
-        let listed: HashMap<&str, &AddonItem> = self
-            .library
-            .listed()
-            .map(|a| (a.manifest.id.as_str(), a))
-            .collect();
+        let listed: HashMap<&str, &AddonItem> =
+            self.lib().listed().map(|a| (a.manifest.id.as_str(), a)).collect();
         let total = listed.len();
         let passes = |id: &str| listed.get(id).is_some_and(|m| self.passes(m, query, None));
         let matched = listed.keys().filter(|id| passes(id)).count();
@@ -184,7 +181,7 @@ impl Shell {
         let sort = self.addons.sort;
         if sort != Sort::LoadOrder {
             let mut flat: Vec<(&str, usize)> = Vec::new();
-            for (at, entry) in self.library.entries.iter().enumerate() {
+            for (at, entry) in self.lib().entries.iter().enumerate() {
                 match entry {
                     Entry::Addon(id) => flat.push((id, at)),
                     Entry::Folder(_, members) => flat.extend(members.iter().map(|id| (id.as_str(), at))),
@@ -200,7 +197,7 @@ impl Shell {
             }
         }
         let in_order = self
-            .library
+            .lib()
             .entries
             .iter()
             .enumerate()
@@ -219,7 +216,7 @@ impl Shell {
                     if matching.is_empty() && (filtering || !matches!(key, Key::Own(_))) {
                         continue;
                     }
-                    let open = filtering || !self.library.folders.is_collapsed(key);
+                    let open = filtering || !self.lib().folders.is_collapsed(key);
                     children.push(AddonListItem::Folder {
                         key: key.clone(),
                         at,
@@ -240,13 +237,13 @@ impl Shell {
             children.push(AddonListItem::End);
         }
         let only_builtin = listed.values().all(|m| m.source == Source::Builtin);
-        if !vanilla && !filtering && only_builtin && self.library.broken.is_empty() {
+        if !vanilla && !filtering && only_builtin && self.lib().broken.is_empty() {
             children.push(AddonListItem::Empty);
         }
         let needle = query.trim().to_lowercase();
-        let broken: Vec<usize> = (0..self.library.broken.len())
+        let broken: Vec<usize> = (0..self.lib().broken.len())
             .filter(|&i| {
-                let u = &self.library.broken[i];
+                let u = &self.lib().broken[i];
                 needle.is_empty() || u.name.to_lowercase().contains(&needle) || u.id.contains(&needle)
             })
             .collect();
@@ -383,7 +380,7 @@ impl Shell {
         if self.addons.scroll.logical_scroll_top().item_ix <= row {
             return None;
         }
-        let m = self.library.addons.iter().find(|a| a.manifest.id == id)?;
+        let m = self.lib().addons.iter().find(|a| a.manifest.id == id)?;
         Some(
             self.panel_back(&m.manifest.name, p, cx)
                 .absolute()
@@ -423,7 +420,7 @@ impl Shell {
                 nested,
                 ..
             }) => {
-                let m = &this.library.addons[index];
+                let m = &this.lib().addons[index];
                 let fade = highlight
                     .as_ref()
                     .filter(|(id, _)| *id == m.manifest.id)
@@ -449,7 +446,10 @@ impl Shell {
                     d.child(tr("Drop here to move to the end"))
                 })
                 .into_any_element(),
-            Some(AddonListItem::Empty) => no_addons(p, cx),
+            Some(AddonListItem::Empty) => {
+                let game = this.games.side().map(|s| s.def.info.name);
+                no_addons(game, p, cx)
+            }
             Some(AddonListItem::BrokenHeading) => v_flex()
                 .px(px(12.))
                 .pt(px(14.))
@@ -462,8 +462,19 @@ impl Shell {
     }
 }
 
-/// What the list says under Built In while no other addon is installed.
-fn no_addons(p: Palette, cx: &mut Context<Shell>) -> AnyElement {
+/// What the list says under Built In while no other addon is installed; `game` names a game that keeps its addons
+/// in its own store.
+fn no_addons(game: Option<&str>, p: Palette, cx: &mut Context<Shell>) -> AnyElement {
+    let body = match game {
+        Some(game) => trf!(
+            "Find addons for {game} in Discover, drop an addon's zip or folder on the launcher, or choose one with Install addon. They come on and load with the Swofty Core when you press Play.",
+            game = game
+        ),
+        None => tr(
+            "Find seasons, tracks, cars and tools in Discover, or install an addon you downloaded with Install from computer.",
+        )
+        .to_owned(),
+    };
     v_flex()
         .items_center()
         .gap(px(8.))
@@ -485,9 +496,7 @@ fn no_addons(p: Palette, cx: &mut Context<Shell>) -> AnyElement {
                 .text_size(px(13.))
                 .line_height(px(19.))
                 .text_color(p.text_muted)
-                .child(tr(
-                    "Find seasons, tracks, cars and tools in Discover, or install an addon you downloaded with Install from computer.",
-                )),
+                .child(body),
         )
         .child(
             Button::new("empty-discover")

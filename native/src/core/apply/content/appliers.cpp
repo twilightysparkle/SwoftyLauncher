@@ -365,6 +365,7 @@ void run_ahead(const std::shared_ptr<AheadJob> &job)
             job->work.own_worlds = own_worlds_on();
             job->work.world_tracks = world_tracks_on_disk;
             job->work.owned_content = owned_content();
+            job->work.race_room = moments::race_room_boot();
             job->work.day = today();
             boot_ahead(st, ids::store(), base_over(*file, job->work.edits), job->work);
         }
@@ -468,7 +469,7 @@ void run_boot(Store &st)
     std::string day = today();
     LogLine log = [](const std::string &line) { swofty::log("%s", line.c_str()); };
     std::map<std::string, PoolScan> scans = boot_ids(st, ids::store(), base_of(d), day, s.boot->box_worlds, s.boot_lines, log);
-    StatIds stat = boot_stat_ids(ids::store(), day, log);
+    StatIds stat = expansion_ids(st, ids::store(), day, log, scans, moments::race_room_boot());
     Admission adm = admit(st.order(), plan.addon_fresh, room);
     expand(st, *s.boot, stat, adm.skip);
     for (;;) {

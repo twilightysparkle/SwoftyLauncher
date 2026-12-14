@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/movie.json",
+  "title": "movie record data",
+  "description": "Replaces one of the game's videos, named by the record key (startup, new_career, create_a_team), with a video in the addon. The launcher puts the file at the stock movie's path inside the generated pak in Saved/Paks; the stock file stays as it is. On Windows the game plays the record's file (an H.264 MP4); on Linux, under Proton, it plays the record's webm, since Proton shows a colour-bars test pattern in place of an H.264 video. A record without the format the game plays there is left out with a warning. One movie per key: when two records want the same key, the player's pick wins, else the record with the higher priority (the record's own field, beside data), else the later addon in load order. The Swofty startup intro is the core's startup movie: any addon's startup record takes its place, without a conflict.",
+  "type": "object",
+  "x-target": "$key",
+  "required": [
+    "file"
+  ],
+  "properties": {
+    "file": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\.[mM][pP]4$",
+      "not": {
+        "pattern": "(^|[/\\\\])\\.\\.([/\\\\]|$)"
+      },
+      "description": "The movie for Windows: an MP4 in the addon (path from the addon's folder), H.264 (High or Main, 8-bit 4:2:0), 1920x1080. The game shows its picture and moves on when it ends; it doesn't play the file's own sound, and its front-end music plays under the startup movie."
+    },
+    "webm": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\.[wW][eE][bB][mM]$",
+      "not": {
+        "pattern": "(^|[/\\\\])\\.\\.([/\\\\]|$)"
+      },
+      "description": "The same movie for Linux, where the game runs under Proton: a WebM in the addon (path from the addon's folder), VP9 (or VP8), 1920x1080, 8-bit 4:2:0. Without it the record is left out on Linux."
+    },
+    "when": {
+      "type": "object",
+      "description": "Uses the record only while one of the addon's own options matches: is (equal to the value) or not (different from it). Read when the launcher builds, so a change applies the next time you press Play.",
+      "required": [
+        "option"
+      ],
+      "properties": {
+        "option": {
+          "type": "string",
+          "minLength": 1,
+          "description": "an option key of the same addon"
+        },
+        "is": {
+          "description": "the record applies while the option equals this"
+        },
+        "not": {
+          "description": "the record applies while the option differs from this"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "is"
+          ]
+        },
+        {
+          "required": [
+            "not"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "file": "movies/intro.mp4",
+      "webm": "movies/intro.webm"
+    },
+    {
+      "file": "movies/team.mp4",
+      "webm": "movies/team.webm",
+      "when": {
+        "option": "team_video",
+        "is": true
+      }
+    }
+  ]
+}

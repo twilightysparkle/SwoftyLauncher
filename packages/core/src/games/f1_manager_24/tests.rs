@@ -1,0 +1,2768 @@
+use std::path::{Path, PathBuf};
+
+use swofty_addon::game::{GameId, StoreId, Support};
+
+use super::*;
+use crate::games::{Capabilities, Found, Probe, def};
+use crate::session::Config;
+
+const STEAM: StoreId = StoreId::Steam { app_id: 2_591_280 };
+
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+struct Tree(PathBuf, #[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+impl Tree {
+    fn new(tag: &str) -> Self {
+        let hold = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("swofty-f1m-{tag}-{}-{n}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir, hold)
+    }
+
+    fn file(&self, rel: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.0.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn steam_root(&self) -> PathBuf {
+        let root = self.0.join("steam");
+        self.file(
+            "steam/steamapps/libraryfolders.vdf",
+            format!(
+                r#""libraryfolders" {{ "0" {{ "path" "{}" }} }}"#,
+                root.display().to_string().replace('\\', "\\\\")
+            )
+            .as_bytes(),
+        );
+        root
+    }
+
+    fn steam_copy(&self, buildid: &str, exes: &[&str]) -> PathBuf {
+        self.file(
+            "steam/steamapps/appmanifest_2591280.acf",
+            format!(
+                r#""AppState" {{ "appid" "2591280" "installdir" "F1 Manager 2024" "buildid" "{buildid}" }}"#
+            )
+            .as_bytes(),
+        );
+        let dir = self.0.join("steam/steamapps/common/F1 Manager 2024");
+        std::fs::create_dir_all(&dir).unwrap();
+        for exe in exes {
+            self.file(
+                &Path::new("steam/steamapps/common/F1 Manager 2024")
+                    .join(exe)
+                    .to_string_lossy(),
+                b"MZ",
+            );
+        }
+        dir
+    }
+}
+
+impl Drop for Tree {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn probe<'a>(config: &'a Config, steam_roots: &[PathBuf], epic: &[PathBuf]) -> Probe<'a> {
+    Probe {
+        config,
+        steam_roots: steam_roots.to_vec(),
+        epic_manifests: epic.to_vec(),
+        legendary_installs: Vec::new(),
+    }
+}
+
+#[test]
+fn it_is_the_def_its_game_id_names() {
+    let d = def(GameId::F1Manager24);
+    assert!(std::ptr::eq(d, &DEF));
+    assert_eq!(d.info.id, "f1_manager_24");
+    assert_eq!(d.info.name, "F1 Manager 2024");
+    assert_eq!(d.info.support, Support::Full);
+    assert_eq!(
+        d.caps(),
+        Capabilities {
+            play: true,
+            build: true,
+            native_core: true,
+            online: false,
+            time_trial: false,
+            addons: true,
+            levels: false,
+        }
+    );
+}
+
+#[test]
+fn a_steam_copy_is_found_by_its_root_exe_with_its_build_id() {
+    let t = Tree::new("steam");
+    let root = t.steam_root();
+    let dir = t.steam_copy(
+        "17356935",
+        &["F1Manager24.exe", "F1Manager24/Binaries/Win64/F1Manager24.exe"],
+    );
+    let config = Config::default();
+    assert_eq!(
+        DEF.find(&probe(&config, std::slice::from_ref(&root), &[])),
+        vec![Found {
+            game: GameId::F1Manager24,
+            dir,
+            store: Some(STEAM),
+            build_id: Some(17_356_935),
+        }]
+    );
+}
+
+#[test]
+fn a_steam_folder_without_the_root_exe_is_not_a_copy() {
+    let t = Tree::new("no-exe");
+    let root = t.steam_root();
+    t.steam_copy("17356935", &["F1Manager24/Binaries/Win64/F1Manager24.exe"]);
+    let config = Config::default();
+    assert!(DEF.find(&probe(&config, &[root], &[])).is_empty());
+}
+
+#[test]
+fn an_epic_copy_is_found_by_its_manifest() {
+    let t = Tree::new("epic");
+    let dir = t.0.join("Epic/F1Manager2024");
+    t.file("Epic/F1Manager2024/F1Manager24.exe", b"MZ");
+    let item = serde_json::json!({
+        "InstallLocation": dir,
+        "LaunchExecutable": "F1Manager24.exe",
+    });
+    t.file("Manifests/f1m.item", item.to_string().as_bytes());
+    let config = Config::default();
+    assert_eq!(
+        DEF.find(&probe(&config, &[], &[t.0.join("Manifests")])),
+        vec![Found {
+            game: GameId::F1Manager24,
+            dir,
+            store: Some(StoreId::Epic {
+                exe: "F1Manager24.exe"
+            }),
+            build_id: None,
+        }]
+    );
+}
+
+fn ui_addon(t: &Tree, rel: &str, id: &str, game: &str) -> PathBuf {
+    t.file(
+        &format!("{rel}/swofty.json"),
+        serde_json::json!({
+            "id": id,
+            "name": format!("Addon {id}"),
+            "version": "1.0.0",
+            "author": "swofty",
+            "compat": { "game": game },
+            "kind": ["ui"],
+            "options": [{ "id": "size", "type": "slider", "default": 2, "min": 1, "max": 5 }],
+        })
+        .to_string()
+        .as_bytes(),
+    );
+    t.file(
+        &format!("{rel}/ui/swofty/addons/{id}/main.js"),
+        b"define([], function () {});",
+    );
+    t.0.join(rel)
+}
+
+#[test]
+fn addons_install_list_toggle_and_uninstall_in_the_games_own_store() {
+    use crate::games::Addons as _;
+    let t = Tree::new("store");
+    let data = t.0.join("data");
+    let src = ui_addon(&t, "src/overlay", "swofty.f1m-overlay", "f1_manager_24");
+    let installed = SHELF.install(&data, &src);
+    assert!(installed[0].is_ok(), "{installed:?}");
+    assert!(
+        data.join("games/f1_manager_24/addons/swofty.f1m-overlay/ui")
+            .is_dir()
+    );
+    let listing = SHELF.list(&data);
+    assert_eq!(listing.addons.len(), 1);
+    assert!(listing.addons[0].enabled);
+    assert_eq!(listing.addons[0].manifest.compat.game, "f1_manager_24");
+    SHELF.set_enabled(&data, "swofty.f1m-overlay", false).unwrap();
+    assert!(!SHELF.list(&data).addons[0].enabled);
+    SHELF.uninstall(&data, "swofty.f1m-overlay").unwrap();
+    assert!(SHELF.list(&data).addons.is_empty());
+    assert_eq!(
+        SHELF.feed(&data),
+        crate::catalog::Feed::game("f1_manager_24", data.join("games/f1_manager_24/catalog.json"))
+    );
+}
+
+#[test]
+fn another_games_addon_an_unknown_kind_or_a_missing_folder_is_refused() {
+    use crate::games::Addons as _;
+    let t = Tree::new("refused");
+    let data = t.0.join("data");
+    let oc2 = ui_addon(&t, "src/oc2", "a.kitchen", "overcooked_2");
+    let e = SHELF.install(&data, &oc2).remove(0).unwrap_err().to_string();
+    assert!(
+        e.contains("is an addon for Overcooked 2, not F1 Manager 2024"),
+        "{e}"
+    );
+    let odd = ui_addon(&t, "src/odd", "a.odd", "f1_manager_24");
+    let text = std::fs::read_to_string(odd.join("swofty.json")).unwrap();
+    std::fs::write(
+        odd.join("swofty.json"),
+        text.replace(r#"["ui"]"#, r#"["ui","shader"]"#),
+    )
+    .unwrap();
+    let e = SHELF.install(&data, &odd).remove(0).unwrap_err().to_string();
+    assert!(e.contains("shader is not a kind of F1 Manager 2024 addon"), "{e}");
+    let bare = ui_addon(&t, "src/bare", "a.bare", "f1_manager_24");
+    std::fs::remove_dir_all(bare.join("ui")).unwrap();
+    let e = SHELF.install(&data, &bare).remove(0).unwrap_err().to_string();
+    assert!(e.contains("lists ui but the addon doesn't have it"), "{e}");
+    assert!(SHELF.list(&data).addons.is_empty());
+}
+
+#[test]
+fn option_values_are_the_players_over_the_manifests_defaults() {
+    let t = Tree::new("options");
+    let data = t.0.join("data");
+    let store = addons::Store::new(&data);
+    store
+        .install_folder(&ui_addon(&t, "src/o", "a.opts", "f1_manager_24"), None)
+        .unwrap();
+    let a = store.on().remove(0);
+    assert_eq!(addons::options(&store, &a)["size"], 2);
+    t.file(
+        "data/games/f1_manager_24/addon-data/a.opts/options.json",
+        br#"{"size": 5}"#,
+    );
+    assert_eq!(addons::options(&store, &a)["size"], 5);
+}
+
+/// Every file under `dir` with its bytes, by path relative to it.
+fn snapshot(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    fn walk(dir: &Path, root: &Path, out: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else {
+                out.insert(
+                    path.strip_prefix(root).unwrap().to_path_buf(),
+                    std::fs::read(&path).unwrap(),
+                );
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+fn arm_known(build_dir: &Path, game: &Path, dist: Option<&Path>, built: &mut build::Built) -> Result<()> {
+    native::arm_with(build_dir, game, dist, built, |_| {
+        build_support::by_identity(553_445_376, 1_739_474_423)
+    })
+}
+
+fn idle() -> Vec<play::Running> {
+    Vec::new()
+}
+
+fn game(t: &Tree) -> PathBuf {
+    t.file("game/F1Manager24.exe", b"MZ root");
+    t.file("game/F1Manager24/Binaries/Win64/F1Manager24.exe", b"MZ game");
+    t.file(
+        "game/F1Manager24/Content/Paks/pakchunk0-Windows.pak",
+        b"stock pak",
+    );
+    t.file("game/F1Manager24/Content/Paks/global.utoc", b"stock toc");
+    t.0.join("game")
+}
+
+fn wanted(t: &Tree, name: &str, bytes: &[u8]) -> applied::Wanted {
+    applied::Wanted {
+        name: name.into(),
+        src: t.file(&format!("build/{name}"), bytes),
+    }
+}
+
+#[test]
+fn apply_places_the_build_keeps_it_and_restore_leaves_the_copy_as_it_was() {
+    let t = Tree::new("apply");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let stock = snapshot(&game);
+    let mods = applied::mods_dir(&game);
+    let first = vec![
+        wanted(&t, "zzzz_swofty_P.pak", b"pak one"),
+        wanted(&t, "zzzz_swofty_P.utoc", b"toc one"),
+    ];
+    let lines = applied::apply(&store, &game, &mods, &first, "inputs one").unwrap();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(std::fs::read(mods.join("zzzz_swofty_P.pak")).unwrap(), b"pak one");
+    assert!(!store.dir.join(applied::APPLYING_FILE).exists());
+    let record = applied::Applied::read(&store).unwrap();
+    assert_eq!(record.inputs, "inputs one");
+    assert_eq!(record.files.len(), 2);
+
+    assert!(
+        applied::apply(&store, &game, &mods, &first, "inputs one")
+            .unwrap()
+            .is_empty()
+    );
+
+    let second = vec![wanted(&t, "zzzz_swofty_P.pak", b"pak two")];
+    let lines = applied::apply(&store, &game, &mods, &second, "inputs two").unwrap();
+    assert!(lines.iter().any(|l| l.starts_with("replaced")), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.starts_with("took") && l.contains("utoc")),
+        "{lines:?}"
+    );
+    assert_eq!(std::fs::read(mods.join("zzzz_swofty_P.pak")).unwrap(), b"pak two");
+    assert!(!mods.join("zzzz_swofty_P.utoc").exists());
+    let names: Vec<String> = std::fs::read_dir(&mods)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["zzzz_swofty_P.pak"]);
+
+    let lines = applied::restore(&store, "inputs two").unwrap();
+    assert!(lines.iter().any(|l| l.contains("removed the empty")), "{lines:?}");
+    assert_eq!(snapshot(&game), stock);
+    assert!(!mods.exists());
+    let record = applied::Applied::read(&store).unwrap();
+    assert!(record.files.is_empty());
+    assert_eq!(record.inputs, "inputs two");
+}
+
+#[test]
+fn a_file_in_mods_the_launcher_did_not_place_is_never_replaced_and_one_the_player_changed_stays() {
+    let t = Tree::new("players");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let mods = applied::mods_dir(&game);
+    t.file(
+        "game/F1Manager24/Content/Paks/~mods/zzzz_swofty_P.pak",
+        b"someone else's",
+    );
+    let e = applied::apply(
+        &store,
+        &game,
+        &mods,
+        &[wanted(&t, "zzzz_swofty_P.pak", b"ours")],
+        "i",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("isn't a file the launcher placed"), "{e}");
+    assert_eq!(
+        std::fs::read(mods.join("zzzz_swofty_P.pak")).unwrap(),
+        b"someone else's"
+    );
+    std::fs::remove_file(mods.join("zzzz_swofty_P.pak")).unwrap();
+
+    applied::apply(
+        &store,
+        &game,
+        &mods,
+        &[wanted(&t, "zzzz_swofty_P.pak", b"ours")],
+        "i",
+    )
+    .unwrap();
+    std::fs::write(mods.join("zzzz_swofty_P.pak"), b"the player's now").unwrap();
+    let lines = applied::restore(&store, "i").unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("changed since the launcher placed it")),
+        "{lines:?}"
+    );
+    assert_eq!(
+        std::fs::read(mods.join("zzzz_swofty_P.pak")).unwrap(),
+        b"the player's now"
+    );
+    assert!(
+        game.join("F1Manager24/Content/Paks/pakchunk0-Windows.pak")
+            .is_file()
+    );
+}
+
+#[test]
+fn an_apply_cut_short_is_settled_and_finished_by_the_next_one() {
+    let t = Tree::new("settle");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let mods = applied::mods_dir(&game);
+    let one = wanted(&t, "zzzz_swofty_P.pak", b"pak one");
+    applied::apply(&store, &game, &mods, std::slice::from_ref(&one), "one").unwrap();
+    let sha = |b: &[u8]| crate::game_folder::baseline::sha256_bytes(b);
+    t.file(
+        "data/games/f1_manager_24/applying.json",
+        serde_json::json!({
+            "game_dir": game,
+            "put": [
+                { "name": "zzzz_swofty_P.pak", "sha256": sha(b"pak two") },
+                { "name": "zzzz_swofty_P.ucas", "sha256": sha(b"cas two") },
+            ],
+            "take": [],
+        })
+        .to_string()
+        .as_bytes(),
+    );
+    t.file(
+        "game/F1Manager24/Content/Paks/~mods/zzzz_swofty_P.ucas",
+        b"cas two",
+    );
+    t.file(
+        "game/F1Manager24/Content/Paks/~mods/zzzz_swofty_P.pak.swofty-part",
+        b"pak t",
+    );
+    let lines = applied::settle(&store);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(!store.dir.join(applied::APPLYING_FILE).exists());
+    assert!(!mods.join("zzzz_swofty_P.pak.swofty-part").exists());
+    let record = applied::Applied::read(&store).unwrap();
+    assert_eq!(record.inputs, "");
+    let mut names: Vec<&str> = record.files.iter().map(|f| f.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["zzzz_swofty_P.pak", "zzzz_swofty_P.ucas"]);
+
+    applied::apply(
+        &store,
+        &game,
+        &mods,
+        &[wanted(&t, "zzzz_swofty_P.pak", b"pak two")],
+        "two",
+    )
+    .unwrap();
+    assert!(!mods.join("zzzz_swofty_P.ucas").exists());
+    assert_eq!(std::fs::read(mods.join("zzzz_swofty_P.pak")).unwrap(), b"pak two");
+}
+
+#[test]
+fn files_placed_in_another_copy_come_out_of_it_when_play_moves_to_a_new_one() {
+    let t = Tree::new("moved");
+    let store = addons::Store::new(&t.0.join("data"));
+    let old = game(&t);
+    let new = t.0.join("other");
+    t.file("other/F1Manager24/Content/Paks/global.utoc", b"stock toc");
+    let p = [wanted(&t, "zzzz_swofty_P.pak", b"p")];
+    applied::apply(&store, &old, &applied::mods_dir(&old), &p, "a").unwrap();
+    applied::apply(&store, &new, &applied::mods_dir(&new), &p, "b").unwrap();
+    assert!(!applied::mods_dir(&old).exists());
+    assert!(applied::mods_dir(&new).join("zzzz_swofty_P.pak").is_file());
+}
+
+#[test]
+fn the_players_own_paks_are_listed_apart_from_the_games_and_the_launchers() {
+    let t = Tree::new("own-paks");
+    let game = game(&t);
+    t.file("game/F1Manager24/Content/Paks/~mods/zzzz_swofty_P.pak", b"ours");
+    t.file("game/F1Manager24/Content/Paks/~mods/community_P.pak", b"theirs");
+    t.file("game/F1Manager24/Content/Paks/SepangReplaceBahrain_P.utoc", b"x");
+    t.file("game/F1Manager24/Content/Paks/mods/broadcast_P.pak", b"x");
+    let ours = applied::Applied {
+        game_dir: game.clone(),
+        dir: applied::mods_dir(&game),
+        files: vec![applied::File {
+            name: "zzzz_swofty_P.pak".into(),
+            sha256: "ab".into(),
+        }],
+        inputs: String::new(),
+    };
+    assert_eq!(
+        applied::players_paks(&game, Some(&ours)),
+        [
+            "SepangReplaceBahrain_P.utoc",
+            "mods/broadcast_P.pak",
+            "~mods/community_P.pak"
+        ]
+    );
+}
+
+#[test]
+fn the_game_play_follows_is_its_own_exe_started_since_the_request() {
+    use play::{Running, inner_command, started_game};
+    assert!(inner_command(
+        r"Z:\games\F1 Manager 2024\F1Manager24\Binaries\Win64\F1Manager24.exe F1Manager24"
+    ));
+    assert!(!inner_command(r"Z:\games\F1 Manager 2024\F1Manager24.exe"));
+    let since = std::time::SystemTime::now();
+    let old = since - std::time::Duration::from_secs(60);
+    let running = [
+        Running {
+            pid: 1,
+            inner: false,
+            started: Some(since),
+        },
+        Running {
+            pid: 2,
+            inner: true,
+            started: Some(old),
+        },
+        Running {
+            pid: 3,
+            inner: true,
+            started: Some(since),
+        },
+    ];
+    assert_eq!(started_game(&running, since), Some(3));
+    assert_eq!(started_game(&running[..2], since), None);
+}
+
+#[derive(Default)]
+struct FakeHost {
+    asked: Vec<String>,
+    running: Vec<play::Running>,
+    starts: Vec<play::Running>,
+    shows_after: std::time::Duration,
+    launching: bool,
+    launched: Option<std::time::Instant>,
+}
+
+impl play::Host for FakeHost {
+    fn running(&mut self) -> Vec<play::Running> {
+        match self.launched {
+            Some(at) if at.elapsed() < self.shows_after => Vec::new(),
+            _ => self.running.clone(),
+        }
+    }
+
+    fn launching(&mut self) -> bool {
+        self.launching
+    }
+
+    fn bring_up(
+        &mut self,
+        _install: &crate::platform::steam::GameInstall,
+        _start_store: bool,
+        _note: crate::games::Note<'_>,
+    ) -> crate::Result<()> {
+        self.asked.push("bring up".into());
+        Ok(())
+    }
+
+    fn applaunch(
+        &mut self,
+        install: &crate::platform::steam::GameInstall,
+        args: &[String],
+    ) -> crate::Result<()> {
+        self.asked
+            .push(format!("applaunch {} {}", install.dir.display(), args.join(" ")));
+        self.running = std::mem::take(&mut self.starts);
+        self.launched = Some(std::time::Instant::now());
+        Ok(())
+    }
+
+    fn open_uri(&mut self, uri: &str) -> crate::Result<()> {
+        self.asked.push(format!("open {uri}"));
+        self.running = std::mem::take(&mut self.starts);
+        Ok(())
+    }
+
+    fn spawn(&mut self, game_dir: &Path) -> crate::Result<()> {
+        self.asked.push(format!("spawn {}", game_dir.display()));
+        self.running = std::mem::take(&mut self.starts);
+        Ok(())
+    }
+
+    fn wait(&self) -> crate::platform::steam::client::Wait {
+        crate::platform::steam::client::Wait {
+            timeout: std::time::Duration::from_millis(300),
+            poll: std::time::Duration::from_millis(10),
+        }
+    }
+}
+
+#[test]
+fn play_applies_writes_the_session_asks_steam_and_follows_the_games_own_exe() {
+    let t = Tree::new("play");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let store = addons::Store::new(&data);
+    store
+        .install_folder(&ui_addon(&t, "src/o", "a.ui", "f1_manager_24"), None)
+        .unwrap();
+    let install = crate::platform::steam::GameInstall {
+        steam_root: t.0.join("steam"),
+        library: t.0.join("steam"),
+        dir: game.clone(),
+        build_id: Some(17_356_935),
+        compatdata: None,
+    };
+    let mut host = FakeHost {
+        asked: Vec::new(),
+        running: Vec::new(),
+        starts: vec![
+            play::Running {
+                pid: 41,
+                inner: false,
+                started: Some(std::time::SystemTime::now()),
+            },
+            play::Running {
+                pid: 42,
+                inner: true,
+                started: Some(std::time::SystemTime::now() + std::time::Duration::from_secs(1)),
+            },
+        ],
+        ..FakeHost::default()
+    };
+    let mut notes = Vec::new();
+    let started = play::start_with(
+        &data,
+        &game,
+        &play::Route::Steam(install),
+        true,
+        &mut host,
+        &mut |n| notes.push(format!("{n:?}")),
+    )
+    .unwrap();
+    assert_eq!(
+        host.asked,
+        [
+            "bring up".to_owned(),
+            format!(
+                "applaunch {} {}",
+                game.display(),
+                play::steam_args(cfg!(target_os = "linux"), &[]).join(" ")
+            )
+        ]
+    );
+    assert_eq!(started.pid(), 42);
+    assert_eq!(started.exe, game.join(play::INNER_EXE));
+    assert!(started.placed.is_empty() && started.record.is_none());
+    let session: play::Session = crate::read_json(&started.session.join(play::SESSION_FILE)).unwrap();
+    assert_eq!(session.addons, ["a.ui 1.0.0"]);
+    assert_eq!(session.game_dir, game);
+    assert!(applied::Applied::read(&store).is_some());
+
+    let e = play::start_with(&data, &game, &play::Route::Direct, true, &mut host, &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("already running (pid 41)"), "{e}");
+}
+
+#[test]
+fn play_refuses_a_build_that_left_records_out_and_the_swofty_card_says_why_before_play() {
+    use crate::games::Addons as _;
+    let t = Tree::new("play-refuses");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let stock = snapshot(&game);
+    let src = ui_addon(&t, "src/o", "a.ui", "f1_manager_24");
+    t.file(
+        "src/o/registry/broken.json",
+        serde_json::json!({ "records": [
+            { "registry": "nope", "key": "x", "data": {} },
+            { "registry": "option", "key": "big", "data": { "type": "slider", "default": 1 } }
+        ] })
+        .to_string()
+        .as_bytes(),
+    );
+    let store = addons::Store::new(&data);
+    store.install_folder(&src, None).unwrap();
+
+    let problems = SHELF.core_problems(&data);
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert_eq!(
+        problems[0],
+        "a.ui: registry/broken.json: nope x is left out: this launcher doesn't know the nope registry"
+    );
+    assert!(
+        problems[1].starts_with("a.ui: registry/broken.json: option big is left out"),
+        "{problems:?}"
+    );
+    assert_eq!(
+        problems[2],
+        "Turn off Addon a.ui in the Library to play without it."
+    );
+
+    let mut host = FakeHost::default();
+    let e = play::start_with(&data, &game, &play::Route::Direct, true, &mut host, &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("isn't whole, so nothing was placed in the game"),
+        "{e}"
+    );
+    assert!(e.contains(&problems[0]) && e.contains(&problems[1]), "{e}");
+    assert!(e.ends_with(&format!(". {}", problems[2])), "{e}");
+    assert!(
+        host.asked.is_empty() && host.launched.is_none(),
+        "{:?}",
+        host.asked
+    );
+    assert!(applied::Applied::read(&store).is_none());
+    assert_eq!(snapshot(&game), stock);
+
+    let lines = play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("isn't whole") && l.contains(&problems[0])),
+        "{lines:?}"
+    );
+    assert!(applied::Applied::read(&store).is_none());
+
+    std::fs::remove_file(data.join("games/f1_manager_24/addons/a.ui/registry/broken.json")).unwrap();
+    assert!(SHELF.core_problems(&data).is_empty());
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    assert!(applied::Applied::read(&store).is_some());
+}
+
+#[test]
+fn play_asks_steam_for_d3d12_on_linux_unless_the_players_launch_options_choose() {
+    assert_eq!(play::steam_args(true, &[]), ["-dx12"]);
+    assert_eq!(
+        play::steam_args(true, &["gamemoderun %command%".into()]),
+        ["-dx12"]
+    );
+    assert!(play::steam_args(true, &["%command% -dx11".into()]).is_empty());
+    assert!(play::steam_args(true, &["PROTON_LOG=1 %command% -D3D12".into()]).is_empty());
+    assert!(play::steam_args(true, &["".into(), "%command% --vulkan".into()]).is_empty());
+    assert!(play::steam_args(false, &[]).is_empty());
+}
+
+#[test]
+fn a_game_that_never_starts_gives_up_in_time() {
+    let t = Tree::new("never");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let mut host = FakeHost {
+        asked: Vec::new(),
+        running: Vec::new(),
+        starts: Vec::new(),
+        ..FakeHost::default()
+    };
+    let e = play::start_with(&data, &game, &play::Route::Direct, true, &mut host, &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("didn't start within"), "{e}");
+    assert_eq!(host.asked, [format!("spawn {}", game.display())]);
+}
+
+fn steam_install(t: &Tree, game: &Path) -> crate::platform::steam::GameInstall {
+    crate::platform::steam::GameInstall {
+        steam_root: t.0.join("steam"),
+        library: t.0.join("steam"),
+        dir: game.to_path_buf(),
+        build_id: Some(17_356_935),
+        compatdata: None,
+    }
+}
+
+fn late_game(shows_after_ms: u64, launching: bool) -> FakeHost {
+    FakeHost {
+        starts: vec![play::Running {
+            pid: 42,
+            inner: true,
+            started: Some(std::time::SystemTime::now() + std::time::Duration::from_secs(1)),
+        }],
+        shows_after: std::time::Duration::from_millis(shows_after_ms),
+        launching,
+        ..FakeHost::default()
+    }
+}
+
+#[test]
+fn play_keeps_waiting_while_steam_is_still_starting_the_game_up_to_three_times_as_long() {
+    let t = Tree::new("launching");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let route = play::Route::Steam(steam_install(&t, &game));
+    let mut notes = Vec::new();
+    let mut host = late_game(500, true);
+    let started = play::start_with(&data, &game, &route, true, &mut host, &mut |n| {
+        notes.push(format!("{n:?}"))
+    })
+    .unwrap();
+    assert_eq!(started.pid(), 42);
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("Steam is still starting F1 Manager 2024")),
+        "{notes:?}"
+    );
+
+    let mut host = late_game(500, false);
+    let e = play::start_with(&data, &game, &route, true, &mut host, &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("didn't start within 0 s; if it starts later the launcher follows it"),
+        "{e}"
+    );
+
+    let asked = std::time::Instant::now();
+    let mut host = late_game(60_000, true);
+    let e = play::start_with(&data, &game, &route, true, &mut host, &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("didn't start within"), "{e}");
+    assert!(
+        asked.elapsed() >= std::time::Duration::from_millis(900),
+        "{:?}",
+        asked.elapsed()
+    );
+}
+
+#[test]
+fn a_game_that_starts_after_play_gave_up_is_followed_with_that_plays_session() {
+    let t = Tree::new("follow");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let pressed = std::time::SystemTime::now();
+    let mut host = late_game(60_000, false);
+    play::start_with(
+        &data,
+        &game,
+        &play::Route::Steam(steam_install(&t, &game)),
+        true,
+        &mut host,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    let late = [
+        play::Running {
+            pid: 41,
+            inner: false,
+            started: Some(std::time::SystemTime::now()),
+        },
+        play::Running {
+            pid: 42,
+            inner: true,
+            started: Some(std::time::SystemTime::now()),
+        },
+    ];
+    assert!(play::follow_with(&data, &game, pressed, &late[..1]).is_none());
+    let followed = play::follow_with(&data, &game, pressed, &late).unwrap();
+    assert_eq!(followed.pid(), 42);
+    assert_eq!(followed.exe, game.join(play::INNER_EXE));
+    assert!(followed.placed.is_empty() && followed.record.is_none());
+    let session: play::Session = crate::read_json(&followed.session.join(play::SESSION_FILE)).unwrap();
+    assert_eq!(session.game_dir, game);
+
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+    assert!(play::follow_with(&data, &game, later, &late).is_none());
+    assert!(play::follow_with(&data, &t.0.join("other"), pressed, &late).is_none());
+}
+
+#[test]
+fn tidy_applies_when_the_addons_change_and_waits_while_the_game_runs() {
+    let t = Tree::new("tidy");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let store = addons::Store::new(&data);
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    let alone = applied::Applied::read(&store).unwrap();
+    assert!(!alone.files.is_empty());
+    assert!(play::tidy_with(&data, &idle, Some(&game), Place::Mods).is_empty());
+    store
+        .install_folder(&ui_addon(&t, "src/o", "a.ui", "f1_manager_24"), None)
+        .unwrap();
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    let first = applied::Applied::read(&store).unwrap();
+    assert_eq!(first.game_dir, game);
+    assert_ne!(first.inputs, alone.inputs);
+    let busy = [play::Running {
+        pid: 9,
+        inner: true,
+        started: None,
+    }];
+    store.set_enabled("a.ui", false).unwrap();
+    play::tidy_with(&data, &|| busy.to_vec(), Some(&game), Place::Mods);
+    assert_eq!(applied::Applied::read(&store).unwrap(), first);
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    let after = applied::Applied::read(&store).unwrap();
+    assert_eq!(after.inputs, alone.inputs);
+    let names = |a: &applied::Applied| a.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&after), names(&alone));
+    assert!(play::tidy_with(&data, &idle, Some(&game), Place::Mods).is_empty());
+}
+
+#[test]
+fn the_cores_startup_intro_is_placed_with_no_addon_on_whatever_an_old_setting_says() {
+    let t = Tree::new("core-alone");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let stock = snapshot(&game);
+    let store = addons::Store::new(&data);
+    addons::set_option(&store, swofty_addon::CORE_ID, "startup_intro", false.into()).unwrap();
+    assert!(store.on().is_empty());
+    let mods = applied::mods_dir(&game);
+    let dry = play::dry_run(&data, &game, Default::default()).unwrap();
+    assert!(dry.iter().any(|l| l.starts_with("place ")), "{dry:?}");
+    let lines = play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "movie startup: the Swofty startup intro"),
+        "{lines:?}"
+    );
+    let placed = applied::Applied::read(&store).unwrap();
+    assert!(!placed.files.is_empty() && placed.files.iter().all(|f| mods.join(&f.name).is_file()));
+    assert!(play::tidy_with(&data, &idle, Some(&game), Place::Mods).is_empty());
+
+    applied::restore(&store, "i").unwrap();
+    assert!(applied::Applied::read(&store).unwrap().files.is_empty());
+    assert_eq!(snapshot(&game), stock);
+}
+
+#[test]
+fn the_core_has_no_options_and_refuses_to_set_one() {
+    use crate::games::Addons;
+    let t = Tree::new("core-options");
+    let data = t.0.join("data");
+    addons::set_option(
+        &addons::Store::new(&data),
+        swofty_addon::CORE_ID,
+        "startup_intro",
+        false.into(),
+    )
+    .unwrap();
+    assert!(SHELF.core_options(&data).is_empty());
+    let e = SHELF
+        .set_core_option(&data, "startup_intro", true.into())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("no option startup_intro"), "{e}");
+}
+
+#[test]
+fn an_addons_options_come_from_its_manifest_and_its_option_records_and_set_where_the_build_reads_them() {
+    use crate::games::Addons;
+    let t = Tree::new("addon-options");
+    let data = t.0.join("data");
+    let src = ui_addon(&t, "src/o", "a.opts", "f1_manager_24");
+    t.file(
+        "src/o/registry/options.json",
+        serde_json::json!({ "records": [
+            { "registry": "option", "key": "tower", "data": {
+                "type": "toggle", "label": "Timing Tower", "description": "The tower.", "default": true } },
+            { "registry": "option", "key": "corner", "data": {
+                "type": "choice", "label": "Corner", "default": "left",
+                "values": [{ "value": "left", "label": "Left" }, "right"] } },
+            { "registry": "option", "key": "size", "data": { "type": "toggle", "default": false } },
+            { "registry": "option", "layer": "b.other/size", "data": { "default": 9 } },
+            { "registry": "ui.element", "key": "race.timing_tower", "data": { "mode": "hide" } }
+        ] })
+        .to_string()
+        .as_bytes(),
+    );
+    let store = addons::Store::new(&data);
+    store.install_folder(&src, None).unwrap();
+    let listed = |data: &Path| -> Vec<(String, serde_json::Value)> {
+        SHELF
+            .addon_options(data, "a.opts")
+            .into_iter()
+            .map(|o| (o.id, o.value))
+            .collect()
+    };
+    assert_eq!(
+        listed(&data),
+        [
+            ("size".to_owned(), 2.into()),
+            ("tower".to_owned(), true.into()),
+            ("corner".to_owned(), "left".into())
+        ]
+    );
+    let tower = SHELF
+        .addon_options(&data, "a.opts")
+        .into_iter()
+        .find(|o| o.id == "tower")
+        .unwrap();
+    assert_eq!(
+        (tower.label.as_str(), tower.description.as_deref()),
+        ("Timing Tower", Some("The tower."))
+    );
+
+    SHELF
+        .set_addon_option(&data, "a.opts", "tower", false.into())
+        .unwrap();
+    SHELF
+        .set_addon_option(&data, "a.opts", "corner", "right".into())
+        .unwrap();
+    assert_eq!(
+        listed(&data)[1..],
+        [
+            ("tower".to_owned(), false.into()),
+            ("corner".to_owned(), "right".into())
+        ]
+    );
+    let a = store.on().remove(0);
+    let values = addons::options(&store, &a);
+    assert_eq!(
+        (&values["tower"], &values["corner"], &values["size"]),
+        (&false.into(), &"right".into(), &2.into())
+    );
+
+    assert!(
+        SHELF
+            .set_addon_option(&data, "a.opts", "corner", "middle".into())
+            .is_err()
+    );
+    assert!(
+        SHELF
+            .set_addon_option(&data, "a.opts", "tower", "off".into())
+            .is_err()
+    );
+    let e = SHELF
+        .set_addon_option(&data, "a.opts", "nope", true.into())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("a.opts has no option nope"), "{e}");
+    assert!(SHELF.addon_options(&data, "b.missing").is_empty());
+    assert_eq!(listed(&data)[2], ("corner".to_owned(), "right".into()));
+}
+
+#[test]
+fn the_listing_has_the_last_builds_conflicts_and_a_pick_is_kept_and_changes_the_inputs() {
+    use crate::games::{Addons, Conflict, Won};
+    let t = Tree::new("conflicts");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let store = addons::Store::new(&data);
+    for id in ["a.track", "b.track"] {
+        store
+            .install_folder(&ui_addon(&t, &format!("src/{id}"), id, "f1_manager_24"), None)
+            .unwrap();
+    }
+    assert!(SHELF.list(&data).conflicts.is_empty());
+    t.file(
+        "data/games/f1_manager_24/build/built.json",
+        serde_json::json!({
+            "hash": "h",
+            "files": [],
+            "lines": [],
+            "warnings": [],
+            "conflicts": [
+                {
+                    "registry": "track",
+                    "target": "sochi",
+                    "addons": ["a.track", "b.track"],
+                    "winner": "b.track",
+                    "by": "load_order",
+                },
+                {
+                    "registry": "ui.file",
+                    "target": "js/common/Main.js",
+                    "addons": ["a.track", "b.track"],
+                    "winner": "a.track",
+                    "by": "pick",
+                },
+            ],
+        })
+        .to_string()
+        .as_bytes(),
+    );
+    let track = Conflict {
+        registry: "track".into(),
+        target: "sochi".into(),
+        addons: vec!["a.track".into(), "b.track".into()],
+        winner: "b.track".into(),
+        by: Won::LoadOrder,
+    };
+    let file = Conflict {
+        registry: "ui.file".into(),
+        target: "js/common/Main.js".into(),
+        addons: vec!["a.track".into(), "b.track".into()],
+        winner: "a.track".into(),
+        by: Won::Pick,
+    };
+    assert_eq!(SHELF.list(&data).conflicts, [track.clone(), file]);
+    assert!(track.lost_by("a.track") && !track.lost_by("b.track") && !track.lost_by("c.other"));
+    assert_eq!(track.key(), "track/sochi");
+
+    let before = addons::inputs(&store, &game, &applied::mods_dir(&game), "1.0.0");
+    SHELF.pick(&data, &track.key(), Some("a.track")).unwrap();
+    assert_eq!(
+        store.picks().get("track/sochi").map(String::as_str),
+        Some("a.track")
+    );
+    assert_ne!(
+        addons::inputs(&store, &game, &applied::mods_dir(&game), "1.0.0"),
+        before
+    );
+    let e = SHELF
+        .pick(&data, "track/sochi", Some("c.gone"))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("no addon named c.gone"), "{e}");
+    SHELF.pick(&data, "track/sochi", None).unwrap();
+    assert!(store.picks().is_empty());
+}
+
+#[test]
+fn moving_play_to_another_folder_takes_the_files_out_of_mods_and_leaves_the_game_folder_as_it_was() {
+    let t = Tree::new("saved-paks");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let stock = snapshot(&game);
+    let mods = applied::mods_dir(&game);
+    let saved = t.0.join("saved/Paks");
+    let p = [wanted(&t, "zzzz_swofty_P.pak", b"p")];
+    applied::apply(&store, &game, &mods, &p, "a").unwrap();
+    assert!(mods.join("zzzz_swofty_P.pak").is_file());
+
+    let lines = applied::apply(&store, &game, &saved, &p, "b").unwrap();
+    assert!(lines.iter().any(|l| l.starts_with("took")), "{lines:?}");
+    assert_eq!(snapshot(&game), stock);
+    assert_eq!(std::fs::read(saved.join("zzzz_swofty_P.pak")).unwrap(), b"p");
+    assert_eq!(applied::Applied::read(&store).unwrap().files_dir(), saved);
+
+    let lines = applied::restore(&store, "b").unwrap();
+    assert!(lines.iter().any(|l| l.contains("removed the empty")), "{lines:?}");
+    assert!(!saved.exists());
+    assert_eq!(snapshot(&game), stock);
+}
+
+#[test]
+fn a_record_from_before_the_folder_was_written_down_is_for_mods() {
+    let t = Tree::new("old-record");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    t.file("game/F1Manager24/Content/Paks/~mods/zzzz_swofty_P.pak", b"p");
+    t.file(
+        "data/games/f1_manager_24/applied.json",
+        serde_json::json!({
+            "game_dir": game,
+            "files": [{
+                "name": "zzzz_swofty_P.pak",
+                "sha256": crate::game_folder::baseline::sha256_bytes(b"p"),
+            }],
+            "inputs": "a",
+        })
+        .to_string()
+        .as_bytes(),
+    );
+    let record = applied::Applied::read(&store).unwrap();
+    assert_eq!(record.files_dir(), applied::mods_dir(&game));
+    applied::restore(&store, "a").unwrap();
+    assert!(!applied::mods_dir(&game).exists());
+}
+
+#[cfg(not(windows))]
+#[test]
+fn the_saved_paks_place_is_in_the_proton_prefix_of_the_copys_library() {
+    let game = Path::new("/lib/steamapps/common/F1 Manager 2024");
+    assert_eq!(
+        Place::Mods.dir(game).unwrap(),
+        game.join("F1Manager24/Content/Paks/~mods")
+    );
+    assert_eq!(
+        Place::SavedPaks.dir(game).unwrap(),
+        Path::new(
+            "/lib/steamapps/compatdata/2591280/pfx/drive_c/users/steamuser/AppData/Local/F1Manager24/Saved/Paks"
+        )
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn the_players_own_paks_in_the_saved_folder_are_listed_too() {
+    let t = Tree::new("saved-own-paks");
+    t.file("lib/steamapps/common/F1 Manager 2024/F1Manager24.exe", b"MZ");
+    let game = t.0.join("lib/steamapps/common/F1 Manager 2024");
+    let paks = Place::SavedPaks.dir(&game).unwrap();
+    std::fs::create_dir_all(&paks).unwrap();
+    std::fs::write(paks.join("zzzz_swofty_P.pak"), b"ours").unwrap();
+    std::fs::write(paks.join("theirs_P.pak"), b"theirs").unwrap();
+    let ours = applied::Applied {
+        game_dir: game.clone(),
+        dir: paks,
+        files: vec![applied::File {
+            name: "zzzz_swofty_P.pak".into(),
+            sha256: "ab".into(),
+        }],
+        inputs: String::new(),
+    };
+    assert_eq!(
+        applied::players_paks(&game, Some(&ours)),
+        ["Saved/Paks/theirs_P.pak"]
+    );
+}
+
+#[test]
+fn the_kept_files_say_whether_they_are_outside_the_game_folder() {
+    use crate::games::{Launch, Setup};
+    let t = Tree::new("kept-where");
+    let root = t.0.join("data");
+    let store = addons::Store::new(&root);
+    let game = game(&t);
+    let p = [wanted(&t, "zzzz_swofty_P.pak", b"p")];
+    applied::apply(&store, &game, &applied::mods_dir(&game), &p, "a").unwrap();
+    assert_eq!(
+        Play.made_setup(&root, &game),
+        Some(Setup::KeptFiles {
+            files: 1,
+            outside: false
+        })
+    );
+    applied::apply(&store, &game, &t.0.join("saved/Paks"), &p, "b").unwrap();
+    assert_eq!(
+        Play.made_setup(&root, &game),
+        Some(Setup::KeptFiles {
+            files: 1,
+            outside: true
+        })
+    );
+    let with_native = [p[0].clone(), wanted(&t, "@win64/version.dll", b"MZ loader")];
+    applied::apply(&store, &game, &t.0.join("saved/Paks"), &with_native, "c").unwrap();
+    assert_eq!(
+        Play.made_setup(&root, &game),
+        Some(Setup::KeptFiles {
+            files: 2,
+            outside: false
+        }),
+        "native files are in the game folder, so the kept files aren't all outside it"
+    );
+}
+
+fn dist(t: &Tree) -> PathBuf {
+    t.file("dist/version.dll", b"MZ loader");
+    t.file("dist/swofty/native/swofty_std.dll", b"MZ core");
+    t.0.join("dist")
+}
+
+#[test]
+fn native_files_are_found_by_env_then_in_the_bundle_beside_bin_then_up_a_checkout() {
+    let t = Tree::new("native-dist");
+    assert_eq!(
+        native::find_dist_for(Some(t.0.join("anywhere")), Some(&t.0.join("x/swofty"))),
+        Some(t.0.join("anywhere"))
+    );
+    let exes = ["swofty", "swofty-launcher", "swofty-launcher.exe"];
+    for (i, name) in exes.into_iter().enumerate() {
+        let exe = t.file(&format!("bundle{i}/bin/{name}"), b"");
+        let bundled = t.0.join(format!("bundle{i}/native/f1_manager_24"));
+        t.file(
+            &format!("bundle{i}/native/f1_manager_24/version.dll"),
+            b"MZ loader",
+        );
+        assert_eq!(
+            native::find_dist_for(None, Some(&exe)),
+            None,
+            "the loader alone is not the native files"
+        );
+        t.file(
+            &format!("bundle{i}/native/f1_manager_24/swofty/native/swofty_std.dll"),
+            b"MZ core",
+        );
+        assert_eq!(
+            native::find_dist_for(None, Some(&exe)),
+            Some(bundled.clone()),
+            "{name}: native/f1_manager_24 beside bin/, where release.yml packs it"
+        );
+        assert_eq!(
+            native::find_dist_for(Some(PathBuf::new()), Some(&exe)),
+            Some(bundled),
+            "an empty variable is no variable"
+        );
+    }
+    t.file("repo/native/dist-f1m/version.dll", b"MZ loader");
+    t.file("repo/native/dist-f1m/swofty/native/swofty_std.dll", b"MZ core");
+    assert_eq!(
+        native::find_dist_for(None, Some(&t.0.join("repo/target/debug/swofty"))),
+        Some(t.0.join("repo/native/dist-f1m"))
+    );
+    assert_eq!(native::find_dist_for(None, None), None);
+}
+
+fn native_addon(t: &Tree, rel: &str, id: &str, native: serde_json::Value) -> PathBuf {
+    t.file(
+        &format!("{rel}/swofty.json"),
+        serde_json::json!({
+            "id": id,
+            "name": format!("Addon {id}"),
+            "version": "1.0.0",
+            "compat": { "game": "f1_manager_24" },
+            "kind": ["ui"],
+            "native": native,
+        })
+        .to_string()
+        .as_bytes(),
+    );
+    t.file(
+        &format!("{rel}/ui/swofty/addons/{id}/main.js"),
+        b"define([], function () {});",
+    );
+    t.0.join(rel)
+}
+
+fn sha(bytes: &[u8]) -> String {
+    crate::game_folder::baseline::sha256_bytes(bytes)
+}
+
+#[test]
+fn an_unknown_native_name_is_a_warning_and_the_listing_carries_the_list() {
+    let t = Tree::new("native-manifest");
+    let dir = native_addon(
+        &t,
+        "src/mp",
+        "swofty.mp",
+        serde_json::json!(["race.read", "teleport"]),
+    );
+    let m = manifest::Manifest::load(&dir).unwrap();
+    assert_eq!(m.native, ["race.read", "teleport"]);
+    let warnings = m.warnings();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("\"teleport\""), "{warnings:?}");
+    assert_eq!(native::unknown(&["game".into(), "x".into()]), ["x"]);
+    let bad = native_addon(&t, "src/bad", "swofty.bad", serde_json::json!("race.read"));
+    assert!(
+        manifest::Manifest::load(&bad).is_err(),
+        "native that is not a list is refused"
+    );
+
+    let store = addons::Store::new(&t.0.join("data"));
+    store.install_folder(&dir, None).unwrap();
+    let on = store.on();
+    let listed = crate::games::store::installed(&on[0]);
+    assert_eq!(listed.native, ["race.read", "teleport"]);
+    let plain = ui_addon(&t, "src/ui", "a.ui", "f1_manager_24");
+    let m = manifest::Manifest::load(&plain).unwrap();
+    assert!(m.native.is_empty() && m.warnings().is_empty());
+    let json = serde_json::to_value(&m).unwrap();
+    assert!(json.get("native").is_none(), "an empty list is not written");
+}
+
+#[test]
+fn arm_json_lists_the_known_capabilities_each_addon_asked_for() {
+    let asks = vec![
+        (
+            "b".to_owned(),
+            vec!["race.read".to_owned(), "game".into(), "x".into(), "game".into()],
+        ),
+        ("a".to_owned(), vec!["race.read".to_owned()]),
+        ("c".to_owned(), vec!["x".to_owned()]),
+    ];
+    let arm = native::arm_of(&asks, "ABCDEF").unwrap();
+    assert_eq!(arm.schema, 1);
+    assert_eq!(arm.exe_sha256, "abcdef");
+    assert_eq!(arm.capabilities, ["game", "race.read"]);
+    assert_eq!(
+        arm.addons.len(),
+        2,
+        "an addon with only unknown names is left out"
+    );
+    assert_eq!(arm.addons["b"], ["game", "race.read"]);
+    assert_eq!(arm.addons["a"], ["race.read"]);
+    assert!(native::arm_of(&asks[2..], "abc").is_none());
+    assert!(native::arm_of(&[], "abc").is_none());
+}
+
+#[test]
+fn the_build_arms_the_native_files_only_while_an_addon_asks() {
+    let t = Tree::new("native-arm");
+    let game = game(&t);
+    let build_dir = t.0.join("build");
+    let dist = dist(&t);
+    let staged = build_dir.join("native").join(native::ARM_FILE);
+    let asks = vec![(
+        "swofty.mp".to_owned(),
+        vec!["career.live".to_owned(), "race.read".into(), "teleport".into()],
+    )];
+
+    let mut built = build::Built {
+        native: asks.clone(),
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut built).unwrap();
+    let names: Vec<&str> = built.files.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "@win64/version.dll",
+            "@win64/swofty/native/swofty_std.dll",
+            "@win64/swofty/native/arm.json"
+        ]
+    );
+    assert_eq!(built.files[0].src, dist.join("version.dll"));
+    assert_eq!(built.files[2].src, staged);
+    let arm: native::Arm = crate::read_json(&staged).unwrap();
+    assert_eq!(arm.exe_sha256, sha(b"MZ game"));
+    assert_eq!(arm.capabilities, ["career.live", "race.read"]);
+    assert!(
+        built.warnings.iter().any(|w| w.contains("\"teleport\"")),
+        "{:?}",
+        built.warnings
+    );
+    assert!(
+        !built
+            .warnings
+            .iter()
+            .any(|w| w.contains("not a build Swofty Std native knows")),
+        "{:?}",
+        built.warnings
+    );
+    let mut unknown = build::Built {
+        native: asks.clone(),
+        ..build::Built::default()
+    };
+    let other = t.0.join("build-unknown");
+    native::arm(&other, &game, Some(&dist), &mut unknown).unwrap();
+    assert!(
+        unknown.files.is_empty(),
+        "an exe the loader doesn't know gets neither version.dll nor swofty/native"
+    );
+    assert!(
+        !other.join("native").join(native::ARM_FILE).exists(),
+        "and no arm.json is left staged"
+    );
+    assert!(
+        unknown
+            .warnings
+            .iter()
+            .any(|w| w.contains("not a build Swofty Std native knows")
+                && w.contains("not placed in this copy")),
+        "{:?}",
+        unknown.warnings
+    );
+    assert!(
+        built
+            .lines
+            .iter()
+            .any(|l| l.starts_with("native: career.live, race.read armed")),
+        "{:?}",
+        built.lines
+    );
+
+    let mut none = build::Built::default();
+    arm_known(&build_dir, &game, Some(&dist), &mut none).unwrap();
+    assert!(none.files.is_empty() && none.warnings.is_empty());
+    assert!(
+        !staged.exists(),
+        "with no addon asking, arm.json comes out of the build folder"
+    );
+
+    let mut missing = build::Built {
+        native: asks.clone(),
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&t.0.join("nowhere")), &mut missing).unwrap();
+    assert!(missing.files.is_empty());
+    assert!(
+        missing.warnings.iter().any(|w| w.contains("not installed")),
+        "{:?}",
+        missing.warnings
+    );
+    assert!(!staged.exists());
+
+    std::fs::create_dir_all(native::win64_dir(&game).join("ue4ss/Mods/F1M24OnlineNative")).unwrap();
+    let mut clash = build::Built {
+        native: asks,
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut clash).unwrap();
+    assert_eq!(clash.files.len(), 3);
+    assert!(
+        clash
+            .warnings
+            .iter()
+            .any(|w| w.contains("community multiplayer mod")),
+        "{:?}",
+        clash.warnings
+    );
+}
+
+#[test]
+fn the_exe_hash_is_kept_until_the_exe_changes() {
+    let t = Tree::new("native-exe");
+    let exe = t.file("game/F1Manager24.exe", b"MZ one");
+    let cache = t.0.join("cache");
+    assert_eq!(native::exe_sha256(&cache, &exe).unwrap(), sha(b"MZ one"));
+    let record = cache.join(native::EXE_HASH_FILE);
+    let mut saved: serde_json::Value = crate::read_json(&record).unwrap();
+    saved["sha256"] = "kept".into();
+    crate::write_json(&record, &saved).unwrap();
+    assert_eq!(
+        native::exe_sha256(&cache, &exe).unwrap(),
+        "kept",
+        "an unchanged exe isn't hashed again"
+    );
+    std::fs::write(&exe, b"MZ two, longer").unwrap();
+    assert_eq!(native::exe_sha256(&cache, &exe).unwrap(), sha(b"MZ two, longer"));
+}
+
+#[test]
+fn native_files_go_beside_the_exe_and_restore_leaves_only_the_games_own_files() {
+    let t = Tree::new("native-apply");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let stock = snapshot(&game);
+    let win64 = native::win64_dir(&game);
+    let saved = t.0.join("saved/Paks");
+    let want = vec![
+        wanted(&t, "zzzz_swofty_P.pak", b"pak"),
+        wanted(&t, "@win64/version.dll", b"MZ loader"),
+        wanted(&t, "@win64/swofty/native/swofty_std.dll", b"MZ core"),
+        wanted(&t, "@win64/swofty/native/arm.json", b"{}"),
+    ];
+    let lines = applied::apply(&store, &game, &saved, &want, "i").unwrap();
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_eq!(std::fs::read(saved.join("zzzz_swofty_P.pak")).unwrap(), b"pak");
+    assert_eq!(std::fs::read(win64.join("version.dll")).unwrap(), b"MZ loader");
+    assert_eq!(
+        std::fs::read(win64.join("swofty/native/arm.json")).unwrap(),
+        b"{}"
+    );
+    assert_eq!(
+        applied::target(&game, &saved, "@win64/version.dll"),
+        win64.join("version.dll")
+    );
+    assert!(
+        applied::foreign(&store, &game, &saved, &want).unwrap().is_empty(),
+        "the launcher's own files are not foreign"
+    );
+    native::write_grant(
+        &game,
+        &["race.puppet"],
+        Some("room-1"),
+        crate::catalog::now_secs(),
+        3600,
+    )
+    .unwrap();
+
+    let lines = applied::apply(&store, &game, &saved, &want[..1], "j").unwrap();
+    assert_eq!(
+        lines.iter().filter(|l| l.starts_with("took")).count(),
+        3,
+        "{lines:?}"
+    );
+    assert!(
+        !win64.join("swofty").exists(),
+        "the emptied native folders and the grant come out too"
+    );
+    assert!(win64.join("F1Manager24.exe").is_file());
+
+    applied::apply(&store, &game, &saved, &want, "k").unwrap();
+    native::write_grant(&game, &["race.control"], None, crate::catalog::now_secs(), 60).unwrap();
+    let lines = applied::restore(&store, "k").unwrap();
+    for rel in [
+        "version.dll",
+        "swofty/native/swofty_std.dll",
+        "swofty/native/arm.json",
+    ] {
+        let path = rel.split('/').fold(win64.clone(), |p, c| p.join(c));
+        assert!(
+            lines.contains(&format!("took {} out", path.display())),
+            "restore names {rel} by its path: {lines:?}"
+        );
+    }
+    assert_eq!(
+        snapshot(&game),
+        stock,
+        "after restore the game folder holds only the game's own files"
+    );
+    assert!(!saved.exists());
+
+    let src = t.file("build/x", b"x");
+    for bad in [
+        "@win64/../evil.dll",
+        "@win64/a/b/c/d.dll",
+        "@win64/",
+        "@win64/a//b.dll",
+    ] {
+        let w = applied::Wanted {
+            name: bad.into(),
+            src: src.clone(),
+        };
+        assert!(
+            applied::apply(&store, &game, &saved, &[w], "l").is_err(),
+            "{bad} is refused"
+        );
+    }
+}
+
+#[test]
+fn another_mods_version_dll_is_never_replaced() {
+    let t = Tree::new("native-foreign");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let theirs = t.file("game/F1Manager24/Binaries/Win64/version.dll", b"another mod");
+    let mods = applied::mods_dir(&game);
+    let want = [wanted(&t, "@win64/version.dll", b"MZ loader")];
+    assert_eq!(
+        applied::foreign(&store, &game, &mods, &want).unwrap(),
+        std::slice::from_ref(&theirs)
+    );
+    let e = applied::apply(&store, &game, &mods, &want, "i")
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("isn't a file the launcher placed"), "{e}");
+    assert!(e.contains(&native::win64_dir(&game).display().to_string()), "{e}");
+    assert_eq!(std::fs::read(&theirs).unwrap(), b"another mod");
+}
+
+#[test]
+fn play_places_native_writes_the_session_file_and_keeps_a_fresh_grant() {
+    let t = Tree::new("native-play");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let dist = dist(&t);
+    let store = addons::Store::new(&data);
+    store
+        .install_folder(
+            &native_addon(&t, "src/mp", "swofty.mp", serde_json::json!(["race.control"])),
+            None,
+        )
+        .unwrap();
+    // SAFETY: this test is the only one that sets the native folder variable.
+    unsafe {
+        std::env::set_var(native::ENV, &dist);
+        std::env::set_var("SWOFTY_TEST_ANY_BUILD", "1");
+    }
+    let host = |pid| FakeHost {
+        asked: Vec::new(),
+        running: Vec::new(),
+        starts: vec![play::Running {
+            pid,
+            inner: true,
+            started: None,
+        }],
+        ..FakeHost::default()
+    };
+    let mut notes = Vec::new();
+    let first = play::start_with(&data, &game, &play::Route::Direct, true, &mut host(7), &mut |n| {
+        notes.push(format!("{n:?}"))
+    });
+    let first = first.unwrap();
+    let win64 = native::win64_dir(&game);
+    assert_eq!(std::fs::read(win64.join("version.dll")).unwrap(), b"MZ loader");
+    assert!(play::armed(&data, &game));
+    assert_eq!(first.placed, [native::grant_path(&game)]);
+    let g = native::read_grant(&game).unwrap();
+    assert!(g.capabilities.is_empty(), "a plain start grants nothing");
+    assert_eq!(g.log.as_deref(), Some(native::game_path(&first.session).as_str()));
+    assert!(
+        notes.iter().any(|n| n.contains("names the session folder")),
+        "{notes:?}"
+    );
+    first.finish();
+    assert!(
+        !native::grant_path(&game).exists(),
+        "the game's exit takes session.json out"
+    );
+
+    let written = native::write_grant(
+        &game,
+        &["race.control"],
+        Some("room-7"),
+        crate::catalog::now_secs(),
+        3600,
+    )
+    .unwrap();
+    let second = play::start_with(
+        &data,
+        &game,
+        &play::Route::Direct,
+        true,
+        &mut host(8),
+        &mut |_| {},
+    )
+    .unwrap();
+    let g = native::read_grant(&game).unwrap();
+    assert_eq!(g.capabilities, ["race.control"]);
+    assert_eq!(g.nonce, written.nonce);
+    assert_eq!(g.room.as_deref(), Some("room-7"));
+    assert_eq!(
+        g.log.as_deref(),
+        Some(native::game_path(&second.session).as_str())
+    );
+    second.finish();
+
+    let lines = play::dry_run(&data, &game, crate::games::How::default()).unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("keep") && l.contains("version.dll")),
+        "{lines:?}"
+    );
+    assert!(lines.iter().any(|l| l.contains("session.json")), "{lines:?}");
+
+    applied::restore(&store, "").unwrap();
+    std::fs::write(win64.join("version.dll"), b"another mod").unwrap();
+    let lines = play::apply_now(&data, &game).unwrap();
+    unsafe { std::env::remove_var(native::ENV) };
+    assert!(
+        lines.iter().any(|l| l.contains("native capabilities are off")),
+        "{lines:?}"
+    );
+    assert!(!play::armed(&data, &game));
+    assert_eq!(std::fs::read(win64.join("version.dll")).unwrap(), b"another mod");
+    assert!(
+        files_dir(&game).unwrap().join("zzzz_swofty_P.pak").is_file(),
+        "the addons still go in"
+    );
+}
+
+#[test]
+fn a_session_grant_takes_only_session_scoped_capabilities_and_goes_stale() {
+    let t = Tree::new("native-grant");
+    let game = game(&t);
+    let e = native::grant(&["race.read"], None, 0, 60)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("not a session-scoped"), "{e}");
+    let g = native::grant(&["career.live", "career.live"], None, 100, i64::MAX).unwrap();
+    assert_eq!(g.capabilities, ["career.live"]);
+    assert_eq!(
+        g.expires,
+        100 + native::GRANT_LIFE,
+        "a grant lasts at most 12 hours"
+    );
+    assert!(g.nonce.len() == 32 && g.nonce.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_ne!(g.nonce, native::grant(&[], None, 100, 60).unwrap().nonce);
+
+    let now = 1_800_000_000;
+    native::write_grant(&game, &["race.puppet"], None, now, 3600).unwrap();
+    assert!(!native::stale_grant(&game, now + 5));
+    assert!(native::stale_grant(&game, now + native::GRANT_PICKUP + 1));
+    let session = t.0.join("session");
+    native::start_session(&game, &session, now + native::GRANT_PICKUP + 1).unwrap();
+    let g = native::read_grant(&game).unwrap();
+    assert!(
+        g.capabilities.is_empty(),
+        "a start long after the grant was written doesn't keep it"
+    );
+    assert!(native::revoke_grant(&game).unwrap());
+    assert!(!native::revoke_grant(&game).unwrap());
+    assert!(!native::stale_grant(&game, now));
+
+    play::tidy_with(&t.0.join("data"), &idle, Some(&game), Place::Mods);
+    let long_ago = crate::catalog::now_secs() - 2 * native::GRANT_PICKUP;
+    native::write_grant(&game, &["race.puppet"], None, long_ago, 3600).unwrap();
+    let lines = play::tidy_with(&t.0.join("data"), &idle, Some(&game), Place::Mods);
+    assert!(lines.iter().any(|l| l.contains("session grant")), "{lines:?}");
+    assert!(
+        !native::grant_path(&game).exists(),
+        "tidy takes out a grant no start picked up"
+    );
+
+    if !cfg!(windows) {
+        assert_eq!(
+            native::game_path(Path::new("/home/p/data/s1")),
+            "Z:\\home\\p\\data\\s1"
+        );
+    }
+}
+
+#[test]
+fn a_live_grant_is_a_fresh_grant_of_something() {
+    let t = Tree::new("native-live-grant");
+    let game = game(&t);
+    let now = 1_800_000_000;
+    assert!(native::live_grant(&game, now).is_none(), "missing");
+    let written = native::write_grant(&game, &["race.control"], Some("r1"), now, 3600).unwrap();
+    let live = native::live_grant(&game, now + 10).expect("fresh");
+    assert_eq!(live.nonce, written.nonce);
+    assert_eq!(live.capabilities, ["race.control"]);
+    assert!(native::live_grant(&game, now + 3600).is_none(), "expired");
+    assert!(
+        native::live_grant(&game, now - 3600).is_none(),
+        "issued an hour after the clock"
+    );
+    native::write_grant(&game, &[], None, now, 3600).unwrap();
+    assert!(native::live_grant(&game, now + 10).is_none(), "empty");
+    std::fs::write(native::grant_path(&game), "{not json").unwrap();
+    assert!(native::live_grant(&game, now + 10).is_none(), "unreadable");
+}
+
+#[test]
+fn a_tidy_from_any_process_takes_out_only_a_grant_no_running_launcher_holds() {
+    let t = Tree::new("native-owner");
+    let game = game(&t);
+    let data = t.0.join("data");
+    let now = crate::catalog::now_secs();
+    let tidy = || play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+
+    let g = native::write_grant(&game, &["career.live"], Some("F1-ABC123"), now, 3600).unwrap();
+    let me = native::Owner::current().unwrap();
+    assert_eq!(g.owner.as_ref(), Some(&me));
+    assert!(me.alive());
+    let lines = tidy();
+    assert!(!lines.iter().any(|l| l.contains("session grant")), "{lines:?}");
+    assert_eq!(
+        native::read_grant(&game).unwrap().nonce,
+        g.nonce,
+        "another process's tidy, a CLI's say, keeps a running launcher's grant"
+    );
+
+    let dead = native::Grant {
+        owner: Some(native::Owner {
+            pid: u32::MAX - 7,
+            started: me.started,
+        }),
+        ..g.clone()
+    };
+    crate::write_json(&native::grant_path(&game), &dead).unwrap();
+    assert!(tidy().iter().any(|l| l.contains("session grant")));
+    assert!(
+        native::read_grant(&game).is_none(),
+        "a closed launcher's grant goes at the next tidy"
+    );
+
+    let reused = native::Grant {
+        owner: Some(native::Owner {
+            pid: me.pid,
+            started: me.started - 3_600_000,
+        }),
+        ..g.clone()
+    };
+    crate::write_json(&native::grant_path(&game), &reused).unwrap();
+    tidy();
+    assert!(
+        native::read_grant(&game).is_none(),
+        "a pid the system gave to another process doesn't hold it"
+    );
+
+    let none = native::Grant { owner: None, ..g };
+    crate::write_json(&native::grant_path(&game), &none).unwrap();
+    tidy();
+    assert!(
+        native::read_grant(&game).is_none(),
+        "a grant that names no owner goes"
+    );
+
+    std::fs::create_dir_all(native::native_dir(&game)).unwrap();
+    let mut bad: serde_json::Value = serde_json::to_value(&dead).unwrap();
+    bad["owner"] = serde_json::json!("launcher");
+    crate::write_json(&native::grant_path(&game), &bad).unwrap();
+    tidy();
+    assert!(
+        !native::grant_path(&game).exists(),
+        "nor one whose owner doesn't read"
+    );
+}
+
+#[test]
+fn the_launch_option_gets_the_version_override_once() {
+    let cases = [
+        ("", "WINEDLLOVERRIDES=\"version=n,b\" %command%"),
+        (
+            "PROTON_LOG=1 %command%",
+            "WINEDLLOVERRIDES=\"version=n,b\" PROTON_LOG=1 %command%",
+        ),
+        (
+            "WINEDLLOVERRIDES=\"dxgi=n\" %command% -x",
+            "WINEDLLOVERRIDES=\"dxgi=n;version=n,b\" %command% -x",
+        ),
+        (
+            "-skipintro",
+            "WINEDLLOVERRIDES=\"version=n,b\" %command% -skipintro",
+        ),
+    ];
+    for (before, after) in cases {
+        assert_eq!(native::with_override(before), after, "{before}");
+        assert!(native::has_override(after), "{after}");
+        assert!(!native::has_override(before), "{before}");
+    }
+    assert!(native::has_override("WINEDLLOVERRIDES=version=n %command%"));
+
+    let t = Tree::new("native-options");
+    let root = t.steam_root();
+    t.file(
+        "steam/userdata/1/config/localconfig.vdf",
+        b"\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"2591280\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"LaunchOptions\"\t\t\"PROTON_LOG=1 %command%\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n",
+    );
+    assert!(play::override_missing(&root));
+    crate::platform::steam::set_launch_options(&root, play::APP_ID, |o| Ok(native::with_override(o)))
+        .unwrap();
+    assert!(!play::override_missing(&root));
+    assert_eq!(
+        crate::platform::steam::app_launch_options(&root, play::APP_ID),
+        [(
+            "1".to_owned(),
+            "WINEDLLOVERRIDES=\"version=n,b\" PROTON_LOG=1 %command%".to_owned()
+        )]
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn an_addon_turned_on_while_the_game_runs_writes_nothing_until_it_exits() {
+    use std::cell::Cell;
+    let t = Tree::new("waits-for-exit");
+    let data = t.0.join("data");
+    t.file("lib/steamapps/common/F1 Manager 2024/F1Manager24.exe", b"MZ root");
+    t.file(
+        "lib/steamapps/common/F1 Manager 2024/F1Manager24/Content/Paks/pakchunk0-Windows.pak",
+        b"stock pak",
+    );
+    let game = t.0.join("lib/steamapps/common/F1 Manager 2024");
+    let saved = Place::SavedPaks.dir(&game).unwrap();
+    let stock = snapshot(&game);
+    let store = addons::Store::new(&data);
+    let game_up = || {
+        vec![play::Running {
+            pid: 7,
+            inner: true,
+            started: None,
+        }]
+    };
+    store
+        .install_folder(&ui_addon(&t, "src/o", "a.ui", "f1_manager_24"), None)
+        .unwrap();
+    assert!(play::tidy_with(&data, &game_up, Some(&game), Place::SavedPaks).is_empty());
+    assert!(applied::Applied::read(&store).is_none());
+    assert!(!saved.exists());
+    assert_eq!(snapshot(&game), stock);
+    assert!(play::waits_with(&data, &game_up, Some(&game), Place::SavedPaks));
+    assert!(!play::waits_with(&data, &idle, Some(&game), Place::SavedPaks));
+
+    let asked = Cell::new(0);
+    let starts_during_the_build = || {
+        asked.set(asked.get() + 1);
+        if asked.get() == 1 { Vec::new() } else { game_up() }
+    };
+    let lines = play::tidy_with(&data, &starts_during_the_build, Some(&game), Place::SavedPaks);
+    assert_eq!(lines, [play::WAITS]);
+    assert_eq!(asked.get(), 2);
+    assert!(applied::Applied::read(&store).is_none());
+    assert!(!saved.exists());
+    assert_eq!(snapshot(&game), stock);
+
+    let lines = play::tidy_with(&data, &idle, Some(&game), Place::SavedPaks);
+    let kept = applied::Applied::read(&store).unwrap();
+    assert!(!kept.files.is_empty(), "{lines:?}");
+    assert!(
+        kept.files.iter().all(|f| saved.join(&f.name).is_file()),
+        "{lines:?}"
+    );
+    assert_eq!(snapshot(&game), stock);
+    assert!(!play::waits_with(&data, &game_up, Some(&game), Place::SavedPaks));
+}
+
+#[cfg(not(windows))]
+#[test]
+fn files_an_earlier_play_kept_in_mods_move_to_the_saved_paks_folder_at_the_next_tidy() {
+    use crate::games::{Launch, Setup};
+    let t = Tree::new("move-to-saved");
+    let data = t.0.join("data");
+    t.file("lib/steamapps/common/F1 Manager 2024/F1Manager24.exe", b"MZ root");
+    t.file(
+        "lib/steamapps/common/F1 Manager 2024/F1Manager24/Content/Paks/pakchunk0-Windows.pak",
+        b"stock pak",
+    );
+    let game = t.0.join("lib/steamapps/common/F1 Manager 2024");
+    let stock = snapshot(&game);
+    let store = addons::Store::new(&data);
+    store
+        .install_folder(&ui_addon(&t, "src/o", "a.ui", "f1_manager_24"), None)
+        .unwrap();
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    let mods = applied::mods_dir(&game);
+    let kept: Vec<String> = applied::Applied::read(&store)
+        .unwrap()
+        .files
+        .iter()
+        .map(|f| f.name.clone())
+        .collect();
+    assert!(!kept.is_empty() && kept.iter().all(|n| mods.join(n).is_file()));
+    assert!(matches!(
+        Play.made_setup(&data, &game),
+        Some(Setup::KeptFiles { outside: false, .. })
+    ));
+
+    let lines = play::tidy_with(&data, &idle, Some(&game), Place::SavedPaks);
+    let saved = Place::SavedPaks.dir(&game).unwrap();
+    assert!(lines.iter().any(|l| l.contains("removed the empty")), "{lines:?}");
+    assert!(kept.iter().all(|n| saved.join(n).is_file()), "{lines:?}");
+    assert_eq!(snapshot(&game), stock);
+    assert!(matches!(
+        Play.made_setup(&data, &game),
+        Some(Setup::KeptFiles { outside: true, .. })
+    ));
+    assert!(play::tidy_with(&data, &idle, Some(&game), Place::SavedPaks).is_empty());
+}
+
+fn track_slot(name: &str, id: u8) -> native::TrackSlot {
+    native::TrackSlot {
+        name: name.to_owned(),
+        id,
+        base: 2,
+        content: true,
+    }
+}
+
+#[test]
+fn track_slots_take_new_identifiers_at_29_and_up() {
+    assert_eq!(native::track_slots_problem(&[]), None);
+    assert_eq!(
+        native::track_slots_problem(&[track_slot("Autopolis", 29), track_slot("_Jerez2", 127)]),
+        None
+    );
+    for bad in [
+        vec![track_slot("Autopolis", 28)],
+        vec![track_slot("Autopolis", 128)],
+        vec![track_slot("Autopolis", 255)],
+        vec![track_slot("9Lives", 29)],
+        vec![track_slot("Twin Ring", 29)],
+        vec![track_slot("", 29)],
+        vec![track_slot(&"a".repeat(64), 29)],
+        vec![track_slot("count", 29)],
+        vec![track_slot("ERaceTrack_MAX", 29)],
+        vec![track_slot("Autopolis", 29), track_slot("autopolis", 30)],
+        vec![track_slot("Autopolis", 29), track_slot("Jerez", 29)],
+        vec![native::TrackSlot {
+            base: 0,
+            ..track_slot("Autopolis", 29)
+        }],
+        vec![native::TrackSlot {
+            base: 27,
+            ..track_slot("Autopolis", 29)
+        }],
+    ] {
+        assert!(native::track_slots_problem(&bad).is_some(), "{bad:?}");
+    }
+}
+
+#[test]
+fn arm_json_carries_track_slots_only_while_an_addon_asks_for_them() {
+    let t = Tree::new("native-track-slots");
+    let game = game(&t);
+    let build_dir = t.0.join("build");
+    let dist = dist(&t);
+    let staged = build_dir.join("native").join(native::ARM_FILE);
+
+    let mut built = build::Built {
+        native: vec![("swofty.tracks".to_owned(), vec!["track.slots".to_owned()])],
+        track_slots: vec![track_slot("Jerez", 30), track_slot("Autopolis", 29)],
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut built).unwrap();
+    let arm: native::Arm = crate::read_json(&staged).unwrap();
+    assert_eq!(arm.capabilities, ["track.slots", "track.ai_base"]);
+    assert_eq!(
+        arm.track_slots,
+        [track_slot("Autopolis", 29), track_slot("Jerez", 30)],
+        "in id order"
+    );
+    assert!(
+        built
+            .lines
+            .iter()
+            .any(|l| l == "native: track.slots adds Autopolis=29, Jerez=30"),
+        "{:?}",
+        built.lines
+    );
+
+    let mut check_only = build::Built {
+        native: vec![("swofty.tracks".to_owned(), vec!["track.slots".to_owned()])],
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut check_only).unwrap();
+    let text = std::fs::read_to_string(&staged).unwrap();
+    assert!(
+        text.contains("track.slots") && !text.contains("track_slots"),
+        "the capability with no names: the loader only checks the enum: {text}"
+    );
+
+    let mut unasked = build::Built {
+        native: vec![("swofty.mp".to_owned(), vec!["race.read".to_owned()])],
+        track_slots: vec![track_slot("Autopolis", 29)],
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut unasked).unwrap();
+    let arm: native::Arm = crate::read_json(&staged).unwrap();
+    assert_eq!(
+        arm.track_slots,
+        [track_slot("Autopolis", 29)],
+        "a track at its own id arms the slots itself"
+    );
+    assert_eq!(arm.capabilities, ["race.read", "track.slots", "track.ai_base"]);
+
+    let mut alone = build::Built {
+        track_slots: vec![track_slot("Autopolis", 29)],
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut alone).unwrap();
+    let arm: native::Arm = crate::read_json(&staged).unwrap();
+    assert_eq!(arm.capabilities, ["track.slots", "track.ai_base"]);
+    assert_eq!(arm.track_slots, [track_slot("Autopolis", 29)]);
+
+    let mut bad = build::Built {
+        native: vec![("swofty.tracks".to_owned(), vec!["track.slots".to_owned()])],
+        track_slots: vec![track_slot("Autopolis", 29), track_slot("Jerez", 29)],
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut bad).unwrap();
+    let arm: native::Arm = crate::read_json(&staged).unwrap();
+    assert_eq!(arm.capabilities, ["track.slots"]);
+    assert!(arm.track_slots.is_empty());
+    assert!(
+        bad.warnings.iter().any(|w| w.contains("left stock")),
+        "{:?}",
+        bad.warnings
+    );
+}
+
+fn options_of(data: &Path, id: &str) -> Option<serde_json::Value> {
+    let path = data.join(format!("games/f1_manager_24/addon-data/{id}/options.json"));
+    std::fs::read(path)
+        .ok()
+        .map(|b| serde_json::from_slice(&b).unwrap())
+}
+
+#[test]
+fn a_store_without_profiles_gets_the_default_one_from_its_live_files() {
+    let t = Tree::new("profiles-default");
+    let data = t.0.join("data");
+    let store = addons::Store::new(&data);
+    for id in ["a.one", "a.two", "a.three"] {
+        store
+            .install_folder(&ui_addon(&t, &format!("src/{id}"), id, "f1_manager_24"), None)
+            .unwrap();
+    }
+    store.set_enabled("a.two", false).unwrap();
+    store.set_enabled("a.one", false).unwrap();
+    store.set_enabled("a.one", true).unwrap();
+    addons::set_option(&store, "a.one", "size", 4.into()).unwrap();
+
+    assert_eq!(store.profile_names().unwrap(), ["vanilla", "default"]);
+    assert_eq!(store.active_profile(), "default");
+    let p = store.profile("default").unwrap();
+    let order: Vec<(&str, bool)> = p.addons.iter().map(|a| (a.id.as_str(), a.enabled)).collect();
+    assert_eq!(order, [("a.three", true), ("a.one", true)]);
+    assert_eq!(p.options["a.one"]["size"], 4);
+    assert_eq!(store.enabled(), ["a.three", "a.one"]);
+    assert!(store.profile("vanilla").unwrap().addons.is_empty());
+}
+
+#[test]
+fn a_switch_keeps_the_live_files_in_the_profile_left_and_writes_the_next_ones() {
+    let t = Tree::new("profiles-switch");
+    let data = t.0.join("data");
+    let store = addons::Store::new(&data);
+    for id in ["a.one", "a.two"] {
+        store
+            .install_folder(&ui_addon(&t, &format!("src/{id}"), id, "f1_manager_24"), None)
+            .unwrap();
+    }
+    store.set_enabled("a.two", false).unwrap();
+    addons::set_option(&store, "a.one", "size", 4.into()).unwrap();
+
+    store.create_profile("race", None).unwrap();
+    store.switch_profile("race").unwrap();
+    assert_eq!(store.active_profile(), "race");
+    assert!(store.enabled().is_empty());
+    assert_eq!(options_of(&data, "a.one"), None);
+    store.set_enabled("a.two", true).unwrap();
+    addons::set_option(&store, "a.two", "size", 3.into()).unwrap();
+
+    store.switch_profile("default").unwrap();
+    assert_eq!(store.enabled(), ["a.one"]);
+    assert_eq!(options_of(&data, "a.one").unwrap()["size"], 4);
+    assert_eq!(options_of(&data, "a.two"), None);
+    let race = store.profile("race").unwrap();
+    assert_eq!(race.enabled().collect::<Vec<_>>(), ["a.two"]);
+    assert_eq!(race.options["a.two"]["size"], 3);
+
+    store.create_profile("copy", Some("default")).unwrap();
+    let copy = store.profile("copy").unwrap();
+    assert_eq!(copy.enabled().collect::<Vec<_>>(), ["a.one"]);
+    assert_eq!(copy.options["a.one"]["size"], 4);
+
+    let mut order = store.profile("default").unwrap();
+    order.set_enabled("a.two", true).unwrap();
+    order.move_addon("a.two", -1).unwrap();
+    store.save_profile(&order).unwrap();
+    assert_eq!(store.enabled(), ["a.two", "a.one"]);
+    let e = store.save_profile(&race).unwrap_err().to_string();
+    assert!(e.contains("race is not the active profile"), "{e}");
+}
+
+#[test]
+fn profiles_are_renamed_and_deleted_as_f1_25_s_are() {
+    let t = Tree::new("profiles-names");
+    let data = t.0.join("data");
+    let store = addons::Store::new(&data);
+    store
+        .install_folder(&ui_addon(&t, "src/a.one", "a.one", "f1_manager_24"), None)
+        .unwrap();
+    let e = store.delete_profile("default").unwrap_err().to_string();
+    assert!(e.contains("default is the only profile"), "{e}");
+    for (name, why) in [
+        ("Default", "a profile named default already exists"),
+        ("vanilla", "is not a valid profile name"),
+        ("no spaces", "is not a valid profile name"),
+        ("-x", "starts with -"),
+    ] {
+        let e = store.create_profile(name, None).unwrap_err().to_string();
+        assert!(e.contains(why), "{name}: {e}");
+    }
+    assert!(store.rename_profile("vanilla", "plain").is_err());
+    assert!(store.delete_profile("vanilla").is_err());
+
+    store.rename_profile("default", "main").unwrap();
+    assert_eq!(store.profile_names().unwrap(), ["vanilla", "main"]);
+    assert_eq!(store.active_profile(), "main");
+    assert_eq!(store.enabled(), ["a.one"]);
+    store.rename_profile("main", "Main").unwrap();
+    assert_eq!(store.active_profile(), "Main");
+
+    store.create_profile("race", None).unwrap();
+    let plan = store.plan_profile_deletion("Main").unwrap();
+    assert_eq!(plan.switch_to.as_deref(), Some("race"));
+    assert_eq!(store.plan_profile_deletion("race").unwrap().switch_to, None);
+    store.delete_profile("Main").unwrap();
+    assert_eq!(store.active_profile(), "race");
+    assert!(store.enabled().is_empty());
+    assert_eq!(store.profile_names().unwrap(), ["vanilla", "race"]);
+}
+
+#[test]
+fn an_uninstalled_addon_leaves_every_profile() {
+    let t = Tree::new("profiles-uninstall");
+    let data = t.0.join("data");
+    let store = addons::Store::new(&data);
+    store
+        .install_folder(&ui_addon(&t, "src/a.one", "a.one", "f1_manager_24"), None)
+        .unwrap();
+    addons::set_option(&store, "a.one", "size", 4.into()).unwrap();
+    store.create_profile("copy", Some("default")).unwrap();
+    store.uninstall("a.one").unwrap();
+    for name in ["default", "copy"] {
+        let p = store.profile(name).unwrap();
+        assert!(p.addons.is_empty() && p.options.is_empty(), "{name}: {p:?}");
+    }
+}
+
+#[test]
+fn the_vanilla_profile_places_nothing_not_even_the_intro() {
+    let t = Tree::new("profiles-vanilla");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let stock = snapshot(&game);
+    let store = addons::Store::new(&data);
+    store
+        .install_folder(&ui_addon(&t, "src/a.ui", "a.ui", "f1_manager_24"), None)
+        .unwrap();
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    let placed = applied::Applied::read(&store).unwrap();
+    assert!(!placed.files.is_empty());
+
+    store.switch_profile("vanilla").unwrap();
+    assert!(store.vanilla_active());
+    let e = store.set_enabled("a.ui", true).unwrap_err().to_string();
+    assert!(e.contains("plays without addons"), "{e}");
+    let later = ui_addon(&t, "src/a.later", "a.later", "f1_manager_24");
+    assert!(!store.install_folder(&later, None).unwrap().enabled);
+    let dry = play::dry_run(&data, &game, Default::default()).unwrap();
+    assert!(!dry.iter().any(|l| l.starts_with("place ")), "{dry:?}");
+
+    let busy = [play::Running {
+        pid: 9,
+        inner: true,
+        started: None,
+    }];
+    play::tidy_with(&data, &|| busy.to_vec(), Some(&game), Place::Mods);
+    assert_eq!(applied::Applied::read(&store).unwrap(), placed);
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    assert!(applied::Applied::read(&store).unwrap().files.is_empty());
+    assert_eq!(snapshot(&game), stock);
+    assert!(play::tidy_with(&data, &idle, Some(&game), Place::Mods).is_empty());
+
+    store.switch_profile("default").unwrap();
+    assert_eq!(store.enabled(), ["a.ui"]);
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    let back = applied::Applied::read(&store).unwrap();
+    assert_eq!(
+        back.files.iter().map(|f| &f.name).collect::<Vec<_>>(),
+        placed.files.iter().map(|f| &f.name).collect::<Vec<_>>()
+    );
+}
+
+fn epic_app(ns: &str, item: &str, app: &str) -> crate::games::detect::EpicApp {
+    crate::games::detect::EpicApp {
+        dir: PathBuf::from("epic"),
+        namespace: ns.into(),
+        item: item.into(),
+        app: app.into(),
+    }
+}
+
+#[test]
+fn an_epic_copy_keeps_its_ids_and_starts_through_the_launcher_uri() {
+    let t = Tree::new("epic-ids");
+    let dir = t.0.join("Epic/F1Manager2024");
+    t.file("Epic/F1Manager2024/F1Manager24.exe", b"MZ");
+    let item = serde_json::json!({
+        "InstallLocation": dir,
+        "LaunchExecutable": "F1Manager24.exe",
+        "CatalogNamespace": "53ea1f0a585f4fbc9c8adc6b76af1165",
+        "CatalogItemId": "93bae60779234528837028190b8495ff",
+        "AppName": "03c9fe3b2869452ba8433ee7708a3e93",
+    });
+    t.file("Manifests/f1m.item", item.to_string().as_bytes());
+    let apps = crate::games::detect::epic_apps(&[t.0.join("Manifests")], "F1Manager24.exe");
+    assert_eq!(apps.len(), 1);
+    assert_eq!(
+        apps[0].launch_uri().unwrap(),
+        "com.epicgames.launcher://apps/53ea1f0a585f4fbc9c8adc6b76af1165%3A93bae60779234528837028190b8495ff%3A03c9fe3b2869452ba8433ee7708a3e93?action=launch&silent=true"
+    );
+    assert!(epic_app("", "b", "c").launch_uri().is_none());
+    assert!(epic_app("a&b", "b", "c").launch_uri().is_none());
+}
+
+#[test]
+fn an_epic_start_opens_the_launcher_uri_never_the_exe_and_follows_the_game() {
+    let t = Tree::new("epic-start");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let app = epic_app("ns", "item", "app");
+    let mut host = FakeHost {
+        starts: vec![play::Running {
+            pid: 9,
+            inner: true,
+            started: Some(std::time::SystemTime::now() + std::time::Duration::from_secs(1)),
+        }],
+        ..FakeHost::default()
+    };
+    let started = play::start_with(
+        &data,
+        &game,
+        &play::Route::Epic(app),
+        true,
+        &mut host,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(
+        host.asked,
+        ["open com.epicgames.launcher://apps/ns%3Aitem%3Aapp?action=launch&silent=true"]
+    );
+    assert_eq!(started.pid(), 9);
+}
+
+#[test]
+fn a_heroic_start_opens_the_heroic_uri_with_the_dx12_argument_on_linux() {
+    let t = Tree::new("heroic-start");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let app = crate::games::heroic::HeroicApp {
+        app_name: "abc123".into(),
+        dir: game.clone(),
+        config_root: Some(t.0.join("heroic")),
+    };
+    let mut host = FakeHost {
+        starts: vec![play::Running {
+            pid: 9,
+            inner: true,
+            started: Some(std::time::SystemTime::now() + std::time::Duration::from_secs(1)),
+        }],
+        ..FakeHost::default()
+    };
+    play::start_with(
+        &data,
+        &game,
+        &play::Route::Heroic(app),
+        true,
+        &mut host,
+        &mut |_| {},
+    )
+    .unwrap();
+    let dx = if cfg!(target_os = "linux") {
+        "&arg=-dx12"
+    } else {
+        ""
+    };
+    assert_eq!(
+        host.asked,
+        [format!(
+            "open heroic://launch?appName=abc123&runner=legendary{dx}"
+        )]
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn on_linux_a_heroic_copy_routes_through_heroic_and_a_plain_folder_is_refused() {
+    let t = Tree::new("heroic-route");
+    let game = game(&t);
+    let heroic = t.0.join("heroic");
+    std::fs::create_dir_all(heroic.join("legendaryConfig/legendary")).unwrap();
+    let file = heroic.join("legendaryConfig/legendary/installed.json");
+    std::fs::write(
+        &file,
+        serde_json::json!({ "abc": { "app_name": "abc", "install_path": game, "executable": "F1Manager24.exe" } })
+            .to_string(),
+    )
+    .unwrap();
+    let how = crate::games::How {
+        direct: false,
+        start_store: true,
+    };
+    let route = play::route_among(&game, how, &[], std::slice::from_ref(&file)).unwrap();
+    assert!(matches!(route, play::Route::Heroic(a) if a.app_name == "abc"));
+    assert!(play::route_among(&game, how, &[], &[]).is_err());
+}
+
+#[test]
+fn a_heroic_copy_is_found_through_the_store_detection() {
+    let t = Tree::new("heroic-find");
+    let game = game(&t);
+    let file = t.file(
+        "heroic/legendaryConfig/legendary/installed.json",
+        serde_json::json!({ "abc": { "app_name": "abc", "install_path": game, "executable": "F1Manager24.exe" } })
+            .to_string()
+            .as_bytes(),
+    );
+    let config = Config::default();
+    let probe = Probe {
+        config: &config,
+        steam_roots: Vec::new(),
+        epic_manifests: Vec::new(),
+        legendary_installs: vec![file],
+    };
+    let found = DEF.find(&probe);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].dir, game);
+    assert!(matches!(found[0].store, Some(StoreId::Epic { .. })));
+}
+
+fn relaunching(grace_ms: u64) -> crate::games::Followed {
+    crate::games::Followed::new(100, play::EXE).relaunching(crate::games::Relaunch::new(
+        std::time::Duration::from_millis(grace_ms),
+        play::hold,
+    ))
+}
+
+#[test]
+fn a_followed_game_without_relaunch_ends_with_its_pid() {
+    let f = crate::games::Followed::new(100, play::EXE);
+    let now = std::time::Instant::now();
+    assert!(f.running_among(&[100, 7], now));
+    assert!(
+        !f.running_among(&[7], now),
+        "another process of the name isn't the game"
+    );
+    assert!(!f.running_among(&[], now));
+}
+
+#[test]
+fn a_relaunched_game_keeps_the_session_by_its_exe_name_through_the_gap() {
+    let f = relaunching(60_000);
+    let now = std::time::Instant::now();
+    assert!(f.running_among(&[100], now));
+    assert!(
+        f.running_among(&[], now + std::time::Duration::from_secs(5)),
+        "in the gap"
+    );
+    assert!(
+        f.running_among(&[222], now + std::time::Duration::from_secs(6)),
+        "the restart has another pid"
+    );
+    assert!(
+        f.running_among(&[], now + std::time::Duration::from_secs(50)),
+        "the gap counts from the restart's last sighting"
+    );
+    assert!(
+        !f.running_among(&[], now + std::time::Duration::from_secs(70)),
+        "past the grace it is over"
+    );
+}
+
+#[test]
+fn the_gap_of_a_relaunch_holds_back_the_restore_until_the_grace_is_over() {
+    let t = Tree::new("hold");
+    let data = t.0.join("data");
+    let f = relaunching(60_000);
+    assert!(f.running_among(&[], std::time::Instant::now()));
+    let e = play::restore(&data).unwrap_err().to_string();
+    assert!(e.contains("starting"), "{e}");
+}
+
+#[test]
+fn the_restore_waits_for_a_starting_game_and_any_process_of_it() {
+    let t = Tree::new("hold-start");
+    let data = t.0.join("data");
+    play::hold(std::time::Duration::from_secs(30));
+    let e = play::restore(&data).unwrap_err().to_string();
+    assert!(e.contains("starting"), "{e}");
+}
+
+#[test]
+fn the_route_choice_follows_the_stores_without_cfg() {
+    let steam = |t: &Tree| steam_install(t, Path::new("g"));
+    let t = Tree::new("choose");
+    let epic = || Some(epic_app("ns", "item", "app"));
+    let heroic = || {
+        Some(crate::games::heroic::HeroicApp {
+            app_name: "abc".into(),
+            dir: PathBuf::from("g"),
+            config_root: Some(PathBuf::from("h")),
+        })
+    };
+    assert!(matches!(
+        play::choose(true, None, epic(), None, false),
+        Ok(play::Route::Epic(_))
+    ));
+    assert!(matches!(
+        play::choose(true, None, epic(), None, true),
+        Ok(play::Route::Direct)
+    ));
+    assert!(matches!(
+        play::choose(true, Some(steam(&t)), epic(), None, false),
+        Ok(play::Route::Steam(_))
+    ));
+    assert!(matches!(
+        play::choose(true, None, Some(epic_app("", "item", "app")), None, false),
+        Ok(play::Route::Direct)
+    ));
+    assert!(matches!(
+        play::choose(true, None, None, None, false),
+        Ok(play::Route::Direct)
+    ));
+    assert!(matches!(
+        play::choose(false, None, None, heroic(), false),
+        Ok(play::Route::Heroic(_))
+    ));
+    assert!(play::choose(false, None, None, heroic(), true).is_err());
+    assert!(play::choose(false, None, epic(), None, false).is_err());
+    assert!(play::choose(false, None, None, None, false).is_err());
+    let no_root = crate::games::heroic::HeroicApp {
+        config_root: None,
+        ..heroic().unwrap()
+    };
+    assert!(play::choose(false, None, None, Some(no_root), false).is_err());
+}
+
+#[test]
+fn the_native_loader_gate_names_why_own_id_tracks_are_off() {
+    let t = Tree::new("native-unknown-exe");
+    let game = game(&t);
+    let build_dir = t.0.join("build");
+    let dist = dist(&t);
+    let why = native::own_ids_off(&build_dir, &game, Some(&dist)).unwrap();
+    assert!(why.contains("isn't one the native loader knows yet"), "{why}");
+    let why = native::own_ids_off(&build_dir, &game, None).unwrap();
+    assert!(why.contains("isn't installed"), "{why}");
+}
+
+#[test]
+fn arm_no_longer_refuses_a_build_it_cannot_arm_the_tracks_for() {
+    let t = Tree::new("native-no-problem");
+    let game = game(&t);
+    let mut built = build::Built {
+        native: vec![("swofty.mp".to_owned(), vec!["race.read".to_owned()])],
+        ..build::Built::default()
+    };
+    arm_known(&t.0.join("build"), &game, Some(&dist(&t)), &mut built).unwrap();
+    assert!(built.problems.is_empty());
+}
+
+#[test]
+fn stand_ins_are_left_out_with_a_log_line_when_own_ids_are_off() {
+    let stand = vec![build::apply::StandIn {
+        id: 29,
+        name: "Autopolis".to_owned(),
+        base: 5,
+        addon: Some(("x.auto".to_owned(), "Auto".to_owned())),
+    }];
+    let (made, line) = build::standins_to_build(&stand, None);
+    assert_eq!((made.len(), line), (1, None));
+    let (made, line) = build::standins_to_build(&stand, Some("the game build isn't supported"));
+    assert!(made.is_empty());
+    let line = line.unwrap();
+    assert!(
+        line.contains("stand-ins left out")
+            && line.contains("Autopolis (id 29)")
+            && line.contains("isn't supported"),
+        "{line}"
+    );
+    assert_eq!(build::standins_to_build(&[], Some("why")), (Vec::new(), None));
+}
+
+fn epic_item(t: &Tree, dir: &Path, launch: &str) {
+    let item = serde_json::json!({ "InstallLocation": dir, "LaunchExecutable": launch });
+    t.file("Manifests/f1m.item", item.to_string().as_bytes());
+}
+
+#[test]
+fn an_epic_item_naming_another_exe_falls_back_to_the_exe_in_the_install_folder() {
+    let t = Tree::new("epic-fallback");
+    let dir = t.0.join("Epic/F1Manager2024");
+    t.file(
+        "Epic/F1Manager2024/F1Manager24/Binaries/Win64/F1Manager24.exe",
+        b"MZ",
+    );
+    epic_item(
+        &t,
+        &dir,
+        "F1Manager24/Binaries/Win64/F1Manager24-Win64-Shipping.exe",
+    );
+    let config = Config::default();
+    let found = DEF.find(&probe(&config, &[], &[t.0.join("Manifests")]));
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].dir, dir);
+}
+
+#[test]
+fn an_epic_item_with_no_game_exe_in_its_folder_is_not_a_copy() {
+    let t = Tree::new("epic-empty");
+    let dir = t.0.join("Epic/F1Manager2024");
+    t.file("Epic/F1Manager2024/readme.txt", b"x");
+    epic_item(&t, &dir, "F1Manager24.exe");
+    let config = Config::default();
+    assert!(
+        DEF.find(&probe(&config, &[], &[t.0.join("Manifests")]))
+            .is_empty()
+    );
+}
+
+#[test]
+fn settings_and_play_find_the_same_epic_only_copy() {
+    let t = Tree::new("epic-same");
+    let dir = t.0.join("Epic/F1Manager2024");
+    t.file("Epic/F1Manager2024/F1Manager24.exe", b"MZ");
+    epic_item(&t, &dir, "F1Manager24.exe");
+    let config = Config::default();
+    let p = probe(&config, &[], &[t.0.join("Manifests")]);
+    let settings_copies = DEF.find(&p);
+    let settings_copy = crate::games::detect::play_copy(&settings_copies, None).cloned();
+    assert_eq!(settings_copy.as_ref().map(|f| &f.dir), Some(&dir));
+    assert_eq!(DEF.play_copy_in(&p), settings_copy);
+}
+
+#[test]
+fn a_folder_added_by_hand_is_a_copy_when_it_holds_the_game_exe() {
+    let t = Tree::new("added");
+    let dir = t.0.join("Mine/F1 Manager 2024");
+    t.file("Mine/F1 Manager 2024/Binaries/Win64/F1Manager24.exe", b"MZ");
+    let mut config = Config::default();
+    crate::games::detect::add_folder(&mut config, DEF.info, &dir).unwrap();
+    assert_eq!(config.game_copies.get("f1_manager_24"), Some(&dir));
+    let found = DEF.find(&probe(&config, &[], &[]));
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].dir, dir);
+    assert_eq!(found[0].store, None);
+    assert_eq!(
+        DEF.play_copy_in(&probe(&config, &[], &[])).map(|f| f.dir),
+        Some(dir.clone())
+    );
+    crate::games::detect::add_folder(&mut config, DEF.info, &dir).unwrap();
+    assert_eq!(config.game_folders["f1_manager_24"].len(), 1);
+}
+
+#[test]
+fn a_folder_without_the_game_exe_is_refused_naming_the_exe() {
+    let t = Tree::new("added-bad");
+    let dir = t.0.join("Mine/Other");
+    t.file("Mine/Other/F1_25.exe", b"MZ");
+    let mut config = Config::default();
+    let err = crate::games::detect::add_folder(&mut config, DEF.info, &dir).unwrap_err();
+    assert!(err.contains("F1Manager24.exe"), "{err}");
+    assert!(config.game_folders.is_empty() && config.game_copies.is_empty());
+}
+
+fn epic_copy(t: &Tree) -> PathBuf {
+    let game = game(t);
+    let exe = native::exe(&game);
+    let mut pe = vec![0u8; 0x200];
+    pe[..2].copy_from_slice(b"MZ");
+    pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+    pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    pe[0x88..0x8c].copy_from_slice(&1_700_000_000u32.to_le_bytes());
+    std::fs::write(&exe, pe).unwrap();
+    game
+}
+
+#[test]
+fn an_epic_copy_the_native_loader_does_not_know_can_not_take_tracks_of_their_own() {
+    let t = Tree::new("epic-no-slots");
+    let game = epic_copy(&t);
+    assert!(
+        native::own_ids_unavailable(&game),
+        "an unknown build has no track.slots"
+    );
+    assert_eq!(
+        build_support::check(&native::exe(&game)),
+        build_support::Support::Unsupported
+    );
+    let play = Play;
+    assert!(Launch::own_ids_unavailable(&play, &game));
+    assert!(
+        Launch::native_note(&play, &game).is_some_and(|n| n.contains("custom tracks need the Steam copy")
+            || n.contains("Custom tracks need the Steam copy"))
+    );
+    assert!(
+        !native::own_ids_unavailable(&t.0.join("nowhere")),
+        "an exe that can't be read says nothing"
+    );
+}
+
+#[test]
+fn the_launchers_native_files_and_the_empty_swofty_folder_come_out_on_remove_addon_files() {
+    let t = Tree::new("epic-restore");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = epic_copy(&t);
+    let win64 = native::win64_dir(&game);
+    let saved = t.0.join("saved/Paks");
+    let want = vec![
+        wanted(&t, "zzzz_swofty_P.pak", b"pak"),
+        wanted(&t, "@win64/version.dll", b"MZ loader"),
+        wanted(&t, "@win64/swofty/native/swofty_std.dll", b"MZ core"),
+        wanted(&t, "@win64/swofty/native/arm.json", b"{}"),
+    ];
+    applied::apply(&store, &game, &saved, &want, "i").unwrap();
+    assert!(win64.join("swofty/native").is_dir());
+    applied::restore(&store, "i").unwrap();
+    assert!(!win64.join("version.dll").exists());
+    assert!(!win64.join("swofty/native").exists());
+    assert!(!win64.join("swofty").exists(), "the empty swofty folder goes too");
+    assert!(win64.join("F1Manager24.exe").is_file());
+}
+
+#[test]
+fn restore_leaves_a_swofty_folder_that_holds_a_file_the_launcher_did_not_place() {
+    let t = Tree::new("epic-restore-foreign");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = epic_copy(&t);
+    let win64 = native::win64_dir(&game);
+    let saved = t.0.join("saved/Paks");
+    let want = vec![wanted(&t, "@win64/swofty/native/arm.json", b"{}")];
+    applied::apply(&store, &game, &saved, &want, "i").unwrap();
+    std::fs::write(win64.join("swofty/notes.txt"), b"mine").unwrap();
+    applied::restore(&store, "i").unwrap();
+    assert!(!win64.join("swofty/native").exists());
+    assert_eq!(std::fs::read(win64.join("swofty/notes.txt")).unwrap(), b"mine");
+}
+
+#[test]
+fn heroic_saved_follows_the_configured_wine_or_proton_prefix() {
+    for sub in ["drive_c/users/player", "pfx/drive_c/users/steamuser"] {
+        let t = Tree::new("heroic-saved");
+        let app = crate::games::heroic::HeroicApp {
+            app_name: "manager".into(),
+            dir: t.0.join("moved/game"),
+            config_root: Some(t.0.join("heroic")),
+        };
+        let prefix = t.0.join("Prefixes/F1 Manager");
+        let cfg = serde_json::json!({"manager": {"winePrefix": prefix}});
+        t.file("heroic/GamesConfig/manager.json", cfg.to_string().as_bytes());
+        assert_eq!(heroic_saved(&app), None);
+        let users = prefix.join(sub).parent().unwrap().to_owned();
+        let local = prefix.join(sub).join("AppData/Local");
+        std::fs::create_dir_all(&local).unwrap();
+        let saved = local.canonicalize().unwrap().join(SAVED_DIR);
+        assert_eq!(heroic_saved(&app).as_ref(), Some(&saved));
+        assert!(!saved.exists());
+        std::fs::create_dir_all(saved.join("SaveGames")).unwrap();
+        std::fs::create_dir_all(users.join("Public/AppData/Local")).unwrap();
+        assert_eq!(heroic_saved(&app), Some(saved));
+        std::fs::create_dir_all(users.join("another/AppData/Local/F1Manager24/Saved")).unwrap();
+        assert_eq!(heroic_saved(&app), None);
+    }
+}

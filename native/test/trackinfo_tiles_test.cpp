@@ -126,6 +126,13 @@ int main()
               ti::choice_line(ti::choose("256"), "V").empty() && ti::choice_line(ti::choose("on"), "V").empty(),
           "a line only for a bad, stock, rounded or clamped value");
 
+    // The build's trackinfo_tiles in swofty/assets.json, read when the variable is unset: the same choice as the number.
+    CHECK(ti::from_assets(0).empty() && ti::from_assets(-3).empty(), "assets: no key or no number asks for nothing");
+    CHECK(ti::choose(ti::from_assets(256).c_str()).tiles == 256 && ti::choose(ti::from_assets(512).c_str()).tiles == 512,
+          "assets: 256 and 512 are the build's sizes");
+    CHECK(ti::choose(ti::from_assets(9999).c_str()).tiles == ti::kMax && ti::choose(ti::from_assets(100).c_str()).stock,
+          "assets: a number past the maximum is clamped, one within the game's block leaves it");
+
     CHECK(ti::block_bytes(256) == 0x800000 && ti::block_bytes(512) == 0x1000000, "8 MiB at 256, 16 MiB at 512");
 
     // The limit bytes: the game's own decide 100 tiles, the guard's decide exactly the block's tiles.

@@ -118,7 +118,7 @@ impl Shell {
             .conflicts
             .report
             .as_ref()
-            .is_some_and(|r| r.is_current(&self.library.profile));
+            .is_some_and(|r| r.is_current(&self.lib().profile));
         if !current || !self.addon_on(m) {
             return Vec::new();
         }
@@ -128,7 +128,7 @@ impl Shell {
     /// Removals of stock database records the last build of the current load order skipped.
     pub(super) fn stock_removals(&self, m: &AddonItem) -> usize {
         match &self.addons.conflicts.report {
-            Some(r) if r.is_current(&self.library.profile) && self.addon_on(m) => {
+            Some(r) if r.is_current(&self.lib().profile) && self.addon_on(m) => {
                 r.stock_removals.get(&m.manifest.id).copied().unwrap_or(0)
             }
             _ => 0,
@@ -154,7 +154,7 @@ impl Shell {
     pub(super) fn conflicts_block(&self, id: &str, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let report = self.addons.conflicts.report.as_ref();
         let kept = self
-            .library
+            .lib()
             .addons
             .iter()
             .find(|a| a.manifest.id == id)
@@ -165,7 +165,7 @@ impl Shell {
             None => {
                 tr("Not checked yet. Checking plans this profile's build without installing it.").to_owned()
             }
-            Some(r) if !r.is_current(&self.library.profile) => trf!(
+            Some(r) if !r.is_current(&self.lib().profile) => trf!(
                 "Checked {ago}, before addons were turned on, off or moved. Check again to update it.",
                 ago = ago_since(r.built_at)
             ),
@@ -175,8 +175,8 @@ impl Shell {
             ),
             Some(r) => trf!("Checked {ago}", ago = ago_since(r.built_at)),
         };
-        let stale = report
-            .is_some_and(|r| !r.is_current(&self.library.profile) || self.changed_since(id, r.built_at));
+        let stale =
+            report.is_some_and(|r| !r.is_current(&self.lib().profile) || self.changed_since(id, r.built_at));
         let name = |a: &str| self.addon_name(a);
         let registry: Vec<String> = self
             .addons
@@ -465,7 +465,7 @@ impl Hosted for AddonsPage {
 
 impl Host<AddonsPage> for Shell {
     fn split(&mut self) -> (&mut AddonsPage, AddonsNeeds<'_>) {
-        let blocked = self.vanilla() || self.launching();
+        let blocked = self.vanilla() || self.launching() || self.games.side().is_some();
         (
             &mut self.addons,
             AddonsNeeds {

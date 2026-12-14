@@ -20,6 +20,7 @@ use self::warnings::{duplicate_entry, missing_resource};
 use super::inputs::Inputs;
 use super::{Built, Pipeline, source_dir};
 use crate::activation::ers::{self, ErsMap};
+use crate::activation::handling;
 use crate::activation::ui::Kept;
 use crate::asset::Kind;
 use crate::asset::{AssetOp, Op, Source};
@@ -41,6 +42,11 @@ pub(super) struct Archives {
 }
 
 type Puts = BTreeMap<String, ArchivePut>;
+
+fn edits_archive(ops: &[Op], rel: &str) -> bool {
+    ops.iter()
+        .any(|op| matches!(&op.op, AssetOp::Erp(e) if writes(e).contains(&rel)))
+}
 
 /// Where the archive build reads each archive from: the copy an earlier stage staged, else the one an
 /// addon puts whole, else the one an added track places, else the game's own.
@@ -80,7 +86,23 @@ impl Pipeline<'_, '_> {
         menu_kept: &Kept,
     ) -> Result<Archives> {
         let run = self.run;
-        let (file_ops, mut erp_ops, puts) = self.archive_ops()?;
+        let (file_ops, mut erp_ops, mut puts) = self.archive_ops()?;
+        // A later resource edit makes the composed ERP the final file. The file stage then skips
+        // the original put, so start composition from the season's handling, including its base car.
+        if !inputs.handling_maps.is_empty() && !puts.is_empty() {
+            let targets = handling::AddonTargets::new(&inputs.handling_maps, &|id| run.store.addon_dir(id));
+            let packer = run.eager_packer();
+            for (rel, put) in &mut puts {
+                let group = targets.for_source(&put.path);
+                if group.is_empty() || !relative_inside(rel) || !edits_archive(&erp_ops, rel) {
+                    continue;
+                }
+                let out = self.built.overlay.join("handling-base").join(rel);
+                if handling::edit_archive(&put.path, &group, &out, &mut self.built.lines, &packer)? > 0 {
+                    put.path = out;
+                }
+            }
+        }
         for (id, folder, n) in stray_asset_groups(&run.game.dir, &file_ops) {
             self.built
                 .warnings
@@ -264,10 +286,7 @@ impl Pipeline<'_, '_> {
 
     fn note_built_over_puts(&mut self, erp_ops: &[Op], puts: &Puts) {
         for (rel, put) in puts {
-            if erp_ops
-                .iter()
-                .any(|op| matches!(&op.op, AssetOp::Erp(e) if writes(e).contains(&rel.as_str())))
-            {
+            if edits_archive(erp_ops, rel) {
                 self.built.lines.push(format!(
                     "erp: {rel}: later changes apply to the whole archive {} puts",
                     put.origin

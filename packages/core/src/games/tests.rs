@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use swofty_addon::game::{F1_25, GameId, OVERCOOKED_2, StoreId, Support};
+use swofty_addon::game::{F1_25, F1_MANAGER_24, GameId, OVERCOOKED_2, StoreId, Support};
 use swofty_addon::manifest::Kind;
 
 use super::detect::{ByStores, Detect, Found, Probe, epic_installs};
@@ -99,6 +99,7 @@ fn probe<'a>(config: &'a Config, steam_roots: &[PathBuf], epic: &[PathBuf]) -> P
         config,
         steam_roots: steam_roots.to_vec(),
         epic_manifests: epic.to_vec(),
+        legendary_installs: Vec::new(),
     }
 }
 
@@ -138,6 +139,7 @@ fn every_game_id_has_one_def_and_round_trips() {
     assert!(by_id("F1 25").is_none());
     assert_eq!(def(GameId::F1_25).info.id, F1_25.id);
     assert_eq!(def(GameId::Overcooked2).info.id, OVERCOOKED_2.id);
+    assert_eq!(def(GameId::F1Manager24).info.id, F1_MANAGER_24.id);
 }
 
 #[test]

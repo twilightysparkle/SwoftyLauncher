@@ -357,3 +357,119 @@ fn the_mock_screening_refuses_only_the_marked_text() {
         Err(swofty_core::social::client::SocialError::Muted(m)) if m.lasts(mock::now())
     ));
 }
+
+fn listed(id: &str, game: &str) -> swofty_core::catalog::Addon {
+    serde_json::from_value(serde_json::json!({
+        "id": id,
+        "name": id,
+        "latest": {"version": "1.0.0", "game": game, "size": 1, "sha256": "00", "url": "https://x/y.zip"},
+    }))
+    .unwrap()
+}
+
+fn about(
+    kind: swofty_core::social::NotificationKind,
+    data: serde_json::Value,
+) -> swofty_core::social::Notification {
+    swofty_core::social::Notification {
+        id: "n_1".into(),
+        kind,
+        data,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_addon_is_for_the_game_its_versions_name() {
+    use swofty_core::game::GameId;
+    assert_eq!(
+        super::addon_game(&listed("swofty.f1m-bahrain-reverse", "f1_manager_24")),
+        Some(GameId::F1Manager24)
+    );
+    let mut older = listed("swofty.f1-1990", "minecraft");
+    older.versions = vec![listed("swofty.f1-1990", "f1_25").latest.unwrap()];
+    assert_eq!(super::addon_game(&older), Some(GameId::F1_25));
+    older.versions.clear();
+    assert_eq!(
+        super::addon_game(&older),
+        None,
+        "a game this launcher doesn't know"
+    );
+}
+
+#[test]
+fn a_comment_notification_names_its_game_or_a_catalog_lists_the_addon() {
+    use swofty_core::game::GameId;
+    use swofty_core::social::NotificationKind;
+    let f1 = vec![listed("swofty.f1-1990", "f1_25")];
+    let manager = vec![listed("swofty.f1m-bahrain-reverse", "f1_manager_24")];
+    let catalogs = || {
+        [
+            (GameId::F1_25, f1.as_slice()),
+            (GameId::F1Manager24, manager.as_slice()),
+        ]
+    };
+    let named = about(
+        NotificationKind::CommentOnAddon,
+        serde_json::json!({"addon": "swofty.f1-1990", "game": "overcooked_2", "comment_id": "k_1"}),
+    );
+    assert_eq!(
+        super::known_game(&named, catalogs()),
+        Some(GameId::Overcooked2),
+        "what the server says wins"
+    );
+    for kind in [
+        NotificationKind::CommentOnAddon,
+        NotificationKind::CommentReply,
+        NotificationKind::CommentPinned,
+    ] {
+        let unnamed = about(
+            kind,
+            serde_json::json!({"addon": "swofty.f1m-bahrain-reverse", "comment_id": "k_1"}),
+        );
+        assert_eq!(super::known_game(&unnamed, catalogs()), Some(GameId::F1Manager24));
+        assert_eq!(
+            super::known_game(&unnamed, []),
+            None,
+            "no catalog knows it: ask the registry"
+        );
+    }
+    let unknown = about(
+        NotificationKind::CommentReply,
+        serde_json::json!({"addon": "swofty.f1-1990", "game": "minecraft"}),
+    );
+    assert_eq!(super::known_game(&unknown, catalogs()), Some(GameId::F1_25));
+    let invite = about(
+        NotificationKind::GameInvite,
+        serde_json::json!({"game": "overcooked_2"}),
+    );
+    assert_eq!(super::known_game(&invite, catalogs()), None, "only comments");
+}
+
+#[test]
+fn every_mock_comment_notification_names_its_game() {
+    use swofty_core::game::GameId;
+    let games: Vec<(String, Option<GameId>)> = swofty_core::social::mock::notifications(0)
+        .items
+        .iter()
+        .filter(|n| n.data.get("comment_id").is_some())
+        .map(|n| (n.id.clone(), super::known_game(n, [])))
+        .collect();
+    assert!(games.iter().all(|(_, g)| g.is_some()), "{games:?}");
+    assert!(games.contains(&("n_mock_10".into(), Some(GameId::F1Manager24))));
+}
+
+#[test]
+fn the_mock_f1_manager_comment_notification_quotes_the_comment_it_opens() {
+    let notifications = swofty_core::social::mock::notifications(0);
+    let n = notifications.items.iter().find(|n| n.id == "n_mock_10").unwrap();
+    let field = |key: &str| n.data[key].as_str().unwrap();
+    let thread = swofty_core::social::mock::comments(field("addon"), 0);
+    let opened = thread
+        .comments
+        .iter()
+        .find(|c| c.id == field("comment_id"))
+        .unwrap();
+    assert_eq!(opened.body, field("excerpt"));
+    assert_eq!(opened.author.id, n.actor.as_ref().unwrap().id);
+}

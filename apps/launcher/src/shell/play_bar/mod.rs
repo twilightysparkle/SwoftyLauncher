@@ -54,6 +54,17 @@ pub(crate) fn link(id: &'static str, label: &'static str, p: Palette) -> Statefu
         .child(label)
 }
 
+/// The ring around a Play an invite is waiting on ([`crate::shell::games::Games::invited`]).
+fn invited_ring(p: Palette) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: p.accent.opacity(0.55),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(12.),
+        spread_radius: px(3.),
+        inset: false,
+    }]
+}
+
 fn status_row() -> Div {
     h_flex()
         .flex_1()

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/menu.entry.json",
+  "title": "menu.entry record data",
+  "description": "A button on the game's main menu, next to SWOFTY, that opens a SWOFTY menu page.",
+  "type": "object",
+  "required": [
+    "label",
+    "opens"
+  ],
+  "properties": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the text, or a string key in brackets ([MY_KEY]) from the string registry"
+    },
+    "opens": {
+      "type": "string",
+      "minLength": 1,
+      "description": "a menu.page key of this addon, a full page id <addon id>/<key>, or swofty for the SWOFTY menu's first page"
+    },
+    "icon": {
+      "type": "string",
+      "pattern": "^[^/\\\\][^\\\\]*\\.(png|svg)$",
+      "not": {
+        "pattern": "\\.\\."
+      },
+      "description": "icon file in the addon's folder"
+    },
+    "when": {
+      "type": "object",
+      "description": "Applies the record only while one of the addon's own options matches: is (equal to the value) or not (different from it). Applied live as the player changes the option; a ui.element record that switches off brings the stock element back. career (a career type, see the career registry) can be used instead of or with option: the record then applies only while a career of that type is active.",
+      "properties": {
+        "option": {
+          "type": "string",
+          "minLength": 1,
+          "description": "an option key of the same addon"
+        },
+        "is": {
+          "description": "the record applies while the option equals this"
+        },
+        "not": {
+          "description": "the record applies while the option differs from this"
+        },
+        "career": {
+          "description": "a career type that the record applies in: a key of the same addon's career records, a full <addon id>/<key>, or a list of either (any of them). With option, both must hold.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "option"
+          ]
+        },
+        {
+          "required": [
+            "career"
+          ]
+        }
+      ],
+      "if": {
+        "required": [
+          "option"
+        ]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "required": [
+              "is"
+            ]
+          },
+          {
+            "required": [
+              "not"
+            ]
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "is": false,
+          "not": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "label": "Hello",
+      "opens": "hello"
+    },
+    {
+      "label": "[MY_ADDON_MENU]",
+      "opens": "swofty",
+      "icon": "img/icon.svg"
+    }
+  ]
+}

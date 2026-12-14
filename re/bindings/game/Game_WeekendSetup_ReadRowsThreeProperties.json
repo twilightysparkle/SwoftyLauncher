@@ -39,11 +39,41 @@
   "made_on_target": "0x140b9e0a0",
   "twin": "made on steam-26566308; the target 0x140b9e0a0 is KB 0x140b9e0c0: Game_EventListGridSetupComponent_SetupStartingGrid (0xb9cd50) and Game_InstantRace_SetupTrackList (0xba28b0) on either side both sit -0x20 below their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Game_WeekendSetup_ReadRowsThreeProperties",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x140b9e0c0 matched on Steam 26566308 at 0x140b9e0a0;xref:0x140b7ba9c,0x140b7bb1c,0x1413522e0",
+   "notes": "gh:Swofty-Developments Single receiver and void return. Fills a cursor, visits each row and reads three properties, confirmed on Steam as PracticeSession, QualifyingSession and RaceSession."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140b9e0a0",
+    "target": "0x140b9e0a0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "6558c13816cbb5271ee6ff355bed069e846284d038211cd6f52fb292db473d48"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

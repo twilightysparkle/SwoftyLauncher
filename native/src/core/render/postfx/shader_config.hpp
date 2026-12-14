@@ -56,7 +56,7 @@ public:
 
 private:
     ID3D12PipelineState *effect_pso(const std::string &path);
-    void drop_instance(int inst);
+    void drop_instance(RenderPass &failed);
 
     Pipeline &pipeline;
 };

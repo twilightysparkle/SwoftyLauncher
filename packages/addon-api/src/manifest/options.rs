@@ -9,6 +9,7 @@ pub enum OptionType {
     Toggle,
     Slider,
     Choice,
+    Text,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

@@ -52,6 +52,7 @@ public:
     void set_subtitle(const char *text);
     bool setup();
     bool active() { return armed.load(); }
+    void reveal_dialog() { dialog.store(true); }
     void paint(hud::drawlist::Frame &f, uint64_t now);
 
 private:
@@ -62,7 +63,7 @@ private:
     Kind kind = Kind::none;
     Progress progress;
     std::string subtitle = "Starting your session";
-    std::atomic<bool> armed{false};
+    std::atomic<bool> armed{false}, dialog{false};
     uint64_t polled_at = 0;
     Signal last = Signal::waiting;
 };
@@ -178,6 +179,11 @@ void CoverScreen::paint(hud::drawlist::Frame &f, uint64_t now)
     if (!armed.load())
         return;
     std::lock_guard<std::mutex> g(lock);
+    if (kind == Kind::room && dialog.load()) {
+        armed.store(false);
+        swofty::log("[cover] room launch cover off for the game's online services dialog");
+        return;
+    }
     if (now - polled_at >= 100) {
         polled_at = now;
         if (kind == Kind::session) {
@@ -216,6 +222,8 @@ void set_subtitle(const char *text) { screen.set_subtitle(text); }
 bool setup() { return screen.setup(); }
 
 bool active() { return screen.active(); }
+
+void reveal_dialog() { screen.reveal_dialog(); }
 
 void paint(hud::drawlist::Frame &f, uint64_t now) { screen.paint(f, now); }
 

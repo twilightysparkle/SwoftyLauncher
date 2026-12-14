@@ -113,7 +113,20 @@ pub struct RoomRef {
     pub seats: u32,
     #[serde(default)]
     pub joinable: bool,
+    /// The room's game, such as `f1_manager_24`; servers before it said leave it out, which is F1 25.
+    #[serde(default)]
+    pub game: Option<String>,
 }
+
+impl RoomRef {
+    /// Whether the room plays an F1 Manager 2024 career shared by its players.
+    pub fn shared_career(&self) -> bool {
+        self.mode == "shared_career" || self.game.as_deref() == Some(MANAGER_GAME)
+    }
+}
+
+/// The server's id for F1 Manager 2024, whose rooms play a shared career.
+pub const MANAGER_GAME: &str = "f1_manager_24";
 
 /// What the launcher tells the server it is doing (`PUT /v1/social/presence`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -153,6 +166,10 @@ pub struct Profile {
     /// someone; empty for everyone else.
     #[serde(default)]
     pub coop: Vec<CoopCareer>,
+    /// Each game with shared careers, by its id (`f1_manager_24`), with what the profile's player has played of
+    /// them; empty from a server too old to say.
+    #[serde(default)]
+    pub multiplayer: std::collections::BTreeMap<String, SharedCareers>,
     /// Only on the caller's own profile.
     #[serde(default)]
     pub privacy: Option<Privacy>,
@@ -182,6 +199,23 @@ pub struct CoopCareer {
     /// Only on the caller's own profile: who they play it with.
     #[serde(default)]
     pub partner: Option<UserCard>,
+}
+
+/// A player's shared careers in one game, as their profile counts them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedCareers {
+    /// The careers they play.
+    #[serde(default)]
+    pub careers: u32,
+    /// Those of them they host.
+    #[serde(default)]
+    pub hosted: u32,
+    /// The other people they share a career with.
+    #[serde(default)]
+    pub players: u32,
+    /// When one of them last changed, in Unix milliseconds.
+    #[serde(default)]
+    pub last_played_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -303,6 +337,8 @@ pub struct Friend {
 #[serde(rename_all = "snake_case")]
 pub enum PlayedKind {
     Coop,
+    /// An F1 Manager 2024 career shared by the room's players.
+    SharedCareer,
     #[default]
     #[serde(other)]
     Race,
@@ -322,6 +358,16 @@ pub struct RecentPlayer {
     pub kind: PlayedKind,
     #[serde(default)]
     pub friendship: Friendship,
+    /// The room's game; servers before it said leave it out, which is F1 25.
+    #[serde(default)]
+    pub game: Option<String>,
+}
+
+impl RecentPlayer {
+    /// Whether you played an F1 Manager 2024 shared career together.
+    pub fn shared_career(&self) -> bool {
+        self.kind == PlayedKind::SharedCareer || self.game.as_deref() == Some(MANAGER_GAME)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -652,6 +698,27 @@ mod tests {
         assert_eq!((profile.coop[1].addons, profile.coop[1].season), (None, None));
         let stranger: Profile = serde_json::from_str(r#"{"user":{"id":"5"}}"#).unwrap();
         assert!(stranger.coop.is_empty() && stranger.user.banner_url.is_none());
+    }
+
+    #[test]
+    fn a_profile_reads_its_shared_careers_by_game() {
+        let profile: Profile = serde_json::from_str(
+            r#"{"user":{"id":"2"},"multiplayer":{"f1_manager_24":{"careers":2,"hosted":1,"players":3,
+            "last_played_at":1765500000000},"later_game":{"careers":1,"later":true}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            profile.multiplayer.get("f1_manager_24"),
+            Some(&SharedCareers {
+                careers: 2,
+                hosted: 1,
+                players: 3,
+                last_played_at: Some(1_765_500_000_000),
+            })
+        );
+        assert_eq!(profile.multiplayer["later_game"].careers, 1);
+        let older: Profile = serde_json::from_str(r#"{"user":{"id":"5"}}"#).unwrap();
+        assert!(older.multiplayer.is_empty(), "a server too old to say");
     }
 
     #[test]

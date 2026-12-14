@@ -5,6 +5,7 @@
 //! GPUI layer supplies the browser-open (`cx.open_url`) and runs [`sign_in`] off
 //! the UI thread; everything here is plain blocking I/O.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener};
 use std::path::{Path, PathBuf};
@@ -129,9 +130,18 @@ pub struct Session {
     /// The address of an email account; Discord sign-ins have none.
     #[serde(default)]
     pub email: Option<String>,
+    /// Which games the server cleared this account for multiplayer, by game id (`f1_25`, `f1_manager_24`). None
+    /// from a server before it said, and in a sign-in saved before it did.
+    #[serde(default)]
+    pub allowed_games: Option<BTreeMap<String, bool>>,
 }
 
 impl Session {
+    /// Whether the server cleared this account for multiplayer in `game`, or None when it didn't say.
+    pub fn allowed_in(&self, game: &str) -> Option<bool> {
+        self.allowed_games.as_ref()?.get(game).copied()
+    }
+
     /// Whether this is an email account, whose picture the player sets in the launcher.
     pub fn is_email(&self) -> bool {
         self.email.is_some()
@@ -309,6 +319,7 @@ impl Pending {
                         avatar: avatar_link(id.as_deref(), get("avatar").as_deref()),
                         admin: false,
                         email: None,
+                        allowed_games: None,
                     };
                     let _ = save(data_dir, &session);
                     return Ok(session);
@@ -417,6 +428,10 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
         },
         admin: body.admin,
         email: body.user.email.or_else(|| session.email.clone()),
+        allowed_games: match body.multiplayer_known {
+            Some(false) => session.allowed_games.clone(),
+            _ => body.multiplayer_allowed_games,
+        },
     };
     let _ = save(data_dir, &fresh);
     Refreshed::Session(fresh)
@@ -514,6 +529,7 @@ fn email_auth_at(url: &str, data_dir: &Path, payload: &serde_json::Value) -> Res
                 avatar: avatar_link(id.as_deref(), parsed.user.avatar.as_deref()),
                 admin: parsed.admin,
                 email: parsed.user.email.or(typed),
+                allowed_games: parsed.multiplayer_allowed_games,
             };
             let _ = save(data_dir, &session);
             Ok(session)
@@ -657,6 +673,8 @@ struct EmailAuthResponse {
     coop_allowed: bool,
     #[serde(default)]
     admin: bool,
+    #[serde(default)]
+    multiplayer_allowed_games: Option<BTreeMap<String, bool>>,
 }
 
 #[derive(Deserialize)]
@@ -672,6 +690,9 @@ struct MeResponse {
     /// always could.
     #[serde(default)]
     multiplayer_known: Option<bool>,
+    /// Multiplayer access by game; servers before this field leave it out.
+    #[serde(default)]
+    multiplayer_allowed_games: Option<BTreeMap<String, bool>>,
 }
 
 #[derive(Deserialize)]
@@ -819,6 +840,7 @@ mod tests {
             avatar: None,
             admin: false,
             email: None,
+            allowed_games: None,
         };
         save(&dir, &session).unwrap();
         let closed = {
@@ -932,6 +954,43 @@ mod tests {
             }
         });
         format!("http://{addr}")
+    }
+
+    #[test]
+    fn multiplayer_access_by_game_comes_from_the_server_and_an_old_server_says_nothing() {
+        let dir = std::env::temp_dir().join(format!("swofty-mpauth-games-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let saved_before: Session =
+            serde_json::from_str(r#"{"token":"t","name":"xsoul","allowed":true}"#).unwrap();
+        assert_eq!(saved_before.allowed_in("f1_manager_24"), None);
+
+        let with = |extra: &str| {
+            format!(
+                r#"{{"user":{{"id":"1","name":"xsoul","avatar":null}},"multiplayer_allowed":true{extra}}}"#
+            )
+        };
+        let games = with(r#","multiplayer_allowed_games":{"f1_25":true,"f1_manager_24":false}"#);
+        let fresh = refresh_at(&serve("200 OK", &games), &dir, &saved_before).unwrap();
+        assert_eq!(fresh.allowed_in("f1_manager_24"), Some(false));
+        assert_eq!(fresh.allowed_in("f1_25"), Some(true));
+        assert_eq!(fresh.allowed_in("overcooked_2"), None);
+        assert_eq!(load(&dir).unwrap().allowed_in("f1_manager_24"), Some(false));
+        let unknown = with(r#","multiplayer_known":false"#);
+        let kept = refresh_at(&serve("200 OK", &unknown), &dir, &fresh).unwrap();
+        assert_eq!(
+            kept.allowed_in("f1_manager_24"),
+            Some(false),
+            "a server that couldn't look it up"
+        );
+        let old = refresh_at(&serve("200 OK", &with("")), &dir, &fresh).unwrap();
+        assert_eq!(old.allowed_in("f1_manager_24"), None, "a server before the field");
+
+        let body = r#"{"token":"tok","user":{"id":"email:abc","name":"Domi","avatar":null},"multiplayer_allowed":false,"multiplayer_allowed_games":{"f1_25":false,"f1_manager_24":true}}"#;
+        let email =
+            sign_in_with_email_at(&serve("200 OK", body), &dir, "domi@example.com", "secret123").unwrap();
+        assert_eq!(email.allowed_in("f1_manager_24"), Some(true));
+        assert!(!email.allowed);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -1058,6 +1117,7 @@ mod tests {
             avatar: Some("https://api.f1.swofty.net/v1/avatars/0123456789abcdef01234567.png".into()),
             admin: false,
             email: Some("domi@example.com".into()),
+            allowed_games: None,
         }
     }
 

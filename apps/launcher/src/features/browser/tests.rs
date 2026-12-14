@@ -10,7 +10,10 @@ use super::host;
 use super::jobs::{RetryAction, installed_version, requested_version_available, retry_action, riders};
 use super::model::{Activity, Batch, Job, Op, Progress, Verb};
 use super::state::Feed;
-use super::updates::{due_updates, held_failure, takes_updates, updated_addons};
+use super::updates::{
+    due_updates, game_due, held_failure, playing_in_place, registry_installed, takes_updates, updated_addons,
+    updates_game, updates_line,
+};
 use crate::services::library::{AddonItem, Source};
 use crate::services::test_library::TestLibrary;
 use crate::ui::format;
@@ -637,4 +640,235 @@ fn the_landing_rows_put_the_latest_first() {
         names(&addons, &strip(&addons, &shown, Strip::New)),
         ["newest", "fresh", "old"]
     );
+}
+
+#[test]
+fn the_bell_counts_each_games_addon_updates() {
+    use swofty_core::game::GameId::{F1_25, F1Manager24};
+    assert_eq!(updates_line(&[], F1_25), None);
+    assert_eq!(
+        updates_line(&[(F1_25, 1)], F1_25).as_deref(),
+        Some("1 addon update available")
+    );
+    assert_eq!(
+        updates_line(&[(F1Manager24, 2)], F1Manager24).as_deref(),
+        Some("2 addon updates available"),
+        "only the game on screen: the usual sentence"
+    );
+    assert_eq!(
+        updates_line(&[(F1Manager24, 1)], F1_25).as_deref(),
+        Some("1 addon update: F1 Manager 2024 1")
+    );
+    assert_eq!(
+        updates_line(&[(F1_25, 2), (F1Manager24, 1)], F1_25).as_deref(),
+        Some("3 addon updates: F1 25 2, F1 Manager 2024 1")
+    );
+}
+
+#[test]
+fn the_bell_opens_the_game_on_screen_first_else_the_first_with_updates() {
+    use swofty_core::game::GameId::{F1_25, F1Manager24, Overcooked2};
+    let both = [(F1_25, 2), (F1Manager24, 1)];
+    assert_eq!(updates_game(&both, F1Manager24), Some(F1Manager24));
+    assert_eq!(updates_game(&both, F1_25), Some(F1_25));
+    assert_eq!(updates_game(&both, Overcooked2), Some(F1_25));
+    assert_eq!(updates_game(&[(F1Manager24, 1)], F1_25), Some(F1Manager24));
+    assert_eq!(updates_game(&[], F1_25), None);
+}
+
+#[test]
+fn only_registry_addons_are_checked_for_updates_elsewhere() {
+    let plain = r#"{"schema_version":1,"id":"t.plain","name":"Plain","version":"1.0.0","author":"t",
+        "compat":{"game":"f1_25"}}"#;
+    let shipped = AddonItem {
+        source: Source::Builtin,
+        ..installed(plain, true)
+    };
+    let imported = AddonItem {
+        source: Source::Importer,
+        ..installed(plain, true)
+    };
+    assert!(
+        registry_installed(&[shipped, imported]).is_empty(),
+        "nothing to check"
+    );
+    let ids: Vec<String> = registry_installed(&[installed(plain, false)])
+        .into_iter()
+        .map(|m| m.id)
+        .collect();
+    assert_eq!(ids, ["t.plain"], "turned off still counts as installed");
+}
+
+fn update_all(game: swofty_core::game::GameId, vanilla: bool, off_too: bool) -> Vec<String> {
+    let mut library = crate::services::library::Library::of_game(game.id(), on_and_off().into());
+    if vanilla {
+        library.profile = swofty_core::profile::Profile::vanilla();
+    }
+    let updates = [
+        update("t.on", "1.1.0"),
+        update("t.off", "1.1.0"),
+        update("t.gone", "1.1.0"),
+    ];
+    game_due(
+        game,
+        &library,
+        &updates,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        off_too,
+    )
+    .iter()
+    .map(|u| u.id.clone())
+    .collect()
+}
+
+#[test]
+fn f1_25s_update_all_takes_what_its_play_bar_offers() {
+    use swofty_core::game::GameId::F1_25;
+    assert_eq!(update_all(F1_25, false, false), ["t.on"]);
+    assert_eq!(update_all(F1_25, false, true), ["t.on", "t.off"]);
+    assert!(update_all(F1_25, true, false).is_empty());
+}
+
+#[test]
+fn overcooked_2s_update_all_takes_every_row_that_offers_update() {
+    use swofty_core::game::GameId::Overcooked2;
+    assert_eq!(
+        update_all(Overcooked2, false, false),
+        ["t.on", "t.off"],
+        "a turned-off addon's row offers Update too; an addon it doesn't list has no row"
+    );
+    assert!(
+        update_all(Overcooked2, true, true).is_empty(),
+        "no rows offer Update in vanilla"
+    );
+}
+
+#[test]
+fn f1_manager_24s_update_all_takes_every_row_that_offers_update() {
+    use swofty_core::game::GameId::F1Manager24;
+    assert_eq!(update_all(F1Manager24, false, false), ["t.on", "t.off"]);
+    assert_eq!(update_all(F1Manager24, false, true), ["t.on", "t.off"]);
+    assert!(update_all(F1Manager24, true, false).is_empty());
+}
+
+#[test]
+fn only_a_game_that_plays_its_addons_from_the_store_holds_their_updates_while_it_runs() {
+    use swofty_core::game::GameId::{F1Manager24, Overcooked2};
+    let in_place = |game| {
+        swofty_core::games::def(game)
+            .addons
+            .is_some_and(|a| a.loads_in_place())
+    };
+    assert!(
+        in_place(Overcooked2),
+        "Overcooked 2 loads the addon assemblies from the store"
+    );
+    assert!(
+        !in_place(F1Manager24),
+        "F1 Manager 2024 plays the copies Play put in its folder"
+    );
+    assert_eq!(
+        playing_in_place("Overcooked 2", in_place(Overcooked2), true),
+        Some("Overcooked 2")
+    );
+    assert_eq!(
+        playing_in_place("Overcooked 2", in_place(Overcooked2), false),
+        None
+    );
+    assert_eq!(
+        playing_in_place("F1 Manager 2024", in_place(F1Manager24), true),
+        None
+    );
+    assert_eq!(
+        super::close_to_update("Overcooked 2"),
+        "Close Overcooked 2 before updating addons."
+    );
+}
+
+fn in_category(id: &str, category: serde_json::Value) -> Addon {
+    serde_json::from_value(serde_json::json!({ "id": id, "name": id, "category": category })).unwrap()
+}
+
+fn tab_names(tabs: &[super::filters::Tab]) -> Vec<&'static str> {
+    tabs.iter().copied().map(super::filters::tab_label).collect()
+}
+
+#[test]
+fn f1_manager_discover_is_typed_with_its_own_categories_and_platforms() {
+    use super::filters::{Where, shelves};
+    use swofty_core::game::GameId::{F1_25, F1Manager24, Overcooked2};
+    let discover = |g| swofty_core::games::def(g).discover;
+    assert!(!discover(F1Manager24).categories.is_empty());
+    assert!(!discover(F1_25).categories.is_empty());
+    assert!(discover(Overcooked2).categories.is_empty());
+    assert_eq!(
+        tab_names(&shelves(F1Manager24, &[])),
+        [
+            "Seasons", "Tracks", "Cars", "Helmets", "Career", "Utility", "Other"
+        ]
+    );
+    assert!(Where::offered(F1Manager24).is_empty());
+    assert!(discover(F1Manager24).platforms.is_empty());
+    assert!(!discover(F1Manager24).code);
+}
+
+#[test]
+fn a_loaded_catalog_shows_only_the_categories_it_has_addons_in() {
+    use super::filters::shelves;
+    use swofty_core::game::GameId::F1Manager24;
+    let catalog = [
+        in_category("a", serde_json::json!("tracks")),
+        in_category("b", serde_json::json!("tracks")),
+        in_category("c", serde_json::json!("utility")),
+        in_category("d", serde_json::json!("gameplay")),
+    ];
+    assert_eq!(
+        tab_names(&shelves(F1Manager24, &catalog)),
+        ["Tracks", "Utility", "Other"]
+    );
+    let tracks = [in_category("a", serde_json::json!("tracks"))];
+    assert_eq!(tab_names(&shelves(F1Manager24, &tracks)), ["Tracks"]);
+}
+
+#[test]
+fn f1_25_discover_keeps_every_category_and_platform() {
+    use super::filters::{Where, shelves};
+    use swofty_core::game::GameId::F1_25;
+    let all = [
+        "Seasons",
+        "Tracks",
+        "Cars",
+        "Helmets",
+        "Shaders",
+        "Career",
+        "AI",
+        "Performance",
+        "Utility",
+        "Other",
+    ];
+    assert_eq!(tab_names(&shelves(F1_25, &[])), all);
+    let catalog: Vec<Addon> = swofty_core::manifest::Category::ALL
+        .iter()
+        .map(|c| in_category(c.label(), serde_json::json!(c.label().to_lowercase())))
+        .chain([in_category("none", serde_json::Value::Null)])
+        .collect();
+    assert_eq!(tab_names(&shelves(F1_25, &catalog)), all);
+    assert_eq!(Where::offered(F1_25), Where::ALL);
+    assert!(swofty_core::games::def(F1_25).discover.code);
+}
+
+#[test]
+fn switching_games_discards_old_replies_even_after_switching_back() {
+    let mut feed = Feed::default();
+    let first = feed.visit();
+    assert!(feed.begin_fetch());
+    assert!(feed.begin_sync());
+    assert!(feed.current(&first));
+    assert!(!Feed::default().current(&first));
+    feed.leave_game();
+    assert!(!feed.current(&first));
+    assert!(feed.begin_fetch());
+    assert!(feed.begin_sync());
+    assert!(feed.current(&feed.visit()));
 }

@@ -271,15 +271,21 @@ impl OptionTrack {
     }
 }
 
-/// The toggles of `m` whose `when`-gated `add-row`s, in its database op files `docs`, add a race weekend or a
-/// calendar event at a track `held` doesn't name. A weekend's track is the row's `track`, else its source
-/// row's; an event's is its weekend's, from the row's `activity`, else its source row's.
-pub(crate) fn option_tracks(
-    m: &AddonManifest,
-    docs: &[serde_json::Value],
-    stock: &Schedule,
-    held: &HashSet<String>,
-) -> Vec<OptionTrack> {
+/// One `add-row` of a database op file that adds a race weekend or a calendar event, with the toggles that gate it.
+struct AddedRound {
+    /// Whether the row is a race weekend; an event otherwise.
+    weekend: bool,
+    /// A weekend's label, an event's weekend.
+    label: Option<String>,
+    /// A weekend's track.
+    track: Option<String>,
+    gates: Vec<String>,
+}
+
+/// The race weekends and calendar events the `add-row`s in the database op files `docs` of `m` add. A weekend's
+/// track is the row's `track`, else its source row's; an event's weekend is the row's `activity`, else its source
+/// row's.
+fn added_rounds(m: &AddonManifest, docs: &[serde_json::Value], stock: &Schedule) -> Vec<AddedRound> {
     use serde_json::Value;
     use swofty_addon::manifest::OptionType;
     let toggles = |when: Option<&Value>| -> Vec<String> {
@@ -318,31 +324,102 @@ pub(crate) fn option_tracks(
             match op.get("table").and_then(Value::as_str) {
                 Some(ACTIVITY_TABLE) if from.starts_with(ACTIVITIES) => {
                     let track = field("track").or_else(|| stock.weekends.get(&label(from)?).cloned());
-                    rows.push((true, field("_metadata_"), track, gates));
+                    rows.push(AddedRound {
+                        weekend: true,
+                        label: field("_metadata_"),
+                        track,
+                        gates,
+                    });
                 }
                 Some(EVENT_TABLE) if from.starts_with(EVENTS) => {
                     let weekend = field("activity").or_else(|| stock.events.get(&label(from)?).cloned());
-                    rows.push((false, weekend, None, gates));
+                    rows.push(AddedRound {
+                        weekend: false,
+                        label: weekend,
+                        track: None,
+                        gates,
+                    });
                 }
                 _ => {}
             }
         }
     }
+    rows
+}
+
+/// The track of each of `rounds` with the toggles that gate it: a weekend's own, an event's through its weekend
+/// (an added one, else a `stock` one).
+fn round_tracks(rounds: Vec<AddedRound>, stock: &Schedule) -> Vec<(String, Vec<String>)> {
     let mut weekends = stock.weekends.clone();
-    for (weekend, label, track) in rows.iter().map(|(w, l, t, _)| (w, l, t)) {
-        if let (true, Some(label), Some(track)) = (weekend, label, track) {
+    for r in &rounds {
+        if let (true, Some(label), Some(track)) = (r.weekend, &r.label, &r.track) {
             weekends.insert(label.clone(), track.clone());
         }
     }
+    rounds
+        .into_iter()
+        .filter_map(|r| {
+            let track = match r.weekend {
+                true => r.track,
+                false => r.label.and_then(|w| weekends.get(&w).cloned()),
+            };
+            Some((track.filter(|t| !t.is_empty())?, r.gates))
+        })
+        .collect()
+}
+
+/// The tracks the season calendars of a build race at: the track of every race weekend and calendar event the
+/// database op files `docs` of `m` add, whichever toggle gates the row. A track that holds a round of a season
+/// must stay in the game's track lists, so the lists fill with these before any other added track.
+pub(crate) fn round_track_codes(
+    m: &AddonManifest,
+    docs: &[serde_json::Value],
+    stock: &Schedule,
+) -> BTreeSet<String> {
+    round_tracks(added_rounds(m, docs, stock), stock)
+        .into_iter()
+        .map(|(track, _)| track)
+        .collect()
+}
+
+/// [`round_track_codes`] of every addon of `order`, from its database op files as they are on disk.
+pub(crate) fn season_tracks(
+    store: &Store,
+    order: &[String],
+    addons: &BTreeMap<String, AddonManifest>,
+    stock: &Schedule,
+) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    for (weekend, label, track, gates) in rows {
-        let track = match weekend {
-            true => track,
-            false => label.and_then(|w| weekends.get(&w).cloned()),
-        };
-        let Some(track) = track.filter(|t| !t.is_empty() && !held.contains(t)) else {
+    for m in order.iter().filter_map(|id| addons.get(id)) {
+        if m.operations.database.is_empty() {
             continue;
-        };
+        }
+        let dir = store.addon_dir(&m.id);
+        let docs: Vec<serde_json::Value> = m
+            .operations
+            .database
+            .iter()
+            .filter_map(|rel| serde_json::from_slice(&std::fs::read(dir.join(rel)).ok()?).ok())
+            .collect();
+        out.extend(round_track_codes(m, &docs, stock));
+    }
+    out
+}
+
+/// The toggles of `m` whose `when`-gated `add-row`s, in its database op files `docs`, add a race weekend or a
+/// calendar event at a track `held` doesn't name. A weekend's track is the row's `track`, else its source
+/// row's; an event's is its weekend's, from the row's `activity`, else its source row's.
+pub(crate) fn option_tracks(
+    m: &AddonManifest,
+    docs: &[serde_json::Value],
+    stock: &Schedule,
+    held: &HashSet<String>,
+) -> Vec<OptionTrack> {
+    let mut out = BTreeSet::new();
+    for (track, gates) in round_tracks(added_rounds(m, docs, stock), stock) {
+        if held.contains(&track) {
+            continue;
+        }
         out.extend(gates.into_iter().map(|option| OptionTrack {
             option,
             track: track.clone(),

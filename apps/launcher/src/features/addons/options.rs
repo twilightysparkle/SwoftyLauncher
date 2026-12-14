@@ -22,7 +22,7 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let customised = !self.vanilla() && self.library.profile.options.contains_key(&man.id);
+        let customised = !self.vanilla() && self.lib().profile.options.contains_key(&man.id);
         let reset = customised.then(|| {
             let man = man.clone();
             div()
@@ -42,7 +42,7 @@ impl Shell {
             Binds::Native => tr("Changes apply live"),
             Binds::Db => tr("Changes apply after a rebuild"),
         });
-        let on = self.library.on();
+        let on = self.lib().on();
         let two = two && man.options.len() > 1;
         let style = RowStyle {
             usual: binds,
@@ -112,10 +112,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let key = format!("{}.{}", man.id, o.id);
-        let pending = !self.vanilla() && self.library.rebuild.contains(&key);
+        let pending = !self.vanilla() && self.lib().rebuild.contains(&key);
         let needs = on.missing(o).map(|n| {
             let name = self
-                .library
+                .lib()
                 .addons
                 .iter()
                 .find(|a| a.manifest.id == n.id)
@@ -134,7 +134,7 @@ impl Shell {
             (None, Binds::Native) => Some((tr("Applies live").to_owned(), p.text_placeholder)),
             (None, Binds::Db) => Some((tr("Applies after a rebuild").to_owned(), p.text_placeholder)),
         };
-        let value = on.value(&self.library.profile, man, o);
+        let value = on.value(&self.lib().profile, man, o);
         let wide = o.kind == OptionType::Slider || (style.stacked && o.kind == OptionType::Choice);
         let control = match o.kind {
             OptionType::Toggle => {
@@ -148,6 +148,12 @@ impl Shell {
             }
             OptionType::Choice => self.choice(&key, man, o, &value, locked, cx),
             OptionType::Slider => self.slider(&key, o, &value, locked, p, cx),
+            OptionType::Text => div()
+                .max_w(px(260.))
+                .text_size(px(12.))
+                .text_color(p.text_muted)
+                .child(o.text(&value))
+                .into_any_element(),
         };
         let (beside, under) = match wide {
             true => (None, Some(control)),
@@ -282,14 +288,14 @@ impl Shell {
             .navigation
             .open_addon
             .as_ref()
-            .and_then(|id| self.library.addons.iter().find(|m| &m.manifest.id == id))
+            .and_then(|id| self.lib().addons.iter().find(|m| &m.manifest.id == id))
         else {
             return;
         };
         let man = m.manifest.clone();
         for o in man.options.iter().filter(|o| o.kind == OptionType::Slider) {
             let key = format!("{}.{}", man.id, o.id);
-            let at = o.index(&self.library.profile.option(&man, o)).unwrap_or(0);
+            let at = o.index(&self.lib().profile.option(&man, o)).unwrap_or(0);
             if let Some(slot) = self.sliders.get_mut(&key) {
                 if slot.synced != at {
                     slot.synced = at;

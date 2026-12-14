@@ -185,6 +185,14 @@ pub fn find_app_in(steam_root: &Path, app_id: u32) -> Option<GameInstall> {
     })
 }
 
+/// Steam's install of the app `app_id` among the Steam installs `roots`, when the copy in `game_dir` is that one.
+pub fn copy_in(app_id: u32, game_dir: &Path, roots: &[PathBuf]) -> Option<GameInstall> {
+    roots
+        .iter()
+        .filter_map(|r| find_app_in(r, app_id))
+        .find(|g| crate::game_folder::copies::same_dir(&g.dir, game_dir))
+}
+
 /// True when `dir` is a Steam copy of the game: it sits in a library's
 /// `steamapps/common` next to the app's manifest.
 pub fn in_steam_library(dir: &Path) -> bool {

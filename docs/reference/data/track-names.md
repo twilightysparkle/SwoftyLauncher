@@ -5,7 +5,7 @@ description: Ship a community track inside a data addon with track.add, and give
 
 # A track with its own name
 
-A community track activates with names copied from its base track, or with the stock keys its package sets. To ship a track with a name of its own, put the track in a [data addon](./) and combine three ops in one `assets` file:
+A community track activates with names copied from its base track, with the stock keys its package sets, or with the names its manifest's `names` gives ([The track's name](/reference/mods/tracks#the-track-s-name)). To name a track whose package you don't change, put the track in a [data addon](./) and combine three ops in one `assets` file:
 
 - `track.add` adds the track from a folder in your addon;
 - `lang.set` adds your strings;
@@ -125,7 +125,7 @@ Row 29 is the copy, and its `title` holds your key. Take `"build_assets"` out ag
 
 - Don't also turn the same track on in the **Mods** page: two `track.add` ops with one track code fail the build with `track okayama is added twice`.
 - Without the in-game loader, the track takes an invitational slot (at most eight tracks), and the `lang.set` ops wait: the game has no string for your key.
-- The EGO GameDatabases Editor adds no text, so the zip alone can't name the track with a new key ([The track's name](/reference/mods/tracks#the-track-s-name)).
+- The EGO GameDatabases Editor adds no text, so in the editor the zip can't name the track with a new key; in Swofty its manifest's `names` can ([The track's name](/reference/mods/tracks#the-track-s-name)).
 
 ## Reference
 

@@ -285,6 +285,10 @@ fn build_inner(
     let edits = crate::diagnostics::phases::time_part("build.database.edit", || {
         pipeline.edit_database(&inputs, &std16)
     })?;
+    pipeline
+        .built
+        .warnings
+        .extend(registry::setup_layout_warnings(run, &std16));
     let menu_kept =
         crate::diagnostics::phases::time_part("build.database.menus", || pipeline.track_menus(&inputs))?;
     let ers_maps =

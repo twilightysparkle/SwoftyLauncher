@@ -58,6 +58,8 @@ warning: Mugello (mod.mugello): track Mugello is left out; the game has room for
 
 Tracks from track records take their places first: the core adds their rows in game.
 
+Then come the tracks the build's season calendars race at: the track of every race weekend and calendar event that an on addon's database op files add (`add-row` into `schedule.activities` or `schedule.all_track_events`), whichever option gates the row. They take their places before the other tracks, wherever their addon is in the load order, so a season keeps its rounds while a track nobody's calendar uses is left out. The kept tracks stay in load order. Rounds an addon's program adds while the profile builds, and tracks a custom championship or career calendar was saved with, are not known to the check.
+
 Play shows the same count and the first four names as a warning titled **Too many tracks**, and the Addons page marks each addon that loses a track with **Left out: the game holds 64 tracks**. The check runs when Play is pressed, so the marker follows the last Play.
 
 The check fits the tracks of the on addons' op files and track records the way a build fits them, without building the profile or starting any addon's program. A track that an addon's program adds while the profile builds counts in the build's notice only.
@@ -90,6 +92,28 @@ The build also fills gaps in the archive:
 - It gives every route of the AI racing line (`<code>_ai_track.aispline`) a change of passing space. F1 25 sorts each gate of a route into space on the left, on the right or on both sides from its white lines and the stock `ai_track_config.space_lines` settings, and crashes when an AI car drives a route without a single change, such as a pit lane drawn at one width. On such a route the build moves one white line at a gate no other route uses.
 - It makes room for the most cars the track can field if that is more than the `f1_26_myteam` world (with the common world) has grid slots, garages or pit boxes. The count is the larger of the built database's `f1_2026` grid list and the highest `max_entrants` among the entrant setup modes of the game setup modes of the track layer rows whose world the track's archive lacks (values below 1 are ignored). The layer holding the last grid slot gets copies of the last slot, garage, in-garage spot and pit box. Each copy goes one row or bay beyond the two before it. Without two slots, garages or boxes to work out the spacing from, the build warns you that a Grand Prix there with that many cars crashes.
 
+  A track whose rows or bays aren't evenly spaced, or that has too few of them to space from, can say where the copies go with an optional `grid_extension` key in its manifest. All its fields are optional; positions are world `[x, y, z]` in metres:
+
+  ```json
+  "grid_extension": {
+    "grid_step": [0.0, 0.0, -8.0],
+    "garage_step": [15.0, 0.0, 0.0],
+    "pit_box_step": [15.0, 0.0, 0.0],
+    "positions": { "GridSlot25": [12.5, 0.4, -310.0], "PitBox13": [205.0, 0.0, 4.0] },
+    "pit_limit": [230.0, 0.0, 6.0]
+  }
+  ```
+
+  - `grid_step` moves each added grid slot from the slot one row ahead of it (slot n-2), `garage_step` each added garage and its two in-garage spots from the bay before it, `pit_box_step` each added pit box from the box before it (`garage_step` when left out). A copy with a step needs only that one placement before it, so one row and one bay are enough.
+  - `positions` places an added `GridSlot<n>`, `F1Garage<n>`, `PitGarage<n>` or `PitBox<n>` exactly; it wins over the steps. A position for a placement the world already has is not used.
+  - `pit_limit` is a point at the end of the pit lane the garage numbers run towards, such as the pit release line. The build warns about every added garage, in-garage spot or pit box beyond it, measured along the line from garage 1 to the world's last garage (or along `garage_step`):
+
+    ```text
+    warning: mytrack: PitGarage26, F1Garage14, PitBox14 land(s) up to 9.0 m past grid_extension.pit_limit; a car there may leave the pit lane or be retired
+    ```
+
+  A kind with no step and no position is still spaced from the two before it. A track without the key is extended as before. A `grid_extension` the build can't read, or that names a placement other than these four from 1 to 32, leaves the track out of the build. The key changes nothing when the world already has room for the cars.
+
 ## The database
 
 - **`tracks.Track_<n>`**: for a new code, `copy_slot` clones the slot track's row with a new `statId`. If the code already has a row (`bahrain24`), it keeps it. Your `track_overrides` apply here. The row's `nationality` must name an `entrants.nationality` row (`usa`, `britain`, `uae`, `japan`...): F1 25 reads that row at boot without checking that it exists, so a label such as `united_states` crashes the game before the menu. The build sets such a label to `default` and warns:
@@ -104,8 +128,8 @@ The build also fills gaps in the archive:
   hockenheim: AI difficulty for sw_2012_vehicle_package stands in with the track's f1_2025_vehicle_package
   ```
 - **`tracks.track_resource.TrackResource_<n>`**: the track's resource row is cloned as `swofty_<code>`. On the natural route, its group fields use the 2019 template values with `[FILENAME]` = `<code>`: `iblAssetGroupsRoot` is `asset_groups/environment_package/tracks/<code>/probes/` and `iblKey` is `key_2019.assetgroup`. `trackMapAssetGroup` names the main group. On the slot route, every asset group points to the track's slot. The track row's `track_resource` names the cloned row.
-- **Per-track tables** (per-race DNFs, pit lane splines and slide settings, practice programmes for 2025 and 2026, tyre wear and tyre wear scales, specialist objectives, track trivia, replay hero shots): if your code has no row, it gets a clone of the slot track's row, or the base track's when the slot has none. A new code always needs the per-race DNF row: the game reads it without checking that it exists.
-- **`<datasets>.TrackDataSet_<i>.TrackData_<j>`**: `copy_from_track`, or `copy_slot` when the package has no `copy_from_track`, clones the base track's row and its sub-tables in every dataset that has it; for a new code, the copy is the dataset's last row. The copy's `_metadata_`, `track` and `TrackNameData_0.file_name` become the code. `track_data.game_setup.TrackDataSet[_metadata_=f1_2026].TrackData[_metadata_=<code>]` selects the copy in the `f1_2026` dataset. Your `overrides` apply here, limited to their `datasets`.
+- **Per-track tables** (per-race DNFs, pit lane splines and slide settings, practice programmes for 2025 and 2026, tyre wear and tyre wear scales, specialist objectives, track trivia, replay hero shots): if your code has no row, it gets a clone of the slot track's row, or the base track's when the slot has none. A new code always needs the per-race DNF row: the game reads it without checking that it exists. The manifest's `skip_tables` leaves the code out of the other tables, and `table_overrides` set fields on its row ([The manifest](/reference/mods/tracks#the-manifest)).
+- **`<datasets>.TrackDataSet_<i>.TrackData_<j>`**: `copy_from_track`, or `copy_slot` when the package has no `copy_from_track`, clones the base track's row and its sub-tables in every dataset that has it; for a new code, the copy is the dataset's last row. The copy's `_metadata_`, `track` and `TrackNameData_0.file_name` become the code. `track_data.game_setup.TrackDataSet[_metadata_=f1_2026].TrackData[_metadata_=<code>]` selects the copy in the `f1_2026` dataset. Your `overrides` apply here, limited to their `datasets`. Then each field of the manifest's `names` points the copy's `TrackNameData_0.<field>` at the track's own key `lng_swofty_track_<code>_<field>` in every dataset, over an override of the same field ([The track's name](/reference/mods/tracks#the-track-s-name)).
 - **`TrackAuthenticWeekendData_<n>.weekend_format`** in those rows: `default`, a normal weekend, in every data set, whatever the base track has. A data set named in `activation.sprint` gets `sprint`. A code that already has a row in the data set keeps that row's format. A data set where the base has no such row gives your track none either, and the game takes the format from the data set's `parent_data_set` (`f1_2026` from `f1`).
 - **Content sets' `available_tracks`**: the code is added wherever the base track is listed, putting your track in the Grand Prix track list.
 - **`track_data.sorted_track_order`**: gets a `TrackRef` row for the code.
@@ -144,13 +168,63 @@ Some sub-table names in `F1_25.exe` exist only as strings built on the stack. To
 - The three track-select scenes and the session picture go into `invitational_image_2`. They're named in `ui_dynamic_texture_loading.uidta`.
 - Your `ui/minimap.json` becomes an entry in `minimap.uidb`, in both `databases.erp` and `flow_race.erp`. Its textures load from the track's main group, or from its slot on the slot route.
 
+## TrackInfo height tiles
+
+F1 25 keeps the ground height under a track for wet effects, puddles, rubber and skid marks as tiles of 128 x 128 m. They come from the track's `tod/trackinfo_<code>.trackinfobin`, and the game holds at most 100 of them, tile 0 included. A file with more tiles writes past that block, and the game ends the session with `Ne heap error 0x16 in heap TRACK_INFO`. A long track, such as a 25 km Nordschleife, covers only about half its lap with the tiles that fit.
+
+The in-game core can make the block larger. At each build the launcher counts the tiles of every `.trackinfobin` in your track's archive. When a track has more than 100, the build writes `trackinfo_tiles` to `swofty/assets.json`, and the core makes the block that many tiles for the whole session:
+
+```text
+nordschleife: its trackinfobin holds 210 height tiles, more than the game's 100; the core makes the height-tile block 256 tiles
+```
+
+```text [loader.log]
+[trackinfo] height tiles: SWOFTY_TRACKINFO_TILES is not set; trackinfo_tiles in swofty/assets.json asks for 256 tiles (a track in this profile needs more than the game's 100)
+[trackinfo] height tiles: block of 256 tiles (8.0 MiB) instead of the game's 100 (3.1 MiB); a trackinfobin with up to 256 tiles loads whole and the game adds tiles up to 256
+```
+
+- The block is 256 tiles, or 512 for a file with more than 256. With more than 512, the tiles past 512 are left out and the build warns.
+- A track that ships fewer tiles can still ask for room, because the game adds a tile at run time for each part of the lap the file has none for. Set `"trackinfo_tiles"` in its `manifest.json` to `"on"` (256 tiles) or to a number of tiles above 100 and at most 512. Any other value fails the build and names the track.
+- A profile whose tracks fit the game's block gets no `trackinfo_tiles`, and its sessions keep the game's 100 tiles.
+- The block holds the same size for every session of that profile, whatever track is raced. 256 tiles take 8 MiB of the 52 MiB TRACK_INFO heap instead of 3.1 MiB, and 512 take 16 MiB.
+- `SWOFTY_TRACKINFO_TILES` under `env` in `launch` in `$DATA/config.json` still wins: `0` or `off` keeps the game's block, and a number sets another size.
+- Without the in-game core nothing can make room, so the build warns about a track with more than 100 tiles instead.
+- The file's layout as the launcher reads it: big-endian, a version, a count of time-of-day records, a count of cell keys and the keys (8 bytes each), seven floats, then the tile count and the tiles of 0x8000 bytes. A file whose count doesn't fit that layout is counted by its size.
+
 ## ERS
 
 You won't find your manifest's `ers` values in the database. They go into per-track `TrackSettings` entries in the car handling files: every 2026 handling file gets an entry for your code, cloned from the base track's and given your manifest's values. Without an entry, the track still loads, but the cars use their default ERS settings.
 
 An addon that changes a 2026 handling file gets the same entry in its copy, and so does every handling file with `TrackSettings` in a car archive an addon puts whole, such as a Classic Seasons season's cars. The manifest's `OverrideDetectionLapProgress` and `OverrideActivationLapProgress` set where overtake mode is detected and where it can be used, as fractions of the lap.
 
-The 2025 cars have no `TrackSettings`: their handling files carry one harvest limit for every track. A manifest that gives `HarvestLimitMGUK2025` (and, optionally, `HarvestLimitQualifyingMGUK2025`) gets a `TrackSettings` entry with only those limits in every 2025 handling file; without these keys the 2025 cars are left alone. The energy a 2025 car may deploy per lap is not read per track, so it stays at the car's own value.
+The 2025 cars have no `TrackSettings`: their handling files carry one harvest limit for every track. A manifest that gives `HarvestLimitMGUK2025` (and, optionally, `HarvestLimitQualifyingMGUK2025`) gets a `TrackSettings` entry with only those limits in every 2025 handling file; without these keys the 2025 cars are left alone.
+
+The game reads the energy a car may deploy per lap (`DeployLimitMGUK` in the handling file's `Common`: 13 MJ on the 2026 cars, 4 MJ on the 2025 cars) for every track alike, so no handling file can change it per track. A manifest that gives `DeployLimitMGUK` (the 2026 cars) or `DeployLimitMGUK2025` (the 2025 cars), in J per lap, gets a [`car.profile`](/std/systems/car-physics) record per key instead. The build writes it as a data file of the track's addon, `registry/swofty-track-ers-<code>.json`, and the in-game core sets the cars' live `ers.deploy_limit` from it:
+
+```json [manifest.json]
+"ers": { "HarvestLimitMGUK": 17000000, "DeployLimitMGUK": 26000000, "DeployLimitMGUK2025": 8000000 }
+```
+
+```json [swofty/addons/mod.ring/registry/swofty-track-ers-ring.json]
+{
+  "car.profile": {
+    "track_ers_ring_f1_26": {
+      "within": [{ "track": ["game/ring", "mod.ring/ring"] }, { "setup_mode": "f1_26" }],
+      "ers.deploy_limit": 26000000.0
+    },
+    "track_ers_ring_f1": {
+      "within": [{ "track": ["game/ring", "mod.ring/ring"] }, { "setup_mode": "f1" }],
+      "ers.deploy_limit": 8000000.0
+    }
+  }
+}
+```
+
+- A profile holds only while its track is raced and only in sessions of its setup mode (`f1_26` or `f1`), so other tracks and the cars of other setup modes keep their own limit. Without the keys nothing is written.
+- A season's cars run their own setup mode, and the launcher can't tell which generation's values they use. To reach them, give a key an object of setup modes instead of a number: `"DeployLimitMGUK": { "f1_26": 64000000, "swofty_f1": 12000000 }` writes one profile per mode. A setup mode named twice, in one key and the other, fails the build.
+- The keys need the in-game core; a build without it leaves the limit alone.
+- A value that isn't an energy above 0 and at most 100 MJ fails the build and names the track and the key.
+- The battery (`EnergyStoreCapacity`) is not changed, so a higher deploy limit only pays off when the track's harvest limit lets the car recover the energy within the lap.
 
 ## Checking a build
 

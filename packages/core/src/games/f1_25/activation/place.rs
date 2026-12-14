@@ -10,6 +10,8 @@ use swofty_formats::pkg::{Node, Pkg, is_pkg};
 
 use super::ailine::{self, Spacing};
 use super::grid;
+use super::instances;
+use super::limits;
 use crate::content::track_package::TrackPackage;
 use crate::{Error, Result, io_err};
 
@@ -459,6 +461,8 @@ pub struct Placement {
     pub repaired: Vec<String>,
     pub spaced: Vec<String>,
     pub notes: Vec<String>,
+    /// The lap length in metres along the AI racing line's track route, when the archive has one.
+    pub lap_metres: Option<f32>,
 }
 
 fn alias_world(
@@ -805,8 +809,19 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             None => (file.load(r)?, false),
         };
         let data = res.fragments[0].data()?;
-        if let Some(Err(defects)) = Document::parse(&data).ok().as_ref().map(ailine::loadable) {
+        let parsed = Document::parse(&data).ok();
+        if let Some(Err(defects)) = parsed.as_ref().map(ailine::loadable) {
             return Err(Error::Other(ailine::unloadable_message(who, &defects, &fix)));
+        }
+        if let Some(doc) = &parsed {
+            let defects = limits::waypoint_defects(doc);
+            if !defects.is_empty() {
+                placement.notes.push(limits::waypoint_message(who, &defects));
+            }
+            let main = r.name.ends_with(&format!("/{code}_ai_track.aispline"));
+            if main || placement.lap_metres.is_none() {
+                placement.lap_metres = limits::lap_metres(doc).or(placement.lap_metres);
+            }
         }
         match ailine::give_routes_space(&data) {
             Spacing::Fine => {
@@ -829,9 +844,43 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             }
         }
     }
-    match extend_grid(&file, code, input.cars, packer) {
+    let mut trees = BTreeMap::new();
+    for r in file.erp.resources.iter().filter(|r| r.kind() == "WOInstances") {
+        // A layer that does not read is left to the game; this only counts.
+        if let Some(layer) = file
+            .load(r)
+            .ok()
+            .and_then(|res| res.fragments.first()?.data().ok())
+            .and_then(|data| Pkg::parse(&data).ok())
+        {
+            instances::count_layer(&layer, &mut trees);
+        }
+    }
+    placement.notes.extend(instances::note(&trees));
+    for r in file
+        .erp
+        .resources
+        .iter()
+        .filter(|r| matches!(r.kind().as_str(), "TM" | "TrackMarkup"))
+    {
+        let zones = file
+            .load(r)
+            .ok()
+            .and_then(|res| res.fragments.first()?.data().ok())
+            .and_then(|data| Document::parse(&data).ok())
+            .map_or(0, |doc| limits::marshal_zones(&doc));
+        if zones > limits::MAX_MARSHAL_ZONES {
+            let note = limits::marshal_message(who, zones);
+            if !placement.notes.contains(&note) {
+                placement.notes.push(note);
+            }
+        }
+    }
+    let grid_plan = grid::Plan::of(&input.pkg.extra);
+    match grid_plan.and_then(|plan| extend_grid(&file, code, input.cars, plan.as_ref(), packer)) {
         Ok(Some((i, res, ext))) => {
             repointed.insert(i, res);
+            placement.notes.extend(ext.notes.iter().cloned());
             placement.grid = Some(ext);
         }
         Ok(None) => {}
@@ -892,6 +941,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             repaired,
             spaced,
             notes,
+            lap_metres,
         } = &placement;
         let keep = Kept {
             version: KEPT_VERSION,
@@ -904,6 +954,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             repaired: repaired.clone(),
             spaced: spaced.clone(),
             notes: notes.clone(),
+            lap_metres: *lap_metres,
             shipped: names.clone(),
             used: used.clone(),
         };
@@ -917,7 +968,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
 /// The file beside a placed archive that keeps what placing it found, read instead of the track's archive
 /// while that archive's size, modified time and change time are unchanged.
 const KEPT_FILE: &str = "placement.json";
-const KEPT_VERSION: u32 = 3;
+const KEPT_VERSION: u32 = 4;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Kept {
@@ -931,6 +982,8 @@ struct Kept {
     repaired: Vec<String>,
     spaced: Vec<String>,
     notes: Vec<String>,
+    #[serde(default)]
+    lap_metres: Option<f32>,
     shipped: BTreeSet<String>,
     used: BTreeSet<String>,
 }
@@ -998,6 +1051,7 @@ fn kept(
         repaired: keep.repaired,
         spaced: keep.spaced,
         notes: keep.notes,
+        lap_metres: keep.lap_metres,
     };
     let archive = match input.slot {
         Some((slot, _)) => slot_file(slot),
@@ -1076,6 +1130,7 @@ pub fn extend_grid(
     file: &ErpFile,
     code: &str,
     cars: u32,
+    plan: Option<&grid::Plan>,
     packer: &Packer,
 ) -> Result<Option<(usize, Resource, grid::Extension)>> {
     let present = variants(file, code);
@@ -1098,7 +1153,7 @@ pub fn extend_grid(
         }
     }
     let mut layers: Vec<Node> = roots.iter().map(|p| p.root.clone()).collect();
-    let Some(ext) = grid::extend(code, &mut layers, cars)? else {
+    let Some(ext) = grid::extend(code, &mut layers, cars, plan)? else {
         return Ok(None);
     };
     let mut pkg = roots.swap_remove(ext.layer);
@@ -1293,11 +1348,80 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    #[test]
+    fn a_tree_model_placed_too_often_is_noted_and_kept() {
+        use swofty_formats::erp::{Erp, Fragment, HEADER_LEN, MAGIC, STORED};
+        let dir = std::env::temp_dir().join(format!("swofty-place-trees-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let pkg = TrackPackage::parse(crate::content::track_package::tests::OKAYAMA_LIKE.as_bytes()).unwrap();
+        let fragment = |raw: Vec<u8>| Fragment::new(*b"temp", raw.len() as u64, 0x10, STORED, raw);
+        let resource = |name: &str, kind: &str, fragments: Vec<Fragment>| Resource {
+            name: name.into(),
+            kind: swofty_formats::erp::kind(kind).unwrap(),
+            unk: vec![0; 4],
+            fragments,
+            hash: [0; 16],
+        };
+        let layer = |name: &str, model: &str, n: usize| {
+            let bytes = instances::tests::layer(instances::tests::trees(model, n))
+                .to_bytes()
+                .unwrap();
+            resource(
+                &format!("eaid://environment_package/tracks/testring/wep/{name}.woi"),
+                "WOInstances",
+                vec![fragment(bytes)],
+            )
+        };
+        let mut header = [0u8; HEADER_LEN];
+        header[..4].copy_from_slice(MAGIC);
+        header[4..8].copy_from_slice(&3u32.to_le_bytes());
+        let bytes = Erp {
+            header,
+            version: 3,
+            resources: vec![
+                resource(&world_eaid("testring", "common"), "WEP", vec![fragment(vec![0])]),
+                layer("speedtrees", "st_spruce", 3000),
+                layer("forest", "st_spruce", 1500),
+                layer("park", "st_birch", 3900),
+            ],
+        }
+        .to_bytes()
+        .unwrap();
+        std::fs::write(dir.join(&pkg.erp), bytes).unwrap();
+        let input = PlaceInput {
+            pkg: &pkg,
+            dir: &dir,
+            game: &dir,
+            slot: None,
+            cars: 22,
+            worlds: &[],
+            ai_teams: &[],
+        };
+        let want = "its world places the tree model st_spruce_a_01 4500 times;";
+        let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
+        let trees: Vec<&String> = placement
+            .notes
+            .iter()
+            .filter(|n| n.contains("tree model"))
+            .collect();
+        assert_eq!(trees.len(), 1);
+        assert!(trees[0].starts_with(want), "{}", trees[0]);
+        assert!(!trees[0].contains("st_birch"));
+        let again = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
+        assert!(again.notes.iter().any(|n| n.starts_with(want)));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     fn testring(dir: &Path, pit: impl Fn(u32) -> (f32, f32)) -> TrackPackage {
         testring_with(dir, &ailine::tests::aispline(pit, 7))
     }
 
     fn testring_with(dir: &Path, line: &Document) -> TrackPackage {
+        testring_with_markup(dir, line, None)
+    }
+
+    fn testring_with_markup(dir: &Path, line: &Document, markup: Option<&Document>) -> TrackPackage {
         use swofty_formats::erp::{Erp, Fragment, HEADER_LEN, MAGIC};
         let pkg = TrackPackage::parse(crate::content::track_package::tests::OKAYAMA_LIKE.as_bytes()).unwrap();
         let fragment = |raw: Vec<u8>| Fragment::new(*b"temp", raw.len() as u64, 0x10, STORED, raw);
@@ -1311,17 +1435,25 @@ mod tests {
         let mut header = [0u8; HEADER_LEN];
         header[..4].copy_from_slice(MAGIC);
         header[4..8].copy_from_slice(&3u32.to_le_bytes());
+        let mut resources = vec![
+            resource(&world_eaid("testring", "common"), "WEP", vec![fragment(vec![0])]),
+            resource(
+                "eaid://environment_package/tracks/testring/ai/testring_ai_track.aispline",
+                "AISplineData",
+                vec![fragment(line.to_bytes()), fragment(line.string_stats(1))],
+            ),
+        ];
+        if let Some(tm) = markup {
+            resources.push(resource(
+                "eaid://environment_package/tracks/testring/wep/testring_common.trackmarkup",
+                "TM",
+                vec![fragment(tm.to_bytes()), fragment(tm.string_stats(1))],
+            ));
+        }
         let bytes = Erp {
             header,
             version: 3,
-            resources: vec![
-                resource(&world_eaid("testring", "common"), "WEP", vec![fragment(vec![0])]),
-                resource(
-                    "eaid://environment_package/tracks/testring/ai/testring_ai_track.aispline",
-                    "AISplineData",
-                    vec![fragment(line.to_bytes()), fragment(line.string_stats(1))],
-                ),
-            ],
+            resources,
         }
         .to_bytes()
         .unwrap();
@@ -1359,6 +1491,79 @@ mod tests {
              another track."
         );
         assert!(!dir.join("cache").exists(), "nothing is placed");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_track_past_the_engine_limits_is_placed_with_warnings() {
+        let dir = std::env::temp_dir().join(format!("swofty-place-limits-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut line = limits::tests::laid_out();
+        let waypoints = &mut line.root.child_mut(b"gates").unwrap().children[3]
+            .child_mut(b"waypoints")
+            .unwrap()
+            .children;
+        let mut extra = waypoints[4].clone();
+        extra.set_attr(b"id", b"9");
+        waypoints.push(extra);
+        let pkg = testring_with_markup(
+            &dir,
+            &line,
+            Some(&limits::tests::markup(&["marshal_light_zone"; 22])),
+        );
+        let input = PlaceInput {
+            pkg: &pkg,
+            dir: &dir,
+            game: &dir,
+            slot: None,
+            cars: 22,
+            worlds: &[],
+            ai_teams: &[],
+        };
+        let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
+        assert_eq!(placement.lap_metres, Some(1950.0));
+        let who = pkg.display_name();
+        let gate = limits::waypoint_message(who, &["gate 3 has 10 waypoints".to_owned()]);
+        assert!(placement.notes.contains(&gate), "{:?}", placement.notes);
+        assert!(
+            placement.notes.contains(&limits::marshal_message(who, 22)),
+            "{:?}",
+            placement.notes
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_track_within_the_engine_limits_gets_no_warning_of_them() {
+        let dir = std::env::temp_dir().join(format!("swofty-place-in-limits-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = limits::tests::laid_out();
+        let pkg = testring_with_markup(
+            &dir,
+            &line,
+            Some(&limits::tests::markup(&["marshal_light_zone"; 21])),
+        );
+        let input = PlaceInput {
+            pkg: &pkg,
+            dir: &dir,
+            game: &dir,
+            slot: None,
+            cars: 22,
+            worlds: &[],
+            ai_teams: &[],
+        };
+        let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
+        assert_eq!(placement.lap_metres, Some(1950.0));
+        assert!(
+            !placement
+                .notes
+                .iter()
+                .any(|n| n.contains("waypoints") || n.contains("marshal light zones")),
+            "{:?}",
+            placement.notes
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

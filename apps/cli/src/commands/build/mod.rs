@@ -66,6 +66,16 @@ pub(crate) struct RestoreArgs {
 
 impl Execute for BuildArgs {
     fn execute(self, invocation: &Invocation) -> Result<ExitCode> {
+        if let Some(pipeline) = invocation.game.build.filter(|_| invocation.game.addons.is_some()) {
+            let dir = match self.game {
+                Some(dir) => dir,
+                None => crate::commands::play::copy(invocation, invocation.game)?,
+            };
+            for line in pipeline.build(&invocation.store.root, &dir)? {
+                println!("{line}");
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
         let scoped = self
             .tool_content
             .as_deref()
@@ -100,6 +110,16 @@ impl Execute for VerifyArgs {
 
 impl Execute for RestoreArgs {
     fn execute(self, invocation: &Invocation) -> Result<ExitCode> {
+        if let Some(launch) = invocation
+            .game
+            .launch
+            .filter(|_| invocation.game.addons.is_some())
+        {
+            for line in launch.restore(&invocation.store.root)? {
+                println!("restored: {line}");
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
         restore(&invocation.store, self.game)
     }
 }

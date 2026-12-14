@@ -29,8 +29,8 @@ use crate::platform::steam::vdf::Vdf;
 pub use linux::{linux_running_app, linux_status, processes};
 pub use registry::{LocalRegistry, Registry, windows_running_app, windows_status};
 pub use start::{
-    Ready, Report, Stage, StartError, Starter, StopError, Wait, ensure, linux_starter, shut_down, starter,
-    windows_starter,
+    Ready, Report, Stage, StartError, Starter, StopError, Wait, applaunch, can_applaunch, ensure,
+    linux_starter, shut_down, starter, windows_starter,
 };
 
 pub const FLATPAK_APP: &str = "com.valvesoftware.Steam";

@@ -280,3 +280,31 @@ fn a_large_database_s_schedule_is_read_in_one_pass_over_its_records() {
     );
     assert!(took < std::time::Duration::from_secs(1), "{took:?}");
 }
+
+#[test]
+fn the_season_tracks_are_the_tracks_of_every_round_an_addon_adds_whatever_gates_it() {
+    let m = AddonManifest::parse(
+        r#"{ "schema_version": 1, "id": "t.s27", "name": "S27", "version": "1.0.0", "author": "t",
+                 "compat": { "game": "f1_25" },
+                 "options": [
+                   { "id": "istanbul", "type": "toggle", "default": false, "binds": "db" }
+                 ] }"#,
+    )
+    .unwrap();
+    let docs = vec![serde_json::json!({ "schema_version": 1, "ops": [
+            { "op": "add-row", "table": "schedule.activities",
+              "from": "schedule.activities.activity_race_weekend[_metadata_=spa_francorchamps]",
+              "set": { "_metadata_": "istanbul_park", "track": "istanbul_park" }, "when": { "istanbul": true } },
+            { "op": "add-row", "table": "schedule.all_track_events",
+              "from": "schedule.all_track_events.fixed_event[_metadata_=rw_portimao]",
+              "set": { "_metadata_": "rw_portimao_27" } },
+            { "op": "add-row", "table": "schedule.all_track_events",
+              "from": "schedule.all_track_events.fixed_event[_metadata_=rw_sochi]",
+              "set": { "_metadata_": "rw_istanbul_27", "activity": "istanbul_park" } },
+            { "op": "set", "select": "schedule.track_lists.track_event_list[_metadata_=F1_2027]",
+              "field": "_fixed_event_reference_instancecount_", "value": "24" }
+        ] })];
+    let found: Vec<String> = round_track_codes(&m, &docs, &schedule()).into_iter().collect();
+    assert_eq!(found, ["istanbul_park", "portimao"]);
+    assert!(round_track_codes(&m, &[], &schedule()).is_empty());
+}

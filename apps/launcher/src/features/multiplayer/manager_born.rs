@@ -1,0 +1,684 @@
+//! Making a room: a new multiplayer career. The dialog asks for what the game's New Career asks for, the launcher
+//! tells the game at its main menu to run it (the room bridge's launch intent), and when the game reports the slot it
+//! saved, the module marks that career multiplayer's and opens the room. A room never reads or starts from one of the
+//! player's own saves.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{Disableable, TITLE_BAR_HEIGHT, h_flex, v_flex};
+use gpui_kit::*;
+use swofty_core::games::f1_manager_24::multiplayer::launch::{
+    LaunchIntent, LaunchOutcome, Manager, NewCareerSettings,
+};
+use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Here, Listed, Room};
+use swofty_i18n::{tr, trf};
+
+use super::manager::{Dialog, Work, sentence};
+use super::room_dialog::dialog_card;
+use crate::shell::Shell;
+use crate::shell::notices::{Notification, post};
+use crate::ui::scale::{Hit, px};
+use crate::ui::theme::Palette;
+use crate::ui::{Callout, Field, SeatCard, Segmented, badge, rail_card, rail_note};
+
+use super::manager_shown::team_colour;
+
+/// How long a game start may take to begin before the create is given up.
+const BEGIN_WITHIN: Duration = Duration::from_secs(20);
+
+/// The kinds of career a room can start from. Only the stock 2024 season for now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CareerKind {
+    Stock2024,
+}
+
+impl CareerKind {
+    pub(crate) const ALL: [CareerKind; 1] = [CareerKind::Stock2024];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            CareerKind::Stock2024 => tr("Stock 2024"),
+        }
+    }
+}
+
+/// The ten Formula 1 teams of a stock 2024 career, by TeamID.
+pub(crate) const STOCK_TEAMS: [(i64, &str); 10] = [
+    (1, "Ferrari"),
+    (2, "McLaren"),
+    (3, "Red Bull Racing"),
+    (4, "Mercedes"),
+    (5, "Alpine"),
+    (6, "Williams"),
+    (7, "Haas"),
+    (8, "RB"),
+    (9, "Kick Sauber"),
+    (10, "Aston Martin"),
+];
+
+/// The game's difficulty options, by value.
+pub(crate) const LEVELS: [&str; 5] = ["Very easy", "Easy", "Medium", "Hard", "Very hard"];
+
+/// The New Career a room starts from, as the dialog has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Create {
+    pub(crate) kind: CareerKind,
+    pub(crate) team: Option<i64>,
+    pub(crate) guidance: bool,
+    pub(crate) race_ai: u8,
+    pub(crate) car_dev: u8,
+    pub(crate) public: bool,
+}
+
+impl Default for Create {
+    fn default() -> Self {
+        Self {
+            kind: CareerKind::Stock2024,
+            team: None,
+            guidance: false,
+            race_ai: 2,
+            car_dev: 2,
+            public: false,
+        }
+    }
+}
+
+impl Create {
+    /// What the game is told to do at its main menu, or what is missing.
+    pub(crate) fn intent(&self, first: &str, last: &str) -> Result<LaunchIntent, String> {
+        let team = self
+            .team
+            .filter(|t| STOCK_TEAMS.iter().any(|(id, _)| id == t))
+            .ok_or_else(|| tr("Pick the team you will manage.").to_owned())?;
+        let (first, last) = (first.trim(), last.trim());
+        if first.is_empty() || last.is_empty() {
+            return Err(tr("Type your manager's first and last name.").to_owned());
+        }
+        Ok(LaunchIntent::Create {
+            team: team as u8,
+            manager: Manager {
+                first: first.to_owned(),
+                last: last.to_owned(),
+            },
+            settings: NewCareerSettings {
+                first_time_guidance: self.guidance,
+                race_sim_ai_difficulty: self.race_ai,
+                car_dev_difficulty: self.car_dev,
+            },
+        })
+    }
+}
+
+/// A create that waits for the game to report the career it made.
+#[derive(Debug, Clone)]
+pub(crate) struct Pending {
+    pub(crate) intent: LaunchIntent,
+    pub(crate) name: Option<String>,
+    pub(crate) listed: bool,
+    pub(crate) began: Instant,
+    pub(crate) polling: bool,
+}
+
+/// The game's slot name (`save8`) as a file in the saves folder.
+pub(crate) fn slot_file(saves: &Path, slot: &str) -> PathBuf {
+    saves.join(format!("{slot}.sav"))
+}
+
+/// What the game does at its main menu for a start of the room's session: the room's own slot is loaded.
+pub(crate) fn load_intent(room: &Room) -> Option<LaunchIntent> {
+    let slot = room.slot.as_ref()?.file_stem()?.to_str()?.to_owned();
+    Some(LaunchIntent::Load { slot })
+}
+
+/// The rooms `user` is in, from the open rooms, other than the one this launcher is in.
+pub(crate) fn rooms_of<'a>(rooms: &'a [Listed], user: &str, current: Option<&str>) -> Vec<&'a Listed> {
+    rooms
+        .iter()
+        .filter(|r| r.players.iter().any(|p| p.id == user) && Some(r.code.as_str()) != current)
+        .collect()
+}
+
+impl Shell {
+    pub(crate) fn manager_open_create(&mut self, cx: &mut Context<Self>) {
+        self.manager.error = None;
+        self.manager.dialog = Some(Dialog::Create(Create::default()));
+        cx.notify();
+    }
+
+    pub(crate) fn manager_set_new(&mut self, change: impl FnOnce(&mut Create), cx: &mut Context<Self>) {
+        if let Some(Dialog::Create(c)) = self.manager.dialog.as_mut() {
+            change(c);
+            cx.notify();
+        }
+    }
+
+    /// The intent the game gets with this start: a create waiting for its game, else the room's slot to load.
+    pub(crate) fn manager_intent(&self) -> Option<LaunchIntent> {
+        match &self.manager.pending {
+            Some(p) => Some(p.intent.clone()),
+            None => self.manager.view.room.as_ref().and_then(load_intent),
+        }
+    }
+
+    /// Starts the game for a new multiplayer career: its New Career runs at the main menu with the dialog's choices.
+    pub(crate) fn manager_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Dialog::Create(c)) = self.manager.dialog.clone() else {
+            return;
+        };
+        if self.manager_in_room() || self.manager.pending.is_some() {
+            return;
+        }
+        let first = self.manager.first.read(cx).value().to_string();
+        let last = self.manager.last.read(cx).value().to_string();
+        let name = self.manager.room_name.read(cx).value().trim().to_owned();
+        let intent = match c.intent(&first, &last) {
+            Ok(i) => i,
+            Err(e) => {
+                self.manager.error = Some(e);
+                cx.notify();
+                return;
+            }
+        };
+        if let Err(e) = self.manager_ask() {
+            self.manager.error = Some(e);
+            cx.notify();
+            return;
+        }
+        self.manager.pending = Some(Pending {
+            intent,
+            name: Some(name).filter(|n| !n.is_empty()),
+            listed: c.public,
+            began: Instant::now(),
+            polling: false,
+        });
+        self.manager.dialog = None;
+        self.manager.error = None;
+        self.play_side(window, cx);
+        cx.notify();
+    }
+
+    /// Plays the room this launcher is in: the game loads the room's slot at its main menu.
+    pub(crate) fn manager_play_room(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.manager_in_room() {
+            self.play_side(window, cx);
+        }
+    }
+
+    /// Reads how the game's New Career went while the game runs, and gives up a create whose game never started.
+    pub(crate) fn manager_born_tick(&mut self, cx: &mut Context<Self>) {
+        let playing = self.manager.playing;
+        let starting = self
+            .games
+            .side_of(swofty_core::game::GameId::F1Manager24)
+            .is_some_and(|s| s.starting);
+        let Some((began, polling, name, listed)) = self
+            .manager
+            .pending
+            .as_ref()
+            .map(|p| (p.began, p.polling, p.name.clone(), p.listed))
+        else {
+            return;
+        };
+        if !playing {
+            if !starting && began.elapsed() > BEGIN_WITHIN {
+                self.manager.pending = None;
+                post(
+                    Notification::error(tr("F1 Manager 2024 didn't start, so no room was made.")),
+                    cx,
+                );
+            }
+            return;
+        }
+        if polling {
+            return;
+        }
+        let Some(client) = mp::loaded() else {
+            return;
+        };
+        let Ok(ask) = self.manager_ask() else {
+            return;
+        };
+        if let Some(p) = self.manager.pending.as_mut() {
+            p.polling = true;
+        }
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move {
+                    match client.launch_outcome()? {
+                        LaunchOutcome::Created { slot } => {
+                            let saves = super::manager::saves_folder()?;
+                            let here = Here::read(&ask.root, &saves, ask.copy.as_deref());
+                            let made = client
+                                .create_new(
+                                    &ask.token,
+                                    &ask.user,
+                                    &here,
+                                    &slot_file(&saves, &slot),
+                                    name.as_deref(),
+                                    listed,
+                                )
+                                .map_err(|e| sentence(&e));
+                            client.clear_launch_intent().ok();
+                            made.map(|r| Some(Ok(r)))
+                        }
+                        LaunchOutcome::Failed { step, why } => {
+                            client.clear_launch_intent().ok();
+                            Ok(Some(Err(trf!(
+                                "The game couldn't make the career ({step}): {why}",
+                                step = step,
+                                why = sentence(&why)
+                            ))))
+                        }
+                        _ => Ok(None),
+                    }
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                match done {
+                    Ok(None) => {
+                        if let Some(p) = this.manager.pending.as_mut() {
+                            p.polling = false;
+                        }
+                    }
+                    Ok(Some(Ok(room))) => {
+                        this.manager.pending = None;
+                        post(
+                            Notification::success(trf!("Room {code} is open.", code = room.code)),
+                            cx,
+                        );
+                    }
+                    Ok(Some(Err(e))) | Err(e) => {
+                        this.manager.pending = None;
+                        this.manager.error = Some(e.clone());
+                        post(Notification::error(e), cx);
+                    }
+                }
+                this.manager_tick(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The game the launcher started closed: a create that never got its career is dropped.
+    pub(crate) fn manager_born_closed(&mut self, cx: &mut Context<Self>) {
+        if self.manager.pending.take().is_some() && !self.manager_in_room() {
+            post(
+                Notification::info(tr(
+                    "The game closed before the career was made, so no room was opened.",
+                )),
+                cx,
+            );
+        }
+    }
+
+    /// The rooms this account is in: the one this launcher is in, and the others it was seated in, each with Open.
+    pub(crate) fn manager_rooms_card(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        let card = rail_card(tr("YOUR ROOMS"), p);
+        let user = self.manager_ask().map(|a| a.user).unwrap_or_default();
+        let current = self.manager.view.room.as_ref().map(|r| r.code.clone());
+        let mine = rooms_of(&self.manager.rooms, &user, current.as_deref());
+        if mine.is_empty() {
+            return card.child(rail_note(
+                tr("Rooms you create or join show up here. Create one to start a new multiplayer career."),
+                p,
+            ));
+        }
+        let blocked = self.manager.working.is_some();
+        card.children(mine.into_iter().take(4).enumerate().map(|(i, r)| {
+            let code = r.code.clone();
+            h_flex()
+                .gap(px(10.))
+                .items_center()
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(match r.name.trim().is_empty() {
+                                    true => tr("Room").to_owned(),
+                                    false => r.name.clone(),
+                                }),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(12.))
+                                .text_color(p.text_muted)
+                                .child(r.code.clone()),
+                        ),
+                )
+                .child(
+                    Button::new(SharedString::from(format!("f1m-mp-open-{i}")))
+                        .outline()
+                        .tap_sm()
+                        .label(tr("Open"))
+                        .disabled(blocked)
+                        .on_click(cx.listener(move |this, _, _, cx| this.manager_rejoin(code.clone(), cx))),
+                )
+        }))
+    }
+
+    pub(super) fn manager_create_dialog(
+        &self,
+        c: &Create,
+        p: Palette,
+        height: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let working = self.manager.working;
+        let logos = &self.manager.shown.logos;
+        let create = Button::new("f1m-mp-create")
+            .primary()
+            .h(px(38.))
+            .px(px(18.))
+            .icon(IconName::Plus)
+            .label(tr("Create room"))
+            .loading(working == Some(Work::Create))
+            .disabled(c.team.is_none() || working.is_some())
+            .on_click(cx.listener(|this, _, window, cx| this.manager_create(window, cx)));
+        let shell = cx.entity().downgrade();
+        let set = move |change: fn(&mut Create, u8), value: u8| {
+            let shell = shell.clone();
+            move |_: &mut Window, cx: &mut App| {
+                shell
+                    .update(cx, |s, cx| s.manager_set_new(|c| change(c, value), cx))
+                    .ok();
+            }
+        };
+        let kinds = CareerKind::ALL
+            .iter()
+            .fold(Segmented::new("f1m-mp-kind", p), |s, k| {
+                s.item(k.name(), c.kind == *k, |_, _| {})
+            });
+        let teams: Vec<AnyElement> = STOCK_TEAMS
+            .iter()
+            .map(|(id, name)| {
+                let id = *id;
+                SeatCard::new(
+                    SharedString::from(format!("f1m-mp-team-{id}")),
+                    (*name).to_owned(),
+                )
+                .colour(team_colour(id))
+                .logo(logos.get(&id).cloned())
+                .dense(true)
+                .picked(c.team == Some(id))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.manager_set_new(|c| c.team = Some(id), cx);
+                }))
+                .into_any_element()
+            })
+            .collect();
+        let guidance = Segmented::new("f1m-mp-guidance", p)
+            .item(tr("Off"), !c.guidance, set(|c, _| c.guidance = false, 0))
+            .item(tr("On"), c.guidance, set(|c, _| c.guidance = true, 1));
+        let levels = |id: &'static str, now: u8, change: fn(&mut Create, u8)| {
+            LEVELS
+                .iter()
+                .enumerate()
+                .fold(Segmented::new(id, p), |s, (i, name)| {
+                    s.item(tr(name), now == i as u8, set(change, i as u8))
+                })
+        };
+        let race_ai = levels("f1m-mp-race-ai", c.race_ai, |c, v| c.race_ai = v);
+        let car_dev = levels("f1m-mp-car-dev", c.car_dev, |c, v| c.car_dev = v);
+        let who_shell = cx.entity().downgrade();
+        let pick = |public: bool| {
+            let shell = who_shell.clone();
+            move |_: &mut Window, cx: &mut App| {
+                shell
+                    .update(cx, |s, cx| s.manager_set_new(|c| c.public = public, cx))
+                    .ok();
+            }
+        };
+        let who = v_flex()
+            .gap(px(8.))
+            .child(
+                h_flex().child(
+                    Segmented::new("f1m-mp-who", p)
+                        .item(tr("Private"), !c.public, pick(false))
+                        .item(tr("Public"), c.public, pick(true)),
+                ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(p.text_muted)
+                    .child(match c.public {
+                        true => tr("Listed for every F1 Manager 2024 player."),
+                        false => tr("Players join with the invite code."),
+                    }),
+            );
+        let busy = working.is_some();
+        let column = |field: Field| div().flex_1().min_w_0().child(field);
+        let body = v_flex()
+            .id("f1m-mp-create-body")
+            .flex_1()
+            .min_h_0()
+            .gap(px(12.))
+            .overflow_y_scroll()
+            .child(
+                h_flex()
+                    .gap(px(12.))
+                    .items_start()
+                    .child(column(Field::new(tr("Career type"), h_flex().child(kinds))))
+                    .child(column(Field::new(
+                        tr("First-time guidance"),
+                        h_flex().child(guidance),
+                    ))),
+            )
+            .child(Field::new(
+                tr("Team"),
+                div().w_full().grid().grid_cols(5).gap(px(8.)).children(teams),
+            ))
+            .child(Field::new(
+                tr("Manager"),
+                h_flex()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Input::new(&self.manager.first).disabled(busy)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Input::new(&self.manager.last).disabled(busy)),
+                    ),
+            ))
+            .child(
+                h_flex()
+                    .gap(px(12.))
+                    .items_start()
+                    .child(column(Field::new(
+                        tr("Race simulation AI difficulty"),
+                        h_flex().child(race_ai),
+                    )))
+                    .child(column(Field::new(
+                        tr("Car development difficulty"),
+                        h_flex().child(car_dev),
+                    ))),
+            )
+            .child(
+                h_flex()
+                    .gap(px(12.))
+                    .items_start()
+                    .child(column(Field::new(
+                        tr("Room name"),
+                        Input::new(&self.manager.room_name).disabled(busy),
+                    )))
+                    .child(column(Field::new(tr("Who can join"), who))),
+            )
+            .child(div().text_size(px(12.)).text_color(p.text_muted).child(tr(
+                "The room plays with the addons you have on now. Players get them before they play.",
+            )))
+            .children(self.manager.error.clone().map(Callout::error));
+        dialog_card(820., p)
+            .gap(px(12.))
+            .p(px(18.))
+            .max_h((height - TITLE_BAR_HEIGHT - px(48.)).max(px(320.)))
+            .child(self.dialog_head(
+                badge(IconName::Users, 40., p).into_any_element(),
+                tr("New multiplayer career").to_owned(),
+                Some(
+                    tr("The game starts a new career for the room and loads you into it. Your own saves are never used.")
+                        .to_owned(),
+                ),
+                p,
+                cx,
+            ).flex_shrink_0())
+            .child(body)
+            .child(self.dialog_foot(create, cx).flex_shrink_0())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+    use serde_json::json;
+
+    fn ready() -> Create {
+        Create {
+            team: Some(3),
+            ..Create::default()
+        }
+    }
+
+    #[test]
+    fn a_create_starts_the_watcher_before_it_sets_the_intent() {
+        use std::cell::RefCell;
+        struct Fake {
+            room: bool,
+            calls: RefCell<Vec<&'static str>>,
+        }
+        impl super::super::manager::IntentSteps for Fake {
+            fn has_room(&self) -> bool {
+                self.room
+            }
+            fn live_start(&self) -> Result<(), String> {
+                self.calls.borrow_mut().push("live.start");
+                Ok(())
+            }
+            fn set_intent(&self, _: &LaunchIntent) -> Result<(), String> {
+                self.calls.borrow_mut().push("launch.set");
+                Ok(())
+            }
+        }
+        let intent = ready().intent("Ada", "Lovelace").unwrap();
+        let create = Fake {
+            room: false,
+            calls: Default::default(),
+        };
+        super::super::manager::set_intent(&create, &intent).unwrap();
+        assert_eq!(*create.calls.borrow(), ["live.start", "launch.set"]);
+        let play = Fake {
+            room: true,
+            calls: Default::default(),
+        };
+        super::super::manager::set_intent(&play, &intent).unwrap();
+        assert_eq!(
+            *play.calls.borrow(),
+            ["launch.set"],
+            "a room's watcher already runs"
+        );
+    }
+
+    #[test]
+    fn the_dialog_makes_the_games_new_career_intent() {
+        let c = Create {
+            guidance: true,
+            race_ai: 3,
+            car_dev: 1,
+            ..ready()
+        };
+        let intent = c.intent(" Ada ", "Lovelace").unwrap();
+        assert_eq!(
+            serde_json::to_value(&intent).unwrap(),
+            json!({
+                "action": "create", "team": 3, "manager": { "first": "Ada", "last": "Lovelace" },
+                "settings": { "first_time_guidance": true, "race_sim_ai_difficulty": 3, "car_dev_difficulty": 1 }
+            })
+        );
+    }
+
+    #[test]
+    fn a_create_needs_a_stock_team_and_both_names() {
+        assert!(Create::default().intent("Ada", "Lovelace").is_err());
+        assert!(ready().intent("", "Lovelace").is_err());
+        assert!(ready().intent("Ada", "  ").is_err());
+        let made = Create {
+            team: Some(32),
+            ..Create::default()
+        };
+        assert!(
+            made.intent("Ada", "Lovelace").is_err(),
+            "the created team is not a stock team"
+        );
+        assert_eq!(STOCK_TEAMS.len(), 10);
+        assert_eq!(CareerKind::ALL, [CareerKind::Stock2024]);
+    }
+
+    #[test]
+    fn a_room_start_loads_the_rooms_own_slot() {
+        let room = Room {
+            slot: Some(PathBuf::from("/saves/save7.sav")),
+            ..Room::default()
+        };
+        assert_eq!(
+            load_intent(&room),
+            Some(LaunchIntent::Load { slot: "save7".into() })
+        );
+        assert_eq!(load_intent(&Room::default()), None);
+        assert_eq!(
+            slot_file(Path::new("/saves"), "save8"),
+            PathBuf::from("/saves/save8.sav")
+        );
+    }
+
+    #[test]
+    fn your_rooms_are_the_ones_the_account_is_in() {
+        let room = |code: &str, user: &str| -> Listed {
+            serde_json::from_value(json!({
+                "code": code, "name": code, "players": [{ "id": user, "name": "x", "host": true }]
+            }))
+            .unwrap()
+        };
+        let all = [room("A", "u1"), room("B", "u2"), room("C", "u1")];
+        let mine = rooms_of(&all, "u1", Some("C"));
+        assert_eq!(mine.iter().map(|r| r.code.as_str()).collect::<Vec<_>>(), ["A"]);
+    }
+
+    #[test]
+    fn the_multiplayer_page_never_lists_or_reads_singleplayer_saves() {
+        let pages = [
+            include_str!("manager.rs"),
+            include_str!("manager_born.rs"),
+            include_str!("manager_page.rs"),
+            include_str!("manager_shown.rs"),
+        ];
+        for text in pages {
+            let code = text.split("#[cfg(test)]").next().unwrap();
+            for banned in [
+                "saves::list",
+                "saves::read",
+                "Source::Save",
+                "Pick::Save",
+                "YOUR CAREERS",
+                "describe(",
+            ] {
+                assert!(!code.contains(banned), "{banned}");
+            }
+        }
+    }
+}

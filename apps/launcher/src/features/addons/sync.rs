@@ -49,7 +49,7 @@ impl Shell {
     }
 
     pub(super) fn changed_since(&self, id: &str, built_at: f64) -> bool {
-        std::fs::metadata(self.store.addons_dir().join(id).join(MANIFEST_FILE))
+        std::fs::metadata(self.game_store().addons_dir().join(id).join(MANIFEST_FILE))
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
@@ -57,7 +57,7 @@ impl Shell {
     }
 
     pub(super) fn addon_name(&self, id: &str) -> String {
-        self.library
+        self.lib()
             .addons
             .iter()
             .find(|a| a.manifest.id == id)
@@ -70,13 +70,13 @@ impl Shell {
             return (HashMap::new(), 0);
         }
         let on: HashSet<&str> = self
-            .library
+            .lib()
             .listed()
             .filter(|m| self.addon_on(m))
             .map(|m| m.manifest.id.as_str())
             .collect();
         let mut out = HashMap::new();
-        for e in &self.library.entries {
+        for e in &self.lib().entries {
             let ids = match e {
                 Entry::Addon(id) => std::slice::from_ref(id),
                 Entry::Folder(_, members) => members.as_slice(),
@@ -91,14 +91,20 @@ impl Shell {
     }
 
     pub(super) fn sync_addons(&mut self) {
-        let at = self.library.loaded;
+        let at = self.lib().loaded;
         if self.addons.read_at == Some(at) {
             return;
         }
         self.addons.smooth.cancel();
         self.addons.read_at = Some(at);
         self.addons.changes.clear();
-        let profile = self.library.profile.name.clone();
+        if self.games.side().is_some() {
+            self.addons.status = Default::default();
+            self.addons.registry_conflicts = Default::default();
+            self.addons.conflicts.report = None;
+            return;
+        }
+        let profile = self.lib().profile.name.clone();
         let last = (!self.vanilla())
             .then(|| conflicts::last(&self.store, &profile))
             .flatten();
@@ -138,21 +144,22 @@ impl Shell {
             return None;
         }
         if self.addons.seen != Some(at) {
-            let item = self.library.listed().find(|a| a.manifest.id == id);
+            let item = self.lib().listed().find(|a| a.manifest.id == id);
             if let Some(hidden) = item.map(|m| !self.passes(m, query, None)) {
                 self.addons.seen = Some(at);
                 self.addons.scroll_pending = true;
                 self.addons.tab = super::model::Tab::Settings;
+                self.addons.panel_hidden = false;
                 self.navigation.open_addon = Some(id.clone());
                 if let Some(key) = self
-                    .library
+                    .lib()
                     .place(&id)
-                    .filter(|k| self.library.folders.is_collapsed(k))
+                    .filter(|k| self.lib().folders.is_collapsed(k))
                 {
-                    let mut f = self.library.folders.clone();
+                    let mut f = self.lib().folders.clone();
                     f.set_collapsed(&key, false);
-                    if self.store.save_folders(&f).is_ok() {
-                        self.library.folders = f;
+                    if self.game_store().save_folders(&f).is_ok() {
+                        self.lib_mut().folders = f;
                     }
                 }
                 if hidden {
@@ -211,10 +218,15 @@ impl Shell {
         if let Some(c) = self.addons.changes.get(id) {
             return c.clone();
         }
-        let Some(item) = self.library.addons.iter().find(|a| a.manifest.id == id) else {
+        let Some(item) = self
+            .lib()
+            .addons
+            .iter()
+            .find(|a| a.manifest.id == id && self.games.side().is_none())
+        else {
             return Changes::default();
         };
-        let c = Changes::read(&self.store, &self.library.profile, &self.library.on(), item);
+        let c = Changes::read(&self.store, &self.lib().profile, &self.lib().on(), item);
         self.addons.changes.insert(id.to_owned(), c.clone());
         c
     }

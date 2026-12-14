@@ -668,6 +668,36 @@ fn a_handling_record_changes_the_stock_team_archive_and_an_addons_own() {
     let built = build(&store, "default", &game).unwrap();
     let doc = read(&built.plan.added[season]);
     assert_eq!(value(&doc, "GearBox", "GearRatio3rd").as_deref(), Some("1.5"));
+
+    // A later tyre edit shares the season archive with the base car. Both changes must ship.
+    let mut common = Erp::parse(&handling()).unwrap();
+    let tyre = "eaid://t/tyre.idf";
+    let extra = Erp::parse(&archive_of("Data", &[tyre], 5)).unwrap();
+    common.resources.extend(extra.resources);
+    std::fs::write(src.join("h.erp"), common.to_bytes().unwrap()).unwrap();
+    std::fs::write(src.join("tyre.bin"), [9, 9]).unwrap();
+    std::fs::write(
+        src.join("ops.json"),
+        serde_json::json!({"schema_version": 1, "ops": [
+            {"op": "file.put", "source": "h.erp", "target": season},
+            {"op": "erp.replace-resource", "erp": season, "resource": tyre, "source": "tyre.bin"}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    store.install_addon(&src).unwrap();
+    let merged = build(&store, "default", &game).unwrap();
+    let path = &merged.plan.added[season];
+    let doc = read(path);
+    assert_eq!(value(&doc, "GearBox", "GearRatio3rd").as_deref(), Some("1.5"));
+    assert_eq!(value(&doc, "Chassis", "Mass").as_deref(), Some("600"));
+    let file = ErpFile::open(path).unwrap();
+    let texture = file.load(file.erp.find(tyre).unwrap()).unwrap();
+    assert_eq!(texture.fragments[0].data().unwrap().as_slice(), &[9, 9]);
+    assert_eq!(
+        value(&read(&src.join("h.erp")), "Chassis", "Mass").as_deref(),
+        Some("771")
+    );
     std::fs::remove_dir_all(&root).ok();
 }
 

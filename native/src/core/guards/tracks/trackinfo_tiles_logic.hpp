@@ -84,6 +84,13 @@ inline Choice choose(const char *env)
     return c;
 }
 
+// The key in swofty/assets.json the build writes for a profile with a track whose trackinfobin holds more tiles than
+// the game's block (or whose manifest asks for more): a number of tiles, read when SWOFTY_TRACKINFO_TILES is unset.
+constexpr const char *kAssetsKey = "trackinfo_tiles";
+
+// The build's number as the variable would spell it, for choose(): empty when the build asked for nothing.
+inline std::string from_assets(long long tiles) { return tiles > 0 ? std::to_string(tiles) : std::string(); }
+
 constexpr uint64_t block_bytes(uint32_t tiles) { return uint64_t(tiles) * kTileBytes; }
 
 // The bytes Game_TrackInfoBin_LoadHeightTiles may copy into a block of `capacity` bytes: `wanted` is what the file holds

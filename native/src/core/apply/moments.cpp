@@ -7,6 +7,7 @@
 #include "core/registry/table.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/apply/content/appliers.hpp"
+#include "core/apply/content/room_scenarios.hpp"
 #include "core/apply/database.hpp"
 #include "core/apply/facts.hpp"
 #include "core/apply/files_api.hpp"
@@ -537,7 +538,7 @@ void on_stage(int stage)
 
 // Whether this game start is a shared session's: its direct start request (SWOFTY_DIRECT_START, or
 // swofty\direct_start.json, which the launcher removes before every other start) targets a room.
-bool room_boot()
+static std::string direct_request()
 {
     char env[1024] = {};
     DWORD n = GetEnvironmentVariableA("SWOFTY_DIRECT_START", env, sizeof env);
@@ -549,8 +550,16 @@ bool room_boot()
         text = env;
     else
         text = runtime::read_file(runtime::swofty_root() + L"direct_start.json", size_t(1) << 16);
+    return text;
+}
+
+bool room_boot()
+{
+    auto text = direct_request();
     return text == "room" || text.find("\"room\"") != std::string::npos;
 }
+
+bool race_room_boot() { return content::race_request(direct_request()); }
 
 void attach()
 {

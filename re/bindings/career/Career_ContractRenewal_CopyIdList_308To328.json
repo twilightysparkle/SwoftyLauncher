@@ -39,11 +39,41 @@
   "made_on_target": "0x140d8f030",
   "twin": "made on steam-26566308; the target 0x140d8f030 is KB 0x140d8e4b0: Career_ContractRenewal_Serialise (0xd8a450) and Career_Record_DriverMove (0xd8fd70) on either side both sit 0xb80 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Career_ContractRenewal_CopyIdList_308To328",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x140d8e4b0 matched on Steam 26566308 at 0x140d8f030;xref:0x140d9711c,0x140d97a43",
+   "notes": "gh:Swofty-Developments One object pointer and no result. Resets the destination end, copies 16-bit IDs from the range at 0x308 to the vector at 0x328 and grows its capacity as needed."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140d8f030",
+    "target": "0x140d8f030"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "48491323da3237c7b3a15c70ee0b9ecee8db47cee9ada5296d291a35a6fed78c"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

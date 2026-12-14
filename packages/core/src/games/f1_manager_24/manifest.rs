@@ -1,0 +1,507 @@
+//! An F1 Manager 2024 addon's `swofty.json`: who it is, the game it is for, its kinds (`ui`, `pak`, `database`,
+//! `track`), the module the in-game core starts it with, its options and the Swofty Std native capabilities it asks
+//! for.
+
+use std::path::Path;
+
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use swofty_addon::game::{F1_MANAGER_24, GameId};
+
+pub use super::build::addons::{Kind, PakSet};
+use crate::games::store::{inside, valid_id};
+use crate::manifest::{AddonManifest, Category, MANIFEST_FILE, Requirement};
+use crate::{Error, Result};
+
+/// The Library's category for an addon of `kind` without its own: a track is under Tracks, database changes under
+/// Career and screens under Utility; prebuilt paks can be anything.
+pub fn category_of(kind: Kind) -> Option<Category> {
+    match kind {
+        Kind::Track => Some(Category::Tracks),
+        Kind::Database => Some(Category::Career),
+        Kind::Ui => Some(Category::Utility),
+        Kind::Pak => None,
+    }
+}
+
+/// A `category` read as F1 25's manifest reads it.
+#[derive(Deserialize)]
+struct Categorised {
+    #[serde(default, deserialize_with = "Category::read")]
+    category: Option<Category>,
+}
+
+/// Every kind, in the order a refusal names them.
+const KINDS: [Kind; 4] = [Kind::Ui, Kind::Pak, Kind::Database, Kind::Track];
+
+/// The folder of an addon the files of `kind` are in; a track carries any of them.
+pub fn folder(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::Ui => Some("ui"),
+        Kind::Pak => Some("paks"),
+        Kind::Database => Some("database"),
+        Kind::Track => None,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Compat {
+    pub game: String,
+}
+
+/// An option of the addon: its id and default, and the rest of its fields as the in-game core reads them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AddonOption {
+    pub id: String,
+    #[serde(default)]
+    pub default: Value,
+    #[serde(flatten)]
+    pub rest: serde_json::Map<String, Value>,
+}
+
+impl AddonOption {
+    /// The values of a `choice` option, as text; `None` for an option of another type.
+    pub fn choices(&self) -> Option<Vec<String>> {
+        if self.rest.get("type").and_then(Value::as_str) != Some("choice") {
+            return None;
+        }
+        Some(
+            self.rest
+                .get("values")
+                .and_then(Value::as_array)?
+                .iter()
+                .filter_map(|v| match v {
+                    Value::String(s) => Some(s.clone()),
+                    Value::Object(o) => o.get("value").and_then(Value::as_str).map(str::to_owned),
+                    _ => None,
+                })
+                .collect(),
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Manifest {
+    pub id: String,
+    pub name: String,
+    pub version: Version,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub compat: Compat,
+    /// One kind or a list of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Value>,
+    /// The module the in-game core requires to start the addon, under `/Game/UIGameface/`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<AddonOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<Requirement>,
+    /// The Swofty Std native capabilities its scripts call (`game`, `career.live`, ...), which arm the native core
+    /// in the game while the addon is on; shown on its addon page like a permission.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub native: Vec<String>,
+    /// Which of the container sets in `paks/` a `pak` addon mounts for which values of its `choice` options. Without
+    /// it every set is mounted; with it only the listed sets whose `when` all hold, and a set the list leaves out
+    /// never is. A change of the option applies at the next start of the game.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paks: Vec<PakSet>,
+    /// What the addon is for, as F1 25's `category`; one this launcher doesn't know reads as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<Value>,
+}
+
+impl Manifest {
+    /// Reads and checks the `swofty.json` in `dir`.
+    pub fn load(dir: &Path) -> Result<Self> {
+        if let Some(why) = crate::games::other_game_refusal(dir, GameId::F1Manager24) {
+            return Err(Error::Manifest(why));
+        }
+        let m: Self = crate::read_json(&dir.join(MANIFEST_FILE))?;
+        m.check()?;
+        m.check_sets(dir)?;
+        Ok(m)
+    }
+
+    pub fn check(&self) -> Result<()> {
+        if self.compat.game != F1_MANAGER_24.id {
+            return Err(Error::Manifest(format!(
+                "compat.game {} is not {}",
+                self.compat.game, F1_MANAGER_24.id
+            )));
+        }
+        if !valid_id(&self.id) {
+            return Err(Error::Manifest(format!(
+                "{:?} is not an addon id: use letters, digits, '.', '-' and '_'",
+                self.id
+            )));
+        }
+        if self.name.trim().is_empty() {
+            return Err(Error::Manifest(format!("{} has no name", self.id)));
+        }
+        let (_, unknown) = self.kinds();
+        if let Some(bad) = unknown.first() {
+            return Err(Error::Manifest(format!(
+                "{} is not a kind of {} addon: use {}",
+                bad,
+                F1_MANAGER_24.name,
+                KINDS.map(Kind::name).join(", ")
+            )));
+        }
+        if let Some(bad) = self.icon.iter().find(|a| !inside(a)) {
+            return Err(Error::Manifest(format!(
+                "{bad} is not a path inside the addon's folder"
+            )));
+        }
+        self.check_paks()
+    }
+
+    fn check_paks(&self) -> Result<()> {
+        if self.paks.is_empty() {
+            return Ok(());
+        }
+        let refuse = |why: String| Err(Error::Manifest(format!("{}: paks: {why}", self.id)));
+        let (kinds, _) = self.kinds();
+        if !kinds.iter().any(|k| matches!(k, Kind::Pak | Kind::Track)) {
+            return refuse("only a pak or track addon has container sets".into());
+        }
+        for (n, p) in self.paks.iter().enumerate() {
+            if p.set.trim().is_empty() || p.set.contains(['/', '\\']) {
+                return refuse(format!("{:?} is not the name of a set in paks/", p.set));
+            }
+            if self.paks[..n]
+                .iter()
+                .any(|q| q.set == p.set || (!p.when.is_empty() && q.when == p.when))
+            {
+                return refuse(format!(
+                    "{} repeats a set or the values of one before it, so two sets would be mounted for them",
+                    p.set
+                ));
+            }
+            for (id, value) in &p.when {
+                let Some(option) = self.options.iter().find(|o| &o.id == id) else {
+                    return refuse(format!(
+                        "{} is for the option {id:?}, which the addon doesn't have",
+                        p.set
+                    ));
+                };
+                let Some(values) = option.choices() else {
+                    return refuse(format!("{} is for {id:?}, which is not a choice option", p.set));
+                };
+                if !values.contains(value) {
+                    return refuse(format!(
+                        "{} is for {id} = {value:?}, which is not one of its values ({})",
+                        p.set,
+                        values.join(", ")
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The values of the options `paks` is keyed on that no set is mounted for, as `a = x, b = y` lines.
+    pub fn unmounted(&self) -> Vec<String> {
+        let ids: Vec<&String> =
+            self.paks
+                .iter()
+                .flat_map(|p| p.when.keys())
+                .fold(Vec::new(), |mut all, id| {
+                    if !all.contains(&id) {
+                        all.push(id);
+                    }
+                    all
+                });
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let choices: Vec<Vec<String>> = ids
+            .iter()
+            .map(|id| {
+                self.options
+                    .iter()
+                    .find(|o| &&o.id == id)
+                    .and_then(AddonOption::choices)
+                    .unwrap_or_default()
+            })
+            .collect();
+        let mut combos: Vec<Vec<&String>> = vec![Vec::new()];
+        for values in &choices {
+            combos = combos
+                .into_iter()
+                .flat_map(|c| {
+                    values.iter().map(move |v| {
+                        let mut next = c.clone();
+                        next.push(v);
+                        next
+                    })
+                })
+                .collect();
+        }
+        combos
+            .into_iter()
+            .filter(|combo| {
+                !self.paks.iter().any(|p| {
+                    p.when.iter().all(|(id, want)| {
+                        ids.iter()
+                            .position(|i| *i == id)
+                            .is_some_and(|at| combo[at] == want)
+                    })
+                })
+            })
+            .map(|combo| {
+                ids.iter()
+                    .zip(combo)
+                    .map(|(id, v)| format!("{id} = {v}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .collect()
+    }
+
+    /// Every set `paks` lists is in `dir`'s `paks/` folder with its `.pak`, `.utoc` and `.ucas`.
+    fn check_sets(&self, dir: &Path) -> Result<()> {
+        for p in &self.paks {
+            for ext in super::build::paks::EXTENSIONS {
+                let file = format!("{}.{ext}", p.set);
+                if !dir.join("paks").join(&file).is_file() {
+                    return Err(Error::Manifest(format!(
+                        "{}: paks lists {}, but paks/{file} is not in the addon",
+                        self.id, p.set
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What a load says about the manifest without refusing it: the `native` names this launcher doesn't know,
+    /// which a later launcher may.
+    pub fn warnings(&self) -> Vec<String> {
+        super::native::unknown(&self.native)
+            .into_iter()
+            .map(|n| {
+                format!(
+                    "{} asks for the native capability {n:?}, which this launcher doesn't know; it is left out",
+                    self.id
+                )
+            })
+            .chain(
+                self.unmounted()
+                    .into_iter()
+                    .map(|v| format!("{} mounts no set of paks for {v}", self.id)),
+            )
+            .collect()
+    }
+
+    /// The kinds `kind` names, each once, and the names this game doesn't have.
+    pub fn kinds(&self) -> (Vec<Kind>, Vec<String>) {
+        super::build::addons::kinds(self.kind.as_ref())
+    }
+
+    /// The folders its kinds name that `dir` lacks.
+    pub fn missing(&self, dir: &Path) -> Vec<&'static str> {
+        self.kinds()
+            .0
+            .into_iter()
+            .filter_map(folder)
+            .filter(|f| !dir.join(f).is_dir())
+            .collect()
+    }
+
+    /// The addon as the catalog, the Addon Browser and the requirement checks read an addon.
+    pub fn listing(&self) -> AddonManifest {
+        let value = serde_json::json!({
+            "schema_version": 1,
+            "id": self.id,
+            "name": self.name,
+            "version": self.version.to_string(),
+            "author": self.author,
+            "description": self.description,
+            "icon": self.icon,
+            "compat": { "game": self.compat.game },
+            "requires": self.requires,
+        });
+        let mut listing: AddonManifest =
+            serde_json::from_value(value).expect("an F1 Manager 2024 manifest reads as an addon listing");
+        listing.category = self
+            .category
+            .clone()
+            .and_then(|c| serde_json::from_value::<Categorised>(serde_json::json!({ "category": c })).ok())
+            .and_then(|c| c.category)
+            .or_else(|| self.kinds().0.into_iter().find_map(category_of));
+        listing
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(extra: Value) -> Manifest {
+        let mut m = serde_json::json!({
+            "id": "you.addon", "name": "Addon", "version": "1.0.0", "compat": { "game": "f1_manager_24" }
+        });
+        m.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(m).unwrap()
+    }
+
+    #[test]
+    fn the_library_category_is_the_manifests_own_else_its_kinds() {
+        let category = |extra: Value| manifest(extra).listing().category;
+        assert_eq!(
+            category(serde_json::json!({ "kind": ["track"] })),
+            Some(Category::Tracks)
+        );
+        assert_eq!(
+            category(serde_json::json!({ "kind": "ui" })),
+            Some(Category::Utility)
+        );
+        assert_eq!(
+            category(serde_json::json!({ "kind": ["database"] })),
+            Some(Category::Career)
+        );
+        assert_eq!(category(serde_json::json!({ "kind": ["pak"] })), None);
+        assert_eq!(category(serde_json::json!({})), None);
+        assert_eq!(
+            category(serde_json::json!({ "kind": ["ui"], "category": "cars" })),
+            Some(Category::Cars)
+        );
+        assert_eq!(
+            category(serde_json::json!({ "kind": ["ui"], "category": "liveries" })),
+            Some(Category::Cars)
+        );
+        assert_eq!(
+            category(serde_json::json!({ "kind": ["track"], "category": "something-new" })),
+            Some(Category::Tracks)
+        );
+        assert_eq!(
+            category(serde_json::json!({ "kind": ["ui"], "category": 3 })),
+            Some(Category::Utility)
+        );
+    }
+
+    fn more_action(paks: Value) -> Manifest {
+        manifest(serde_json::json!({
+            "kind": ["pak"],
+            "options": [
+                { "id": "intensity", "type": "choice", "values": ["realistic", "spicy"], "default": "realistic" },
+                { "id": "edition", "type": "choice", "values": [{ "value": "standard", "label": "Standard" }, "strategy"], "default": "standard" },
+                { "id": "note", "type": "text", "default": "" }
+            ],
+            "paks": paks
+        }))
+    }
+
+    fn all_four() -> Value {
+        serde_json::json!([
+            { "set": "RS", "when": { "intensity": "realistic", "edition": "standard" } },
+            { "set": "RT", "when": { "intensity": "realistic", "edition": "strategy" } },
+            { "set": "SS", "when": { "intensity": "spicy", "edition": "standard" } },
+            { "set": "ST", "when": { "intensity": "spicy", "edition": "strategy" } }
+        ])
+    }
+
+    #[test]
+    fn sets_keyed_on_choice_options_are_accepted() {
+        let m = more_action(all_four());
+        m.check().unwrap();
+        assert!(m.unmounted().is_empty());
+        assert!(m.warnings().is_empty());
+    }
+
+    #[test]
+    fn a_set_keyed_on_nothing_real_is_refused() {
+        let refused = |paks: Value| more_action(paks).check().unwrap_err().to_string();
+        assert!(
+            refused(serde_json::json!([{ "set": "A", "when": { "nope": "x" } }])).contains("doesn't have")
+        );
+        assert!(
+            refused(serde_json::json!([{ "set": "A", "when": { "note": "x" } }]))
+                .contains("not a choice option")
+        );
+        assert!(
+            refused(serde_json::json!([{ "set": "A", "when": { "intensity": "mayhem" } }]))
+                .contains("not one of its values")
+        );
+        assert!(refused(serde_json::json!([{ "set": "a/b" }])).contains("not the name of a set"));
+        assert!(refused(serde_json::json!([{ "set": "" }])).contains("not the name of a set"));
+        assert!(
+            refused(serde_json::json!([
+                { "set": "A", "when": { "intensity": "spicy" } },
+                { "set": "B", "when": { "intensity": "spicy" } }
+            ]))
+            .contains("repeats")
+        );
+        assert!(refused(serde_json::json!([{ "set": "A" }, { "set": "A" }])).contains("repeats"));
+    }
+
+    #[test]
+    fn two_sets_that_are_always_mounted_are_fine() {
+        more_action(serde_json::json!([{ "set": "A" }, { "set": "B" }]))
+            .check()
+            .unwrap();
+    }
+
+    #[test]
+    fn only_a_pak_or_track_addon_has_sets() {
+        let m = manifest(serde_json::json!({ "kind": "ui", "paks": [{ "set": "A" }] }));
+        assert!(
+            m.check()
+                .unwrap_err()
+                .to_string()
+                .contains("only a pak or track addon")
+        );
+    }
+
+    #[test]
+    fn a_value_with_no_set_is_a_warning() {
+        let m = more_action(serde_json::json!([
+            { "set": "RS", "when": { "intensity": "realistic", "edition": "standard" } },
+            { "set": "SS", "when": { "intensity": "spicy", "edition": "standard" } }
+        ]));
+        m.check().unwrap();
+        assert_eq!(
+            m.unmounted(),
+            [
+                "edition = strategy, intensity = realistic",
+                "edition = strategy, intensity = spicy"
+            ]
+        );
+        assert_eq!(m.warnings().len(), 2);
+    }
+
+    #[test]
+    fn the_sets_a_manifest_lists_must_be_in_the_folder() {
+        let dir = std::env::temp_dir().join(format!("swofty-f1m-paks-manifest-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("paks")).unwrap();
+        let m = more_action(serde_json::json!([{ "set": "RS" }]));
+        assert!(
+            m.check_sets(&dir)
+                .unwrap_err()
+                .to_string()
+                .contains("paks/RS.pak is not in the addon")
+        );
+        for ext in ["pak", "utoc"] {
+            std::fs::write(dir.join(format!("paks/RS.{ext}")), b"x").unwrap();
+        }
+        assert!(
+            m.check_sets(&dir)
+                .unwrap_err()
+                .to_string()
+                .contains("paks/RS.ucas")
+        );
+        std::fs::write(dir.join("paks/RS.ucas"), b"x").unwrap();
+        m.check_sets(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

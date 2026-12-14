@@ -52,6 +52,7 @@ const BEHIND: f32 = 0.88;
 const RIM: f32 = 2.5;
 
 const F1_25_ART: &[u8] = include_bytes!("../../../assets/f1-25.png");
+const F1_MANAGER_24_ART: &[u8] = include_bytes!("../../../assets/f1-manager-24.png");
 
 /// A game's art, `image` from [`Shell::art_of`], else a tile.
 pub(crate) fn art(image: Option<ImageSource>, size: f32, p: Palette) -> Div {
@@ -190,12 +191,14 @@ fn swap_poses(t: f32, back: Pose) -> (Pose, Pose) {
     )
 }
 
-/// The art's bytes to draw the cards from for each game: F1 25's own, the Steam art of the others.
+/// The art's bytes to draw the cards from for each game: F1 25's and F1 Manager 2024's own, the Steam art of
+/// the others.
 fn sources(games: &[(GameId, Option<Arc<Image>>)]) -> Vec<(GameId, Vec<u8>, image::ImageFormat)> {
     games
         .iter()
         .filter_map(|(game, art)| match (game, art) {
             (GameId::F1_25, _) => Some((*game, F1_25_ART.to_vec(), image::ImageFormat::Png)),
+            (GameId::F1Manager24, _) => Some((*game, F1_MANAGER_24_ART.to_vec(), image::ImageFormat::Png)),
             (_, Some(art)) => {
                 let format = match art.format() {
                     ImageFormat::Png => image::ImageFormat::Png,
@@ -315,15 +318,19 @@ fn draw(bytes: &[u8], format: image::ImageFormat) -> Option<Drawn> {
 type Entry = (GameId, Option<ImageSource>, Option<bool>, String);
 
 impl Shell {
-    /// The art for `game`: its card once drawn, else F1 25's own art or Steam's library art for another game.
+    /// The art for `game`: its card once drawn, else F1 25's or F1 Manager 2024's own art or Steam's library art
+    /// for another game.
     pub(crate) fn art_of(&self, game: GameId) -> Option<ImageSource> {
         static F1_25: LazyLock<Arc<Image>> =
             LazyLock::new(|| Arc::new(Image::from_bytes(ImageFormat::Png, F1_25_ART.to_vec())));
+        static F1_MANAGER_24: LazyLock<Arc<Image>> =
+            LazyLock::new(|| Arc::new(Image::from_bytes(ImageFormat::Png, F1_MANAGER_24_ART.to_vec())));
         if let Some(card) = self.picker.cards.get(&game) {
             return Some(ImageSource::Render(card.clone()));
         }
         match game {
             GameId::F1_25 => Some(ImageSource::Image(F1_25.clone())),
+            GameId::F1Manager24 => Some(ImageSource::Image(F1_MANAGER_24.clone())),
             _ => self.steam_art(game).map(ImageSource::Image),
         }
     }
@@ -602,9 +609,25 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::{
-        BEHIND, CARD_PIXELS, EDGE, FAN, FRAMES, NAME_PAD, Pose, REST, ROOM, card, frame, mix, reach,
-        rest_bounds, slot, swap_poses, tilt, tilted,
+        BEHIND, CARD_PIXELS, EDGE, F1_25_ART, F1_MANAGER_24_ART, FAN, FRAMES, NAME_PAD, Pose, REST, ROOM,
+        card, frame, mix, reach, rest_bounds, slot, sources, swap_poses, tilt, tilted,
     };
+    use swofty_core::game::GameId;
+
+    #[test]
+    fn f1_25_and_f1_manager_24_draw_their_own_art_and_other_games_need_steam_art() {
+        let drawn = sources(&[
+            (GameId::F1_25, None),
+            (GameId::Overcooked2, None),
+            (GameId::F1Manager24, None),
+        ]);
+        let games: Vec<GameId> = drawn.iter().map(|(g, _, _)| *g).collect();
+        assert_eq!(games, [GameId::F1_25, GameId::F1Manager24]);
+        assert_eq!(drawn[0].1, F1_25_ART);
+        assert_eq!(drawn[1].1, F1_MANAGER_24_ART);
+        let art = image::load_from_memory_with_format(F1_MANAGER_24_ART, image::ImageFormat::Png).unwrap();
+        assert_eq!((art.width(), art.height()), (256, 256));
+    }
 
     #[test]
     fn the_frames_go_from_flat_to_fanned_out_and_rest_has_its_own() {

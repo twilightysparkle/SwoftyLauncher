@@ -31,6 +31,17 @@ impl Shell {
         rows: Vec<AnyElement>,
         p: Palette,
     ) -> Scrollable<Div> {
+        self.list_under(id, None, rows, p)
+    }
+
+    /// A list whose scroll also carries `above`, a card that sits over the rows outside their border.
+    pub(crate) fn list_under(
+        &self,
+        id: impl Into<ElementId>,
+        above: Option<AnyElement>,
+        rows: Vec<AnyElement>,
+        p: Palette,
+    ) -> Scrollable<Div> {
         v_flex()
             .flex_1()
             .min_h_0()
@@ -38,6 +49,7 @@ impl Shell {
             .px(px(GUTTER))
             .pt(px(4.))
             .pb(px(24.))
+            .children(above.map(|a| div().flex_shrink_0().pb(px(12.)).child(a)))
             .child(
                 v_flex()
                     .flex_shrink_0()
@@ -85,7 +97,7 @@ impl Shell {
     }
 
     pub(crate) fn vanilla(&self) -> bool {
-        self.library.profile.is_vanilla()
+        self.lib().profile.is_vanilla()
     }
 
     // On every page in the Addons group.

@@ -68,7 +68,6 @@ void PassRecorder::pack_data(Slot &s, const std::vector<int> &live, std::vector<
     sizes.assign(live.size(), 0);
     if (!any_data.load(std::memory_order_relaxed))
         return;
-    std::lock_guard<std::mutex> g(data_lock);
     std::vector<const std::string *> found(live.size(), nullptr);
     UINT total = 0;
     for (size_t i = 0; i < live.size(); i++) {
@@ -146,9 +145,9 @@ void PassRecorder::read_times(Slot &s)
         double avg = p.ms_sum / p.ms_frames;
         if (avg > p.budget_ms) {
             if (++p.over >= 3 && !p.off) {
-                p.off = true;
-                swofty::log("[postfx] %s is off: it took %.3f ms of GPU time a frame, over its %.2f ms budget",
-                            pipeline.config.describe(p).c_str(), avg, p.budget_ms);
+                disable_effect(pipeline.config.passes, p);
+                swofty::log("[postfx] %s exceeded its %.2f ms budget at %.3f ms per frame, disabling %s",
+                            pipeline.config.describe(p).c_str(), p.budget_ms, avg, p.inst >= 0 ? "the effect" : "the pass");
             }
         } else
             p.over = 0;
@@ -228,7 +227,23 @@ bool PassRecorder::record(const Where &w, int k)
     frontend::view::State v = frontend::view::current();
     pipeline.report.trace.view = v;
     unsigned idle = 0;
-    std::vector<int> live = pipeline.config.live_passes(v, &idle);
+    std::vector<int> live;
+    std::vector<UINT> data_offsets, data_sizes;
+    {
+        // Select passes and copy their data from the same snapshot.
+        std::lock_guard<std::mutex> g(data_lock);
+        live = pipeline.config.live_passes(v, &idle);
+        pack_data(s, live, data_offsets, data_sizes);
+    }
+    // An upload allocation failure leaves no usable data for this frame.
+    for (size_t i = live.size(); i-- > 0;) {
+        if (pipeline.config.passes[size_t(live[i])].requires_data && !data_sizes[i]) {
+            idle |= 1u << postfx::IDLE_DATA;
+            live.erase(live.begin() + i);
+            data_offsets.erase(data_offsets.begin() + i);
+            data_sizes.erase(data_sizes.begin() + i);
+        }
+    }
     pipeline.report.trace.live = unsigned(live.size());
     if (live.empty()) {
         pipeline.report.trace.tried = postfx::idle_of_passes(idle);
@@ -348,8 +363,6 @@ bool PassRecorder::record(const Where &w, int k)
     UINT qbase = UINT(k) * MAX_PASSES * 2;
     ID3D12Resource *cur = wk.orig;
     int next = 0;
-    std::vector<UINT> data_offsets, data_sizes;
-    pack_data(s, live, data_offsets, data_sizes);
     size_t live_i = 0;
     for (int index : live) {
         RenderPass &p = pipeline.config.passes[size_t(index)];

@@ -42,11 +42,41 @@
   "made_on_target": "0x1434bd55a",
   "twin": "made on steam-26566308; the target 0x1434bd55a is KB 0x1434bafda: Game_PitLane_UpdateMovement (0x34ba960) and Game_Pitlane_SetVehicleStatus (0x34beac0) on either side both sit 0x2580 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "global",
+   "item": "site_Game_PitLane_SettleSafetyCarPose",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:independent Steam 26566308 instruction and data-flow review 0x1434ba960 at 0x1434bd55a;xref:0x1434bcd10",
+   "notes": "gh:Swofty-Developments Release and fallback converge on the settle path. The manager flags select and invert the axis before horizontal normalization."
+  }
+ ],
  "proofs": [
   {
    "by": "UnorthodoxStoneND",
    "date": "2026-12-01",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1434bd552",
+    "target": "0x1434bd55a"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "56c9257ff89d35e04fff77dd8c6285cbba38093fea6e2b5891513d8f702538cc"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

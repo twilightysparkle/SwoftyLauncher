@@ -6,6 +6,7 @@ use std::time::{Instant, SystemTime};
 use swofty_core::store::Store;
 
 pub(crate) mod account;
+mod career_risk;
 mod console_window;
 mod discord_presence;
 pub(crate) mod download_dock;
@@ -48,6 +49,8 @@ pub struct Shell {
     pub(crate) online: crate::features::online::Online,
     pub(crate) library: Library,
     pub(crate) rooms: crate::features::multiplayer::Multiplayer,
+    /// F1 Manager 2024's rooms, which play a career their players share.
+    pub(crate) manager: crate::features::multiplayer::ManagerRooms,
     pub(crate) seen: Seen,
     pub(crate) sliders: HashMap<String, SliderSlot>,
     pub(crate) requests: Option<SystemTime>,
@@ -69,6 +72,7 @@ pub struct Shell {
     pub(crate) news_scroll: crate::features::news::NewsScroll,
     pub(crate) browser: crate::features::browser::Browser,
     pub(crate) levels: crate::features::levels::Levels,
+    pub(crate) save_editor: crate::features::save_editor::SaveEditor,
     pub(crate) modpacks: crate::features::modpacks::Modpacks,
     pub(crate) shaders: Entity<crate::features::shaders::ShadersView>,
     pub(crate) tools: crate::features::tools::ToolsPage,

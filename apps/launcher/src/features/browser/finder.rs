@@ -263,7 +263,8 @@ impl Shell {
         KEYS.iter()
             .map(|k| k.name)
             .filter(|k| match *k {
-                "category" | "tag" | "platform" => typed,
+                "category" | "tag" => typed,
+                "platform" => typed && self.browser.has_platforms(),
                 "game" => games,
                 _ => true,
             })
@@ -287,12 +288,13 @@ impl Shell {
                     )
                 })
                 .collect(),
-            "category" => shelves()
-                .enumerate()
-                .map(|(i, tab)| {
+            "category" => b
+                .shelves()
+                .into_iter()
+                .map(|tab| {
                     (
                         Choice::Tab(tab),
-                        cache.and_then(|c| c.categories.get(i + 1).copied()),
+                        cache.and_then(|c| c.categories.iter().find(|(t, _)| *t == tab).map(|(_, n)| *n)),
                     )
                 })
                 .collect(),
@@ -313,9 +315,9 @@ impl Shell {
                     let n = cache.map(|_| self.facet_count(&f));
                     (Choice::Facet(f), n)
                 })
-                .chain(b.typed().then_some((Choice::NoCode, None)))
+                .chain(b.runs_code().then_some((Choice::NoCode, None)))
                 .collect(),
-            "platform" => Where::ALL
+            "platform" => Where::offered(b.game)
                 .into_iter()
                 .map(|w| {
                     let f = Facet::Platform(w);

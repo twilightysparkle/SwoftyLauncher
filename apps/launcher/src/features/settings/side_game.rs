@@ -1,12 +1,13 @@
 //! The Game category of a game other than F1 25: the copy Play uses, starting its store, and the change Play
-//! made on this computer for it, such as Overcooked 2's Steam launch option.
+//! made on this computer for it, such as Overcooked 2's Steam launch option or the addon files F1 Manager 2024's
+//! Play keeps where the game loads mods from.
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::*;
 use swofty_core::game::{GameId, StoreId};
 use swofty_core::games::{Found, Setup};
-use swofty_i18n::{tr, trf};
+use swofty_i18n::{tr, trf, trn};
 
 use super::group::Group;
 use crate::shell::Shell;
@@ -60,10 +61,33 @@ impl Shell {
         });
         let starting = Group::new(tr("Starting the game"))
             .row(self.settings_side_copy(side, cx))
+            .row(self.settings_side_add_folder(side, cx))
             .maybe(start);
         std::iter::once(starting)
             .chain(self.settings_side_launch_option(side, cx))
+            .chain(self.settings_side_native_note(side))
+            .chain(self.settings_side_kept_files(side, cx))
             .collect()
+    }
+
+    /// A way to point the launcher at a copy it didn't find, by the folder that holds the game's exe.
+    fn settings_side_add_folder(&self, side: &Side, cx: &mut Context<Self>) -> SettingRow {
+        let game = side.game();
+        SettingRow::new(tr("Add another folder"))
+            .description(trf!(
+                "A copy of {game} the launcher didn't find, from the folder that holds {exe}.",
+                game = side.def.info.name,
+                exe = side.def.info.exes.first().copied().unwrap_or_default()
+            ))
+            .control(
+                Button::new(SharedString::from(format!(
+                    "settings-add-folder-{}",
+                    side.def.info.id
+                )))
+                .outline()
+                .label(tr("Add folder…"))
+                .on_click(cx.listener(move |this, _, window, cx| this.add_game_folder(game, window, cx))),
+            )
     }
 
     /// The copy Play uses, picked from the copies found while there are more than one and the game isn't running.
@@ -101,6 +125,15 @@ impl Shell {
         ))
     }
 
+    /// Why the launcher places no native files in this copy, when it doesn't.
+    fn settings_side_native_note(&self, side: &Side) -> Option<Group> {
+        let why = side.native_note.clone()?;
+        Some(
+            Group::new(tr("Native code"))
+                .row(SettingRow::new(tr("Not placed in this copy")).description(why)),
+        )
+    }
+
     /// The Steam launch option Play sets for a Steam copy, with a way to take it back once set.
     fn settings_side_launch_option(&self, side: &Side, cx: &mut Context<Self>) -> Option<Group> {
         let name = side.def.info.name;
@@ -118,14 +151,61 @@ impl Shell {
                 ))
                 .control(remove)
             }
-            None if side.detected && takes_launch_option(side.copy()) => row
+            None if side.game() != GameId::F1Manager24 && side.detected && takes_launch_option(side.copy()) => row
                 .description(trf!(
                     "Play asks to set it the first time it starts {game} through Steam, so Steam's overlay and invites work.",
                     game = name
                 ))
                 .control(ValuePill::new(tr("Not set"))),
-            None => return None,
+            None | Some(Setup::KeptFiles { .. }) => return None,
         };
         Some(Group::new(tr("Steam")).row(row))
+    }
+
+    /// The addon files F1 Manager 2024's Play keeps where the game loads mods from, with a way to take them out.
+    fn settings_side_kept_files(&self, side: &Side, cx: &mut Context<Self>) -> Option<Group> {
+        if side.game() != GameId::F1Manager24 {
+            return None;
+        }
+        let name = side.def.info.name;
+        let row = match &side.made_setup {
+            Some(Setup::KeptFiles { files, outside }) => {
+                let game = side.game();
+                let files = trn(*files, "{count} addon file", "{count} addon files");
+                let (title, label, description) = if *outside {
+                    (
+                        tr("Addon files"),
+                        tr("Remove addon files"),
+                        trf!(
+                            "Swofty Launcher keeps {files} in {game}'s Saved folder in your app data, where the game loads mods from, so it has your addons however it starts. The game folder is never changed, except for Swofty Std native's files while an addon that needs them is on. Removing takes them all out; Play or an addon change puts them back.",
+                            files = files,
+                            game = name
+                        ),
+                    )
+                } else {
+                    (
+                        tr("Addon files in the game folder"),
+                        tr("Restore game files"),
+                        trf!(
+                            "Swofty Launcher keeps {files} in {game}'s folder, so the game has your addons however it starts. Restoring takes them out and leaves only the game's own files and yours; Play or an addon change puts them back.",
+                            files = files,
+                            game = name
+                        ),
+                    )
+                };
+                let undo = Button::new(SharedString::from(format!("settings-undo-setup-{}", side.def.info.id)))
+                    .outline()
+                    .label(label)
+                    .on_click(cx.listener(move |this, _, window, cx| this.undo_side_setup(game, window, cx)));
+                SettingRow::new(title).description(description).control(undo)
+            }
+            _ => SettingRow::new(tr("Addon files"))
+                .description(trf!(
+                    "None kept yet. Turning an addon on or pressing Play puts them in {game}'s Saved folder in your app data, where the game loads mods from. The game folder is never changed, except for Swofty Std native's files while an addon that needs them is on.",
+                    game = name
+                ))
+                .control(ValuePill::new(tr("None"))),
+        };
+        Some(Group::new(tr("Addons")).row(row))
     }
 }

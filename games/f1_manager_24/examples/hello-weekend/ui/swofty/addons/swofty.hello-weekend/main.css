@@ -1,0 +1,107 @@
+.hello-weekend {
+    display: flex;
+    flex-direction: column;
+    min-width: 26vh;
+    padding: 1.2vh 1.6vh;
+    background-color: rgba(14, 16, 24, 0.86);
+    border-left: 0.4vh solid #e10600;
+    font-family: F1Font, sans-serif;
+    color: #f7f4f1;
+}
+
+.hello-weekend-top-left {
+    margin-top: 8vh;
+    margin-left: 33vh;
+}
+
+.hello-weekend-top-right {
+    margin-top: 8vh;
+    margin-right: 35vh;
+}
+
+.hello-weekend-bottom-left {
+    margin-left: 33vh;
+    margin-bottom: 23vh;
+}
+
+.hello-weekend-bottom-right {
+    margin-bottom: 23vh;
+}
+
+.hello-weekend-title {
+    font-family: DisplayFont, F1Font, sans-serif;
+    font-size: 1.4vh;
+    letter-spacing: 0.2vh;
+    color: rgba(255, 255, 255, 0.6);
+    margin-bottom: 0.6vh;
+}
+
+.hello-weekend-row {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    font-size: 1.9vh;
+}
+
+.hello-weekend-value {
+    margin-left: 2vh;
+}
+
+.hello-weekend-flag {
+    margin-top: 0.6vh;
+    font-size: 1.5vh;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.hello-weekend-flag-yellow,
+.hello-weekend-flag-safety-car,
+.hello-weekend-flag-safety-car-ending,
+.hello-weekend-flag-vsc,
+.hello-weekend-flag-vsc-ending {
+    color: #ffd400;
+}
+
+.hello-weekend-flag-red {
+    color: #ff3b30;
+}
+
+.hello-weekend-page {
+    display: flex;
+    flex-direction: column;
+    font-size: 1.9vh;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.hello-weekend-page-title {
+    font-size: 2.4vh;
+    color: #f7f4f1;
+    margin-bottom: 1.2vh;
+}
+
+.hello-fastest {
+    display: flex;
+    flex-direction: column;
+    padding: 1vh 1.6vh;
+    background-color: rgba(14, 16, 24, 0.92);
+    border-left: 0.6vh solid #a020f0;
+    font-family: F1Font, sans-serif;
+    color: #f7f4f1;
+}
+
+.hello-fastest-title {
+    font-family: DisplayFont, F1Font, sans-serif;
+    font-size: 1.3vh;
+    letter-spacing: 0.2vh;
+    color: #c77dff;
+}
+
+.hello-fastest-row {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    font-size: 2vh;
+}
+
+.hello-fastest-time {
+    margin-left: 2vh;
+}

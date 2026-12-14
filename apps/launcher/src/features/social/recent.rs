@@ -58,11 +58,20 @@ pub(crate) fn ago(at_ms: i64, now_ms: i64, offset: i64) -> String {
 pub(crate) fn played_line(player: &RecentPlayer, now_ms: i64, offset: i64) -> String {
     let when = ago(player.last_at, now_ms, offset);
     let room = player.room_name.trim();
+    if player.shared_career() {
+        let kind = super::format::shared_career();
+        return match room.is_empty() {
+            false => trf!("{kind} in {room} · {when}", kind = kind, room = room, when = when),
+            true => trf!("{kind} · {when}", kind = kind, when = when),
+        };
+    }
     match (player.kind, room.is_empty()) {
         (PlayedKind::Race, false) => trf!("Raced in {room} · {when}", room = room, when = when),
-        (PlayedKind::Coop, false) => trf!("Co-op in {room} · {when}", room = room, when = when),
+        (PlayedKind::Coop | PlayedKind::SharedCareer, false) => {
+            trf!("Co-op in {room} · {when}", room = room, when = when)
+        }
         (PlayedKind::Race, true) => trf!("Raced together · {when}", when = when),
-        (PlayedKind::Coop, true) => trf!("Co-op together · {when}", when = when),
+        (PlayedKind::Coop | PlayedKind::SharedCareer, true) => trf!("Co-op together · {when}", when = when),
     }
 }
 

@@ -74,6 +74,7 @@ fn pass(name: &str, inputs: &[&str], output: Option<&str>) -> PassDecl {
         output: output.map(str::to_string),
         when: None,
         budget_ms: None,
+        requires_data: false,
     }
 }
 

@@ -470,7 +470,7 @@ impl Shell {
             .child(dialog_close(cx))
     }
 
-    fn dialog_foot(&self, primary: Button, cx: &mut Context<Self>) -> Div {
+    pub(super) fn dialog_foot(&self, primary: Button, cx: &mut Context<Self>) -> Div {
         h_flex()
             .gap(px(8.))
             .pt(px(4.))

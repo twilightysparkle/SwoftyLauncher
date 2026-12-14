@@ -9,6 +9,17 @@
 
 namespace render::postfx {
 
+// Later passes can sample textures written by a failed pass. Leaving them live replays the last good frame.
+// Legacy passes have no instance and must not switch off unrelated effects that also use the -1 sentinel.
+template <class Pass> inline void disable_effect(std::vector<Pass> &passes, Pass &failed)
+{
+    failed.off = true;
+    if (failed.inst >= 0)
+        for (auto &p : passes)
+            if (p.inst == failed.inst)
+                p.off = true;
+}
+
 inline constexpr int IN_NONE = -1, IN_ORIGINAL = -2, IN_PREVIOUS = -3;
 inline constexpr size_t MAX_INPUTS = 8, SLOTS = 32;
 
@@ -36,7 +47,7 @@ struct PassDecl {
     std::string name, dxil, output;
     std::vector<std::string> inputs;
     uint32_t threads[2] = {8, 8};
-    bool raw = false;
+    bool raw = false, requires_data = false;
     double budget_ms = 1.5;
 };
 
@@ -90,6 +101,7 @@ inline std::vector<EffectDecl> parse_effects(const std::string &text)
                 x.threads[1] = uint32_t(th[1].n);
             }
             x.raw = p["raw"].type == json::Value::Bool && p["raw"].b;
+            x.requires_data = p["requires_data"].type == json::Value::Bool && p["requires_data"].b;
             if (p["budget_ms"].type == json::Value::Num && p["budget_ms"].n > 0)
                 x.budget_ms = p["budget_ms"].n;
             d.passes.push_back(std::move(x));

@@ -6,6 +6,7 @@ use gpui_kit::*;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use swofty_core::game::GameId;
 use swofty_core::store::Store;
 
 use super::account::Account;
@@ -116,6 +117,7 @@ impl Shell {
             root_focus: cx.focus_handle(),
             online: crate::features::online::Online::new(&root),
             rooms: crate::features::multiplayer::Multiplayer::new(window, cx),
+            manager: crate::features::multiplayer::ManagerRooms::new(window, cx),
             seen,
             sliders: HashMap::new(),
             requests: None,
@@ -136,6 +138,7 @@ impl Shell {
             news_scroll: Default::default(),
             browser,
             levels: crate::features::levels::Levels::new(window, cx),
+            save_editor: crate::features::save_editor::SaveEditor::new(window, cx),
             modpacks: crate::features::modpacks::Modpacks::started(&root),
             shaders,
             tools: crate::features::tools::ToolsPage::new(&root),
@@ -215,6 +218,7 @@ impl Shell {
             Ok("browser") => shell.open_page(Page::Browser, cx),
             Ok("modpacks") => shell.open_page(Page::Modpacks, cx),
             Ok("levels") => shell.open_page(Page::Levels, cx),
+            Ok("db-editor") => shell.open_page(Page::SaveEditor, cx),
             Ok(link) if link == "account" || link.starts_with("settings") => {
                 crate::features::settings::open_link(&mut shell, link, cx)
             }
@@ -226,7 +230,7 @@ impl Shell {
             }
             Ok("profile") => shell.open_profile_outside(None, cx),
             Ok(page) if page.starts_with("join:") => {
-                shell.join_from_invite(page.trim_start_matches("join:").to_owned(), false, window, cx);
+                shell.join_link(page.trim_start_matches("join:").to_owned(), window, cx);
             }
             Ok(page) if page.starts_with("profile:") => {
                 shell.open_profile_outside(Some(page.trim_start_matches("profile:").to_owned()), cx);
@@ -319,8 +323,36 @@ impl Shell {
     fn guard_close(window: &mut Window, cx: &mut Context<Self>) {
         let shell = cx.entity().downgrade();
         let confirming = Rc::new(std::cell::Cell::new(false));
+        let writing = Rc::new(std::cell::Cell::new(false));
         window.on_window_should_close(cx, move |window, cx| {
             if shell.update(cx, |s, _| s.data_move_locked()).unwrap_or(false) {
+                return false;
+            }
+            if shell.update(cx, |s, _| s.career_pending()).unwrap_or(false) {
+                if !writing.replace(true) {
+                    let handle = window.window_handle();
+                    let writing = writing.clone();
+                    let weak = shell.clone();
+                    shell.update(cx, |s, cx| s.career_save(cx)).ok();
+                    cx.spawn(async move |cx| {
+                        let started = Instant::now();
+                        while started.elapsed() < crate::features::save_editor::PATIENCE
+                            && weak
+                                .update(cx, |s, _| s.career_pending() && s.career_can_write())
+                                .unwrap_or(false)
+                        {
+                            cx.background_executor()
+                                .timer(crate::features::save_editor::POLL)
+                                .await;
+                        }
+                        let downloads = weak.update(cx, |s, _| s.download_pending()).unwrap_or(0);
+                        if downloads == 0 {
+                            handle.update(cx, |_, window, _| window.remove_window()).ok();
+                        }
+                        writing.set(false);
+                    })
+                    .detach();
+                }
                 return false;
             }
             let pending = shell.update(cx, |s, _| s.download_pending()).unwrap_or(0);
@@ -371,7 +403,7 @@ impl Shell {
     fn poll_game(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn_in(window, async move |this, cx| {
             loop {
-                let Ok((store, rediscover, seen, profile, banner_due, saves_open)) =
+                let Ok((store, rediscover, seen, profile, banner_due, saves_open, manager)) =
                     this.update(cx, |s, _| {
                         let r = s.game.take_rediscover();
                         let profile = s.library.profile.name.clone();
@@ -383,17 +415,20 @@ impl Shell {
                             profile,
                             due,
                             s.navigation.page == Page::Careers,
+                            s.games.active == GameId::F1Manager24 || s.save_editor.open.is_some(),
                         )
                     })
                 else {
                     break;
                 };
-                let probe =
-                    cx.background_executor()
-                        .spawn(async move {
-                            game::probe(&store, rediscover, seen, &profile, banner_due, saves_open)
-                        })
-                        .await;
+                let probe = cx
+                    .background_executor()
+                    .spawn(async move {
+                        game::probe(
+                            &store, rediscover, seen, &profile, banner_due, saves_open, manager,
+                        )
+                    })
+                    .await;
                 if this
                     .update_in(cx, |s, window, cx| s.apply(probe, window, cx))
                     .is_err()

@@ -17,7 +17,9 @@ use super::*;
 use crate::session::{LOADER_FALLBACK, LOADER_LOG, PERF_LOG};
 
 fn tmp(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("swofty-sendlogs-{name}-{}", std::process::id()));
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let d = std::env::temp_dir().join(format!("swofty-sendlogs-{name}-{}-{n}", std::process::id()));
     std::fs::remove_dir_all(&d).ok();
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -103,6 +105,7 @@ fn report(game: &Path) -> Report {
         room: None,
         automatic: None,
         overcooked_2: None,
+        f1_manager_24: None,
     }
 }
 
@@ -1603,6 +1606,27 @@ fn crash_reports_ignore_an_exhausted_budget_and_dumps_say_why_a_dump_is_missing(
         "{listing}"
     );
     std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn oversized_minidump_cannot_block_a_room_report() {
+    let root = tmp("room-dump-relay");
+    let (store, game) = fake_data(&root);
+    let loader = game.join("swofty");
+    let dump = loader.join("crash-20261021-122616.dmp");
+    put(&loader.join("crash-20261021-122616.txt"), CRASH);
+    put(&game.join(NET_TRACE), "room disconnected");
+    let file = std::fs::File::create(&dump).unwrap();
+    file.set_len((12 << 20) + 1).unwrap();
+    drop(file);
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    let zip = bundle.zip().unwrap();
+    assert!(!names(&zip).iter().any(|n| n.ends_with(".dmp")));
+    assert!(entry(&zip, "crash/dumps.txt").contains("minidump left out"));
+    assert!(entry(&zip, "crash/crash-20261021-122616.txt").contains("Swofty crash report"));
+    assert!(entry(&zip, "game/net-trace.log").contains("room disconnected"));
+    assert_eq!(std::fs::metadata(&dump).unwrap().len(), (12 << 20) + 1);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -3526,4 +3550,253 @@ fn the_overcooked_2_copy_is_the_one_picked_else_the_first_found() {
     assert_eq!(pick(Some("/gone")), Some(PathBuf::from("/a")));
     assert_eq!(pick(None), Some(PathBuf::from("/a")));
     assert_eq!(crate::games::detect::play_copy(&[], None), None);
+}
+
+#[test]
+fn bundles_f1_manager_24_addons_kept_files_sessions_and_the_unreal_log() {
+    let root = tmp("f1m");
+    let (store, game) = fake_data(&root);
+    let f1m = store.root.join("games/f1_manager_24");
+    put(
+        &f1m.join("addons/t.livery/swofty.json"),
+        r#"{"id":"t.livery","name":"Livery","version":"1.2.0","compat":{"game":"f1_manager_24"},"kind":"pak"}"#,
+    );
+    put(&f1m.join("addons/t.livery/paks/livery_P.pak"), "pak");
+    put(&f1m.join("enabled.json"), r#"{"enabled":["t.livery"]}"#);
+    let copy_dir = root.join("lib/steamapps/common/F1 Manager 2024");
+    put(
+        &f1m.join("applied.json"),
+        serde_json::to_string(&json!({
+            "game_dir": copy_dir,
+            "files": [{"name": "zzzz_swofty_1_t.livery_livery_P.pak", "sha256": "ab"}],
+            "inputs": "x",
+        }))
+        .unwrap(),
+    );
+    put(
+        &f1m.join("sessions/20261212-201500/session.json"),
+        serde_json::to_string(&json!({
+            "launcher": "1.11.5",
+            "game_dir": copy_dir,
+            "started": 1,
+            "addons": ["t.livery 1.2.0"],
+            "applied": [],
+        }))
+        .unwrap(),
+    );
+    put(&copy_dir.join("F1Manager24.exe"), "MZ");
+    put(
+        &copy_dir.join("F1Manager24/Content/Paks/pakchunk0-Windows.pak"),
+        "stock",
+    );
+    put(
+        &copy_dir.join("F1Manager24/Content/Paks/~mods/zzzz_swofty_1_t.livery_livery_P.pak"),
+        "pak",
+    );
+    put(
+        &copy_dir.join("F1Manager24/Content/Paks/~mods/community_P.pak"),
+        "theirs",
+    );
+    let saved = root
+        .join("lib/steamapps/compatdata/2591280/pfx/drive_c/users/steamuser/AppData/Local/F1Manager24/Saved");
+    put(
+        &saved.join("Logs/F1Manager24.log"),
+        "LogInit: Display: Engine 5.1\n[2026.12.12-20.43.11:000][  0]LogRHI: Error: Out of video memory\n",
+    );
+    put(
+        &saved.join("Crashes/UECC-Windows-0/CrashContext.runtime-xml"),
+        "<FGenericCrashContext><ErrorMessage>an older crash</ErrorMessage></FGenericCrashContext>",
+    );
+    let older = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::open(saved.join("Crashes/UECC-Windows-0"))
+        .and_then(|f| f.set_modified(older))
+        .ok();
+    let context: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain(
+            "<FGenericCrashContext><RuntimeProperties><ErrorMessage>Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000010\n\n</ErrorMessage></RuntimeProperties></FGenericCrashContext>"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        )
+        .collect();
+    put(
+        &saved.join("Crashes/UECC-Windows-1/CrashContext.runtime-xml"),
+        context,
+    );
+    put(&saved.join("Crashes/UECC-Windows-1/UEMinidump.dmp"), "MDMP");
+    put(&saved.join("Crashes/UECC-Windows-1/CrashReportClient.ini"), "[x]");
+    put(
+        &saved.join("Swofty/loader.log"),
+        "00:00:00.000 armed: race.read\n",
+    );
+    put(
+        &saved.join("Swofty/native.log"),
+        "00:00:01.000 race.read: unavailable: ue.objects\n",
+    );
+    put(&saved.join("Swofty/notes.txt"), "not a log");
+    let mut found = report(&game);
+    found.f1_manager_24 = Some(crate::games::Found {
+        game: crate::game::GameId::F1Manager24,
+        dir: copy_dir.clone(),
+        store: Some(crate::game::StoreId::Steam { app_id: 2_591_280 }),
+        build_id: Some(777),
+    });
+    let bundle = Bundle::collect_with(&store, &found, Limits::default(), "x");
+    let listing: BTreeSet<String> = bundle
+        .entries
+        .iter()
+        .map(|e| e.path.clone())
+        .filter(|p| p.starts_with("f1_manager_24/"))
+        .collect();
+    let mut want: BTreeSet<String> = [
+        "f1_manager_24/addons.json",
+        "f1_manager_24/applied.json",
+        "f1_manager_24/sessions/20261212-201500/session.json",
+    ]
+    .map(String::from)
+    .into();
+    if cfg!(not(windows)) {
+        want.insert("f1_manager_24/logs/F1Manager24.log".into());
+        want.insert("f1_manager_24/crash/UECC-Windows-1/CrashContext.runtime-xml".into());
+        want.insert("f1_manager_24/crash/UECC-Windows-1/UEMinidump.dmp".into());
+        want.insert("f1_manager_24/native/loader.log".into());
+        want.insert("f1_manager_24/native/native.log".into());
+    }
+    assert_eq!(listing, want);
+    let addons: Value = serde_json::from_slice(
+        &bundle
+            .entries
+            .iter()
+            .find(|e| e.path == "f1_manager_24/addons.json")
+            .unwrap()
+            .data,
+    )
+    .unwrap();
+    assert_eq!(addons["installed"][0]["kinds"], json!(["pak"]));
+    assert_eq!(addons["enabled"], json!(["t.livery"]));
+    let summary = summary_of(&bundle);
+    let mut wants = vec![
+        format!(
+            "\nF1 Manager 2024  found at {} (Steam build 777), newest session 2026-12-12 20:15:00 UTC\n",
+            copy_dir.display()
+        ),
+        "\n  Addons on        1: t.livery 1.2.0\n".to_owned(),
+        "\n  Files kept       1 in F1Manager24/Content/Paks/~mods (applied.json): zzzz_swofty_1_t.livery_livery_P.pak\n"
+            .to_owned(),
+        "\n  Player's paks    1: ~mods/community_P.pak\n".to_owned(),
+        "\n  Installed        1 addon(s), 1 on (enabled.json): Livery 1.2.0 (t.livery)\n".to_owned(),
+    ];
+    if cfg!(not(windows)) {
+        wants.push("\n    [2026.12.12-20.43.11:000][  0]LogRHI: Error: Out of video memory\n".to_owned());
+        wants.push("\n  Newest crash     UECC-Windows-1 at ".to_owned());
+        wants.push(", 2 report(s) in Saved/Crashes (f1_manager_24/crash/)\n".to_owned());
+        wants.push(
+            "\n  Crash message    Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000010\n"
+                .to_owned(),
+        );
+    }
+    for want in &wants {
+        assert!(summary.contains(want.as_str()), "{want} missing from:\n{summary}");
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn an_f1_manager_24_crash_played_last_keeps_its_minidump_when_f1_25_logs_fill_the_budget() {
+    let root = tmp("f1m-dump-first");
+    let (store, game) = fake_data(&root);
+    put(
+        &store.root.join("sessions/20261020-090000/loader.log"),
+        String::from_utf8(vec![b'a'; 3 << 20]).unwrap(),
+    );
+    let f1m = store.root.join("games/f1_manager_24");
+    let copy_dir = root.join("lib/steamapps/common/F1 Manager 2024");
+    put(&copy_dir.join("F1Manager24.exe"), "MZ");
+    put(
+        &f1m.join("sessions/20261214-111817/session.json"),
+        serde_json::to_string(
+            &json!({"launcher": "1.12.0", "game_dir": copy_dir, "started": 1, "addons": [], "applied": []}),
+        )
+        .unwrap(),
+    );
+    let saved = root
+        .join("lib/steamapps/compatdata/2591280/pfx/drive_c/users/steamuser/AppData/Local/F1Manager24/Saved");
+    put(
+        &saved.join("Crashes/UECC-Windows-1/CrashContext.runtime-xml"),
+        "<FGenericCrashContext><ErrorMessage>Unhandled Exception</ErrorMessage></FGenericCrashContext>",
+    );
+    put(
+        &saved.join("Crashes/UECC-Windows-1/UEMinidump.dmp"),
+        noise(300_000, 9),
+    );
+    let mut found = report(&game);
+    found.f1_manager_24 = Some(crate::games::Found {
+        game: crate::game::GameId::F1Manager24,
+        dir: copy_dir,
+        store: Some(crate::game::StoreId::Steam { app_id: 2_591_280 }),
+        build_id: Some(777),
+    });
+    let limits = Limits {
+        file: FILE_CAP,
+        total: 1 << 20,
+    };
+    let bundle = Bundle::collect_with(&store, &found, limits, "x");
+    let names: Vec<_> = bundle.entries.iter().map(|e| e.path.clone()).collect();
+    if cfg!(not(windows)) {
+        assert!(
+            names.contains(&"f1_manager_24/crash/UECC-Windows-1/UEMinidump.dmp".to_string()),
+            "{names:?}"
+        );
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn bundles_the_notes_of_refused_multiplayer_uploads_and_never_their_saves() {
+    let root = tmp("f1m-rejected");
+    let (store, game) = fake_data(&root);
+    let rejected = store.root.join("games/f1_manager_24/mp/rejected");
+    for i in 0..7 {
+        put(
+            &rejected.join(format!("100{i}-000001-user-stale.json")),
+            format!(r#"{{"user":"u{i}","at":{i},"code":"stale","why":"old"}}"#),
+        );
+        put(&rejected.join(format!("100{i}-000001-user-stale.sav")), "SAVE");
+    }
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    let listing: Vec<String> = bundle
+        .entries
+        .iter()
+        .map(|e| e.path.clone())
+        .filter(|p| p.starts_with("f1_manager_24/rejected/"))
+        .collect();
+    assert_eq!(listing.len(), 5, "{listing:?}");
+    assert!(listing.iter().all(|p| p.ends_with(".json")), "{listing:?}");
+    assert!(listing.iter().any(|p| p.contains("1006-")));
+    assert!(!listing.iter().any(|p| p.contains("1001-")));
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_player_who_never_ran_f1_manager_24_gets_one_line_and_no_folder() {
+    let root = tmp("f1m-none");
+    let (store, game) = fake_data(&root);
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    assert!(
+        !bundle
+            .entries
+            .iter()
+            .any(|e| e.path.starts_with("f1_manager_24/"))
+    );
+    let summary = summary_of(&bundle);
+    let lines: Vec<&str> = summary
+        .lines()
+        .filter(|l| l.contains("F1 Manager 2024"))
+        .collect();
+    assert_eq!(
+        lines,
+        ["F1 Manager 2024  not found, never started from the launcher"],
+        "{summary}"
+    );
+    std::fs::remove_dir_all(&root).ok();
 }

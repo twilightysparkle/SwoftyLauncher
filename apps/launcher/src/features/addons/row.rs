@@ -72,8 +72,8 @@ pub(super) fn pill(icon: IconName, text: impl Into<SharedString>, color: Hsla) -
         .text_size(px(11.))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
-        .child(Icon::new(icon).size(px(11.)))
-        .child(text.into())
+        .child(Icon::new(icon).size(px(11.)).flex_shrink_0())
+        .child(div().min_w_0().truncate().child(text.into()))
 }
 
 impl Shell {
@@ -196,6 +196,7 @@ impl Shell {
                     if opening {
                         this.addons.tab = Tab::Settings;
                     }
+                    this.addons.panel_hidden = false;
                     this.navigation.open_addon = opening.then(|| id.clone());
                     cx.notify();
                 }
@@ -331,12 +332,18 @@ impl Shell {
             return None;
         }
         let working = self.browser.installing(&id);
-        let tip = match self.update_skipped(&id) {
-            true => trf!(
+        let waits = self.playing_in_place();
+        let tip = match (waits, self.update_skipped(&id)) {
+            (Some(game), _) => trf!(
+                "v{v} is available. Close {game} to update.",
+                v = update.to.version,
+                game = game
+            ),
+            (None, true) => trf!(
                 "v{v} is available. You skipped it in the play bar.",
                 v = update.to.version
             ),
-            false => trf!("v{v} is available", v = update.to.version),
+            (None, false) => trf!("v{v} is available", v = update.to.version),
         };
         Some(
             Button::new(SharedString::from(format!("row-update-{id}")))
@@ -346,7 +353,7 @@ impl Shell {
                 .label(tr("Update"))
                 .tooltip(tip)
                 .loading(working)
-                .disabled(working || self.launching())
+                .disabled(working || waits.is_some() || self.launching())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     Browser::install(this, &id, cx);
@@ -359,11 +366,24 @@ impl Shell {
         let id = m.manifest.id.clone();
         let pairs = self.live_pairs(m);
         let overlaps = pairs.iter().filter(|pr| pr.real_items() > 0).count();
+        let warnings = match self.addon_on(m) {
+            true => self.side_warnings(&id),
+            false => Vec::new(),
+        };
         let kept = self.stock_removals(m);
+        let not_ready = self.side_not_ready(&id);
         h_flex()
             .flex_shrink_0()
             .gap(px(4.))
             .justify_end()
+            .when(!not_ready.is_empty(), |d| {
+                let why = not_ready.join("\n");
+                d.child(
+                    pill(IconName::TriangleAlert, tr("Not ready"), p.warning)
+                        .id(SharedString::from(format!("not-ready-{id}")))
+                        .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx)),
+                )
+            })
             .when_some(self.withdrawn_note(m), |d, why| {
                 d.child(
                     pill(IconName::TriangleAlert, tr("Withdrawn"), p.warning)
@@ -435,6 +455,23 @@ impl Shell {
                     .tooltip(move |window, cx| Tooltip::new(stock_removals_text(kept)).build(window, cx)),
                 )
             })
+            .when_some(warnings.first().cloned(), |d, first| {
+                let tip = warnings.join("\n");
+                d.child(
+                    pill(IconName::TriangleAlert, first, p.warning)
+                        .id(SharedString::from(format!("side-warning-{id}")))
+                        .max_w(px(240.))
+                        .flex_shrink_1()
+                        .min_w_0()
+                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)),
+                )
+            })
+            .when_some(
+                self.games
+                    .side()
+                    .and_then(|_| crate::features::levels::used_text(self.levels_using(&id))),
+                |d, used| d.child(pill(IconName::Package, used, p.text_muted)),
+            )
             .when(overlaps > 0, |d| {
                 d.child(
                     pill(

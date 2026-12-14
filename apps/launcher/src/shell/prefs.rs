@@ -167,10 +167,7 @@ impl Shell {
         }
         self.prefs.use_profiles = config.use_profiles;
         if !on {
-            let active = self.library.profile.name.clone();
-            if let Some(name) = crate::dialogs::profiles::implicit_profile(&self.library.profiles, &active) {
-                self.switch_profile(&name, window, cx);
-            }
+            self.leave_vanilla_everywhere(window, cx);
         }
         cx.notify();
     }

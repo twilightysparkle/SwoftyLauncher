@@ -183,6 +183,7 @@ impl Browser {
         let token = b.rooms_token(needs.room_token);
         b.rooms.token = token.clone();
         let started = Instant::now();
+        let visit = b.feed.visit();
         cx.spawn(async move |this, cx| {
             let fetched = cx
                 .background_executor()
@@ -191,6 +192,9 @@ impl Browser {
             let listed = this
                 .update(cx, |host, cx| {
                     let (b, needs) = host.split();
+                    if !b.feed.current(&visit) {
+                        return None;
+                    }
                     let read = fetched.addons.is_some();
                     b.take_fetched(&needs.store.root, fetched, started.elapsed());
                     let listed = read.then(|| b.addons.clone());
@@ -210,6 +214,9 @@ impl Browser {
                 .spawn(async move { withdrawn::refresh(&store, &listed) })
                 .await;
             this.update(cx, |host, cx| {
+                if !host.split().0.feed.current(&visit) {
+                    return;
+                }
                 host.split().0.withdrawn = checks;
                 cx.notify();
             })
@@ -272,6 +279,7 @@ impl Browser {
         let sent = b.stars.outgoing();
         let client = b.stars.client.clone();
         let started = Instant::now();
+        let visit = b.feed.visit();
         cx.spawn(async move |this, cx| {
             let job = sent.clone();
             let result = cx
@@ -280,6 +288,9 @@ impl Browser {
                 .await;
             this.update(cx, |host, cx| {
                 let (b, needs) = host.split();
+                if !b.feed.current(&visit) {
+                    return;
+                }
                 if b.take_synced(&needs.store.root, &sent, result, started.elapsed()) {
                     Self::sync_stars(host, cx);
                 }
@@ -338,9 +349,13 @@ impl Browser {
     pub(super) fn toggle_star<H: Host<Self>>(host: &mut H, id: &str, cx: &mut Context<H>) {
         let (b, needs) = host.split();
         let ticket = b.star(&needs.store.root, id);
+        let visit = b.feed.visit();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(STAR_DELAY).await;
             this.update(cx, |host, cx| {
+                if !host.split().0.feed.current(&visit) {
+                    return;
+                }
                 let settled = host.split().0.feed.settled(ticket);
                 if settled {
                     Self::sync_stars(host, cx);
@@ -422,6 +437,7 @@ impl Browser {
             .and_then(|_| b.rooms_token(needs.room_token));
         let id = id.to_owned();
         let started = Instant::now();
+        let visit = b.feed.visit();
         cx.spawn(async move |this, cx| {
             let job = id.clone();
             let result = cx
@@ -430,6 +446,9 @@ impl Browser {
                 .await;
             this.update(cx, |host, cx| {
                 let (b, needs) = host.split();
+                if !b.feed.current(&visit) {
+                    return;
+                }
                 b.take_details(&needs.store.root, id.clone(), result, started.elapsed());
                 if let Some(a) = host.split().0.details.get(&id).cloned() {
                     Browser::load_media(host, &a, cx);

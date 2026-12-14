@@ -137,12 +137,23 @@ private:
     {
         char v[16] = {};
         DWORD n = GetEnvironmentVariableA(ENV, v, sizeof v);
+        std::string from = ENV;
+        std::string built;
         if (!n) {
-            swofty::log("[trackinfo] height tiles off: %s is not set (on, or a number of tiles above 100, turns it on)", ENV);
-            return false;
+            built = ti::from_assets(runtime::config()[ti::kAssetsKey].num(0));
+            if (built.empty()) {
+                swofty::log("[trackinfo] height tiles off: %s is not set (on, or a number of tiles above 100, turns it on) "
+                            "and %s has no %s",
+                            ENV, runtime::config_source().c_str(), ti::kAssetsKey);
+                return false;
+            }
+            from = std::string(ti::kAssetsKey) + " in " + runtime::config_source();
+            swofty::log("[trackinfo] height tiles: %s is not set; %s asks for %s tiles (a track in this profile needs "
+                        "more than the game's %u)",
+                        ENV, from.c_str(), built.c_str(), ti::kStockTiles);
         }
-        choice = ti::choose(n < sizeof v ? v : "?");
-        std::string line = ti::choice_line(choice, ENV);
+        choice = ti::choose(n ? (n < sizeof v ? v : "?") : built.c_str());
+        std::string line = ti::choice_line(choice, from.c_str());
         if (!line.empty())
             swofty::log("%s", line.c_str());
         if (!choice.tiles)

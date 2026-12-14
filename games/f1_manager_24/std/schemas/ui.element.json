@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/ui.element.json",
+  "title": "ui.element record data",
+  "description": "Replaces, overlays or hides a named stock UI element (the record key, an element id from the catalogue, for example race.timing_tower). Only one addon can replace or overlay an element; any number can hide it.",
+  "type": "object",
+  "required": [
+    "mode"
+  ],
+  "properties": {
+    "mode": {
+      "enum": [
+        "replace",
+        "overlay",
+        "hide"
+      ],
+      "description": "replace: the component is drawn in the game's own tree in place of the element, so only while the game shows it. overlay: the stock element is hidden and the component stays mounted at its place for as long as its screen is up, also when the game wouldn't show the element. hide: the element is not drawn"
+    },
+    "component": {
+      "type": "string",
+      "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$",
+      "description": "replace and overlay: the export of the addon's entry module that draws the element"
+    },
+    "props": {
+      "type": "object",
+      "description": "replace and overlay: passed to the component as props.data"
+    },
+    "live": {
+      "type": "boolean",
+      "default": true,
+      "description": "replace and overlay: redraw the component four times a second as the race moves"
+    },
+    "when": {
+      "type": "object",
+      "description": "Applies the record only while one of the addon's own options matches: is (equal to the value) or not (different from it). Applied live as the player changes the option; a ui.element record that switches off brings the stock element back. career (a career type, see the career registry) can be used instead of or with option: the record then applies only while a career of that type is active.",
+      "properties": {
+        "option": {
+          "type": "string",
+          "minLength": 1,
+          "description": "an option key of the same addon"
+        },
+        "is": {
+          "description": "the record applies while the option equals this"
+        },
+        "not": {
+          "description": "the record applies while the option differs from this"
+        },
+        "career": {
+          "description": "a career type that the record applies in: a key of the same addon's career records, a full <addon id>/<key>, or a list of either (any of them). With option, both must hold.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "option"
+          ]
+        },
+        {
+          "required": [
+            "career"
+          ]
+        }
+      ],
+      "if": {
+        "required": [
+          "option"
+        ]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "required": [
+              "is"
+            ]
+          },
+          {
+            "required": [
+              "not"
+            ]
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "is": false,
+          "not": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "if": {
+    "properties": {
+      "mode": {
+        "enum": [
+          "replace",
+          "overlay"
+        ]
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "component"
+    ]
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "mode": "replace",
+      "component": "TimingTower"
+    },
+    {
+      "mode": "overlay",
+      "component": "BroadcastTower",
+      "props": {
+        "rows": 20
+      },
+      "when": {
+        "option": "tower",
+        "is": true
+      }
+    },
+    {
+      "mode": "hide"
+    }
+  ]
+}

@@ -96,17 +96,7 @@ impl Overcooked2 {
     }
 
     fn copy_text(&self) -> String {
-        let Some(copy) = &self.copy else {
-            return "not found".to_owned();
-        };
-        let store = match (copy.store, copy.build_id) {
-            (Some(StoreId::Steam { .. }), Some(build)) => format!(" (Steam build {build})"),
-            (Some(StoreId::Steam { .. }), None) => " (Steam)".to_owned(),
-            (Some(StoreId::Epic { .. }), _) => " (Epic Games Launcher)".to_owned(),
-            (Some(StoreId::EaApp { .. }), _) => " (EA app)".to_owned(),
-            (None, _) => String::new(),
-        };
-        format!("found at {}{store}", copy.dir.display())
+        copy_text(self.copy.as_ref())
     }
 
     /// `overcooked_2/addons.json`: the addons installed and the ones on, in the order the core loads them.
@@ -433,8 +423,23 @@ impl Collector {
     }
 }
 
+/// Where a side game's copy is and which store it came from.
+pub(super) fn copy_text(copy: Option<&Found>) -> String {
+    let Some(copy) = copy else {
+        return "not found".to_owned();
+    };
+    let store = match (copy.store, copy.build_id) {
+        (Some(StoreId::Steam { .. }), Some(build)) => format!(" (Steam build {build})"),
+        (Some(StoreId::Steam { .. }), None) => " (Steam)".to_owned(),
+        (Some(StoreId::Epic { .. }), _) => " (Epic Games Launcher)".to_owned(),
+        (Some(StoreId::EaApp { .. }), _) => " (EA app)".to_owned(),
+        (None, _) => String::new(),
+    };
+    format!("found at {}{store}", copy.dir.display())
+}
+
 /// When the session in `dir` started, from its folder's name.
-fn started(dir: &Path) -> String {
+pub(super) fn started(dir: &Path) -> String {
     let name = file_name(dir);
     readable(name.get(..15).unwrap_or(&name))
 }

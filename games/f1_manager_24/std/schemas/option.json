@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/option.json",
+  "title": "option record data",
+  "description": "An addon option the launcher shows on the addon's page (the record key is the option id), in the same form as an entry of options in swofty.json without id. The player's value, else default, reaches the addon as std.options[key].",
+  "type": "object",
+  "required": [
+    "type",
+    "default"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "toggle",
+        "slider",
+        "choice",
+        "text"
+      ]
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "default": {
+      "description": "a boolean for toggle, a number for slider, one of values for choice, a string for text"
+    },
+    "values": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "min": {
+      "type": "number"
+    },
+    "max": {
+      "type": "number"
+    },
+    "step": {
+      "type": "number"
+    },
+    "hidden": {
+      "type": "boolean",
+      "default": false,
+      "description": "true keeps the option out of the launcher's settings: the addon still reads its value (the default unless set another way)"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "text"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "default": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "choice"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "values"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "toggle"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "default": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "slider"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "default": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "type": "text",
+      "label": "Address",
+      "default": "",
+      "hidden": true
+    },
+    {
+      "type": "toggle",
+      "label": "Show the leader",
+      "default": true
+    },
+    {
+      "type": "choice",
+      "label": "Corner",
+      "values": [
+        {
+          "value": "top-right",
+          "label": "Top right"
+        },
+        "top-left"
+      ],
+      "default": "top-right"
+    },
+    {
+      "type": "slider",
+      "label": "Rows",
+      "min": 5,
+      "max": 22,
+      "step": 1,
+      "default": 20
+    }
+  ]
+}

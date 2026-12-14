@@ -23,6 +23,7 @@ and the same edit. They are not shipped, except Swofty UI.
 | `gamedb/deepkeys.py` | Finds the keys under a game-database row that no catalogue names, by hashing candidate paths from the exe's identifiers, the catalogue and table labels |
 | `ui_catalog.py nodes` | The UI node catalogue (`uicatalog/catalog.json`): every node type, property, command, event, pin and layout binding in the stock `.ui` files, and every scene element type and param in the stock `.idf` scenes. `packages/core` checks UI edits against it |
 | `pack_addon.py` | Packages an addon folder as a `.swoftyaddon`; `native/build.sh` uses it for the addons a release bundles |
+| `f1m-ue/` | F1 Manager 2024 track cook, run on the Windows UE 5.1 cook box: `gen_project.py` (the F1Manager24 project), `editor/import_track.py` and `editor/placeholders.py` (the level from port-export's glb, game assets referenced by path), `cook.ps1` and `run.ps1` (versioned IoStore cook), `iostore.py` (list, subset and check containers), `catalog.py` (the game's meshes, textures and materials with sizes, from its asset registry), `substitutes.py` (picks the game's own mesh for each stock F1 25 asset a track places), `glb.py`, `usmap.py`, `make_test_loop.py`. Tests: `python3 -I tools/tests/test_f1m_ue.py` |
 
 `packages/formats/tests/real_files.rs` runs the comparison:
 

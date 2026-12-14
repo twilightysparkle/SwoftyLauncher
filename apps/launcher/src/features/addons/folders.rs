@@ -16,10 +16,10 @@ use swofty_i18n::{tr, trf, trn};
 
 impl Shell {
     pub(crate) fn toggle_folder(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
-        let mut f = self.library.folders.clone();
+        let mut f = self.lib().folders.clone();
         f.set_collapsed(key, !f.is_collapsed(key));
-        match self.store.save_folders(&f) {
-            Ok(()) => self.library.folders = f,
+        match self.game_store().save_folders(&f) {
+            Ok(()) => self.lib_mut().folders = f,
             Err(e) => {
                 crate::app::app_log::action("save folders").failed(&e);
                 window.notify(Notification::error(e.to_string()), cx)
@@ -29,6 +29,7 @@ impl Shell {
     }
 
     pub(super) fn new_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.game_store();
         let prompt = Prompt {
             title: tr("New folder"),
             description: "Drag addons onto the folder to put them in it. Its addons load together, \
@@ -38,11 +39,11 @@ impl Shell {
             placeholder: tr("Folder name"),
             ok: tr("Make folder"),
             browse: None,
-            action: std::rc::Rc::new(|store, name| {
-                let mut f = store.folders();
+            action: std::rc::Rc::new(move |_, name| {
+                let mut f = target.folders();
                 f.check_name(name, None)?;
                 f.create(name);
-                store.save_folders(&f).map_err(|e| e.to_string())?;
+                target.save_folders(&f).map_err(|e| e.to_string())?;
                 Ok(trf!("Made the folder {name}", name = name))
             }),
         };
@@ -51,12 +52,13 @@ impl Shell {
 
     pub(super) fn rename_folder(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let initial = self
-            .library
+            .lib()
             .folders
             .folder(id)
             .map(|f| f.name.clone())
             .unwrap_or_default();
         let id = id.to_owned();
+        let target = self.game_store();
         let prompt = Prompt {
             title: tr("Rename folder"),
             description: tr("Its addons stay where they are.").to_owned(),
@@ -64,11 +66,11 @@ impl Shell {
             placeholder: tr("Folder name"),
             ok: tr("Rename"),
             browse: None,
-            action: std::rc::Rc::new(move |store, name| {
-                let mut f = store.folders();
+            action: std::rc::Rc::new(move |_, name| {
+                let mut f = target.folders();
                 f.check_name(name, Some(&id))?;
                 f.rename(&id, name);
-                store.save_folders(&f).map_err(|e| e.to_string())?;
+                target.save_folders(&f).map_err(|e| e.to_string())?;
                 Ok(trf!("Renamed the folder to {name}", name = name))
             }),
         };
@@ -77,14 +79,14 @@ impl Shell {
 
     /// Removes a folder of the player's own; its addons go back to their own folders.
     pub(super) fn remove_folder(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let mut f = self.library.folders.clone();
+        let mut f = self.lib().folders.clone();
         f.remove(id);
-        if let Err(e) = self.store.save_folders(&f) {
+        if let Err(e) = self.game_store().save_folders(&f) {
             crate::app::app_log::action("save folders").failed(&e);
             window.notify(Notification::error(e.to_string()), cx);
             return;
         }
-        self.reload(cx);
+        self.reload_lib(cx);
     }
 
     /// A folder's row: click to open or close it, drag it to move its addons. While rows show
@@ -100,10 +102,10 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let name = self.library.folders.name(key);
+        let name = self.lib().folders.name(key);
         let vanilla = self.vanilla();
         let filled = self
-            .library
+            .lib()
             .entries
             .iter()
             .any(|e| matches!(e, Entry::Folder(k, m) if k == key && !m.is_empty()));
@@ -222,7 +224,7 @@ impl Shell {
     fn folder_mark(&self, key: &Key, p: Palette) -> AnyElement {
         let icon = match key {
             Key::Pack(id) => self
-                .library
+                .lib()
                 .folders
                 .pack(id)
                 .and_then(|pack| self.pack_icon(pack.icon.as_deref())),
@@ -267,7 +269,7 @@ impl Shell {
             return None;
         }
         let key = key.clone();
-        let profile = self.library.profile.name.clone();
+        let profile = self.lib().profile.name.clone();
         let shell = cx.entity().downgrade();
         Some(
             Button::new(SharedString::from(format!("folder-menu-{tag}")))
@@ -342,10 +344,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.library.profile.name != profile {
+        if self.lib().profile.name != profile {
             return;
         }
-        let Some(ids) = self.library.entries.iter().find_map(|entry| match entry {
+        let Some(ids) = self.lib().entries.iter().find_map(|entry| match entry {
             Entry::Folder(folder, ids) if folder == key => Some(ids.clone()),
             _ => None,
         }) else {

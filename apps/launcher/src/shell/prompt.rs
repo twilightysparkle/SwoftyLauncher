@@ -64,6 +64,46 @@ impl Shell {
         );
     }
 
+    pub(crate) fn add_game_folder(
+        &mut self,
+        game: swofty_core::game::GameId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let info = game.info();
+        self.prompt(
+            Prompt {
+                title: tr("Add another folder"),
+                description: trf!(
+                    "The folder that contains {exe}. Play uses it once it's added.",
+                    exe = info.exes.first().copied().unwrap_or_default()
+                ),
+                initial: String::new(),
+                placeholder: if cfg!(windows) {
+                    r"C:\Program Files\Epic Games\F1Manager2024"
+                } else {
+                    "/path/to/F1 Manager 2024"
+                },
+                ok: tr("Add and play this copy"),
+                browse: Some(PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some(tr("Use folder").into()),
+                }),
+                action: Rc::new(move |store, value| {
+                    let dir = PathBuf::from(value);
+                    let mut config = store.config();
+                    swofty_core::games::detect::add_folder(&mut config, game.info(), &dir)?;
+                    store.save_config(&config).map_err(|e| e.to_string())?;
+                    Ok(trf!("Added {name}", name = game.info().name))
+                }),
+            },
+            window,
+            cx,
+        );
+    }
+
     pub(crate) fn prompt(&mut self, prompt: Prompt, window: &mut Window, cx: &mut Context<Self>) {
         let input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -127,7 +167,11 @@ impl Shell {
                             shell
                                 .update(cx, |s, cx| {
                                     s.game.rediscover = true;
-                                    s.reload(cx)
+                                    s.rediscover_games(cx);
+                                    s.reload(cx);
+                                    if s.games.side().is_some() {
+                                        s.reload_lib(cx);
+                                    }
                                 })
                                 .ok();
                             window.notify(Notification::success(message), cx);

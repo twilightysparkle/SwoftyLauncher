@@ -1,0 +1,25 @@
+{
+  "records": [
+    {
+      "registry": "menu.page",
+      "key": "room",
+      "data": { "title": "Multiplayer", "component": "MultiplayerPage" }
+    },
+    {
+      "registry": "menu.entry",
+      "key": "open",
+      "data": { "label": "Multiplayer", "opens": "room" }
+    },
+    {
+      "registry": "option",
+      "key": "bridge",
+      "data": {
+        "type": "text",
+        "label": "Bridge address",
+        "description": "The launcher's address for the room's module. Set by the launcher while you are in a room.",
+        "default": "",
+        "hidden": true
+      }
+    }
+  ]
+}

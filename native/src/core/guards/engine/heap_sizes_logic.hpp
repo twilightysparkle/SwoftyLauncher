@@ -48,6 +48,8 @@ constexpr Spec kHeaps[] = {
      "GAME_DEFAULT heap", nullptr},
     {"PARAMETER_STUDIO", Factory::plain, 52 * kMiB, Virtual::on, 0, false, 256, 128, 1024, 1, "SWOFTY_PARAMETER_STUDIO_MB",
      "[heap] ", "PARAMETER_STUDIO heap", "PARAMETER_ST"},
+    {"RACE", Factory::plain, 20 * kMiB, Virtual::on, 0, false, 64, 64, 512, 1, "SWOFTY_RACE_HEAP_MB", "[heap] ", "RACE heap",
+     "RACE"},
 };
 constexpr size_t kHeapCount = sizeof kHeaps / sizeof kHeaps[0];
 
@@ -132,9 +134,15 @@ inline std::string source_text(const Spec &s, Source src)
     return "";
 }
 
+// The factory copies the name into the slots byte by byte and writes a 0 into the slot after its last char; the slots after
+// that keep what the frame held before. A shorter name ends at that 0, so 'RACE' does not read as 'RACE' plus leftovers.
 inline void frame_name(const uint8_t *rsp, char (&out)[kNameLen + 1])
 {
     for (size_t k = 0; k < kNameLen; k++) {
+        if (rsp[kNameSlots[k]] == 0) {
+            out[k] = '\0';
+            return;
+        }
         char ch = static_cast<char>(rsp[kNameSlots[k]]);
         out[k] = ch >= 0x20 && ch < 0x7f ? ch : '?';
     }

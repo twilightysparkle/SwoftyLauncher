@@ -148,7 +148,7 @@ pub fn copy_platform(data: &Path, game: GameId, dir: &Path) -> &'static str {
 /// The ids of the games the usage server takes events for (`KNOWN_GAMES` in its `games.py`); it turns away every
 /// event that names another.
 #[cfg(test)]
-const SERVER_GAMES: [&str; 2] = ["f1_25", "overcooked_2"];
+const SERVER_GAMES: [&str; 3] = ["f1_25", "overcooked_2", "f1_manager_24"];
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Event {

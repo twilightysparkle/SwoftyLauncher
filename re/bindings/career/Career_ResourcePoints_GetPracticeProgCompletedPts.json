@@ -40,11 +40,41 @@
   "made_on_target": "0x143507640",
   "twin": "made on steam-26566308; the target 0x143507640 is KB 0x1435050b0: Career_ResourcePointsAward_ReadSaveData (0x35058a0) and Career_Adjust_RpTeamWallet (0x350aad0) on either side both sit 0x2590 above their KB addresses; the match 0x1418019aa is KB 0x1418001ca: Career_Init_RnDUpgradeRewardPanel (0x1800d50) and Career_Apply_RnDChallengerIconsLayout (0x180bc20) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Career_ResourcePoints_GetPracticeProgCompletedPts",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x1435050b0 matched on Steam 26566308 at 0x143507640;xref:0x1418019ad,0x143507efc,0x143508cd2,0x14350915d,0x143509410",
+   "notes": "gh:Swofty-Developments The context selects team or driver overrides. Builds the completed practice key, reads the indexed 32-bit points and looks up the team with the second argument."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1418019aa",
+    "target": "0x143507640"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "c48f1cd3cf115584d01703432d5709c7cf10cc074f02632153355bf3a4635d3b"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

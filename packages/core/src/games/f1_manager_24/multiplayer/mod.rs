@@ -1,0 +1,881 @@
+//! F1 Manager 2024 multiplayer: rooms whose players share one career. The room client and the shared career's logic
+//! are the signed `mp-f1m-launcher` module, which this launcher downloads, verifies and loads the way it hosts F1
+//! 25's `mp-launcher`; this file loads it, sends it requests and reads its answers. The launcher keeps the save
+//! container, the in-game Multiplayer addon and the game, and answers the module's own requests for them
+//! ([`host`]). Every function here does nothing, or returns the reason, while the module isn't loaded.
+
+mod grant;
+mod host;
+pub mod launch;
+mod session;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+pub use host::ADDON_ID;
+pub use session::{START_GRACE, play_own, play_room_set};
+
+use crate::online::modules::library::{Hooks, Library};
+use crate::online::modules::{self, Kind, Unavailable};
+use crate::online::server::api::Api;
+
+/// The module's name on the server and the ABI this launcher speaks to it.
+pub const MODULE: &str = "mp-f1m-launcher";
+pub const MODULE_ABI: u32 = 1;
+/// The game a room plays, as rooms, careers and the account's multiplayer access name it.
+pub const GAME: &str = "f1_manager_24";
+/// How long a failed load stands for the same sign-in before the server is asked again: [`RETRY_SOON`] for a load
+/// asked for directly, [`RETRY_LATER`] for one started in the background.
+const RETRY_SOON: Duration = Duration::from_secs(30);
+const RETRY_LATER: Duration = Duration::from_secs(15 * 60);
+
+/// One opened module: the launcher's side of it for one data folder.
+pub struct Client {
+    library: Library,
+    window: grant::Window,
+}
+
+enum State {
+    Idle,
+    Loading,
+    Loaded(Arc<Client>),
+    Failed(Failure),
+}
+
+struct Failure {
+    why: Unavailable,
+    at: Instant,
+    token: String,
+}
+
+static STATE: Mutex<State> = Mutex::new(State::Idle);
+static CHANGED: Condvar = Condvar::new();
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The module this process loaded, if it did.
+pub fn loaded() -> Option<Arc<Client>> {
+    match &*lock(&STATE) {
+        State::Loaded(client) => Some(client.clone()),
+        _ => None,
+    }
+}
+
+/// Makes the module ready for the signed-in session `token`: fetched and verified (or the cached copy, or a debug
+/// build's local file), then loaded once for this process with the data folder `data`. A load another thread runs
+/// is waited for; a load that failed less than [`RETRY_SOON`] ago with the same `token` is answered with that
+/// failure.
+pub fn load(data: &Path, token: &str) -> Result<Arc<Client>, Unavailable> {
+    {
+        let mut state = lock(&STATE);
+        loop {
+            match &*state {
+                State::Loaded(client) => return Ok(client.clone()),
+                State::Loading => state = CHANGED.wait(state).unwrap_or_else(|e| e.into_inner()),
+                State::Failed(f) if f.token == token && f.at.elapsed() < RETRY_SOON => {
+                    return Err(f.why.clone());
+                }
+                State::Idle | State::Failed(_) => break,
+            }
+        }
+        *state = State::Loading;
+    }
+    let api = Api::new(token);
+    let opened = modules::ensure(data, &api, MODULE, modules::platform(), MODULE_ABI, &|_| {})
+        .and_then(|module| Client::open(&module, data, api.server()).map_err(Unavailable::from));
+    let mut state = lock(&STATE);
+    let result = match opened {
+        Ok(client) => {
+            let client = Arc::new(client);
+            *state = State::Loaded(client.clone());
+            Ok(client)
+        }
+        Err(why) => {
+            *state = State::Failed(Failure {
+                why: why.clone(),
+                at: Instant::now(),
+                token: token.to_owned(),
+            });
+            Err(why)
+        }
+    };
+    drop(state);
+    CHANGED.notify_all();
+    result
+}
+
+/// Starts [`load`] on its own thread unless the module is loaded, a load is running, or a load with the same
+/// `token` failed less than [`RETRY_LATER`] ago. Returns at once.
+pub fn load_in_background(data: &Path, token: &str) {
+    match &*lock(&STATE) {
+        State::Loaded(_) | State::Loading => return,
+        State::Failed(f) if f.token == token && f.at.elapsed() < RETRY_LATER => return,
+        State::Idle | State::Failed(_) => {}
+    }
+    let (data, token) = (data.to_path_buf(), token.to_owned());
+    std::thread::Builder::new()
+        .name("f1m-mp-module".into())
+        .spawn(move || load(&data, &token).ok())
+        .ok();
+}
+
+/// Settles a room session that ended while the launcher wasn't watching, once the game is closed: the player's own
+/// addons come back on ([`play_own`]), and, while the module is loaded, the room's career goes into its slot and the
+/// player's own autosave comes back.
+pub fn settle(root: &Path) -> Vec<String> {
+    let mut lines = play_own(root, false, crate::catalog::now_secs());
+    let Some(client) = loaded() else {
+        return lines;
+    };
+    let Some(saves) = super::saves::folder() else {
+        return lines;
+    };
+    lines.extend(client.settle(&Here::read(root, &saves, None)));
+    lines
+}
+
+/// What this computer brings to a room, as the module reads it: the game's saves folder and game folder, Steam's
+/// build of the game, the addons on (by id and version) and whether the game runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Here {
+    pub saves: PathBuf,
+    pub game_dir: Option<PathBuf>,
+    pub steam_build: Option<u64>,
+    pub addons: Vec<(String, String)>,
+    /// Every addon installed, on or off, by id and version: what a room session can play with, since it plays with
+    /// exactly the room's addons on.
+    pub installed: Vec<(String, String)>,
+    pub running: bool,
+}
+
+impl Here {
+    /// This computer for the data folder `root`, with the game's saves in `saves` and the copy Play starts in
+    /// `game_dir`.
+    pub fn read(root: &Path, saves: &Path, game_dir: Option<&Path>) -> Self {
+        let steam_build = swofty_addon::game::F1_MANAGER_24
+            .steam_app_id()
+            .and_then(crate::platform::steam::find_app)
+            .and_then(|i| i.build_id);
+        let store = super::addons::Store::new(root);
+        let ids = |list: Vec<super::addons::Stored>| -> Vec<(String, String)> {
+            list.into_iter()
+                .map(|a| (a.manifest.id.clone(), a.manifest.version.to_string()))
+                .filter(|(id, _)| id != ADDON_ID)
+                .collect()
+        };
+        Self {
+            saves: saves.to_path_buf(),
+            game_dir: game_dir.map(Path::to_path_buf),
+            steam_build,
+            addons: ids(store.on()),
+            installed: ids(store.read().0),
+            running: !super::play::running().is_empty(),
+        }
+    }
+}
+
+/// How far a player is with the career, for the room's list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Standing {
+    Host,
+    /// Sent changes the host hasn't taken in yet.
+    Waiting,
+    /// Their last copy was made on the current version.
+    Current,
+    /// Their last copy was made on an older version.
+    Behind,
+    /// Sent nothing yet.
+    #[default]
+    Nothing,
+}
+
+/// A player in the room.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Member {
+    pub user: String,
+    pub name: String,
+    pub host: bool,
+    pub team: Option<i64>,
+    pub team_name: Option<String>,
+    pub standing: Standing,
+}
+
+/// The room this launcher is in, as the page shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Room {
+    pub code: String,
+    pub name: String,
+    /// Whether this player hosts it: their game runs the career.
+    pub host: bool,
+    /// This player's account id.
+    pub user: String,
+    /// The server's id for the career the room plays, once the host has shared it.
+    pub career: Option<String>,
+    /// The room's own save slot.
+    pub slot: Option<PathBuf>,
+    /// The team this player manages, and its name.
+    pub team: Option<i64>,
+    pub team_name: Option<String>,
+    /// The career version this game has.
+    pub version: u64,
+    /// The career's day as last sent or taken.
+    pub day: Option<i64>,
+    pub members: Vec<Member>,
+    /// What the host should know about the career.
+    pub warnings: Vec<String>,
+    /// What the last sync did, in words, and when it ran in Unix seconds.
+    pub status: String,
+    pub at: i64,
+    /// The career's CareerID in its saves, which tells the DB Editor a save of the room's career.
+    pub career_key: Option<String>,
+    /// When the host's DB Editor opened the room's career, in Unix seconds, while it has it open.
+    pub editing: Option<i64>,
+    /// The host's edits this player took, newest last.
+    pub edits: Vec<HostEdit>,
+    /// The module takes the host's DB Editor edits of the room's career (`career.editing`, `career.edited`). A room
+    /// read from an older module doesn't say so, and the DB Editor treats its saves as any other.
+    pub host_edits: bool,
+    /// The room's addons, which its sessions play with; empty from a module that doesn't keep them.
+    pub addons: Vec<AddonAt>,
+    /// The module keeps the room's addon set and takes `room.addons`, `room.addons.update` and the installed addons.
+    /// A room read from an older module doesn't say so, and the launcher leaves room addons and sessions as they were.
+    pub room_addons: bool,
+    /// The module runs live sessions and asks `native.grant` for them while one starts. A room read from a module that
+    /// doesn't say so arms no native capability.
+    pub live: bool,
+    /// The teams no player manages, with the career's names for them. None from an older server or module, or before
+    /// the room knows its players.
+    pub open_seats: Option<Vec<OpenSeat>>,
+}
+
+/// A team in the room's career that no player manages yet.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct OpenSeat {
+    /// The Formula 1 team id, 1 to 10.
+    pub team: i64,
+    pub name: String,
+}
+
+impl Room {
+    /// The addons the room's sessions play with: none from a module that doesn't keep the room's set
+    /// ([`Room::room_addons`]), or in a room from before it did.
+    pub fn played_set(&self) -> &[AddonAt] {
+        match self.room_addons {
+            true => &self.addons,
+            false => &[],
+        }
+    }
+}
+
+/// A version of the room's career the host made in the DB Editor.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HostEdit {
+    pub version: u64,
+    pub at: i64,
+    /// What the host changed, in the DB Editor's words.
+    pub summary: String,
+}
+
+/// What the DB Editor may do with a save, given the room this launcher is in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RoomCareer {
+    /// The save isn't the room's career: the editor works as always.
+    #[default]
+    Not,
+    /// The room's own save on the host's launcher: saving it sends the edit to the players.
+    Host,
+    /// The room's career on a player's launcher: read only, the host edits it.
+    Member,
+    /// Another save of the room's career on the host's launcher: read only, only the room's save reaches the players.
+    Copy,
+}
+
+impl RoomCareer {
+    /// What the editor may do with the save at `path` of the career `key`, while this launcher is in `room`. Nothing
+    /// in a room from a module that doesn't take the host's edits ([`Room::host_edits`]).
+    pub fn of(room: Option<&Room>, key: &str, path: &Path) -> Self {
+        let Some(room) = room.filter(|r| {
+            r.host_edits && (r.career_key.as_deref() == Some(key) || r.slot.as_deref() == Some(path))
+        }) else {
+            return Self::Not;
+        };
+        match (room.host, room.slot.as_deref() == Some(path)) {
+            (false, _) => Self::Member,
+            (true, true) => Self::Host,
+            (true, false) => Self::Copy,
+        }
+    }
+
+    pub fn read_only(self) -> bool {
+        matches!(self, Self::Member | Self::Copy)
+    }
+}
+
+/// An addon by id and version.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddonAt {
+    pub id: String,
+    pub version: String,
+}
+
+/// A room addon this computer doesn't have on at the room's version.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingAddon {
+    pub id: String,
+    pub version: String,
+    /// The version on here, if another one is.
+    pub have: Option<String>,
+}
+
+/// The room's addons next to this computer's, as the module reads them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RoomAddons {
+    /// The room's set: the host's addons.
+    pub addons: Vec<AddonAt>,
+    pub missing: Vec<MissingAddon>,
+    /// The addons on here that the room doesn't play with.
+    pub other: Vec<AddonAt>,
+}
+
+/// One cell a script sets in the room's save: the column `field` of the row `rowid` of `table`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CellSet {
+    pub table: String,
+    pub rowid: i64,
+    pub field: String,
+    pub value: Value,
+}
+
+/// Gets the room addons `missing` into the data folder `root`, each at the room's version from the registry (asked as
+/// `token`, for an addon it shows only to some accounts), for room sessions, which turn them on ([`play_room_set`]).
+/// One installed here at that version is left as it is, and a new one stays off in the player's own profile. Gives a
+/// line for each.
+pub fn get_room_addons(
+    root: &Path,
+    token: Option<&str>,
+    missing: &[MissingAddon],
+) -> Result<Vec<String>, String> {
+    let store = super::addons::Store::new(root);
+    let mut lines = Vec::new();
+    for m in missing {
+        let here = store
+            .read()
+            .0
+            .iter()
+            .any(|a| a.manifest.id == m.id && a.manifest.version.to_string() == m.version);
+        if here {
+            lines.push(format!("{} {} is here already", m.id, m.version));
+            continue;
+        }
+        let was_on = store.on().iter().any(|a| a.manifest.id == m.id);
+        let addon = crate::catalog::fetch_one_as(root, &m.id, token).map_err(|t| match t {
+            crate::catalog::Trouble::Offline(e) | crate::catalog::Trouble::Failed(e) => e,
+        })?;
+        let v = addon
+            .listed()
+            .into_iter()
+            .find(|v| v.version.to_string() == m.version)
+            .ok_or_else(|| format!("the registry has no {} {}", m.id, m.version))?;
+        store
+            .install_listed(root, &addon, v, &|_| {})
+            .map_err(|e| format!("{} {}: {e}", m.id, m.version))?;
+        if !was_on {
+            store
+                .set_enabled(&m.id, false)
+                .map_err(|e| format!("{}: {e}", m.id))?;
+        }
+        lines.push(format!("installed {} {}", m.id, m.version));
+    }
+    Ok(lines)
+}
+
+/// The room's addons `set` the data folder `root` hasn't installed at the room's version, with the version it has.
+pub fn missing_room_addons(root: &Path, set: &[AddonAt]) -> Vec<MissingAddon> {
+    let installed = super::addons::Store::new(root).read().0;
+    set.iter()
+        .filter(|a| {
+            !installed
+                .iter()
+                .any(|i| i.manifest.id == a.id && i.manifest.version.to_string() == a.version)
+        })
+        .map(|a| MissingAddon {
+            id: a.id.clone(),
+            version: a.version.clone(),
+            have: installed
+                .iter()
+                .find(|i| i.manifest.id == a.id)
+                .map(|i| i.manifest.version.to_string()),
+        })
+        .collect()
+}
+
+/// The longest summary of a host's edit the module sends.
+pub const SUMMARY_MAX: usize = 1000;
+/// How many changes a summary names before it counts the rest.
+const SUMMARY_NAMED: usize = 6;
+
+/// What the host changed, for the players: the changes' labels in the order they were made, each once, the first
+/// few named and the rest counted.
+pub fn edit_summary<'a>(labels: impl IntoIterator<Item = &'a str>) -> String {
+    let mut seen: Vec<&str> = Vec::new();
+    for label in labels.into_iter().map(str::trim).filter(|l| !l.is_empty()) {
+        if !seen.contains(&label) {
+            seen.push(label);
+        }
+    }
+    let mut text = seen
+        .iter()
+        .take(SUMMARY_NAMED)
+        .copied()
+        .collect::<Vec<_>>()
+        .join("; ");
+    if seen.len() > SUMMARY_NAMED {
+        text.push_str(&format!("; and {} more", seen.len() - SUMMARY_NAMED));
+    }
+    match text.chars().count() > SUMMARY_MAX {
+        true => text.chars().take(SUMMARY_MAX - 1).chain(['…']).collect(),
+        false => text,
+    }
+}
+
+/// A team on the team pick: free, or managed by another player.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Choice {
+    pub team: i64,
+    pub name: String,
+    pub taken: Option<String>,
+}
+
+/// A room as a player sees it before picking a team.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Look {
+    pub code: String,
+    pub name: String,
+    pub host: String,
+    /// Whether the host has shared the career yet.
+    pub shared: bool,
+    /// The ten teams a player can pick from.
+    pub choices: Vec<Choice>,
+    /// Why this computer can't play the career.
+    pub problems: Vec<String>,
+    /// The module can tell this room's addons before joining (`room.addons` with the code).
+    pub room_addons: bool,
+}
+
+/// A public room in the room list.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Listed {
+    pub code: String,
+    pub name: String,
+    pub host: Option<ListedHost>,
+    pub members: u32,
+    pub max_members: u32,
+    /// The room's players, host first; empty from an older server.
+    pub players: Vec<ListedPlayer>,
+    /// Where the room's career is, as its host's launcher last reported it. None from an older server, or before the
+    /// career is shared.
+    pub career: Option<ListedCareer>,
+}
+
+/// A player of a listed room.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ListedPlayer {
+    pub id: String,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub host: bool,
+    /// The viewer's friend.
+    pub friend: bool,
+    /// The Formula 1 team they manage, once their game has synced.
+    pub team: Option<i64>,
+}
+
+/// A listed room's career: its season, its round of the season and its game day, and how many addons it plays with.
+/// Each is absent when the host's launcher didn't report it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ListedCareer {
+    pub season: Option<i64>,
+    pub round: Option<i64>,
+    pub rounds: Option<i64>,
+    pub day: Option<i64>,
+    pub addon_count: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ListedHost {
+    pub id: String,
+    pub name: String,
+}
+
+/// A shared career the server keeps for this player.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Career {
+    pub career_id: String,
+    /// Whether this player owns it, which lets them host it.
+    pub owned: bool,
+    pub version: u64,
+    pub meta: Value,
+}
+
+/// A refusal from the room server, or no answer at all (`status` 0).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Refusal {
+    pub status: u16,
+    /// The server's code for it, such as `unsupported` or `not_allowed`; empty when it gave none.
+    pub reason: String,
+    pub message: String,
+}
+
+impl Refusal {
+    /// The module couldn't be loaded: refused for this account reads as `not_allowed`, none on the server as
+    /// `unsupported`, and anything else as a passing failure.
+    pub fn of(e: &Unavailable) -> Self {
+        let (reason, message) = match e.kind {
+            Kind::Refused if e.why.trim() == "none published" => (
+                "unsupported",
+                "the server doesn't offer F1 Manager 2024 multiplayer yet".to_owned(),
+            ),
+            Kind::Refused if e.status != 401 => ("not_allowed", e.why.clone()),
+            _ => ("", e.why.clone()),
+        };
+        Self {
+            status: e.status,
+            reason: reason.into(),
+            message,
+        }
+    }
+}
+
+/// The room's live connection.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "state", content = "why", rename_all = "snake_case")]
+pub enum Link {
+    /// In no room.
+    Off,
+    Connecting,
+    Live,
+    /// Lost; tried again shortly.
+    Down(String),
+    /// The room is gone for this player, and only joining or opening it again brings it back.
+    Closed(String),
+}
+
+/// What the room's watcher says now.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Live {
+    /// None while no watcher runs.
+    pub link: Option<Link>,
+    /// Whether each player's launcher is connected to the room, by account id.
+    pub online: BTreeMap<String, bool>,
+    /// A sync is running or asked for.
+    pub busy: bool,
+    /// How many syncs the watcher ran, so a page sees a new one.
+    pub syncs: u64,
+}
+
+/// Which launcher flow a room from a link opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plays {
+    Manager,
+    Other,
+}
+
+/// What a new room plays: a career the server keeps for the player. Rooms are never made from a save: a new career
+/// the game just made goes through [`Client::create_new`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    Career(String),
+}
+
+#[derive(Deserialize)]
+struct Lines {
+    lines: Vec<String>,
+}
+
+impl Client {
+    /// Opens the verified `module` for the data folder `data` and the room server `server`.
+    pub fn open(module: &modules::Module, data: &Path, server: &str) -> Result<Client, String> {
+        let config = json!({
+            "data": data,
+            "server": server,
+            "launcher": crate::updates::release::current_version().to_string(),
+        });
+        let window = grant::Window::default();
+        let held = window.clone();
+        let hooks = Hooks {
+            call: Box::new(move |request| {
+                grant::answer(request, &held, &grant::listed(), crate::catalog::now_secs())
+                    .unwrap_or_else(|| host::answer(request))
+            }),
+            notify: Box::new(|_| {}),
+        };
+        Library::open(module, MODULE_ABI, &config, hooks).map(|library| Client { library, window })
+    }
+
+    fn call(&self, op: &str, args: Value) -> Result<Value, String> {
+        self.library.call(op, args)
+    }
+
+    fn read<T: DeserializeOwned>(&self, op: &str, args: Value) -> Result<T, String> {
+        serde_json::from_value(self.call(op, args)?)
+            .map_err(|e| format!("the answer to `{op}` is not what the launcher reads: {e}"))
+    }
+
+    /// The room this launcher is in, if any.
+    pub fn room(&self) -> Option<Room> {
+        serde_json::from_value(self.call("room", Value::Null).ok()?).ok()
+    }
+
+    /// The public rooms of F1 Manager 2024 for the signed-in session `token`.
+    pub fn rooms(&self, token: &str) -> Result<Vec<Listed>, Refusal> {
+        #[derive(Deserialize)]
+        struct Answer {
+            #[serde(default)]
+            rooms: Vec<Listed>,
+            #[serde(default)]
+            refused: Option<Refusal>,
+        }
+        let answer: Answer = self
+            .read("rooms", json!({ "token": token }))
+            .map_err(|message| Refusal {
+                message,
+                ..Refusal::default()
+            })?;
+        match answer.refused {
+            Some(r) => Err(r),
+            None => Ok(answer.rooms),
+        }
+    }
+
+    /// The careers the server keeps for this player.
+    pub fn careers(&self, token: &str) -> Result<Vec<Career>, String> {
+        self.read("careers", json!({ "token": token }))
+    }
+
+    /// Opens a room that plays the career of `source`, with this player (`user`) as its host, listed when `public`.
+    pub fn create(
+        &self,
+        token: &str,
+        user: &str,
+        here: &Here,
+        source: &Source,
+        public: bool,
+    ) -> Result<Room, String> {
+        let mut args = json!({ "token": token, "user": user, "here": here, "public": public });
+        match source {
+            Source::Career(id) => args["career"] = json!(id),
+        }
+        self.read("create", args)
+    }
+
+    /// Opens a room that plays the new career the game just saved into `slot` (a file in the saves folder), named
+    /// `name` when given, listed when `listed`. The module checks the career is new and marks it multiplayer's.
+    pub fn create_new(
+        &self,
+        token: &str,
+        user: &str,
+        here: &Here,
+        slot: &Path,
+        name: Option<&str>,
+        listed: bool,
+    ) -> Result<Room, String> {
+        let args = json!({
+            "token": token, "user": user, "here": here, "save": slot, "name": name, "listed": listed
+        });
+        self.read("room.create_new", args)
+    }
+
+    /// Joins the room `code` and reads its career's teams for the team pick.
+    pub fn look(&self, token: &str, here: &Here, code: &str) -> Result<Look, String> {
+        self.read("look", json!({ "token": token, "here": here, "code": code }))
+    }
+
+    /// The game of the room `code` from a link that doesn't say it.
+    pub fn plays(&self, token: &str, code: &str) -> Plays {
+        match self.call("plays", json!({ "token": token, "code": code })) {
+            Ok(v) if v == "manager" => Plays::Manager,
+            _ => Plays::Other,
+        }
+    }
+
+    /// Joins the room `code` to manage the team `team`, as the account `user` whose display name is `display`.
+    pub fn join(
+        &self,
+        token: &str,
+        user: &str,
+        display: &str,
+        here: &Here,
+        code: &str,
+        team: i64,
+    ) -> Result<Room, String> {
+        self.read(
+            "join",
+            json!({ "token": token, "user": user, "display": display, "here": here, "code": code, "team": team }),
+        )
+    }
+
+    /// Leaves the room `code` on the server after a look that didn't end in a join.
+    pub fn forget(&self, token: &str, code: &str) -> Result<(), String> {
+        self.call("forget", json!({ "token": token, "code": code }))
+            .map(drop)
+    }
+
+    /// Leaves the room this launcher is in. The career's save stays in its slot.
+    pub fn leave(&self, token: &str) -> Result<(), String> {
+        self.call("leave", json!({ "token": token })).map(drop)
+    }
+
+    /// Opens the room again for its career after it closed, as its host.
+    pub fn reopen(&self, token: &str, here: &Here) -> Result<Room, String> {
+        self.read("reopen", json!({ "token": token, "here": here }))
+    }
+
+    /// Joins the host's new room `code` for the same career after the old room closed.
+    pub fn rejoin(&self, token: &str, here: &Here, code: &str) -> Result<Room, String> {
+        self.read("rejoin", json!({ "token": token, "here": here, "code": code }))
+    }
+
+    /// Starts the room's watcher with the signed-in session `token`, or keeps the one running with it.
+    pub fn live_start(&self, token: &str, here: &Here) -> Result<(), String> {
+        self.call("live.start", json!({ "token": token, "here": here }))
+            .map(drop)
+    }
+
+    /// Stops the room's watcher.
+    pub fn live_stop(&self) {
+        self.call("live.stop", Value::Null).ok();
+    }
+
+    /// What the room's watcher says now.
+    pub fn live(&self) -> Live {
+        self.read("live.state", Value::Null).unwrap_or_default()
+    }
+
+    /// The host's DB Editor opened (`on`) or closed the room's career: players' copies wait while it is open.
+    pub fn career_editing(&self, on: bool) -> Result<Room, String> {
+        self.read("career.editing", json!({ "on": on }))
+    }
+
+    /// The host's DB Editor saved the room's save at `save`, changing what `summary` says: the module sends it to
+    /// the room as the host's edit, which the players take before their next session.
+    pub fn career_edited(
+        &self,
+        token: &str,
+        here: &Here,
+        save: &Path,
+        summary: &str,
+    ) -> Result<Room, String> {
+        self.read(
+            "career.edited",
+            json!({ "token": token, "here": here, "save": save, "summary": summary }),
+        )
+    }
+
+    /// The room's addons next to the ones on here: the room this launcher is in, or with `code` a room looked at and
+    /// not joined yet.
+    pub fn room_addons(&self, token: &str, here: &Here, code: Option<&str>) -> Result<RoomAddons, String> {
+        let mut args = json!({ "token": token, "here": here });
+        if let Some(code) = code {
+            args["code"] = json!(code);
+        }
+        self.read("room.addons", args)
+    }
+
+    /// The host's "Update room addons" between sessions: the addons on in `here` become the room's set, which goes to
+    /// the players with a new version right away. Refused, naming them, for addons the registry doesn't offer.
+    pub fn room_addons_update(&self, token: &str, here: &Here) -> Result<Room, String> {
+        self.read("room.addons.update", json!({ "token": token, "here": here }))
+    }
+
+    /// The DB Editor's save of the room's career for a script: sets the cells `set` in the room's save at `save` on
+    /// the host's launcher, writes it after a backup and sends it to the room as the host's edit, with `summary` or
+    /// the cells set as its summary.
+    pub fn career_edit(
+        &self,
+        token: &str,
+        here: &Here,
+        save: &Path,
+        set: &[CellSet],
+        summary: Option<&str>,
+    ) -> Result<Room, String> {
+        self.read(
+            "career.edit",
+            json!({ "token": token, "here": here, "save": save, "set": set, "summary": summary }),
+        )
+    }
+
+    /// Sets what the game does at its main menu when the launcher starts it for the room: load the room's slot, or
+    /// run New Career for the room and save it into a new slot. Set it after the room is open and before
+    /// [`Client::session_start`]; it replaces an earlier intent and forgets its outcome.
+    pub fn set_launch_intent(&self, intent: &launch::LaunchIntent) -> Result<(), String> {
+        self.call("launch.set", json!({ "intent": intent })).map(drop)
+    }
+
+    /// How the game's launch went: poll it while the game runs. `Created { slot }` is the launcher's cue to hand the
+    /// slot to the module (`room.create_new`).
+    pub fn launch_outcome(&self) -> Result<launch::LaunchOutcome, String> {
+        self.read("launch.outcome", Value::Null)
+    }
+
+    /// Forgets the launch intent and its outcome.
+    pub fn clear_launch_intent(&self) -> Result<(), String> {
+        self.call("launch.clear", Value::Null).map(drop)
+    }
+
+    /// Asks the room's watcher for a sync now.
+    pub fn want(&self) -> Result<(), String> {
+        self.call("live.want", Value::Null).map(drop)
+    }
+
+    /// Gets the room ready before the launcher starts the game for it in the copy `game_dir`: the room's save synced
+    /// and in the list the game reads at start, the player's own autosave kept aside, and the in-game page's bridge.
+    /// From here to [`Client::session_exited`], a module that runs live sessions may ask `native.grant` for the room.
+    /// Gives a line for anything that went wrong.
+    pub fn session_start(&self, game_dir: &Path) -> Vec<String> {
+        self.window
+            .open(grant::Opened::of(self.room().as_ref(), game_dir));
+        self.read::<Lines>("session.start", Value::Null)
+            .map_or_else(|e| vec![e], |a| a.lines)
+    }
+
+    /// After the game the launcher started for the room closed, or a start that didn't start it: the bridge stops,
+    /// the career's newest save goes into the room's slot and is synced, and the player's own autosave comes back.
+    pub fn session_exited(&self) -> Vec<String> {
+        let mut lines = self
+            .read::<Lines>("session.exited", Value::Null)
+            .map_or_else(|e| vec![e], |a| a.lines);
+        lines.extend(self.window.end());
+        lines
+    }
+
+    /// Settles a room session that ended while no launcher watched, once the game is closed.
+    pub fn settle(&self, here: &Here) -> Vec<String> {
+        self.read::<Lines>("settle", json!({ "here": here }))
+            .map_or_else(|e| vec![e], |a| a.lines)
+    }
+}

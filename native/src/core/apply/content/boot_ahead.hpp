@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/apply/content/room_scenarios.hpp"
+
 #include "core/apply/content/boot.hpp"
 #include "core/apply/ids.hpp"
 
@@ -101,8 +103,33 @@ inline StatIds boot_stat_ids(ids::Store &ids, const std::string &day, LogLine lo
     };
 }
 
+inline StatIds expansion_ids(registry::Store &st, ids::Store &ids, const std::string &day, const LogLine &log,
+                             const std::map<std::string, PoolScan> &scans, bool race)
+{
+    StatIds stat = boot_stat_ids(ids, day, log);
+    auto scan = scans.find(SCENARIO_IDS);
+    if (!race || scan == scans.end() || !scan->second.holes.empty())
+        return stat;
+    std::map<std::string, Value> keep;
+    auto pieces = composed_pieces(st, own_lookup(st, keep));
+    ScenarioIds active;
+    for (const auto &record : stat_records(st))
+        if (record.registry == SCENARIO_IDS && !pieces.packages.count(record.id))
+            active[record.id] = stat(record.registry, record.id, record.stat_id);
+    auto changes = room_scenarios(active, scan->second.lo, scan->second.hi);
+    for (auto &[key, id] : changes)
+        log("[registry] race room scenario " + key + ": " + std::to_string(active.at(key)) + " -> " + std::to_string(id));
+    return [stat, changes = std::move(changes)](const std::string &reg, const std::string &key, int64_t pin) {
+        if (reg == SCENARIO_IDS)
+            if (auto it = changes.find(key); it != changes.end())
+                return it->second;
+        return stat(reg, key, pin);
+    };
+}
+
 // What the boot expansion made ahead read and made.
 struct Ahead {
+    bool race_room = false;
     uint64_t store_generation = 0, ids_generation = 0;
     bool box_worlds = false, own_worlds = false;
     box_world::WorldTracks world_tracks;
@@ -128,8 +155,8 @@ inline void boot_ahead(registry::Store &st, const ids::Store &live, rows::Base b
     a.boot->world_tracks = a.world_tracks;
     a.boot->owned_content = a.owned_content;
     LogLine hold = [&a](const std::string &line) { a.logs.push_back(line); };
-    boot_ids(st, *a.ids, base, a.day, a.box_worlds, a.lines, hold);
-    expand(st, *a.boot, boot_stat_ids(*a.ids, a.day, hold));
+    auto scans = boot_ids(st, *a.ids, base, a.day, a.box_worlds, a.lines, hold);
+    expand(st, *a.boot, expansion_ids(st, *a.ids, a.day, hold, scans, a.race_room));
 }
 
 // What the boot sees when it would adopt the expansion made ahead.

@@ -13,7 +13,7 @@ mod needs;
 mod options;
 mod page;
 mod panel;
-mod panel_fit;
+pub(crate) mod panel_fit;
 mod problems;
 mod row;
 mod select;

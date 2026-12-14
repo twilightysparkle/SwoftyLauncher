@@ -39,7 +39,7 @@
 // Every construct passes through the wrap below, which records the system pointer (the game
 // constructs messages from boot on, the online-services wait box first). Requests queue from any
 // thread and are shown from the flow tick.
-// The wrap offers every message to the session plugin first (runtime::session_host_message). One the plugin
+// The game keeps online service errors. For other messages (runtime::session_host_message), one the plugin
 // takes is not queued: the caller gets an empty handle, which the handle setter and release accept, and the
 // plugin answers the response callback.
 //

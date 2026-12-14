@@ -440,11 +440,11 @@ A key from `postfx_toggle` logs and shows a toast:
 [postfx] PolyphoniX Native's passes are off (its key F8)
 ```
 
-A pass is turned off when its pipeline cannot be made, or when its average GPU time over 120 frames stays above `budget_ms` three times in a row. The core measures each pass's GPU time.
+The core measures each pass over 120 frames. If the average GPU time exceeds `budget_ms` for three consecutive samples, or a pipeline cannot be created, the core disables the entire effect instance. This keeps later passes from reading a frozen frame. Other instances keep running. A standalone legacy pass switches off individually.
 
 ```text
 [postfx] Vignette Pass's pass vignette is off: its pipeline could not be made (0x80070057)
-[postfx] Vignette Pass's pass vignette is off: it took 2.410 ms of GPU time a frame, over its 1.50 ms budget
+[postfx] Vignette Pass's pass vignette exceeded its 1.50 ms budget at 2.410 ms per frame, disabling the pass
 ```
 
 Switches:
@@ -481,6 +481,16 @@ SWOFTY_POSTFX_BURST_DUMP=C:\frames
 ```text
 [postfx] SWOFTY_POSTFX=0; every pass is off
 ```
+
+### Skipping a pass without native data
+
+Set `"requires_data": true` on a pass that only draws when it has bytes from its addon's
+native code. The core skips the pass until `set_data` supplies a non-empty payload.
+The next frame after `clear_data` skips it again. Camera filters, options and the GPU
+budget still apply. Passes without this option still run with an empty payload.
+
+A skipped pass does not update its output texture. Gate any consumer that needs fresh
+output from that pass, or handle the skipped output explicitly.
 
 ### Replacing stock lens droplets
 

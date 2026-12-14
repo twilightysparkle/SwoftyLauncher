@@ -1,17 +1,27 @@
 """Renders the Swofty logo intro that replaces F1 25's EA SPORTS startup video
-(videos/cm_f1_sting.bk2): 1920x1080, 30 fps, 6 s.
+(videos/cm_f1_sting.bk2) and F1 Manager 2024's title sequence: 1920x1080, 30 fps, 6 s.
 
 The logo is apps/launcher/assets/icon.svg rendered to a 2048 px PNG with a transparent
 background (any SVG renderer; Edge or Chrome headless works:
   msedge --headless=new --default-background-color=00000000 --window-size=2048,2048 --screenshot=logo.png logo.html).
 The glow is composited in float with fresh dither and light grain per frame, so it shows no
-rings after the Bink encode. The sound is a low swell and a soft pad, with no chime or ping.
---voice mixes an optional voice line (any mono or stereo WAV) in over it; the shipped video has none.
+rings after the encode. The sound is a low swell and a soft pad, with no chime or ping.
+--voice mixes an optional voice line (any mono or stereo WAV) in over it; the shipped videos have none.
+The wordmark is Segoe UI Bold (--font names another copy of segoeuib.ttf off Windows).
 
-  python make_intro.py --logo logo.png [--voice voice.wav] [--out DIR] [--ffmpeg ffmpeg]
-  -> DIR/swofty_intro.mp4 (+ .wav and two stills)
-  radvideo64 binkc DIR/swofty_intro.mp4 ../cm_f1_sting.bk2 /O /#
-(RAD Video Tools; binkc writes Bink 2, the format the game's own video uses.)
+  python make_intro.py --logo logo.png [--format mp4 f1m f1m-webm] [--voice voice.wav] [--out DIR]
+  -> DIR/swofty_intro.wav, one video per --format and two stills
+
+--format (one or both; the frames are drawn once and fed to each encoder):
+  mp4   DIR/swofty_intro.mp4, H.264 CRF 12 + AAC, the source for F1 25's Bink 2 video:
+          radvideo64 binkc DIR/swofty_intro.mp4 ../cm_f1_sting.bk2 /O /#
+        (RAD Video Tools; binkc writes Bink 2, the format the game's own video uses.)
+  f1m   DIR/startup.mp4, H.264 High + AAC 48 kHz stereo, faststart, about 5 MB: F1 Manager 2024 plays
+        its movies as MP4 through Windows Media Foundation, and this one is the core's `startup` movie
+        (games/f1_manager_24/startup_intro/startup.mp4).
+  f1m-webm  DIR/startup.webm, VP9 CRF 4 + Opus 48 kHz stereo, about 5 MB: the same movie for F1 Manager
+        2024 under Proton, which shows a test pattern in place of an H.264 video it has no transcode of
+        and decodes VP9 itself (games/f1_manager_24/startup_intro/startup.webm).
 """
 import argparse, os, subprocess, wave
 import numpy as np
@@ -28,6 +38,17 @@ BG = np.array([14, 14, 20], np.float32)
 PURPLE = np.array([0x71, 0x68, 0xAF], np.float32)   # icon.svg fill
 LOGO_PX = 540
 T_LOGO, T_WORD, T_OUT = 0.3, 1.2, 4.9
+FORMATS = {
+    "mp4": ("swofty_intro.mp4", ["-c:v", "libx264", "-crf", "12", "-tune", "grain", "-pix_fmt", "yuv420p",
+                                 "-c:a", "aac", "-b:a", "192k"]),
+    "f1m": ("startup.mp4", ["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14",
+                            "-tune", "grain", "-pix_fmt", "yuv420p", "-color_primaries", "bt709",
+                            "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart",
+                            "-c:a", "aac", "-b:a", "160k", "-ar", str(SR), "-ac", "2"]),
+    "f1m-webm": ("startup.webm", ["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-crf", "4", "-b:v", "0",
+                                  "-deadline", "good", "-cpu-used", "2", "-row-mt", "1", "-tile-columns", "2",
+                                  "-c:a", "libopus", "-b:a", "160k", "-ar", str(SR), "-ac", "2"]),
+}
 
 
 def smooth(t):
@@ -40,8 +61,8 @@ def load_logo(path):
     return im.crop(im.getbbox())
 
 
-def wordmark():
-    font = ImageFont.truetype(FONT, 92)
+def wordmark(font_path):
+    font = ImageFont.truetype(font_path, 92)
     tmp = Image.new("RGBA", (1400, 160), (0, 0, 0, 0))
     d = ImageDraw.Draw(tmp)
     x = 0
@@ -57,8 +78,8 @@ def over(fr, rgba, x0, y0, a):
     fr[y0:y0 + h, x0:x0 + w] = fr[y0:y0 + h, x0:x0 + w] * (1 - al) + rgba[..., :3] * 255 * al
 
 
-def render(pipe, logo_src):
-    wm = wordmark()
+def render(pipes, logo_src, font_path):
+    wm = wordmark(font_path)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     cy = H / 2 - 90
     r2 = ((xx - W / 2) / 1.0) ** 2 + ((yy - cy) / 1.15) ** 2
@@ -89,7 +110,9 @@ def render(pipe, logo_src):
         # triangular dither + light grain against banding (also survives Bink better)
         n = rng.random((H, W, 1), np.float32) + rng.random((H, W, 1), np.float32) - 1.0
         fr += n * 1.6
-        pipe.write(np.clip(fr + 0.5, 0, 255).astype(np.uint8).tobytes())
+        frame = np.clip(fr + 0.5, 0, 255).astype(np.uint8).tobytes()
+        for pipe in pipes:
+            pipe.write(frame)
 
 
 def load_voice(path):
@@ -139,6 +162,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--logo", required=True)
     ap.add_argument("--voice")
+    ap.add_argument("--font", default=FONT)
+    ap.add_argument("--format", nargs="+", choices=sorted(FORMATS), default=["mp4"])
     ap.add_argument("--ffmpeg", default=DEF_FF)
     ap.add_argument("--shot", type=float, nargs="*", default=[2.1, 3.0])
     ap.add_argument("--out", default=OUT)
@@ -146,19 +171,24 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     wav = os.path.join(a.out, "swofty_intro.wav"); audio(wav, a.voice)
     logo = load_logo(a.logo)
-    mp4 = os.path.join(a.out, "swofty_intro.mp4")
-    p = subprocess.Popen([a.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                          "-i", wav, "-c:v", "libx264", "-crf", "12", "-tune", "grain", "-pix_fmt", "yuv420p",
-                          "-c:a", "aac", "-b:a", "192k", "-shortest", mp4], stdin=subprocess.PIPE)
-    render(p.stdin, logo)
-    p.stdin.close()
-    if p.wait():
+    outs, procs = [], []
+    for f in dict.fromkeys(a.format):
+        name, codec = FORMATS[f]
+        out = os.path.join(a.out, name)
+        outs.append(out)
+        procs.append(subprocess.Popen([a.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                                       "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
+                                       "-i", "-", "-i", wav, *codec, "-shortest", out], stdin=subprocess.PIPE))
+    render([p.stdin for p in procs], logo, a.font)
+    for p in procs:
+        p.stdin.close()
+    if any(p.wait() for p in procs):
         raise SystemExit("ffmpeg failed")
     for s in a.shot:
-        subprocess.run([a.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", str(s), "-i", mp4,
+        subprocess.run([a.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", str(s), "-i", outs[0],
                         "-frames:v", "1", os.path.join(a.out, f"shot_{s:.1f}s.png")], check=True)
-    print("OK", mp4)
+    for out in outs:
+        print("OK", out, os.path.getsize(out))
 
 
 if __name__ == "__main__":

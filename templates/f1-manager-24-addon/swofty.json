@@ -1,0 +1,16 @@
+{
+  "id": "example.weekend-box",
+  "name": "Weekend Box",
+  "version": "0.1.0",
+  "author": "Your Name",
+  "description": "A starting point for an F1 Manager 2024 addon on Swofty Std: its own lap counter, with the race leader, in place of the game's in the race and the sprint.",
+  "license": "MIT",
+  "kind": [
+    "ui"
+  ],
+  "compat": {
+    "game": "f1_manager_24",
+    "std": "^1"
+  },
+  "entry": "swofty/addons/example.weekend-box/main.js"
+}

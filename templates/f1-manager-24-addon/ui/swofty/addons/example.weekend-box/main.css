@@ -1,0 +1,26 @@
+.weekend-box {
+    display: flex;
+    flex-direction: column;
+    padding: 1.2vh 1.6vh;
+    background-color: rgba(14, 16, 24, 0.86);
+    border-left: 0.4vh solid #e10600;
+    font-family: F1Font, sans-serif;
+    color: #f7f4f1;
+}
+
+.weekend-box-session {
+    font-size: 1.4vh;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.weekend-box-lap {
+    font-size: 2.2vh;
+}
+
+.weekend-box-leader {
+    font-size: 1.6vh;
+    padding-left: 0.8vh;
+    border-left: 0.4vh solid transparent;
+    color: rgba(255, 255, 255, 0.8);
+}

@@ -42,11 +42,41 @@
   "made_on_target": "0x1434bfec9",
   "twin": "made on steam-26566308; the target 0x1434bfec9 is KB 0x1434bd949: Game_PitLane_HoldInPitBox (0x34bfdd0) and Game_PitLane_ApplyPitstopTyres (0x34c02e0) on either side both sit 0x2580 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "global",
+   "item": "site_Game_PitLane_HoldSafetyCarPose",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:independent Steam 26566308 instruction and data-flow review 0x1434bfdd0 at 0x1434bfec9;xref:0x1434bfe79",
+   "notes": "gh:Swofty-Developments The hold fallback and cached axis and position loads converge on the manager flag read with the pose vectors live."
+  }
+ ],
  "proofs": [
   {
    "by": "UnorthodoxStoneND",
    "date": "2026-12-01",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1434bfec1",
+    "target": "0x1434bfec9"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "f84a756bc0acbfe142fef264797b9533e352a029385cdb5d1ce676566bed39ec"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

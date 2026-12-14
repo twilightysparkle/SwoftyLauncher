@@ -77,6 +77,7 @@ impl Browser {
             return;
         }
         let dir = media_dir(&needs.store.root);
+        let visit = b.feed.visit();
         cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_executor()
@@ -87,6 +88,9 @@ impl Browser {
                 })
                 .await;
             this.update(cx, |host, cx| {
+                if !host.split().0.feed.current(&visit) {
+                    return;
+                }
                 host.split().0.media.extend(loaded);
                 cx.notify();
             })

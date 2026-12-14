@@ -128,6 +128,7 @@ impl Pipeline<'_, '_> {
             self.add_tracks(&mut db.db, fitted, &ui_lists, &mut row_ids)
         })?;
         let tracked = db.added_keys();
+        let lengths = crate::activation::limits::track_lengths(&db.db);
         let track_changes = match fitted.is_empty() {
             true => Vec::new(),
             false => crate::tracks::changed_records(&db.db, &db.shipped_db),
@@ -153,7 +154,7 @@ impl Pipeline<'_, '_> {
             self.write_database(db, staged, &recorded.row_adders, inputs.room_asked)
         })?;
         crate::diagnostics::phases::time_part("build.database.place", || {
-            self.place_tracks(fitted, &worlds, &recorded.ai_teams, grid)
+            self.place_tracks(fitted, &worlds, &recorded.ai_teams, grid, &lengths)
         })?;
         Ok(edits)
     }
@@ -430,6 +431,9 @@ impl Pipeline<'_, '_> {
             c.quiet = c.addon == CORE_ID;
         }
         let row_adders = crate::stdlib::room::row_adders(copies.iter().map(|c| c.addon.as_str()), CORE_ID);
+        built
+            .warnings
+            .extend(season_limits(&db.db, &db.shipped_db, &copies, planner, run));
         built.row_ids = added_row_ids(&db.db, &copies);
         let ai_teams = ai_teams(
             &db.db,
@@ -545,6 +549,40 @@ impl Pipeline<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// The warnings of the engine limits all of the profile's addons' rows together break: entrant lists per setup
+/// mode, upgrade types per R&D table and track layers. A row's addon is the one whose `add-row` op added it, else
+/// the last to write its `_metadata_`.
+fn season_limits(
+    db: &Gvdb,
+    shipped: &Gvdb,
+    copies: &[crate::dbedit::deps::Copy],
+    planner: &crate::planner::Planner<'_>,
+    run: Run,
+) -> Vec<String> {
+    use crate::game_db::season_limits::{setup_mode_lists, track_layers, upgrade_types};
+    let added: HashMap<u64, &str> = copies
+        .iter()
+        .map(|c| {
+            (
+                swofty_formats::hash::fnv1a64(format!("{}._metadata_", c.row)),
+                c.addon.as_str(),
+            )
+        })
+        .collect();
+    let owner = |key: u64| {
+        added
+            .get(&key)
+            .copied()
+            .or_else(|| planner.record_writer(key))
+            .map(str::to_owned)
+    };
+    let name = |id: &str| run.name(id);
+    let mut out = setup_mode_lists(db, shipped, &owner, &name);
+    out.extend(upgrade_types(db, shipped, &owner, &name));
+    out.extend(track_layers(db, &owner, &name));
+    out
 }
 
 // Each addon's added rows of top-level tables with a stat id, as `<table>.<row>/<label>` to its id.

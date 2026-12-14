@@ -271,6 +271,7 @@ fn presence_reports_rooms_careers_the_game_and_the_launcher() {
     let room = RoomNow {
         code: "F1-ABC123".into(),
         coop: false,
+        shared_career: false,
         members: 6,
         seats: 10,
     };
@@ -331,6 +332,7 @@ fn presence_names_another_game_while_it_runs_and_the_shown_game_while_nothing_do
     let room = RoomNow {
         code: "F1-ABC123".into(),
         coop: false,
+        shared_career: false,
         members: 2,
         seats: 8,
     };
@@ -409,6 +411,81 @@ fn the_rail_puts_friends_playing_the_shown_game_first() {
     }
     let (playing, _) = d.by_game(GameId::Overcooked2);
     assert_eq!(names(playing), ["Priya"], "invisible is offline");
+}
+
+#[test]
+fn an_f1_manager_room_is_a_shared_career_wherever_it_shows_and_f1_25_stays_as_it_was() {
+    use swofty_core::social::RoomRef;
+    let f1m = RoomNow {
+        code: "F1-MGR001".into(),
+        coop: false,
+        shared_career: true,
+        members: 3,
+        seats: 10,
+    };
+    for playing in [None, Some(GameId::F1Manager24), Some(GameId::F1_25)] {
+        let r = presence::activity(playing, false, Some(&f1m), GameId::F1_25);
+        assert_eq!(
+            (r.kind, r.text.as_str(), r.room_code.as_deref(), r.game.as_deref()),
+            (
+                ActivityKind::Room,
+                "F1 Manager 2024 · shared career",
+                Some("F1-MGR001"),
+                Some("f1_manager_24")
+            )
+        );
+    }
+
+    let room = |mode: &str, game: Option<&str>| RoomRef {
+        code: Some("F1-MGR001".into()),
+        mode: mode.into(),
+        game: game.map(str::to_owned),
+        joinable: true,
+        ..RoomRef::default()
+    };
+    let mut user = UserCard {
+        presence: Some(Presence {
+            status: Status::Online,
+            activity: Some(Activity {
+                kind: ActivityKind::Room,
+                text: "In a race room · 3/10".into(),
+                room: Some(room("shared_career", Some("f1_manager_24"))),
+                game: Some("f1_manager_24".into()),
+            }),
+            since: NOW,
+        }),
+        ..UserCard::default()
+    };
+    assert_eq!(format::status_line(&user, NOW), "F1 Manager 2024 · shared career");
+    user.presence.as_mut().unwrap().activity.as_mut().unwrap().room = Some(room("race", None));
+    assert_eq!(format::status_line(&user, NOW), "In a race room · 3/10");
+
+    let prefs = SocialPopups::default();
+    let mut invite = mock::notifications(NOW).items.remove(0);
+    invite.data["room"] =
+        serde_json::json!({ "code": "F1-MGR001", "mode": "shared_career", "game": "f1_manager_24" });
+    let shown = popup_for(&Arrived::Notification(invite), &prefs, false, None).unwrap();
+    assert_eq!(shown.body, "Invited you to F1 Manager 2024 · shared career");
+
+    let now = NOW * 1000;
+    let mut p = played("a", now - 30 * 1000, "Paddock");
+    p.kind = PlayedKind::SharedCareer;
+    p.game = Some("f1_manager_24".into());
+    assert_eq!(
+        recent::played_line(&p, now, 12 * 3600),
+        "F1 Manager 2024 · shared career in Paddock · just now"
+    );
+    p.room_name.clear();
+    assert_eq!(
+        recent::played_line(&p, now, 12 * 3600),
+        "F1 Manager 2024 · shared career · just now"
+    );
+    p.kind = PlayedKind::Race;
+    p.game = None;
+    assert_eq!(
+        recent::played_line(&p, now, 12 * 3600),
+        "Raced together · just now"
+    );
 }
 
 #[test]
@@ -697,5 +774,45 @@ fn bans_and_mutes_say_when_they_end_on_this_clock() {
     assert_eq!(
         banned_line(&unsaid, NOW, offset),
         "Friends, messages and invites are off while it lasts."
+    );
+}
+
+#[test]
+fn an_invite_that_waited_for_the_addon_browser_never_starts_the_game() {
+    use super::invite::{InvitePlay, Start, invite_play, invite_prompt, invite_start};
+    use crate::shell::games::SideState;
+    assert_eq!(invite_play(false), InvitePlay::Play);
+    assert_eq!(invite_play(true), InvitePlay::Prompt);
+    let states = [
+        None,
+        Some(SideState::Ready),
+        Some(SideState::Running),
+        Some(SideState::Starting),
+        Some(SideState::Stopping),
+        Some(SideState::Detecting),
+        Some(SideState::NotFound),
+        Some(SideState::NoCore),
+    ];
+    for side in states {
+        for f1_25_ready in [false, true] {
+            assert_eq!(
+                invite_start(invite_play(true), side, f1_25_ready),
+                None,
+                "{side:?} {f1_25_ready}: neither play nor play_side after a wait"
+            );
+        }
+    }
+    assert_eq!(
+        invite_start(InvitePlay::Play, Some(SideState::Ready), false),
+        Some(Start::Side)
+    );
+    assert_eq!(invite_start(InvitePlay::Play, None, true), Some(Start::F1_25));
+    assert_eq!(
+        invite_start(InvitePlay::Play, Some(SideState::NotFound), true),
+        None
+    );
+    assert_eq!(
+        invite_prompt("Priya"),
+        "Priya invited you: press Play when you're ready"
     );
 }

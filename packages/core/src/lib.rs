@@ -7,6 +7,7 @@ pub mod data;
 pub mod diagnostics;
 pub mod game_folder;
 pub mod games;
+pub mod home;
 pub mod install;
 pub mod online;
 pub mod platform;

@@ -1,0 +1,328 @@
+.SwoftyPicker_root {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    align-items: center;
+    justify-content: flex-start;
+    pointer-events: auto;
+}
+
+.SwoftyPicker_artBackground {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0;
+    transition: opacity 0.4s ease-out;
+}
+
+.SwoftyPicker_artBackground.show {
+    opacity: 0.25;
+}
+
+.SwoftyPicker_content {
+    position: relative;
+    width: 102.2222222222rem;
+    height: 60rem;
+    display: flex;
+    flex-direction: column;
+    padding-top: 7.2222222222rem;
+    align-items: center;
+}
+
+.SwoftyPicker_cards {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    width: 100%;
+    height: 30rem;
+}
+
+.SwoftyPicker_cardSlot {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 24rem;
+}
+
+.SwoftyPicker_cardSlot + .SwoftyPicker_cardSlot {
+    margin-left: 1.1111111111rem;
+}
+
+.SwoftyPicker_card {
+    flex: 1;
+    width: auto;
+    height: auto;
+}
+
+.SwoftyPicker_year {
+    position: absolute;
+    left: 1rem;
+    top: 0.7rem;
+    font-family: DisplayFont;
+    font-size: 2.2rem;
+    color: var(--whiteColor);
+    opacity: 0.85;
+    filter: drop-shadow(0px 2px 0px rgba(var(--blackColor-triplet), 0.5));
+}
+
+.SwoftyPicker_info {
+    align-self: stretch;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    height: 13rem;
+    overflow: hidden;
+    margin-top: 1.6rem;
+    padding: 1.1rem 1.4rem 1.1rem 1.8rem;
+    border-radius: 0.5555555556rem;
+    background-color: rgba(var(--blackColor-triplet), 0.55);
+}
+
+.SwoftyPicker_infoMain {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 62rem;
+    overflow: hidden;
+}
+
+.SwoftyPicker_infoMain .ScenarioDLCSelection_focusInfoTitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.SwoftyPicker_tagline {
+    font-family: DisplayFont;
+    font-size: 1.7rem;
+    color: var(--whiteColor);
+    margin-top: 0.3rem;
+    margin-bottom: 0.4rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.SwoftyPicker_description {
+    line-height: 1.5rem;
+    max-height: 4.5rem;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
+}
+
+.SwoftyPicker_facts {
+    display: flex;
+    flex-direction: row;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    margin-left: 1.6rem;
+}
+
+.SwoftyPicker_fact {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    min-width: 8rem;
+    margin-left: 1.6rem;
+    padding-left: 0.8rem;
+    border-left: 0.1111111111rem solid rgba(var(--whiteColor-triplet), 0.3);
+}
+
+.SwoftyPicker_factLabel {
+    font-size: var(--fontSize16);
+    color: var(--whiteColor);
+    opacity: 0.5;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.SwoftyPicker_factValue {
+    font-family: DisplayFont;
+    font-size: 1.7rem;
+    color: var(--whiteColor);
+    white-space: nowrap;
+}
+
+.SwoftyPicker_facts.compact .SwoftyPicker_fact {
+    margin-left: 1.1rem;
+    min-width: 5rem;
+}
+
+.SwoftyPicker_facts.compact .SwoftyPicker_factLabel {
+    font-size: var(--fontSize14);
+}
+
+.SwoftyPicker_facts.compact .SwoftyPicker_factValue {
+    font-size: 1.25rem;
+}
+
+.SwoftyTeams_root .TeamSelectMenu_infoContent {
+    height: 38.8888888889rem;
+}
+
+.SwoftyTeams_panel {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 0.5555555556rem;
+    background-color: rgba(var(--blackColor-triplet), 0.55);
+}
+
+.SwoftyTeams_panelWash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    opacity: 0.5;
+}
+
+.SwoftyTeams_emblem {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34rem;
+    height: 100%;
+}
+
+.SwoftyTeams_text {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    padding-right: 3rem;
+}
+
+.SwoftyTeams_season {
+    font-size: var(--fontSize18);
+    color: var(--whiteColor);
+    opacity: 0.5;
+    text-transform: uppercase;
+}
+
+.SwoftyTeams_name {
+    font-family: DisplayFont;
+    font-size: 3rem;
+    color: var(--whiteColor);
+    text-transform: uppercase;
+}
+
+.SwoftyTeams_accent {
+    width: 8rem;
+    height: 0.3333333333rem;
+    margin-top: 0.6rem;
+    margin-bottom: 2.4rem;
+}
+
+.SwoftyTeams_driversTitle {
+    font-size: var(--fontSize18);
+    color: var(--whiteColor);
+    opacity: 0.5;
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+}
+
+.SwoftyTeams_driver {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.SwoftyTeams_driverNumber {
+    width: 2.4rem;
+    font-family: DisplayFont;
+    font-size: 1.7rem;
+    color: var(--whiteColor);
+    opacity: 0.4;
+}
+
+.SwoftyTeams_driverName {
+    font-family: DisplayFont;
+    font-size: 2.2rem;
+    color: var(--whiteColor);
+}
+
+.SwoftyTeams_toggle {
+    position: relative;
+}
+
+.swofty-build-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2147483000;
+}
+
+.SwoftyBuild_root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.SwoftyBuild_black {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--blackColor);
+}
+
+.SwoftyBuild_text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 68%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.SwoftyBuild_title {
+    font-family: DisplayFont;
+    font-size: 3rem;
+    color: var(--whiteColor);
+    text-transform: uppercase;
+}
+
+.SwoftyBuild_title.failed {
+    color: var(--highlight);
+}
+
+.SwoftyBuild_step {
+    margin-top: 0.8rem;
+    font-family: ParagraphFont;
+    font-size: var(--paragraph02);
+    color: var(--whiteColor);
+    opacity: 0.7;
+}
+
+.SwoftyBuild_button {
+    margin-top: 2rem;
+}
+
+.SwoftyTeams_row {
+    justify-content: center;
+}
+
+.SwoftyTeams_emblemLogo {
+    position: relative;
+}

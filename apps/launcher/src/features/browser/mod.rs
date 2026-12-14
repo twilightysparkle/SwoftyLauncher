@@ -27,10 +27,12 @@ mod tracks;
 mod updates;
 
 pub(crate) use authors::View;
+pub(crate) use jobs::close_to_update;
 pub(crate) use model::DetailTab;
 pub(crate) use sidebar::shelf_glyph;
 pub(crate) use state::Browser;
 pub(crate) use sync::{avatar_dir, images};
+pub(crate) use updates::{ELSEWHERE_STALE, updates_game, updates_line};
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

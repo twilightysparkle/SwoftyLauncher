@@ -303,7 +303,7 @@ pub(super) fn session_track(e: &Evidence, f: &Fatal) -> Option<String> {
 /// The name of the addon track the crashed session ran: the addon of the track on the core's last [`FACTS`] line
 /// before the crash, or the one track addon on in the profile when there is no such line. None for a stock track and
 /// when it can't be told.
-fn session_track_name(e: &Evidence, f: &Fatal) -> Option<String> {
+pub(super) fn session_track_name(e: &Evidence, f: &Fatal) -> Option<String> {
     let track = session_track(e, f);
     let addon = match track.as_deref().and_then(|t| t.rsplit_once('/')) {
         Some(("game", _)) => None,
@@ -315,7 +315,7 @@ fn session_track_name(e: &Evidence, f: &Fatal) -> Option<String> {
 
 /// The step that turns the crashed session's track off: `track` by name, else the track addons on in the profile,
 /// else `stock` for a stock track.
-fn track_off_step(e: &Evidence, track: Option<&str>, stock: &str) -> String {
+pub(super) fn track_off_step(e: &Evidence, track: Option<&str>, stock: &str) -> String {
     if let Some(track) = track {
         return format!(
             "Turn {track} off in your profile, and set any race weekend that uses it back to another track."

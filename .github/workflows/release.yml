@@ -56,11 +56,25 @@ jobs:
       - name: Build
         run: native/build.sh
 
+      # Swofty Std native for F1 Manager 2024 (STD-native.md): the version.dll loader and swofty_std.dll, which the
+      # packaging jobs put in native/f1_manager_24/ beside bin/, where the launcher looks for them.
+      - name: Build F1 Manager 2024 native
+        run: native/f1m/build.sh
+
+      - name: Check F1 Manager 2024 native
+        run: python3 native/f1m/tools/check_dist.py native/dist-f1m
+
       - uses: actions/upload-artifact@v7
         with:
           name: native
           path: |
             native/dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-f1m
+          path: native/dist-f1m/
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
@@ -152,6 +166,11 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          name: native-f1m
+          path: native/dist-f1m
+
+      - uses: actions/download-artifact@v8
+        with:
           name: overcooked-2
           path: games/overcooked_2/dist
 
@@ -165,13 +184,21 @@ jobs:
         shell: pwsh
         run: |
           $out = "swofty-launcher-$env:TAG-windows-x86_64"
-          New-Item -ItemType Directory -Force "$out/bin", "$out/loader", "$out/cores/overcooked_2" | Out-Null
+          New-Item -ItemType Directory -Force "$out/bin", "$out/loader", "$out/native/f1_manager_24", "$out/cores/overcooked_2", "$out/cores/f1_manager_24" | Out-Null
           Copy-Item target/release/swofty.exe, target/release/swofty-launcher.exe, dist/swofty-ui/swofty-ui.exe "$out/bin/"
           Copy-Item -Recurse native/dist/* "$out/loader/"
+          Copy-Item -Recurse native/dist-f1m/* "$out/native/f1_manager_24/"
           Copy-Item -Recurse games/overcooked_2/dist/* "$out/cores/overcooked_2/"
+          $f1m = "games/f1_manager_24/std"; if (-not (Test-Path "$f1m/core.js")) { $f1m = "games/f1_manager_24/core" }
+          Copy-Item -Recurse "$f1m/*" "$out/cores/f1_manager_24/"
+          if (($f1m -ne "games/f1_manager_24/std") -and (Test-Path games/f1_manager_24/std/schemas)) { Copy-Item -Recurse games/f1_manager_24/std/schemas "$out/cores/f1_manager_24/" }
           if (Test-Path dxc) { Copy-Item -Recurse dxc "$out/dxc" }
           Copy-Item LICENSE, README.md, THIRD_PARTY.md "$out/"
           Compress-Archive -Path $out -DestinationPath "$out.zip"
+
+      - name: Check F1 Manager 2024 native in the archive
+        shell: bash
+        run: python native/f1m/tools/check_dist.py --archive "swofty-launcher-$TAG-windows-x86_64.zip"
 
       - uses: actions/upload-artifact@v7
         with:

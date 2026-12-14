@@ -43,10 +43,6 @@ impl GameState {
 }
 
 /// The room row's second line: host and players.
-pub(crate) fn room_meta(room: &RoomSummary) -> String {
-    format!("{} \u{00b7} {}", room.host.name, room_meta_players(room))
-}
-
 pub(crate) fn room_meta_players(room: &RoomSummary) -> String {
     format!("{}/{} players", room.members, room.max_members)
 }

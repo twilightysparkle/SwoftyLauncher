@@ -1,0 +1,591 @@
+//! The rewrite of a fresh career's database into a season. The season database `s` is the player's Volta `v` with
+//! the season's ops on it; what those ops changed is applied onto the career by key and by column, and the rows the
+//! game made at New Career are moved to the season (see `notes/seasons-shift.md`).
+
+use std::path::Path;
+
+use rusqlite::Connection;
+
+use super::dates;
+use crate::games::f1_manager_24::build::careers::TABLE as MARKER;
+use crate::games::f1_manager_24::career::db::{Db, quote};
+use crate::{Error, Result};
+
+pub const USER_VERSION: i64 = 336;
+
+const NOT_DELTA: &[&str] = &[
+    "Races_Strategies",
+    "Races_TeamPerformance",
+    "Parts_TeamExpertise",
+    "Board_Confidence",
+    "Seasons_Deadlines",
+    "Staff_PerformanceStats_StartOfMonth",
+    MARKER,
+];
+
+pub(super) const DAYS: &[(&str, &[&str])] = &[
+    ("Player_State", &["Day"]),
+    ("Player", &["FirstGameDay"]),
+    ("Player_History", &["StartDay"]),
+    (
+        "Calendar_LastActivityDates",
+        &[
+            "LastScoutDate",
+            "LastEngineerDate",
+            "LastDesignProjectDate",
+            "LastResearchProjectDate",
+        ],
+    ),
+    ("Mail_Inbox", &["Day"]),
+    ("Mail_EventPool_Cooldown", &["NextTriggerDay"]),
+    ("Finance_Transactions", &["Day"]),
+    ("Finance_TeamBudget", &["LastRebalanceDay"]),
+    ("Teams_AI_Records", &["SponsorSelectionDay"]),
+    ("Staff_BasicData", &["PhotoDay"]),
+    ("Staff_PitCrew_DevelopmentPlan", &["Day"]),
+    ("Onboarding_Tutorial_Enum_Sequences", &["UnlockDay"]),
+];
+
+const YEARS: &[(&str, &[&str])] = &[
+    ("Player_State", &["CurrentSeason"]),
+    ("Finance_TeamBudget", &["SeasonID"]),
+    ("Finance_TeamBudget_SpendingBuckets", &["SeasonID"]),
+    ("Teams_AI_Records", &["SeasonID"]),
+    ("Board_TeamRating", &["SeasonID"]),
+    ("Board_Confidence", &["Season"]),
+    ("Races_PitCrewStandings", &["SeasonID"]),
+];
+
+const EXTRA: &str = "Swofty_Calendar_Extra";
+
+const WEATHER: &[&str] = &[
+    "RainPractice",
+    "TemperaturePractice",
+    "WeatherStatePractice",
+    "RainQualifying",
+    "TemperatureQualifying",
+    "WeatherStateQualifying",
+    "RainRace",
+    "TemperatureRace",
+    "WeatherStateRace",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Done {
+    pub career: String,
+    pub year: i64,
+    pub base: i64,
+    pub delta: i64,
+    pub day: i64,
+    pub races: i64,
+}
+
+fn sql(e: rusqlite::Error) -> Error {
+    Error::Other(format!("season rewrite: {e}"))
+}
+
+fn text(path: &Path) -> Result<&str> {
+    path.to_str()
+        .ok_or_else(|| Error::Other(format!("{}: not a text path", path.display())))
+}
+
+fn one(conn: &Connection, q: &str) -> Result<i64> {
+    conn.query_row(q, [], |r| r.get::<_, Option<i64>>(0))
+        .map(Option::unwrap_or_default)
+        .map_err(sql)
+}
+
+fn exists(conn: &Connection, schema: &str, table: &str) -> Result<bool> {
+    conn.query_row(
+        &format!("SELECT count(*) FROM {schema}.sqlite_master WHERE type = 'table' AND name = ?1"),
+        [table],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|n| n > 0)
+    .map_err(sql)
+}
+
+fn columns(conn: &Connection, schema: &str, table: &str) -> Result<Vec<(String, i64)>> {
+    conn.prepare(&format!("PRAGMA {schema}.table_info({})", quote(table)))
+        .and_then(|mut s| s.query_map([], |r| Ok((r.get(1)?, r.get(5)?)))?.collect())
+        .map_err(sql)
+}
+
+fn tables(conn: &Connection, schema: &str) -> Result<Vec<String>> {
+    conn.prepare(&format!(
+        "SELECT name FROM {schema}.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    ))
+    .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+    .map_err(sql)
+}
+
+fn join(names: &[String], prefix: &str) -> String {
+    names
+        .iter()
+        .map(|n| format!("{prefix}{}", quote(n)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn delta_table(conn: &Connection, table: &str) -> Result<usize> {
+    if NOT_DELTA.contains(&table)
+        || !exists(conn, "main", table)?
+        || !exists(conn, "s", table)?
+        || !exists(conn, "v", table)?
+    {
+        return Ok(0);
+    }
+    let q = quote(table);
+    let main = columns(conn, "main", table)?;
+    let names: Vec<String> = main.iter().map(|c| c.0.clone()).collect();
+    if columns(conn, "s", table)?.iter().map(|c| &c.0).ne(names.iter())
+        || columns(conn, "v", table)?.iter().map(|c| &c.0).ne(names.iter())
+    {
+        return Err(Error::Other(format!(
+            "{table} differs in columns between the career, the season database and the Volta"
+        )));
+    }
+    let all = join(&names, "");
+    let differ = one(
+        conn,
+        &format!(
+            "SELECT (SELECT count(*) FROM (SELECT {all} FROM v.{q} EXCEPT SELECT {all} FROM s.{q})) + \
+             (SELECT count(*) FROM (SELECT {all} FROM s.{q} EXCEPT SELECT {all} FROM v.{q}))"
+        ),
+    )?;
+    if differ == 0 {
+        return Ok(0);
+    }
+    let mut keyed: Vec<&(String, i64)> = main.iter().filter(|c| c.1 > 0).collect();
+    keyed.sort_by_key(|c| c.1);
+    let key: Vec<String> = match keyed.is_empty() {
+        true => names.clone(),
+        false => keyed.iter().map(|c| c.0.clone()).collect(),
+    };
+    let tuple = join(&key, "");
+    conn.execute_batch(&format!(
+        "DELETE FROM main.{q} WHERE ({tuple}) IN (SELECT {tuple} FROM v.{q} EXCEPT SELECT {tuple} FROM s.{q});\
+         INSERT OR REPLACE INTO main.{q} ({all}) SELECT {all} FROM s.{q} WHERE ({tuple}) NOT IN (SELECT {tuple} FROM v.{q});"
+    ))
+    .map_err(sql)?;
+    if keyed.is_empty() {
+        return Ok(1);
+    }
+    let on = |a: &str, b: &str| {
+        key.iter()
+            .map(|k| format!("{a}.{} = {b}.{}", quote(k), quote(k)))
+            .collect::<Vec<_>>()
+            .join(" AND ")
+    };
+    let numeric = |a: &str, c: &str| format!("typeof({a}.{c}) IN ('integer', 'real')");
+    let mut touched = 1;
+    for c in names.iter().filter(|n| !key.contains(*n)) {
+        let c = quote(c);
+        conn.execute_batch(&format!(
+            "UPDATE main.{q} AS m SET {c} = CASE WHEN m.{c} IS vv.{c} THEN ss.{c} \
+             WHEN {} AND {} AND {} THEN m.{c} + (ss.{c} - vv.{c}) ELSE m.{c} END \
+             FROM v.{q} AS vv, s.{q} AS ss WHERE {} AND {} AND ss.{c} IS NOT vv.{c}",
+            numeric("m", &c),
+            numeric("ss", &c),
+            numeric("vv", &c),
+            on("m", "ss"),
+            on("vv", "ss"),
+        ))
+        .map_err(sql)?;
+        touched += 1;
+    }
+    Ok(touched)
+}
+
+fn season_year(conn: &Connection) -> Result<(String, i64)> {
+    let get = |key: &str| -> Result<String> {
+        conn.query_row(
+            &format!("SELECT Value FROM s.{MARKER} WHERE Key = ?1"),
+            [key],
+            |r| r.get(0),
+        )
+        .map_err(|_| Error::Other(format!("the season database's {MARKER} has no {key}")))
+    };
+    Ok((get("career")?, dates::year_of(&get("year")?)?))
+}
+
+fn fk_violations(conn: &Connection) -> Result<(i64, String)> {
+    let mut stmt = conn.prepare("PRAGMA main.foreign_key_check").map_err(sql)?;
+    let rows: Vec<String> = stmt
+        .query_map([], |r| {
+            Ok(format!(
+                "{} -> {}",
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(2)?
+            ))
+        })
+        .map_err(sql)?
+        .flatten()
+        .collect();
+    let mut kinds: Vec<(String, usize)> = Vec::new();
+    for r in &rows {
+        match kinds.iter_mut().find(|k| &k.0 == r) {
+            Some(k) => k.1 += 1,
+            None => kinds.push((r.clone(), 1)),
+        }
+    }
+    let text = kinds
+        .iter()
+        .take(8)
+        .map(|(k, n)| format!("{k} x{n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok((rows.len() as i64, text))
+}
+
+pub fn rewrite(db: &Db, season: &Path, volta: &Path, created: &str) -> Result<Done> {
+    let conn = &db.conn;
+    if exists(conn, "main", MARKER)? {
+        return Err(Error::Other("this career already has a career type".into()));
+    }
+    let base = one(conn, "SELECT CurrentSeason FROM Player_State")?;
+    if base == 0 {
+        return Err(Error::Other("this save has no current season".into()));
+    }
+    conn.execute("ATTACH DATABASE ?1 AS s", [text(season)?])
+        .map_err(sql)?;
+    let attached = conn
+        .execute("ATTACH DATABASE ?1 AS v", [text(volta)?])
+        .map_err(sql);
+    let done = attached.and_then(|_| run(conn, base, created));
+    conn.execute_batch("DETACH DATABASE s").ok();
+    conn.execute_batch("DETACH DATABASE v").ok();
+    done
+}
+
+fn run(conn: &Connection, base: i64, created: &str) -> Result<Done> {
+    let (career, year) = season_year(conn)?;
+    if year >= base {
+        return Err(Error::Other(format!(
+            "the career starts in {base}; a {year} start is not before it"
+        )));
+    }
+    let delta = dates::delta(base, year);
+    let yd = base - year;
+    let w1 = dates::week_1_monday(year);
+    let before = fk_violations(conn)?.0;
+    conn.execute_batch("BEGIN IMMEDIATE").map_err(sql)?;
+    let result = body(conn, base, year, delta, yd, w1, created);
+    match result {
+        Ok(()) => conn.execute_batch("COMMIT").map_err(sql)?,
+        Err(e) => {
+            conn.execute_batch("ROLLBACK").ok();
+            return Err(e);
+        }
+    }
+    let ok: String = conn
+        .query_row("PRAGMA main.integrity_check", [], |r| r.get(0))
+        .map_err(sql)?;
+    if ok != "ok" {
+        return Err(Error::Other(format!(
+            "the rewritten database fails its integrity check: {ok}"
+        )));
+    }
+    let (after, kinds) = fk_violations(conn)?;
+    if after > before {
+        let by: Vec<String> = conn
+            .prepare("SELECT SeasonID, RaceFormula, count(*) FROM Races_DriverStandings WHERE DriverID NOT IN (SELECT StaffID FROM Staff_DriverData) GROUP BY 1, 2")
+            .and_then(|mut s| s.query_map([], |r| Ok(format!("{}/{}:{}", r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))?.collect())
+            .unwrap_or_default();
+        return Err(Error::Other(format!(
+            "the rewrite leaves {after} foreign key violations ({before} before): {kinds} [{}]",
+            by.join(" ")
+        )));
+    }
+    if one(conn, "PRAGMA main.user_version")? != USER_VERSION {
+        return Err(Error::Other(format!(
+            "the rewritten database's user_version is not {USER_VERSION}"
+        )));
+    }
+    if one(conn, "SELECT CurrentSeason FROM Player_State")? != year {
+        return Err(Error::Other(
+            "the rewritten career is not in the season's year".into(),
+        ));
+    }
+    Ok(Done {
+        career,
+        year,
+        base,
+        delta,
+        day: one(conn, "SELECT Day FROM Player_State")?,
+        races: one(
+            conn,
+            &format!("SELECT count(*) FROM Races WHERE SeasonID = {year}"),
+        )?,
+    })
+}
+
+/// A historical lineup replaces the drivers in the fresh save. Follow the current contract for each
+/// race seat, keeping relationship history for returning pairs. Only called in the new career transaction.
+pub(super) fn race_engineers(conn: &Connection) -> Result<()> {
+    if !exists(conn, "main", "Staff_RaceEngineerDriverAssignments")? {
+        return Ok(());
+    }
+    conn.execute_batch(
+        "CREATE TEMP TABLE _season_pairs AS
+         WITH seats AS (
+           SELECT c.TeamID, c.PosInTeam,
+                  min(CASE WHEN g.StaffType = 0 THEN c.StaffID END) AS driver,
+                  min(CASE WHEN g.StaffType = 2 THEN c.StaffID END) AS engineer
+           FROM main.Staff_Contracts c JOIN main.Staff_GameData g USING (StaffID)
+           WHERE c.ContractType = 0 AND c.TeamID BETWEEN 1 AND 10 AND c.PosInTeam IN (1, 2)
+           GROUP BY c.TeamID, c.PosInTeam
+           HAVING sum(g.StaffType = 0) = 1 AND sum(g.StaffType = 2) = 1
+         )
+         SELECT driver, engineer FROM seats
+         WHERE driver IN (SELECT driver FROM seats GROUP BY driver HAVING count(*) = 1)
+           AND engineer IN (SELECT engineer FROM seats GROUP BY engineer HAVING count(*) = 1);
+         UPDATE main.Staff_RaceEngineerDriverAssignments SET IsCurrentAssignment = 0
+         WHERE IsCurrentAssignment = 1 AND (DriverID IN (SELECT driver FROM _season_pairs)
+            OR RaceEngineerID IN (SELECT engineer FROM _season_pairs))
+           AND (DriverID, RaceEngineerID) NOT IN (SELECT driver, engineer FROM _season_pairs);
+         UPDATE main.Staff_RaceEngineerDriverAssignments SET IsCurrentAssignment = 1
+         WHERE IsCurrentAssignment IS NOT 1
+           AND (DriverID, RaceEngineerID) IN (SELECT driver, engineer FROM _season_pairs);
+         INSERT INTO main.Staff_RaceEngineerDriverAssignments
+           (DriverID, RaceEngineerID, DaysTogether, RelationshipLevel, IsCurrentAssignment)
+         SELECT driver, engineer, 0, 0, 1 FROM _season_pairs
+         WHERE NOT EXISTS (SELECT 1 FROM main.Staff_RaceEngineerDriverAssignments a
+                           WHERE a.DriverID = driver AND a.RaceEngineerID = engineer);
+         DROP TABLE temp._season_pairs;",
+    )
+    .map_err(sql)
+}
+
+fn body(conn: &Connection, base: i64, year: i64, delta: i64, yd: i64, w1: i64, created: &str) -> Result<()> {
+    chassis(conn)?;
+    for t in tables(conn, "main")? {
+        delta_table(conn, &t)?;
+    }
+    race_engineers(conn)?;
+    expertise(conn)?;
+    races(conn, base, year, w1)?;
+    standings(conn, base, year)?;
+    conn.execute_batch(&format!(
+        "DELETE FROM {CALENDAR_DAYS} WHERE Day > 40000 AND strftime('%m-%d', date('1899-12-30', '+' || Day || ' days')) = '02-29' \
+         AND NOT ((CAST(strftime('%Y', date('1899-12-30', '+' || Day || ' days')) AS INTEGER) - {yd}) % 4 = 0 \
+                  AND ((CAST(strftime('%Y', date('1899-12-30', '+' || Day || ' days')) AS INTEGER) - {yd}) % 100 <> 0 \
+                       OR (CAST(strftime('%Y', date('1899-12-30', '+' || Day || ' days')) AS INTEGER) - {yd}) % 400 = 0))"
+    ))
+    .map_err(sql)?;
+    for (t, cols) in DAYS {
+        for c in *cols {
+            let c = quote(c);
+            let shifted = match *t {
+                CALENDAR_DAYS => calendar_expr(&c, yd),
+                _ => day_expr(&c, delta, yd),
+            };
+            conn.execute_batch(&format!("UPDATE {} SET {c} = {shifted}", quote(t)))
+                .map_err(sql)?;
+        }
+    }
+    for (t, cols) in YEARS {
+        for c in *cols {
+            let c = quote(c);
+            conn.execute_batch(&format!("UPDATE {} SET {c} = {c} - {yd}", quote(t)))
+                .map_err(sql)?;
+        }
+    }
+    let made = day_expr("DayCreated", delta, yd);
+    let completed = day_expr("DayCompleted", delta, yd);
+    conn.execute_batch(&format!(
+        "DELETE FROM Board_TeamRating WHERE SeasonID NOT IN (SELECT SeasonID FROM Seasons);\
+         DELETE FROM Board_Confidence WHERE Season NOT IN (SELECT SeasonID FROM Seasons);\
+         UPDATE Parts_Designs SET DayCreated = {made} WHERE DayCreated > 40000;\
+         UPDATE Parts_Designs SET DayCompleted = {completed} WHERE DayCompleted > 40000;\
+         UPDATE Parts_Designs SET ValidFrom = ValidFrom - {yd} WHERE ValidFrom >= {base};\
+         DELETE FROM Staff_PerformanceStats_StartOfMonth;\
+         INSERT INTO Staff_PerformanceStats_StartOfMonth (StaffID, StatID, Val) SELECT StaffID, StatID, Val FROM Staff_PerformanceStats;"
+    ))
+    .map_err(sql)?;
+    deadlines(conn, year, delta, yd)?;
+    conn.execute_batch(&format!(
+        "CREATE TABLE {MARKER} (Key TEXT PRIMARY KEY NOT NULL, Value TEXT);\
+         INSERT INTO {MARKER} (Key, Value) SELECT Key, Value FROM s.{MARKER} WHERE Key <> 'created';"
+    ))
+    .map_err(sql)?;
+    conn.execute(
+        &format!("INSERT INTO {MARKER} (Key, Value) VALUES ('created', ?1)"),
+        [created],
+    )
+    .map_err(sql)?;
+    Ok(())
+}
+
+fn chassis(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "UPDATE main.Parts_Designs_StatValues AS m SET Value = m.Value + x.dx, UnitValue = m.UnitValue + x.dx / 10, \
+         ExpertiseEffect = m.ExpertiseEffect + x.dx / 1000 \
+         FROM (SELECT d.DesignID AS did, ss.PartStat AS ps, ss.Expertise - vv.Expertise AS dx \
+               FROM main.Parts_Designs d \
+               JOIN s.Parts_TeamExpertise ss ON ss.TeamID = d.TeamID AND ss.PartType = d.PartType \
+               JOIN v.Parts_TeamExpertise vv ON vv.TeamID = ss.TeamID AND vv.PartType = ss.PartType AND vv.PartStat = ss.PartStat \
+               WHERE d.DesignID > (SELECT COALESCE(MAX(DesignID), 0) FROM v.Parts_Designs) AND ss.Expertise <> vv.Expertise) AS x \
+         WHERE m.DesignID = x.did AND m.PartStat = x.ps",
+    )
+    .map_err(sql)
+}
+
+fn expertise(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "UPDATE main.Parts_TeamExpertise AS m SET Expertise = m.Expertise + (ss.Expertise - vv.Expertise), \
+         SeasonStartExpertise = m.SeasonStartExpertise + (ss.Expertise - vv.Expertise) \
+         FROM v.Parts_TeamExpertise AS vv, s.Parts_TeamExpertise AS ss \
+         WHERE m.TeamID = ss.TeamID AND m.PartType = ss.PartType AND m.PartStat = ss.PartStat \
+         AND vv.TeamID = ss.TeamID AND vv.PartType = ss.PartType AND vv.PartStat = ss.PartStat \
+         AND ss.Expertise IS NOT vv.Expertise",
+    )
+    .map_err(sql)
+}
+
+fn drop_race_children(conn: &Connection, year: i64) -> Result<()> {
+    let mut links: Vec<(String, String)> = Vec::new();
+    for table in tables(conn, "main")? {
+        let found: Vec<(String, String)> = conn
+            .prepare(&format!("PRAGMA main.foreign_key_list({})", quote(&table)))
+            .and_then(|mut s| {
+                s.query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(sql)?
+            .into_iter()
+            .filter(|(to, _, key)| to == "Races" && key.as_deref().is_none_or(|k| k == "RaceID"))
+            .map(|(_, from, _)| (table.clone(), from))
+            .collect();
+        links.extend(found);
+    }
+    for (table, column) in links {
+        conn.execute_batch(&format!(
+            "DELETE FROM main.{} WHERE {} IN (SELECT RaceID FROM main.Races WHERE SeasonID >= {year})",
+            quote(&table),
+            quote(&column)
+        ))
+        .map_err(sql)?;
+    }
+    Ok(())
+}
+
+pub(super) fn races(conn: &Connection, base: i64, year: i64, w1: i64) -> Result<()> {
+    let weather = WEATHER.join(", ");
+    let pick = |c: &str, fallback: &str| format!("COALESCE(w.{c}, {fallback})");
+    let mid = "(t.TemperatureMin + t.TemperatureMax) / 2";
+    let list = [
+        pick("RainPractice", "0"),
+        pick("TemperaturePractice", mid),
+        pick("WeatherStatePractice", "2"),
+        pick("RainQualifying", "0"),
+        pick("TemperatureQualifying", mid),
+        pick("WeatherStateQualifying", "2"),
+        pick("RainRace", "0"),
+        pick("TemperatureRace", mid),
+        pick("WeatherStateRace", "2"),
+    ]
+    .join(", ");
+    let cols = format!("SeasonID, Day, TrackID, State, {weather}, WeekendType");
+    drop_race_children(conn, year)?;
+    conn.execute_batch(&format!(
+        "CREATE TEMP TABLE _w AS SELECT TrackID, {weather} FROM main.Races WHERE SeasonID = {base};\
+         DELETE FROM main.Races WHERE SeasonID >= {year};\
+         CREATE TEMP TABLE _new AS SELECT {cols} FROM main.Races WHERE 0;\
+         INSERT INTO _new ({cols}) \
+         SELECT {year}, {w1} + 7 * t.WeekOfYear + t.StartingWeekDay + 2, t.TrackID, 0, {list}, t.WeekendType \
+         FROM main.Races_Templates t LEFT JOIN _w w ON w.TrackID = t.TrackID WHERE t.Disabled = 0;"
+    ))
+    .map_err(sql)?;
+    if exists(conn, "s", EXTRA)? {
+        conn.execute_batch(&format!(
+            "INSERT INTO _new ({cols}) \
+             SELECT {year}, e.Day, e.TrackID, 0, {first}, e.WeekendType FROM s.{EXTRA} e \
+             LEFT JOIN _new f ON f.TrackID = e.TrackID AND f.Day = (SELECT MIN(Day) FROM _new WHERE TrackID = e.TrackID);",
+            first = WEATHER.iter().map(|c| format!("f.{c}")).collect::<Vec<_>>().join(", ")
+        ))
+        .map_err(sql)?;
+    }
+    conn.execute_batch(&format!(
+        "UPDATE sqlite_sequence SET seq = (SELECT COALESCE(MAX(RaceID), 0) FROM main.Races) WHERE name = 'Races';\
+         INSERT INTO main.Races ({cols}) SELECT {cols} FROM _new ORDER BY Day;\
+         DROP TABLE _new; DROP TABLE _w;"
+    ))
+    .map_err(sql)
+}
+
+fn standings(conn: &Connection, base: i64, year: i64) -> Result<()> {
+    conn.execute_batch(&format!(
+        "CREATE TEMP TABLE _ds AS SELECT * FROM main.Races_DriverStandings WHERE SeasonID = {base} AND RaceFormula <> 1;\
+         DELETE FROM main.Races_DriverStandings WHERE SeasonID >= {year};\
+         INSERT INTO main.Races_DriverStandings (SeasonID, DriverID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
+         SELECT {year}, c.StaffID, 0, ROW_NUMBER() OVER (ORDER BY p.Position IS NULL, p.Position, c.TeamID, c.PosInTeam), 0, 0, 1 \
+         FROM (SELECT k.StaffID, MIN(k.TeamID) AS TeamID, MIN(k.PosInTeam) AS PosInTeam FROM main.Staff_Contracts k \
+               JOIN main.Staff_GameData g ON g.StaffID = k.StaffID AND g.StaffType = 0 \
+               WHERE k.ContractType = 0 AND k.TeamID BETWEEN 1 AND 10 AND k.PosInTeam IN (1, 2) GROUP BY k.StaffID) c \
+         LEFT JOIN main.Races_DriverStandings p ON p.SeasonID = {year} - 1 AND p.RaceFormula = 1 AND p.DriverID = c.StaffID;\
+         INSERT INTO main.Races_DriverStandings (SeasonID, DriverID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
+         SELECT {year}, DriverID, 0, 0, 0, 0, RaceFormula FROM _ds;\
+         DROP TABLE _ds;\
+         CREATE TEMP TABLE _ts AS SELECT * FROM main.Races_TeamStandings WHERE SeasonID = {base} AND RaceFormula <> 1;\
+         DELETE FROM main.Races_TeamStandings WHERE SeasonID >= {year};\
+         INSERT INTO main.Races_TeamStandings (SeasonID, TeamID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
+         SELECT {year}, t.TeamID, 0, ROW_NUMBER() OVER (ORDER BY p.Position IS NULL, p.Position, t.TeamID), 0, 0, 1 \
+         FROM main.Teams t LEFT JOIN main.Races_TeamStandings p ON p.SeasonID = {year} - 1 AND p.RaceFormula = 1 AND p.TeamID = t.TeamID \
+         WHERE t.TeamID BETWEEN 1 AND 10;\
+         INSERT INTO main.Races_TeamStandings (SeasonID, TeamID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
+         SELECT {year}, TeamID, 0, 0, 0, 0, RaceFormula FROM _ts;\
+         DROP TABLE _ts;"
+    ))
+    .map_err(sql)?;
+    Ok(())
+}
+
+const CALENDAR_DAYS: &str = "Staff_PitCrew_DevelopmentPlan";
+
+fn day_expr(col: &str, delta: i64, yd: i64) -> String {
+    let date = format!("date('1899-12-30', '+' || {col} || ' days')");
+    format!(
+        "CASE WHEN {col} < 40000 THEN {col} \
+         WHEN strftime('%d', {date}) = '01' OR strftime('%m-%d', {date}) = '12-31' THEN {} \
+         ELSE {col} - {delta} END",
+        same_date(col, yd)
+    )
+}
+
+fn calendar_expr(col: &str, yd: i64) -> String {
+    format!(
+        "CASE WHEN {col} < 40000 THEN {col} ELSE {} END",
+        same_date(col, yd)
+    )
+}
+
+fn same_date(col: &str, yd: i64) -> String {
+    let date = format!("date('1899-12-30', '+' || {col} || ' days')");
+    format!(
+        "CAST(julianday(printf('%04d-%s', CAST(strftime('%Y', {date}) AS INTEGER) - {yd}, strftime('%m-%d', {date}))) - julianday('1899-12-30') AS INTEGER)"
+    )
+}
+
+fn deadlines(conn: &Connection, year: i64, delta: i64, yd: i64) -> Result<()> {
+    let rows: Vec<(i64, i64)> = conn
+        .prepare("SELECT DeadlineType, Day FROM Seasons_Deadlines")
+        .and_then(|mut s| s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .map_err(sql)?;
+    conn.execute_batch("DELETE FROM Seasons_Deadlines").map_err(sql)?;
+    let mut insert = conn
+        .prepare("INSERT INTO Seasons_Deadlines (SeasonID, DeadlineType, Day) VALUES (?1, ?2, ?3)")
+        .map_err(sql)?;
+    for (kind, day) in rows {
+        insert
+            .execute(rusqlite::params![year, kind, dates::shift_day(day, delta, yd)])
+            .map_err(sql)?;
+    }
+    Ok(())
+}

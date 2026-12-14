@@ -10,8 +10,8 @@ use crate::online::server::sign_in::{Ban, Ends};
 use super::{
     Activity, ActivityKind, Badge, Comment, Comments, CoopCareer, DmPage, Event, Friend, FriendRequest,
     Friends, Friendship, Me, Message, Notification, NotificationKind, Notifications, PlayedKind, Presence,
-    Privacy, Profile, ProfileStats, RecentPlayer, Report, ReportTarget, Reports, RoomRef, Status, Unread,
-    UserCard,
+    Privacy, Profile, ProfileStats, RecentPlayer, Report, ReportTarget, Reports, RoomRef, SharedCareers,
+    Status, Unread, UserCard,
 };
 
 /// The signed-in player in mock mode.
@@ -136,6 +136,7 @@ fn race_room(code: &str, members: u32, seats: u32) -> RoomRef {
         members,
         seats,
         joinable: true,
+        game: None,
     }
 }
 
@@ -355,6 +356,19 @@ fn profile_of(id: &str, now: i64) -> Profile {
             "swofty" => coop_careers(now, true),
             _ => Vec::new(),
         },
+        multiplayer: match user.handle.as_str() {
+            "jordi" | "swofty" => [(
+                "f1_manager_24".to_owned(),
+                SharedCareers {
+                    careers: 2,
+                    hosted: 1,
+                    players: 3,
+                    last_played_at: Some((now - DAY) * 1000),
+                },
+            )]
+            .into(),
+            _ => Default::default(),
+        },
         privacy: None,
         status: None,
         user,
@@ -565,6 +579,7 @@ pub fn recent(now: i64) -> Vec<RecentPlayer> {
                 room_name: room.into(),
                 kind,
                 friendship,
+                game: None,
             })
         })
         .collect()
@@ -706,6 +721,20 @@ pub fn notifications(now: i64) -> Notifications {
             json!({"request_id": "r_mock_1"}),
         ),
         n(
+            "n_mock_10",
+            NotificationKind::CommentOnAddon,
+            20 * MIN,
+            false,
+            Some(JORDI),
+            json!({
+                "addon": "twilight.f1m-bahrain-reverse",
+                "addon_name": "Bahrain Reverse",
+                "game": "f1_manager_24",
+                "comment_id": "k_mock_3",
+                "excerpt": "Wet races with this are something else 🌧️",
+            }),
+        ),
+        n(
             "n_mock_3",
             NotificationKind::CommentOnAddon,
             40 * MIN,
@@ -714,6 +743,7 @@ pub fn notifications(now: i64) -> Notifications {
             json!({
                 "addon": "swofty.f1-1990",
                 "addon_name": "F1 1990",
+                "game": "f1_25",
                 "comment_id": "k_mock_1",
                 "excerpt": "The Phoenix finally handles like it should. Great update!",
             }),
@@ -727,6 +757,7 @@ pub fn notifications(now: i64) -> Notifications {
             json!({
                 "addon": "swofty.swofty-seasons-progressive",
                 "addon_name": "Progressive Career",
+                "game": "f1_25",
                 "comment_id": "k_mock_9",
                 "parent_id": "k_mock_8",
                 "excerpt": "Same here, 0.12.4 fixed it for me.",
@@ -746,7 +777,7 @@ pub fn notifications(now: i64) -> Notifications {
             DAY,
             true,
             Some("ashton_r"),
-            json!({"addon": "swofty.f1-1990", "addon_name": "F1 1990", "comment_id": "k_mock_2"}),
+            json!({"addon": "swofty.f1-1990", "addon_name": "F1 1990", "game": "f1_25", "comment_id": "k_mock_2"}),
         ),
         n(
             "n_mock_7",

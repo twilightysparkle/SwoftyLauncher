@@ -20,6 +20,24 @@ std::string team_code(registry::Store &st, Db &db)
 
 void late_write_tests(const std::string &regs)
 {
+    using content::race_request;
+    using content::room_scenarios;
+    using content::ScenarioIds;
+    check(race_request(R"({"target":"room","role":"host"})") &&
+              race_request(R"({"target":"room","role":"join","mode":"race"})") &&
+              !race_request(R"({"target":"room","mode":"career","career_id":42})") &&
+              !race_request(R"({"target":"room","career_id":"abc"})") && !race_request(R"({"target":"gp","name":"room"})") &&
+              !race_request(""),
+          "only a direct race room request uses short scenario ids");
+    const ScenarioIds seasons{{"sw_2008", 228}, {"sw_2008_tt", 229}, {"sw_2009", 230}, {"sw_2009_tt", 231}};
+    check(room_scenarios(seasons, 15, 254) ==
+              ScenarioIds{{"sw_2008", 15}, {"sw_2008_tt", 16}, {"sw_2009", 17}, {"sw_2009_tt", 18}},
+          "four high scenario ids stay distinct in the season document at first join");
+    check(room_scenarios({{"a", 31}, {"b", 29}, {"c", 33}}, 29, 254) == ScenarioIds{{"a", 30}} &&
+              room_scenarios(seasons, 31, 254).empty() && room_scenarios(seasons, 0, -1).empty() &&
+              room_scenarios({{"a", 29}, {"b", 30}}, 15, 254).empty(),
+          "keep active low ids and respect the database and wire limits when space runs out");
+
     registry::reset_store();
     auto &st = registry::store();
     st.set_order({"mod.a", "mod.b"});

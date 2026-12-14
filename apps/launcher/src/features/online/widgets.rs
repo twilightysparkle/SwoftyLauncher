@@ -166,8 +166,13 @@ impl Shell {
             })
             .child(label.into())
             .on_click(cx.listener(move |this, _, _, cx| {
-                change(&mut this.online.filter_tracks);
-                cx.notify();
+                let filter = &mut this.online.filter_tracks;
+                let previous = filter.clone();
+                change(filter);
+                if *filter != previous {
+                    this.online.cursor = None;
+                    cx.notify();
+                }
             }))
     }
 
@@ -425,9 +430,16 @@ impl Shell {
                 .ghost()
                 .tap_sm()
                 .icon(IconName::RefreshCw)
-                .label(tr("Refresh"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.rooms.refresh_careers();
+                .label(if classic && self.online.overview_pending {
+                    tr("Refreshing…")
+                } else {
+                    tr("Refresh")
+                })
+                .disabled(classic && self.online.overview_pending)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !classic {
+                        this.rooms.refresh_careers();
+                    }
                     Online::reload(this, cx);
                 }))
         });

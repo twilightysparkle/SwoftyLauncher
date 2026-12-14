@@ -74,35 +74,46 @@ pub fn may_fill_track_lists(added: usize) -> bool {
 }
 
 /// The build's tracks the game's track lists have room for, and the ones left out: the tracks of `recorded`
-/// addons first, since the core adds their rows in game whatever the build does, then the others in load
-/// order until the lists are full. A track that adds nothing to the lists is always kept.
+/// addons first, since the core adds their rows in game whatever the build does, then the tracks of `season`, the
+/// ones the build's season calendars race at, then the others in load order until the lists are full. The kept
+/// tracks stay in load order. A track that adds nothing to the lists is always kept.
 pub fn fit_track_lists(
     listed: &ListedTracks,
     tracks: Vec<BuildTrack>,
     recorded: &BTreeSet<String>,
+    season: &BTreeSet<String>,
 ) -> (Vec<BuildTrack>, Vec<(BuildTrack, Unusable)>) {
     let room = TRACK_LIST_ROOM.saturating_sub(listed.stock());
     let mut used = tracks
         .iter()
         .filter(|(_, p, o)| recorded.contains(&o.addon) && listed.adds(p))
         .count();
+    // The season tracks that win a place, then the other tracks, each in load order.
+    let mut admitted = BTreeSet::new();
+    for first in [true, false] {
+        for (i, (_, pkg, origin)) in tracks.iter().enumerate() {
+            let in_season = season.contains(&pkg.track_code);
+            if recorded.contains(&origin.addon) || !listed.adds(pkg) || in_season != first {
+                continue;
+            }
+            if used < room {
+                used += 1;
+                admitted.insert(i);
+            }
+        }
+    }
     let mut kept = Vec::with_capacity(tracks.len());
     let mut left_out = Vec::new();
-    for t in tracks {
+    for (i, t) in tracks.into_iter().enumerate() {
         let (_, pkg, origin) = &t;
-        if recorded.contains(&origin.addon) || !listed.adds(pkg) {
-            kept.push(t);
-            continue;
-        }
-        if used < room {
-            used += 1;
+        if recorded.contains(&origin.addon) || !listed.adds(pkg) || admitted.contains(&i) {
             kept.push(t);
             continue;
         }
         let why = Unusable {
             code: Some(pkg.track_code.clone()),
             name: Some(pkg.display_name().to_owned()),
-            why: track_lists_full(listed),
+            why: track_lists_full(listed, season.contains(&pkg.track_code)),
             fix: Some("Turn some track addons off to make room for it".to_owned()),
         };
         left_out.push((t, why));
@@ -110,11 +121,14 @@ pub fn fit_track_lists(
     (kept, left_out)
 }
 
-fn track_lists_full(listed: &ListedTracks) -> String {
+fn track_lists_full(listed: &ListedTracks, in_season: bool) -> String {
     let stock = listed.stock();
+    let who = match in_season {
+        true => "the tracks other season calendars race at fill them first",
+        false => "the track addons before it in the load order fill them",
+    };
     format!(
-        "the game has room for {TRACK_LIST_ROOM} tracks, {stock} of its own and {} added ones, and the track \
-         addons before it in the load order fill them",
+        "the game has room for {TRACK_LIST_ROOM} tracks, {stock} of its own and {} added ones, and {who}",
         TRACK_LIST_ROOM.saturating_sub(stock)
     )
 }

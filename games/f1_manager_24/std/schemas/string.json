@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/string.json",
+  "title": "string record data",
+  "description": "Replaces a game string by its localisation key (the record key, without brackets, for example TRACK_NAME_16). One text per language, keyed by Unreal culture name: the 14 the game ships text for (en, de, es, es-MX, fr, it, ja, nl, pl, pt, ru, tr, zh-Hans, zh-Hant) and the game's other menu languages (ko, fi, sv, nb, da, th, hu, cs). The player's culture is used, then its parent (es-MX -> es), then en, which is required.",
+  "type": "object",
+  "required": [
+    "en"
+  ],
+  "properties": {
+    "en": {
+      "type": "string"
+    },
+    "de": {
+      "type": "string"
+    },
+    "es": {
+      "type": "string"
+    },
+    "es-MX": {
+      "type": "string"
+    },
+    "fr": {
+      "type": "string"
+    },
+    "it": {
+      "type": "string"
+    },
+    "ja": {
+      "type": "string"
+    },
+    "nl": {
+      "type": "string"
+    },
+    "pl": {
+      "type": "string"
+    },
+    "pt": {
+      "type": "string"
+    },
+    "ru": {
+      "type": "string"
+    },
+    "tr": {
+      "type": "string"
+    },
+    "zh-Hans": {
+      "type": "string"
+    },
+    "zh-Hant": {
+      "type": "string"
+    },
+    "ko": {
+      "type": "string"
+    },
+    "fi": {
+      "type": "string"
+    },
+    "sv": {
+      "type": "string"
+    },
+    "nb": {
+      "type": "string"
+    },
+    "da": {
+      "type": "string"
+    },
+    "th": {
+      "type": "string"
+    },
+    "hu": {
+      "type": "string"
+    },
+    "cs": {
+      "type": "string"
+    },
+    "when": {
+      "type": "object",
+      "description": "Applies the record only while one of the addon's own options matches: is (equal to the value) or not (different from it). Applied live as the player changes the option; a ui.element record that switches off brings the stock element back. career (a career type, see the career registry) can be used instead of or with option: the record then applies only while a career of that type is active.",
+      "properties": {
+        "option": {
+          "type": "string",
+          "minLength": 1,
+          "description": "an option key of the same addon"
+        },
+        "is": {
+          "description": "the record applies while the option equals this"
+        },
+        "not": {
+          "description": "the record applies while the option differs from this"
+        },
+        "career": {
+          "description": "a career type that the record applies in: a key of the same addon's career records, a full <addon id>/<key>, or a list of either (any of them). With option, both must hold.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "option"
+          ]
+        },
+        {
+          "required": [
+            "career"
+          ]
+        }
+      ],
+      "if": {
+        "required": [
+          "option"
+        ]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "required": [
+              "is"
+            ]
+          },
+          {
+            "required": [
+              "not"
+            ]
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "is": false,
+          "not": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "en": "Sepang"
+    },
+    {
+      "en": "Sepang International Circuit",
+      "zh-Hans": "雪邦国际赛道",
+      "zh-Hant": "雪邦國際賽道",
+      "when": {
+        "option": "long_names",
+        "not": false
+      }
+    }
+  ]
+}

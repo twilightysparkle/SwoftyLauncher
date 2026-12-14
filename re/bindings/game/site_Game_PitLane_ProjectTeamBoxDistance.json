@@ -42,11 +42,41 @@
   "made_on_target": "0x1434bea07",
   "twin": "made on steam-26566308; the target 0x1434bea07 is KB 0x1434bc487: Game_PitLane_UpdateMovement (0x34ba960) and Game_Pitlane_SetVehicleStatus (0x34beac0) on either side both sit 0x2580 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "global",
+   "item": "site_Game_PitLane_ProjectTeamBoxDistance",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:independent Steam 26566308 instruction and data-flow review 0x1434ba960 at 0x1434bea07;xref:0x1434be669",
+   "notes": "gh:Swofty-Developments Second projection returns a segment and fraction for distance. The join stores the scalar at offset 0x80 in the indexed 144-byte entry."
+  }
+ ],
  "proofs": [
   {
    "by": "UnorthodoxStoneND",
    "date": "2026-12-01",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1434bea04",
+    "target": "0x1434bea07"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "0698630e88295d86c6cd042af4f4e26d6d51291d894016b7b8715deed6928a40"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

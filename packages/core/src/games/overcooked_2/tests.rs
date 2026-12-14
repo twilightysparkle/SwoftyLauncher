@@ -258,10 +258,10 @@ fn installs_from_a_folder_and_a_zip_come_back_on_and_listed_by_name() {
         ("pack/b/beta.dll", b"MZ"),
     ]);
     let zipped = t.file("pack.zip", &zip);
-    let results = Shelf.install(&data, &zipped);
+    let results = SHELF.install(&data, &zipped);
     assert_eq!(results.len(), 2);
     assert!(results.iter().all(|r| r.as_ref().is_ok_and(|a| a.enabled)));
-    let listing = Shelf.list(&data);
+    let listing = SHELF.list(&data);
     let names: Vec<&str> = listing.addons.iter().map(|a| a.manifest.name.as_str()).collect();
     assert_eq!(
         names,
@@ -283,7 +283,7 @@ fn an_f1_addon_or_one_missing_its_assembly_is_not_installed() {
     let t = Tree::new("refuse");
     let data = t.0.join("data");
     t.addon("src/f1", "a.f1", "1.0.0", "f1_25");
-    let e = Shelf
+    let e = SHELF
         .install(&data, &t.0.join("src/f1"))
         .remove(0)
         .unwrap_err()
@@ -291,22 +291,22 @@ fn an_f1_addon_or_one_missing_its_assembly_is_not_installed() {
     assert!(e.contains("is an addon for F1 25, not Overcooked 2"), "{e}");
     t.addon("src/gone", "a.gone", "1.0.0", "overcooked_2");
     std::fs::remove_file(t.0.join("src/gone/gone.dll")).unwrap();
-    let e = Shelf
+    let e = SHELF
         .install(&data, &t.0.join("src/gone"))
         .remove(0)
         .unwrap_err()
         .to_string();
     assert!(e.contains("lists gone.dll but the addon doesn't have it"), "{e}");
-    let e = Shelf
+    let e = SHELF
         .install(&data, &t.0.join("nowhere"))
         .remove(0)
         .unwrap_err()
         .to_string();
     assert!(e.contains("is not there"), "{e}");
     let empty = t.file("empty.zip", &zip_of(&[("readme.txt", b"hi")]));
-    let e = Shelf.install(&data, &empty).remove(0).unwrap_err().to_string();
+    let e = SHELF.install(&data, &empty).remove(0).unwrap_err().to_string();
     assert!(e.contains("has no swofty.json"), "{e}");
-    assert!(Shelf.list(&data).addons.is_empty());
+    assert!(SHELF.list(&data).addons.is_empty());
 }
 
 #[test]
@@ -328,27 +328,27 @@ fn enable_disable_and_uninstall_keep_the_load_order_and_the_addon_data() {
         t.addon(&format!("src/{id}"), id, "1.0.0", "overcooked_2");
         store.install(&t.0.join(format!("src/{id}"))).remove(0).unwrap();
     }
-    Shelf.set_enabled(&data, "a.one", false).unwrap();
-    Shelf.set_enabled(&data, "a.one", true).unwrap();
+    SHELF.set_enabled(&data, "a.one", false).unwrap();
+    SHELF.set_enabled(&data, "a.one", true).unwrap();
     assert_eq!(store.enabled(), ["a.two", "a.three", "a.one"]);
-    assert!(Shelf.set_enabled(&data, "a.nope", true).is_err());
-    Shelf.set_enabled(&data, "a.nope", false).unwrap();
+    assert!(SHELF.set_enabled(&data, "a.nope", true).is_err());
+    SHELF.set_enabled(&data, "a.nope", false).unwrap();
     std::fs::create_dir_all(store.addon_data_dir("a.two")).unwrap();
     std::fs::write(store.addon_data_dir("a.two").join("save.txt"), "kept").unwrap();
-    Shelf.uninstall(&data, "a.two").unwrap();
+    SHELF.uninstall(&data, "a.two").unwrap();
     assert_eq!(store.enabled(), ["a.three", "a.one"]);
     assert!(!store.addons_dir().join("a.two").exists());
     assert!(store.addon_data_dir("a.two").join("save.txt").is_file());
-    assert!(Shelf.uninstall(&data, "a.two").is_err());
-    assert!(Shelf.uninstall(&data, "../data").is_err());
-    let listing = Shelf.list(&data);
+    assert!(SHELF.uninstall(&data, "a.two").is_err());
+    assert!(SHELF.uninstall(&data, "../data").is_err());
+    let listing = SHELF.list(&data);
     let on: Vec<(&str, bool)> = listing
         .addons
         .iter()
         .map(|a| (a.manifest.id.as_str(), a.enabled))
         .collect();
     assert_eq!(on, [("a.one", true), ("a.three", true)]);
-    Shelf.set_enabled(&data, "a.three", false).unwrap();
+    SHELF.set_enabled(&data, "a.three", false).unwrap();
     assert_eq!(
         store
             .on()
@@ -372,7 +372,7 @@ fn a_broken_folder_is_listed_as_unreadable_and_left_out_of_the_session() {
         "overcooked_2",
     );
     std::fs::create_dir_all(data.join("games/overcooked_2/addons/.staging-x")).unwrap();
-    let listing = Shelf.list(&data);
+    let listing = SHELF.list(&data);
     assert!(listing.addons.is_empty());
     let ids: Vec<&str> = listing.unreadable.iter().map(|u| u.id.as_str()).collect();
     assert_eq!(ids, ["a.bad", "a.moved"]);
@@ -594,6 +594,7 @@ fn the_windows_launch_places_only_winhttp_and_turns_doorstop_on_from_its_command
         exe: game.join("Overcooked2.exe"),
         placed,
         record: Some(placed::record_path(&t.0.join("s"))),
+        serving: None,
     };
     started.wait().unwrap();
     started.finish();
@@ -1077,7 +1078,7 @@ fn play_writes_the_session_and_starts_the_game_with_its_environment() {
 #[test]
 fn the_feed_lists_overcooked_2_addons_and_saves_them_in_the_game_folder() {
     let t = Tree::new("feed");
-    let feed = Shelf.feed(&t.0);
+    let feed = SHELF.feed(&t.0);
     assert!(feed.url.ends_with("/v1/addons?game=overcooked_2"), "{}", feed.url);
     assert_eq!(feed.cache, t.0.join("games/overcooked_2/catalog.json"));
     assert_ne!(feed.cache, crate::catalog::Feed::f1_25(&t.0).cache);
@@ -1168,7 +1169,7 @@ fn the_addon_browser_install_downloads_checks_and_installs_into_the_oc2_store() 
     ]);
     let (addon, v) = listed(&base, &good, "swofty.hello-kitchen", "0.1.0", "overcooked_2");
     let events = std::cell::RefCell::new(Vec::new());
-    let done = Shelf
+    let done = SHELF
         .install_listed(&data, &addon, &v, &|e| {
             events.borrow_mut().push(match e {
                 Event::Addon(a, _) => format!("addon {}", a.id),
@@ -1192,7 +1193,7 @@ fn the_addon_browser_install_downloads_checks_and_installs_into_the_oc2_store() 
             "installed swofty.hello-kitchen"
         ]
     );
-    let listing = Shelf.list(&data);
+    let listing = SHELF.list(&data);
     assert_eq!(listing.addons.len(), 1);
     assert!(listing.addons[0].enabled);
     assert!(
@@ -1203,10 +1204,10 @@ fn the_addon_browser_install_downloads_checks_and_installs_into_the_oc2_store() 
     let (other, v) = listed(&base, &wrong, "swofty.other", "0.1.0", "overcooked_2");
     let (_, mut lying) = listed(&base, &wrong, "swofty.other", "0.1.0", "overcooked_2");
     lying.sha256 = "00".repeat(32);
-    assert!(Shelf.install_listed(&data, &other, &lying, &|_| {}).is_err());
+    assert!(SHELF.install_listed(&data, &other, &lying, &|_| {}).is_err());
     let renamed: crate::catalog::Addon =
         serde_json::from_value(serde_json::json!({ "id": "swofty.renamed", "name": "R" })).unwrap();
-    let e = Shelf
+    let e = SHELF
         .install_listed(&data, &renamed, &v, &|_| {})
         .unwrap_err()
         .to_string();
@@ -1215,12 +1216,12 @@ fn the_addon_browser_install_downloads_checks_and_installs_into_the_oc2_store() 
         "{e}"
     );
     let (_, f1) = listed(&base, &good, "swofty.hello-kitchen", "0.1.0", "f1_25");
-    let e = Shelf
+    let e = SHELF
         .install_listed(&data, &addon, &f1, &|_| {})
         .unwrap_err()
         .to_string();
     assert!(e.contains("for f1_25, not Overcooked 2"), "{e}");
-    assert_eq!(Shelf.list(&data).addons.len(), 1);
+    assert_eq!(SHELF.list(&data).addons.len(), 1);
 }
 
 #[test]

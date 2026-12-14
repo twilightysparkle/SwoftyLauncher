@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/career.json",
+  "title": "career record data",
+  "description": "A career type: a way to start a career, such as a season (the record key is the type's key, for example 2021; its id is <addon id>/<key>). Records of other registries carry when.career to apply only inside careers of this type. A career type only adds to the game: the stock career stays as shipped.",
+  "type": "object",
+  "required": [
+    "name",
+    "year",
+    "art"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "description": "the title on the picker card and in the launcher's save list"
+    },
+    "year": {
+      "type": "integer",
+      "minimum": 1950,
+      "maximum": 2100,
+      "description": "the season the career starts in; the picker sorts by it"
+    },
+    "tagline": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 600
+    },
+    "art": {
+      "type": "object",
+      "required": [
+        "card"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the picker card, a 16:9 image in the addon's folder, or in its ui/swofty/addons/<id>/ folder"
+        },
+        "background": {
+          "type": "string",
+          "minLength": 1,
+          "description": "a full-screen image behind the picker while the card is selected"
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        }
+      }
+    },
+    "teams": {
+      "type": "array",
+      "maxItems": 10,
+      "description": "the picker's team step; without it the picker shows the stock team cards",
+      "items": {
+        "type": "object",
+        "required": [
+          "team",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "team": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "the stock TeamID the season team races in"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "logo": {
+            "type": "string",
+            "minLength": 1,
+            "description": "a PNG, JPG or WebP file in the addon's folder, or in its ui/swofty/addons/<id>/ folder"
+          },
+          "colour": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "drivers": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "name": "2021 Season",
+      "year": 2021,
+      "tagline": "Hamilton against Verstappen, all the way to Abu Dhabi",
+      "description": "Start in January 2021 with the 2021 teams, line-ups, cars and calendar.",
+      "art": {
+        "card": "career/2021/card.png",
+        "background": "career/2021/background.png"
+      },
+      "facts": [
+        {
+          "label": "Champion",
+          "value": "Max Verstappen"
+        },
+        {
+          "label": "Races",
+          "value": "22"
+        }
+      ],
+      "teams": [
+        {
+          "team": 3,
+          "name": "Red Bull Racing Honda",
+          "logo": "career/2021/teams/redbull.png",
+          "colour": "#1E41FF",
+          "drivers": [
+            "Max Verstappen",
+            "Sergio Perez"
+          ]
+        }
+      ]
+    }
+  ]
+}

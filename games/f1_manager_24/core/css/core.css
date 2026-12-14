@@ -1,0 +1,271 @@
+.swofty-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2147482000;
+    overflow: hidden;
+}
+
+.swofty-slot {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+}
+
+.swofty-area-full {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.swofty-area-top-left { left: 2vh; top: 2vh; align-items: flex-start; }
+.swofty-area-top { left: 0; top: 2vh; width: 100%; align-items: center; }
+.swofty-area-top-right { right: 2vh; top: 2vh; align-items: flex-end; }
+.swofty-area-left { left: 2vh; top: 0; height: 100%; justify-content: center; align-items: flex-start; }
+.swofty-area-center { left: 0; top: 0; width: 100%; height: 100%; justify-content: center; align-items: center; }
+.swofty-area-right { right: 2vh; top: 0; height: 100%; justify-content: center; align-items: flex-end; }
+.swofty-area-bottom-left { left: 2vh; bottom: 2vh; align-items: flex-start; justify-content: flex-end; }
+.swofty-area-bottom { left: 0; bottom: 2vh; width: 100%; align-items: center; justify-content: flex-end; }
+.swofty-area-bottom-right { right: 2vh; bottom: 2vh; align-items: flex-end; justify-content: flex-end; }
+
+.swofty-area-full > .swofty-mount {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.swofty-mount {
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+}
+
+.swofty-interactive {
+    pointer-events: auto;
+}
+
+.swofty-entry {
+    display: flex;
+    align-items: center;
+    padding: 1vh 2.4vh;
+    font-family: DisplayFont, F1Font, sans-serif;
+    font-size: 2vh;
+    letter-spacing: 0.3vh;
+    color: #f7f4f1;
+    background-color: rgba(18, 20, 28, 0.85);
+    border-left: 0.4vh solid #e10600;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.swofty-entry:hover {
+    background-color: rgba(225, 6, 0, 0.85);
+}
+
+.swofty-settings-scroll {
+    height: 40rem;
+    flex: 0 0 auto;
+}
+
+.swofty-settings-option {
+    display: flex;
+    flex-direction: column;
+}
+
+.swofty-settings-meta {
+    margin-left: auto;
+    padding-left: 1.1111111111rem;
+    text-transform: none;
+    color: rgba(var(--whiteColor-triplet), 0.6);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.swofty-settings-failed {
+    color: var(--negative);
+    white-space: normal;
+}
+
+.swofty-settings-text {
+    font-size: var(--fontSize16);
+    color: rgba(var(--whiteColor-triplet), 0.75);
+    padding: 0.2777777778rem 0.5555555556rem;
+}
+
+.swofty-settings-detail {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    min-height: 2.7777777778rem;
+    padding: 0 0.5555555556rem;
+    border-radius: 0.3333333333rem;
+    background-color: rgba(var(--whiteColor-triplet), 0.05);
+}
+
+.swofty-settings-icon {
+    width: 4.4444444444rem;
+    height: 2.2222222222rem;
+    margin-right: 0.5555555556rem;
+}
+
+.swofty-settings-hint {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    padding: 0 0.5555555556rem 0.5555555556rem 0.5555555556rem;
+}
+
+.swofty-settings-description {
+    min-height: 2.2222222222rem;
+    padding-top: 0.5555555556rem;
+    font-size: var(--fontSize16);
+    color: rgba(var(--whiteColor-triplet), 0.8);
+}
+
+.swofty-settings-note {
+    padding-top: 0.2777777778rem;
+    font-size: var(--fontSize14);
+    color: var(--caution);
+}
+
+.swofty-settings-log {
+    font-family: monospace;
+    font-size: var(--fontSize14);
+    color: rgba(var(--whiteColor-triplet), 0.75);
+    padding: 0 0.5555555556rem;
+    margin-bottom: 0.1111111111rem;
+}
+
+.swofty-settings-log-warn {
+    color: var(--caution);
+}
+
+.swofty-settings-log-error {
+    color: var(--negative);
+}
+
+.OptionsMenu_button.pos7 {
+    animation-delay: 0.63s;
+}
+
+.OptionsMenu_button.pos8 {
+    animation-delay: 0.67s;
+}
+
+.swofty-home {
+    position: absolute;
+    right: 2.2222222222rem;
+    bottom: 4.4444444444rem;
+    width: 25.5555555556rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.swofty-home.inFlow {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    align-self: flex-end;
+    margin: 0 1.1111111111rem 1.1111111111rem 0;
+}
+
+.swofty-home-account {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 0.5555555556rem 0.8888888889rem 0.5555555556rem 0.5555555556rem;
+    margin-bottom: 0.5555555556rem;
+    border-radius: 0.4444444444rem;
+    background-color: rgba(var(--background-triplet), 0.85);
+}
+
+.swofty-home-avatar {
+    flex-shrink: 0;
+    width: 2.6666666667rem;
+    height: 2.6666666667rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: DisplayFont;
+    font-size: var(--fontSize20);
+    color: #ffffff;
+}
+
+.swofty-home-avatar.initial {
+    background-color: #5865f2;
+}
+
+.swofty-home-avatar.signedOut {
+    background-color: #3a3f4b;
+}
+
+.swofty-home-accent {
+    flex-shrink: 0;
+    width: 0.1666666667rem;
+    height: 2.6666666667rem;
+    margin: 0 0.6666666667rem;
+    border-radius: 0.0833333333rem;
+    background-color: #e10600;
+}
+
+.swofty-home-who {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.swofty-home-caption {
+    font-size: var(--fontSize14);
+    letter-spacing: 0.1111111111rem;
+    text-transform: uppercase;
+    color: #a9afbf;
+}
+
+.swofty-home-name {
+    font-family: DisplayFont;
+    font-size: var(--fontSize20);
+    color: #f3f5f9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.swofty-home-meta {
+    font-size: var(--fontSize14);
+    color: #a9afbf;
+}
+
+.swofty-home-video {
+    width: 25.5555555556rem;
+    height: 14.375rem;
+}
+
+.swofty-home-video .FrontendTextureButton_label {
+    max-width: 20rem;
+    max-height: 2.6666666667rem;
+    overflow: hidden;
+    align-self: flex-start;
+}
+
+.swofty-home-videoCaption {
+    position: absolute;
+    left: 0.7777777778rem;
+    top: 0.6666666667rem;
+    padding: 0.1666666667rem 0.4444444444rem;
+    border-radius: 0.2222222222rem;
+    font-size: var(--fontSize14);
+    letter-spacing: 0.1111111111rem;
+    text-transform: uppercase;
+    color: #f3f5f9;
+    background-color: rgba(var(--background-triplet), 0.75);
+}

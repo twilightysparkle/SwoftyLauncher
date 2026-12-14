@@ -142,6 +142,7 @@ pub fn record_package(
             ..Default::default()
         },
         ers: Default::default(),
+        names: Default::default(),
         copy_directories: match mips {
             true => vec![crate::content::track_package::CopyDirectory {
                 source: "mipmaps/".into(),

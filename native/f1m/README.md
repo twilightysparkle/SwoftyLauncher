@@ -1,0 +1,49 @@
+# Swofty Std native for F1 Manager 2024
+
+The loader (`version.dll`) and the core (`swofty_std.dll`), built by `build.sh`. Like F1 25's, they are multi-version:
+each analysed exe build is a known build with its own bindings, and nothing is read of an exe that is not one.
+
+- **Versions.** A version is a distribution (Steam or Epic) and a game version, one file in `re/db/builds/`:
+  `steam-1.11.0.json`, `epic-1.10.0.json`. `signatures.json` holds the rows (pattern, section, how the match resolves)
+  as analysed on the KB build, Steam 1.11.0, whose file has no entries beyond its identity and `layout`. The core and
+  the loader pick the running exe's build by SHA-256.
+- **A build file** has the exe's identity (`sha256`, `size`, `pe_timestamp`, `image_base`, `distribution`, `version`),
+  `sections`, and accounts for every row in exactly one of `hints` (the analysed pattern resolves exactly once in the
+  mapped section; the match and target found), `overrides` (the row's fields on this build: its own `pattern`,
+  `section`, `resolve`, `anchor`, `expect`, or just a `target` with the `expect` bytes to check there) and
+  `unresolvable` (why it does not). `capabilities` records what is available. `sites.py` stops the build when a file
+  leaves a row out, lists one twice, or records capabilities its rows do not give.
+- **Sections.** The protector shuffles section names per build (Epic's `.udata` is a data section; its code is
+  `.srdata`), so `sections` maps the analysed names onto the build's, and `buildport.py` finds them by layout: the KB
+  file's `layout` gives each section's characteristics and its rank by size among sections with the same ones.
+- **Capabilities** are per build and per row: one is available where every row it needs resolves (`capabilities.tsv`,
+  `pending.tsv` rows never do), and a row the loader reads (`loader.tsv`) needs a target on the build. The core
+  refuses the rest one by one, saying which row and why in `native.log` (`capability X: unavailable: <row>`, then
+  `refused on <build>: <row>: <why>`); the loader says why `track.slots` stays off. On an exe that is no known build
+  every capability is `unavailable: build` and nothing is touched. Steam 1.11.0 resolves exactly as it did before.
+- **The launcher** reads the same files: `support.py` writes
+  `packages/core/src/games/f1_manager_24/build_table.rs` (versions, exe identity, capabilities) and
+  `build_support.rs` checks an exe against it (`check`, by size and PE timestamp, cached; `by_sha` where the SHA-256 is
+  at hand). A build that lacks `track.slots` has its own-id tracks left out, never a refused Play.
+
+`build.sh` and `native/test/run_tests.sh f1m` stop when `core/sites.h`, `common/loader_rows.h` or `build_table.rs` is
+not what `re/db` makes; regenerate with
+
+    python3 native/f1m/tools/sites.py native/f1m/re/db native/f1m/core/sites.h native/f1m/common/loader_rows.h
+    python3 native/f1m/tools/support.py native/f1m/re/db packages/core/src/games/f1_manager_24/build_table.rs
+
+## Porting a new build
+
+1. Get the exe onto a machine that may hold it (game binaries do not leave it). Read it, never run it.
+2. `python3 -I native/f1m/tools/buildport.py port F1Manager24.exe --distribution Epic --version 1.11.0` writes
+   `re/db/builds/epic-1.11.0.json`: the section map, every row's match or miss, the capabilities, and a list of the
+   misses by capability for an RE pass. It keeps the `overrides` an existing file for the same SHA-256 has.
+3. For a miss the capability needs, find it in the exe, then put an `overrides` entry in the build file (a new
+   `pattern` for the row on this build, or a `target` with `expect` bytes), move the row out of `unresolvable`, and run
+   `buildport.py check F1Manager24.exe` and rewrite `capabilities` (re-run `port`, which keeps the override).
+4. Regenerate the two outputs above and run the native and workspace checks. A new KB build is a different matter:
+   `buildport.py kb` proves every `signatures.json` row reproduces on it and writes its `layout`.
+5. `buildport.py check` re-reads an exe against its build file: the section map, each row's match and target and the
+   capabilities.
+
+Test: `python3 native/f1m/tools/test_builds.py` (also run by `native/test/run_tests.sh f1m`).

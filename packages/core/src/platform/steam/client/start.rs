@@ -130,6 +130,29 @@ pub fn starter(install: &[&Path]) -> Option<Starter> {
     linux_starter(std::env::var_os("PATH").as_deref(), &home, install)
 }
 
+/// Whether Steam's own program is here to ask for `-applaunch`: a `steam://` link can't give the game arguments.
+pub fn can_applaunch(steam_root: &Path) -> bool {
+    matches!(
+        starter(&[steam_root]),
+        Some(Starter::Exe(_) | Starter::Flatpak(_))
+    )
+}
+
+/// Asks the Steam in `steam_root` to start the app `app_id` with `args` for the game, without waiting for it.
+pub fn applaunch(steam_root: &Path, app_id: u32, args: &[String]) -> std::io::Result<()> {
+    let starter = starter(&[steam_root]).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "Steam was not found on this computer",
+        )
+    })?;
+    let mut all = vec!["-applaunch".to_owned(), app_id.to_string()];
+    all.extend(args.iter().cloned());
+    let mut child = starter.spawn(&all)?;
+    std::thread::spawn(move || child.wait().ok());
+    Ok(())
+}
+
 /// Asks the running client to close with `steam -shutdown` (`shutdown`), then waits until `detect` sees no client,
 /// for at most `wait.timeout`. Steam writes its config files back as it exits, so a file it keeps open is only
 /// safe to change after this.

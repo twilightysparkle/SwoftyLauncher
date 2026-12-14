@@ -19,7 +19,6 @@ use super::addons::Store;
 use super::core_dir::{self, CoreDir};
 use super::launch::{self, Build, LINUX_EXE, Os, WINDOWS_EXE};
 use super::{placed, session};
-use crate::game_folder::copies::same_dir;
 use crate::games::{Exec, Followed, How, Note, Process, Setup, Started};
 use crate::platform::ClientNote;
 use crate::platform::steam::{self, GameInstall, LaunchOptionsChange, client};
@@ -49,10 +48,7 @@ pub fn steam_copy(game_dir: &Path) -> Option<GameInstall> {
 }
 
 pub fn steam_copy_in(game_dir: &Path, roots: &[PathBuf]) -> Option<GameInstall> {
-    roots
-        .iter()
-        .filter_map(|r| steam::find_app_in(r, APP_ID))
-        .find(|g| same_dir(&g.dir, game_dir))
+    steam::copy_in(APP_ID, game_dir, roots)
 }
 
 /// The `sh` script Overcooked 2's launch option runs the CLI with: the CLI when it is there, else Steam's command
@@ -400,23 +396,18 @@ pub fn linux(look: &Look<'_>) -> Linux {
     }
 }
 
-/// The Steam client, as changing a launch option needs it: Steam is closed while its config files change.
-pub trait Client {
-    fn running(&mut self) -> bool;
-    /// Why Steam mustn't close now, when it mustn't: a game it started is running, or it runs the session.
-    fn busy(&mut self) -> Option<String>;
-    fn shut_down(&mut self) -> Result<()>;
-    /// Starts Steam and waits until it is signed in.
-    fn start(&mut self, note: Note<'_>) -> Result<()>;
-}
+pub use crate::platform::steam::options::{Client, HereClient};
 
-/// The Steam client of the Steam install at `steam_root` on this computer.
-pub struct HereClient {
-    pub steam_root: PathBuf,
-}
+/// Overcooked 2 as a launch option change names it.
+pub const APP: steam::options::App = steam::options::App {
+    id: APP_ID,
+    name: "Overcooked 2",
+    running: || running_here().first().map(|(pid, _)| *pid),
+};
 
-/// How long Steam gets to close when asked.
-pub const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(60);
+fn here_client(steam_root: PathBuf) -> HereClient {
+    HereClient { steam_root, app: APP }
+}
 
 fn already_running(pid: u32) -> Error {
     Error::Other(format!(
@@ -424,100 +415,15 @@ fn already_running(pid: u32) -> Error {
     ))
 }
 
-impl Client for HereClient {
-    fn running(&mut self) -> bool {
-        client::status().state != client::State::Stopped
-    }
-
-    fn busy(&mut self) -> Option<String> {
-        let close = |what: String| {
-            format!(
-                "Steam has to close to change Overcooked 2's launch option, and {what}: close it and try again"
-            )
-        };
-        if client::steam_session() {
-            return Some(
-                "Steam runs this session (Steam Deck Game Mode) and can't close to change Overcooked 2's launch \
-                 option; change it in Steam instead"
-                    .into(),
-            );
-        }
-        if let Some((pid, _)) = running_here().first() {
-            return Some(close(format!("Overcooked 2 is running (pid {pid})")));
-        }
-        if crate::platform::process::game_running() {
-            return Some(close("F1 25 is running".into()));
-        }
-        client::running_app().map(|app| close(format!("a game Steam started is running (app {app})")))
-    }
-
-    fn shut_down(&mut self) -> Result<()> {
-        let starter = client::starter(&[&self.steam_root])
-            .ok_or_else(|| Error::Other("Steam was not found on this computer".into()))?;
-        client::shut_down(
-            client::status,
-            || starter.spawn(&["-shutdown"]),
-            client::Wait {
-                timeout: SHUTDOWN_TIMEOUT,
-                poll: client::POLL_INTERVAL,
-            },
-        )
-        .map_err(|e| Error::Other(e.to_string()))
-    }
-
-    fn start(&mut self, note: Note<'_>) -> Result<()> {
-        crate::platform::Steam
-            .start_client(Some(&self.steam_root), note)
-            .map(|_| ())
-            .map_err(Error::Other)
-    }
-}
-
-/// Sets every Steam user's launch options for Overcooked 2 to what `change` makes of them. Every user's new
-/// options are put together and checked before anything else, so a file that doesn't read or options `change`
-/// refuses leave Steam as it was; so does a Steam that is [`Client::busy`]. A running Steam is closed for the
-/// change and started again after, signed in, even when the change failed. Nothing happens when no user's
-/// options change.
+/// Sets every Steam user's launch options for Overcooked 2 to what `change` makes of them, as
+/// [`steam::options::change_options`] does.
 pub fn change_options(
     steam_root: &Path,
     client: &mut dyn Client,
     note: Note<'_>,
     change: impl Fn(&str) -> Result<String>,
 ) -> Result<Vec<LaunchOptionsChange>> {
-    let planned = steam::plan_launch_options(steam_root, APP_ID, &change)?;
-    if planned.iter().all(|c| c.before == c.after) {
-        return Ok(planned);
-    }
-    let running = client.running();
-    if running {
-        if let Some(why) = client.busy() {
-            return Err(Error::Other(why));
-        }
-        note(ClientNote::Stage("Closing Steam…"));
-        note(ClientNote::Log(
-            "closing Steam: it writes its settings back when it exits, so launch options only change while it is closed"
-                .into(),
-        ));
-        client.shut_down()?;
-    }
-    let changed = steam::set_launch_options(steam_root, APP_ID, &change);
-    if let Ok(changed) = &changed {
-        for c in changed.iter().filter(|c| c.before != c.after) {
-            note(ClientNote::Log(format!(
-                "Overcooked 2's launch options for Steam user {}: {:?} -> {:?} (the file from before the launcher \
-                 first changed it is {})",
-                c.user,
-                c.before,
-                c.after,
-                c.backup.as_deref().unwrap_or(&c.file).display()
-            )));
-        }
-    }
-    if running {
-        note(ClientNote::Stage("Starting Steam…"));
-        client.start(note)?;
-    }
-    changed
+    steam::options::change_options(steam_root, &APP, client, note, change)
 }
 
 /// Puts `wrapper` in every Steam user's launch options for Overcooked 2, as [`change_options`] does.
@@ -566,9 +472,7 @@ pub fn follow_move(from: &Path, to: &Path, note: Note<'_>) -> Vec<String> {
         .into_iter()
         .filter(|r| steam::find_app_in(r, APP_ID).is_some())
         .filter_map(|steam_root| {
-            let mut client = HereClient {
-                steam_root: steam_root.clone(),
-            };
+            let mut client = here_client(steam_root.clone());
             follow_move_in(&steam_root, from, to, &mut client, note)
         })
         .collect()
@@ -876,14 +780,6 @@ fn preload_step(core: &CoreDir) -> [String; 4] {
 
 const PRELOAD_SCRIPT: &str = r#"export LD_PRELOAD="$0${LD_PRELOAD:+:$LD_PRELOAD}"; exec "$@""#;
 
-/// Whether Steam's own program is here to ask for `-applaunch`: a `steam://` link can't give the game arguments.
-fn can_applaunch(steam_root: &Path) -> bool {
-    matches!(
-        client::starter(&[steam_root]),
-        Some(client::Starter::Exe(_) | client::Starter::Flatpak(_))
-    )
-}
-
 /// The first of `paths` that still has a space in its Windows short form ([`crate::platform::disk::spaceless`]):
 /// Steam splits the arguments `-applaunch` gives the game at spaces.
 pub fn spaced(paths: &[PathBuf]) -> Option<PathBuf> {
@@ -924,7 +820,7 @@ pub fn route(root: &Path, game_dir: &Path, core: &CoreDir, os: Os, how: How) -> 
             "this copy of Overcooked 2 isn't one Steam installed".into(),
         )));
     };
-    if !can_applaunch(&install.steam_root) {
+    if !client::can_applaunch(&install.steam_root) {
         return Ok(Route::Direct(Some(
             "Steam's program wasn't found on this computer".into(),
         )));
@@ -958,12 +854,10 @@ pub fn setup(root: &Path, game_dir: &Path) -> Result<Option<Setup>> {
     if Os::here() != Os::Linux {
         return Ok(None);
     }
-    let Some(install) = steam_copy(game_dir).filter(|i| can_applaunch(&i.steam_root)) else {
+    let Some(install) = steam_copy(game_dir).filter(|i| client::can_applaunch(&i.steam_root)) else {
         return Ok(None);
     };
-    let mut client = HereClient {
-        steam_root: install.steam_root.clone(),
-    };
+    let mut client = here_client(install.steam_root.clone());
     setup_with(&Look::here(root, &install), &mut client, &running_here())
 }
 
@@ -995,9 +889,7 @@ pub fn set_up(root: &Path, game_dir: &Path, note: Note<'_>) -> Result<()> {
             game_dir.display()
         ))
     })?;
-    let mut client = HereClient {
-        steam_root: install.steam_root.clone(),
-    };
+    let mut client = here_client(install.steam_root.clone());
     set_up_with(&Look::here(root, &install), &mut client, &running_here(), note)
 }
 
@@ -1038,9 +930,7 @@ pub fn undo_setup(game_dir: &Path, note: Note<'_>) -> Result<()> {
             game_dir.display()
         ))
     })?;
-    let mut client = HereClient {
-        steam_root: install.steam_root.clone(),
-    };
+    let mut client = here_client(install.steam_root.clone());
     remove_wrapper(&install.steam_root, &mut client, note).map(|_| ())
 }
 
@@ -1097,15 +987,8 @@ impl Computer for Here {
     }
 
     fn applaunch(&mut self, args: &[String]) -> Result<()> {
-        let starter = client::starter(&[&self.install.steam_root])
-            .ok_or_else(|| Error::Other("Steam was not found on this computer".into()))?;
-        let mut all = vec!["-applaunch".to_owned(), APP_ID.to_string()];
-        all.extend(args.iter().cloned());
-        let mut child = starter
-            .spawn(&all)
-            .map_err(|e| Error::Other(format!("could not ask Steam to start Overcooked 2: {e}")))?;
-        std::thread::spawn(move || child.wait().ok());
-        Ok(())
+        client::applaunch(&self.install.steam_root, APP_ID, args)
+            .map_err(|e| Error::Other(format!("could not ask Steam to start Overcooked 2: {e}")))
     }
 
     fn find(&mut self, session: &Path, shown: &str, since: SystemTime) -> Option<(u32, &'static str)> {
@@ -1271,5 +1154,6 @@ pub fn start(
             .flat_map(|r| r.files.iter().map(|f| f.path.clone()))
             .collect(),
         record: record.map(|_| placed::record_path(&dir)),
+        serving: None,
     })
 }

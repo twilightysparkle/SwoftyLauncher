@@ -105,17 +105,18 @@ impl Shell {
 
     fn profiles_notch(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let open = self.navigation.profiles_open;
-        let deletable = self.library.profiles.iter().filter(|i| !i.vanilla()).count() > 1;
-        let locked = matches!(
-            self.play_state(),
-            PlayState::Running
-                | PlayState::Preparing
-                | PlayState::Launching
-                | PlayState::Restoring
-                | PlayState::Building
-        );
+        let deletable = self.lib().profiles.iter().filter(|i| !i.vanilla()).count() > 1;
+        let locked = self.games.side().is_none()
+            && matches!(
+                self.play_state(),
+                PlayState::Running
+                    | PlayState::Preparing
+                    | PlayState::Launching
+                    | PlayState::Restoring
+                    | PlayState::Building
+            );
         let rows: Vec<AnyElement> = self
-            .library
+            .lib()
             .profiles
             .iter()
             .map(|item| self.notch_row(item, open, deletable, locked, p, cx))
@@ -194,13 +195,13 @@ impl Shell {
     ) -> AnyElement {
         let name = item.name.as_str();
         let vanilla = item.vanilla();
-        let active = name == self.library.profile.name;
+        let active = name == self.lib().profile.name;
         let on = if active {
-            self.library.listed().filter(|a| a.enabled).count()
+            self.lib().listed().filter(|a| a.enabled).count()
         } else {
             item.addons.len()
         };
-        let total = self.library.listed().count();
+        let total = self.lib().listed().count();
         let group = SharedString::from(format!("profile-{name}"));
         let pick = name.to_owned();
         let ring = div()
@@ -231,6 +232,7 @@ impl Shell {
                 true => d,
                 false => d.cursor_pointer().hover(move |s| s.bg(p.hover)),
             })
+            .when(!open, |d| d.justify_center())
             .child(ring)
             .when(open, |d| {
                 d.child(
@@ -338,6 +340,7 @@ impl Shell {
         h_flex()
             .id("profile-new")
             .m(px(5.))
+            .when(!open, |d| d.justify_center())
             .h(px(ROW_H))
             .flex_shrink_0()
             .px(px(2.))

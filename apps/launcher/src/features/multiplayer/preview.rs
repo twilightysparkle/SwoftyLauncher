@@ -809,7 +809,7 @@ pub(super) fn fixture(name: &str) -> Option<Value> {
             refused("this room needs a newer session module; restart the launcher to update it")
         }
         // A career room joined by its code from an account without Co-op access.
-        "join-refused" => refused("your Discord account does not have Co-op access"),
+        "join-refused" => refused("your Discord account does not have Multiplayer Access"),
         name if name.starts_with("terms-") => terms(name)?,
         name => career(name)?,
     };
@@ -1057,10 +1057,10 @@ mod tests {
         assert_eq!(
             refusal(
                 true,
-                Some("your Discord account does not have Co-op access".into())
+                Some("your Discord account does not have Multiplayer Access".into())
             )
             .as_deref(),
-            Some("your Discord account does not have Co-op access")
+            Some("your Discord account does not have Multiplayer Access")
         );
         assert_eq!(refusal(true, Some("  ".into())), None);
         assert_eq!(

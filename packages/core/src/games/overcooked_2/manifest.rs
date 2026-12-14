@@ -1,6 +1,6 @@
 //! An Overcooked 2 addon's `swofty.json`: who it is, the game it is for and the assemblies the core loads.
 
-use std::path::{Component, Path};
+use std::path::Path;
 
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
@@ -39,38 +39,7 @@ pub struct Manifest {
     pub level_content: bool,
 }
 
-/// A path inside the addon folder: relative, and never above it.
-fn inside(rel: &str) -> bool {
-    let path = Path::new(rel);
-    !rel.is_empty()
-        && !rel.contains('\\')
-        && path
-            .components()
-            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
-}
-
-/// An id the addon's folder can be named after.
-pub fn valid_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 128
-        && !id.starts_with('.')
-        && !id.ends_with('.')
-        && !windows_device(id)
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-}
-
-/// Whether Windows takes a folder named `name` for a device (`con`, `nul`, `com1`, ... with any extension), so an
-/// addon folder of that name can't be made there.
-fn windows_device(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or(name).to_ascii_lowercase();
-    matches!(stem.as_str(), "con" | "prn" | "aux" | "nul")
-        || ["com", "lpt"].iter().any(|p| {
-            stem.strip_prefix(p)
-                .is_some_and(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_digit()))
-        })
-}
+pub use crate::games::store::{inside, valid_id};
 
 impl Manifest {
     /// Reads and checks the `swofty.json` in `dir`.

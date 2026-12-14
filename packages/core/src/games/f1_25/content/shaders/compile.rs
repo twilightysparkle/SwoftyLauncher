@@ -269,6 +269,7 @@ pub fn build_files(store: &Store, profile: &Profile) -> BuildFiles {
                 "threads": pass.threads.unwrap_or([8, 8]),
                 "raw": pass.raw,
                 "budget_ms": pass.budget_ms.unwrap_or(1.5),
+                "requires_data": pass.requires_data,
             });
             if let Some(when) = &pass.when {
                 v["when"] = when.clone();

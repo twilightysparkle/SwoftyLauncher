@@ -16,15 +16,15 @@ impl Shell {
     /// `tracks` as a panel's rows, each opening its board's own page and each a keyboard item.
     pub(super) fn track_rows(
         &mut self,
-        tracks: &[TrackCard],
+        tracks: &[&TrackCard],
+        bylines: &mut impl Iterator<Item = Option<String>>,
         items: &mut Vec<Target>,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let bylines = self.online_bylines(&tracks.iter().collect::<Vec<_>>());
-        let mut rows = Vec::new();
-        for (t, byline) in tracks.iter().zip(bylines) {
-            let target = Target::Board(Box::new(t.clone()), t.name.clone());
+        let mut rows = Vec::with_capacity(tracks.len());
+        for (&t, byline) in tracks.iter().zip(bylines) {
+            let target = Target::Board(t.key.clone(), t.name.clone());
             let idx = self.target_item(items, target.clone());
             rows.push(self.listed_track_row(t, byline, idx, target, p, cx));
         }

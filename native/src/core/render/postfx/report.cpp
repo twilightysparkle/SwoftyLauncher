@@ -68,7 +68,7 @@ void FrameReport::stat_line(ULONGLONG now, bool game_frames, bool have_passes, u
                     "list(s) left the HUD-less step to a later list; %u "
                     "recorded into lists the game reset unsubmitted; %u without passes (%u toggle key, %u "
                     "swofty/postfx.off, %u after the HUD's last read of the picture, %u every pass off: %u budget or "
-                    "pipeline, %u rule, %u option, %u addon key, %u view, %u mixed; %u with the picture and the HUD "
+                    "pipeline, %u rule, %u option, %u addon key, %u view, %u data, %u mixed; %u with the picture and the HUD "
                     "in one list, %u with list state from before the hooks, %u with the GPU behind, %u with no "
                     "picture list, %u with no place in the frame's lists); %u frame(s) ran them twice; %u run(s) "
                     "without the frame before's result (%u after a frame gap); %u on/off line(s) left out",
@@ -76,10 +76,11 @@ void FrameReport::stat_line(ULONGLONG now, bool game_frames, bool have_passes, u
                     stats.before_hud, stats.at_present, stats.copied, stats.deferred, stats.dropped, stats.without,
                     idle[IDLE_KEY], idle[IDLE_KILL], idle[IDLE_HUD_READ],
                     idle[IDLE_PASS_OFF] + idle[IDLE_RULE] + idle[IDLE_OPTION] + idle[IDLE_ADDON_KEY] + idle[IDLE_VIEW] +
-                        idle[IDLE_PASSES],
+                        idle[IDLE_DATA] + idle[IDLE_PASSES],
                     idle[IDLE_PASS_OFF], idle[IDLE_RULE], idle[IDLE_OPTION], idle[IDLE_ADDON_KEY], idle[IDLE_VIEW],
-                    idle[IDLE_PASSES], idle[IDLE_UI_TOGETHER], idle[IDLE_LIST_STATE], idle[IDLE_BUSY], idle[IDLE_NO_PICTURE],
-                    idle[IDLE_UNPLACED], stats.doubled, stats.no_previous, stats.prev_gap, stats.onoff_untold);
+                    idle[IDLE_DATA], idle[IDLE_PASSES], idle[IDLE_UI_TOGETHER], idle[IDLE_LIST_STATE], idle[IDLE_BUSY],
+                    idle[IDLE_NO_PICTURE], idle[IDLE_UNPLACED], stats.doubled, stats.no_previous, stats.prev_gap,
+                    stats.onoff_untold);
     }
     stat_lines += told;
     stat_from = now;

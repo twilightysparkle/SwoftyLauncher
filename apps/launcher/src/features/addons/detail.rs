@@ -53,13 +53,16 @@ impl Shell {
             true => self.layout.content_width - 40.,
             false => panel_width(self.layout.content_width),
         };
-        let settings = self
-            .library
-            .addons
-            .iter()
-            .any(|a| a.manifest.id == id && !a.manifest.options.is_empty());
+        let settings = match self.games.side() {
+            Some(_) => self.side_settings_count(id) > 0,
+            None => self
+                .lib()
+                .addons
+                .iter()
+                .any(|a| a.manifest.id == id && !a.manifest.options.is_empty()),
+        };
         let body = self.panel_body(id, settings, width - 36., p, cx);
-        let Some(m) = self.library.addons.iter().find(|a| a.manifest.id == id) else {
+        let Some(m) = self.lib().addons.iter().find(|a| a.manifest.id == id) else {
             return div().into_any_element();
         };
         let chips = self.detail_chips(m, p);
@@ -129,13 +132,15 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let side = self.games.side().is_some();
         let main = match (settings, self.addons.tab) {
             (true, Tab::Settings) => self.settings_view(id, width, p, cx),
             (true, Tab::Changelog) => self.detail_changelog(id, p, cx),
+            (true, Tab::Conflicts) if side => self.side_conflicts_block(id, p, cx),
             (true, Tab::Conflicts) => self.conflicts_block(id, p, cx).into_any_element(),
             (false, _) => self.about_view(id, p, cx),
         };
-        let Some(m) = self.library.addons.iter().find(|a| a.manifest.id == id) else {
+        let Some(m) = self.lib().addons.iter().find(|a| a.manifest.id == id) else {
             return div().into_any_element();
         };
         v_flex()
@@ -144,20 +149,28 @@ impl Shell {
             .children(self.update_callout(m, settings, cx))
             .children(self.conflicts_callout(m, settings, cx))
             .children(self.problem_list(id, p, cx))
+            .children(self.side_core_problems(id))
             .child(main)
+            .children(self.side_careers_block(id, p))
             .into_any_element()
     }
 
     /// The description folded to two lines, the addon's settings, then Details.
     fn settings_view(&mut self, id: &str, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let details = self.detail_details(id, true, p, cx);
-        let Some(m) = self.library.addons.iter().find(|a| a.manifest.id == id) else {
+        let Some(m) = self.lib().addons.iter().find(|a| a.manifest.id == id) else {
             return div().into_any_element();
+        };
+        let options = match self.games.side() {
+            Some(_) => self.side_addon_settings(id, p, cx),
+            None => self
+                .options_panel(&m.manifest, width >= TWO_COLUMNS, p, cx)
+                .into_any_element(),
         };
         v_flex()
             .gap(px(18.))
             .children(self.description(m, Some(width), p, cx))
-            .child(self.options_panel(&m.manifest, width >= TWO_COLUMNS, p, cx))
+            .child(options)
             .child(details)
             .into_any_element()
     }
@@ -168,19 +181,23 @@ impl Shell {
         let changes = self.changes_of(id);
         let changelog = self.registry_changelog(id, p, cx);
         let details = self.detail_details(id, false, p, cx);
-        let Some(m) = self.library.addons.iter().find(|a| a.manifest.id == id) else {
+        let Some(m) = self.lib().addons.iter().find(|a| a.manifest.id == id) else {
             return div().into_any_element();
         };
+        let side = self.games.side().is_some();
         let checked = self.addons.conflicts.report.is_some()
             || self.pairs_of(id).next().is_some()
             || self.addons.status.contains_key(id);
         v_flex()
             .gap(px(22.))
             .children(self.description(m, None, p, cx))
-            .child(detail_what(m, &changes, p))
+            .when(!side, |d| d.child(detail_what(m, &changes, p)))
             .children(self.registry_section(id, p, cx))
             .children(changelog)
-            .when(checked && !self.vanilla(), |d| {
+            .when(side && self.side_conflicts(id) > 0, |d| {
+                d.child(self.side_conflicts_block(id, p, cx))
+            })
+            .when(!side && checked && !self.vanilla(), |d| {
                 d.child(self.conflicts_block(id, p, cx))
             })
             .child(details)
@@ -242,7 +259,7 @@ impl Shell {
 
     fn registry_changelog(&mut self, id: &str, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         let version = self
-            .library
+            .lib()
             .addons
             .iter()
             .find(|a| a.manifest.id == id && a.source != Source::Builtin)
@@ -263,10 +280,10 @@ impl Shell {
     }
 
     /// Closes the addon panel open inline in the list, and the list goes back to where it was scrolled
-    /// when the panel opened. The side panel of a wide page stays.
+    /// when the panel opened or the wide side panel until the player reopens it.
     pub(crate) fn close_addon_panel(&mut self, cx: &mut Context<Self>) {
         if self.layout.content_width >= SPLIT_AT {
-            return;
+            self.addons.panel_hidden = true;
         }
         let Some(id) = self.navigation.open_addon.take() else {
             return;
@@ -426,7 +443,7 @@ impl Shell {
                 this.addons.advanced = !this.addons.advanced;
                 cx.notify();
             }));
-        let Some(m) = self.library.addons.iter().find(|a| a.manifest.id == id) else {
+        let Some(m) = self.lib().addons.iter().find(|a| a.manifest.id == id) else {
             return v_flex().child(head);
         };
         v_flex().child(head).when(open, |d| {
@@ -447,9 +464,9 @@ impl Shell {
         let (positions, loaded) = self.positions();
         let position = positions.get(id).copied();
         let movable = self.movable(m);
-        let can_up = folders::step(&self.library.entries, id, true).is_some();
-        let can_down = folders::step(&self.library.entries, id, false).is_some();
-        let folder = self.library.place(id).map(|k| self.library.folders.name(&k));
+        let can_up = folders::step(&self.lib().entries, id, true).is_some();
+        let can_down = folders::step(&self.lib().entries, id, false).is_some();
+        let folder = self.lib().place(id).map(|k| self.lib().folders.name(&k));
         let source = match (&man.origin, m.source) {
             (Some(o), Source::Importer) => match &o.file {
                 Some(f) => trf!("{label} · from {f}", label = m.source.label(), f = f),

@@ -13,7 +13,8 @@ use swofty_core::games::overcooked_2::levels::api::Level;
 use swofty_core::online::multiplayer::types::CareerKind;
 use swofty_core::social::client::{Client, Requested, SocialError, Target};
 use swofty_core::social::{
-    Badge, CoopCareer, FriendRequest, Friendship, Presence, Profile, Status, UserCard, clock, mock,
+    Badge, CoopCareer, FriendRequest, Friendship, Presence, Profile, SharedCareers, Status, UserCard, clock,
+    mock,
 };
 use swofty_i18n::{tr, trf, trn};
 
@@ -120,6 +121,7 @@ pub(crate) fn profile_tabs(
             tabs.extend((careers > COOP_OVERVIEW).then_some(ProfileTab::Coop));
         }
         GameId::Overcooked2 => tabs.extend((levels > LEVELS_OVERVIEW).then_some(ProfileTab::Levels)),
+        GameId::F1Manager24 => {}
     }
     tabs
 }
@@ -256,6 +258,19 @@ impl Banner {
 }
 
 /// A Co-op career's name as its card says it, "Progressive · 2012".
+/// What the overview says of a player's shared careers in a game: how many they play, host, and share with how many
+/// people, or that they play none yet.
+pub(crate) fn shared_facts(s: &SharedCareers) -> Vec<(&'static str, String)> {
+    if s.careers == 0 {
+        return vec![(tr("Shared careers"), tr("None yet").to_owned())];
+    }
+    vec![
+        (tr("Shared careers"), s.careers.to_string()),
+        (tr("Hosted"), s.hosted.to_string()),
+        (tr("Played with"), s.players.to_string()),
+    ]
+}
+
 pub(crate) fn coop_title(career: &CoopCareer) -> String {
     match (CareerKind::of(Some(&career.kind)), career.season) {
         (Some(CareerKind::Progressive), Some(season)) => {
@@ -680,6 +695,7 @@ pub(crate) fn render(shell: &mut Shell, window: &mut Window, cx: &mut Context<Sh
             }
         }
         GameId::Overcooked2 => shell.want_levels(cx),
+        GameId::F1Manager24 => {}
     }
     let width = shell.layout.content_width - 2. * GUTTER;
     let back = shell.page_back_button(cx);
@@ -847,7 +863,7 @@ impl Shell {
             .as_deref()
             .and_then(team)
             .map(|(_, c)| c)
-            .filter(|_| f1);
+            .filter(|_| matches!(game, GameId::F1_25 | GameId::F1Manager24));
         let banner = self.profile_banner(&Banner::of(&profile.user, p), stripe, width, p);
         let ring = AVATAR + 2. * RING;
         let own = profile.friendship == Friendship::Me;
@@ -910,7 +926,7 @@ impl Shell {
             .child(self.profile_actions(profile, p, cx).pt(px(overlap + 10.)));
         let tt = self.tt_laps(&tt_id);
         let theirs = match game {
-            GameId::F1_25 => Vec::new(),
+            GameId::F1_25 | GameId::F1Manager24 => Vec::new(),
             GameId::Overcooked2 => uploaded_by(&self.levels.online, &uploader_ids(profile, &self.myself())),
         };
         let tabs = profile_tabs(
@@ -924,7 +940,10 @@ impl Shell {
         let wide = width >= RAIL_FROM;
         let content = match tab {
             ProfileTab::Overview if f1 => self.profile_overview(profile, &tt_id, &tabs, wide, p, cx),
-            ProfileTab::Overview => self.side_overview(profile, &theirs, p, cx),
+            ProfileTab::Overview => {
+                let levels = swofty_core::games::def(game).caps().levels;
+                self.side_overview(profile, &theirs, levels, p, cx)
+            }
             ProfileTab::TimeTrial => self.tt_full(&tt_id, p, cx),
             ProfileTab::Coop => self
                 .coop_cards(profile, &profile.coop, if wide { 3 } else { 2 }, p, cx)
@@ -1104,12 +1123,14 @@ impl Shell {
         .into_any_element()
     }
 
-    /// The overview in Overcooked 2: who they are and what their levels add up to on the left, then their newest
-    /// levels and the game's addons they show off.
+    /// The overview in a game other than F1 25: who they are on the left, then the game's addons they show off. In
+    /// a game with custom levels (`levels`, Overcooked 2) the left adds what their levels add up to, and their
+    /// newest levels come before the addons.
     fn side_overview(
         &self,
         profile: &Profile,
         theirs: &[&Level],
+        levels: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1117,13 +1138,15 @@ impl Shell {
         h_flex()
             .gap(px(24.))
             .items_start()
-            .child(self.profile_facts(profile, Some(LevelTotals::of(theirs)), p))
+            .child(self.profile_facts(profile, levels.then(|| LevelTotals::of(theirs)), p))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(px(24.))
-                    .child(self.profile_levels(profile, theirs, column, true, p, cx))
+                    .when(levels, |d| {
+                        d.child(self.profile_levels(profile, theirs, column, true, p, cx))
+                    })
                     .child(self.profile_showcase(profile, p, cx)),
             )
             .into_any_element()
@@ -1470,6 +1493,18 @@ impl Shell {
                     .into_any_element(),
                 None => text(tr("Not picked").to_owned(), true),
             });
+        let shared = profile
+            .multiplayer
+            .get(GameId::F1Manager24.id())
+            .filter(|_| self.games.active == GameId::F1Manager24)
+            .map(|s| {
+                let none = s.careers == 0;
+                h_flex().gap(px(24.)).children(
+                    shared_facts(s)
+                        .into_iter()
+                        .map(|(title, value)| block(title, text(value, none))),
+                )
+            });
         let made = levels.map(|t| {
             h_flex()
                 .gap(px(24.))
@@ -1543,6 +1578,7 @@ impl Shell {
                     )),
             )
             .children(made)
+            .children(shared)
             .children(mutual)
     }
 
@@ -1700,6 +1736,26 @@ mod tests {
         assert_eq!(month_year(1_000_000), "January 1970");
         assert_eq!(month_year(1_765_500_000), "December 2025");
         assert_eq!(month_year(951_782_400), "February 2000");
+    }
+
+    #[test]
+    fn the_overview_counts_shared_careers_or_says_there_are_none() {
+        let none = SharedCareers::default();
+        assert_eq!(shared_facts(&none), [("Shared careers", "None yet".to_owned())]);
+        let some = SharedCareers {
+            careers: 2,
+            hosted: 1,
+            players: 3,
+            last_played_at: Some(1),
+        };
+        assert_eq!(
+            shared_facts(&some),
+            [
+                ("Shared careers", "2".to_owned()),
+                ("Hosted", "1".to_owned()),
+                ("Played with", "3".to_owned()),
+            ]
+        );
     }
 
     #[test]

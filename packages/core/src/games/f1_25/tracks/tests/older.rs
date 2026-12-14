@@ -47,6 +47,7 @@ fn older_tracks_name_their_base_the_row_they_fill_their_stat_id_and_venue() {
             ..Default::default()
         },
         ers: Default::default(),
+        names: Default::default(),
         copy_directories: Vec::new(),
         ui: None,
         career_only: false,

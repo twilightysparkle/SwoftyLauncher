@@ -1,0 +1,33 @@
+---
+title: Seasons
+description: A season addon adds a way to start an F1 Manager 2024 career, such as the 2021 season. New Career then opens a season picker, and the stock career stays the first card.
+---
+
+# Seasons
+
+A season addon adds a **career type**: a way to start a career, such as a past season with its own teams, line-ups, cars and calendar. The stock career, its database and its saves stay as the game ships them. Season addons are in the Addon Browser; see [Playing with the launcher](/f1-manager-2024/guide/playing) for turning addons on.
+
+## Start a season
+
+1. Turn a season addon on in the **Library** and press **Play**.
+2. At the main menu, choose **New Career**. The game opens **Choose the season your career starts in** instead of the stock screen.
+3. Pick a card and press **Continue**. The first card is the stock career: **The stock career, exactly as the game ships it.** Every other card is a season with its year, tagline, description and up to four facts.
+4. Pick your team. The step says **Choose your team** and shows the season's teams with their drivers. A season without its own team list says **Choose your team in the game**, and the game's own team step follows.
+5. The game's **Building your season** screen builds the career's database, then the career starts with the game's own settings screen.
+
+If the build fails, the screen says **Could not build your 2021 season** with the reason and **Back to the menu**.
+
+With no season addon on, **New Career** is the game's own.
+
+## Your seasons later
+
+A career remembers its type. **Load Career** and **Continue** open it with its season's database, whether or not you press **Play** with other addons on.
+
+- The [DB Editor](/f1-manager-2024/guide/db-editor) shows each save's type under its date, such as `2021 Season · SWOFTY 2021`; a stock career says `F1 Manager 2024`. `swofty --game f1_manager_24 career list` prints it too, as the type's name and its addon id.
+- The **Library** warns when a save needs a season addon that is off or not installed: `Your 2021 Season career in save3 needs SWOFTY 2021.` **Turn it on** switches an installed one on.
+- A season addon's page in the **Library** lists its career types and how many saves each has.
+- A season can have its own team colours and car looks, which apply only while a career of that type is active.
+
+To make a season, see the [`career` registry](/f1-manager-2024/registries/career), [`colour`](/f1-manager-2024/registries/colour) and [`car.look`](/f1-manager-2024/registries/car-look).
+
+<!-- TODO(docs): from games/f1_manager_24/core/lib/picker.js and the Library/DB Editor career type strings (8276a419d). The published SWOFTY 2020 to 2023 season addons are not named: they are not in the Addon Browser yet. Add them with their listings once they are. -->

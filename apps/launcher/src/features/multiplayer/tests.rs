@@ -8,7 +8,7 @@ use swofty_core::online::multiplayer::types::{
 
 use super::model::{
     GameState, OwnPrint, Start, Tile, Tone, content_check, content_word, exit_leaves, exit_notice, joined,
-    member_word, refusal, refusal_text, restart_ok_text, room_meta, room_tiles, round_trip_ms,
+    member_word, refusal, refusal_text, restart_ok_text, room_meta_players, room_tiles, round_trip_ms,
 };
 use super::model::{
     RoomFocus, StepCard, StepRow, closed_subtitle, default_room_name, fix_lines, game_after_room,
@@ -196,7 +196,7 @@ fn own(digest: &str, addons: &[(&str, &str)]) -> OwnPrint {
 
 #[test]
 fn describes_a_room_and_strips_its_addons_without_the_built_in_ones() {
-    assert_eq!(room_meta(&room(3, 8, None)), "swofty \u{00b7} 3/8 players");
+    assert_eq!(room_meta_players(&room(3, 8, None)), "3/8 players");
     let names = |r: &RoomSummary| {
         room_tiles(r, None)
             .into_iter()
@@ -1632,7 +1632,7 @@ mod career {
 
     #[test]
     fn the_co_op_page_shows_its_careers_or_what_stands_in_for_them() {
-        const NO_ACCESS: &str = "your Discord account does not have Co-op access";
+        const NO_ACCESS: &str = "your Discord account does not have Multiplayer Access";
         let now = Instant::now();
         let mut c = Careers::default();
         assert_eq!(c.listing(), Listing::Loading, "the first read is out");
@@ -1698,7 +1698,7 @@ mod career {
 
         for failed in [
             "the room server didn't answer",
-            "your Discord account does not have Co-op access",
+            "your Discord account does not have Multiplayer Access",
             "the session module isn't loaded",
         ] {
             c.took(Err(failed.into()), now);
@@ -1922,7 +1922,7 @@ mod career {
     #[test]
     fn a_co_op_room_the_server_turns_away_goes_back_to_the_careers_with_its_sentence() {
         const OPEN: &str = "this career is already open in another room";
-        const NO_ACCESS: &str = "your Discord account does not have Co-op access";
+        const NO_ACCESS: &str = "your Discord account does not have Multiplayer Access";
         const NOT_YOURS: &str = "you can only continue a career you are in";
         let refused = |phase: Phase, code: &str, text: &str| {
             let problem = serde_json::json!({"code": code, "text": text, "retry": false});

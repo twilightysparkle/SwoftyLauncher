@@ -363,15 +363,9 @@ impl Shell {
                         .child(div().text_size(px(13.)).text_color(p.text_muted).child(text)),
                 )
         });
-        let column = wide && !self.social.room_chat.collapsed;
-        let chat_w = if column {
-            crate::features::social::room_chat::WIDTH
-        } else {
-            0.
-        };
+        let chat_w = self.room_chat_column_width();
         let ad = self.page_ad(false, self.layout.content_width - 2. * GUTTER - chat_w, p);
-        let chat = (column || (!wide && self.social.room_chat.drawer))
-            .then(|| self.room_chat_panel(&state.members, !wide, p, cx));
+        let chat = self.room_chat_rail(p, cx).map(|(panel, _)| panel);
         let drawer = !wide;
         let main =
             v_flex()

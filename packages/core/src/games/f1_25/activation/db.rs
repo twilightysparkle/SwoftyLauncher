@@ -516,25 +516,9 @@ pub fn activate_with(
     if let Some(route) = route {
         route_resource(&mut db, reg, track_row, code, route, &mut report)?;
     }
-    for spec in &reg.per_track {
-        let t = Table::of(spec)?;
-        if t.len(&db) == 0 {
-            report
-                .warnings
-                .push(format!("{}: table not found in this database", spec.id));
-            continue;
-        }
-        let l = label(spec);
-        if t.row_of(&db, code, &l).is_some() {
-            continue;
-        }
-        let Some(src) = t.row_of(&db, slot, &l).or_else(|| t.row_of(&db, from, &l)) else {
-            continue;
-        };
-        add_row_from(&mut db, spec, t, src, code)?;
-        report.note(format!("{}: added {code}", spec.id));
-    }
+    per_track_rows(&mut db, reg, pkg, slot, &mut report)?;
     let sets = datasets(&db, reg)?;
+    let overrides = pkg.data_overrides();
     let mut in_sets = Vec::new();
     let mut sprint_sets = Vec::new();
     for ds in &sets {
@@ -548,7 +532,7 @@ pub fn activate_with(
             None => ds.table.push(&mut db)?,
         };
         clone_row(&mut db, &reg.track_data.schema, src, dst);
-        let paths: Vec<&str> = pkg.activation.overrides.iter().map(|o| o.path.as_str()).collect();
+        let paths: Vec<&str> = overrides.iter().map(|o| o.path.as_str()).collect();
         copy_paths(&mut db, src, dst, &paths);
         relabel(&mut db, dst, &reg.track_data.labels, code)?;
         if dst != src {
@@ -629,7 +613,8 @@ pub fn activate_with(
         let n = point_textures(&mut db, keys, code, ui_lists)?;
         report.note(format!("{code}: {n} texture path(s) point at its own pictures"));
     }
-    apply_overrides(&mut db, &sets, pkg, &mut report)?;
+    apply_overrides(&mut db, &sets, code, &overrides, &mut report)?;
+    apply_table_overrides(&mut db, reg, pkg, &mut report)?;
     for o in &pkg.activation.track_overrides {
         let keys = expand(&db, track_row, &o.path)
             .map_err(|e| Error::Map(format!("track override {}: {e}", o.path)))?;
@@ -650,6 +635,114 @@ pub fn activate_with(
         db.added, db.changed
     ));
     Ok(report)
+}
+
+/// Per-track tables the game reads for every track it loads without checking that the track has a row
+/// (`canned_events.Per-race DNFs`): `skip_tables` can't leave a track out of them.
+pub const REQUIRED_TABLES: &[&str] = &["canned_dnfs"];
+
+fn label_of(spec: &TableSpec) -> String {
+    spec.labels
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "_metadata_".into())
+}
+
+/// Gives the code a row in every per-track table that lacks one, cloned from the slot track's row or the base
+/// track's, except in the tables the manifest's `skip_tables` names.
+fn per_track_rows(
+    db: &mut Db,
+    reg: &Registry,
+    pkg: &TrackPackage,
+    slot: &str,
+    report: &mut Report,
+) -> Result<()> {
+    let code = pkg.track_code.as_str();
+    let from = pkg.base_track()?;
+    let act = &pkg.activation;
+    let named: std::collections::BTreeSet<&str> = act
+        .skip_tables
+        .iter()
+        .chain(act.table_overrides.iter().map(|o| &o.table))
+        .map(String::as_str)
+        .collect();
+    for id in named
+        .into_iter()
+        .filter(|id| !reg.per_track.iter().any(|s| s.id == *id))
+    {
+        report.warnings.push(format!(
+            "{id} is not a per-track table the build clones, so the manifest's mention of it does nothing"
+        ));
+    }
+    for spec in &reg.per_track {
+        let t = Table::of(spec)?;
+        if t.len(db) == 0 {
+            report
+                .warnings
+                .push(format!("{}: table not found in this database", spec.id));
+            continue;
+        }
+        let l = label_of(spec);
+        if t.row_of(db, code, &l).is_some() {
+            continue;
+        }
+        let skip = act.skip_tables.contains(&spec.id);
+        let required = REQUIRED_TABLES.contains(&spec.id.as_str());
+        if skip && !required {
+            report.note(format!(
+                "{}: {code} gets no row, its manifest skips this table",
+                spec.id
+            ));
+            continue;
+        }
+        let Some((src, src_name)) = t
+            .row_of(db, slot, &l)
+            .map(|r| (r, slot))
+            .or_else(|| t.row_of(db, from, &l).map(|r| (r, from)))
+        else {
+            continue;
+        };
+        add_row_from(db, spec, t, src, code)?;
+        report.note(format!("{}: added {code}", spec.id));
+        if skip {
+            report.warnings.push(format!(
+                "{}: {code} still gets a row cloned from {src_name}; the game reads this table for every track \
+                 without checking, so skip_tables can't leave it out",
+                spec.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Sets the manifest's `table_overrides` on the code's own row in each named per-track table.
+fn apply_table_overrides(db: &mut Db, reg: &Registry, pkg: &TrackPackage, report: &mut Report) -> Result<()> {
+    let code = pkg.track_code.as_str();
+    for o in &pkg.activation.table_overrides {
+        let Some(spec) = reg.per_track.iter().find(|s| s.id == o.table) else {
+            continue;
+        };
+        let t = Table::of(spec)?;
+        let Some(r) = t.row_of(db, code, &label_of(spec)) else {
+            report.warnings.push(format!(
+                "table override {} {}: {code} has no row in that table",
+                o.table, o.path
+            ));
+            continue;
+        };
+        let keys = expand(db, r, &o.path)
+            .map_err(|e| Error::Map(format!("table override {} {}: {e}", o.table, o.path)))?;
+        if keys.is_empty() {
+            report.warnings.push(format!(
+                "table override {} {}: no such field on {code}'s row",
+                o.table, o.path
+            ));
+        }
+        for k in keys {
+            db.set_text(k, &o.value, &o.path)?;
+        }
+    }
+    Ok(())
 }
 
 const NATIONALITIES: &str = "entrants.nationality.nationality";
@@ -681,9 +774,14 @@ fn dataset_matches(o: &Override, label: &str) -> bool {
     o.datasets.is_empty() || o.datasets.iter().any(|d| d == label)
 }
 
-fn apply_overrides(db: &mut Db, sets: &[Dataset], pkg: &TrackPackage, report: &mut Report) -> Result<()> {
-    let code = pkg.track_code.as_str();
-    for o in &pkg.activation.overrides {
+fn apply_overrides(
+    db: &mut Db,
+    sets: &[Dataset],
+    code: &str,
+    overrides: &[Override],
+    report: &mut Report,
+) -> Result<()> {
+    for o in overrides {
         let mut hit = 0;
         for ds in sets.iter().filter(|d| dataset_matches(o, &d.label)) {
             let Some(r) = ds.table.row_of(db, code, "track") else {
@@ -741,6 +839,150 @@ mod tests {
         assert_eq!(err.to_string(), "Slot[_metadata_=wet]: 2 rows match");
         assert!(expand(&db, r, "Weather.Slot[_metadata_=dry]").is_err());
         assert_eq!(expand(&db, r, "Weather.Slot_0.rain").unwrap(), want);
+    }
+
+    /// Spa's rows in three per-track tables shaped like the game's: per-race DNFs, replay hero shots and track
+    /// trivia (labelled by `track`, with a `TrackTriviaTrivia` sub-table).
+    fn per_track_fixture() -> (Gvdb, Registry) {
+        let records = [
+            ("dnf._Race_instancecount_", "1"),
+            ("dnf.Race_0._metadata_", "spa"),
+            ("dnf.Race_0.failures", "3"),
+            ("hero._Shot_instancecount_", "1"),
+            ("hero.Shot_0._metadata_", "spa"),
+            ("hero.Shot_0.cam", "hero_cam_01"),
+            ("trivia._Track_instancecount_", "1"),
+            ("trivia.Track_0._metadata_", "spa"),
+            ("trivia.Track_0.track", "spa"),
+            ("trivia.Track_0._TrackTriviaTrivia_instancecount_", "2"),
+            ("trivia.Track_0.TrackTriviaTrivia_0._metadata_", "TrackTrivia_9_1"),
+            (
+                "trivia.Track_0.TrackTriviaTrivia_0.trivia",
+                "lng_track_trivia_9_belgium_1",
+            ),
+            ("trivia.Track_0.TrackTriviaTrivia_1._metadata_", "TrackTrivia_9_2"),
+            (
+                "trivia.Track_0.TrackTriviaTrivia_1.trivia",
+                "lng_track_trivia_9_belgium_2",
+            ),
+        ];
+        let gvdb = Gvdb::new(records.iter().map(|(p, v)| Record::new(p, 0, *v)).collect());
+        let reg: Registry = serde_json::from_value(serde_json::json!({
+            "track": { "id": "tracks", "path": "tracks.Track" },
+            "datasets": { "id": "sets", "path": "sets.Set" },
+            "track_data": { "id": "data", "path": "TrackData" },
+            "per_track": [
+                { "id": "canned_dnfs", "path": "dnf.Race", "schema": { "fields": ["_metadata_", "failures"] } },
+                { "id": "replay_hero_shots", "path": "hero.Shot", "schema": { "fields": ["_metadata_", "cam"] } },
+                { "id": "track_trivia", "path": "trivia.Track", "labels": ["track", "_metadata_"],
+                  "schema": { "fields": ["_metadata_", "track"],
+                              "tables": { "TrackTriviaTrivia": { "fields": ["_metadata_", "trivia"] } } } }
+            ]
+        }))
+        .unwrap();
+        (gvdb, reg)
+    }
+
+    fn sarajevo(activation: serde_json::Value) -> TrackPackage {
+        let mut a = serde_json::json!({ "copy_from_track": "spa" });
+        a.as_object_mut()
+            .unwrap()
+            .extend(activation.as_object().unwrap().clone());
+        let json = serde_json::json!({ "track_code": "sarajevo", "erp": "sarajevo.erp", "activation": a });
+        TrackPackage::parse(json.to_string().as_bytes()).unwrap()
+    }
+
+    fn table_row(db: &Db, reg: &Registry, id: &str, code: &str) -> Option<u64> {
+        let spec = reg.per_track.iter().find(|s| s.id == id).unwrap();
+        Table::of(spec).unwrap().row_of(db, code, &label_of(spec))
+    }
+
+    #[test]
+    fn an_added_track_without_skip_tables_clones_every_per_track_row() {
+        let (mut gvdb, reg) = per_track_fixture();
+        let pkg = sarajevo(serde_json::json!({}));
+        let mut db = Db::new(&mut gvdb);
+        let mut report = Report::default();
+        per_track_rows(&mut db, &reg, &pkg, "spa", &mut report).unwrap();
+        for id in ["canned_dnfs", "replay_hero_shots", "track_trivia"] {
+            assert!(table_row(&db, &reg, id, "sarajevo").is_some(), "{id}");
+        }
+        assert_eq!(
+            db.text(key("trivia.Track_1.TrackTriviaTrivia_1.trivia"))
+                .as_deref(),
+            Some("lng_track_trivia_9_belgium_2")
+        );
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    }
+
+    #[test]
+    fn skip_tables_leaves_an_added_track_out_of_a_table_but_never_out_of_the_dnf_table() {
+        let (mut gvdb, reg) = per_track_fixture();
+        let pkg = sarajevo(serde_json::json!({
+            "skip_tables": ["track_trivia", "canned_dnfs", "trivia"],
+            "table_overrides": [{ "table": "track_trivia", "path": "TrackTriviaTrivia_*.trivia", "value": "x" }]
+        }));
+        let mut db = Db::new(&mut gvdb);
+        let mut report = Report::default();
+        per_track_rows(&mut db, &reg, &pkg, "spa", &mut report).unwrap();
+        apply_table_overrides(&mut db, &reg, &pkg, &mut report).unwrap();
+        assert_eq!(table_row(&db, &reg, "track_trivia", "sarajevo"), None);
+        assert!(table_row(&db, &reg, "replay_hero_shots", "sarajevo").is_some());
+        let dnf = table_row(&db, &reg, "canned_dnfs", "sarajevo").unwrap();
+        assert_eq!(db.text(field(dnf, "failures")).as_deref(), Some("3"));
+        assert!(
+            report
+                .lines
+                .contains(&"track_trivia: sarajevo gets no row, its manifest skips this table".to_owned())
+        );
+        assert_eq!(
+            report.warnings,
+            [
+                "trivia is not a per-track table the build clones, so the manifest's mention of it does nothing",
+                "canned_dnfs: sarajevo still gets a row cloned from spa; the game reads this table for every track \
+                 without checking, so skip_tables can't leave it out",
+                "table override track_trivia TrackTriviaTrivia_*.trivia: sarajevo has no row in that table",
+            ]
+        );
+        assert_eq!(
+            db.text(key("trivia.Track_0.TrackTriviaTrivia_0.trivia"))
+                .as_deref(),
+            Some("lng_track_trivia_9_belgium_1")
+        );
+    }
+
+    #[test]
+    fn table_overrides_set_the_added_track_row_and_leave_the_base_track_alone() {
+        let (mut gvdb, reg) = per_track_fixture();
+        let pkg = sarajevo(serde_json::json!({
+            "table_overrides": [
+                { "table": "track_trivia", "path": "TrackTriviaTrivia_*.trivia", "value": "lng_track_trivia_sarajevo" },
+                { "table": "replay_hero_shots", "path": "cam", "value": "hero_cam_04" },
+                { "table": "replay_hero_shots", "path": "lens", "value": "1" }
+            ]
+        }));
+        let mut db = Db::new(&mut gvdb);
+        let mut report = Report::default();
+        per_track_rows(&mut db, &reg, &pkg, "spa", &mut report).unwrap();
+        apply_table_overrides(&mut db, &reg, &pkg, &mut report).unwrap();
+        for i in 0..2 {
+            assert_eq!(
+                db.text(key(&format!("trivia.Track_1.TrackTriviaTrivia_{i}.trivia")))
+                    .as_deref(),
+                Some("lng_track_trivia_sarajevo")
+            );
+            assert_eq!(
+                db.text(key(&format!("trivia.Track_0.TrackTriviaTrivia_{i}.trivia")))
+                    .as_deref(),
+                Some(format!("lng_track_trivia_9_belgium_{}", i + 1).as_str())
+            );
+        }
+        assert_eq!(db.text(key("hero.Shot_1.cam")).as_deref(), Some("hero_cam_04"));
+        assert_eq!(db.text(key("hero.Shot_0.cam")).as_deref(), Some("hero_cam_01"));
+        assert_eq!(
+            report.warnings,
+            ["table override replay_hero_shots lens: no such field on sarajevo's row"]
+        );
     }
 
     #[test]

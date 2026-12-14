@@ -232,6 +232,7 @@ enum Idle : uint8_t {
     IDLE_OPTION,
     IDLE_ADDON_KEY,
     IDLE_VIEW,
+    IDLE_DATA,
     IDLE_PASSES,
     IDLE_BUSY,
     IDLE_LIST_STATE,
@@ -267,7 +268,7 @@ inline Idle idle_reason(const IdleFacts &f)
 // IDLE_PASSES when they differ.
 inline Idle idle_of_passes(unsigned reasons)
 {
-    for (Idle one : {IDLE_PASS_OFF, IDLE_RULE, IDLE_OPTION, IDLE_ADDON_KEY, IDLE_VIEW})
+    for (Idle one : {IDLE_PASS_OFF, IDLE_RULE, IDLE_OPTION, IDLE_ADDON_KEY, IDLE_VIEW, IDLE_DATA})
         if (reasons == 1u << one)
             return one;
     return IDLE_PASSES;
@@ -290,8 +291,10 @@ inline const char *idle_text(Idle why)
         return "an addon's shader key turned every pass off";
     case IDLE_VIEW:
         return "no pass is for this view";
+    case IDLE_DATA:
+        return "the passes are waiting for addon data";
     case IDLE_PASSES:
-        return "every pass is off or not for this view";
+        return "no eligible post-process pass";
     case IDLE_BUSY:
         return "every slot is in flight";
     case IDLE_LIST_STATE:

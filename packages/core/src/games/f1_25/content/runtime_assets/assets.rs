@@ -28,6 +28,10 @@ pub struct Assets {
     pub postfx_textures: Vec<PostFxTexture>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub postfx_toggles: Vec<PostFxToggle>,
+    /// The TrackInformationSystem's height-tile block, in tiles, for a profile with a track that needs more than the
+    /// game's 100; the core's trackinfo tiles guard reads it when `SWOFTY_TRACKINFO_TILES` is unset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trackinfo_tiles: Option<u32>,
 }
 
 /// A post-process pass the in-game core runs, in the order listed.
@@ -40,6 +44,8 @@ pub struct PostFxPass {
     /// The values the shader reads with `option(i)`.
     pub options: Vec<f64>,
     pub budget_ms: f64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub requires_data: bool,
     pub addon_id: String,
     /// The option slots the core reads from the addon's settings every frame, instead of `options`.
     pub live: Vec<PostFxLive>,

@@ -81,7 +81,14 @@ pub struct SendLogs {
 }
 
 impl SendLogs {
-    fn new(store: Store, game: GameInfo, allowed: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        store: Store,
+        game: GameInfo,
+        allowed: bool,
+        description: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let remembered = store.config().discord_username.unwrap_or_default();
         let name = cx.new(|cx| {
             InputState::new(window, cx)
@@ -92,6 +99,7 @@ impl SendLogs {
             TextareaState::new(window, cx)
                 .placeholder(tr("What happened? What were you doing when it went wrong?"))
                 .rows(4)
+                .default_value(description.to_owned())
         });
         cx.subscribe(&name, |_, _, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
@@ -157,6 +165,7 @@ impl SendLogs {
             room: room_state(self.allowed, swofty_core::online::multiplayer::client::snapshot),
             automatic: None,
             overcooked_2: None,
+            f1_manager_24: None,
         };
         let sending = send_logs::available();
         self._work = Some(cx.spawn_in(window, async move |this, cx| {
@@ -164,6 +173,7 @@ impl SendLogs {
                 .background_executor()
                 .spawn(async move {
                     report.overcooked_2 = send_logs::overcooked_2_copy(&store);
+                    report.f1_manager_24 = send_logs::f1_manager_24_copy(&store);
                     let bundle = Bundle::collect(&store, &report);
                     let progress = |s: Stage| {
                         if let Ok(mut slot) = stage.lock() {
@@ -470,10 +480,19 @@ impl Shell {
 
     /// Opens Send Logs and gives back its form, which says when it sent the logs.
     pub(crate) fn open_send_logs(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<SendLogs> {
+        self.open_logs_with_description("", window, cx)
+    }
+
+    pub(crate) fn open_logs_with_description(
+        &mut self,
+        description: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<SendLogs> {
         let game = game_info(self.game.install.as_ref());
         let store = self.store.clone();
         let allowed = self.account.allowed();
-        let form = cx.new(|cx| SendLogs::new(store, game, allowed, window, cx));
+        let form = cx.new(|cx| SendLogs::new(store, game, allowed, description, window, cx));
         let opened = form.clone();
         let focus = std::cell::Cell::new(true);
         window.open_alert_dialog(cx, move |alert, window, cx| {

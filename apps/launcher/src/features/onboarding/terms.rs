@@ -45,6 +45,7 @@ pub(super) fn eula(p: Palette) -> Div {
                     .child(launcher_terms(p))
                     .child(game_terms(GameId::F1_25, f1_25_terms(p), p))
                     .child(game_terms(GameId::Overcooked2, overcooked_2_terms(p), p))
+                    .child(game_terms(GameId::F1Manager24, f1_manager_24_terms(p), p))
                     .child(usage_note(p)),
             ),
         )
@@ -59,9 +60,10 @@ fn launcher_terms(p: Palette) -> Div {
     v_flex()
         .gap(px(10.))
         .child(paragraph(
-            tr("Swofty Launcher is a free launcher and mod loader for F1 25 and Overcooked 2. It is an \
-                independent community project, not affiliated with, endorsed by or sponsored by Electronic Arts, \
-                Codemasters, Formula 1, any Formula 1 team or driver, Team17 or Ghost Town Games."),
+            tr("Swofty Launcher is a free launcher and mod loader for F1 25, Overcooked 2 and F1 Manager \
+                2024. It is an independent community project, not affiliated with, endorsed by or sponsored \
+                by Electronic Arts, Codemasters, Formula 1, any Formula 1 team or driver, Team17, Ghost Town \
+                Games or Frontier Developments."),
             p,
         ))
         .child(paragraph(
@@ -76,6 +78,17 @@ fn overcooked_2_terms(p: Palette) -> Div {
         tr(
             "Modded Overcooked 2 plays online only with other Swofty Launcher players. Online play with mods is at \
             your own risk.",
+        ),
+        p,
+    )
+}
+
+fn f1_manager_24_terms(p: Palette) -> Div {
+    paragraph(
+        tr(
+            "Swofty Launcher keeps your addons in the game's Saved folder in your app data, where the game \
+            loads mods from, so they stay between sessions. The game's own files are never changed, and \
+            Settings can take the addons back out at any time.",
         ),
         p,
     )

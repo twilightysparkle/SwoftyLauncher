@@ -1,0 +1,22 @@
+{
+  "records": [
+    {
+      "registry": "ui.element",
+      "key": "race.lap_counter",
+      "data": {
+        "mode": "replace",
+        "component": "LapCounter"
+      }
+    },
+    {
+      "registry": "option",
+      "key": "show_leader",
+      "data": {
+        "type": "toggle",
+        "label": "Show the leader",
+        "description": "Show the race leader's name under the lap.",
+        "default": true
+      }
+    }
+  ]
+}

@@ -209,6 +209,7 @@ impl Browser {
         let dir = avatar_dir(&needs.store.root);
         let known: BTreeSet<String> = b.avatars.keys().cloned().collect();
         let started = Instant::now();
+        let visit = b.feed.visit();
         cx.spawn(async move |this, cx| {
             let job = id.clone();
             let (result, faces) = cx
@@ -224,6 +225,9 @@ impl Browser {
                 .await;
             this.update(cx, |host, cx| {
                 let (b, needs) = host.split();
+                if !b.feed.current(&visit) {
+                    return;
+                }
                 b.take_profile(&needs.store.root, id, result, faces, started.elapsed());
                 cx.notify();
             })

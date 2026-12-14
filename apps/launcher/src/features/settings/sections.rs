@@ -486,10 +486,12 @@ impl Shell {
             .collect()
     }
 
-    pub(super) fn settings_about(&self, _: &mut Context<Self>) -> Vec<Group> {
+    pub(super) fn settings_about(&self, cx: &mut Context<Self>) -> Vec<Group> {
         let u = &self.updates;
         let status = if u.checking {
             tr("Checking for updates…").to_owned()
+        } else if let Some(error) = &u.launcher.error {
+            trf!("Could not check for launcher updates: {error}", error = error)
         } else {
             let versions = u.plan().versions();
             if versions.is_empty() {
@@ -507,7 +509,25 @@ impl Shell {
                     SettingRow::new(tr("Version"))
                         .control(ValuePill::new(format!("v{}", update::current_version()))),
                 )
-                .row(SettingRow::new(tr("Updates")).description(status)),
+                .row(
+                    SettingRow::new(tr("Updates")).description(status).control(
+                        Button::new("settings-check-launcher-update")
+                            .outline()
+                            .icon(IconName::RefreshCw)
+                            .label(tr("Check for updates"))
+                            .disabled(
+                                u.checking
+                                    || self.data_move_locked()
+                                    || matches!(
+                                        u.phase,
+                                        updater::Phase::Installing | updater::Phase::Restarting
+                                    ),
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                crate::features::update::Updates::tick(this, true, cx)
+                            })),
+                    ),
+                ),
             Group::new(tr("Links"))
                 .row(
                     SettingRow::new(tr("Documentation"))

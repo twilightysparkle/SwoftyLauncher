@@ -1,0 +1,240 @@
+//! Careers with rounds at a stock slot a track addon of the old kind had: the one question Play still asks, which
+//! track they were, when more than one installed addon on now claims the slot.
+
+use gpui_kit::component::WindowExt;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::dialog::DialogFooter;
+use gpui_kit::*;
+use swofty_core::games::{CareerMigration, Launch};
+use swofty_i18n::{tr, trf};
+
+use super::Shell;
+use super::games::Opening;
+use super::notices::{Notification, Notify};
+use crate::ui::scale::px;
+
+impl Shell {
+    /// Asks which track a career's rounds in a free stock slot were, when more than one addon had the slot, before Play
+    /// starts the side game for `opening`: one career at a time, then Play starts again and asks about the next. The
+    /// answer moves the career's rounds and records to that track's id after a backup.
+    pub(super) fn ask_migration(
+        &mut self,
+        opening: Opening,
+        found: Vec<CareerMigration>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(launch) = self.games.side().and_then(|s| s.def.launch) else {
+            return;
+        };
+        let Some(career) = found.into_iter().next() else {
+            return;
+        };
+        crate::app::app_log::note(&format!("play: {}", career.asking_line()));
+        let text = trf!(
+            "{career} has rounds at {slot} from a track addon of the old kind. Which track were they? The save is backed up first.",
+            career = career.career,
+            slot = career.slot_name
+        );
+        let shell = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let mut footer = DialogFooter::new().justify_end().flex_wrap().gap(px(8.));
+            for (n, choice) in career.choices.iter().enumerate().filter(|(_, c)| c.on) {
+                let (shell, opening, key, slot, to) = (
+                    shell.clone(),
+                    opening.clone(),
+                    career.key.clone(),
+                    career.slot,
+                    choice.to,
+                );
+                footer = footer.child(
+                    Button::new(SharedString::from(format!("migrate-{n}")))
+                        .primary()
+                        .label(choice.name.clone())
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            let (opening, key) = (opening.clone(), key.clone());
+                            shell
+                                .update(cx, |s, cx| {
+                                    s.migrate_careers(launch, opening, vec![(key, slot, to)], window, cx)
+                                })
+                                .ok();
+                        }),
+                );
+            }
+            let (anyway, opening) = (shell.clone(), opening.clone());
+            footer = footer
+                .child(
+                    Button::new("migrate-play-anyway")
+                        .outline()
+                        .label(tr("Play anyway"))
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            let opening = opening.clone();
+                            anyway
+                                .update(cx, |s, cx| s.start_side_with(opening, false, true, window, cx))
+                                .ok();
+                        }),
+                )
+                .child(
+                    Button::new("migrate-cancel")
+                        .ghost()
+                        .label(tr("Cancel"))
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                );
+            alert
+                .width(px(560.))
+                .title(tr("Which track were these rounds?"))
+                .description(text.clone())
+                .footer(footer)
+        });
+    }
+
+    /// Moves the careers `answers` name, off the UI thread, then starts the side game for `opening` again.
+    fn migrate_careers(
+        &mut self,
+        launch: &'static dyn Launch,
+        opening: Opening,
+        answers: Vec<(String, i64, i64)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.store.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { launch.migrate_careers(&root, &answers) })
+                .await;
+            this.update_in(cx, |this, window, cx| match done {
+                Ok(lines) => {
+                    lines
+                        .iter()
+                        .for_each(|l| crate::app::app_log::note(&format!("play: {l}")));
+                    this.start_side_with(opening, false, false, window, cx);
+                }
+                Err(e) => {
+                    crate::app::app_log::action("move a career to its track's own id").failed(&e);
+                    window.notify(
+                        Notification::error(e.to_string()).title(tr("Couldn't move the career")),
+                        cx,
+                    );
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// After the side game's addon `id` is turned off: writes to the log each career that races a track only it has.
+    pub(super) fn log_careers(
+        &mut self,
+        launch: &'static dyn Launch,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.store.root.clone();
+        let id = id.to_owned();
+        cx.spawn_in(window, async move |_, cx| {
+            let risks = cx
+                .background_executor()
+                .spawn(async move { launch.careers_at_risk(&root) })
+                .await;
+            for r in risks
+                .iter()
+                .filter(|r| r.addon.as_ref().is_some_and(|a| a.0 == id))
+            {
+                crate::app::app_log::note(&format!("addon {id} turned off: {}", r.line()));
+            }
+        })
+        .detach();
+    }
+
+    /// Moves the career save `save` into the launcher's backups, off the UI thread, and says what it did.
+    pub(crate) fn move_career_aside(
+        &mut self,
+        save: std::path::PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(launch) = self.games.side().and_then(|s| s.def.launch) else {
+            return;
+        };
+        let root = self.store.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { launch.move_career_aside(&root, &save) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                match done {
+                    Ok(a) => {
+                        crate::app::app_log::note(&format!(
+                            "play: moved {} aside to {}",
+                            a.career,
+                            a.backup.display()
+                        ));
+                        window.notify(
+                            Notification::success(trf!(
+                                "{career} is out of the game's saves now. Its copy is in the launcher's backups, and Put it back returns it.",
+                                career = a.career
+                            ))
+                            .title(tr("Career moved aside")),
+                            cx,
+                        );
+                    }
+                    Err(e) => {
+                        crate::app::app_log::action("move a career aside").failed(&e);
+                        window.notify(
+                            Notification::error(e.to_string()).title(tr("Couldn't move the career")),
+                            cx,
+                        );
+                    }
+                }
+                if let Some(side) = this.games.side_mut() {
+                    side.unloadable = None;
+                }
+                this.reload_side(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Puts a career moved aside back in the saves folder, off the UI thread.
+    pub(crate) fn restore_career_aside(
+        &mut self,
+        aside: swofty_core::games::AsideCareer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(launch) = self.games.side().and_then(|s| s.def.launch) else {
+            return;
+        };
+        let root = self.store.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { launch.restore_career_aside(&root, &aside) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                match done {
+                    Ok(line) => {
+                        crate::app::app_log::note(&format!("play: {line}"));
+                        window.notify(Notification::success(line).title(tr("Career put back")), cx);
+                    }
+                    Err(e) => {
+                        crate::app::app_log::action("put a career back").failed(&e);
+                        window.notify(
+                            Notification::error(e.to_string()).title(tr("Couldn't put the career back")),
+                            cx,
+                        );
+                    }
+                }
+                this.reload_side(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+}

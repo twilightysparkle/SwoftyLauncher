@@ -11,6 +11,8 @@ pub enum Tab {
     Tools,
     /// The custom levels of a game that has them; not one of F1 25's tabs.
     Levels,
+    /// F1 Manager 2024's DB Editor for its career saves, right of Library.
+    SaveEditor,
     Store,
     TimeTrial,
     Multiplayer,
@@ -49,6 +51,7 @@ impl Tab {
             Self::Discover => tr("Discover"),
             Self::Tools => tr("Tools"),
             Self::Levels => tr("Levels"),
+            Self::SaveEditor => tr("DB Editor"),
             Self::Store => tr("Donate"),
             Self::TimeTrial => tr("Time Trial"),
             Self::Multiplayer => tr("Multiplayer"),
@@ -64,6 +67,7 @@ impl Tab {
             Self::Discover => IconName::PackageSearch,
             Self::Tools => IconName::Wrench,
             Self::Levels => IconName::ChefHat,
+            Self::SaveEditor => IconName::Database,
             Self::Store => IconName::Heart,
             Self::TimeTrial => IconName::Trophy,
             Self::Multiplayer => IconName::Flag,
@@ -78,6 +82,7 @@ impl Tab {
             Self::Library => p.tab_library,
             Self::Discover | Self::Tools => p.tab_discover,
             Self::Levels => p.tab_levels,
+            Self::SaveEditor => p.tab_editor,
             Self::Store => p.tab_store,
             Self::TimeTrial => p.tab_trial,
             Self::Multiplayer => p.tab_multiplayer,
@@ -103,6 +108,7 @@ impl Tab {
             Self::Discover => Page::Browser,
             Self::Tools => Page::Tools,
             Self::Levels => Page::Levels,
+            Self::SaveEditor => Page::SaveEditor,
             Self::Store => Page::Store,
             Self::TimeTrial => Page::Online,
             Self::Multiplayer => Page::Multiplayer,
@@ -145,6 +151,7 @@ impl Page {
             Self::News => Some(Tab::Home),
             Self::Browser | Self::Modpacks => Some(Tab::Discover),
             Self::Levels => Some(Tab::Levels),
+            Self::SaveEditor => Some(Tab::SaveEditor),
             Self::Online => Some(Tab::TimeTrial),
             Self::Multiplayer | Self::Moderation => Some(Tab::Multiplayer),
             Self::Coop => Some(Tab::Coop),
@@ -453,7 +460,7 @@ mod tests {
         assert!(room_home(false, true, true) == Page::Multiplayer);
         assert!(
             room_home(true, true, false) == Page::Multiplayer,
-            "a co-op room joined by its code without Co-op access still has a page"
+            "a co-op room joined by its code without Multiplayer Access still has a page"
         );
         assert!(
             room_home(false, false, true) == Page::Coop,

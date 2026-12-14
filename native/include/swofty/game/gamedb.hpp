@@ -33,6 +33,12 @@ inline constexpr address<"Gdb_Check_DuplicateShortId"> Gdb_Check_DuplicateShortI
 using Gdb_Define_RewardsTableColumns_t = void(void *self, void *schema);
 inline constexpr fn<"Gdb_Define_RewardsTableColumns", Gdb_Define_RewardsTableColumns_t> Gdb_Define_RewardsTableColumns{}; // L2 experimental
 inline constexpr address<"Gdb_FindMetadata"> Gdb_FindMetadata{}; // L2 experimental
+using Gdb_Get_ChampionshipStatId_ByLabel_t = uint32_t(void *label);
+inline constexpr fn<"Gdb_Get_ChampionshipStatId_ByLabel", Gdb_Get_ChampionshipStatId_ByLabel_t> Gdb_Get_ChampionshipStatId_ByLabel{}; // L2 experimental
+using Gdb_Get_CustomisationCarStatId_ByLabel_t = uint32_t(void *label);
+inline constexpr fn<"Gdb_Get_CustomisationCarStatId_ByLabel", Gdb_Get_CustomisationCarStatId_ByLabel_t> Gdb_Get_CustomisationCarStatId_ByLabel{}; // L2 experimental
+using Gdb_Get_DriverHeadKey_ByLabel_t = void *(void *out_key, void *label);
+inline constexpr fn<"Gdb_Get_DriverHeadKey_ByLabel", Gdb_Get_DriverHeadKey_ByLabel_t> Gdb_Get_DriverHeadKey_ByLabel{}; // L2 experimental
 using Gdb_HashMap_Rehash_t = void(GdbValueMap *map, uint64_t num_buckets);
 inline constexpr fn<"Gdb_HashMap_Rehash", Gdb_HashMap_Rehash_t> Gdb_HashMap_Rehash{}; // L2 experimental
 inline constexpr address<"Gdb_Index_TutorialStepTable"> Gdb_Index_TutorialStepTable{}; // L2 experimental

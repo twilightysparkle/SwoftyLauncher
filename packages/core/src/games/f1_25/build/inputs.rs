@@ -229,6 +229,7 @@ impl Inputs {
             .extend(handling_notes.iter().map(|n| format!("handling: {n}")));
         if !handling_maps.is_empty() {
             let sources = handling::sources(&handling_maps, &resolve, &addon_dir);
+            hash.update("handling before archive composition v1");
             hash.update(handling::stamp(&handling_maps, &sources)?);
         }
         let ui_maps: Vec<MapUi> = fitted.ui_maps();
@@ -281,10 +282,23 @@ impl Inputs {
         hash.update(sha256_file(&db_src)?);
         let order = run.manifests();
         hash.unread(store, game, &order, planner.erp_ops(), &resolve)?;
-        let std_index = loader_dir()
+        let mut std_index = loader_dir()
             .is_some()
             .then(|| crate::stdlib::index::Index::plan(profile, run.order, run.addons, std16, addon_dir))
             .flatten();
+        if loader_dir().is_some() {
+            use crate::activation::ers;
+            for (_, pkg, origin) in &fitted.kept {
+                let Some(m) = addons.get(&origin.addon) else {
+                    continue;
+                };
+                if let Some(text) = ers::deploy_profiles(&origin.addon, &pkg.track_code, &pkg.ers)? {
+                    std_index
+                        .get_or_insert_with(|| crate::stdlib::index::Placed::empty(profile, run.order))
+                        .add_generated(m, &ers::deploy_profiles_file(&pkg.track_code), text);
+                }
+            }
+        }
         if let Some(placed) = &std_index {
             hash.update(crate::stdlib::index::Index::stamp(placed)?);
             for id in run.order {

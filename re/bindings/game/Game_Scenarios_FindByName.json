@@ -39,11 +39,41 @@
   "made_on_target": "0x141c2da10",
   "twin": "made on steam-26566308; the target 0x141c2da10 is KB 0x141c2be10: Sess_SpectatorHud_Show (0x1c263a0) and Game_SocialNotifications_Update (0x1c36400) on either side both sit 0x1c00 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Game_Scenarios_FindByName",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x141c2be10 matched on Steam 26566308 at 0x141c2da10;xref:0x141c2df2d",
+   "notes": "gh:Swofty-Developments Single name input compared to the nested string in each 88-byte entry. Pointer result selects the matching entry or the original begin pointer on exhaustion."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141c2da10",
+    "target": "0x141c2da10"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "82f6ab51722d6588b9d5ccf69c4e5e44b99975c9805ad51e3b0822ea2abd40a4"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

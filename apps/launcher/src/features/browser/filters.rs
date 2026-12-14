@@ -1,6 +1,7 @@
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_core::catalog::search::Query;
+use swofty_core::game::GameId;
 use swofty_core::manifest::{Category, Platform};
 use swofty_core::updates::release::current_version;
 use swofty_i18n::tr;
@@ -95,6 +96,18 @@ pub(super) enum Where {
 impl Where {
     pub(super) const ALL: [Where; 3] = [Self::Steam, Self::Ea, Self::NotTested];
 
+    /// The platforms `game`'s addons are tested on, then not tested.
+    pub(super) fn offered(game: GameId) -> Vec<Where> {
+        let platforms = swofty_core::games::def(game).discover.platforms;
+        if platforms.is_empty() {
+            return Vec::new();
+        }
+        Self::ALL
+            .into_iter()
+            .filter(|w| *w == Self::NotTested || platforms.iter().any(|p| Self::of(*p) == *w))
+            .collect()
+    }
+
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Steam => tr("Steam"),
@@ -176,12 +189,18 @@ pub(super) fn tab_label(tab: Tab) -> &'static str {
     }
 }
 
-/// The categories, Other last.
-pub(super) fn shelves() -> impl Iterator<Item = Tab> {
-    Category::ALL
-        .into_iter()
-        .map(|c| Some(Some(c)))
-        .chain([Some(None)])
+/// The categories `game`'s addons can have, Other last, each only while the catalog lists an addon in it; the whole
+/// list while the catalog is not loaded.
+pub(super) fn shelves(game: GameId, addons: &[Addon]) -> Vec<Tab> {
+    swofty_core::games::def(game)
+        .discover
+        .categories
+        .iter()
+        .map(|c| Some(*c))
+        .chain([None])
+        .filter(|c| addons.is_empty() || addons.iter().any(|a| a.category() == *c))
+        .map(Some)
+        .collect()
 }
 
 impl Shell {

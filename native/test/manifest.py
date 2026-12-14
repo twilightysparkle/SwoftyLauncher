@@ -66,6 +66,7 @@ class Script:
 # Built with the host C++ compiler, or with zig for x86_64-linux-musl where the compiler is zig.
 UNITS = [
     Unit('abi_layout', 'Live car and standings ABI layout unit test'),
+    Unit('f1m_abi_layout', 'F1 Manager 2024 plugin ABI layout unit test'),
     Unit('activity_resume', 'Activity resume guard unit test'),
     Unit('ai_corner', 'AI brake line guard unit test'),
     Unit('ai_curves', 'AI team curves guard unit test'),
@@ -361,6 +362,25 @@ SCHEMA = [
 ]
 
 JSON_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK]
+F1M_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK, '-Iinclude',
+             '-Isrc/loader', '-If1m/common', '-If1m/core']
+F1M_PORTABLE = [f'f1m/core/{f}.cpp' for f in ('abi', 'arm', 'bridge', 'capabilities', 'career', 'conflicts', 'core', 'live', 'looks',
+                                             'log', 'net', 'queue', 'race', 'sites', 'status', 'ue', 'ws')]
+F1M_CORE = Objects(F1M_PORTABLE, F1M_FLAGS)
+F1M = [
+    Program('f1m_gate_test', [Objects(['test/f1m/gate_test.cpp'], F1M_FLAGS)]),
+    Program('f1m_core_test', [Objects(['test/f1m/core_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('f1m_bridge_test', [Objects(['test/f1m/bridge_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('f1m_live_test', [Objects(['test/f1m/live_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('f1m_looks_test', [Objects(['test/f1m/looks_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('swofty_std.dll', [Objects(F1M_PORTABLE + ['f1m/core/win.cpp'], F1M_FLAGS + ['-fms-extensions', '-isystem',
+                                                                                        'third_party/safetyhook'], WINDOWS),
+                               Objects(['third_party/safetyhook/safetyhook.cpp'], ['-std=c++23', '-O2', '-Ithird_party/safetyhook'],
+                                       WINDOWS),
+                               Objects(['third_party/safetyhook/Zydis.c'], ['-O2', '-Ithird_party/safetyhook'], WINDOWS)], 'dll',
+            ldflags=['-lws2_32']),
+]
+
 JSON = [
     Program('json_test.obj', [Objects(['test/json/json_test.cpp'], JSON_FLAGS, WINDOWS)], 'obj'),
     Program('json_test', [Objects(['test/json/json_test.cpp'], JSON_FLAGS)]),
@@ -434,6 +454,8 @@ SCRIPTS = [
         'lineup_plan_test', 'teams_plan_test', 'finalise_chunks_test', 'my_team_plan_test', 'power_units_test', 'sdk_ops_test', 'ops_logic_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test',
         'sdk_ops_v7_test', 'sdk_ops_v8_test'), cwd='test', programs=CAREER_OPS),
     Script('json', 'swofty::json unit test', ['bash', 'native/test/run_json_test.sh', '{out}'], programs=JSON),
+    Script('f1m', 'F1 Manager 2024 native (loader gate, core, capability table, bridge, sites.h)',
+           ['bash', 'native/test/run_f1m_test.sh', '{out}'], programs=F1M),
     Script('build_gate', 'Loader build gate unit test', ['bash', 'native/test/run_build_gate_test.sh']),
     Script('apply', 'Live apply paths (scheduler, put-back, context, budgets, sizing, stat ids, reports)',
            ['bash', 'native/test/run_apply_test.sh', '{out}'], programs=APPLY),

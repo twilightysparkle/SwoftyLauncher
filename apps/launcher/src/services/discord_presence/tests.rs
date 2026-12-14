@@ -17,6 +17,10 @@ const OVERCOOKED: Activity = Activity {
     game: Some(GameId::Overcooked2),
     since: 40,
 };
+const F1_MANAGER: Activity = Activity {
+    game: Some(GameId::F1Manager24),
+    since: 50,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 enum Call {
@@ -140,7 +144,12 @@ async fn backs_off_when_discord_is_unavailable_and_resends_the_latest_activity()
 
 #[test]
 fn activities_include_elapsed_time_artwork_and_the_community_button() {
-    for (activity, image) in [(HOME, "launcher"), (F1, "f1_25"), (OVERCOOKED, "overcooked_2")] {
+    for (activity, image) in [
+        (HOME, "launcher"),
+        (F1, "f1_25"),
+        (OVERCOOKED, "overcooked_2"),
+        (F1_MANAGER, "f1_manager_24"),
+    ] {
         let payload = serde_json::to_value(activity.payload()).unwrap();
         assert_eq!(payload["timestamps"]["start"], activity.since);
         assert_eq!(payload["assets"]["large_image"], image);

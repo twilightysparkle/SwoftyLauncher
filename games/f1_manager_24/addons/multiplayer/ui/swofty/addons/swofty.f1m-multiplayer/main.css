@@ -1,0 +1,15 @@
+.f1m-mp { display: flex; flex-direction: column; gap: 0.4rem; color: #ffffff; font-size: 1rem; }
+.f1m-mp-code-label { font-size: 0.75rem; letter-spacing: 0.15rem; opacity: 0.7; }
+.f1m-mp-code { font-size: 1.8rem; font-weight: bold; letter-spacing: 0.3rem; }
+.f1m-mp-role { opacity: 0.85; }
+.f1m-mp-seats { display: flex; flex-direction: column; gap: 0.15rem; margin: 0.2rem 0; }
+.f1m-mp-seat { display: flex; align-items: center; gap: 0.6rem; padding: 0.15rem 0.6rem; background-color: rgba(255, 255, 255, 0.06); }
+.f1m-mp-seat-name { font-weight: bold; }
+.f1m-mp-seat-team { opacity: 0.75; }
+.f1m-mp-badge { font-size: 0.7rem; letter-spacing: 0.1rem; padding: 0.1rem 0.4rem; background-color: rgba(255, 255, 255, 0.18); }
+.f1m-mp-badge-wait { background-color: rgba(255, 196, 0, 0.35); }
+.f1m-mp-status { opacity: 0.85; }
+.f1m-mp-error { color: #ff6b6b; }
+.f1m-mp-sync { align-self: flex-start; padding: 0.5rem 1.4rem; font-weight: bold; letter-spacing: 0.1rem; color: #000000; background-color: #ffffff; border: none; }
+.f1m-mp-sync-busy { opacity: 0.5; }
+.f1m-mp-note { font-size: 0.85rem; opacity: 0.65; }

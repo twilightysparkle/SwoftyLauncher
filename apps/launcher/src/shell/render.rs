@@ -5,6 +5,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::time::{Duration, Instant};
+use swofty_core::game::GameId;
 
 use super::{Page, PlayState, Shell};
 
@@ -25,6 +26,10 @@ impl Render for Shell {
             return wizard
                 .children(self.popup_layer(p, cx))
                 .children(self.ads.sweep());
+        }
+        if let Some(found) = self.found_data_view(p, cx) {
+            self.ads.begin(false);
+            return found.children(self.popup_layer(p, cx)).children(self.ads.sweep());
         }
         let state = self.play_state();
         if self
@@ -63,12 +68,7 @@ impl Render for Shell {
             crate::ui::scale::current(),
         );
         self.layout.window_width = layout_width;
-        let side = self
-            .games
-            .side()
-            .is_none()
-            .then(|| self.profiles_sidebar(p, cx))
-            .flatten();
+        let side = self.profiles_sidebar(p, cx);
         let gutter = side.as_ref().map(|_| self.profiles_gutter(cx));
         if side.is_some() {
             self.layout.content_width = (self.layout.content_width - self.profiles_width()).max(320.);
@@ -93,7 +93,6 @@ impl Render for Shell {
         }
         let own_store = self.games.side().is_some();
         let content = match self.navigation.page {
-            Page::Addons if own_store => self.game_addons_page(p, cx),
             Page::News => self.news_page(p, short, cx),
             Page::Importer => self.importer_page(p, cx),
             Page::Tools => v_flex()
@@ -106,10 +105,12 @@ impl Render for Shell {
             Page::Browser => self.browser_page(p, cx),
             Page::Modpacks => self.modpacks_page(p, cx),
             Page::Levels => self.levels_page(p, cx),
+            Page::SaveEditor => self.save_editor_page(p, cx),
             Page::Downloads => self.downloads_page(p, cx),
             Page::Shaders => self.shaders.clone().into_any_element(),
             Page::Database => self.db_page(p, cx),
             Page::Careers => self.careers_page(p, wide, cx),
+            Page::Multiplayer if self.games.active == GameId::F1Manager24 => self.manager_page(p, window, cx),
             Page::Multiplayer => self.multiplayer_page(p, window, cx),
             Page::Coop => self.coop_page(p, window, cx),
             Page::Online => self.online_page(p, window, cx),
@@ -205,6 +206,7 @@ impl Render for Shell {
             .children(self.task_dialog(p, window, cx))
             .children(self.crash_overlay(p, cx).filter(|_| !own_store))
             .children(self.multiplayer_dialog(p, cx).filter(|_| !own_store))
+            .children(self.manager_dialog(p, window, cx))
             .children(self.multiplayer_outro(p, cx).filter(|_| !own_store))
             .children(self.ban_overlay(p, cx))
             .children(self.login_sheet_overlay(p, cx))
@@ -213,7 +215,6 @@ impl Render for Shell {
             .children(self.profile_editor(p, cx))
             .children(self.report_dialog(p, cx))
             .children(self.data_move_overlay(p, cx))
-            .children(self.found_data_overlay(p, cx))
             .when(self.overlays.dropping, |d| d.child(self.drop_overlay(p)))
             .children(self.scale_rescue(p, window, cx))
             .children(self.tour_layer(p, window, cx))

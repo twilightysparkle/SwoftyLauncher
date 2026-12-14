@@ -39,11 +39,41 @@
   "made_on_target": "0x144304830",
   "twin": "made on steam-26566308; the target 0x144304830 is KB 0x144302260: Ne_UIElementBase_HandleCommunicationMessage (0x42fe860) and Ne_UITextElement_SetText (0x430e310) on either side both sit 0x25d0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Ui_Mark_ElementAndAncestors_Flag170",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x144302260 matched on Steam 26566308 at 0x144304830;xref:0x143823aab,0x144165fb4,0x144169846,0x14416ac06,0x14416ad57",
+   "notes": "gh:Swofty-Developments One element argument. Recurses to the unmarked parent first, sets bit zero of the 0x170 field for eligible elements and marks the associated update flag. No result."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144304830",
+    "target": "0x144304830"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "f8110590b1c67149b2897f4ed8e7bd46dec7e4b3d11efd484ef8406bf6e3d26f"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

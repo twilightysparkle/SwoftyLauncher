@@ -131,6 +131,7 @@ impl Shell {
             self.saves.banner_profile = probe.banner_profile.clone();
         }
         self.saves.game_running = !probe.processes.is_empty();
+        self.career_game_running(probe.manager_running, cx);
         if self
             .saves
             .refresh_due(self.navigation.page == Page::Careers, probe.saves_print)

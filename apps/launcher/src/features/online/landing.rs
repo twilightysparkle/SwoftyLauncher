@@ -17,31 +17,24 @@ use swofty_i18n::{tr, trn};
 impl Shell {
     pub(crate) fn online_landing(&mut self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         match &self.online.overview {
-            Load::Idle | Load::Loading => return self.skeleton(p, 5, 76.),
+            Load::Idle | Load::Loading => {
+                self.online.items.clear();
+                return crate::ui::EmptyState::new(IconName::LoaderCircle, tr("Loading Time Trial…"))
+                    .into_any_element();
+            }
             Load::Failed(e) => {
+                self.online.items.clear();
                 let e = e.clone();
                 return self.failed_view(&e, cx);
             }
-            Load::Ready(o) => match landing_empty(o, &self.online.category) {
+            Load::Ready(o) => match landing_empty(o, &self.online.overview_category) {
                 Some(LandingEmpty::NothingYet) => {
                     self.online.items = Vec::new();
                     return self.nothing_yet();
                 }
                 Some(LandingEmpty::Filtered) => {
                     self.online.items = Vec::new();
-                    return v_flex()
-                        .flex_1()
-                        .min_h_0()
-                        .px(px(28.))
-                        .gap(px(10.))
-                        .child(h_flex().h(px(34.)).items_center().child(self.tt_category_bar(
-                            self.online.category,
-                            false,
-                            p,
-                            cx,
-                        )))
-                        .child(self.no_laps_filtered(cx))
-                        .into_any_element();
+                    return self.no_laps_filtered(cx);
                 }
                 None => {}
             },
@@ -60,19 +53,15 @@ impl Shell {
                 self.season_row(s, idx, p, cx)
             })
             .collect();
-        Online::rank_ensure(self, "all", cx);
-        let ranking = self.rank_column("all", tr("GLOBAL RANKING"), &mut items, p, cx);
+        let ranking = (self.online.overview_category == self.online.category).then(|| {
+            Online::rank_ensure(self, "all", cx);
+            self.rank_column("all", tr("GLOBAL RANKING"), &mut items, p, cx)
+        });
         self.online.items = items;
         let left_width = self.layout.content_width - 56. - if wide { 20. + RIGHT_W } else { 0. };
         let ad = self.ad_banner(crate::features::ads::Unit::Online, left_width, p);
         let left = v_flex()
             .gap(px(10.))
-            .child(h_flex().h(px(34.)).items_center().child(self.tt_category_bar(
-                self.online.category,
-                false,
-                p,
-                cx,
-            )))
             .children(ad)
             .child(section_title(tr("SEASONS"), p))
             .child(panel(p).children(seasons));
@@ -98,7 +87,7 @@ impl Shell {
                         .flex_shrink_0()
                         .h_full()
                         .pb(px(20.))
-                        .child(ranking),
+                        .children(ranking),
                 )
                 .into_any_element()
         } else {
@@ -110,7 +99,7 @@ impl Shell {
                 .pb(px(28.))
                 .gap(px(20.))
                 .child(left)
-                .child(div().h(px(520.)).flex().flex_col().child(ranking))
+                .children(ranking.map(|ranking| div().h(px(520.)).flex().flex_col().child(ranking)))
                 .into_any_element()
         }
     }

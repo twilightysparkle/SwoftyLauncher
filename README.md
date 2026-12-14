@@ -1,6 +1,6 @@
 # Swofty Launcher
 
-A launcher and mod loader that brings mod support to F1 25 and Overcooked 2 on Windows and Linux. In F1 25, addons change the game's data and engine, mods and community tracks drop onto the Mods page, and profiles keep separate setups.
+A launcher and mod loader that brings mod support to F1 25, Overcooked 2 and F1 Manager 2024 on Windows and Linux. In F1 25, addons change the game's data and engine, mods and community tracks drop onto the Mods page, and profiles keep separate setups.
 
 ![The launcher's Home page with the Swofty Launcher 1.9 news post, the Discord server banner and the changelogs](docs/public/screenshots/hero-launcher.png)
 
@@ -22,6 +22,8 @@ Follow the [installation guide](https://launcher.swofty.net/guide/installation).
 - Windows 10 and 11 with Steam.
 - Linux with Steam and Proton, including Steam Deck, NixOS and Flatpak Steam.
 - F1 25 on Steam, including the F1 2026 season content.
+- Overcooked 2 on Steam and the Epic Games Store.
+- F1 Manager 2024 on Steam and the Epic Games Store: addons on Swofty Std (tracks, database changes and interface as records) and a DB Editor for career saves. See the [F1 Manager 2024 docs](https://launcher.swofty.net/f1-manager-2024/).
 
 ## Contributing
 

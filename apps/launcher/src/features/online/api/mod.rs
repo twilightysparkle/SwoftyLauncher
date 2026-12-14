@@ -41,6 +41,16 @@ impl HttpBoards {
     }
 
     fn get<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, OnlineError> {
+        let result = self.get_once(path);
+        if result.as_ref().is_err_and(|e| retryable(e.status)) {
+            std::thread::sleep(Duration::from_millis(300));
+            self.get_once(path)
+        } else {
+            result
+        }
+    }
+
+    fn get_once<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, OnlineError> {
         let url = format!("{}{path}", self.server);
         let token = self.token.lock().ok().and_then(|t| t.clone());
         let mut request = ureq::get(&url)
@@ -98,6 +108,10 @@ impl Default for HttpBoards {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn retryable(status: u16) -> bool {
+    matches!(status, 0 | 408 | 500 | 502 | 503 | 504)
 }
 
 fn error_text(status: u16, body: &[u8]) -> String {

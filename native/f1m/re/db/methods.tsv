@@ -1,0 +1,7 @@
+capability	method	rows	notes
+game	state	game.state.fields	game.state() reads DataStore mirrors and game state the core does not map yet.
+career.live	save_slot	career.slots	The game's own save and load into std-owned slots.
+career.live	load_slot	career.slots	The game's own save and load into std-owned slots.
+race.puppet	apply	race.read.fields	Writing a frame needs the per-car race fields mapped.
+race.puppet	incidents	race.incidents	Race control's incident generation.
+career.flow	close_blockers	career.flow.blocker_args	Closing mails and fanfares through the game's handlers needs their views' this and CloseFanfare's arguments.

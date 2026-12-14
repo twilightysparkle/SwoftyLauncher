@@ -66,6 +66,25 @@ pub(super) fn replaced_operations<'a>(
         .collect()
 }
 
+/// The warnings for the `setup.layout` records of the addons in `order` that replace the setup screen and leave a
+/// tab without a row ([`crate::game_db::season_limits::setup_layout_tabs`]).
+pub(super) fn setup_layout_warnings(run: Run, std16: &BTreeMap<String, Std>) -> Vec<String> {
+    let mut out = Vec::new();
+    for id in run.order {
+        let Some(s) = std16.get(id).filter(|s| s.has_records("setup.layout")) else {
+            continue;
+        };
+        let dir = run.store.addon_dir(id);
+        for rel in &s.data_files {
+            let Ok(file) = crate::read_json::<serde_json::Value>(&dir.join(rel)) else {
+                continue;
+            };
+            out.extend(crate::game_db::season_limits::setup_layout_tabs(&s.name, &file));
+        }
+    }
+    out
+}
+
 /// The tables the `add-row` ops of the database operations file at `path` add rows to.
 pub(super) fn added_tables(path: &Path) -> BTreeSet<String> {
     let Ok(file) = crate::read_json::<serde_json::Value>(path) else {

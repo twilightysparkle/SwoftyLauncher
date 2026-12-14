@@ -9,6 +9,7 @@ use gpui_kit::*;
 use swofty_core::online::multiplayer::types::SessionState;
 use swofty_i18n::{tr, trf};
 
+use super::career::is_career;
 use super::model::{StepCard, room_status};
 use super::tracker::{Act, Banner, Focus, Here, Mark, Node, Note, Tracker};
 use crate::shell::Shell;
@@ -115,7 +116,11 @@ impl Shell {
             Mark::Warning => p.warning,
             _ => p.text,
         };
-        let buttons: Vec<Button> = focus.acts.iter().map(|act| self.act_button(*act, cx)).collect();
+        let buttons: Vec<Button> = focus
+            .acts
+            .iter()
+            .map(|act| self.act_button(*act, state, cx))
+            .collect();
         let race = focus.race.then(|| self.race_button(state, cx)).flatten();
         v_flex()
             .gap(px(4.))
@@ -203,7 +208,7 @@ impl Shell {
             })
     }
 
-    fn act_button(&self, act: Act, cx: &mut Context<Self>) -> Button {
+    fn act_button(&self, act: Act, state: &SessionState, cx: &mut Context<Self>) -> Button {
         match act {
             Act::RestartGame => Button::new("mp-restart-game")
                 .primary()
@@ -220,12 +225,17 @@ impl Shell {
                 .icon(IconName::RefreshCw)
                 .label(tr("Retry"))
                 .on_click(cx.listener(|this, _, _, cx| this.room_retry(cx))),
-            Act::SendLogs => Button::new("mp-problem-logs")
-                .outline()
-                .tap_sm()
-                .icon(crate::dialogs::send_logs::icon())
-                .label(crate::dialogs::send_logs::label())
-                .on_click(cx.listener(|this, _, window, cx| this.send_logs(window, cx))),
+            Act::SendLogs => {
+                let description = startup_report(state.host, is_career(state));
+                Button::new("mp-problem-logs")
+                    .outline()
+                    .tap_sm()
+                    .icon(crate::dialogs::send_logs::icon())
+                    .label(crate::dialogs::send_logs::label())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_logs_with_description(description, window, cx);
+                    }))
+            }
             Act::Leave => Button::new("mp-problem-leave")
                 .outline()
                 .tap_sm()
@@ -363,4 +373,32 @@ fn step_node(node: &Node, before: Option<Hsla>, after: Option<Hsla>, p: Palette)
                 .child(node.title.clone()),
         )
         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+}
+
+fn startup_report(host: bool, career: bool) -> &'static str {
+    match (host, career) {
+        (true, true) => "Step 5 online checks failed while hosting a co-op career.",
+        (false, true) => "Step 5 online checks failed while joining a co-op career.",
+        (true, false) => "Step 5 online checks failed while hosting a multiplayer race.",
+        (false, false) => "Step 5 online checks failed while joining a multiplayer race.",
+    }
+}
+
+#[cfg(test)]
+mod startup_report_tests {
+    #[test]
+    fn the_editable_report_names_the_role_and_mode_and_can_be_sent_as_is() {
+        for host in [true, false] {
+            for career in [true, false] {
+                let text = super::startup_report(host, career);
+                assert!(swofty_core::diagnostics::send_logs::check_message(text).is_ok());
+                assert!(text.contains(if host { "hosting" } else { "joining" }));
+                assert!(text.contains(if career {
+                    "co-op career"
+                } else {
+                    "multiplayer race"
+                }));
+            }
+        }
+    }
 }

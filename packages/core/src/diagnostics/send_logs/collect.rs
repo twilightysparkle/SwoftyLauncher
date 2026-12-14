@@ -1,11 +1,12 @@
 //! Gathering a bundle's files: the data folder's settings and logs, the running game's logs and reports, the
-//! kept sessions of F1 25 and Overcooked 2 and the crash reports, each read within the bundle's limits.
+//! kept sessions of F1 25, Overcooked 2 and F1 Manager 2024 and the crash reports, each read within the bundle's limits.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::crashes::{CrashFound, dumps_listing, is_crash_file};
+use super::f1_manager_24::F1Manager24;
 use super::files::{Cut, file_name, kept_head, read_cut, same_contents};
 use super::overcooked_2::Overcooked2;
 use super::redact::{redact_env, redact_json, redact_page_tokens};
@@ -20,21 +21,28 @@ use crate::session::{LOADER_FALLBACK, LOADER_LOG, PERF_FALLBACK, PERF_LOG};
 use crate::store::Store;
 
 /// What a bundle is read from: the data folder, the game folder the report names, the newest F1 25 sessions
-/// the data folder kept, and what it keeps for Overcooked 2.
+/// the data folder kept, and what it keeps for Overcooked 2 and F1 Manager 2024.
 pub(super) struct Sources<'a> {
     pub(super) store: &'a Store,
     pub(super) game: Option<&'a Path>,
     pub(super) sessions: Vec<PathBuf>,
     pub(super) overcooked_2: Overcooked2,
+    pub(super) f1_manager_24: F1Manager24,
 }
 
 impl<'a> Sources<'a> {
-    pub(super) fn new(store: &'a Store, game: Option<&'a Path>, overcooked_2: Option<&Found>) -> Self {
+    pub(super) fn new(
+        store: &'a Store,
+        game: Option<&'a Path>,
+        overcooked_2: Option<&Found>,
+        f1_manager_24: Option<&Found>,
+    ) -> Self {
         Self {
             store,
             game,
             sessions: newest_sessions(store, SESSIONS),
             overcooked_2: Overcooked2::new(&store.root, overcooked_2),
+            f1_manager_24: F1Manager24::new(&store.root, f1_manager_24),
         }
     }
 
@@ -111,7 +119,7 @@ pub(super) struct Collector {
 }
 
 impl Collector {
-    fn budget(&self) -> u64 {
+    pub(super) fn budget(&self) -> u64 {
         self.limits.total.saturating_sub(self.used)
     }
 
@@ -389,9 +397,20 @@ impl Bundle {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => c.skipped.push("config.json: none".into()),
             Err(e) => c.skipped.push(format!("config.json: {e}")),
         }
-        let from = Sources::new(store, report.game.dir.as_deref(), report.overcooked_2.as_ref());
+        let from = Sources::new(
+            store,
+            report.game.dir.as_deref(),
+            report.overcooked_2.as_ref(),
+            report.f1_manager_24.as_ref(),
+        );
         let addons = serde_json::to_string_pretty(&from.addons_json()).unwrap_or_default();
         c.push("addons.json".into(), addons.into_bytes(), None);
+        // A player who last played F1 Manager 2024 sends its crash report and minidump before the F1 25 logs can
+        // use up the budget.
+        let f1_manager_24_first = from.f1_manager_24.played_last(&from.sessions);
+        if f1_manager_24_first {
+            c.f1_manager_24(&from.f1_manager_24);
+        }
         let crashes = from.crashes(CRASHES_SENT);
         let crash = crashes.first().cloned();
         let mut crash_report = None;
@@ -591,6 +610,9 @@ impl Bundle {
         }
         if !overcooked_2_first {
             c.overcooked_2(&from.overcooked_2);
+        }
+        if !f1_manager_24_first {
+            c.f1_manager_24(&from.f1_manager_24);
         }
         c.entries.extend(crash_entries);
         let found = match (crash_report.as_deref(), crash.is_none()) {

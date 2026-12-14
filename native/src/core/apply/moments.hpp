@@ -56,6 +56,7 @@ struct SessionEntrants {
 bool session_entrants(SessionEntrants &out);
 // Whether this game start is a shared session's (a direct start that targets a room).
 bool room_boot();
+bool race_room_boot();
 // The kind of game mode the game is in: kept by a watch on its own thread (started by mode_watch) and by every session load.
 facts::ModeKind mode_kind();
 void mode_watch();

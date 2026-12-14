@@ -399,6 +399,8 @@
 [replay] read guard armed: a recordable with no stored state keeps its current state when a replay is read
 
 [log session/session_enter.cpp]
+[equal-perf] vehicle slot %u (AI hash %llx) takes the AI record of slot 0's car (%llx): Equal Performance is on (session type %d)%s
+[equal-perf] Equal Performance is on (session type %d): every slot takes slot 0's AI record (%llx)
 [session] name hash decision took %llu us (memo %d hits, %d misses)
 [session] AI record: vehicle slot %u (hash %llx) borrows %llx
 [session] AI record: vehicle slot %u (hash %llx) %s
@@ -464,7 +466,8 @@
 %s%s
 [trackinfo] height tiles: this TrackInformationSystem's block was not made with the guard's size, so it holds the game's %u tiles while the run-time limit is %u; restart the game%s
 %s%s
-[trackinfo] height tiles off: %s is not set (on, or a number of tiles above 100, turns it on)
+[trackinfo] height tiles off: %s is not set (on, or a number of tiles above 100, turns it on) and %s has no %s
+[trackinfo] height tiles: %s is not set; %s asks for %s tiles (a track in this profile needs more than the game's %u)
 %s
 
 [log session/humans_first_guard.cpp]

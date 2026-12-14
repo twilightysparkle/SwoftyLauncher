@@ -21,7 +21,7 @@ fn aside(dir: &Path) -> PathBuf {
 
 fn in_use(what: &str, dir: &Path, e: &std::io::Error) -> Error {
     Error::Other(format!(
-        "could not {what} {}: {e}; if Overcooked 2 is running, close it and try again",
+        "could not {what} {}: {e}; if the game is running, close it and try again",
         dir.display()
     ))
 }

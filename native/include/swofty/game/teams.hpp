@@ -47,6 +47,12 @@ static_assert(offsetof(TeamRecord, ui_team_colour) == 0x57c);
 static_assert(offsetof(TeamRecord, show_custom_badge_in_ui) == 0x58d);
 static_assert(sizeof(TeamRecord) == 0x768);
 
+using Team_Append_ShowroomHistoryEntryRow_t = uint64_t(void *vec, void *row);
+inline constexpr fn<"Team_Append_ShowroomHistoryEntryRow", Team_Append_ShowroomHistoryEntryRow_t> Team_Append_ShowroomHistoryEntryRow{}; // L2 experimental
+using Team_Append_ShowroomHistoryRow_t = uint64_t(void *vec, void *row);
+inline constexpr fn<"Team_Append_ShowroomHistoryRow", Team_Append_ShowroomHistoryRow_t> Team_Append_ShowroomHistoryRow{}; // L2 experimental
+using Team_Append_ShowroomStatsRow_Elem20_t = uint64_t(void *vec, void *gdb_row);
+inline constexpr fn<"Team_Append_ShowroomStatsRow_Elem20", Team_Append_ShowroomStatsRow_Elem20_t> Team_Append_ShowroomStatsRow_Elem20{}; // L2 experimental
 inline constexpr address<"Team_Build_FanZoneStandings"> Team_Build_FanZoneStandings{}; // L2 experimental
 using Team_Insert_RecordByStatId_t = void *(void *slots, const uint32_t *record);
 inline constexpr fn<"Team_Insert_RecordByStatId", Team_Insert_RecordByStatId_t> Team_Insert_RecordByStatId{}; // L2 experimental

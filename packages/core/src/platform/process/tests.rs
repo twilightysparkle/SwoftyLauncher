@@ -322,6 +322,32 @@ mod exe_name_tests {
     }
 
     #[test]
+    fn f1_manager_2024_under_proton_is_found_by_its_exe_and_never_by_a_shell_that_names_it() {
+        let name = "F1Manager24.exe";
+        assert!(runs_exe(
+            b"S:\\steamapps\\common\\F1 Manager 2024\\F1Manager24.exe\0-dx12\0\0\0",
+            name
+        ));
+        assert!(runs_exe(
+            b"S:\\steamapps\\common\\F1 Manager 2024\\F1Manager24\\Binaries\\Win64\\F1Manager24.exe\0F1Manager24\0-dx12\0\0",
+            name
+        ));
+        assert!(runs_exe(
+            b"C:\\Games\\F1 Manager 2024\\F1Manager24\\Binaries\\Win64\\F1Manager24.exe\0F1Manager24\0",
+            name
+        ));
+        for other in [
+            &b"bash\0/home/swofty/f1m/run.sh\0start\0--pre\0mkdir -p '/x/F1Manager24/Saved/Paks'\0"[..],
+            b"/bin/sh\0-c\0PROTON_LOG=1 reaper -- /games/F1 Manager 2024/F1Manager24.exe -dx12\0",
+            b"python3\0/steam/Proton - Experimental/proton\0waitforexitandrun\0/games/F1 Manager 2024/F1Manager24.exe\0",
+            b"c:\\windows\\system32\\steam.exe\0/games/F1 Manager 2024/F1Manager24.exe\0-dx12\0",
+            b"/usr/bin/pgrep\0-f\0F1Manager24.exe\0",
+        ] {
+            assert!(!runs_exe(other, name), "{}", String::from_utf8_lossy(other));
+        }
+    }
+
+    #[test]
     fn only_the_first_argument_names_the_process() {
         assert!(!runs_exe(
             b"/opt/swofty\0run\0--\0/games/F1 25/F1_25.exe\0",

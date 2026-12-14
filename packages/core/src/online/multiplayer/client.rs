@@ -649,6 +649,7 @@ impl View {
 
 /// One session in the module. Dropping it leaves the session.
 pub struct Session {
+    game_dir: PathBuf,
     library: Arc<Library>,
     id: u64,
     refresh: u64,
@@ -656,6 +657,11 @@ pub struct Session {
 }
 
 impl Session {
+    /// The install whose mailbox and addon profile this session monitors.
+    pub fn game_dir(&self) -> &Path {
+        &self.game_dir
+    }
+
     pub fn create(setup: Setup, settings: &RoomSettings) -> Result<Session, String> {
         Self::start("session.create", setup, json!({ "settings": settings }))
     }
@@ -688,6 +694,7 @@ impl Session {
             .and_then(Value::as_u64)
             .ok_or("the module named no session")?;
         Ok(Session {
+            game_dir: setup.game_dir,
             library,
             id,
             refresh,

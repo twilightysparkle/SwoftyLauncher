@@ -10,3 +10,5 @@ src/core/apply/tracks/venues.inc
 src/core/capacity/plans_pit_system.inc
 src/core/capacity/plans_pit_manager.inc
 src/core/capacity/plans_vehicle_system.inc
+f1m/core/sites.h
+f1m/common/loader_rows.h

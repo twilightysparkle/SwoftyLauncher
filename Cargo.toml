@@ -4,7 +4,7 @@ members = ["addons/builtins", "apps/ads-helper", "apps/cli", "apps/launcher", "i
 default-members = ["addons/builtins", "apps/cli", "packages/addon-api", "packages/ads", "packages/core", "packages/formats", "packages/i18n", "packages/sdk", "packages/shaders", "templates/launcher-addon", "templates/std/whatif/launcher"]
 
 [workspace.package]
-version = "1.11.11"
+version = "1.12.2"
 edition = "2024"
 rust-version = "1.95"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -31,6 +31,7 @@ md-5 = "0.11"
 png = "0.18"
 rars = { version = "=0.13.0", default-features = false }
 regex = "1"
+rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }

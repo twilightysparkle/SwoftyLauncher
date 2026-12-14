@@ -1,4 +1,5 @@
 #include "core/hud/room_cover.hpp"
+#include "core/services/session_message.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/testing/virtual_pad.hpp"
 #include "core/frontend/ui_vm.hpp"
@@ -221,7 +222,8 @@ void session_host_screen(const char *name)
 bool session_host_message(const char *id, void *reply, void *ctx)
 {
     auto fn = message.fn.load();
-    return fn && id && fn(id, reply, ctx, message.user.load()) != 0;
+    return fn && session_message::offer(
+                     id, [&] { return fn(id, reply, ctx, message.user.load()) != 0; }, hud::room_cover::reveal_dialog);
 }
 
 void session_host_home(void *vm)

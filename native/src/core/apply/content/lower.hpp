@@ -875,6 +875,18 @@ inline void lower_named_world(const std::string &id, const Value &rec, const std
                          c.layer + layer_part + branding_part + "; " + where);
 }
 
+// A season can publish a second list with one driver per team for Time Trial. When both
+// packages have the same title, the lobby would offer two indistinguishable race categories.
+inline bool paired_time_trial(const std::string &id, const Value &rec, const Lookup &lookup)
+{
+    if (!lookup || !id.ends_with("_tt") || !rec["entrant_list"].as_string().ends_with("_tt"))
+        return false;
+    const Value *race = lookup("content.package", id.substr(0, id.size() - 3));
+    return race && (*race)["entrant_list"].is_string() &&
+           std::string((*race)["entrant_list"].as_string()) + "_tt" == rec["entrant_list"].as_string() &&
+           (*race)["title"] == rec["title"] && (*race)["season"] == rec["season"];
+}
+
 // box_worlds: give a box with more teams than its world has garages a world of its own (box_world.hpp). own_worlds
 // (SWOFTY_BOX_OWN_WORLDS=1): a box whose record names a world gets that one instead (lower_named_world); tracks lists
 // the track folders that hold it. Without it a record whose world names a season or branding block gets those on the
@@ -1055,6 +1067,8 @@ inline void lower_package(const std::string &id, const Value &rec, const Lookup 
         if (scenario_id)
             scenario["statId"] = std::to_string(*scenario_id);
         push_row(plan, "game_setup.scenarios", std::string(SCENARIOS) + "[_metadata_=f1]", std::move(scenario));
+    }
+    if (!piece && !paired_time_trial(id, rec, lookup)) {
         std::string category_tag = title;
         if (title.rfind("lng_", 0) != 0) {
             category_tag = title_tag(list);

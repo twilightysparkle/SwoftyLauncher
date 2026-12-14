@@ -74,6 +74,22 @@ impl RoomGame {
         (self.ask_seq != ask.seq && !busy).then_some(ask)
     }
 
+    /// A retry keeps the original mailbox even if Play has switched copies.
+    pub(super) fn check_install(
+        &mut self,
+        session: &impl RoomSession,
+        ask: &LaunchAsk,
+        original: &Path,
+        selected: Option<&Path>,
+    ) -> bool {
+        if selected.is_some_and(|dir| swofty_core::platform::process::same_folder(original, dir)) {
+            return true;
+        }
+        self.ask_seq = ask.seq;
+        session.launch_failed("The F1 25 folder changed. Switch back and retry, or leave and rejoin the room with the new folder.");
+        false
+    }
+
     /// With the room's game running, whether it has gone back to the main menu after joining the session (a
     /// quit to the main menu, or the race ending): the room then closes it, so the player can't walk into
     /// Career on the room's borrowed registry ids. Latches that the game entered the session, so the main
@@ -323,6 +339,21 @@ mod tests {
             profile: None,
             direct_start: "lobby".into(),
         }
+    }
+
+    #[test]
+    fn switching_copies_rejects_the_stale_request_once_and_allows_a_new_retry() {
+        let mut game = RoomGame::default();
+        let original = Path::new("first");
+        let session = Told::asking(3, None);
+        let ask = game.due(&session, false).unwrap();
+        assert!(!game.check_install(&session, &ask, original, Some(Path::new("second"))));
+        assert!(game.due(&session, false).is_none());
+        assert!(session.said()[0].contains("rejoin"));
+        let retry = Told::asking(4, None);
+        let ask = game.due(&retry, false).unwrap();
+        assert!(game.check_install(&retry, &ask, original, Some(original)));
+        assert!(retry.said().is_empty());
     }
 
     #[test]

@@ -56,7 +56,9 @@ impl Shell {
             .children(self.game_pill(p, cx))
             .when(typed, |d| {
                 d.child(self.discover_type_pill(p, cx))
-                    .child(self.platform_pill(p, cx))
+                    .when(self.browser.has_platforms(), |d| {
+                        d.child(self.platform_pill(p, cx))
+                    })
             })
             .child(self.discover_sort_pill(p, cx))
             .child(divider(p))
@@ -139,6 +141,7 @@ impl Shell {
         let items = self.facet_menu(types);
         let chosen: Vec<&(Facet, bool, usize)> = items.iter().filter(|(_, on, _)| *on).collect();
         let hide_code = self.browser.hide_code;
+        let runs_code = self.browser.runs_code();
         let text = match (chosen.as_slice(), hide_code) {
             ([], false) => tr("Type").to_owned(),
             ([(f, _, _)], false) => f.label(),
@@ -174,6 +177,9 @@ impl Shell {
                             }),
                     );
                 }
+                if !runs_code {
+                    return menu;
+                }
                 let shell = shell.clone();
                 menu.separator().item(
                     PopupMenuItem::new(tr("Hide addons that run code"))
@@ -192,7 +198,12 @@ impl Shell {
     }
 
     fn platform_pill(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let items = self.facet_menu(Where::ALL.into_iter().map(Facet::Platform).collect());
+        let items = self.facet_menu(
+            Where::offered(self.browser.game)
+                .into_iter()
+                .map(Facet::Platform)
+                .collect(),
+        );
         let chosen: Vec<&(Facet, bool, usize)> = items.iter().filter(|(_, on, _)| *on).collect();
         let text = match chosen.as_slice() {
             [] => tr("Platform").to_owned(),

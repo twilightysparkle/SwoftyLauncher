@@ -21,6 +21,8 @@ use super::vault_watch::watch_vault;
 pub struct Probe {
     pub install: Option<Copies>,
     pub processes: Vec<GameProcess>,
+    /// F1 Manager 2024 is running; only looked for when `manager` was asked.
+    pub manager_running: bool,
     pub session: Option<SessionRecord>,
     pub requests: Option<SystemTime>,
     pub merged: bool,
@@ -46,8 +48,10 @@ pub fn probe(
     profile: &str,
     banner_due: bool,
     saves_open: bool,
+    manager: bool,
 ) -> Probe {
     let processes = game_processes();
+    let manager_running = manager && swofty_core::games::f1_manager_24::saves::game_running();
     watch_vault(store, &processes);
     retry_import(store, &processes);
     let (requests, merged) = merge_requests(store, processes.is_empty(), seen);
@@ -56,6 +60,7 @@ pub fn probe(
     Probe {
         install: rediscover.then(|| discover_all(store)),
         processes,
+        manager_running,
         session: store.latest_session().map(|d| SessionRecord::read(&d)),
         requests,
         merged,

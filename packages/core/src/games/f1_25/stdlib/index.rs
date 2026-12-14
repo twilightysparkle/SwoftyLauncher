@@ -63,6 +63,59 @@ pub struct Index {
 pub struct Placed {
     pub index: Index,
     pub files: BTreeMap<String, PathBuf>,
+    /// The data files the build writes itself (a track's deploy limit profiles): game path to the file's text.
+    pub generated: BTreeMap<String, String>,
+}
+
+impl Placed {
+    /// An index with no addon yet, for a profile whose only data files are the build's own.
+    pub fn empty(profile: &str, order: &[String]) -> Self {
+        Self {
+            index: Index {
+                profile: profile.to_owned(),
+                order: order.to_vec(),
+                addons: Vec::new(),
+            },
+            files: BTreeMap::new(),
+            generated: BTreeMap::new(),
+        }
+    }
+
+    /// Lists the data file `rel` (a path in the addon's folder that the addon does not ship) under the addon `m`,
+    /// with the text the build writes for it. The addon gets an entry in load order when it has none.
+    pub fn add_generated(&mut self, m: &AddonManifest, rel: &str, text: String) {
+        let id = &m.id;
+        let at = match self.index.addons.iter().position(|e| &e.id == id) {
+            Some(at) => at,
+            None => {
+                let place = |x: &str| self.index.order.iter().position(|o| o == x).unwrap_or(usize::MAX);
+                let mine = place(id);
+                let at = self
+                    .index
+                    .addons
+                    .iter()
+                    .position(|e| place(&e.id) > mine)
+                    .unwrap_or(self.index.addons.len());
+                self.index.addons.insert(
+                    at,
+                    Entry {
+                        id: id.clone(),
+                        name: m.name.clone(),
+                        version: m.version.to_string(),
+                        code: !m.operations.native.is_empty(),
+                        data: Vec::new(),
+                        registry: None,
+                    },
+                );
+                at
+            }
+        };
+        let path = under_loader(id, rel);
+        if !self.index.addons[at].data.contains(&path) {
+            self.index.addons[at].data.push(path.clone());
+        }
+        self.generated.insert(format!("{LOADER_DIR}/{path}"), text);
+    }
 }
 
 fn under_loader(id: &str, rel: &str) -> String {
@@ -111,7 +164,11 @@ impl Index {
                 registry,
             });
         }
-        (!index.addons.is_empty()).then_some(Placed { index, files })
+        (!index.addons.is_empty()).then_some(Placed {
+            index,
+            files,
+            generated: BTreeMap::new(),
+        })
     }
 
     /// What the build hash counts for the index: the index itself, each data file and
@@ -121,7 +178,17 @@ impl Index {
         for (rel, src) in &placed.files {
             out.extend(Self::stamp_file(rel, src)?);
         }
+        out.extend(Self::stamp_generated(placed));
         Ok(out)
+    }
+
+    /// The share of [`Self::stamp`] of the data files the build writes itself: each one's path and text.
+    pub fn stamp_generated(placed: &Placed) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (rel, text) in &placed.generated {
+            out.extend(format!("std {rel};{text}").bytes());
+        }
+        out
     }
 
     /// One placed file's share of [`Self::stamp`]: a data file whole, another file of at most
@@ -230,6 +297,77 @@ mod tests {
         s.data_files = data.iter().map(|d| d.to_string()).collect();
         s.registry = registry.then(Default::default);
         s
+    }
+
+    #[test]
+    fn a_data_file_the_build_writes_is_listed_under_its_addon_in_load_order() {
+        let order: Vec<String> = ["a.data", "t.track", "z.late"].map(String::from).to_vec();
+        let ms: BTreeMap<String, AddonManifest> = ["a.data", "t.track", "z.late"]
+            .into_iter()
+            .map(|id| (id.to_owned(), manifest(id, false)))
+            .collect();
+        let std: BTreeMap<String, Std> = [
+            ("a.data", std_of(&ms["a.data"], &["registry/layers.json"], false)),
+            ("t.track", std_of(&ms["t.track"], &[], false)),
+            ("z.late", std_of(&ms["z.late"], &["registry/sounds.json"], false)),
+        ]
+        .into_iter()
+        .map(|(id, s)| (id.to_owned(), s))
+        .collect();
+        let mut placed = Index::plan("P", &order, &ms, &std, |id| {
+            PathBuf::from("/store/addons").join(id)
+        })
+        .unwrap();
+        let before = Index::stamp_generated(&placed);
+        placed.add_generated(
+            &ms["t.track"],
+            "registry/swofty-track-ers-ring.json",
+            "{}\n".to_owned(),
+        );
+        placed.add_generated(
+            &ms["a.data"],
+            "registry/swofty-track-ers-oval.json",
+            "{}\n".to_owned(),
+        );
+        placed.add_generated(
+            &ms["a.data"],
+            "registry/swofty-track-ers-oval.json",
+            "{ }\n".to_owned(),
+        );
+        let ids: Vec<&str> = placed.index.addons.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["a.data", "t.track", "z.late"]);
+        assert_eq!(
+            placed.index.addons[0].data,
+            [
+                "addons/a.data/registry/layers.json",
+                "addons/a.data/registry/swofty-track-ers-oval.json"
+            ]
+        );
+        assert_eq!(
+            placed.index.addons[1].data,
+            ["addons/t.track/registry/swofty-track-ers-ring.json"]
+        );
+        assert_eq!(placed.index.addons[1].name, "Name t.track");
+        assert_eq!(
+            placed.generated["swofty/addons/a.data/registry/swofty-track-ers-oval.json"],
+            "{ }\n"
+        );
+        assert_eq!(placed.generated.len(), 2);
+        assert_ne!(Index::stamp_generated(&placed), before);
+
+        let mut alone = Placed::empty("P", &order);
+        alone.add_generated(
+            &ms["t.track"],
+            "registry/swofty-track-ers-ring.json",
+            "{}\n".to_owned(),
+        );
+        assert_eq!(alone.index.addons.len(), 1);
+        assert!(
+            alone
+                .index
+                .to_json()
+                .contains("addons/t.track/registry/swofty-track-ers-ring.json")
+        );
     }
 
     #[test]

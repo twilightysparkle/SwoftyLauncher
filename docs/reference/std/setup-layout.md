@@ -61,13 +61,25 @@ The scope switch (`ScopeSwitch`) runs when the setup screen's VM initialises (`G
 }
 ```
 
-- `mode`: `replace` (the default) shows only the layout's sections, and a tab without one is empty. `append` keeps every tab's rows and title and adds a section's rows after the game's (a slider the game already shows on that tab is not added twice); a section's `title` is optional there and, when given, retitles the tab. `mode` is in the schema from 1.1.
+- `mode`: `replace` (the default) shows only the layout's sections, and a tab without one is empty, which crashes the game (see [Tabs without a section](#tabs-without-a-section)). `append` keeps every tab's rows and title and adds a section's rows after the game's (a slider the game already shows on that tab is not added twice); a section's `title` is optional there and, when given, retitles the tab. `mode` is in the schema from 1.1.
 - `within` takes the selectors of content and layers (`content`, `owner`, `data_group`, `mode`, `setup_mode`, `any`, `not`). A box is not a setup mode (every box shares `swofty_f1`): scope on the box's entrant lists or its content id, and the career's `data_group`.
 - `slider` is a `car_setup.sliders` label or an index 0 to 41; a label such as `front_wing` is one slider. Each slider appears once; one section per tab; one to ten rows per section; a section needs a title and a row a name (`check_layout`).
 - `min` and `max` go together. A row without them keeps the game's range. `min` may be above `max`: the row then reads from the high number down (a ballast row shown as 42 to 40 percent).
 - `steps` (1 to 100) gives a row its own number of positions, on any slider. The cell is swapped with min and max while the scope is active and restored when it ends. ApplyTuning divides the stored step by the same steps cell, so the car's physics follows the fraction through the slider's F1Tuning range; the brake sliders 37 to 40 need the scope's handling to pin their F1Tuning ranges to min == max (the stock constructor does so for the cooling pair, 1050 and 900, and leaves the duct pair at 0 to 1). A saved setup and a preset keep raw step indexes, not numbers: a layout that changes a slider's steps owns the presets and saved setups of that slider, and a step saved above the new count is clamped to the top.
 - Two records whose scopes match one session: the later in load order wins, as for layers.
 - A record whose layout fails `check_layout` is dropped with a `[setup-layout]` log line, and that scope sees the stock screen.
+
+## Tabs without a section
+
+In replace mode a tab without a section gets an empty row list, and `Game_CarSetupVm_BuildSetupGroupList` reads the first row before it checks the count, so the game crashes when it builds that tab (seen at the start of a Grand Prix race, with a layout that had only tabs 0, 3, 4 and 6). Give every tab 0 to 7 a section with at least one row; a filler row can be a slider the scope locks with `rules.setup_locked`, with a name and no range, so the physics and presets stay. Tab 7 is built only for a car whose `F1Tuning` ballast range is open, or when the layout has a tab 7 section.
+
+The build warns for each `setup.layout` record of an addon in the profile that replaces the screen and leaves a tab out, and builds the addon as it is:
+
+```text
+warning: setup layout: Season 1950's setup layout f1_1950 replaces the setup screen but has no section for tabs 1 (aerodynamics), 2 (transmission), 5 (brakes), 7 (weight_distribution). F1 25 builds each tab's rows in a loop that reads the first row before it checks the count, so a tab with none crashes the game when it builds the setup screen (seen at the start of a Grand Prix race). Give each a section with at least one row: a slider the scope locks will do.
+```
+
+Append mode keeps the game's rows on every tab and gets no warning. Layers on another addon's record are not read.
 
 ## Adding rows to the stock screen
 

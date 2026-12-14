@@ -39,7 +39,7 @@ pub(super) struct GridCache {
     pub(super) scores: Vec<Option<u32>>,
     pub(super) shown: Arc<[usize]>,
     pub(super) types: Vec<Facet>,
-    pub(super) categories: Vec<usize>,
+    pub(super) categories: Vec<(Tab, usize)>,
 }
 
 impl Shell {
@@ -85,9 +85,10 @@ impl Shell {
             .collect();
         let categories = [None]
             .into_iter()
-            .chain(shelves())
+            .chain(self.browser.shelves())
             .map(|tab| {
-                self.browser
+                let n = self
+                    .browser
                     .addons
                     .iter()
                     .zip(&scores)
@@ -95,7 +96,8 @@ impl Shell {
                         self.catalog_passes(a, score.is_some(), Some(Group::Category))
                             && tab.is_none_or(|t| a.category() == t)
                     })
-                    .count()
+                    .count();
+                (tab, n)
             })
             .collect();
         self.browser.grid_cache = Some(GridCache {
@@ -342,7 +344,11 @@ impl Shell {
         let columns = ((width + GAP) / (CARD_W + GAP)).floor().max(1.) as usize;
         let card_w = ((width - GAP * (columns - 1) as f32) / columns as f32).floor() - 1.;
         let rows = indices.len().div_ceil(columns);
-        let header_rows = if landing { landing_rows(width) + 1 } else { 1 };
+        let header_rows = if landing {
+            landing_rows(self.browser.shelves().len(), width) + 1
+        } else {
+            1
+        };
         let layout = (indices.clone(), columns, landing, width.to_bits());
         if self.browser.grid_layout != layout {
             let offset = self.browser.grid_scroll.logical_scroll_top();

@@ -137,7 +137,7 @@ impl Shell {
             && m.source != Source::Builtin
             && !m.manifest.is_builtin()
             && !PINNED.contains(&m.manifest.id.as_str())
-            && self.library.folders.pack_of(&m.manifest.id).is_none()
+            && self.lib().folders.pack_of(&m.manifest.id).is_none()
     }
 
     /// What dragging the row `id` moves: every ticked addon that can move when
@@ -153,7 +153,7 @@ impl Shell {
             .ids()
             .iter()
             .filter(|s| {
-                self.library
+                self.lib()
                     .addons
                     .iter()
                     .any(|a| &a.manifest.id == *s && self.movable(a))
@@ -167,10 +167,10 @@ impl Shell {
     }
 
     pub(super) fn move_step(&mut self, id: &str, up: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(spot) = folders::step(&self.library.entries, id, up) else {
+        let Some(spot) = folders::step(&self.lib().entries, id, up) else {
             return;
         };
-        let mut entries = self.library.entries.clone();
+        let mut entries = self.lib().entries.clone();
         if folders::move_addon(&mut entries, id, &spot).is_some() {
             self.save_order(entries, Vec::new(), window, cx);
         }
@@ -200,12 +200,7 @@ impl Shell {
             mark(Spot::Top(at + 1), row + last, Edge::Below, false)
         };
         match items.get(ix)? {
-            AddonListItem::End => Some(mark(
-                Spot::Top(self.library.entries.len()),
-                ix,
-                Edge::Above,
-                false,
-            )),
+            AddonListItem::End => Some(mark(Spot::Top(self.lib().entries.len()), ix, Edge::Above, false)),
             AddonListItem::Folder {
                 key: Key::BuiltIn, ..
             } => None,
@@ -220,7 +215,7 @@ impl Shell {
                 false if frac < 0.3 => mark(Spot::Top(*at), ix, Edge::Above, false),
                 false if !open && frac > 0.7 => mark(Spot::Top(at + 1), ix, Edge::Below, false),
                 false => {
-                    let len = self.library.entries.get(*at).map_or(0, |e| match e {
+                    let len = self.lib().entries.get(*at).map_or(0, |e| match e {
                         Entry::Folder(_, members) => members.len(),
                         Entry::Addon(_) => 0,
                     });
@@ -275,7 +270,7 @@ impl Shell {
         let Some(drop) = self.addons.drop.take() else {
             return;
         };
-        let mut entries = self.library.entries.clone();
+        let mut entries = self.lib().entries.clone();
         match &d.item {
             Dragging::Addon(id) => {
                 if let Some(place) = folders::move_addon(&mut entries, id, &drop.spot) {
@@ -292,15 +287,15 @@ impl Shell {
                 if let Spot::Top(to) = drop.spot
                     && folders::move_folder(&mut entries, key, to)
                 {
-                    let mut f = self.library.folders.clone();
+                    let mut f = self.lib().folders.clone();
                     if key.is_pack() && f.follow_packs(&entries) {
-                        if let Err(e) = self.store.save_folders(&f) {
+                        if let Err(e) = self.game_store().save_folders(&f) {
                             crate::app::app_log::action("save folders").failed(&e);
                             window.notify(Notification::error(e.to_string()), cx);
                             return;
                         }
-                        if folders::flatten(&entries) == folders::flatten(&self.library.entries) {
-                            self.reload(cx);
+                        if folders::flatten(&entries) == folders::flatten(&self.lib().entries) {
+                            self.reload_lib(cx);
                             return;
                         }
                     }
@@ -321,18 +316,18 @@ impl Shell {
     ) {
         let mut moved_folder = false;
         if !placed.is_empty() {
-            let mut f = self.library.folders.clone();
+            let mut f = self.lib().folders.clone();
             for (id, place) in placed {
                 let default = self
-                    .library
+                    .lib()
                     .addons
                     .iter()
                     .find(|a| a.manifest.id == id)
                     .and_then(|a| folders::default_place(a.source == Source::Builtin, a.category()));
                 f.set_place(&id, place.as_ref(), default.as_ref());
             }
-            if f != self.library.folders {
-                if let Err(e) = self.store.save_folders(&f) {
+            if f != self.lib().folders {
+                if let Err(e) = self.game_store().save_folders(&f) {
                     crate::app::app_log::action("save folders").failed(&e);
                     window.notify(Notification::error(e.to_string()), cx);
                     return;
@@ -341,16 +336,18 @@ impl Shell {
             }
         }
         let order = folders::flatten(&entries);
-        if order == folders::flatten(&self.library.entries) {
+        if order == folders::flatten(&self.lib().entries) {
             if moved_folder {
-                self.reload(cx);
+                self.reload_lib(cx);
             }
             return;
         }
+        let side = self.games.side().is_some();
         let installed: HashSet<String> = self
-            .library
+            .lib()
             .addons
             .iter()
+            .filter(|a| !(side && a.source == Source::Builtin))
             .map(|a| a.manifest.id.clone())
             .collect();
         self.update_profile(window, cx, move |p| {

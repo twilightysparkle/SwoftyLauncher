@@ -5,7 +5,10 @@
 #include <windows.h>
 
 #include "core/guards/session/session_enter_logic.hpp"
+#include "core/boxes/mode_probe.hpp"
+#include "core/boxes/options_store.hpp"
 
+#include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
 #include <cstdint>
@@ -44,8 +47,47 @@ se::Memo memo;
 constexpr uint64_t SLOW_US = 5000;
 guards::LogFirst<se::LOG_FIRST> slow_logged;
 
+bool equal_performance_on()
+{
+    uintptr_t find = swofty::api && swofty::api->resolve ? swofty::api->resolve("Game_OptionsStore_FindOption") : 0,
+              slot = swofty::api && swofty::api->resolve ? swofty::api->resolve("g_Game_OptionsStore") : 0;
+    if (!find || !slot || !swofty::mem::readable(reinterpret_cast<void *>(slot), 8))
+        return false;
+    void *store = *reinterpret_cast<void **>(slot), *option = nullptr;
+    int index = -1;
+    return runtime::options_store::find(find, store, "car_performance_state", option) == runtime::options_store::Found::ok &&
+           runtime::options_store::get_index(option, index) && index == 1;
+}
+
+int32_t session_type()
+{
+    uintptr_t at = swofty::api && swofty::api->resolve ? swofty::api->resolve("g_Sess_TyreRulesSessionType") : 0;
+    uint32_t type = 0;
+    if (!at || !swofty::mem::readable(reinterpret_cast<void *>(at), 4))
+        return -1;
+    type = *reinterpret_cast<uint32_t *>(at);
+    return type <= 64 ? int32_t(type) : -1;
+}
+
+se::EqualSweep equal;
+
 void name_hash(SwoftyContext *c)
 {
+    uint32_t slot = se::slot_index(guards::read_catching_faults, nullptr, c->rsp);
+    int32_t type = runtime::current_game_mode_is_time_trial() ? se::SESSION_TIME_TRIAL : session_type();
+    bool on = equal_performance_on();
+    uint64_t own = c->r13, want = equal.pick(slot, own, on, type);
+    if (want != own) {
+        c->r13 = want;
+        static guards::LogFirst<se::LOG_FIRST> swaps{"equal-perf"};
+        if (auto line = swaps.note())
+            swofty::log("[equal-perf] vehicle slot %u (AI hash %llx) takes the AI record of slot 0's car (%llx): Equal "
+                        "Performance is on (session type %d)%s",
+                        slot, (unsigned long long)own, (unsigned long long)want, type, line.tail);
+    } else if (on && slot == 0 && type != se::SESSION_TIME_TRIAL) {
+        swofty::log("[equal-perf] Equal Performance is on (session type %d): every slot takes slot 0's AI record (%llx)", type,
+                    (unsigned long long)own);
+    }
     LARGE_INTEGER t0, t1, hz;
     QueryPerformanceCounter(&t0);
     se::Fix f = memo.decide(c->rcx, c->rsp, c->r13, GetTickCount64(), guards::read_catching_faults, nullptr);

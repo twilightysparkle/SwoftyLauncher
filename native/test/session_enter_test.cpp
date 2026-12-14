@@ -231,6 +231,19 @@ int main()
         expect(b && !std::strcmp(b.tail, " (further fixes are not logged)"), "the last logged fix says so");
         expect(!k.note(), "later fixes are not logged");
     }
+    {
+        se::EqualSweep sweep;
+        expect(sweep.pick(0, 11, false, 5) == 11 && sweep.pick(1, 22, false, 5) == 22, "equal performance off changes nothing");
+        expect(sweep.pick(0, 11, true, se::SESSION_TIME_TRIAL) == 11 && sweep.pick(1, 22, true, se::SESSION_TIME_TRIAL) == 22,
+               "Time Trial changes nothing with equal performance on");
+        expect(sweep.pick(se::NO_INDEX, 33, true, 5) == 33, "an unknown slot keeps its hash");
+        se::EqualSweep on;
+        expect(on.pick(0, 11, true, 5) == 11 && on.pick(1, 22, true, 5) == 11 && on.pick(2, 33, true, 5) == 11 &&
+                   on.pick(3, 11, true, 5) == 11,
+               "equal performance on gives every slot slot 0's hash");
+        expect(on.swapped == 2 && on.kept == 2, "the sweep counts the slots it swapped and kept");
+        expect(on.pick(0, 44, true, 5) == 44 && on.pick(1, 55, true, 5) == 44, "the next session sweep takes its own slot 0");
+    }
     std::printf("%s\n", failed ? "FAILED" : "all passed");
     return failed ? 1 : 0;
 }

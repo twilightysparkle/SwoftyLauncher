@@ -39,11 +39,41 @@
   "made_on_target": "0x1437631d0",
   "twin": "made on steam-26566308; the target 0x1437631d0 is KB 0x143760c40: Game_SessionStatsTracker_OnPlayerDroppedIn (0x3759200) and Game_StatEvent_WriteCompleteF1WRace (0x377de00) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-14",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Game_StatEvent_SumTransactionAmountsBySide",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:blind KB 0x143760c40 matched on Steam 26566308 at 0x1437631d0;xref:0x14373a341",
+   "notes": "gh:Swofty-Developments A vector and two int pointer outputs. Iterates transaction pointers, filters event types and adds the 32-bit amount to the accumulator selected by side zero or one. No result."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1437631d0",
+    "target": "0x1437631d0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "bdee19dc648127ea0dacf0027a9dc782751d504fe39bf6918a0688d699ead444"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-14",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

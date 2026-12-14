@@ -30,7 +30,7 @@ fn the_tracks_past_the_track_lists_room_are_left_out_in_load_order() {
         tracks.push(build_track(&format!("mod.{code}"), code, "melbourne"));
     }
     assert_eq!(tracks.len(), 42);
-    let (kept, left_out) = fit_track_lists(&listed, tracks.clone(), &BTreeSet::new());
+    let (kept, left_out) = fit_track_lists(&listed, tracks.clone(), &BTreeSet::new(), &BTreeSet::new());
     let mut want: Vec<&str> = vec![
         "bahrain24",
         "miami24",
@@ -57,7 +57,7 @@ fn the_tracks_past_the_track_lists_room_are_left_out_in_load_order() {
          for it"
     );
     assert_eq!(
-        fit_track_lists(&listed, tracks, &BTreeSet::new()),
+        fit_track_lists(&listed, tracks, &BTreeSet::new(), &BTreeSet::new()),
         (kept, left_out)
     );
 }
@@ -71,7 +71,7 @@ fn a_track_with_a_base_that_has_no_track_data_takes_no_room() {
     tracks.push(build_track("mod.ricard", "magny_cours", "paul_ricard"));
     tracks.push(build_track("mod.sepang", "bahrain24", "bahrain"));
     tracks.push(build_track("mod.late", "late", "suzuka"));
-    let (kept, left_out) = fit_track_lists(&listed, tracks, &BTreeSet::new());
+    let (kept, left_out) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &BTreeSet::new());
     assert_eq!(kept.len(), 30);
     assert!(codes(&kept).contains(&"magny_cours"));
     let gone: Vec<&str> = left_out
@@ -90,7 +90,7 @@ fn the_tracks_the_core_adds_take_their_room_first() {
     tracks.push(build_track("std.recorded", "recorded_a", "suzuka"));
     tracks.push(build_track("std.recorded", "recorded_b", "suzuka"));
     let recorded: BTreeSet<String> = ["std.recorded".to_owned()].into();
-    let (kept, left_out) = fit_track_lists(&listed, tracks, &recorded);
+    let (kept, left_out) = fit_track_lists(&listed, tracks, &recorded, &BTreeSet::new());
     let gone: Vec<&str> = left_out
         .iter()
         .map(|((_, p, _), _)| p.track_code.as_str())
@@ -153,4 +153,51 @@ fn a_track_row_label_held_twice_is_read_from_its_first_record() {
     let listed = ListedTracks::of(&db);
     assert!(listed.lists("first"));
     assert!(!listed.lists("later"));
+}
+
+#[test]
+fn the_tracks_of_season_calendars_take_their_room_before_the_load_order() {
+    let listed = ListedTracks::of(&stock_lists());
+    let tracks: Vec<BuildTrack> = (0..31)
+        .map(|i| build_track(&format!("mod.r{i}"), &format!("r{i}"), "melbourne"))
+        .collect();
+    // Two of the last tracks race in a season; the lists have room for 29 added ones.
+    let season: BTreeSet<String> = ["r29".to_owned(), "r30".to_owned()].into();
+    let (kept, left_out) = fit_track_lists(&listed, tracks.clone(), &BTreeSet::new(), &season);
+    let gone: Vec<&str> = left_out
+        .iter()
+        .map(|((_, p, _), _)| p.track_code.as_str())
+        .collect();
+    assert_eq!(gone, ["r27", "r28"]);
+    let kept = codes(&kept);
+    assert_eq!(kept.len(), 29);
+    // The kept tracks stay in load order.
+    assert_eq!(&kept[..3], ["r0", "r1", "r2"]);
+    assert_eq!(&kept[27..], ["r29", "r30"]);
+    assert_eq!(
+        left_out[0].1.why,
+        "the game has room for 64 tracks, 35 of its own and 29 added ones, and the track addons before it in \
+         the load order fill them"
+    );
+    // Without a season the load order decides, as before.
+    let (_, none) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &BTreeSet::new());
+    let gone: Vec<&str> = none.iter().map(|((_, p, _), _)| p.track_code.as_str()).collect();
+    assert_eq!(gone, ["r29", "r30"]);
+}
+
+#[test]
+fn a_season_track_the_lists_cannot_hold_is_left_out_and_says_so() {
+    let listed = ListedTracks::of(&stock_lists());
+    let tracks: Vec<BuildTrack> = (0..31)
+        .map(|i| build_track(&format!("mod.r{i}"), &format!("r{i}"), "melbourne"))
+        .collect();
+    let season: BTreeSet<String> = (0..31).map(|i| format!("r{i}")).collect();
+    let (kept, left_out) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &season);
+    assert_eq!(kept.len(), 29);
+    assert_eq!(left_out.len(), 2);
+    assert_eq!(
+        left_out[0].1.why,
+        "the game has room for 64 tracks, 35 of its own and 29 added ones, and the tracks other season \
+         calendars race at fill them first"
+    );
 }
