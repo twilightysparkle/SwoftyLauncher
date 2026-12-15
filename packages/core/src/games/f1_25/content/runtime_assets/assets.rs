@@ -46,6 +46,8 @@ pub struct PostFxPass {
     pub budget_ms: f64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub requires_data: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub depth_projection: bool,
     pub addon_id: String,
     /// The option slots the core reads from the addon's settings every frame, instead of `options`.
     pub live: Vec<PostFxLive>,

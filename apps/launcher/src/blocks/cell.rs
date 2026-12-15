@@ -4,7 +4,6 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::*;
 use serde_json::{Map, Value};
 use swofty_core::view::{Align, Cell, Field, Fit, Pill, Table, Tone, colour_hex, parse_colour};
 use swofty_i18n::trf;

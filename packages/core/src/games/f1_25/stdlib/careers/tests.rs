@@ -4,9 +4,6 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::index_file::*;
-use super::play::*;
-use super::record::*;
-use super::rows::*;
 use super::*;
 use crate::manifest::AddonManifest;
 use crate::row_ids::IdOwners;

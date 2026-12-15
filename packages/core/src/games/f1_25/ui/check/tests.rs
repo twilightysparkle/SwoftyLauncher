@@ -5,9 +5,6 @@ use swofty_formats::pkg::{Node, Pkg};
 
 use super::archives::*;
 use super::findings::*;
-use super::flows::*;
-use super::integrity::*;
-use super::props::*;
 use super::stock::*;
 use super::*;
 use crate::ui::catalog::{Catalog, Engine, Scenes};

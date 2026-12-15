@@ -22,6 +22,7 @@ enum Kind : uint32_t { SOLID = 0, IMAGE = 1, SDF = 2 };
 
 constexpr int TEX_NONE = -1;
 constexpr int TEX_FONT = 0;
+constexpr uint32_t TEXTURE_SLOTS = 1024; // slot zero belongs to the built-in font
 
 struct Vertex {
     float x, y, u, v;

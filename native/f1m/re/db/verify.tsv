@@ -1,98 +1,131 @@
 date	verifier	kind	item	claimed	verdict	evidence	notes
-2026-12-12	f1m-mp-re	func	0x142653f80	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142655350	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1441fee40	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x147821450	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x147781d80	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14214f3f0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141ef6b90	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141ee8e60	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141ee9130	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141eea340	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141ef7bf0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142271fc0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142298950	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x14227142f	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142231b70	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142231bd0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142231b60	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142233430	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232cc0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232da0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232a20	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232aa0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232b80	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232f20	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232c40	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1422329a0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232c30	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232700	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232c10	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232c20	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232fa0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232950	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142233f00	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142233d70	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142233960	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142233850	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142233320	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142232fb0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142233520	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14228e150	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142275230	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142216f70	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14228cd40	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14228cbd0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14228cef0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14228cb90	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14228cbb0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14228cd60	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14228cdd0	L2	agree	static:mkdb.py unique match (1) in .xtext, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14227bfe0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14225bc40	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14232c340	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142282470	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x1422826bd	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1422634b0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14235a8b0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142352990	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142353290	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14236ba00	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141ee1e60	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x141edcb50	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141edcb50	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141fa3c10	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141fa5cc0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1423715e0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142377a10	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141fa5af0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141f9dc10	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141fab740	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141f17d70	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141faebd0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142373ec0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142374030	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142371d00	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1422b3320	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141f195b0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141f1a2a0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141f1d0c0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141f61f40	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1423555b0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142353640	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x141f1d979	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x141f6235c	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141f3a220	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142374d00	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x141f22ce0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142349100	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14234beb0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142368900	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x142368980	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1422a8280	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1423de870	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x147748e58	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x1423e9220	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	global	0x14798bdb0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-12	f1m-mp-re	func	0x14227f6b0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
-2026-12-13	f1m-re	global	0x1474c4fc8	L2	agree	static:enumsig.py unique match (1) in .udata, resolves to target; Name/CppType, count, flags and all 30 enumerators read from the exe	self-check on the KB build; the verify-only box run checks it at runtime for L3
+2026-12-13	f1m-mp-re	func	0x142653f80	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142655350	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1441fee40	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x147821450	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x147781d80	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14214f3f0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141ef6b90	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141ee8e60	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141ee9130	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141eea340	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141ef7bf0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142271fc0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142298950	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x14227142f	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142231b70	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142231bd0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142231b60	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142233430	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232cc0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232da0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232a20	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232aa0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232b80	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232f20	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232c40	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1422329a0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232c30	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232700	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232c10	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232c20	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232fa0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232950	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142233f00	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142233d70	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142233960	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142233850	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142233320	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142232fb0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142233520	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14228e150	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142275230	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142216f70	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14228cd40	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14228cbd0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14228cef0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14228cb90	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14228cbb0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14228cd60	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14228cdd0	L2	agree	static:mkdb.py unique match (1) in .xtext, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14227bfe0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14225bc40	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14232c340	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142282470	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x1422826bd	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1422634b0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14235a8b0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142352990	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142353290	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14236ba00	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141ee1e60	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x141edcb50	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141edcb50	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141fa3c10	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141fa5cc0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1423715e0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142377a10	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141fa5af0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f9dc10	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141fab740	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f17d70	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141faebd0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142373ec0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142374030	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142371d00	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1422b3320	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f195b0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f1a2a0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f1d0c0	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f61f40	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1423555b0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142353640	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x141f1d979	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x141f6235c	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f3a220	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142374d00	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f22ce0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142349100	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14234beb0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142368900	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x142368980	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1422a8280	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1423de870	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x147748e58	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x1423e9220	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x14798bdb0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x14227f6b0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x1474c4fc8	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	func	0x141f232f0	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x141ee94cf	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x141fa3c21	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x141ee4c0a	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x142329e00	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x1422ffd34	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x142299f65	L1	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	f1m-mp-re	global	0x14214f3f7	L2	agree	static:mkdb.py unique match (1) in .udata, resolves to target	self-check on the KB build; needs an independent verifier and a runtime trace for L3
+2026-12-13	re	func	0x1421d53e0	L2	agree	static:rr_sites.py unique match (1) in .udata, resolves to target	self-check by re; runtime read-back of the struct it reads in verify rows below
+2026-12-13	re	global	0x1421d5422	L2	agree	static:rr_sites.py unique match (1) in .udata, resolves to target	self-check by re; runtime read-back of the struct it reads in verify rows below
+2026-12-13	re	func	0x142203c90	L2	agree	static:rr_sites.py unique match (1) in .udata, resolves to target	self-check by re; runtime read-back of the struct it reads in verify rows below
+2026-12-13	re	func	0x142237280	L2	agree	static:rr_sites.py unique match (1) in .udata, resolves to target	self-check by re; runtime read-back of the struct it reads in verify rows below
+2026-12-13	re	func	0x142232840	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x1442166f0	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x14201c2a0	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x14478e390	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x142161fa0	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x142162c60	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x142373b50	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x142231700	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x142065e40	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	func	0x14206f9a0	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	global	0x147708158	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-13	re	global	0x147708198	L2	agree	static:cs_sites.py unique match (1) in .udata, resolves to target	self-check by re
+2026-12-14	mp-native	global	0x1421d5422	L3	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	sim (GEngine+0x9a0+0x78+0x150+0x390, vtable checked) +0x99abf0 read as ACarActor*[22] in 240 samples: SimCarID (+0x480) == slot in every sample: True; one UClass for every actor: ['0xd8304d80']; unreadable samples 0
+2026-12-14	mp-native	struct	FCarData+0x098 RacePos	L3	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	positions of the live cars are a permutation of 1..N in 240/240 samples
+2026-12-14	mp-native	struct	FCarData+0x000 Orientation (FQuat, doubles)	L3	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	|q| = 1 within 1e-3 in 4800/4800 car-samples
+2026-12-14	mp-native	struct	FCarData+0x020 Forward (FVector, doubles)	L3	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	|forward| = 1 within 1e-3 in 4800/4800 car-samples
+2026-12-14	mp-native	struct	FCarData+0x09C LapCount / +0x0D0 LapProgress	L3	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	LapCount never went down (0 violations); LapProgress wrapped 1 times, LapCount rose by one at 1 of them
+2026-12-14	mp-native	struct	FCarData+0x038 position (FVector cm, doubles) / +0x060 SpeedKPH	L3	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	distance between samples / time vs SpeedKPH, median ratio 0.9877496241500049 (p10/p90 per series: [(0.9542780382122173, 1.0842351949484144)])
+2026-12-14	mp-native	struct	FCarData+0x3BD m_pitStopState (EPitStopState)	L3	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	states seen (car-samples): {'InGarage': 4196, 'None': 493, 'Exiting': 106, 'Releasing': 5}
+2026-12-14	mp-native	struct	FCarData+0x0D4 RaceCompleteState (ERaceCompleteState)	L2	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	states seen: {'None': 4800}; P1 only, no race finish so Normal/Finished not exercised; stays L2
+2026-12-14	mp-native	struct	FCarData+0x10A TyreCompound (ETyreType) / +0x108 TyreType	L3	agree	runtime:20261214-082611-mp-native /mnt/work/F1/f1m/proof/mp-native/run3d-20261214-082611-mp-native/rr/{checks.json,sim.txt}	compound/type pairs seen: {'C1/Hard': 4436, 'C3/Soft': 345, 'C2/Medium': 19}

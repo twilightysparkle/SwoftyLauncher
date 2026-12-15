@@ -53,6 +53,8 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
     let teamPick = 0;
     let host = null;
     let overlayRoot = null;
+    let noticeHost = null;
+    let noticeRoot = null;
     let overlay = null;
     let dropPlay = false;
     let flowTeam = null;
@@ -311,7 +313,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 const o = props.state;
                 return h("div", { className: "SwoftyBuild_root" },
                     o.error ? null : h(m.FadeToBlack.FadeToBlack, { showFadeToBlack: true, focusable: false }),
-                    h(m.Layer.Layer, { layerPriority: m.LayerPriority.VoltaLayerPriority.SavingNotification, blockPointerEvents: true },
+                    h(m.Layer.Layer, { layerPriority: m.LayerPriority.VoltaLayerPriority.SavingNotification, blockPointerEvents: !!o.error },
                         o.error ? h("div", { className: "SwoftyBuild_black" }) : null,
                         h("div", { className: "SwoftyBuild_text" },
                             h("div", { className: classNames("SwoftyBuild_title", { failed: !!o.error }) }, o.title ? o.title : o.error ? "Could not build your " + o.year + " season" : "Building your " + o.year + " season"),
@@ -352,7 +354,25 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
             }
         }
 
-        return { Picker, Teams, OverlayHost };
+        class Notice extends preact.Component {
+            constructor(props) {
+                super(props);
+                this.state = { n: null };
+                noticeHost = this;
+            }
+            render(props, state) {
+                const n = state.n;
+                if (!n)
+                    return null;
+                const button = (label, onSelect) => h(m.SimpleButton.SimpleButton, { rootClassName: "SwoftyNotice_button", modifiers: "border", label: text(label), onSelect, alwaysShowInputIcon: true, inputName: m.InputTypes.InputName.Select });
+                return h("div", { className: "SwoftyNotice_root" },
+                    h("div", { className: "SwoftyNotice_title" }, n.title),
+                    h("div", { className: "SwoftyNotice_text" }, n.message),
+                    n.busy ? null : h("div", { className: "SwoftyNotice_buttons" }, (n.actions || []).map((a) => h("div", { key: a.id }, button(a.label, a.run)))));
+            }
+        }
+
+        return { Picker, Teams, OverlayHost, Notice };
 
     }
 
@@ -363,6 +383,57 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
         overlayRoot.className = "swofty-build-root";
         document.body.appendChild(overlayRoot);
         m.preact.render(h(overlay.OverlayHost, null), overlayRoot);
+    }
+
+    function ensureNotice() {
+        if (noticeHost && noticeRoot && noticeRoot.parentNode)
+            return;
+        noticeRoot = document.createElement("div");
+        noticeRoot.className = "swofty-notice-root";
+        document.body.appendChild(noticeRoot);
+        m.preact.render(h(overlay.Notice, null), noticeRoot);
+    }
+
+    let noticeEpoch = 0;
+
+    function setNotice(state) {
+        noticeEpoch++;
+        if (!state && !noticeHost)
+            return;
+        ensureNotice();
+        noticeHost.setState({ n: state ? Object.assign({}, state) : null });
+    }
+
+    function startFailedNotice(info) {
+        const stock = info.slot ? "the stock save " + info.slot : "the stock save the game just made";
+        const act = (id, label, run) => ({ id, label, run });
+        const busy = (message) => setNotice({ title: "Could not build your " + info.year + " season", message, busy: true });
+        const again = (why) => (e) => {
+            if (noticeEpoch !== why)
+                return;
+            startFailedNotice(Object.assign({}, info, { reason: info.reason + " " + String((e && e.message) || e) + "." }));
+        };
+        const dismiss = () => {
+            setNotice(null);
+            career.abandonStart().catch(() => null);
+        };
+        setNotice({
+            title: info.title || "Could not build your " + info.year + " season",
+            message: (info.title ? "Your " + info.year + " season was not started. " : "You are on " + stock + ", not your " + info.year + " season. ") + info.reason + (info.title ? " Nothing was loaded." : ""),
+            actions: [
+                act("retry", "Retry", () => { busy("Trying again."); const seen = noticeEpoch; career.retryStart().catch(again(seen)); }),
+                act("resume", "Resume the stage", () => { busy("Resuming from the saved stage."); const seen = noticeEpoch; career.resumeStage().catch(again(seen)); }),
+                act("discard", "Remove the stock save", () => {
+                    busy("Backing up and removing " + stock + ".");
+                    career.discardStock().then((r) => setNotice({
+                        title: "Stock save removed",
+                        message: "Removed " + (r.slot || "the stock save") + ". A backup of it is at " + r.backup + ".",
+                        actions: [act("close", "Close", dismiss)],
+                    }), (e) => startFailedNotice(Object.assign({}, info, { reason: info.reason + " Removing " + stock + " failed, nothing was removed: " + String((e && e.message) || e) + "." })));
+                }),
+                act("dismiss", "Dismiss and keep playing", dismiss),
+            ],
+        });
     }
 
     function setOverlay(state) {
@@ -386,8 +457,17 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
             log.core.info("career start: resuming " + type.id + " after " + p.stage);
             career.set(type.id, true);
             flowTeam = typeof p.team === "number" ? p.team : null;
-            if (p.stage === "quit" || p.stage === "start")
-                return career.runStart(type, { team: flowTeam === null ? undefined : flowTeam, slot: typeof p.slot === "string" ? p.slot : null, from: 1 }).catch(() => null);
+            const BORN = career.BORN;
+            if (p.stage === BORN.LOAD || p.stage === BORN.LOADED || p.stage === BORN.FAILED) {
+                career.set(type.id, false);
+                if (p.stage === BORN.FAILED)
+                    return null;
+                return career.pendingPut({ career: type.id, team: flowTeam, slot: typeof p.slot === "string" ? p.slot : null, stage: BORN.FAILED, why: "the career did not open after the season was applied" });
+            }
+            if (p.stage === "quit" || p.stage === "start" || p.stage === BORN.QUIT || p.stage === BORN.START) {
+                const born = p.stage === BORN.QUIT || p.stage === BORN.START;
+                return career.runStart(type, { team: flowTeam === null ? undefined : flowTeam, slot: typeof p.slot === "string" ? p.slot : null, since: typeof p.since === "number" ? p.since : undefined, from: 1, born, show: !born }).catch(() => null);
+            }
             if (p.stage === "load") {
                 career.set(type.id, false);
                 return career.pendingPut(null);
@@ -692,7 +772,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 log.core.error("cannot load the picker's stylesheet", e);
             }
             addScreens();
-            career.registerUi({ overlay: setOverlay, blocked });
+            career.registerUi({ overlay: setOverlay, blocked, notice: (info) => (info ? startFailedNotice(info) : setNotice(null)) });
             hookNavigation();
             hookEngine();
             game.load("project/modules/loadSave/LoadSaveUtil").then(hookSaveList);

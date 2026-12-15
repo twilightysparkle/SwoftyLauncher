@@ -12,7 +12,7 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 use swofty_core::game::GameId;
 use swofty_core::games::f1_manager_24::multiplayer::{
-    self as mp, AddonAt, Client, GAME, Here, Link, Listed, Look, MissingAddon, Plays, Refusal, Room, Standing,
+    self as mp, AddonAt, Client, GAME, Here, Link, Listed, LivePage, Look, MissingAddon, Plays, Refusal, Room,
 };
 use swofty_core::games::f1_manager_24::saves;
 use swofty_i18n::{tr, trf};
@@ -63,8 +63,8 @@ pub(crate) struct View {
     pub(crate) link: Option<Link>,
     /// Whether each player's launcher is connected to the room, by account id.
     pub(crate) online: BTreeMap<String, bool>,
-    /// A sync is running or asked for.
-    pub(crate) busy: bool,
+    /// The live room's state for this player, while a live session runs.
+    pub(crate) live: Option<LivePage>,
 }
 
 /// What the page is doing off the UI thread.
@@ -78,6 +78,7 @@ pub(crate) enum Work {
     Rejoin,
     GetAddons,
     UpdateAddons,
+    Advance,
 }
 
 /// The popup over the page.
@@ -117,6 +118,8 @@ pub(crate) struct ManagerRooms {
     pub(crate) error: Option<String>,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) pending: Option<Pending>,
+    /// The window that starts the game again for the room once the game that made its career has closed.
+    pub(crate) relaunch: Option<AnyWindowHandle>,
     pub(crate) first: Entity<InputState>,
     pub(crate) last: Entity<InputState>,
     pub(crate) room_name: Entity<InputState>,
@@ -126,6 +129,11 @@ pub(crate) struct ManagerRooms {
     pub(crate) scroll: ScrollHandle,
     pub(crate) smooth: crate::ui::scroll::SmoothScroll,
     pub(crate) shown: super::manager_shown::Shown,
+    pub(crate) trading: super::manager_trade::Trading,
+    /// The MANAGER TOOLS expanders that are open, by tool key.
+    pub(crate) tools_open: Vec<&'static str>,
+    /// The live-ready check this launcher last reported to the room.
+    pub(crate) reported: Option<mp::report::Report>,
 }
 
 impl ManagerRooms {
@@ -146,6 +154,7 @@ impl ManagerRooms {
             error: None,
             dialog: None,
             pending: None,
+            relaunch: None,
             first: cx.new(|cx| InputState::new(window, cx).placeholder(tr("First name"))),
             last: cx.new(|cx| InputState::new(window, cx).placeholder(tr("Last name"))),
             room_name: cx.new(|cx| InputState::new(window, cx).placeholder(tr("Room name (optional)"))),
@@ -154,6 +163,9 @@ impl ManagerRooms {
             scroll: ScrollHandle::new(),
             smooth: Default::default(),
             shown: Default::default(),
+            trading: Default::default(),
+            tools_open: Vec::new(),
+            reported: None,
         }
     }
 }
@@ -177,7 +189,7 @@ impl Ask {
 
     /// Runs `f` with where the launcher works now: the saves folder, what this computer brings to a room, and
     /// whether the game runs.
-    fn with<T>(&self, f: impl FnOnce(&Here) -> Result<T, String>) -> Result<T, String> {
+    pub(super) fn with<T>(&self, f: impl FnOnce(&Here) -> Result<T, String>) -> Result<T, String> {
         let saves = saves_folder()?;
         let here = Here::read(&self.root, &saves, self.copy.as_deref());
         f(&here).map_err(|e| sentence(&e))
@@ -288,29 +300,6 @@ pub(crate) fn link_line(link: &Link) -> Option<(String, Mood)> {
     }
 }
 
-/// How far a player is with the career, in words.
-pub(crate) fn standing_word(standing: Standing) -> (&'static str, Mood) {
-    match standing {
-        Standing::Host => (tr("Runs the career"), Mood::Good),
-        Standing::Current => (tr("Up to date"), Mood::Good),
-        Standing::Waiting => (tr("Changes waiting for the host"), Mood::Waiting),
-        Standing::Behind => (tr("Played an older day"), Mood::Waiting),
-        Standing::Nothing => (tr("Nothing sent yet"), Mood::Muted),
-    }
-}
-
-/// When the room last synced and what it did: "Took version 4 (day 45740) · 2 min ago".
-pub(crate) fn synced_line(room: &Room, now: i64) -> String {
-    if room.status.is_empty() || room.at <= 0 {
-        return tr("Not synced yet.").to_owned();
-    }
-    format!(
-        "{} · {}",
-        sentence(&room.status).trim_end_matches('.'),
-        ago(room.at, now)
-    )
-}
-
 /// How long ago `at` was at `now`, both in Unix seconds: "just now", "4 min ago", "2 h ago".
 pub(crate) fn ago(at: i64, now: i64) -> String {
     let mins = (now - at).max(0) / 60;
@@ -332,6 +321,11 @@ impl Shell {
             .side_of(GameId::F1Manager24)
             .and_then(|s| s.copy())
             .map(|c| c.dir.clone())
+    }
+
+    /// Why this computer's game can't manage a team in a live room, from its live-ready check.
+    pub(crate) fn manager_live_refusal(&self) -> Option<String> {
+        mp::report::of(self.manager_copy().as_deref()).and_then(|r| r.refusal())
     }
 
     pub(crate) fn manager_access(&self) -> Access {
@@ -427,8 +421,18 @@ impl Shell {
             room,
             link: live.link,
             online: live.online,
-            busy: live.busy,
+            live: live.live,
         };
+        match (
+            view.room.is_some(),
+            mp::report::of(self.manager_copy().as_deref()),
+        ) {
+            (true, Some(report)) if self.manager.reported.as_ref() != Some(&report) => {
+                self.manager_report_live(report, cx);
+            }
+            (false, _) => self.manager.reported = None,
+            _ => {}
+        }
         if view != self.manager.view {
             let was = self.manager.view.room.as_ref();
             for text in [
@@ -452,6 +456,7 @@ impl Shell {
             cx.notify();
         }
         self.career_lease(cx);
+        self.manager_trades_poll(cx);
         self.manager_born_tick(cx);
         let shown = self.games.active == GameId::F1Manager24 && self.navigation.page == Page::Multiplayer;
         if shown {
@@ -587,7 +592,7 @@ impl Shell {
     }
 
     /// Runs `job` off the UI thread for `work` with what an action needs, then `done` with its result.
-    fn manager_run<T: Send + 'static>(
+    pub(super) fn manager_run<T: Send + 'static>(
         &mut self,
         work: Work,
         job: impl FnOnce(&Ask, &Client) -> Result<T, String> + Send + 'static,
@@ -715,15 +720,26 @@ impl Shell {
         }
     }
 
-    pub(crate) fn manager_join(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Joins the room in the join dialog, on a team or, with `spectate`, to watch it without one.
+    pub(crate) fn manager_join(&mut self, spectate: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Dialog::Join(Join {
             look: Some(look),
-            team: Some(team),
+            team,
         })) = self.manager.dialog.as_ref()
         else {
             return;
         };
-        let (code, team) = (look.code.clone(), *team);
+        let team = match (spectate, team) {
+            (true, _) => None,
+            (false, Some(team)) => Some(*team),
+            (false, None) => return,
+        };
+        if let Some(why) = team.and(self.manager_live_refusal()) {
+            self.manager.error = Some(why);
+            cx.notify();
+            return;
+        }
+        let code = look.code.clone();
         let handle = window.window_handle();
         self.manager_run(
             Work::Join,
@@ -750,6 +766,11 @@ impl Shell {
 
     /// Closes the popup; a room looked at and not joined is left on the server.
     pub(crate) fn manager_close_dialog(&mut self, cx: &mut Context<Self>) {
+        if self.manager.trading.dialog.take().is_some() {
+            self.manager.trading.recheck();
+            cx.notify();
+            return;
+        }
         let looked = match self.manager.dialog.take() {
             Some(Dialog::Join(Join { look: Some(look), .. })) => Some(look.code),
             _ => None,
@@ -780,17 +801,6 @@ impl Shell {
             },
             cx,
         );
-    }
-
-    pub(crate) fn manager_sync_now(&mut self, cx: &mut Context<Self>) {
-        let wanted = self.manager.watching.is_some() && mp::loaded().is_some_and(|c| c.want().is_ok());
-        if !wanted {
-            self.manager.error = Some(match self.manager_token() {
-                Some(_) => tr("The room isn't connected yet. Try again in a moment.").to_owned(),
-                None => tr("Sign in to play multiplayer.").to_owned(),
-            });
-        }
-        cx.notify();
     }
 
     /// Opens the room again for its career after it closed, as its host.
@@ -899,10 +909,10 @@ impl Shell {
         );
     }
 
-    /// Whether a start of F1 Manager 2024 is the room's: this launcher is in a room and its watcher runs.
+    /// Whether a start of F1 Manager 2024 is the room's: a new career waits for its game, or this launcher is in a
+    /// room.
     pub(crate) fn manager_starting(&self) -> bool {
-        self.manager.pending.is_some()
-            || (self.manager.watching.is_some() && self.manager.view.room.is_some())
+        self.manager.pending.is_some() || self.manager.view.room.is_some()
     }
 
     /// The game started for the room: the module keeps the session and the bridge until it closes.
@@ -914,13 +924,25 @@ impl Shell {
     /// room's slot and is synced, and the player's own autosave comes back, off the UI thread.
     pub(crate) fn manager_game_closed(&mut self, cx: &mut Context<Self>) {
         self.manager_born_closed(cx);
+        let relaunch = self.manager.relaunch.take();
         if !std::mem::take(&mut self.manager.playing) {
             return;
         }
         let root = self.store.root.clone();
-        cx.background_executor()
-            .spawn(async move { session_over(&root) })
-            .detach();
+        let over = cx.background_executor().spawn(async move { session_over(&root) });
+        let Some(handle) = relaunch else {
+            over.detach();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            over.await;
+            handle
+                .update(cx, |_, window, cx| {
+                    this.update(cx, |s, cx| s.manager_play_room(window, cx)).ok();
+                })
+                .ok();
+        })
+        .detach();
     }
 }
 
@@ -936,15 +958,51 @@ pub(crate) fn before_start(
     token: Option<&str>,
 ) -> Result<(), String> {
     let client = mp::loaded();
-    let set: Vec<AddonAt> = client
+    if client
         .as_ref()
-        .and_then(|c| c.room())
-        .map(|r| r.played_set().to_vec())
-        .unwrap_or_default();
+        .is_some_and(|c| c.room().is_some_and(|r| r.team.is_some()))
+        && let Some(why) = mp::report::of(Some(copy)).and_then(|r| r.refusal())
+    {
+        return Err(why);
+    }
+    if let Some(c) = client.as_ref().filter(|c| c.room().is_some_and(|r| r.host)) {
+        let refusals = c
+            .live()
+            .live
+            .map(|page| page.launch_refusals())
+            .unwrap_or_default();
+        if !refusals.is_empty() {
+            return Err(format!(
+                "{}: {}",
+                tr("The room can't start yet"),
+                refusals.join("; ")
+            ));
+        }
+    }
+    let room = client.as_ref().and_then(|c| c.room());
+    let mut set: Vec<AddonAt> = room.as_ref().map(|r| r.played_set().to_vec()).unwrap_or_default();
+    if set.is_empty()
+        && let (Some(c), Some(r), Some(t)) = (client.as_ref(), room.as_ref(), token)
+        && r.room_addons
+        && !r.host
+        && r.career.is_some()
+    {
+        let here = Here::read(root, &saves_folder()?, Some(copy));
+        set = c
+            .room_addons(t, &here, None)
+            .map_err(|e| format!("{}: {}", tr("Couldn't read the room's addons"), sentence(&e)))?
+            .addons;
+    }
     if !set.is_empty() {
         for line in mp::play_room_set(root, &set, swofty_core::catalog::now_secs())? {
             note(&format!("play: F1 Manager 2024: multiplayer: {line}"));
         }
+    }
+    if let (Some(c), Some(t)) = (client.as_ref(), token)
+        && c.room().is_some()
+    {
+        c.live_start(t, &Here::read(root, &saves_folder()?, Some(copy)))
+            .map_err(|e| sentence(&e))?;
     }
     if let (Some(c), Some(i)) = (client.as_ref(), intent) {
         let token = token.ok_or_else(|| tr("Sign in to play multiplayer.").to_owned())?;
@@ -958,8 +1016,13 @@ pub(crate) fn before_start(
             i,
         )?;
     }
-    for line in client.map(|c| c.session_start(copy)).unwrap_or_default() {
-        note(&format!("play: F1 Manager 2024: multiplayer: {line}"));
+    if let Some(c) = client {
+        let lines = c
+            .session_start(copy)
+            .map_err(|e| format!("{}: {}", tr("The room can't start live"), sentence(&e)))?;
+        for line in lines {
+            note(&format!("play: F1 Manager 2024: multiplayer: {line}"));
+        }
     }
     Ok(())
 }

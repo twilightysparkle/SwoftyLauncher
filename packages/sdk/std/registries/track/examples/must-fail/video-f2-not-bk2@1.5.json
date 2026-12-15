@@ -1,0 +1,10 @@
+{
+  "track": {
+    "bad": {
+      "code": "bad",
+      "video": {
+        "f2": "videos/bad.mp4"
+      }
+    }
+  }
+}

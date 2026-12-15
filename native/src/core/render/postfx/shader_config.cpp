@@ -350,6 +350,11 @@ bool ShaderConfig::load_passes()
         p.shader = e["shader"].str();
         p.enabled = e["enabled"].str();
         p.requires_data = e["requires_data"].type == json::Value::Bool && e["requires_data"].b;
+        p.depth_projection = e["depth_projection"].type == json::Value::Bool && e["depth_projection"].b;
+        char probe[256] = {};
+        DWORD probe_len = GetEnvironmentVariableA("SWOFTY_DEPTH_PROJECTION_TEST_PASS", probe, sizeof probe);
+        if (probe_len && probe_len < sizeof probe && p.addon_id + "/" + p.name == probe)
+            p.depth_projection = true;
         const json::Value &b = e["budget_ms"];
         if (b.type == json::Value::Num && b.n > 0)
             p.budget_ms = b.n;

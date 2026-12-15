@@ -64,7 +64,7 @@ struct Date {
 SWOFTY_RECORD(Date, day, month)
 
 struct Track {
-    static constexpr Version version{1, 4};
+    static constexpr Version version{1, 5};
     std::string code;
     std::string name;
     Ref<Track> base;

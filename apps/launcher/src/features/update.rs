@@ -91,6 +91,10 @@ impl Updates {
         u
     }
 
+    pub(crate) fn available_launcher(&self, current: &Version) -> Option<Version> {
+        self.launcher.version().filter(|version| version > current)
+    }
+
     fn launcher_offer(&self) -> Option<&Release> {
         self.copy
             .is_ok()
@@ -131,16 +135,10 @@ impl Updates {
         ))
     }
 
-    fn blocked_notice(&self) -> Option<(Version, String, &str)> {
+    pub(crate) fn blocked_notice(&self) -> Option<(Version, String, &str)> {
         let reason = self.copy.as_ref().err()?;
-        let version = self.launcher.version()?;
-        (version > update::current_version()).then(|| {
-            (
-                version,
-                self.launcher.tag.clone().unwrap_or_default(),
-                reason.as_str(),
-            )
-        })
+        let version = self.available_launcher(&update::current_version())?;
+        Some((version, self.launcher.tag.clone()?, reason.as_str()))
     }
 
     pub(crate) fn gate(&self, busy: bool) -> Gate {
@@ -223,7 +221,7 @@ impl Shell {
             || self.games.sides.iter().any(|s| side_holds_updates(s.state()))
     }
 
-    fn start_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn start_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.play_state(), PlayState::Building) {
             window.notify(Notification::error(BUILDING), cx);
             return;
@@ -866,6 +864,17 @@ mod tests {
         assert!(u.runs_from_release());
         u.copy = Err("this copy does not run from a release folder".into());
         assert!(!u.runs_from_release());
+    }
+
+    #[test]
+    fn about_detects_a_release_even_without_an_install_plan() {
+        let u = blocked();
+        assert!(u.plan().is_empty());
+        assert_eq!(
+            u.available_launcher(&Version::new(1, 12, 0)),
+            Some(Version::new(999, 0, 0))
+        );
+        assert!(u.available_launcher(&Version::new(999, 0, 0)).is_none());
     }
 
     #[test]

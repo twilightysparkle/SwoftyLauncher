@@ -1,56 +1,68 @@
 ---
 title: Multiplayer Career
-description: A Multiplayer Career is one F1 Manager 2024 career that up to ten players share, each managing a team. The host's game runs the career and the launcher syncs everyone's saved changes.
+description: A Multiplayer Career is one F1 Manager 2024 career that up to ten players play live, each managing a team, in their own game.
 ---
 
 # Multiplayer Career
 
 A Multiplayer Career needs the Multiplayer Access role on the Swofty Developments Discord.
 
-A Multiplayer Career is one career that up to ten players share. Each player manages one Formula 1 team and the launcher keeps everyone's save in step. It is a room on the launcher's **Multiplayer** page for F1 Manager 2024.
+It works with F1 Manager 2024 1.11.0 from Steam or the Epic Games Store, and players on either store can share a room.
+
+Up to ten players share one career, each managing one Formula 1 team. Everyone plays in their own game, live, and the room page on the launcher's **Multiplayer** page shows where the career is and who it waits for.
 
 ## Host a room
 
-**Create room** on the **Multiplayer** page opens **New multiplayer career**:
+**Create room** opens **New multiplayer career**: career type, team, manager name, first-time guidance, AI and development difficulty, room name, and **Private** (invite code) or **Public** (listed for every player). The game must be closed to create or join a room: the launcher starts F1 Manager 2024 to make the career.
 
-- **Career type**: **Stock 2024**.
-- **Team**: one of the ten teams.
-- **Manager**: your first and last name.
-- **First-time guidance**: **Off** or **On**.
-- **Race simulation AI difficulty** and **Car development difficulty**: **Very easy**, **Easy**, **Medium**, **Hard** or **Very hard**.
-- **Room name**, and **Who can join**: **Private**, where players join with the invite code, or **Public**, where the room is listed for every F1 Manager 2024 player.
-
-The launcher starts F1 Manager 2024, which makes the new career for the room and loads you into it. Your own saves are never used. The room gets an invite code to share. The room plays with the addons you have on now, and players get them before they play.
-
-The game must be closed to create or join a room: the launcher writes career saves only while the game is closed.
+Once the career is made, the launcher closes the game and starts it again for the room, so your game plays the room live. The room gets an invite code to share. Your own saves are never used for it.
 
 ## Join a room
 
-**Join with code** takes the host's invite code. **Find room** shows the room, then pick a team that says **Free**; the others say **Managed by** a player. **Join room** takes the seat. A friend's room in the **Multiplayer** page's friends list has a **Join** button.
+**Join with code** takes the host's invite code. **Find room** shows the room; pick a team marked **Free**. **Join room** takes the seat. A friend's room is listed under **Friends in rooms** with a **Join** button.
 
-If the host hasn't shared the career yet, pick your team anyway: the career comes when they do. A room whose addons you don't have, or a game that can't play the career, says **Your game can't play this career** and offers **Get room addons**. A room session turns on exactly the room's addons and puts your own back afterwards.
+A room that needs addons you don't have says **Your game can't play this career**. **Get room addons** installs them.
 
-A room that closed has **Open again** for the host, which gives it a new invite code, and **Join new room** for a player, who keeps their team and save.
+The launcher then starts the game. The room's career goes into a free save slot, and the game loads it from the main menu by itself: there is nothing to click. If it stays at the main menu, open **Load Career** and pick the newest save.
 
-## Who runs the career
+## Playing live
 
-The host's game runs the career, so its difficulty and created team are the host's. A seat is fixed once the career moves past the day it was taken. The host can open the career in the [DB Editor](/f1-manager-2024/guide/db-editor) with **Edit in DB Editor**; players' changes wait until the host closes it there, and players see **The host edited the career**.
+- Keep your game open. The room plays in it.
+- Each day waits for every player, the host included. Press **Continue** in the game when you are done. The page and the top of the game screen show who the day waits for; the host's **Continue** moves everyone to the next day once the others are ready.
+- If the host's game isn't playing the room live yet, the page and the game say so, and your **Continue** waits until it does.
+- Race weekends run the same way: each player calls their own cars in their own game. A session starts when every player is ready. If it waits for someone, the page says who, and counts down.
+- Before the room starts, every player's game is checked: the game build, the std-native core and the six live capabilities. The host can't start until every check passes, and the page names each player and what is missing.
+- If a player's game loses a capability during play, the room pauses for everyone and names the player and the capability. It resumes when that game passes again.
+- Spectators join without a team. They watch the room and don't hold a day.
 
-## Syncing
+### Seat states
 
-The room page walks through **Career shared**, **Your save** and **Play**. **Continue** loads your newest save, which after a sync is the Multiplayer Career. **Sync now** syncs at once, and the page says when the room last synced and what it took.
+| State | Meaning |
+|---|---|
+| In game | Connected, not waited on. |
+| Working on the day | The day waits for this player. |
+| Ready | Pressed Continue. |
+| Syncing into the session | The session start waits for this player to load in. |
+| Away | Not connected. The room holds their place. |
+| Spectating | Watching without a team. |
+| Can't play the room live | A capability is missing from their game; the page says which. |
 
-- While you play, the launcher sends what you save. Save in game before you quit: what you managed after the game's last save is lost.
-- A new version goes into the room's save slot when the game is closed, or when you press **SYNC NOW** on the **Multiplayer** page of the in-game **SWOFTY** menu at the main menu with no career loaded. Load it from **Load Career**. The list shows the old details until you restart the game.
-- Each player's standing is **Runs the career**, **Up to date**, **Changes waiting for the host**, **Played an older day** or **Nothing sent yet**.
+## Host controls
 
-The launcher turns on the **Multiplayer** addon while you are in a room. Start the game from the launcher: it runs the room.
+- **Advance without** a player lets the day or the session go on without them. It appears once the day has waited 30 seconds for them. Their team runs as AI until they rejoin with a game that passes the check.
+- **Edit in DB Editor** opens the career in the [DB Editor](/f1-manager-2024/guide/db-editor). Players' changes wait until you close it there.
 
-## Your own saves
+## Drops
 
-- The Multiplayer Career has its own save slot per room. The launcher never writes over a slot you use.
-- The launcher keeps a copy of your own autosave before a room session and puts it back afterwards.
-- **Steam Cloud** uploads the room's save when the game exits, and may ask about a conflict if another computer changed it.
+If your game or connection drops, your seat shows **Away** and the room holds your place for a while. Reopen the game to rejoin. If the host advanced without you, your team stayed with AI until you return.
+
+## Your saves
+
+- The launcher keeps dated backups of the room's career and of your own saves.
+- Your own autosave is kept aside during a room session and restored afterwards.
 - `customisation.sav` is never touched.
+- Steam Cloud is guarded: the launcher stops it from overwriting a room's save while the room plays.
 
-<!-- TODO(docs): from apps/launcher/src/features/multiplayer/manager_page.rs, manager_born.rs and the Multiplayer addon (games/f1_manager_24/addons/multiplayer main.js). The earlier text on what the game's AI does for a joined player's team between syncs, and the list of changes the room refuses, lived in the room server, which isn't in this branch: put it back when the server's behaviour is documented. Live play in a race weekend (Phase 2) isn't in this branch and isn't described. -->
+## Manager tools
+
+Deals and Race Control open from the room page's **Manager tools** as each ships.

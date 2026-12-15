@@ -508,7 +508,9 @@ static const char *NAME_RECORDS = R"j({
     "keyed": { "donor": "game/lance_stroll",
                "names": { "first": "lng_k_first", "last": "lng_k_last", "full": "lng_k_full", "code": "KEY" },
                "look": "mod.f2012/ida_look" },
-    "standard": { "donor": "game/lance_stroll",
+    "blank_audio": { "donor": "game/lance_stroll", "audio_name": "",
+                     "names": { "code": "BLK" }, "look": "mod.f2012/ida_look" },
+    "standard": { "donor": "game/lance_stroll", "audio_name": "DefaultName",
                   "names": { "first": { "literal": "Sam" }, "last": { "literal": "Öhl" }, "full": { "literal": "Sam Öhl" }, "code": "OHL" },
                   "nationality": "russia", "look": "mod.f2012/ida_look" }
   }
@@ -530,7 +532,7 @@ static void literal_name_tests(const std::string &regs)
                                          {"nationality", "canada"},
                                          {"car_number", "18"},
                                          {"head", "jarno_opmeer"},
-                                         {"audio_name", "DefaultName"},
+                                         {"audio_name", "lance_stroll"},
                                          {"available", "True"},
                                          {"f1_seasons_completed", "0"},
                                          {"garage_slot_preference", "0"},
@@ -545,7 +547,7 @@ static void literal_name_tests(const std::string &regs)
     content::expand(st, x, stat);
     for (auto &l : x.lines["driver.identity"])
         std::printf("      %s\n", l.c_str());
-    check(x.records["driver.identity"] == 3 && x.refused["driver.identity"] == 0, "the three name records apply");
+    check(x.records["driver.identity"] == 4 && x.refused["driver.identity"] == 0, "all four name records apply");
     auto &e = x.engine;
     auto texts = x.texts["driver.identity"];
     auto has_text = [&](const std::string &tag, const std::string &value) {
@@ -567,6 +569,11 @@ static void literal_name_tests(const std::string &regs)
               written(e, keyed + ".initials") == "KEY" && written(e, keyed + ".last_name_standard") == "lng_stroll_standard",
           "lang-key names are written as they are and keep the donor's standard last name");
     std::string standard = find_row(e, "entrants.drivers", "driver", "standard");
+    check(written(e, keyed + ".audio_name") == "lance_stroll", "an omitted audio name keeps the donor's name");
+    std::string blank_audio = find_row(e, "entrants.drivers", "driver", "blank_audio");
+    check(!blank_audio.empty() && written(e, blank_audio + ".audio_name") == "lance_stroll",
+          "a blank audio name emitted by older SDKs keeps the donor's name");
+    check(written(e, standard + ".audio_name") == "DefaultName", "an explicit DefaultName uses generic commentary");
     check(!standard.empty() && written(e, standard + ".last_name") == "lng_swofty_driver_standard_last" &&
               written(e, standard + ".last_name_standard") == "lng_swofty_driver_standard_last" &&
               has_text("lng_swofty_driver_standard_last", "Öhl"),

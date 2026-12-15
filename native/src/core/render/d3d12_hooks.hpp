@@ -120,6 +120,8 @@ struct RootArg {
     uint32_t c[64] = {};
 };
 
+struct DepthWriterList;
+
 struct ListState {
     bool known = false;
     ID3D12PipelineState *pso = nullptr;
@@ -132,8 +134,14 @@ struct ListState {
     ID3D12RootSignature *graphics_root = nullptr;
     UINT tables = 0;
     UINT64 table[64] = {};
+    uint64_t live_graphics_tables = 0;
+    DepthWriterList *depth_writer = nullptr;
 };
 
+// The game records a command list on one thread at a time. These are used only
+// on that recording thread, before the list's state can change.
+const ListState *recorded_depth_bindings(ID3D12GraphicsCommandList *list);
+void note_depth_target(ID3D12GraphicsCommandList *list, DepthWriterList *writer);
 bool arm_list_state();
 ID3D12PipelineState *bound_pipeline(ID3D12GraphicsCommandList *list);
 bool list_state(ID3D12GraphicsCommandList *list, ListState &out);

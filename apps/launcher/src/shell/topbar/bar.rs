@@ -1,6 +1,6 @@
 use crate::ui::scale::{Hit, fixed};
 use crate::ui::theme::Palette;
-use crate::ui::{logo, wordmark};
+use crate::ui::{logo, wordmark, wordmark_on_light};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -58,7 +58,13 @@ impl Shell {
             .gap(fixed(10.))
             .ml(fixed(fit::INSET))
             .child(logo(42.))
-            .when(step.wordmark(), |d| d.child(wordmark(84.)));
+            .when(step.wordmark(), |d| {
+                d.child(if p.chrome.l > 0.5 {
+                    wordmark_on_light(84.)
+                } else {
+                    wordmark(84.)
+                })
+            });
         let tabs = if collapsed {
             self.tab_menu(current, focus, p, cx).into_any_element()
         } else {

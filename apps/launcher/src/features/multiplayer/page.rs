@@ -148,7 +148,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if !self.nav_coop() && self.room_home() != Some(Page::Coop) {
-            return self.coop_locked();
+            return self.multiplayer_access_page(p, cx);
         }
         self.online_prepare(window, cx);
         self.room_chat_prepare(window, cx);

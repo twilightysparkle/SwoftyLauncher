@@ -267,6 +267,7 @@
     width: 100%;
     height: 100%;
     z-index: 2147483000;
+    pointer-events: none;
 }
 
 .SwoftyBuild_root {
@@ -316,6 +317,7 @@
 }
 
 .SwoftyBuild_button {
+    pointer-events: auto;
     margin-top: 2rem;
 }
 
@@ -325,4 +327,43 @@
 
 .SwoftyTeams_emblemLogo {
     position: relative;
+}
+
+.swofty-notice-root {
+    position: fixed;
+    right: 3rem;
+    bottom: 5rem;
+    max-width: 44rem;
+    z-index: 2147482000;
+}
+
+.SwoftyNotice_root {
+    padding: 1.4rem 1.8rem;
+    background-color: var(--blackColor);
+    border-left: 0.4rem solid var(--highlight);
+}
+
+.SwoftyNotice_title {
+    font-family: DisplayFont;
+    font-size: 1.8rem;
+    color: var(--highlight);
+    text-transform: uppercase;
+}
+
+.SwoftyNotice_text {
+    margin-top: 0.6rem;
+    font-family: ParagraphFont;
+    font-size: var(--paragraph02);
+    color: var(--whiteColor);
+    opacity: 0.85;
+}
+
+.SwoftyNotice_buttons {
+    display: flex;
+    flex-direction: row;
+    margin-top: 1rem;
+}
+
+.SwoftyNotice_button {
+    margin-right: 1rem;
 }

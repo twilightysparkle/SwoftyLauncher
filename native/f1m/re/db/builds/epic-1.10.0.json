@@ -16,7 +16,12 @@
   ".udata": ".srdata",
   ".xtext": ".edata"
  },
- "overrides": {},
+ "overrides": {
+  "track.slots.enum_params": {
+   "target": "0x1474fcab8",
+   "expect": "10 42 F0 41 01 00 00 00 00 00 00 00 00 00 00 00"
+  }
+ },
  "hints": {
   "ue.find_function_checked": {
    "match": "0x142686780",
@@ -304,6 +309,31 @@
   }
  },
  "unresolvable": {
+  "game.db.get_day": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "game.db.owner_thread": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "game.player.cache": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "game.player.row": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "game.weekend.stage_getter": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "game.weekend.stages": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "game.sim.session_state": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "game.save.lock": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.read.get_car_data": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.read.car_actor_array": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.read.car_actor_update": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.read.car_actor_tick": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.save_event": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.get_game_instance": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.handler_class": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.get_subsystem": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.save": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.save_body": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.load_event": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.load_event_race": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.load_params": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.start_game": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.name_autosave": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "career.slots.name_save_prefix": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.gate.stage_proceed": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
   "career.export": "no match in .srdata",
   "race.sim_step": "no match in .srdata",
   "race.car_array_guard": "no match in .srdata",
@@ -329,19 +359,18 @@
   "career.gui.fanfares_class": "no match in .srdata",
   "career.gui.mail_class": "no match in .srdata",
   "career.flow.mail_registrar": "no match in .srdata",
-  "race.cmd.comms_registrar": "no match in .srdata",
-  "track.slots.enum_params": "no match in .srdata"
+  "race.cmd.comms_registrar": "no match in .srdata"
  },
  "capabilities": {
   "game": true,
   "career.live": false,
-  "career.humans": false,
+  "career.humans": true,
   "career.looks": true,
   "career.flow": false,
   "race.read": false,
   "race.control": false,
   "race.puppet": false,
-  "track.slots": false,
+  "track.slots": true,
   "track.ai_base": true
  }
 }

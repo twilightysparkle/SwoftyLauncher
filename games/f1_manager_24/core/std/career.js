@@ -188,12 +188,19 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             slots.delete(String(slot));
     }
 
-    function start(slot, type) {
+    function start(slot, type, since) {
         if (!bridge)
             return Promise.reject(new Error("the launcher's career bridge is not available"));
-        return http.request("POST", bridge + "/start", JSON.stringify({ career: (type || current.type).id, slot: slot === undefined ? null : slot }), 60000).then((reply) => {
-            if (reply.status !== 200)
-                throw http.failure(reply);
+        const body = { career: (type || current.type).id, slot: slot === undefined ? null : slot };
+        if (typeof since === "number")
+            body.since = since;
+        return http.request("POST", bridge + "/start", JSON.stringify(body), 60000).then((reply) => {
+            if (reply.status !== 200) {
+                const err = http.failure(reply);
+                err.code = reply.json && reply.json.code ? reply.json.code : null;
+                err.slot = reply.json && typeof reply.json.slot === "string" ? reply.json.slot : null;
+                throw err;
+            }
             return reply.json;
         });
     }
@@ -205,7 +212,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     function pendingPut(state) {
         if (!bridge)
             return Promise.resolve(null);
-        const body = JSON.stringify(Object.assign({ career: null, team: null, slot: null, stage: null }, state || {}));
+        const body = JSON.stringify(Object.assign({ career: null, team: null, slot: null, stage: null, why: null, since: null }, state || {}));
         return http.request("POST", bridge + "/pending", body, LOOKUP_TIMEOUT_MS).then((reply) => {
             if (reply.status !== 200)
                 log.core.warn("career bridge /pending answered " + reply.status);
@@ -300,6 +307,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     const SLOT_WAIT_MS = 6000;
     const MENU_WAIT_MS = 20000;
     const LOAD_WAIT_MS = 5000;
+    const LOAD_QUIET_MS = 15000;
     const STUCK_TITLE = "Season cars";
     const STUCK_MESSAGE = "Season cars couldn't be switched back. Restart the game to play a stock career.";
     const DIFFICULTY = { veryeasy: 0, easy: 1, medium: 2, hard: 3, veryhard: 4 };
@@ -344,9 +352,28 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
 
     const SLOT_GUESSES = ["autoSave", "autosave"].concat(Array.from({ length: 24 }, (_, i) => "save" + i)).concat(Array.from({ length: 24 }, (_, i) => String(i)));
 
+    const SLOT_SCAN_MAX = 1024;
+    const SLOT_SCAN_GAP = 8;
+
     function slotKeys() {
         const out = {};
-        const keys = new Set(data.children(["Save", "Saves"], { prop: "slotName", limit: 64 }));
+        const keys = new Set();
+        try {
+            for (const k of data.children(["Save", "Saves"], { prop: "slotName", limit: 256 }))
+                keys.add(String(k));
+        }
+        catch (e) {
+            log.core.warn("career: the saves list has no children read: " + e);
+        }
+        let gap = 0;
+        for (let i = 0; i < SLOT_SCAN_MAX && gap < SLOT_SCAN_GAP; ++i) {
+            if (data.get(["Save", "Saves", String(i)], "slotName", undefined) !== undefined) {
+                keys.add(String(i));
+                gap = 0;
+            }
+            else
+                ++gap;
+        }
         for (const k of SLOT_GUESSES)
             keys.add(k);
         for (const key of keys) {
@@ -361,16 +388,22 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         return Object.keys(slotKeys());
     }
 
+    function stamp(value) {
+        const n = Array.isArray(value) ? Number(value[0]) : Number(value);
+        return Number.isFinite(n) ? n : 0;
+    }
+
     function waitFreshSlot(before) {
         const until = Date.now() + SLOT_WAIT_MS;
         const look = () => {
             const now = slotKeys();
+            const newest = (names) => names.slice().sort((a, b) => stamp(now[b]) - stamp(now[a]))[0];
             const fresh = Object.keys(now).filter((n) => !(n in before));
             if (fresh.length)
-                return Promise.resolve(fresh[0]);
+                return Promise.resolve(newest(fresh));
             const changed = Object.keys(now).filter((n) => JSON.stringify(now[n]) !== JSON.stringify(before[n]));
             if (changed.length)
-                return Promise.resolve(changed[0]);
+                return Promise.resolve(newest(changed));
             if (Date.now() > until)
                 return Promise.resolve(null);
             return pause(250).then(look);
@@ -441,15 +474,35 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             sendRaw(M, "ChangeRaceSimAIDifficulty", race);
     }
 
+    let hubReached = false;
+    let createTimer = null;
+
     function overlay(show, state) {
+        if (state && state.error && hubReached && !flowing) {
+            log.core.warn("career: not showing an error overlay over the hub: " + state.error);
+            return;
+        }
         if (show && ui && ui.overlay)
             ui.overlay(state);
+    }
+
+    function endCreateWait() {
+        if (createTimer !== null) {
+            clearTimeout(createTimer);
+            createTimer = null;
+        }
     }
 
     const CREATE_WAIT_MS = 120000;
     const HUB_WAIT_MS = 90000;
     const HUB_SETTLE_MS = 2500;
     const SAVE_TRIES = 4;
+    const BORN_QUIT = "born-quit";
+    const BORN_START = "born-start";
+    const BORN_LOAD = "born-load";
+    const BORN_LOADED = "born-loaded";
+    const BORN_FAILED = "born-failed";
+    const BORN_STEPS = [BORN_QUIT, BORN_START, BORN_LOAD];
     let createdResult = null;
     let createdFailure = null;
     let createdWaiters = [];
@@ -477,6 +530,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     }
 
     function finishCreated(result, failure) {
+        endCreateWait();
         if (failure)
             createdFailure = failure;
         else
@@ -509,8 +563,10 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     function saveFresh(M) {
         const attempt = (n) => {
             const before = slotKeys();
+            const began = Date.now();
             sendRaw(M, "NewSave");
             return pause(SAVE_SETTLE_MS).then(() => waitFreshSlot(before)).then((slot) => {
+                log.core.info("career created: NewSave try " + n + ", " + Object.keys(before).length + " save(s) before, " + (slot ? "found " + slot : "no new save") + " after " + (Date.now() - began) + " ms");
                 if (slot || n >= SAVE_TRIES)
                     return slot;
                 log.core.warn("career created: NewSave made no slot, trying again");
@@ -518,6 +574,38 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             });
         };
         return attempt(1);
+    }
+
+    function finishSeasoned(p) {
+        const type = p.career ? find(p.career) : null;
+        const slot = typeof p.slot === "string" ? p.slot : null;
+        const fail = (why) => {
+            const failure = new Error(why);
+            finishCreated(null, failure);
+            return pendingPut(null).then(() => null);
+        };
+        if (!type || type.stock || !slot)
+            return fail("the season career lost its slot or type on the way to the hub");
+        log.core.info("career created: " + type.id + " loaded from " + slot + ", checking the season");
+        return ask("/of?slot=" + encodeURIComponent(slot)).then((of) => {
+            if (!of || of.career !== type.id)
+                return fail("the saved career is not the " + type.year + " season (" + (of && of.career) + ")");
+            finishCreated({ slot, career: type.id, seasoned: true });
+            return pendingPut(null).then(() => ({ slot }));
+        });
+    }
+
+    function seasonFlow() {
+        if (!bridge)
+            return Promise.resolve({ state: "none" });
+        return pendingGet().then((p) => {
+            const stage = p && typeof p.stage === "string" ? p.stage : "";
+            if (stage.indexOf("born-") !== 0)
+                return { state: "none" };
+            if (stage !== BORN_FAILED)
+                return { state: "running", stage };
+            return pendingPut(null).then(() => ({ state: "failed", why: String(p.why || "the season could not be applied") }));
+        });
     }
 
     const QUIET_SAVE_MS = 3000;
@@ -625,7 +713,13 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             finishCreated({ slot: null });
             return Promise.resolve(null);
         }
+        hubReached = true;
+        endCreateWait();
+        if (ui && ui.overlay)
+            ui.overlay(null);
         return pendingGet().then((p) => {
+            if (p && (p.stage === BORN_LOAD || p.stage === BORN_LOADED))
+                return finishSeasoned(p);
             if (!p || p.stage !== "created") {
                 finishCreated({ slot: null });
                 return null;
@@ -633,6 +727,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             const type = p.career && p.career !== "stock" ? find(p.career) : null;
             const team = typeof p.team === "number" ? p.team : null;
             log.core.info("career created: " + (type ? type.id : "stock") + ", saving once the hub is live");
+            const since = Math.floor(Date.now() / 1000);
             return modules().then((M) => waitHubLive(team).then((live) => {
                 if (!live)
                     log.core.warn("career created: the hub never reported the team, saving anyway");
@@ -640,16 +735,16 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             }).then(() => saveFresh(M)).then((slot) => {
                 if (!slot) {
                     log.core.error("career created: no new save appeared");
-                    const failure = new Error("the new career was created but no save appeared after " + SAVE_TRIES + " tries");
+                    const failure = new Error("Couldn't find the saved career after " + SAVE_TRIES + " tries. Your saves are untouched, try again.");
                     finishCreated(null, failure);
                     return pendingPut(null).then(() => { throw failure; });
                 }
                 if (!type) {
-                    finishCreated({ slot });
+                    finishCreated({ slot, career: "stock", seasoned: true });
                     return pendingPut(null).then(() => ({ slot }));
                 }
-                return pendingPut({ career: type.id, team, slot, stage: "quit" }).then(() => {
-                    finishCreated({ slot });
+                return pendingPut({ career: type.id, team, slot, stage: BORN_QUIT, since }).then(() => {
+                    finishCreated({ slot, career: type.id, seasoned: false });
                     settleThenQuit(M, slot);
                     return { slot };
                 });
@@ -662,20 +757,66 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         });
     }
 
+    let lastFailure = null;
+
+    function applyAndCheck(type, flow, started) {
+        return Promise.resolve(started).then((reply) => {
+            const slot = reply && typeof reply.slot === "string" && reply.slot ? reply.slot : null;
+            if (!slot)
+                throw notApplied("the launcher did not say which save it built the season in");
+            return ask("/of?slot=" + encodeURIComponent(slot)).then((of) => {
+                if (!of)
+                    throw notApplied("the launcher could not read save " + slot + " back");
+                const found = of.career === type.id || of.career === type.key;
+                if (!found || Number(of.year) !== Number(type.year))
+                    throw notApplied("save " + slot + " is " + (found ? "the " + of.year + " season" : of.career === "stock" ? "a stock career" : "another career") + ", not the " + type.year + " season");
+                flow.slot = slot;
+                return reply;
+            });
+        });
+    }
+
+    function notApplied(why, title) {
+        const e = new Error(why);
+        e.notApplied = title || "The season could not be applied to this career";
+        return e;
+    }
+
+    function startFailed(type, o, flow, e) {
+        lastFailure = { type, team: o.team === undefined ? null : o.team, slot: typeof o.slot === "string" ? o.slot : null, since: typeof o.since === "number" ? o.since : undefined };
+        const older = e && e.code === "slot_older_than_request";
+        ui.notice({
+            year: type.year,
+            slot: typeof o.slot === "string" ? o.slot : null,
+            title: older ? "The season could not be applied to this career" : e && e.notApplied ? e.notApplied : null,
+            reason: older ? "The saved career" + (e.slot ? " (" + e.slot + ")" : "") + " looks older than the one just created, so nothing was changed." : String((e && e.message) || e) + ".",
+        });
+    }
+
     function runStart(type, opts) {
         const o = opts || {};
         const show = o.show !== false;
         const flow = { slot: o.slot === undefined ? null : o.slot };
+        const stages = o.born ? BORN_STEPS : STEPS;
         const steps = [
             ["Returning to the main menu", (M) => (calls.quitToMenu ? calls.quitToMenu(type) : quitToMenu(M))],
-            ["Building the " + type.year + " season", () => (calls.start ? calls.start(type) : start(flow.slot, type))],
+            ["Building the " + type.year + " season", () => {
+                if (!flow.slot)
+                    return Promise.reject(notApplied("the saved career could not be found; your saves are untouched, try again", "Couldn't find the saved career"));
+                return applyAndCheck(type, flow, calls.start ? calls.start(type) : start(flow.slot, type, o.since));
+            }],
             ["Loading your career", (M) => {
+                if (!flow.slot)
+                    throw new Error("no save is named for the season career, so none is loaded");
                 set(type.id, true);
-                return applyLooks(type).then(() => sendRaw(M, flow.slot ? "LoadGame" : "ContinueGame", flow.slot || undefined));
+                return applyLooks(type).then(() => sendRaw(M, "LoadGame", flow.slot));
             }],
         ];
         const first = o.from || 0;
+        let failedAt = -1;
         flowing = true;
+        hubReached = false;
+        endCreateWait();
         set(type.id, true);
         overlay(show, { year: type.year, step: steps[first][0], error: null });
         let chain = modules();
@@ -685,19 +826,78 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             chain = chain.then((M) => {
                 overlay(show, { step: s[0] });
                 log.core.info("career start: " + s[0]);
-                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: STEPS[i] }).then(() => s[1](M)).then(() => M);
+                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: stages[i] }).then(() => s[1](M)).then(() => M, (e) => {
+                    failedAt = i;
+                    throw e;
+                });
             });
         });
         return chain.then(() => {
             set(type.id, false);
             flowing = false;
+            lastFailure = null;
             overlay(show, null);
+            if (o.born)
+                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: BORN_LOADED }).then(() => ({ slot: flow.slot }));
             return pendingPut(null).then(() => ({ slot: flow.slot }));
         }, (e) => {
             log.core.error("career start failed", e);
             flowing = false;
+            if (failedAt === 1 && show && ui && ui.notice) {
+                overlay(show, null);
+                log.core.warn("career start: /start failed, the stage stays saved and the player is offered retry, resume or removing the stock save");
+                startFailed(type, o, flow, e);
+                throw e;
+            }
             overlay(show, { error: String((e && e.message) || e) });
+            if (o.born)
+                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: BORN_FAILED, why: String((e && e.message) || e) }).then(() => { throw e; });
             return pendingPut(null).then(() => { throw e; });
+        });
+    }
+
+    function retryStart() {
+        if (!lastFailure)
+            return Promise.reject(new Error("no failed start to retry"));
+        const f = lastFailure;
+        if (ui && ui.notice)
+            ui.notice(null);
+        return runStart(f.type, { team: f.team === null ? undefined : f.team, slot: f.slot, since: f.since, from: 1 });
+    }
+
+    function resumeStage() {
+        return pendingGet().then((p) => {
+            const type = p && p.career ? find(p.career) : null;
+            if (!type || type.stock || !p.stage)
+                throw new Error("no saved stage to resume");
+            if (ui && ui.notice)
+                ui.notice(null);
+            return runStart(type, { team: typeof p.team === "number" ? p.team : undefined, slot: typeof p.slot === "string" ? p.slot : null, since: typeof p.since === "number" ? p.since : undefined, from: p.stage === "load" ? 2 : 1 });
+        });
+    }
+
+    function abandonStart() {
+        lastFailure = null;
+        if (flowing)
+            return Promise.resolve(null);
+        if (ui && ui.notice)
+            ui.notice(null);
+        reset();
+        restoreLooks();
+        return pendingPut(null);
+    }
+
+    function discardStock() {
+        if (!bridge)
+            return Promise.reject(new Error("the launcher's career bridge is not available"));
+        const slot = lastFailure && typeof lastFailure.slot === "string" ? lastFailure.slot : null;
+        return http.request("POST", bridge + "/discard", JSON.stringify({ slot }), LOOKUP_TIMEOUT_MS).then((reply) => {
+            if (reply.status !== 200)
+                throw http.failure(reply);
+            log.core.info("career start: removed the stock save " + reply.json.slot + " after a backup at " + reply.json.backup);
+            lastFailure = null;
+            set("stock", false);
+            return pendingPut(null).then(() => reply.json);
         });
     }
 
@@ -708,6 +908,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             return Promise.reject(new Error("unknown career type " + o.type));
         if (flowing)
             return Promise.reject(new Error("a career is already being started"));
+        hubReached = false;
+        endCreateWait();
         const season = type && !type.stock ? type : null;
         const show = o.show !== false;
         return modules().then((M) => {
@@ -730,7 +932,10 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                 applySettings(M, o.settings);
                 sendRaw(M, "NewCareer");
                 return new Promise((resolve, reject) => {
-                    setTimeout(() => {
+                    createTimer = setTimeout(() => {
+                        createTimer = null;
+                        if (hubReached || createdResult || createdFailure)
+                            return;
                         flowing = false;
                         overlay(show, { error: "The game did not switch to the new career." });
                         reject(new Error("the frontend view did not switch to the career hub within " + CREATE_WAIT_MS / 1000 + " s"));
@@ -744,6 +949,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         const show = !opts || opts.show !== false;
         const named = slot === undefined || slot === null ? null : String(slot);
         return modules().then((M) => {
+            quiet.hold("career load", LOAD_QUIET_MS);
             const wait = new Promise((resolve) => setTimeout(() => resolve(true), LOAD_WAIT_MS));
             return Promise.race([prepareLoad(named), wait]).then((ok) => {
                 if (ok === false) {
@@ -753,6 +959,9 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                     throw new Error(STUCK_MESSAGE);
                 }
                 sendRaw(M, named === null ? "ContinueGame" : "LoadGame", named === null ? undefined : named);
+            }).catch((e) => {
+                quiet.release("career load");
+                throw e;
             });
         });
     }
@@ -773,6 +982,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             newCareer,
             loadGame: load,
             created,
+            seasonFlow,
             get types() { return list().map((t) => ({ id: t.id, addon: t.addon, key: t.key, name: t.name, year: t.year, stock: !!t.stock })); },
         };
         const out = {};
@@ -805,10 +1015,16 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     exports.isFlowing = isFlowing;
     exports.isBypassing = isBypassing;
     exports.runStart = runStart;
+    exports.retryStart = retryStart;
+    exports.resumeStage = resumeStage;
+    exports.discardStock = discardStock;
+    exports.abandonStart = abandonStart;
     exports.beginCreate = beginCreate;
     exports.resumeCreated = resumeCreated;
     exports.settleThenQuit = settleThenQuit;
     exports.created = created;
+    exports.seasonFlow = seasonFlow;
+    exports.BORN = Object.freeze({ QUIT: BORN_QUIT, START: BORN_START, LOAD: BORN_LOAD, LOADED: BORN_LOADED, FAILED: BORN_FAILED });
     exports.newCareer = newCareer;
     exports.load = load;
     exports.slotNames = slotNames;

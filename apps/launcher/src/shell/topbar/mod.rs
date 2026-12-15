@@ -144,8 +144,7 @@ impl Shell {
         self.account.allowed() || (cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_MP").is_some())
     }
 
-    /// Whether the Co-op page offers rooms rather than saying Co-op is rolling out: the server cleared the account
-    /// for it.
+    /// Whether the server granted the signed-in account access to Co-op rooms.
     pub(crate) fn nav_coop(&self) -> bool {
         self.account.coop() || (cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_COOP").is_some())
     }

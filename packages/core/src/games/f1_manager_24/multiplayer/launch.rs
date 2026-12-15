@@ -24,8 +24,12 @@ pub struct Manager {
 pub enum LaunchIntent {
     /// Load the slot `slot` (`save7`).
     Load { slot: String },
-    /// Run New Career for `team` with no picker, and save into a new slot.
+    /// Run New Career for `team` with no picker, and save into a new slot. `career` is the id of a season career
+    /// type (`<addon>/<key>`) the saved career is turned into before it is reported; a missing one is the stock
+    /// career.
     Create {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        career: Option<String>,
         team: u8,
         manager: Manager,
         settings: NewCareerSettings,
@@ -62,6 +66,7 @@ mod tests {
             json!({ "action": "load", "slot": "save7" })
         );
         let create = LaunchIntent::Create {
+            career: None,
             team: 3,
             manager: Manager {
                 first: "Ada".into(),
@@ -80,6 +85,34 @@ mod tests {
                 "settings": { "first_time_guidance": false, "race_sim_ai_difficulty": 2, "car_dev_difficulty": 1 }
             })
         );
+    }
+
+    #[test]
+    fn a_season_career_type_rides_in_the_create_intent() {
+        let create = LaunchIntent::Create {
+            career: Some("swofty.f1m-seasons-2021/2021".into()),
+            team: 3,
+            manager: Manager {
+                first: "Ada".into(),
+                last: "Lovelace".into(),
+            },
+            settings: NewCareerSettings {
+                first_time_guidance: false,
+                race_sim_ai_difficulty: 2,
+                car_dev_difficulty: 1,
+            },
+        };
+        let doc = serde_json::to_value(&create).unwrap();
+        assert_eq!(doc["career"], "swofty.f1m-seasons-2021/2021");
+        assert_eq!(serde_json::from_value::<LaunchIntent>(doc).unwrap(), create);
+        let old = json!({
+            "action": "create", "team": 3, "manager": { "first": "Ada", "last": "Lovelace" },
+            "settings": { "first_time_guidance": false, "race_sim_ai_difficulty": 2, "car_dev_difficulty": 1 }
+        });
+        assert!(matches!(
+            serde_json::from_value::<LaunchIntent>(old).unwrap(),
+            LaunchIntent::Create { career: None, .. }
+        ));
     }
 
     #[test]

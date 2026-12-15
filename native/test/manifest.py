@@ -364,8 +364,8 @@ SCHEMA = [
 JSON_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK]
 F1M_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK, '-Iinclude',
              '-Isrc/loader', '-If1m/common', '-If1m/core']
-F1M_PORTABLE = [f'f1m/core/{f}.cpp' for f in ('abi', 'arm', 'bridge', 'capabilities', 'career', 'conflicts', 'core', 'live', 'looks',
-                                             'log', 'net', 'queue', 'race', 'sites', 'status', 'ue', 'ws')]
+F1M_PORTABLE = [f'f1m/core/{f}.cpp' for f in ('abi', 'arm', 'bridge', 'capabilities', 'career', 'conflicts', 'core', 'gui', 'humans', 'live',
+                                             'looks', 'log', 'net', 'queue', 'race', 'sites', 'state', 'status', 'ue', 'ws')]
 F1M_CORE = Objects(F1M_PORTABLE, F1M_FLAGS)
 F1M = [
     Program('f1m_gate_test', [Objects(['test/f1m/gate_test.cpp'], F1M_FLAGS)]),
@@ -477,6 +477,8 @@ SCRIPTS = [
     Script('lang_override', 'String override Wine test', ['bash', 'native/test/run_lang_override_test.sh'], wine=True),
     Script('toolkit', 'Overlay toolkit Wine test', ['bash', 'native/test/run_toolkit_test.sh'], wine=True),
     Script('hud', 'Overlay draw-list unit test', ['bash', 'native/test/run_hud_test.sh']),
+    Script('pit_hold', 'Extra pit-box hold, crew timing and replay host test', ['{out}/pit_hold_test'],
+           cwd='test', programs=[Program('pit_hold_test', [Objects(['test/pit_hold_test.cpp'], HOOK_FLAGS)])]),
     Script('hud_slots', 'HUD slot reader and placement host test', ['bash', 'native/test/run_hud_slots_test.sh']),
     Script('hud_dial_template', 'HUD dial template host test', ['bash', 'templates/hud-dial/native/test/run_test.sh']),
     Script('guard', 'Handler guard Wine test', ['bash', 'native/test/run_guard_test.sh'], wine=True),

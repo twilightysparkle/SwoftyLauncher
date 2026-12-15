@@ -1,7 +1,9 @@
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -21,6 +23,11 @@
 // "args": <JSON>}; its answer is {"id": <id>, "status": "ok" | "unavailable" | "busy" | "refused" | "failed",
 // "reason": "<why>", "result": <JSON>}. One call per id may be in flight on a connection: a second one with that id
 // is refused until the first is answered. Events go out as {"event": "<name>", "data": <JSON>}.
+//
+// A connection can also serve calls (the launcher's module, for plugin:<name>): the bridge hands it a call as
+// {"call": {"id": <integer>, "addon", "method", "args"}} and it answers {"reply": <that id>, "status", "reason",
+// "result"}. A call that waits on a connection that closes answers unavailable; one with no reply in
+// RELAY_TIMEOUT_MS answers failed.
 namespace f1m {
 
 struct Call {
@@ -28,6 +35,8 @@ struct Call {
     std::string addon, capability, method;
     // The call's args as JSON text ("null" without).
     std::string args = "null";
+    // The connection it came on.
+    uint64_t conn = 0;
 };
 
 // Answers a call, once, from any thread: its status and its result as JSON text (empty for null).
@@ -37,12 +46,14 @@ class Bridge {
 public:
     using Dispatch = std::function<void(const Call &call, Reply reply)>;
     using Hello = std::function<std::string()>;
+    using Closed = std::function<void(uint64_t conn)>;
 
     static constexpr const char *HELLO_PATH = "/swofty/std/hello";
     static constexpr uint16_t FIRST_PORT = 47830;
     static constexpr uint16_t LAST_PORT = 47839;
     static constexpr size_t MAX_MESSAGE = 64u << 20;
     static constexpr size_t MAX_CONNECTIONS = 8;
+    static constexpr int RELAY_TIMEOUT_MS = 60000;
 
     Bridge(Dispatch dispatch, Hello hello);
     ~Bridge();
@@ -54,8 +65,12 @@ public:
     uint16_t start(uint16_t first, uint16_t last, std::string *why);
     void stop();
     uint16_t port() const { return port_; }
-    // An event to every connected page. Any thread.
-    void emit(std::string_view event, std::string_view data_json);
+    // An event to every connected page but `except`. Any thread.
+    void emit(std::string_view event, std::string_view data_json, uint64_t except = 0);
+    // Hands `call` to connection `conn` to answer; `reply` gets its reply. Any thread.
+    void forward(uint64_t conn, const Call &call, Reply reply);
+    // Runs on the bridge's thread as each connection closes. Set before start.
+    void on_closed(Closed fn) { closed_ = std::move(fn); }
     size_t connections() const { return connections_.load(); }
     // Requests from web pages answered with a 403: all of them, and how many were written to the log (the first only;
     // stop() logs the total).
@@ -69,6 +84,13 @@ private:
         bool answers;
         int64_t call;
         std::string message;
+        uint64_t except = 0;
+    };
+    struct Relay {
+        uint64_t conn;
+        std::string service;
+        Reply reply;
+        std::chrono::steady_clock::time_point at;
     };
 
     void run();
@@ -79,6 +101,7 @@ private:
     void message(Conn &c, const std::string &text);
     void answer(uint64_t conn, int64_t call, bool has_id, const Status &s, const std::string &result);
     void flush(Conn &c);
+    void sweep_relays();
 
     Dispatch dispatch_;
     Hello hello_;
@@ -92,6 +115,10 @@ private:
     uint64_t next_conn_ = 1;
     std::mutex out_m_;
     std::vector<Out> outbox_;
+    Closed closed_;
+    std::mutex relay_m_;
+    std::map<int64_t, Relay> relays_;
+    int64_t next_relay_ = 1;
 };
 
 } // namespace f1m

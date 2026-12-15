@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/hooks/hooks.hpp"
+#include "core/hooks/pit_hold.hpp"
 #include "core/hooks/session_flags.hpp"
 #include "core/hooks/session_points.hpp"
 #include "core/runtime/loader/core_rank.hpp"
@@ -56,6 +57,10 @@ const SwoftySessionOps g_ops = {
     session_flags::op_garage_return,
     session_flags::op_restriction_lift,
     session_flags::op_restrictions_lifted,
+    Points::op_time_penalty,
+    Points::op_set_time_penalty,
+    pit_hold::arm,
+    pit_hold::read,
 };
 
 session_points::Env make_env()
@@ -88,6 +93,7 @@ session_points::Env make_env()
     e.log = [](const std::string &s) { swofty::log("%s", s.c_str()); };
     long long flag = runtime::config()["session_control_flag"].num(6);
     e.core_flag = flag >= 0 && flag <= 17 ? int(flag) : 6;
+    e.session_start = pit_hold::reset;
     return e;
 }
 

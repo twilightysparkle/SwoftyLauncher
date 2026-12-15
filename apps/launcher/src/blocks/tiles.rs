@@ -1,7 +1,6 @@
 use crate::ui::scale::px;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::*;
 use swofty_core::view::{Fit, Image as ImageBlock, Meter, Tile};
 
 use super::widgets::*;

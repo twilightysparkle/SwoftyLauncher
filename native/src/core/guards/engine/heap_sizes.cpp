@@ -1,4 +1,5 @@
 #include "core/guards/engine/heap_sizes_logic.hpp"
+#include "core/apply/moments.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -65,6 +66,7 @@ private:
         mem.dwLength = sizeof mem;
         uint64_t physical = GlobalMemoryStatusEx(&mem) ? mem.ullTotalPhys : 0;
         bool early = runtime::load_stage() == "early";
+        bool room = early && swofty_core::apply::moments::room_boot();
         bool plain = false, internal = false;
         bool resolved[2] = {};
         bool checked[2] = {};
@@ -73,7 +75,7 @@ private:
             char v[16] = {};
             DWORD n = GetEnvironmentVariableA(s.env, v, sizeof v);
             const char *env = n && n < sizeof v ? v : nullptr;
-            choices[i] = hs::choose(s, env, physical);
+            choices[i] = hs::choose(s, env, physical, room);
             if (n >= sizeof v || choices[i].bad_env)
                 swofty::log("%s", hs::bad_env_line(s).c_str());
             if (!choices[i].raised(s)) {

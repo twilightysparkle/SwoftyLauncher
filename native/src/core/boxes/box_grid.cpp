@@ -1,7 +1,9 @@
 #include "core/boxes/box_grid.hpp"
 
 #include "core/boxes/box_grid_logic.hpp"
+#include "core/runtime/build.hpp"
 #include "core/runtime/loader/core_sets.hpp"
+#include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/loader/hook_set.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -62,6 +64,17 @@
 namespace {
 
 constexpr const char *MIXIN = "swofty_core.dll (grid rules per box)";
+// Match the record lookup, the missing-prestige fallback and the first instruction on the branch's destination
+// together. The Steam and EA builds place the block at different addresses but use the same instructions.
+constexpr runtime::Sig SCORE_RECORD{
+    "site_Game_GridScorePrestigeRecord",
+    "49 C1 E1 04 4F 8B 44 08 08 C5 FA 10 35 ?? ?? ?? ?? 41 80 B8 88 05 00 00 00 C5 F8 28 FE 74 14 "
+    "45 8B 80 84 05 00 00 C4 C1 FA 2A C0 C5 FA 59 B8 A4 02 00 00 48 83 C2 5C E8",
+    0x120e5c5,
+    runtime::Sig::addr,
+    0,
+    0x11};
+constexpr uintptr_t SCORE_DEFAULT = 0x22; // From cmp through movaps and je +0x14 to the shared entity lookup.
 constexpr const char *RECORD_FN = "Sess_Record_GroupTimes";
 constexpr const char *BUILD_FN = "Sess_Build_GroupResult";
 constexpr const char *FIND_FN = "Sess_Find_GroupRowPosition";
@@ -103,6 +116,37 @@ struct GridHooks : runtime::loader::HookSet<> {
 };
 
 constinit GridHooks hooks;
+bool score_setup = false;
+uintptr_t score_entity = 0;
+std::atomic<bool> warned_missing_score{false};
+
+void score_record(safetyhook::Context &context)
+{
+    // The rank callback has already loaded its default adjustment into xmm6. An entrant can be present before
+    // the corresponding prestige record is available, so keep the game's disabled-prestige score in that case.
+    constexpr size_t count_offset = 0x584;
+    constexpr size_t count_and_flag = sizeof(uint32_t) + sizeof(uint8_t);
+    if (context.r8 && mem::readable(context.r8 + count_offset, count_and_flag))
+        return;
+    context.xmm7 = context.xmm6;
+    context.rip = score_entity;
+    if (!warned_missing_score.exchange(true, std::memory_order_relaxed))
+        swofty::log("[grid] an entrant's prestige record is unavailable; using the default rank adjustment");
+}
+
+void install_score_guard()
+{
+    static safetyhook::MidHook hook;
+    uintptr_t at = runtime::find(SCORE_RECORD, "grid score record", "grid");
+    if (!at)
+        return;
+    score_entity = at + SCORE_DEFAULT;
+    auto result = runtime::loader::install(hook, at, SCORE_RECORD.what, score_record);
+    if (result)
+        swofty::log("[grid] missing prestige records use the default rank adjustment");
+    else
+        swofty::log("[grid] score record guard did not install: %s", result.why.c_str());
+}
 std::atomic<bool> rows_on{false}; // a row pattern is active (fast path for every other placement)
 thread_local uintptr_t override_request = 0;
 thread_local bg::Vec3 override_pos{};
@@ -381,7 +425,13 @@ void box_grid_set(const std::optional<box_grid::Rule> &rule, const std::string &
 static std::vector<CoreMixins> box_grid_mixins()
 {
     std::vector<CoreMixins> out;
-    if (hooks.gate.offered() || !code_ready())
+    if (!code_ready())
+        return out;
+    if (!score_setup) {
+        score_setup = true;
+        install_score_guard();
+    }
+    if (hooks.gate.offered())
         return out;
     if (!swofty_core::apply::content::any_grid_rule())
         return out;

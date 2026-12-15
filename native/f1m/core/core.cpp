@@ -1,5 +1,8 @@
 #include "core.hpp"
 
+#include <algorithm>
+#include <optional>
+
 #include <swofty/json.hpp>
 
 #include "live.hpp"
@@ -32,6 +35,23 @@ void done_from_plugin(SwoftyF1mStatus status, const void *data, size_t size, voi
             result = swofty::json::dump(swofty::json::Value(result));
     }
     p->reply(s, result);
+}
+
+// A name a bridge connection may serve: an addon-style id (two or more dot-separated parts of a-z, 0-9, _ and -) whose
+// first part is not one of the core's own event families, so its events (<name>.<event>) can't pass for the core's.
+bool servable(std::string_view name)
+{
+    if (name.empty() || name.size() > 64 || name.find('.') == std::string_view::npos || name.front() == '.' ||
+        name.back() == '.' || name.find("..") != std::string_view::npos)
+        return false;
+    for (char ch : name)
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.'))
+            return false;
+    std::string_view family = name.substr(0, name.find('.'));
+    for (std::string_view own : {"game", "career", "race", "track", "plugin", "connection"})
+        if (family == own)
+            return false;
+    return true;
 }
 
 } // namespace
@@ -142,7 +162,7 @@ int Core::start(const Env &env)
     live().set_track_bases(arm_.track_bases);
     live().start(
         env.platform, rows_, table_, [this](std::string_view event, const std::string &json) { emit(event, json); },
-        [](const std::string &line) { log().line("%s", line.c_str()); });
+        [](const std::string &line) { log().line("%s", line.c_str()); }, build_);
     for (const auto &[name, s] : table_.all()) {
         log().line("capability %s: %s", name.c_str(), text(s).c_str());
         auto row = rows_.find(s.reason);
@@ -157,6 +177,7 @@ int Core::start(const Env &env)
     if (env.bridge) {
         bridge_ = std::make_unique<Bridge>([this](const Call &c, Reply r) { dispatch(c, std::move(r)); },
                                            [this] { return hello_json(); });
+        bridge_->on_closed([this](uint64_t conn) { closed(conn); });
         std::string bwhy;
         uint16_t port = bridge_->start(env.first_port, env.last_port, &bwhy);
         if (port)
@@ -220,20 +241,25 @@ Status Core::check_plugin_call(std::string_view capability, std::string_view met
 void Core::dispatch(const Call &call, Reply reply)
 {
     if (call.capability.empty()) {
-        if (call.method == "hello" || call.method == "capabilities")
-            reply(Status::good(), hello_json());
-        else
-            reply(Status::refused("unknown core method " + call.method), {});
+        core_method(call, std::move(reply));
         return;
     }
     if (call.capability.rfind("plugin:", 0) == 0) {
         std::string name = call.capability.substr(7);
         std::pair<SwoftyF1mServeFn, void *> served{nullptr, nullptr};
+        std::optional<uint64_t> relay;
         {
             std::lock_guard<std::mutex> lock(serve_m_);
             auto it = served_.find(name);
             if (it != served_.end())
                 served = it->second;
+            auto r = relayed_.find(name);
+            if (r != relayed_.end())
+                relay = r->second;
+        }
+        if (relay && bridge_) {
+            bridge_->forward(*relay, call, std::move(reply));
+            return;
         }
         if (!served.first) {
             reply(Status::unavailable("no plugin serves " + name), {});
@@ -250,6 +276,92 @@ void Core::dispatch(const Call &call, Reply reply)
     run(call, std::move(reply));
 }
 
+void Core::core_method(const Call &call, Reply reply)
+{
+    const std::string &m = call.method;
+    if (m == "hello" || m == "capabilities") {
+        reply(Status::good(), hello_json());
+        return;
+    }
+    swofty::json::Error err;
+    const swofty::json::Value args = swofty::json::parse(call.args, &err);
+    if (m == "local_command") {
+        Status s = table_.check_call(SWOFTY_F1M_CAP_RACE_CONTROL, m, arm_, &call.addon, grant());
+        const auto *car = args.find("car");
+        if (s.ok() && (!args["command"].is_string() || !car || !(car->is_int() || car->is_null())))
+            s = Status::refused("local_command takes {\"car\": n | null, \"command\": \"<name>\", \"args\": ...}");
+        reply(s.ok() ? emit("race.local_command", call.args, call.conn) : s, {});
+        return;
+    }
+    if (m == "serve") {
+        std::string name(args["name"].as_string());
+        Status s = Status::good();
+        if (!bridge_ || !call.conn)
+            s = Status::refused("serve is for a bridge connection");
+        else if (!servable(name))
+            s = Status::refused(
+                "serve takes {\"name\": \"<addon-style id>\", \"nonce\": \"<the session's>\"}; game, career, race, "
+                "track, plugin and connection are the core's");
+        else if (!grant())
+            s = Status::refused(
+                "serving needs a fresh session grant; the launcher writes one when it starts the game for a room");
+        else if (args["nonce"].as_string() != grant()->nonce)
+            s = Status::refused("the nonce is not this session's");
+        if (s.ok()) {
+            std::lock_guard<std::mutex> lock(serve_m_);
+            if (served_.count(name) || relayed_.count(name))
+                s = Status::refused(name + " is served already");
+            else
+                relayed_[name] = call.conn;
+        }
+        if (s.ok())
+            log().line("bridge: connection %llu serves plugin:%s", static_cast<unsigned long long>(call.conn), name.c_str());
+        reply(s, s.ok() ? "{\"name\":" + swofty::json::dump(swofty::json::Value(name)) + "}" : std::string());
+        return;
+    }
+    if (m == "emit") {
+        std::vector<std::string> names;
+        {
+            std::lock_guard<std::mutex> lock(serve_m_);
+            for (const auto &[n, conn] : relayed_)
+                if (conn == call.conn)
+                    names.push_back(n);
+        }
+        std::string name(args["name"].as_string());
+        std::string_view event = args["event"].as_string();
+        Status s = Status::good();
+        if (names.empty())
+            s = Status::refused("emit is for a connection that serves a name");
+        else if (name.empty() && names.size() > 1)
+            s = Status::refused("this connection serves several names; say which with \"name\"");
+        else if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end())
+            s = Status::refused("this connection does not serve " + name);
+        else if (event.empty())
+            s = Status::refused("emit takes {\"event\": \"<name>\", \"data\": ...}");
+        if (s.ok()) {
+            const auto *data = args.find("data");
+            s = emit((name.empty() ? names.front() : name) + "." + std::string(event),
+                     data ? swofty::json::dump(*data) : std::string(), call.conn);
+        }
+        reply(s, {});
+        return;
+    }
+    reply(Status::refused("unknown core method " + m), {});
+}
+
+void Core::closed(uint64_t conn)
+{
+    std::lock_guard<std::mutex> lock(serve_m_);
+    for (auto it = relayed_.begin(); it != relayed_.end();) {
+        if (it->second == conn) {
+            log().line("bridge: plugin:%s is no longer served (its connection closed)", it->first.c_str());
+            it = relayed_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 void Core::run(const Call &call, Reply reply)
 {
     swofty::json::Error err;
@@ -258,30 +370,88 @@ void Core::run(const Call &call, Reply reply)
     const std::string &cap = call.capability, &m = call.method;
     std::string result;
     Status s = Status::refused("unknown method " + cap + "." + m);
-    if (cap == SWOFTY_F1M_CAP_TRACK_SLOTS && m == "list") {
+    if (cap == SWOFTY_F1M_CAP_GAME && m == "state") {
+        s = live().game_state(queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_TRACK_SLOTS && m == "list") {
         result = track_slots_json();
         s = Status::good();
     } else if (cap == SWOFTY_F1M_CAP_RACE_READ && m == "frame") {
         s = live().frame(&result);
+    } else if (cap == SWOFTY_F1M_CAP_RACE_READ && m == "debug_read") {
+        s = live().debug_read(call.args, &result);
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "set_controllers") {
         s = live().set_controllers(call.args, &result);
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "gate_arm") {
+        const auto *armed = args.find("armed");
+        if (!armed || !armed->is_bool()) {
+            reply(Status::refused("gate_arm takes {\"armed\": true | false}"), {});
+            return;
+        }
+        s = live().gate_arm(armed->as_bool(), queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "gate_state") {
+        s = live().gate_state(queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "gate_release") {
+        s = live().gate_release(false, "released by the host", queued);
+        if (s.ok())
+            return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "no_pause_layers") {
         s = live().no_pause_layers(call.args);
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "command") {
-        if (!args["car"].is_int() || !args["command"].is_string()) {
-            reply(Status::refused("command takes {\"car\": n, \"command\": \"<name>\", \"args\": ...}"), {});
+        const auto *car = args.find("car");
+        if (!car || !(car->is_int() || car->is_null()) || !args["command"].is_string()) {
+            reply(Status::refused("command takes {\"car\": n | null, \"command\": \"<name>\", \"args\": ...}"), {});
             return;
         }
-        s = live().command(static_cast<int32_t>(args["car"].as_int()), args["command"].as_string(),
+        s = live().command(car->is_null() ? NO_CAR : static_cast<int32_t>(car->as_int()), args["command"].as_string(),
                            swofty::json::dump(args["args"]), queued);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && (m == "begin" || m == "end")) {
         s = live().puppet(m == "begin");
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "apply") {
+        if (!args["frame"].is_object()) {
+            reply(Status::refused("apply takes {\"frame\": <race.read frame>, \"poses\": [...] | {\"poses\": [...]}}"), {});
+            return;
+        }
+        s = live().apply(swofty::json::dump(args["frame"]), swofty::json::dump(args["poses"]), queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "incident_rows") {
+        s = live().incident_rows_json(&result);
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "apply_incidents") {
+        s = live().incident_rows_apply(swofty::json::dump(args), queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "incidents") {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused("incidents takes {\"on\": true | false}"), {});
+            return;
+        }
+        s = live().incidents(args["on"].as_bool(), queued);
+        if (s.ok())
+            return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_HUMANS && m == "set_human_teams") {
         s = live().set_human_teams(call.args, &result);
     } else if (cap == SWOFTY_F1M_CAP_CAREER_HUMANS && m == "human_teams") {
         s = live().human_teams(&result);
+    } else if (cap == SWOFTY_F1M_CAP_CAREER_HUMANS && m == "audit") {
+        s = live().humans_audit(queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_CAREER_HUMANS && m == "handback") {
+        s = live().humans_handback(call.args, queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_CAREER_FLOW && m == "views") {
+        s = live().flow_views(queued);
+        if (s.ok())
+            return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_FLOW && m == "hold") {
         s = live().flow_hold(std::string(args["reason"].as_string()));
     } else if (cap == SWOFTY_F1M_CAP_CAREER_FLOW && m == "release") {
@@ -292,6 +462,10 @@ void Core::run(const Call &call, Reply reply)
             return;
         }
         s = live().flow_advance_to(args["day"].as_int(), queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_CAREER_FLOW && m == "advance") {
+        s = live().flow_advance(queued);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_LOOKS && (m == "set" || m == "restore" || m == "status" || m == "probe")) {
@@ -312,6 +486,15 @@ void Core::run(const Call &call, Reply reply)
             o["bytes"] = ws::base64(reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
             reply(st, swofty::json::dump(swofty::json::Value(std::move(o))));
         });
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_CAREER_LIVE && (m == "save_slot" || m == "load_slot")) {
+        if (!args["name"].is_string()) {
+            reply(Status::refused(m + " takes {\"name\": \"<slot>\"}"), {});
+            return;
+        }
+        s = m == "save_slot" ? live().save_slot(args["name"].as_string(), queued)
+                             : live().load_slot(args["name"].as_string(), queued);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_LIVE && m == "import") {
@@ -337,7 +520,7 @@ Status Core::serve(const std::string &name, SwoftyF1mServeFn fn, void *user)
     if (name.empty() || !fn)
         return Status::refused("a service needs a name and a function");
     std::lock_guard<std::mutex> lock(serve_m_);
-    if (served_.count(name))
+    if (served_.count(name) || relayed_.count(name))
         return Status::refused(name + " is served already");
     served_[name] = {fn, user};
     return Status::good();
@@ -366,7 +549,7 @@ size_t Core::unserve_where(const std::function<bool(void *fn)> &owned)
     return dropped;
 }
 
-Status Core::emit(std::string_view event, std::string_view json)
+Status Core::emit(std::string_view event, std::string_view json, uint64_t except)
 {
     if (!json.empty()) {
         swofty::json::Error err;
@@ -386,7 +569,7 @@ Status Core::emit(std::string_view event, std::string_view json)
         s.fn(ev.c_str(), data.c_str(), s.user);
     if (!bridge_)
         return Status::unavailable("bridge");
-    bridge_->emit(event, json);
+    bridge_->emit(event, json, except);
     return Status::good();
 }
 

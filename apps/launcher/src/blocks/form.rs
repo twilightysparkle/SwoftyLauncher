@@ -11,7 +11,6 @@ use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::*;
 use serde_json::{Map, Value};
 use swofty_core::view::{Field, Form, colour_hex, parse_colour};
 use swofty_i18n::{tr, trf, trn};

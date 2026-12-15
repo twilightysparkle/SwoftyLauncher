@@ -9,7 +9,9 @@
 #include <swofty/live_images.h>
 #include <swofty/json.hpp>
 #include <wrl/client.h>
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -464,8 +466,8 @@ int sources(char *out, uint32_t cap, uint64_t *revision)
         doc["assets_hash"] = swofty::json::Value(runtime::hex16(runtime::fnv64(bytes)));
         auto routes = swofty::json::Value::object();
         for (auto &[from, to] : redirects)
-            if (from.ends_with(".erp") &&
-                (from.starts_with("2025_asset_groups/ui_package/") || from == "2025_asset_groups/vfx_package/common.erp"))
+            if (from.ends_with(".erp") && (from.starts_with("2025_asset_groups/ui_package/") || from == archive::BOOT_ARCHIVE ||
+                                           std::ranges::find(archive::UI_SHADERS, from) != std::end(archive::UI_SHADERS)))
                 routes[from] = swofty::json::Value(to);
         for (auto &[from, to] : copies)
             routes[from] = swofty::json::Value(to);
@@ -509,13 +511,18 @@ int archive_image(const char *reference, uint8_t *rgba, uint32_t cap, uint32_t *
     }
     env.root = runtime::game_root();
     for (auto &entry : runtime::config()["resource_erps"].a) {
-        bool relevant = false;
-        for (auto &erp : entry["erps"].a)
-            if (erp.str().starts_with("2025_asset_groups/ui_package/"))
-                relevant = true;
+        bool ui = false, boot = false;
+        for (auto &erp : entry["erps"].a) {
+            auto name = erp.str();
+            std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            ui = ui || name.starts_with("2025_asset_groups/ui_package/");
+            boot = boot || name == archive::BOOT_ARCHIVE;
+        }
         auto rel = entry["file"].str();
         std::replace(rel.begin(), rel.end(), '\\', '/');
-        if (relevant)
+        if (boot)
+            env.boot_overlays.push_back("swofty/" + rel);
+        else if (ui)
             env.overlays.push_back("swofty/" + rel);
     }
     auto &state = archive_access;

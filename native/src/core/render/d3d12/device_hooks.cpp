@@ -2,18 +2,37 @@
 
 #include "core/diagnostics/perf.hpp"
 #include "core/render/d3d12/hooking.hpp"
+#include "core/render/d3d12/depth_writer_probe.hpp"
 #include "core/render/d3d12/subscribers.hpp"
 
 #include <safetyhook.hpp>
 #include <swofty/mixin.hpp>
 
 #include <algorithm>
+#include <array>
 
 namespace render::d3d12 {
 
 constinit QueueWatch queue_watch;
 
 namespace {
+
+std::array<std::recursive_mutex, 32> depth_submit_locks;
+
+template <class Submit>
+void submit_with_depth(ID3D12CommandQueue *queue, UINT count, ID3D12CommandList *const *lists, Submit submit)
+{
+    if (!depth_writer_active() || !depth_writer_has_events(count, lists)) {
+        submit();
+        return;
+    }
+    // Queues that do not submit observed commands are independent. The same
+    // queue always uses the same lock so its observation and submission agree.
+    const auto key = std::hash<ID3D12CommandQueue *>{}(queue) >> 5;
+    std::lock_guard lock(depth_submit_locks[key % depth_submit_locks.size()]);
+    depth_writer_submit(queue, count, lists);
+    submit();
+}
 
 // The device set: the queue's ExecuteCommandLists, the list's ResourceBarrier, OMSetRenderTargets, CopyTextureRegion
 // and CopyResource, and the device's SetName and CreateRenderTargetView.
@@ -34,7 +53,7 @@ void STDMETHODCALLTYPE exec_hook(ID3D12CommandQueue *q, UINT n, ID3D12CommandLis
         subscribers.execs.fns[i](q, n, lists, plan);
     run_plan(plan, q, n, lists, [](ID3D12CommandQueue *queue, UINT count, ID3D12CommandList *const *first) {
         perf::Pause game;
-        hooks.exec.call<void>(queue, count, first);
+        submit_with_depth(queue, count, first, [&] { hooks.exec.call<void>(queue, count, first); });
     });
 }
 
@@ -62,6 +81,7 @@ void STDMETHODCALLTYPE om_hook(ID3D12GraphicsCommandList *l, UINT n, const D3D12
     for (int i = 0, k = subscribers.render_targets.n.load(); i < k; i++)
         subscribers.render_targets.fns[i](l, n, rtv, single);
     hooks.om.call<void>(l, n, rtv, single, dsv);
+    depth_writer_target(l, dsv);
 }
 
 HRESULT STDMETHODCALLTYPE setname_hook(ID3D12Object *o, LPCWSTR name)
@@ -75,6 +95,8 @@ void STDMETHODCALLTYPE texture_copy_hook(ID3D12GraphicsCommandList *list, const 
                                          UINT z, const D3D12_TEXTURE_COPY_LOCATION *src, const D3D12_BOX *box)
 {
     hooks.texture_copy.call<void>(list, dst, x, y, z, src, box);
+    if (dst)
+        depth_writer_texture_write(list, dst->pResource);
     for (int i = 0, n = subscribers.texture_copies.n.load(); i < n; ++i)
         subscribers.texture_copies.fns[i](list, dst, x, y, z, src, box);
 }
@@ -83,6 +105,7 @@ void STDMETHODCALLTYPE resource_copy_hook(ID3D12GraphicsCommandList *list, ID3D1
                                           ID3D12Resource *src_resource)
 {
     hooks.resource_copy.call<void>(list, dst_resource, src_resource);
+    depth_writer_texture_write(list, dst_resource);
     D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
     dst.pResource = dst_resource;
     dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
@@ -131,10 +154,13 @@ bool exec_hooked() { return bool(hooks.exec); }
 
 void exec_original(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *const *lists)
 {
-    if (hooks.exec && hud::arm_policy::vtable_slot_is(q, EXEC_SLOT, hooks.exec.target()))
-        hooks.exec.call<void>(q, n, lists);
-    else
-        q->ExecuteCommandLists(n, lists);
+    const auto run = [&] {
+        if (hooks.exec && hud::arm_policy::vtable_slot_is(q, EXEC_SLOT, hooks.exec.target()))
+            hooks.exec.call<void>(q, n, lists);
+        else
+            q->ExecuteCommandLists(n, lists);
+    };
+    submit_with_depth(q, n, lists, run);
 }
 
 void barrier_original(ID3D12GraphicsCommandList *list, UINT n, const D3D12_RESOURCE_BARRIER *b)

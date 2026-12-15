@@ -113,6 +113,14 @@ int main()
     {
         hs::Choice c = hs::choose(param, nullptr, 32 * GiB);
         CHECK(c.raised(param) && c.bytes == 256 * M && c.source == hs::Source::ram);
+        c = hs::choose(param, nullptr, 16226 * M, true);
+        CHECK(c.raised(param) && c.bytes == 384 * M && c.source == hs::Source::room);
+        CHECK(hs::choose(param, nullptr, 14 * GiB, true).bytes == 256 * M);
+        CHECK(hs::choose(param, nullptr, 8 * GiB, true).bytes == 128 * M);
+        CHECK(hs::choose(param, nullptr, 0, true).bytes == 256 * M);
+        CHECK(hs::choose(param, "300", 32 * GiB, true).bytes == 300 * M);
+        CHECK(!hs::choose(param, "off", 32 * GiB, true).raised(param));
+        CHECK(hs::choose(game, nullptr, 32 * GiB, true).bytes == hs::choose(game, nullptr, 32 * GiB).bytes);
         c = hs::choose(param, nullptr, 8 * GiB);
         CHECK(c.raised(param) && c.bytes == 128 * M && c.source == hs::Source::small_ram);
         c = hs::choose(param, "300", 32 * GiB);

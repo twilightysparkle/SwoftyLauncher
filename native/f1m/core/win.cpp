@@ -32,12 +32,46 @@ bool guarded_copy(void *to, const void *from, size_t n)
     }
 }
 
-using GameFn = uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t);
+using GameFn = uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
 
-bool guarded_call(GameFn fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t *ret)
+bool guarded_call(GameFn fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t *ret)
 {
     __try {
-        *ret = fn(a, b, c);
+        *ret = fn(a, b, c, d);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+using GameFloatFn = uintptr_t (*)(uintptr_t, float);
+using GameFloat3Fn = uintptr_t (*)(uintptr_t, uintptr_t, float, uintptr_t);
+using Game6Fn = uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t);
+
+bool guarded_call_float3(GameFloat3Fn fn, uintptr_t a, uintptr_t b, float x, uintptr_t d, uintptr_t *ret)
+{
+    __try {
+        *ret = fn(a, b, x, d);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool guarded_call6(Game6Fn fn, const uintptr_t *a, uintptr_t *ret)
+{
+    __try {
+        *ret = fn(a[0], a[1], a[2], a[3], a[4], a[5]);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool guarded_call_float(GameFloatFn fn, uintptr_t a, float x, uintptr_t *ret)
+{
+    __try {
+        *ret = fn(a, x);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -53,8 +87,8 @@ bool guarded_try_lock(LPCRITICAL_SECTION cs)
     }
 }
 
-safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_push, g_pop, g_registrar, g_advance, g_day_end, g_can_advance,
-    g_ai_setup;
+safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_pop, g_registrar, g_advance, g_day_end,
+    g_can_advance, g_stage, g_ai_setup;
 std::vector<safetyhook::Allocation> g_relays;
 uintptr_t g_controller_leaf = 0, g_team_filter = 0;
 
@@ -77,6 +111,13 @@ uintptr_t sim_step(void *sim)
     if (!f1m::live().on_sim_step(reinterpret_cast<uintptr_t>(sim)))
         return 0;
     return g_sim_step.call<uintptr_t>(sim);
+}
+
+uintptr_t car_update(void *actor)
+{
+    if (!f1m::live().on_car_update(reinterpret_cast<uintptr_t>(actor)))
+        return 0;
+    return g_car_update.call<uintptr_t>(actor);
 }
 
 uintptr_t time_scale_push(void *sim, uint8_t layer, bool on, float scale)
@@ -107,10 +148,17 @@ uintptr_t advance_pressed(void *view, uintptr_t a, uintptr_t b, uintptr_t c)
     return g_advance.call<uintptr_t>(view, a, b, c);
 }
 
+uintptr_t stage_proceed(void *weekend, uintptr_t b, uintptr_t c, uintptr_t d)
+{
+    if (!f1m::live().on_stage_proceed(reinterpret_cast<uintptr_t>(weekend)))
+        return 0;
+    return g_stage.call<uintptr_t>(weekend, b, c, d);
+}
+
 uintptr_t day_end(void *manager, int32_t day)
 {
     auto r = g_day_end.call<uintptr_t>(manager, day);
-    f1m::live().on_day_end(day);
+    f1m::live().on_day_end(day, reinterpret_cast<uintptr_t>(manager));
     return r;
 }
 
@@ -210,10 +258,27 @@ public:
     }
     bool call(uintptr_t fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t *ret) override
     {
-        return fn && guarded_call(reinterpret_cast<GameFn>(fn), a, b, c, ret);
+        return fn && guarded_call(reinterpret_cast<GameFn>(fn), a, b, c, 0, ret);
+    }
+    bool call4(uintptr_t fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t *ret) override
+    {
+        return fn && guarded_call(reinterpret_cast<GameFn>(fn), a, b, c, d, ret);
+    }
+    bool call_float(uintptr_t fn, uintptr_t a, float x, uintptr_t *ret) override
+    {
+        return fn && guarded_call_float(reinterpret_cast<GameFloatFn>(fn), a, x, ret);
+    }
+    bool call_float3(uintptr_t fn, uintptr_t a, uintptr_t b, float x, uintptr_t d, uintptr_t *ret) override
+    {
+        return fn && guarded_call_float3(reinterpret_cast<GameFloat3Fn>(fn), a, b, x, d, ret);
+    }
+    bool call6(uintptr_t fn, const std::array<uintptr_t, 6> &args, uintptr_t *ret) override
+    {
+        return fn && guarded_call6(reinterpret_cast<Game6Fn>(fn), args.data(), ret);
     }
     bool try_lock(uintptr_t cs) override { return cs && guarded_try_lock(reinterpret_cast<LPCRITICAL_SECTION>(cs)); }
     void unlock(uintptr_t cs) override { LeaveCriticalSection(reinterpret_cast<LPCRITICAL_SECTION>(cs)); }
+    uint32_t thread_id() override { return GetCurrentThreadId(); }
     std::string hook(f1m::Hook which, uintptr_t at, uintptr_t target, bool) override
     {
         switch (which) {
@@ -223,6 +288,8 @@ public:
             return inline_hook(g_race_tick, at, reinterpret_cast<void *>(&race_tick));
         case f1m::Hook::sim_step:
             return inline_hook(g_sim_step, at, reinterpret_cast<void *>(&sim_step));
+        case f1m::Hook::car_update:
+            return inline_hook(g_car_update, at, reinterpret_cast<void *>(&car_update));
         case f1m::Hook::time_scale_push:
             return inline_hook(g_push, at, reinterpret_cast<void *>(&time_scale_push));
         case f1m::Hook::time_scale_pop:
@@ -231,6 +298,14 @@ public:
             return inline_hook(g_registrar, at, reinterpret_cast<void *>(&registrar));
         case f1m::Hook::advance_handler:
             return inline_hook(g_advance, at, reinterpret_cast<void *>(&advance_pressed));
+        case f1m::Hook::stage_proceed: {
+            auto error = inline_hook(g_stage, at, reinterpret_cast<void *>(&stage_proceed));
+            if (error.empty())
+                f1m::live().set_stage_replay([](uintptr_t weekend) {
+                    g_stage.call<uintptr_t>(reinterpret_cast<void *>(weekend), uintptr_t{0}, uintptr_t{0}, uintptr_t{0});
+                });
+            return error;
+        }
         case f1m::Hook::day_end:
             return inline_hook(g_day_end, at, reinterpret_cast<void *>(&day_end));
         case f1m::Hook::can_advance_day:

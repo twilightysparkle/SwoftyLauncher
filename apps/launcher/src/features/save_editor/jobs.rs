@@ -197,7 +197,7 @@ impl Shell {
         self.close_career_now(cx);
     }
 
-    fn close_career_now(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn close_career_now(&mut self, cx: &mut Context<Self>) {
         self.save_editor.open = None;
         self.save_editor.cell = None;
         self.career_room_check(cx);

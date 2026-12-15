@@ -318,7 +318,7 @@ private:
                 std::lock_guard<std::mutex> g(lock_);
                 at = reg_.add_page(prefix_ + std::to_string(slots_.size()), PAGE, PAGE);
             }
-            if (at > max_slot_) {
+            if (at < 0 || at > max_slot_) {
                 full_ = true;
                 return false;
             }

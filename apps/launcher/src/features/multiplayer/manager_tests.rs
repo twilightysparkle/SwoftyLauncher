@@ -1,8 +1,8 @@
-use swofty_core::games::f1_manager_24::multiplayer::{HostEdit, Link, Refusal, Room, Standing};
+use swofty_core::games::f1_manager_24::multiplayer::{HostEdit, Link, Refusal, Room};
 
 use super::manager::{
     Access, Mood, access, can_get_addons, can_update_addons, host_edit_news, link_line, missing_line,
-    refused, room_addons_news, room_code, sentence, standing_word, synced_line,
+    refused, room_addons_news, room_code, sentence,
 };
 
 #[test]
@@ -50,13 +50,7 @@ fn an_old_server_and_a_refused_account_close_the_section_and_other_refusals_pass
 }
 
 #[test]
-fn the_room_says_how_each_player_stands_and_how_it_is_connected() {
-    assert_eq!(standing_word(Standing::Host).1, Mood::Good);
-    assert_eq!(standing_word(Standing::Current), ("Up to date", Mood::Good));
-    assert_eq!(standing_word(Standing::Waiting).1, Mood::Waiting);
-    assert_eq!(standing_word(Standing::Behind).1, Mood::Waiting);
-    assert_eq!(standing_word(Standing::Nothing).1, Mood::Muted);
-
+fn the_room_says_how_it_is_connected() {
     assert_eq!(link_line(&Link::Off), None);
     assert_eq!(link_line(&Link::Live), Some(("Connected".into(), Mood::Good)));
     assert_eq!(
@@ -69,23 +63,6 @@ fn the_room_says_how_each_player_stands_and_how_it_is_connected() {
     assert_eq!(
         link_line(&Link::Closed("the room closed".into())),
         Some(("The room closed.".into(), Mood::Waiting))
-    );
-}
-
-#[test]
-fn the_last_sync_reads_as_what_it_did_and_how_long_ago() {
-    let mut room = Room::default();
-    assert_eq!(synced_line(&room, 1_000), "Not synced yet.");
-    room.status = "took version 4 (day 45740)".into();
-    room.at = 1_000;
-    assert_eq!(synced_line(&room, 1_030), "Took version 4 (day 45740) · just now");
-    assert_eq!(
-        synced_line(&room, 1_000 + 5 * 60),
-        "Took version 4 (day 45740) · 5 min ago"
-    );
-    assert_eq!(
-        synced_line(&room, 1_000 + 3 * 3600),
-        "Took version 4 (day 45740) · 3 h ago"
     );
 }
 

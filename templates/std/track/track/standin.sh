@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The repository ships no track art. This copies an archive of your own to the file manifest.json's "erp" names
-# (hockenheim.erp) and its mipmaps to track/mipmaps/: from an imported track's folder (its one .erp and mipmaps/), or
-# the files you name. The archive must be built for the manifest's track_code.
-#   track/standin.sh ~/tracks/hockenheim/                     the folder's .erp and mipmaps/
+# (hockenheim.erp), its mipmaps to track/mipmaps/ and its ui/ to track/ui/: from an imported track's folder (its one
+# .erp, mipmaps/ and ui/), or the files you name. The archive must be built for the manifest's track_code.
+#   track/standin.sh ~/tracks/hockenheim/                     the folder's .erp, mipmaps/ and ui/
 #   track/standin.sh ~/tracks/hockenheim.erp ~/tracks/mips/    an archive and a mipmaps folder
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
@@ -24,3 +24,10 @@ if [ -n "$MIPS" ] && [ -d "$MIPS" ]; then
     cp -r "$MIPS" mipmaps
     echo "track/mipmaps/ <- $MIPS"
 fi
+if [ -d "$SRC" ] && [ -d "$SRC/ui" ]; then
+    rm -rf ui
+    cp -r "$SRC/ui" ui
+    echo "track/ui/ <- $SRC/ui; name it in manifest.json:"
+    echo '  "ui": { "schema_version": 1, "images_file": "ui/images.json", "minimap_file": "ui/minimap.json" }'
+fi
+echo "check it: track/check.sh"

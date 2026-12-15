@@ -6,7 +6,6 @@ use crate::ui::scale::px;
 use gpui_kit::component::select::{SelectDelegate, SelectItem, SelectState};
 use gpui_kit::component::{IndexPath, h_flex};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::*;
 use swofty_core::view::{Choice, SelectField};
 
 use super::widgets::*;

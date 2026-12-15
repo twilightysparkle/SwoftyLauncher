@@ -32,19 +32,11 @@ pub(crate) fn run() {
                 }),
                 ..TitleBar::window_options()
             };
-            let (main, _) = gpui_kit::open_window(options, cx, |_, cx| {
+            super::open_primary_window(options, cx, |_, cx| {
                 cx.new(|_| Demo {
                     result: tr("No selection submitted").into(),
                 })
-            })
-            .expect("open selection preview");
-            cx.on_window_closed(move |cx, id| {
-                if id == main.window_id() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            cx.activate(true);
+            });
         });
 }
 

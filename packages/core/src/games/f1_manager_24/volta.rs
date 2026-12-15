@@ -163,14 +163,14 @@ pub fn apply(db: &[u8], changes: &[Named], work: &Path) -> Result<Applied> {
     let mut applied = Vec::new();
     let mut failed = Vec::new();
     {
-        let conn = Connection::open(&path).map_err(sql_err(&path))?;
+        let mut conn = Connection::open(&path).map_err(sql_err(&path))?;
         guard(&conn).map_err(sql_err(&path))?;
         for named in changes {
             conn.execute_batch("SAVEPOINT swofty_change")
                 .map_err(sql_err(&path))?;
-            allow_only_changes(&conn, true);
+            allow_only_changes(&mut conn, true).map_err(sql_err(&path))?;
             let result = run(&conn, &named.change);
-            allow_only_changes(&conn, false);
+            allow_only_changes(&mut conn, false).map_err(sql_err(&path))?;
             match result {
                 Ok(()) => {
                     conn.execute_batch("RELEASE swofty_change")
@@ -377,7 +377,7 @@ pub fn guard(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// Turns the authorizer of [`addon_sql`] on or off.
-pub fn allow_only_changes(conn: &Connection, on: bool) {
+pub fn allow_only_changes(conn: &mut Connection, on: bool) -> rusqlite::Result<()> {
     match on {
         true => conn.authorizer(Some(addon_sql)),
         false => conn.authorizer(None::<fn(AuthContext<'_>) -> Authorization>),

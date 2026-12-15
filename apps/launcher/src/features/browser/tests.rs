@@ -753,6 +753,24 @@ fn f1_manager_24s_update_all_takes_every_row_that_offers_update() {
 }
 
 #[test]
+fn f1_manager_launch_requires_enabled_addon_updates() {
+    use super::updates::manager_due;
+    let mut addons = on_and_off();
+    addons[0].track = true;
+    let mut library = crate::services::library::Library::of_game("f1_manager_24", addons.into());
+    let updates = [
+        update("t.on", "1.1.0"),
+        update("t.off", "1.1.0"),
+        update("t.gone", "1.1.0"),
+    ];
+    let due = manager_due(&library, &updates);
+    assert_eq!(due.iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["t.on"]);
+
+    library.profile = swofty_core::profile::Profile::vanilla();
+    assert!(manager_due(&library, &updates).is_empty());
+}
+
+#[test]
 fn only_a_game_that_plays_its_addons_from_the_store_holds_their_updates_while_it_runs() {
     use swofty_core::game::GameId::{F1Manager24, Overcooked2};
     let in_place = |game| {

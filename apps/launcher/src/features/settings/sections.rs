@@ -2,14 +2,14 @@ use std::time::Duration;
 
 use crate::ui::scale::{Hit, px};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::data::space::{self as data_usage, KEEP_FOR, KEEP_SESSIONS};
 use swofty_core::install::Source;
-use swofty_core::session::{LaunchMode, UiMode};
+use swofty_core::session::{Appearance, LaunchMode, UiMode};
 use swofty_core::updates::release as update;
 use swofty_core::updates::updater;
 use swofty_i18n::{tr, trf};
@@ -59,6 +59,7 @@ impl Shell {
             .on_click(cx.listener(|this, on: &bool, window, cx| this.set_launcher_saves(*on, window, cx)));
         let console = Switch::new("settings-console")
             .checked(self.console.is_some())
+            .disabled(self.console_opening)
             .on_click(cx.listener(|this, on: &bool, window, cx| this.set_console(*on, window, cx)));
         let home_video = Switch::new("settings-home-video")
             .checked(self.prefs.home_video)
@@ -193,6 +194,13 @@ impl Shell {
                 })
             })
             .collect();
+        let appearance = self.store.config().appearance;
+        let theme_choice = |label, value| {
+            let shell = shell.clone();
+            Choice::new(label, appearance == value, move |window, cx| {
+                shell.update(cx, |s, cx| s.set_appearance(value, window, cx)).ok();
+            })
+        };
         let tv = self.scaling.mode.is_some_and(UiMode::is_tv);
         let choice = |label: &'static str, mode: UiMode| {
             let shell = shell.clone();
@@ -244,6 +252,17 @@ impl Shell {
                             vec![choice(tr("PC mode"), UiMode::Pc), choice(tr("TV mode"), UiMode::Tv)],
                             p,
                         )),
+                )
+                .row(
+                    SettingRow::new(tr("Theme")).control(segmented(
+                        "settings-theme",
+                        vec![
+                            theme_choice(tr("Dark"), Appearance::Dark),
+                            theme_choice(tr("Light"), Appearance::Light),
+                            theme_choice(tr("System"), Appearance::System),
+                        ],
+                        p,
+                    )),
                 )
                 .row(
                     SettingRow::new(tr("Reduce motion"))
@@ -488,46 +507,88 @@ impl Shell {
 
     pub(super) fn settings_about(&self, cx: &mut Context<Self>) -> Vec<Group> {
         let u = &self.updates;
-        let status = if u.checking {
-            tr("Checking for updates…").to_owned()
-        } else if let Some(error) = &u.launcher.error {
-            trf!("Could not check for launcher updates: {error}", error = error)
-        } else {
-            let versions = u.plan().versions();
-            if versions.is_empty() {
-                tr("Up to date").to_owned()
-            } else {
-                trf!(
-                    "Update available: {versions}",
-                    versions = updater::describe(&versions)
-                )
+        let current = update::current_version();
+        let available = u.available_launcher(&current);
+        let plan = u.plan();
+        let gate = self.update_gate(&self.play_state());
+        let status = match &u.phase {
+            updater::Phase::Installing => tr("Updating…").to_owned(),
+            updater::Phase::Restarting => tr("Restarting…").to_owned(),
+            _ if u.checking => tr("Checking for updates…").to_owned(),
+            updater::Phase::Failed(error) => error.clone(),
+            _ => {
+                if let Some((version, _, reason)) = u.blocked_notice() {
+                    trf!(
+                        "Update available: Swofty Launcher {version}. {reason}.",
+                        version = version,
+                        reason = reason
+                    )
+                } else if let Some(error) = &u.launcher.error {
+                    trf!("Could not check for launcher updates: {error}", error = error)
+                } else if let Some(version) = &available
+                    && plan.launcher.is_none()
+                {
+                    trf!(
+                        "Swofty Launcher {version} is available. The installer is not ready yet.",
+                        version = version
+                    )
+                } else if !plan.is_empty() {
+                    trf!(
+                        "Update available: {versions}",
+                        versions = updater::describe(&plan.versions())
+                    )
+                } else if u.launcher.probe_at == 0 {
+                    tr("Check for the latest launcher version.").to_owned()
+                } else {
+                    tr("Up to date").to_owned()
+                }
             }
         };
+        let locked = self.data_move_locked();
+        let mut updates = SettingRow::new(tr("Updates")).description(status).control(
+            Button::new("settings-check-launcher-update")
+                .outline()
+                .icon(IconName::RefreshCw)
+                .label(tr("Check for updates"))
+                .disabled(
+                    u.checking
+                        || locked
+                        || matches!(gate, updater::Gate::Installing | updater::Gate::Restarting),
+                )
+                .on_click(
+                    cx.listener(|this, _, _, cx| crate::features::update::Updates::tick(this, true, cx)),
+                ),
+        );
+        if plan.launcher.is_some() {
+            updates = updates.control(
+                Button::new("settings-install-launcher-update")
+                    .primary()
+                    .label(if gate == updater::Gate::Retry {
+                        tr("Retry update")
+                    } else {
+                        tr("Update")
+                    })
+                    .disabled(
+                        u.checking || locked || !matches!(gate, updater::Gate::Update | updater::Gate::Retry),
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.start_updates(window, cx))),
+            );
+        } else if available.is_some()
+            && let Some(tag) = &u.launcher.tag
+        {
+            let url = update::notes_url(tag);
+            updates = updates.control(
+                Button::new("settings-launcher-release")
+                    .outline()
+                    .icon(IconName::ExternalLink)
+                    .label(tr("Release page"))
+                    .on_click(move |_, _, cx| cx.open_url(&url)),
+            );
+        }
         vec![
             Group::new(tr("Swofty Launcher"))
-                .row(
-                    SettingRow::new(tr("Version"))
-                        .control(ValuePill::new(format!("v{}", update::current_version()))),
-                )
-                .row(
-                    SettingRow::new(tr("Updates")).description(status).control(
-                        Button::new("settings-check-launcher-update")
-                            .outline()
-                            .icon(IconName::RefreshCw)
-                            .label(tr("Check for updates"))
-                            .disabled(
-                                u.checking
-                                    || self.data_move_locked()
-                                    || matches!(
-                                        u.phase,
-                                        updater::Phase::Installing | updater::Phase::Restarting
-                                    ),
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                crate::features::update::Updates::tick(this, true, cx)
-                            })),
-                    ),
-                ),
+                .row(SettingRow::new(tr("Version")).control(ValuePill::new(format!("v{current}"))))
+                .row(updates),
             Group::new(tr("Links"))
                 .row(
                     SettingRow::new(tr("Documentation"))

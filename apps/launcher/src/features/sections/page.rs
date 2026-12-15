@@ -5,7 +5,6 @@ use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenuItem};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable, Icon, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::*;
 use swofty_core::view::{self, Art, Block, Body, ButtonKind, Control, Event, Row, Style};
 use swofty_i18n::tr;
 

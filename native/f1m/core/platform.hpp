@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -17,6 +18,9 @@ enum class Hook {
     race_tick,
     // race.sim_step: URaceSimManager::StepSecond; skipped while Live::on_sim_step says so.
     sim_step,
+    // race.read.car_actor_update: CarActor_UpdateCarData; skipped while Live::on_car_update says so (a puppet's cars
+    // keep the FCarData the host's frame wrote).
+    car_update,
     // race.control.controller_for: the rel32 call in SetupCars, pointed at Live::on_controller_for through a relay.
     controller_for,
     // race.time_scale_push / race.time_scale_pop: filtered by Live::on_time_scale_push / on_time_scale_pop.
@@ -33,6 +37,9 @@ enum class Hook {
     // career.humans.ai_team_filter_site: the lea that loads BuildAITeamList's filter, pointed at a relay to
     // Live::on_ai_team_filter, with `target` the game's filter.
     ai_team_filter,
+    // race.gate.stage_proceed: the weekend stage proceed (RaceWeekendManager_StageProceed, the pre-session Continue's
+    // path); Live::on_stage_proceed says whether it runs now, and a held proceed is replayed by Live's replay.
+    stage_proceed,
     // race.ai_setup: the AI strategist's setup, where it picks its per-track tables by track id; Live::on_ai_setup_track
     // names the id it sees.
     ai_setup,
@@ -48,9 +55,19 @@ public:
     virtual bool write(uintptr_t at, const void *in, size_t n) = 0;
     // Calls the game's function at `fn` with up to three integer arguments, on this thread; false when it faulted.
     virtual bool call(uintptr_t fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t *ret) = 0;
+    // The same with a fourth integer argument.
+    virtual bool call4(uintptr_t fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t *ret) = 0;
+    // A game function that takes a pointer and a float (xmm1), as RaceGUIEvents' SetPlaybackRate does.
+    virtual bool call_float(uintptr_t fn, uintptr_t a, float x, uintptr_t *ret) = 0;
+    // A game function whose third argument is a float (xmm2) and fourth an integer (r9), as FuelLoadChange.
+    virtual bool call_float3(uintptr_t fn, uintptr_t a, uintptr_t b, float x, uintptr_t d, uintptr_t *ret) = 0;
+    // A game function of six integer arguments, the last two on the stack, as PitStopRequested.
+    virtual bool call6(uintptr_t fn, const std::array<uintptr_t, 6> &args, uintptr_t *ret) = 0;
     // The save handler's CRITICAL_SECTION at `cs`: TryEnterCriticalSection, LeaveCriticalSection.
     virtual bool try_lock(uintptr_t cs) = 0;
     virtual void unlock(uintptr_t cs) = 0;
+    // The calling thread's id (GetCurrentThreadId), to compare with the thread a game object says owns it.
+    virtual uint32_t thread_id() = 0;
     // Puts a hook in at `at` (a function, or for controller_for and ai_team_filter the instruction's site with
     // `target` the function it reaches); "" once it is in, else why not.
     virtual std::string hook(Hook which, uintptr_t at, uintptr_t target, bool thunk) = 0;

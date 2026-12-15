@@ -245,7 +245,11 @@ pub struct Console {
 
 const TITLE: &str = "Swofty Launcher: Console";
 
-pub fn open(store: Store, shell: WeakEntity<Shell>, cx: &mut App) -> Option<AnyWindowHandle> {
+pub fn open(
+    store: Store,
+    shell: WeakEntity<Shell>,
+    cx: &mut App,
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<Console>)>> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
@@ -260,9 +264,9 @@ pub fn open(store: Store, shell: WeakEntity<Shell>, cx: &mut App) -> Option<AnyW
         }),
         ..TitleBar::window_options()
     };
-    gpui_kit::open_window(options, cx, |_, cx| cx.new(|cx| Console::new(store, shell, cx)))
-        .ok()
-        .map(|(window, _)| window)
+    gpui_kit::open_window(options, cx, move |_, cx| {
+        cx.new(|cx| Console::new(store, shell, cx))
+    })
 }
 
 impl Console {

@@ -61,18 +61,9 @@ fn main() {
             }),
             ..TitleBar::window_options()
         };
-        let (main, _) = gpui_kit::open_window(options, cx, |window, cx| {
+        app::open_primary_window(options, cx, move |window, cx| {
             cx.new(|cx| Launcher::new(prepared, discord_presence, window, cx))
-        })
-        .expect("failed to open window");
-        app_log::step("window opened");
-        cx.on_window_closed(move |cx, id| {
-            if id == main.window_id() {
-                cx.quit();
-            }
-        })
-        .detach();
-        cx.activate(true);
+        });
     });
     presence.shutdown(discord_worker);
 }
@@ -94,7 +85,7 @@ impl Launcher {
             this.update_in(cx, |this, window, cx| {
                 let shell = cx.new(|cx| shell::Shell::new(prepared, discord_presence, window, cx));
                 shell.update(cx, |s, cx| {
-                    s.restore_console(cx);
+                    s.restore_console(window, cx);
                     s.run_startup(window, cx);
                     s.show_data_move_result(window, cx);
                     s.finish_data_move_delete(window, cx);

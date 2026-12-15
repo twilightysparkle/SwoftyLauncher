@@ -187,6 +187,8 @@ impl Inputs {
             }
         }
         let mut fitted = Tracks::fit(run, &mut planner, &mut built, std16)?;
+        // A track.add addon can request a broadcast without registering any records.
+        runtime.assets.early_stage |= setup.loader.is_some() && super::broadcast::requested(&fitted.videos);
         let mods: Vec<SessionMod> = planner
             .take_items()
             .into_iter()
@@ -208,7 +210,7 @@ impl Inputs {
             })
             .collect();
         fitted.take_slots(&planner, setup.exe_dir.as_deref(), setup.loader.is_some())?;
-        fitted.hash(&mut hash)?;
+        fitted.hash(&mut hash, &game.dir)?;
         let resolve = |rel: &str| run.original(rel);
         let addon_dir = |id: &str| run.addon_dir(id);
         let handling::Read {

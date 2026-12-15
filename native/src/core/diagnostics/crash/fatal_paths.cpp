@@ -1,6 +1,7 @@
 #include "core/diagnostics/crash/fatal_paths.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -48,6 +49,23 @@ void clean(char *s)
     for (; *s; s++)
         if (*s == '\r' || *s == '\n' || *s == '\t')
             *s = ' ';
+}
+
+// Paired room logs show this warning seconds before an exit with no fatal stack.
+static void log_first_small_block_exhaustion()
+{
+    static std::atomic_flag logged{};
+    if (logged.test_and_set(std::memory_order_relaxed))
+        return;
+
+    void *frames[16]{};
+    const USHORT count = RtlCaptureStackBackTrace(1, 16, frames, nullptr);
+    cl("[crash] first GLOBAL_SMALL_ALLOCS exhaustion: allocation stack (%u frames)", unsigned(count));
+    for (USHORT i = 0; i < count; ++i) {
+        char frame[192];
+        where_into(frame, sizeof frame, reinterpret_cast<uintptr_t>(frames[i]), false);
+        cl("[crash]   allocation #%u %s", unsigned(i), frame);
+    }
 }
 
 void on_heap_error(int code, const char *msg, bool is_fatal, void *heap)
@@ -115,8 +133,11 @@ void on_heap_error(int code, const char *msg, bool is_fatal, void *heap)
                              .c_str()
                        : "stats unavailable");
     }
-    if (!is_fatal)
+    if (!is_fatal) {
+        if (code == 0xe && strstr(h.msg, "pool=GLOBAL_SMALL_ALLOCS"))
+            log_first_small_block_exhaustion();
         return;
+    }
     alignas(16) CONTEXT ctx;
     RtlCaptureContext(&ctx);
     std::string why = fmt("fatal Ne heap error 0x%x in heap '%s': %s", code, h.name, h.msg);

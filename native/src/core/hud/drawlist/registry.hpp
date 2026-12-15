@@ -65,6 +65,8 @@ public:
         int at = find_image(id);
         if (at >= 0)
             return at;
+        if (images_.size() >= TEXTURE_SLOTS - 1)
+            return -1;
         Image im;
         im.id = id;
         images_.push_back(std::move(im));
@@ -74,6 +76,8 @@ public:
     int set_image(const std::string &id, uint32_t width, uint32_t height, std::vector<uint8_t> rgba)
     {
         int at = intern_image(id);
+        if (at < 0)
+            return at;
         Image &im = images_[size_t(at)];
         im.width = width;
         im.height = height;
@@ -107,6 +111,8 @@ public:
     int add_page(const std::string &id, uint32_t width, uint32_t height)
     {
         int at = set_image(id, width, height, std::vector<uint8_t>(size_t(width) * height, 0));
+        if (at < 0)
+            return at;
         images_[size_t(at)].channels = 1;
         images_[size_t(at)].keep = true;
         return at;

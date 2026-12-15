@@ -9,7 +9,6 @@ use semver::VersionReq;
 use super::downloads::*;
 use super::install::*;
 use super::manifest::*;
-use super::walk::*;
 use super::*;
 use crate::addons::builtin::CORE_ID;
 use crate::catalog::{Addon, Stage, Version};

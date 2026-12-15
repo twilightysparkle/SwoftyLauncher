@@ -214,15 +214,20 @@ impl Launch for Play {
         play::tidy(root)
     }
 
+    fn fix_stuck_career(&self, root: &Path, game_dir: &Path) -> Option<String> {
+        seasons::start::release_newest(root, &saves::folder_for(Some(game_dir))?)
+    }
+
     fn careers_at_risk(&self, root: &Path) -> Vec<crate::games::CareerAtRisk> {
         play::careers_at_risk(root)
     }
 
     fn career_unloadable(&self, root: &Path, game_dir: &Path) -> Option<crate::games::UnloadableCareer> {
-        if !native::own_ids_unavailable(game_dir) {
-            return None;
-        }
-        tracks::careers::unloadable(root, &saves::folder_for(Some(game_dir))?)
+        tracks::careers::unloadable(
+            root,
+            &saves::folder_for(Some(game_dir))?,
+            native::own_ids_unavailable(game_dir),
+        )
     }
 
     fn needs_steam_copy(&self, root: &Path, game_dir: &Path) -> Vec<String> {
@@ -278,6 +283,10 @@ impl Launch for Play {
 
     fn put_back(&self, root: &Path, risk: &crate::games::CareerAtRisk) -> Result<()> {
         tracks::careers::put_back(root, &risk.save, &risk.races)
+    }
+
+    fn stale_look(&self, root: &Path, game_dir: &Path) -> Option<String> {
+        play::stale_look(root, game_dir)
     }
 
     fn waits_for_exit(&self, root: &Path) -> bool {

@@ -1,6 +1,7 @@
 // Host unit test of swofty_std.dll's portable core (native/f1m/core): statuses, arm.json and session.json, the build
 // gate, the row resolver, the capability table and its call checks, the game-thread queue, the WebSocket codec, the
-// conflict check, a whole core start, and the plugin ABI tables over it.
+// conflict check, a whole core start, the core methods over a real bridge (local_command, serve and emit), and the plugin
+// ABI tables over it.
 #include <cstring>
 #include <string>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "ws.hpp"
 
 #include "check.hpp"
+#include "ws_client.hpp"
 
 using check::expect;
 using check::has;
@@ -149,7 +151,7 @@ static void builds()
     expect(epic && epic->section_count == 2 && !std::strcmp(epic->sections[0].from, ".udata") &&
                !std::strcmp(epic->sections[0].to, ".srdata"),
            "its section names map onto the analysed ones");
-    expect(known_build_names() == "Epic 1.10.0, Steam 1.11.0", "the log names the known builds");
+    expect(known_build_names() == "Epic 1.10.0, Epic 1.11.0, Steam 1.11.0", "the log names the known builds");
 }
 
 static void build_rows()
@@ -608,6 +610,9 @@ static void core_start()
         expect(dropped == 1 && c.unserve("text").code == Code::refused && c.unserve("swofty.mp").ok(),
                "a plugin's services drop when it unloads");
         expect(c.emit("x", "{}").code == Code::unavailable, "with the bridge off an event is unavailable: bridge");
+        a = {};
+        c.dispatch({8, "swofty.mp", "", "serve", "{\"name\":\"swofty.mp2\",\"nonce\":\"" + NONCE + "\"}"}, catcher(a));
+        expect(a.status.code == Code::refused && has(a.status.reason, "bridge connection"), "serve is for a bridge connection");
         c.stop();
         f1m::log().close();
     }
@@ -657,6 +662,95 @@ static void core_start()
     }
 }
 
+static void relay()
+{
+    using namespace f1m;
+    using ws_client::json;
+    Game g(STEAM);
+    check::write(g.env.native_dir / "arm.json",
+                 arm_json("[\"race.control\"]", "{\"swofty.mp\": [\"race.control\"], \"swofty.hud\": [\"race.read\"]}"));
+    check::write(g.env.native_dir / "session.json", grant_json(NOW - 5, NOW + 3600, "[\"race.control\"]"));
+    uint16_t first = ws_client::base_port();
+    expect(first != 0, "free loopback ports for the core's bridge");
+    g.env.bridge = true;
+    g.env.first_port = first;
+    g.env.last_port = static_cast<uint16_t>(first + 2);
+    Core c;
+    c.start(g.env);
+    expect(c.port() == first, "the core's bridge listens");
+    ws_client::Client page, module;
+    expect(page.open(first) && module.open(first), "a page and the launcher's module connect");
+    auto call = [](ws_client::Client &to, int id, const std::string &addon, const std::string &cap, const std::string &method,
+                   const std::string &args) {
+        to.text("{\"id\": " + std::to_string(id) + ", \"addon\": \"" + addon + "\", \"capability\": \"" + cap +
+                "\", \"method\": \"" + method + "\", \"args\": " + args + "}");
+        return json(to.message());
+    };
+
+    auto a = call(page, 2, "swofty.mp", "", "local_command", "{\"car\": 1, \"command\": \"pace\", \"args\": {\"value\": 2}}");
+    expect(a["status"].as_string() == "unavailable" && a["reason"].as_string() == "ue.guobjectarray",
+           "local_command is a core method that answers race.control's status");
+    a = call(module, 1, "", "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"wrong\"}");
+    expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "nonce"), "serve needs the session's nonce");
+    a = call(module, 2, "", "", "serve", "{\"name\": \"race.mp\", \"nonce\": \"" + NONCE + "\"}");
+    expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "the core's"),
+           "a service can't take a name whose events would pass for the core's");
+    a = call(module, 3, "", "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"" + NONCE + "\"}");
+    expect(a["status"].as_string() == "ok" && a["result"]["name"].as_string() == "swofty.mp", "the module serves swofty.mp");
+    a = call(page, 3, "swofty.mp", "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"" + NONCE + "\"}");
+    expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "served already"), "a name is served once");
+    int user = 1;
+    expect(c.serve("swofty.mp", serve_echo, &user).code == Code::refused, "a plugin can't take a name a connection serves");
+
+    page.text("{\"id\": 4, \"addon\": \"swofty.hud\", \"capability\": \"plugin:swofty.mp\", \"method\": \"ready\", \"args\": "
+              "{\"ready\": true}}");
+    auto fwd = json(module.message());
+    expect(fwd["call"]["addon"].as_string() == "swofty.hud" && fwd["call"]["method"].as_string() == "ready" &&
+               fwd["call"]["args"]["ready"].as_bool(),
+           "a page's call to plugin:swofty.mp goes to the module");
+    module.text("{\"reply\": " + std::to_string(fwd["call"]["id"].as_int()) + ", \"status\": \"ok\", \"result\": {\"live\": 1}}");
+    a = json(page.message());
+    expect(a["id"].as_int() == 4 && a["status"].as_string() == "ok" && a["result"]["live"].as_int() == 1,
+           "the module's reply answers the page's call");
+
+    a = call(module, 4, "", "", "emit", "{\"event\": \"state\", \"data\": {\"n\": 1}}");
+    expect(a["status"].as_string() == "ok", "the module emits");
+    a = json(page.message());
+    expect(a["event"].as_string() == "swofty.mp.state" && a["data"]["n"].as_int() == 1,
+           "its event reaches the page under the served name");
+    c.emit("probe", "1");
+    expect(json(module.message())["event"].as_string() == "probe" && json(page.message())["event"].as_string() == "probe",
+           "the module does not get its own event back");
+    a = call(module, 5, "", "", "emit", "{\"event\": \"\"}");
+    expect(a["status"].as_string() == "refused", "an event needs a name");
+    a = call(module, 6, "", "", "emit", "{\"name\": \"other.svc\", \"event\": \"x\"}");
+    expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "does not serve other.svc"),
+           "a connection emits only under a name it serves");
+    a = call(page, 5, "swofty.mp", "", "emit", "{\"event\": \"state\"}");
+    expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "serves a name"),
+           "a connection that serves nothing can't emit");
+
+    page.text(
+        "{\"id\": 6, \"addon\": \"swofty.hud\", \"capability\": \"plugin:swofty.mp\", \"method\": \"state\", \"args\": null}");
+    expect(json(module.message())["call"]["method"].as_string() == "state", "a second call waits on the module");
+    net::close(module.h);
+    module.h = net::INVALID;
+    a = json(page.message());
+    expect(a["id"].as_int() == 6 && a["status"].as_string() == "unavailable" &&
+               has(a["reason"].as_string(), "swofty.mp closed its connection"),
+           "the module closing answers what waited on it");
+    auto log_path = g.env.saved_dir / "Swofty" / "native.log";
+    expect(check::wait_for([&] { return has(check::read(log_path), "plugin:swofty.mp is no longer served"); }),
+           "its name is no longer served once it closes");
+    a = call(page, 7, "swofty.hud", "plugin:swofty.mp", "state", "null");
+    expect(a["status"].as_string() == "unavailable" && has(a["reason"].as_string(), "no plugin serves swofty.mp"),
+           "then a call to it is unavailable");
+    expect(has(check::read(log_path), "bridge: connection ") && has(check::read(log_path), " serves plugin:swofty.mp"),
+           "the log says which connection served the name");
+    c.stop();
+    f1m::log().close();
+}
+
 static void abi_tables()
 {
     using namespace f1m;
@@ -685,6 +779,8 @@ static void abi_tables()
     expect(race->puppet_begin().code == SWOFTY_F1M_UNAVAILABLE, "race.puppet answers its status before the grant");
     expect(career->import_live(nullptr, 0, SWOFTY_F1M_IMPORT_LIVE, nullptr, nullptr).code == SWOFTY_F1M_UNAVAILABLE,
            "an unarmed career.live is unavailable");
+    expect(career->version == SWOFTY_F1M_CAREER_VERSION && career->flow_advance(nullptr, nullptr).code == SWOFTY_F1M_UNAVAILABLE,
+           "the career table has flow_advance (version 3), unavailable while career.flow is not armed");
     s = game->post([](void *) {}, nullptr);
     expect(s.code == SWOFTY_F1M_UNAVAILABLE && !std::strcmp(s.reason, "ue.guobjectarray"),
            "post answers the game capability's reason while the engine tick is not hooked");
@@ -715,6 +811,7 @@ int main()
     websocket();
     conflicts();
     core_start();
+    relay();
     abi_tables();
     return check::done("f1m core");
 }

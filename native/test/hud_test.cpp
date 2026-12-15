@@ -601,6 +601,16 @@ static void test_image_registry()
           "set_image keeps the slot and bumps the generation");
     reg.set_image("logo", 2, 1, std::vector<uint8_t>(8, 0));
     CHECK(reg.image(0)->generation == 2, "reloading an id bumps it again so the renderer uploads it");
+
+    constexpr auto capacity = hud::drawlist::TEXTURE_SLOTS - 1;
+    for (uint32_t i = 2; i < capacity; ++i)
+        CHECK(reg.set_image("badge" + std::to_string(i), 1, 1, std::vector<uint8_t>(4, 255)) == int(i),
+              "the renderer and registry accept the same image slots");
+    CHECK(reg.set_image("overflow", 1, 1, std::vector<uint8_t>(4, 255)) < 0 && reg.image_count() == capacity,
+          "an image past the cap leaves no registry entry");
+    CHECK(reg.add_page("font overflow", 1, 1) < 0 && reg.image_count() == capacity, "font pages also respect the shared cap");
+    CHECK(reg.set_image("logo", 1, 1, std::vector<uint8_t>(4, 255)) == first && reg.image(0)->generation == 3,
+          "reloading an existing image still works at capacity");
 }
 
 static void test_image_decode()

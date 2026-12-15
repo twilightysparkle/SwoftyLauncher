@@ -5,7 +5,7 @@ use base64::engine::general_purpose::STANDARD;
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
 
-use super::host::{ADDON_ID, answer, install, set_bridge};
+use super::host::{ADDON_ID, FILES, answer, install, set_bridge};
 use super::{
     AddonAt, Here, Link, Listed, ListedCareer, Live, Look, MissingAddon, OpenSeat, Refusal, Room, RoomAddons,
     RoomCareer, START_GRACE, SUMMARY_MAX, Standing, edit_summary, get_room_addons, missing_room_addons,
@@ -651,4 +651,27 @@ fn a_second_play_without_the_session_end_still_goes_back_to_the_players_own_prof
         crate::games::store::profiles::DEFAULT_PROFILE,
         "a deleted own profile falls back to the default one"
     );
+}
+
+#[test]
+fn every_addon_script_is_installed() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer");
+    let scripts: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".js"))
+        .collect();
+    assert!(
+        scripts.len() > 1,
+        "the addon's scripts are read from {}",
+        dir.display()
+    );
+    for name in scripts {
+        let installed = format!("ui/swofty/addons/swofty.f1m-multiplayer/{name}");
+        assert!(
+            FILES.iter().any(|(rel, _)| *rel == installed),
+            "{name} is in the addon folder but not in host.rs FILES, so the game would never install it"
+        );
+    }
 }

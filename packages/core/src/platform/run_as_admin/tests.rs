@@ -456,6 +456,20 @@ fn cache_game(tag: &str) -> PathBuf {
 }
 
 #[test]
+fn the_broadcast_cache_is_only_opened_for_a_build_with_a_race_script() {
+    let game = cache_game("broadcast");
+    let cache = game.join("swofty/cache/broadcast");
+    let open = || open_core_caches_with(&game, |_| Ok(false), || true, |_| Ok(()));
+    assert_eq!(open().len(), CORE_CACHES.len());
+    assert!(!cache.exists());
+    std::fs::create_dir_all(game.join("swofty/registry")).unwrap();
+    std::fs::write(game.join("swofty/registry/track-intros.json"), "{}").unwrap();
+    assert_eq!(open().len(), CORE_CACHES.len() + 1);
+    assert!(cache.is_dir());
+    std::fs::remove_dir_all(game).unwrap();
+}
+
+#[test]
 fn opens_every_core_cache_the_unelevated_game_cannot_create_files_in() {
     let game = cache_game("closed");
     let granted = std::cell::RefCell::new(Vec::new());

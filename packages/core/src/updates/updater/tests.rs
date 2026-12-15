@@ -2,7 +2,6 @@ use std::sync::Mutex;
 
 use semver::{Version, VersionReq};
 
-use super::apply::*;
 use super::catalog::*;
 use super::plan::*;
 use super::probe::*;

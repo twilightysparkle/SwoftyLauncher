@@ -1,4 +1,5 @@
 #include "core/apply/tracks/boot.hpp"
+#include "core/apply/tracks/broadcast.hpp"
 #include "core/apply/tracks/box.hpp"
 
 #include "core/apply/applier.hpp"
@@ -6,6 +7,7 @@
 #include "core/apply/ids.hpp"
 #include "core/apply/content/gvdb.hpp"
 
+#include "core/registry/older.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <swofty/mixin.hpp>
@@ -36,6 +38,7 @@ struct State {
     bool loaded = false, ok = false, skipped = false, seeded = false, booted = false;
     Scan scan;
     OlderFile older;
+    Value intros;
     std::unique_ptr<Plan> plan;
     std::vector<std::string> lines;
 };
@@ -44,6 +47,31 @@ State &state()
 {
     static State s;
     return s;
+}
+
+void install_broadcast(const Base &tracks, const Value &plan, Report &report)
+{
+    if (!plan.is_object())
+        return;
+    auto race = race_broadcast(tracks, plan);
+    for (auto &line : race.lines)
+        report.lines.push_back(line);
+    if (!race.count) {
+        report.lines.push_back("no race intro matched an active track; keeping the game's broadcast");
+        return;
+    }
+    // Keep a single generated file. Only this process' route makes it visible as game/eca.xml.
+    const std::string rel = "cache/broadcast/track-intros.xml";
+    CreateDirectoryW(runtime::under_swofty("cache").c_str(), nullptr);
+    CreateDirectoryW(runtime::under_swofty("cache/broadcast").c_str(), nullptr);
+    std::string why;
+    if (!runtime::write_file(runtime::under_swofty(rel), race.xml))
+        why = "cannot write " + rel;
+    else if (runtime::file_route("game/eca.xml", &rel, "track broadcasts", why, true)) {
+        report.lines.push_back("race broadcast: " + std::to_string(race.count) + " circuit intro group(s) active");
+        return;
+    }
+    report.lines.push_back("race broadcast unchanged: " + why);
 }
 
 std::string today()
@@ -110,6 +138,14 @@ void load(State &s, registry::Store &st)
     });
     Db db(reader(s));
     s.scan = scan(db, builtin_tables());
+    if (auto text = runtime::read_file(runtime::under_swofty(BROADCAST_PLAN), size_t(16) << 20); !text.empty()) {
+        for (auto &file : runtime::sdk()["overlay_files"].a)
+            if (file["path"].str() == "game/eca.xml") {
+                s.lines.push_back("race broadcast unchanged: an addon supplies game/eca.xml");
+                return;
+            }
+        s.intros = swofty::json::parse(text);
+    }
 }
 
 void ensure(registry::Store &st)
@@ -242,8 +278,8 @@ public:
         if (!s.ok || s.plan)
             return s.plan ? s.plan->fresh : 0;
         Db db(reader(s));
-        s.plan =
-            std::make_unique<Plan>(lower_records(st, db, builtin_tables(), s.scan, s.older.tracks, {}, ui_lists_of, video_of));
+        s.plan = std::make_unique<Plan>(
+            lower_records(st, db, builtin_tables(), s.scan, s.older.tracks, {}, ui_lists_of, video_of, s.intros));
         std::size_t variants = declare_data_variants(st, *s.plan);
         if (variants)
             swofty::log("[tracks] %zu data block(s) of record tracks declared as variants of their bases' blocks", variants);
@@ -269,7 +305,17 @@ public:
             ids::store().define_pool("track", track_pool(s.scan.used, s.older.tracks));
             ids::store().set_live("track", records);
             Db db(reader(s));
-            p = lower_records(st, db, builtin_tables(), s.scan, s.older.tracks, pool_ids(s), ui_lists_of, video_of);
+            p = lower_records(st, db, builtin_tables(), s.scan, s.older.tracks, pool_ids(s), ui_lists_of, video_of, s.intros);
+            for (auto &[key, text] : p.literals) {
+                const SwoftyLang *lang = runtime::lang_table();
+                if (lang && lang->override_set("*", key.c_str(), text.c_str()) == SWOFTY_ASSET_OK)
+                    continue;
+                // The language table may still be starting. Use the same
+                // deferred lang.string layer as the content appliers.
+                if (registry::older::string_layer(runtime::older_store(), "swofty.core", key,
+                                                  Value::object({{"*", Value(text)}})) != SWOFTY_ASSET_OK)
+                    report.lines.push_back("race broadcast: could not register " + key);
+            }
             std::size_t staged = 0;
             for (auto &w : db.writes()) {
                 const char *type = tag_name(w.tag);
@@ -296,6 +342,8 @@ public:
         }
         std::vector<std::string> venues = st.list("track.venue", "");
         Base b = make_base(s.scan, s.older.tracks, p, venues, [&st](const std::string &v) { return venue_track(st, v); });
+        install_broadcast(b, s.intros, report);
+        s.intros = Value{};
         std::size_t older = 0, record = 0;
         for (auto &t : b.tracks) {
             older += t.kind == Kind::older;

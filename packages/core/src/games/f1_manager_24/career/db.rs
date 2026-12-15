@@ -368,7 +368,7 @@ impl Db {
             .conn
             .prepare(&format!("SELECT * FROM {} WHERE rowid = ?1", quote(table)))
             .map_err(sql)?;
-        let names: Vec<String> = stmt.column_names().into_iter().map(str::to_owned).collect();
+        let names: Vec<String> = stmt.column_names().map(str::to_owned).collect();
         stmt.query_row([rowid], |r| {
             (0..names.len())
                 .map(|i| r.get_ref(i).map(|v| (names[i].clone(), Cell::of(v))))

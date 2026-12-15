@@ -59,11 +59,25 @@ pub(crate) fn wordmark(width: f32) -> Div {
             include_bytes!("../../assets/wordmark.png").to_vec(),
         ))
     });
+    wordmark_image(width, MARK.clone())
+}
+
+pub(crate) fn wordmark_on_light(width: f32) -> Div {
+    static MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
+        Arc::new(Image::from_bytes(
+            ImageFormat::Png,
+            include_bytes!("../../assets/wordmark-dark-text.png").to_vec(),
+        ))
+    });
+    wordmark_image(width, MARK.clone())
+}
+
+fn wordmark_image(width: f32, image: Arc<Image>) -> Div {
     div()
         .w(px(width))
         .h(px(width * 238. / 440.))
         .flex_shrink_0()
-        .child(img(MARK.clone()).size_full())
+        .child(img(image).size_full())
 }
 
 pub(crate) fn game_art(w: f32, h: f32) -> Div {

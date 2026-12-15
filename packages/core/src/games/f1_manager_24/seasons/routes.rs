@@ -1,4 +1,4 @@
-//! The launcher's career routes, `<bridge>/career/{start,of,pending}`, which the in-game std calls while a career of
+//! The launcher's career routes, `<bridge>/career/{start,of,pending,discard}`, which the in-game std calls while a career of
 //! a season type is made and loaded.
 
 use std::path::{Path, PathBuf};
@@ -23,6 +23,10 @@ pub struct Pending {
     pub slot: Option<Value>,
     #[serde(default)]
     pub stage: Option<String>,
+    #[serde(default)]
+    pub why: Option<String>,
+    #[serde(default)]
+    pub since: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -40,6 +44,40 @@ pub struct Career {
 
 fn failure(status: u16, why: impl ToString) -> (u16, Value) {
     (status, json!({ "ok": false, "error": why.to_string() }))
+}
+
+fn failure_with(status: u16, code: &str, why: impl ToString, picked: Option<&Picked>) -> (u16, Value) {
+    let mut body = json!({ "ok": false, "code": code, "error": why.to_string() });
+    if let Some(p) = picked {
+        body["slot"] = json!(p.slot);
+        body["mtime"] = json!(p.mtime);
+    }
+    (status, body)
+}
+
+enum Refused {
+    Stale(Picked),
+    Failed(Option<Picked>, String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picked {
+    pub slot: String,
+    pub mtime: i64,
+}
+
+fn mtime_of(path: &Path) -> i64 {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+fn stem_of(path: &Path) -> String {
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn query_value(query: &str, name: &str) -> Option<String> {
@@ -173,7 +211,11 @@ impl Career {
                     "the body isn't {\"career\", \"team\", \"slot\", \"stage\"} JSON",
                 ),
             },
-            ("start" | "of" | "pending", _) => failure(405, "the career routes answer GET and POST"),
+            ("discard", "POST") => self.discard(body),
+            ("release", "POST") => self.release(body),
+            ("start" | "of" | "pending" | "discard" | "release", _) => {
+                failure(405, "the career routes answer GET and POST")
+            }
             _ => return None,
         })
     }
@@ -200,41 +242,141 @@ impl Career {
         }
     }
 
+    fn discard(&self, body: &[u8]) -> (u16, Value) {
+        #[derive(Deserialize)]
+        struct Ask {
+            #[serde(default)]
+            slot: Option<Value>,
+        }
+        let Ok(ask) = serde_json::from_slice::<Ask>(body) else {
+            return failure(400, "the body isn't {\"slot\"} JSON");
+        };
+        let removed = || -> Result<(String, PathBuf), String> {
+            let path = self.slot(ask.slot.as_ref())?;
+            let save = saves::read(&path).map_err(|e| e.to_string())?;
+            let of = start::career_of(&save).map_err(|e| e.to_string())?;
+            if of.career != "stock" {
+                return Err(format!(
+                    "{} is a {} career, only a stock save is removed here",
+                    path.display(),
+                    of.career
+                ));
+            }
+            let backup = saves::backup(&self.root, &path).map_err(|e| e.to_string())?;
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+            let name = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            Ok((name, backup))
+        };
+        match removed() {
+            Ok((slot, backup)) => (200, json!({ "ok": true, "slot": slot, "backup": backup })),
+            Err(e) => failure(500, e),
+        }
+    }
+
     fn start(&self, body: &[u8]) -> (u16, Value) {
         #[derive(Deserialize)]
         struct Ask {
             career: String,
             #[serde(default)]
             slot: Option<Value>,
+            #[serde(default)]
+            since: Option<i64>,
         }
         let Ok(ask) = serde_json::from_slice::<Ask>(body) else {
-            return failure(400, "the body isn't {\"career\", \"slot\"} JSON");
+            return failure(400, "the body isn't {\"career\", \"slot\", \"since\"} JSON");
         };
-        let run = || self.start_slot(&ask.career, ask.slot.as_ref());
-        match run() {
-            Ok((slot, s)) => (
+        match self.start_picked(&ask.career, ask.slot.as_ref(), ask.since) {
+            Ok((picked, s)) => (
                 200,
-                json!({ "ok": true, "career": s.career, "slot": slot, "year": s.year, "day": s.day, "races": s.races }),
+                json!({
+                    "ok": true, "career": s.career, "slot": picked.slot, "mtime": picked.mtime,
+                    "picked": ask.slot.as_ref().is_none_or(Value::is_null),
+                    "year": s.year, "day": s.day, "races": s.races,
+                }),
+            ),
+            Err(Refused::Stale(picked)) => failure_with(
+                400,
+                "slot_older_than_request",
+                format!(
+                    "{} was last written at {}, before the request's since {}: it isn't the career just made, so nothing was changed",
+                    picked.slot,
+                    picked.mtime,
+                    ask.since.unwrap_or_default()
+                ),
+                Some(&picked),
+            ),
+            Err(Refused::Failed(picked, e)) => failure_with(500, "start_failed", e, picked.as_ref()),
+        }
+    }
+
+    fn release(&self, body: &[u8]) -> (u16, Value) {
+        #[derive(Deserialize)]
+        struct Ask {
+            #[serde(default)]
+            slot: Option<Value>,
+        }
+        let Ok(ask) = serde_json::from_slice::<Ask>(body) else {
+            return failure(400, "the body isn't {\"slot\"} JSON");
+        };
+        match self.release_slot(ask.slot.as_ref()) {
+            Ok((slot, r)) => (
+                200,
+                json!({ "ok": true, "slot": slot, "changed": r.changed, "backup": r.backup }),
             ),
             Err(e) => failure(500, e),
         }
     }
 
-    pub fn start_slot(&self, career: &str, slot: Option<&Value>) -> Result<(String, start::Started), String> {
-        let built = build::saved(&Store::new(&self.root).dir.join(BUILD_DIR))
-            .ok_or("the launcher has no build with career types yet")?;
-        let db = built
-            .careers
-            .iter()
-            .find(|c| c.id == career || c.key == career)
-            .ok_or_else(|| format!("no career type {career}"))?;
+    pub fn release_slot(&self, slot: Option<&Value>) -> Result<(String, start::Released), String> {
         let path = self.slot(slot)?;
-        let volta = self.volta().map_err(|e| e.to_string())?;
-        let started = start::start(&self.root, &path, &db.path, &volta).map_err(|e| e.to_string())?;
+        let released = start::release(&self.root, &path, false).map_err(|e| e.to_string())?;
         let slot = path
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        Ok((slot, started))
+        Ok((slot, released))
+    }
+
+    pub fn start_slot(&self, career: &str, slot: Option<&Value>) -> Result<(String, start::Started), String> {
+        self.start_picked(career, slot, None)
+            .map(|(picked, started)| (picked.slot, started))
+            .map_err(|e| match e {
+                Refused::Stale(p) => format!("{} is older than the request", p.slot),
+                Refused::Failed(_, e) => e,
+            })
+    }
+
+    fn start_picked(
+        &self,
+        career: &str,
+        slot: Option<&Value>,
+        since: Option<i64>,
+    ) -> Result<(Picked, start::Started), Refused> {
+        let fail = |picked: Option<&Picked>, e: String| Refused::Failed(picked.cloned(), e);
+        let built = build::saved(&Store::new(&self.root).dir.join(BUILD_DIR))
+            .ok_or_else(|| fail(None, "the launcher has no build with career types yet".into()))?;
+        let db = built
+            .careers
+            .iter()
+            .find(|c| c.id == career || c.key == career)
+            .ok_or_else(|| fail(None, format!("no career type {career}")))?;
+        let path = self.slot(slot).map_err(|e| fail(None, e))?;
+        let picked = Picked {
+            slot: stem_of(&path),
+            mtime: mtime_of(&path),
+        };
+        if since.is_some_and(|since| picked.mtime < since) {
+            return Err(Refused::Stale(picked));
+        }
+        if let Some(started) = start::already(&path, &[&db.id, &db.key]) {
+            return Ok((picked, started));
+        }
+        let volta = self.volta().map_err(|e| fail(Some(&picked), e.to_string()))?;
+        let started = start::start(&self.root, &path, &db.path, &volta)
+            .map_err(|e| fail(Some(&picked), e.to_string()))?;
+        Ok((picked, started))
     }
 }

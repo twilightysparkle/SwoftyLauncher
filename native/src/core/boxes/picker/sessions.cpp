@@ -25,7 +25,7 @@ void note_list(const std::string &name)
     swofty_core::hooks::update_facts([&](swofty_core::hooks::Facts &f) { f.entrant_list = name; });
 }
 
-void note_setup_mode(uintptr_t ctx)
+std::string note_setup_mode(uintptr_t ctx)
 {
     uintptr_t holder = 0, setup = 0, gsm = 0, gsm_holder = 0, gsm_name = 0;
     std::string name;
@@ -34,6 +34,7 @@ void note_setup_mode(uintptr_t ctx)
         !mem::read(gsm_holder + 0x10, gsm_name) || !mem::c_string(gsm_name, name, 64))
         name.clear();
     swofty_core::hooks::update_facts([&](swofty_core::hooks::Facts &f) { f.game_setup_mode = name; });
+    return name;
 }
 
 constinit SessionLines lines;
@@ -291,6 +292,19 @@ void set_unlisted(const std::string &list)
     unlisted.list = list;
 }
 
+void session_rev_lights(const LoadSeen &seen, const runtime::tt_loaded::Loaded &loaded)
+{
+    namespace tl = runtime::tt_loaded;
+    auto action = tl::rev_lights_at_load(loaded, seen.setup_mode, logic::HOST);
+    if (action == tl::RevLights::keep || !seen.ctx)
+        return;
+    std::lock_guard<std::mutex> g(hold.lock);
+    if (action == tl::RevLights::restore)
+        box_rules.rev_lights.put_back();
+    else
+        apply_rev_lights(reinterpret_cast<void *>(seen.ctx), loaded.box.c_str());
+}
+
 // Makes the box of the loaded list the active content when it is not, in a Time Trial, in a Grand Prix
 // (follow_grand_prix: a Continue presses no box) and in another mode's session (a LAN session's box comes from the
 // host): tt_loaded_logic.hpp. Runs without held_lock, like a press, before the session load's own appliers read the
@@ -306,7 +320,8 @@ void follow_grand_prix(const LoadSeen &seen)
         for (const auto &box : picker.boxes)
             lists.push_back({box.entrant_list, box.time_trial});
     }
-    tl::Loaded loaded = tl::loaded_box(lists, seen.list, {}, logic::HOST, VIRTUAL_HOST, seen.virtual_label);
+    tl::Loaded loaded = tl::loaded_box(lists, seen.list, seen.setup_mode, logic::HOST, VIRTUAL_HOST, seen.virtual_label);
+    session_rev_lights(seen, loaded);
     auto &scheduler = swofty_core::apply::scheduler();
     std::string package = loaded.kind == tl::Kind::box ? scheduler.find_package(loaded.box) : std::string();
     tl::Follow f = tl::follow_grand_prix(loaded, package, scheduler.active(), seen.what);
@@ -331,6 +346,7 @@ void follow_loaded_list(const LoadSeen &seen)
             lists.push_back({box.entrant_list, box.time_trial});
     }
     tl::Loaded loaded = tl::loaded_box(lists, seen.list, seen.setup_mode, logic::HOST, VIRTUAL_HOST, seen.virtual_label);
+    session_rev_lights(seen, loaded);
     auto &scheduler = swofty_core::apply::scheduler();
     std::string package =
         loaded.kind == tl::Kind::box || loaded.kind == tl::Kind::stock ? scheduler.find_package(loaded.box) : std::string();
@@ -366,7 +382,7 @@ void session_load_held(LoadSeen &seen)
     if (!slot || !mem::read(slot, mgr) || !mgr || !mem::read(mgr + offsetof(swofty::game::GameManager, mode_context), ctx) ||
         !ctx)
         return;
-    note_setup_mode(ctx);
+    seen.setup_mode = note_setup_mode(ctx);
     if (!time_trial(reinterpret_cast<void *>(ctx))) {
         CareerSession career = career_session(ctx, seen.room_set);
         leave_front_end(ctx, career.kept, seen.room_set);
@@ -383,13 +399,10 @@ void session_load_held(LoadSeen &seen)
     seen.ctx = ctx;
     seen.pressed = picker.last_press;
     seen.virtual_label = filled.label;
-    uintptr_t holder = 0, gsm = 0, gsm_holder = 0, gsm_name = 0, entrant_setup = 0, list = 0;
+    uintptr_t holder = 0, entrant_setup = 0, list = 0;
     if (!mem::read(ctx + MODE_SETUP, holder) || !holder || !mem::read(holder + SETUP_MODES, setup) || !setup)
         return;
-    std::string setup_mode = "?";
-    if (mem::read(setup + SETUP_GAME_SETUP_MODE, gsm) && gsm && mem::read(gsm + SETUP_MODE_NAME, gsm_holder) && gsm_holder &&
-        mem::read(gsm_holder + 0x10, gsm_name))
-        mem::c_string(gsm_name, setup_mode, 64);
+    const std::string setup_mode = seen.setup_mode.empty() ? "?" : seen.setup_mode;
     if (!mem::read(setup + SETUP_ENTRANT_SETUP, entrant_setup) || !entrant_setup || !mem::read(setup + SELECTED_LIST, list))
         return;
     std::vector<void *> ptrs;

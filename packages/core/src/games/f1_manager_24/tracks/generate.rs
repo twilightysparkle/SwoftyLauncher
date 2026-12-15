@@ -20,6 +20,11 @@ const SPACING: f64 = 20.0;
 const SNAP: f64 = 2.0;
 /// The pit lane mapping counts the pit lane beside the track while it is this close to the line, in metres.
 const BESIDE: f64 = 14.0;
+/// A step of the pit lane mapping this far along the lap, in metres, in one metre of pit lane is the pit lane
+/// running straight across a stretch of the lap, not driving beside it.
+const SHORTCUT: f64 = 30.0;
+/// The most lap, in metres, a metre of pit lane is spread over when a shortcut is smoothed out.
+const SHORTCUT_SLOPE: f64 = 4.0;
 /// A bend tighter than this radius, in metres, is a corner.
 const CORNER: f64 = 250.0;
 /// A corner faster than this, in km/h, is taken flat out.
@@ -730,6 +735,7 @@ pub fn previous_edges(nodes: &mut [Node], edges: &[Edge], t: usize, last_race: u
 /// beside it. A draft mapping that already reaches the exit copy is the base's own and stays as it is.
 fn mapping(draft: &Draft, line: &Line, pos: &[[f64; 3]], t: usize, p: usize) -> Vec<PitMapping> {
     let mut out = draft.pit_lane_mapping.clone();
+    let kept = out.len();
     let (mut s, mut near) = match out.last() {
         Some(m) => (
             line.arc(idx(m.pit_node), m.pit_distance as f64, false) + 1.0,
@@ -745,7 +751,34 @@ fn mapping(draft: &Draft, line: &Line, pos: &[[f64; 3]], t: usize, p: usize) -> 
         out.push(pit_point(pos, line, t, p, s, &mut near));
         s += 1.0;
     }
+    spread_shortcuts(&mut out, kept, line);
     out
+}
+
+/// Where a pit lane runs straight across a loop of the lap, the lap point nearest it jumps from one side of the loop
+/// to the other between two entries a metre apart. The stretch of pit lane before such a step takes the lap points
+/// between its start and the step at an even pace instead, at most [`SHORTCUT_SLOPE`] metres of lap to the metre
+/// where it can. Entries before `kept` are the base's and stay as they are.
+fn spread_shortcuts(map: &mut [PitMapping], kept: usize, line: &Line) {
+    let arcs: Vec<f64> = map
+        .iter()
+        .map(|m| line.arc(idx(m.track_node), m.track_distance as f64, false))
+        .collect();
+    let first = kept.saturating_sub(1);
+    for i in first + 1..map.len() {
+        let step = (arcs[i] - arcs[i - 1]).rem_euclid(line.lap);
+        if step <= SHORTCUT || step > line.lap / 2.0 {
+            continue;
+        }
+        let n = ((step / SHORTCUT_SLOPE).ceil() as usize).min(i - first);
+        let from = arcs[i - n];
+        let span = (arcs[i] - from).rem_euclid(line.lap);
+        for k in 1..n {
+            let (node, distance) = line.at_arc(from + span * k as f64 / n as f64);
+            map[i - n + k].track_node = node as i32;
+            map[i - n + k].track_distance = distance as f32;
+        }
+    }
 }
 
 /// Where a pit lane mapping must run to: a metre past the last pit node, counted in whole metres from the entry

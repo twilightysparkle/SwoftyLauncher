@@ -84,15 +84,18 @@ public:
     Status unserve(const std::string &name);
     // Drops every service whose function `owned` claims (a plugin's, as the core unloads it).
     size_t unserve_where(const std::function<bool(void *fn)> &owned);
-    // Events to plugins, and to the bridge's clients. A plugin's callback runs on the thread that emits (the game
-    // thread for the game's events).
-    Status emit(std::string_view event, std::string_view json);
+    // Events to plugins, and to the bridge's clients but `except`. A plugin's callback runs on the thread that emits
+    // (the game thread for the game's events).
+    Status emit(std::string_view event, std::string_view json, uint64_t except = 0);
     uint32_t subscribe(const std::string &event, SwoftyF1mEventFn fn, void *user);
     bool unsubscribe(uint32_t token);
 
 private:
     // A capability method that passed its checks, on Live.
     void run(const Call &call, Reply reply);
+    // The core methods (capability ""): hello, capabilities, local_command, serve, emit.
+    void core_method(const Call &call, Reply reply);
+    void closed(uint64_t conn);
 
     Env env_;
     std::string sha_;
@@ -106,6 +109,8 @@ private:
     std::unique_ptr<Bridge> bridge_;
     std::mutex serve_m_;
     std::map<std::string, std::pair<SwoftyF1mServeFn, void *>> served_;
+    // Names bridge connections serve, and the connection.
+    std::map<std::string, uint64_t> relayed_;
     struct Subscriber {
         std::string event;
         SwoftyF1mEventFn fn;

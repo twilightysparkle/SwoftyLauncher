@@ -2,7 +2,7 @@
 // std.tracks, each a thin wrapper of std.native.call(capability, method, args) with the core's method names
 // (STD-native.md). They resolve to the call's result and reject with an Error carrying `status` and `reason` when the
 // core answers anything but ok.
-define(["require", "exports", "./tracks"], function (require, exports, tracks) {
+define(["require", "exports", "./tracks", "./gate"], function (require, exports, tracks, gate) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
 
@@ -73,7 +73,10 @@ define(["require", "exports", "./tracks"], function (require, exports, tracks) {
         out.noPauseLayers = (layers) => call("race.control", "no_pause_layers", (layers || []).map(Number));
         out.onLocalCommand = (fn) => native.on("race.local_command", fn);
         out.puppet = Object.freeze({
-            begin: () => call("race.puppet", "begin", null),
+            begin: () => call("race.puppet", "begin", null).then((result) => {
+                gate.drop("race.puppet begin");
+                return result;
+            }),
             end: () => call("race.puppet", "end", null),
             apply: (frame, poses) => call("race.puppet", "apply", { frame, poses: poses || null }),
             incidents: (on) => call("race.puppet", "incidents", { on: !!on }),

@@ -114,8 +114,11 @@ typedef struct SwoftyF1mGame {
    flow_close_blockers: clears the known stall causes through the game's own paths.
    Version 2 (career.humans, session grant):
    set_human_teams: [team_id, ...] the game's AI stops managing, from the next career load.
-   human_teams: the team ids in effect now, as JSON into json (cap bytes); *len gets the length it needs. */
-#define SWOFTY_F1M_CAREER_VERSION 2
+   human_teams: the team ids in effect now, as JSON into json (cap bytes); *len gets the length it needs.
+   Version 3 (career.flow):
+   flow_advance: runs days as the player's Continue does, until the game stops by itself; done gets
+   {day, stopped_by} (SWOFTY_F1M_EVENT_ADVANCED), stopped_by "game" or "blocker". */
+#define SWOFTY_F1M_CAREER_VERSION 3
 typedef struct SwoftyF1mCareer {
     uint32_t size;
     uint32_t version;
@@ -129,6 +132,7 @@ typedef struct SwoftyF1mCareer {
     SwoftyF1mStatus (*flow_close_blockers)(SwoftyF1mDoneFn done, void *user);
     SwoftyF1mStatus (*set_human_teams)(const char *json);
     SwoftyF1mStatus (*human_teams)(char *json, size_t cap, size_t *len);
+    SwoftyF1mStatus (*flow_advance)(SwoftyF1mDoneFn done, void *user);
 } SwoftyF1mCareer;
 
 /* The race (race.read, race.control and race.puppet). Table version 1. JSON in and out, in the shapes of
@@ -136,7 +140,8 @@ typedef struct SwoftyF1mCareer {
    frame: one race.read snapshot into json (cap bytes); *len gets the length it needs.
    set_controllers: { "<car index>": "player" | "ai" | "remote" }, applied as the sim sets up its cars at each
    session load (a call during a running session applies from the next session).
-   command: a team order to any car through the game's own handlers, queued.
+   command: a team order to any car through the game's own handlers, queued; car -1 for a session-wide command
+   (playback_rate, args {"value": rate}).
    no_pause_layers: [layers] whose modal screens stop pausing the sim while set.
    puppet_*: race.puppet; every one needs the session grant. set_controllers and command need it for race.control. */
 #define SWOFTY_F1M_RACE_VERSION 1

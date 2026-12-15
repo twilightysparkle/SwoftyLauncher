@@ -290,11 +290,12 @@ typedef struct SwoftyLiveSession {
     uint8_t mfd_panel;             // the panel open on the player's MFD, 0xff closed (SWOFTY_LIVE_SHAVE_MFD)
     uint8_t camera;                // SWOFTY_LIVE_CAMERA_*: the camera the game shows (SWOFTY_LIVE_SHAVE_CAMERA)
     uint8_t suggested_gear;        // the gear the game suggests, 1 to 8, 0 none (SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR)
-    uint8_t pad3[3];
+    uint8_t practice_target_valid;    // 1 while the timed practice target has a valid delta
+    int16_t practice_target_delta_ms; // player elapsed time minus programme target in ms
 } SwoftyLiveSession;
 ```
 
-The fields from `time_left_s` on take what was `reserved[8]`, and `suggested_gear` with `pad3` the last word; `SwoftyLiveSession` keeps its 440 bytes. `safety_car` reads 3 (formation) while the formation lap runs, from the UDP Session packet, where memory reads none.
+The fields from `time_left_s` on take what was `reserved[8]`, and the suggested gear and practice target fields take the last word; `SwoftyLiveSession` keeps its 440 bytes. `safety_car` reads 3 (formation) while the formation lap runs, from the UDP Session packet, where memory reads none.
 
 ```cpp
 if (auto laps = live::total_laps(*s))
@@ -361,6 +362,8 @@ is sheltered. The call returns unavailable outside a live session and whenever n
 The game's MFD sits in the bottom right of the screen, and its tallest pages (an addon page with many rows) reach up to the middle of the screen. An overlay drawn in that corner moves or hides while `live::mfd_open(*s)` is true, so the MFD stays readable. `mfd_panel` is the value the game sends as `m_mfdPanelIndex` in its UDP telemetry. The core reads it from the game's MFD system where the MFD panel group reads ([When a group reads](#when-a-group-reads)), so it does not need the game's UDP output, and from the UDP packet where that group is off; the bit is clear only when neither source has it. In a race 0 is the car setup page, 1 pits, 2 damage, 3 engine, 4 temperatures, and the pages after those (addon pages among them) count on from 5.
 
 `suggested_gear` is the value the game sends as `m_suggestedGear` in the same packet, read from the game's suggested gear object and the player's gearbox assist where the suggested gear group reads, else from the packet: the gear its suggested gear HUD shows the player, 1 to 8, and 0 between the track's suggestion zones. The game suggests a gear only with the gearbox assist on Manual and Suggested Gear, so with any other gearbox assist the value stays 0 while the bit is set. Draw a suggested gear only while `live::suggested_gear(*s)` has a value.
+
+The `SWOFTY_LIVE_SHAVE_PRACTICE_TARGET` bit is set while the stock Qualifying Pace HUD supplies the player's timed practice target. Check `practice_target_valid` before displaying `practice_target_delta_ms`. Positive values are behind target, and zero is a valid delta. The value comes from the stock HUD on Steam build 26566308. The bit clears when the programme stops providing updates.
 
 The watched car follows the spectator director only while the spectator HUD is up. The safety car cinematic and the winner sequence also switch the director on, and those do not count. A red flag is reported when the game's red flag system says so, or when every marshal zone reads red; the game's own byte stayed 0 through a red flag in a race, so the zones are the second witness. The safety car value is 0 while a red flag is out, because the game's byte also reads 1 then.
 

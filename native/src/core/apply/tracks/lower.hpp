@@ -440,6 +440,29 @@ inline std::string natural_group(const std::string &code, std::string_view f)
     return "asset_groups/environment_package/tracks/" + code + "/" + rel + ".assetgroup";
 }
 
+// Menu, grid and intro all use the same TrackNames. The game expects
+// language keys here, even for an acronym or a literal supplied by an addon.
+struct BroadcastNames {
+    std::string title, gp, city, acronym, previous;
+};
+
+inline void point_names(Db &db, const Key &row, const BroadcastNames &names)
+{
+    if (names.title.empty())
+        return;
+    db.set_text(field(row, "title"), names.title);
+    db.set_text(field(row, "circuit"), names.title);
+    if (!names.acronym.empty())
+        db.set_text(field(row, "acronym_name"), names.acronym);
+    if (!names.city.empty()) {
+        db.set_text(field(row, "city_name"), names.city);
+        db.set_text(field(row, "city_name_short"), names.city);
+    }
+    for (const char *name : {"gp_long_name", "gp_long_name_multiline", "gp_short_name"})
+        db.set_text(field(row, name), names.gp);
+    db.set_text(field(row, "gp_long_name_multiline_previous"), names.previous.empty() ? names.gp : names.previous);
+}
+
 struct Request {
     std::string id, code, from, slot;
     int64_t stat_id = -1;
@@ -447,6 +470,7 @@ struct Request {
     std::vector<std::string> ui_lists;
     std::vector<std::string> sprint;
     std::string video;
+    std::function<BroadcastNames(const std::string &)> names;
 };
 
 struct Lowered {
@@ -623,6 +647,8 @@ inline Lowered lower_track(Db &db, const Tables &t, const Request &req)
     }
     if (auto s = db.int_of(field(*track_row, "statId").h))
         out.stat_id = *s;
+    if (req.names)
+        point_names(db, *track_row, req.names({}));
     if (req.route) {
         std::string why = route_resource(db, t, *track_row, code, out.lines);
         if (!why.empty()) {
@@ -677,6 +703,10 @@ inline Lowered lower_track(Db &db, const Tables &t, const Request &req)
         }
         clone_row(db, t.track_data.schema, *src, *dst);
         relabel(db, *dst, t.track_data.labels, code);
+        // The game inherits the parent data set's names when this set has
+        // no TrackNameData block (e.g. f2_2025 inherits f2).
+        if (req.names && db.count(sub_count(*dst, "TrackNameData").h).value_or(0))
+            point_names(db, row(sub_table(*dst, "TrackNameData"), 0), req.names(set_label));
         if (dst->h != src->h) {
             bool sprint = std::find(req.sprint.begin(), req.sprint.end(), set_label) != req.sprint.end();
             if (set_weekend_format(db, *dst, sprint ? std::string("sprint") : own.value_or("default")) && sprint)
@@ -742,7 +772,7 @@ inline Lowered lower_track(Db &db, const Tables &t, const Request &req)
         if (auto was = point_video(db, *track_row, req.video))
             out.lines.push_back(code + ": circuit intro " + req.video + " (the track row's TrackVideo was " + *was + ")");
         else
-            out.warnings.push_back("video " + req.video + ": " + code + " has no TrackVideo row, so it plays its base's intro");
+            out.warnings.push_back("video " + req.video + ": " + code + " has no TrackVideo row to update");
     }
     if (!req.ui_lists.empty()) {
         std::size_t pointed = point_textures(db, texture_keys(db, t, *track_row, data_rows), code, req.ui_lists);

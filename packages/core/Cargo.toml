@@ -18,6 +18,7 @@ memchr = "2"
 png.workspace = true
 rars.workspace = true
 regex.workspace = true
+roxmltree = "0.21"
 rusqlite.workspace = true
 rustls.workspace = true
 semver.workspace = true

@@ -1,7 +1,7 @@
 use crate::shell::notices::{Notification, Notify};
 use gpui_kit::*;
 use std::collections::BTreeSet;
-use swofty_core::session::{Config, LaunchMode, SocialPopups};
+use swofty_core::session::{Appearance, Config, LaunchMode, SocialPopups};
 
 use super::Shell;
 use swofty_i18n::trf;
@@ -88,6 +88,21 @@ impl Shell {
                 crate::app::app_log::action("save profile").failed(&e);
                 window.notify(Notification::error(e.to_string()), cx);
             }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_appearance(
+        &mut self,
+        appearance: Appearance,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut config = self.store.config();
+        config.appearance = appearance;
+        match self.store.save_config(&config) {
+            Ok(()) => crate::ui::theme::follow(appearance, window.appearance(), cx),
+            Err(e) => window.notify(Notification::error(e.to_string()), cx),
         }
         cx.notify();
     }

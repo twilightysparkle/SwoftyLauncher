@@ -1,6 +1,7 @@
 #include "bridge.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <set>
 
 #include <swofty/json.hpp>
@@ -31,6 +32,14 @@ std::string http(int code, const char *status, std::string_view type, std::strin
     r += "\r\nContent-Length: " + std::to_string(body.size()) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
     r += body;
     return r;
+}
+
+std::optional<Code> code_from(std::string_view name)
+{
+    for (Code c : {Code::ok, Code::unavailable, Code::busy, Code::refused, Code::failed})
+        if (name == code_name(c))
+            return c;
+    return std::nullopt;
 }
 
 std::string refusal(std::string_view why)
@@ -80,18 +89,69 @@ void Bridge::stop()
         net::close(c->h);
     conns_.clear();
     connections_ = 0;
+    sweep_relays();
     if (refused_pages_ > 1)
         log().line("bridge: refused %zu requests from web pages in this session", refused_pages_.load());
     net::close(listener_);
     listener_ = net::INVALID;
 }
 
-void Bridge::emit(std::string_view event, std::string_view data_json)
+void Bridge::emit(std::string_view event, std::string_view data_json, uint64_t except)
 {
     std::string msg = "{\"event\":" + swofty::json::dump(swofty::json::Value(std::string(event))) +
                       ",\"data\":" + (data_json.empty() ? std::string("null") : std::string(data_json)) + "}";
     std::lock_guard<std::mutex> lock(out_m_);
-    outbox_.push_back({0, false, 0, std::move(msg)});
+    outbox_.push_back({0, false, 0, std::move(msg), except});
+}
+
+void Bridge::forward(uint64_t conn, const Call &call, Reply reply)
+{
+    int64_t id = 0;
+    std::string service = call.capability.rfind("plugin:", 0) == 0 ? call.capability.substr(7) : call.capability;
+    {
+        std::lock_guard<std::mutex> lock(relay_m_);
+        id = next_relay_++;
+        relays_[id] = {conn, std::move(service), std::move(reply), std::chrono::steady_clock::now()};
+    }
+    swofty::json::Error err;
+    swofty::json::Object o;
+    o["id"] = id;
+    o["addon"] = call.addon;
+    o["method"] = call.method;
+    o["args"] = swofty::json::parse(call.args, &err);
+    swofty::json::Object wrap;
+    wrap["call"] = std::move(o);
+    std::string msg = swofty::json::dump(swofty::json::Value(std::move(wrap)));
+    std::lock_guard<std::mutex> lock(out_m_);
+    outbox_.push_back({conn, false, 0, std::move(msg)});
+}
+
+void Bridge::sweep_relays()
+{
+    std::vector<std::pair<Reply, Status>> ended;
+    auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> lock(relay_m_);
+        for (auto it = relays_.begin(); it != relays_.end();) {
+            Relay &r = it->second;
+            bool open = std::any_of(conns_.begin(), conns_.end(), [&](const std::unique_ptr<Conn> &c) {
+                return c->id == r.conn && c->ws && !c->dead && !c->closing;
+            });
+            if (!open)
+                ended.emplace_back(std::move(r.reply),
+                                   Status::unavailable(r.service + " closed its connection before it answered"));
+            else if (now - r.at > std::chrono::milliseconds(RELAY_TIMEOUT_MS))
+                ended.emplace_back(std::move(r.reply), Status::failed(r.service + " did not answer in " +
+                                                                      std::to_string(RELAY_TIMEOUT_MS / 1000) + " s"));
+            else {
+                ++it;
+                continue;
+            }
+            it = relays_.erase(it);
+        }
+    }
+    for (auto &[reply, s] : ended)
+        reply(s, {});
 }
 
 void Bridge::answer(uint64_t conn, int64_t call, bool has_id, const Status &s, const std::string &result)
@@ -254,8 +314,29 @@ void Bridge::message(Conn &c, const std::string &text)
         answer(c.id, 0, false, Status::refused("not a call: the message is not a JSON object"), {});
         return;
     }
-    if (!doc["id"].is_int()) {
+    if (!doc["id"].is_int() && !doc.contains("reply")) {
         answer(c.id, 0, false, Status::refused("not a call: it has no integer id"), {});
+        return;
+    }
+    if (const auto *rid = doc.find("reply")) {
+        Reply r;
+        if (rid->is_int()) {
+            std::lock_guard<std::mutex> lock(relay_m_);
+            auto it = relays_.find(rid->as_int());
+            if (it != relays_.end() && it->second.conn == c.id) {
+                r = std::move(it->second.reply);
+                relays_.erase(it);
+            }
+        }
+        if (!r) {
+            answer(c.id, 0, false, Status::refused("not a reply: no call of this connection waits on that reply id"), {});
+            return;
+        }
+        Status s = Status::failed("the service answered an unknown status");
+        if (auto code = code_from(doc["status"].as_string()))
+            s = {*code, *code == Code::ok ? std::string() : std::string(doc["reason"].as_string())};
+        const auto *result = doc.find("result");
+        r(s, result && !result->is_null() ? swofty::json::dump(*result) : std::string());
         return;
     }
     int64_t id = doc["id"].as_int();
@@ -269,6 +350,7 @@ void Bridge::message(Conn &c, const std::string &text)
     }
     Call call;
     call.id = id;
+    call.conn = c.id;
     call.addon = std::string(doc["addon"].as_string());
     call.capability = std::string(doc["capability"].as_string());
     call.method = std::string(doc["method"].as_string());
@@ -336,7 +418,7 @@ void Bridge::run()
         }
         for (auto &o : out) {
             for (auto &c : conns_) {
-                if (!c->ws || (o.conn && c->id != o.conn))
+                if (!c->ws || (o.conn && c->id != o.conn) || (o.except && c->id == o.except))
                     continue;
                 if (o.answers)
                     c->in_flight.erase(o.call);
@@ -349,13 +431,21 @@ void Bridge::run()
                 flush(*c);
             else if (c->closing && c->out.empty())
                 c->dead = true;
-        auto gone = std::remove_if(conns_.begin(), conns_.end(), [](const std::unique_ptr<Conn> &c) {
-            if (c->dead)
+        std::vector<uint64_t> closed;
+        auto gone = std::remove_if(conns_.begin(), conns_.end(), [&](const std::unique_ptr<Conn> &c) {
+            if (c->dead) {
                 net::close(c->h);
+                if (c->ws)
+                    closed.push_back(c->id);
+            }
             return c->dead;
         });
         conns_.erase(gone, conns_.end());
         connections_ = conns_.size();
+        if (closed_)
+            for (uint64_t id : closed)
+                closed_(id);
+        sweep_relays();
     }
 }
 

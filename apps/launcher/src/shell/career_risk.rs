@@ -212,10 +212,15 @@ impl Shell {
             return;
         };
         let root = self.store.root.clone();
+        let copy = self.games.side().and_then(|s| s.copy().map(|c| c.dir.clone()));
         cx.spawn_in(window, async move |this, cx| {
-            let done = cx
+            let (done, unloadable) = cx
                 .background_executor()
-                .spawn(async move { launch.restore_career_aside(&root, &aside) })
+                .spawn(async move {
+                    let done = launch.restore_career_aside(&root, &aside);
+                    let unloadable = copy.and_then(|dir| launch.career_unloadable(&root, &dir));
+                    (done, unloadable)
+                })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 match done {
@@ -232,6 +237,9 @@ impl Shell {
                     }
                 }
                 this.reload_side(cx);
+                if let Some(side) = this.games.side_mut() {
+                    side.unloadable = unloadable;
+                }
             })
             .ok();
         })

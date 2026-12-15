@@ -1,7 +1,6 @@
 use crate::ui::scale::px;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::*;
 use serde_json::Value;
 use swofty_core::view::{Cell, Field, Pill, Table, Tone};
 

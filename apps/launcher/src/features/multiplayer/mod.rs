@@ -1,10 +1,13 @@
+mod access_page;
 mod actions;
 mod career;
 mod career_dialog;
 mod career_edits;
 mod career_set;
 mod coop;
+mod deal_cards;
 mod fix;
+mod live_room;
 mod manager;
 mod manager_born;
 mod manager_page;
@@ -12,6 +15,8 @@ mod manager_preview;
 mod manager_shown;
 #[cfg(test)]
 mod manager_tests;
+mod manager_tools;
+mod manager_trade;
 mod model;
 mod page;
 mod preview;
@@ -28,6 +33,9 @@ mod tests;
 mod tracker;
 #[cfg(test)]
 mod tracker_tests;
+mod trade_dialog;
+#[cfg(test)]
+mod trade_dialog_tests;
 
 pub(crate) use career_set::kind_name;
 pub(crate) use manager::{ManagerRooms, before_start, session_over};

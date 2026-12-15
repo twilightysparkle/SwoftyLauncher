@@ -1,7 +1,13 @@
 capability	method	rows	notes
-game	state	game.state.fields	game.state() reads DataStore mirrors and game state the core does not map yet.
-career.live	save_slot	career.slots	The game's own save and load into std-owned slots.
-career.live	load_slot	career.slots	The game's own save and load into std-owned slots.
-race.puppet	apply	race.read.fields	Writing a frame needs the per-car race fields mapped.
+game	state	ue.gengine,game.db.get_day,game.db.owner_thread,game.player.cache,game.player.row,game.weekend.stages,game.weekend.stage_getter,game.sim.session_state,game.save.lock,career.flow.is_advancing	game.state() reads the world's game mode through GEngine and from it the save handler, the db (its cached Player row and, on the game thread, GetDay), the game event manager, the weekend's stage and the sim's session state.
+career.live	save_slot	career.slots.save,ue.fmemory_malloc	The game's own SaveSlot on the career's SaveGameHandler (game.state's, class-checked); career.slots is the gate until re's box read-back lifts the rows to L3.
+career.live	load_slot	career.slots.load_params,career.slots.start_game,ue.fmemory_malloc,ue.fmemory_free	The game's own LoadGame path (GameStartParams_InitLoad, GameFlow_StartGame); career.slots is the gate until re's box read-back lifts the rows to L3.
+race.puppet	apply	race.read.car_actor_array,race.puppet.writes	Writing a frame onto the sim's own per-car state (FCarData is refreshed from the sim every frame, so it is not the target).
 race.puppet	incidents	race.incidents	Race control's incident generation.
 career.flow	close_blockers	career.flow.blocker_args	Closing mails and fanfares through the game's handlers needs their views' this and CloseFanfare's arguments.
+race.read	fields	race.read.car_actor_array	Each car's FCarData in the frame (ACarActor+0x490 through sim+0x99abf0).
+career.humans	handback	career.humans.ai_set_team_actions,career.humans.ai_team_process,ue.fmemory_malloc,ue.fmemory_free	Hands one decision type back to the game's AI for a human team: SetTeamActions with the manager's actions of that type, then ProcessTeamActions once; refused when an action has no score entry for the team.
+career.flow	views	career.gui.fanfares_class,career.gui.mail_class	Read only: the career GUI events manager's view map with the fanfares and inbox views found by their classes (career.flow.blocker_args read half).
+race.read	debug_read	race.read.debug	Box-only mapping read of the sim object or one car block (base64). Shipped builds keep the gate.
+race.puppet	incident_rows	race.incidents	Read the race control response rows of this game (the host's list for a member to match by index).
+race.puppet	apply_incidents	race.incidents	Write the host's incident response rows onto this game's rows (matched by index, severity and location).

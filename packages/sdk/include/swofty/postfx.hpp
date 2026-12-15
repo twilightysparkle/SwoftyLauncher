@@ -60,8 +60,8 @@ inline Result set_data(const char *addon_id, const char *pass, const void *data,
                      : Result::invalid;
 }
 
-// Opt in before entering the track. The owned final pass must use an explicit onboard view filter and
-// publish nonempty data. ok means the request was accepted; stock remains until the replacement records.
+// Opt in before entering the track. The owned final pass must use an explicit onboard view filter.
+// An accepted request suppresses the matching stock draw even when the pass skips a frame or has no data.
 // Pass false to release only this addon's request for this pass. Any eligible request suppresses the draw.
 // The core retains stock on unsupported builds and unrecognized draws.
 inline Result replace_stock_lens(const char *addon_id, const char *pass, bool enabled)
@@ -75,7 +75,7 @@ inline Result replace_stock_lens(const char *addon_id, const char *pass, bool en
     return r == 0 ? Result::ok : r == -3 ? Result::denied : r == 1 ? Result::unavailable : Result::invalid;
 }
 
-// Uses the owned pass's camera filter and replacement readiness. Target requests are independent.
+// Uses the owned pass's camera filter. Target requests are independent.
 inline Result replace_stock_effect(const char *addon_id, const char *pass, StockEffect target, bool enabled)
 {
     using Fn = int (*)(const char *, const char *, uint32_t, bool);

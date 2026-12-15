@@ -62,10 +62,14 @@ class Database(unittest.TestCase):
         targets = sites.sig_targets(sigs)
         by = {b['label']: sites.availability(b, caps, rows, loader_ids, targets) for b in builds}
         self.assertEqual(by['Steam 1.11.0']['track.slots'], '')
-        self.assertEqual(by['Steam 1.11.0']['career.humans'], 'career.humans.deadlines')
+        self.assertEqual(by['Steam 1.11.0']['career.humans'], '')
+        self.assertEqual(by['Steam 1.11.0']['career.flow'], '')
         self.assertEqual(by['Epic 1.10.0']['game'], '')
         self.assertEqual(by['Epic 1.10.0']['track.ai_base'], '')
-        self.assertEqual(by['Epic 1.10.0']['track.slots'], 'track.slots.enum_params')
+        self.assertEqual(by['Epic 1.10.0']['track.slots'], '')
+        self.assertEqual(by['Epic 1.11.0']['track.slots'], '')
+        for cap in ('career.live', 'career.humans', 'career.flow', 'race.read', 'race.control', 'race.puppet'):
+            self.assertEqual(by['Epic 1.11.0'][cap], '', cap)
 
     def test_a_build_file_must_account_for_every_row(self):
         db = tmp_db()
@@ -97,11 +101,9 @@ class Database(unittest.TestCase):
     def test_an_override_with_a_target_makes_a_row_resolve_and_feeds_the_loader(self):
         db = tmp_db()
         doc = read(db, 'epic-1.10.0.json')
-        doc['unresolvable'].pop('track.slots.enum_params')
         doc['overrides']['track.slots.enum_params'] = {'target': '0x140001000', 'expect': '01 02 03 04'}
         sigs, rows, builds, caps, methods, loader_ids = sites.load_all(db, {'epic-1.10.0.json'})
         b = next(b for b in builds if b['kb'])
-        doc['capabilities']['track.slots'] = True
         write(db, 'epic-1.10.0.json', doc)
         sigs, rows, builds, caps, methods, loader_ids = sites.load_all(db)
         loader = sites.load_loader_rows(db, builds, sigs, loader_ids)
@@ -114,6 +116,7 @@ class Database(unittest.TestCase):
         sigs, rows, builds, caps, methods, loader_ids = sites.load_all(DB)
         text = sites.render(builds, rows, caps, methods)
         self.assertIn('"Epic 1.10.0"', text)
+        self.assertIn('"Epic 1.11.0"', text)
         self.assertIn('{".udata", ".srdata"}', text)
 
 

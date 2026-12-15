@@ -4,10 +4,16 @@
 // off, the controller mapping, the time-scale filter, the race commands and frame, the career export and import
 // steps, the reflection layer over a fake name pool and object array, career.flow's hold and advance_to, and
 // career.humans' filter.
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <climits>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <swofty/json.hpp>
@@ -18,6 +24,7 @@
 #include "queue.hpp"
 #include "race.hpp"
 #include "sites.hpp"
+#include "state.hpp"
 #include "ue.hpp"
 #include "ws.hpp"
 
@@ -36,6 +43,7 @@ struct Fake final : f1m::Platform {
     std::set<f1m::Hook> fail;
     bool held_elsewhere = false;
     int locks = 0, unlocks = 0;
+    uint32_t thread = 7;
     // The memory the fake game has; anything else does not read, as a bad pointer would not under SEH.
     std::vector<std::pair<uintptr_t, size_t>> mem;
 
@@ -69,6 +77,30 @@ struct Fake final : f1m::Platform {
         *ret = it->second(a, b, c);
         return true;
     }
+    uintptr_t fourth = 0;
+    bool call4(uintptr_t fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t *ret) override
+    {
+        fourth = d;
+        return call(fn, a, b, c, ret);
+    }
+    float last_float = 0;
+    bool call_float(uintptr_t fn, uintptr_t a, float x, uintptr_t *ret) override
+    {
+        last_float = x;
+        return call(fn, a, 0, 0, ret);
+    }
+    bool call_float3(uintptr_t fn, uintptr_t a, uintptr_t b, float x, uintptr_t d, uintptr_t *ret) override
+    {
+        last_float = x;
+        fourth = d;
+        return call(fn, a, b, 0, ret);
+    }
+    std::array<uintptr_t, 6> last6{};
+    bool call6(uintptr_t fn, const std::array<uintptr_t, 6> &args, uintptr_t *ret) override
+    {
+        last6 = args;
+        return call(fn, args[0], args[1], args[2], ret);
+    }
     bool try_lock(uintptr_t) override
     {
         if (held_elsewhere)
@@ -77,6 +109,7 @@ struct Fake final : f1m::Platform {
         return true;
     }
     void unlock(uintptr_t) override { unlocks++; }
+    uint32_t thread_id() override { return thread; }
     std::string hook(f1m::Hook which, uintptr_t at, uintptr_t, bool) override
     {
         if (fail.count(which))
@@ -127,14 +160,16 @@ f1m::Arm arm_of(std::vector<std::string> caps)
 
 // The table with every signature row resolved and every pending row missing, for `arm` (every capability by
 // default); with `slots`, the loader said track.slots went in.
-f1m::CapabilityTable table(const f1m::Arm &arm = arm_all(), bool slots = false)
+f1m::CapabilityTable table(const f1m::Arm &arm = arm_all(), bool slots = false, std::string lifted = {})
 {
     f1m::TableInputs in;
     in.build = "Steam 1.11.0";
     in.arm = arm;
     if (slots)
         in.loader["track.slots"] = "ok";
-    in.row_missing = [](const std::string &row) {
+    in.row_missing = [lifted](const std::string &row) {
+        if (row == lifted)
+            return std::string();
         for (const auto &r : SWOFTY_F1M_SITE_ROWS)
             if (row == r.id)
                 return r.pattern ? std::string() : std::string("not found yet");
@@ -193,21 +228,23 @@ static void database()
     expect(capability_defs().size() == 10, "ten capabilities, with career.humans, career.looks, track.slots and track.ai_base");
     auto t = table();
     expect(t.status("game").ok() && t.status("career.live").ok() && t.status("race.read").ok() && t.status("race.control").ok() &&
-               t.status("race.puppet").ok() && t.status("career.flow").ok(),
-           "with the shipped rows resolved, every capability but career.humans is ok");
-    expect(t.status("career.humans").reason == "career.humans.deadlines",
-           "career.humans stays off until its hard-deadline checks exist");
+               t.status("race.puppet").ok() && t.status("career.flow").ok() && t.status("career.humans").ok(),
+           "with the shipped rows resolved, every capability is ok");
+    expect(t.status("career.humans").ok(), "career.humans is on with the deadline primitives (audit, handback) in");
     Arm a = arm_all();
     Grant g;
     g.capabilities = {"race.puppet", "career.live"};
     std::string mp = "swofty.mp";
-    expect(t.check_call("race.puppet", "apply", a, &mp, &g).reason == "race.read.fields",
-           "puppet.apply waits on race.read.fields");
+    expect(t.check_call("race.puppet", "apply", a, &mp, &g).reason == "race.puppet.writes",
+           "puppet.apply waits on race.puppet.writes");
+    expect(t.check_call("race.read", "fields", a, &mp, &g).ok(),
+           "the frame's fields run now that re's box read-back put the rows at L3");
     expect(t.check_call("race.puppet", "incidents", a, &mp, &g).reason == "race.incidents",
            "puppet.incidents waits on race.incidents");
     expect(t.check_call("race.puppet", "begin", a, &mp, &g).ok(), "puppet.begin with the grant may run");
-    expect(t.check_call("career.live", "save_slot", a, &mp, &g).reason == "career.slots", "save_slot waits on career.slots");
-    expect(t.check_call("game", "state", a, &mp, nullptr).reason == "game.state.fields", "game.state waits on its fields");
+    expect(t.check_call("career.live", "save_slot", a, &mp, &g).ok(),
+           "save_slot has its rows (the career.slots gate is lifted for the box-only run 2 build)");
+    expect(t.check_call("game", "state", a, &mp, nullptr).ok(), "game.state has its rows");
     expect(t.check_call("career.flow", "close_blockers", a, &mp, nullptr).reason == "career.flow.blocker_args",
            "close_blockers waits on the blockers' arguments");
     expect(t.check_call("career.flow", "advance_to", a, &mp, nullptr).ok(), "advance_to needs no grant");
@@ -324,8 +361,7 @@ static void hooks()
         bool none = true;
         for (const auto &[n, s] : t.all())
             none = none && !s.ok();
-        expect(none && !game_queue().available() && t.status("career.humans").reason == "career.humans.deadlines",
-               "without the engine tick nothing runs, and a capability that was off keeps its own reason");
+        expect(none && !game_queue().available(), "without the engine tick nothing runs");
     }
     {
         Live l;
@@ -339,7 +375,9 @@ static void hooks()
         auto t = table(arm_of({"track.slots"}), true);
         std::vector<std::string> lines;
         l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
-        expect(p.hooks.empty() && lines.empty(), "an arm of only track.slots puts no hook in the game");
+        expect(p.hooks.empty() && std::none_of(lines.begin(), lines.end(),
+                                               [](const std::string &s) { return s.find(": in") != std::string::npos; }),
+               "an arm of only track.slots puts no hook in the game");
         expect(t.status("track.slots").ok() && t.status("game").reason == NO_GAME_NEEDED,
                "track.slots keeps the loader's ok, and game is off: no capability that needs the game is armed");
         expect(!game_queue().available() && game_queue().post(nullptr).reason == NO_GAME_NEEDED,
@@ -364,6 +402,97 @@ static void hooks()
         expect(t.status("game").ok() && t.status("race.read").ok() && t.status("track.slots").ok() && game_queue().available(),
                "with race.read armed, game is ok and the queue is on");
     }
+}
+
+static void setup_args()
+{
+    using namespace f1m;
+    std::string why;
+    const Command *c = command("setup_update");
+    expect(c && c->args == CommandArgs::setup, "setup_update takes the setup args");
+    auto ok = command_params(*c, R"({"frontWingAngle": 5.5, "toe": 0.25})", &why);
+    expect(ok && ok->setup && ok->setup->values[0] && *ok->setup->values[0] == 5.5f && ok->setup->values[4] &&
+               !ok->setup->values[1] && !ok->setup->locked,
+           "the keys set the values they name and leave the rest");
+    expect(!command_params(*c, R"({"fuel": 3})", &why) && has(why, "not a setup key"), "an unknown key is refused");
+    expect(!command_params(*c, R"({"camber": 9})", &why) && has(why, "camber"), "a value outside the UI's range is refused");
+    expect(!command_params(*c, R"({"toe": "x"})", &why), "a value that is not a number is refused");
+    expect(!command_params(*c, R"({"locked": 1, "toe": 0.5})", &why) && has(why, "locked"), "locked is a boolean");
+    expect(!command_params(*c, R"({"locked": true})", &why) && has(why, "at least one"), "a setup needs a key");
+    expect(setup::block(0x1000, 0) == 0x1000 + 0xb68 && setup::block(0x1000, 5) == 0x1000 + 0xb68 + 2 * 0x4280 + 0x2120,
+           "a car's block: team (car >> 1) and seat (car & 1)");
+    std::array<uint8_t, setup::SIZE> cur{};
+    float fw = 4, rw = 12, arb = 5, cam = 3, toe = 0.5f, fuel = 80;
+    std::memcpy(cur.data() + setup::FUEL, &fuel, 4);
+    std::memcpy(cur.data() + setup::FRONT_WING, &fw, 4);
+    std::memcpy(cur.data() + setup::REAR_WING, &rw, 4);
+    std::memcpy(cur.data() + setup::ANTI_ROLL, &arb, 4);
+    std::memcpy(cur.data() + setup::CAMBER, &cam, 4);
+    std::memcpy(cur.data() + setup::TOE, &toe, 4);
+    SetupArgs front;
+    front.values[0] = 6.0f;
+    front.locked = true;
+    auto applied = apply_setup(cur, front, &why);
+    float got = 0;
+    if (applied)
+        std::memcpy(&got, applied->data() + setup::FRONT_WING, 4);
+    expect(applied && got == 6.0f, "a locked car may change its front wing");
+    SetupArgs rear;
+    rear.values[1] = 13.0f;
+    rear.locked = true;
+    expect(!apply_setup(cur, rear, &why) && has(why, "parc ferme"), "a locked car may not change its rear wing");
+    rear.agree_break = true;
+    expect(apply_setup(cur, rear, &why).has_value(), "agreeing to break parc ferme lets the rear wing change");
+    SetupArgs same;
+    same.values[1] = 12.0f;
+    same.locked = true;
+    expect(apply_setup(cur, same, &why).has_value(), "a value that stays the same is no change while locked");
+    SetupArgs open;
+    open.values[3] = 3.25f;
+    auto opened = apply_setup(cur, open, &why);
+    float cam2 = 0;
+    if (opened)
+        std::memcpy(&cam2, opened->data() + setup::CAMBER, 4);
+    expect(opened && cam2 == 3.25f, "an open car sets the camber");
+}
+
+static void stage_gate()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    Fake p;
+    Live l;
+    auto t = table();
+    l.start(&p, rows, t, nullptr, [](const std::string &) {});
+    expect(p.hooked(Hook::stage_proceed), "the stage proceed hook goes in (race.gate)");
+    std::vector<uint8_t> wk(0x3000, 0);
+    p.allow(wk.data(), wk.size());
+    auto w = reinterpret_cast<uintptr_t>(wk.data());
+    int replays = 0;
+    l.set_stage_replay([&](uintptr_t at) {
+        if (at == w)
+            replays++;
+    });
+    auto done = [](const Status &, std::string) {};
+    wk[stage::INNER_STEP] = stage::PRE_STAGE_UI;
+    expect(l.on_stage_proceed(w), "a proceed runs while the gate is not armed");
+    wk[stage::INNER_STEP] = 3;
+    expect(l.gate_arm(true, done).ok() && l.on_stage_proceed(w), "armed, a proceed outside pre-session runs untouched");
+    wk[stage::INNER_STEP] = stage::PRE_STAGE_UI;
+    expect(!l.on_stage_proceed(w), "armed, the pre-session proceed is held");
+    expect(!l.on_stage_proceed(w) && replays == 0, "a second proceed while held is deferred, not run");
+    game_queue().drain();
+    expect(l.gate_release(false, "test", [&](const Status &st, std::string) { expect(st.ok(), "release answers"); }).ok(),
+           "release is queued");
+    game_queue().drain();
+    expect(replays == 1, "a release replays the held proceed exactly once");
+    expect(l.on_stage_proceed(w) == false, "after release, the next pre-session proceed is held again while armed");
+    expect(l.gate_arm(false, done).ok(), "disarm is accepted");
+    game_queue().drain();
+    expect(replays == 2, "disarming a held gate replays the proceed");
+    wk[stage::INNER_STEP] = stage::PRE_STAGE_UI;
+    expect(l.on_stage_proceed(w), "disarmed, the pre-session proceed runs");
+    expect(replays == 2, "nothing is replayed without a hold");
 }
 
 static void controllers()
@@ -421,6 +550,7 @@ static void race()
     Live l;
     Events ev;
     auto rows = all_rows();
+    rows.erase("race.cmd.args");
     auto t = table();
     l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
     std::vector<uint8_t> sim(0xa04600, 0), session(0x5d610, 0);
@@ -451,9 +581,8 @@ static void race()
     auto f = swofty::json::parse(json, &err);
     expect(err.ok() && f["car_count"].as_int() == 4 && f["player_team"].as_int() == 1 && f["cars"][2]["team"].as_int() == 1 &&
                f["cars"][2]["control"].as_string() == "player" && f["cars"][0]["control"].as_string() == "ai" &&
-               f["cars"][2]["driver_commands"]["pace"].as_int() == 4 &&
-               f["unavailable"]["fields"].as_string() == "race.read.fields",
-           "the frame has the session, each car's team, control and driver commands, and says what it lacks");
+               f["cars"][2]["driver_commands"]["pace"].as_int() == 4 && !f["unavailable"].contains("fields"),
+           "the frame has the session, each car's team, control and driver commands, and no longer lacks fields");
 
     std::vector<std::vector<uintptr_t>> calls;
     auto record = [&](const char *row) {
@@ -462,7 +591,9 @@ static void race()
             return uintptr_t(0);
         };
     };
-    for (const char *r : {"race.cmd.pace", "race.cmd.pit_release", "race.sim.retire", "race.cmd.retire"})
+    for (const char *r : {"race.cmd.pace", "race.cmd.pit_release", "race.sim.retire", "race.cmd.retire", "race.cmd.tyre_select",
+                          "race.cmd.setup_submit", "race.cmd.set_playback_rate", "race.cmd.pit_request", "race.cmd.fuel_load",
+                          "race.cmd.quali_replace_part"})
         record(r);
     Answer a;
     expect(l.command(1, "pace", "{\"value\": 2}", a.done()).ok() && !a.called, "a command is queued");
@@ -502,8 +633,71 @@ static void race()
     l.command(1, "pit_release", "null", a.done());
     l.on_engine_tick();
     expect(a.status.ok(), "pit release runs when neither is on");
-    expect(l.command(1, "tyre_select", "{}", a.done()).reason == "race.cmd.args", "a command with unmapped args is unavailable");
-    expect(l.command(1, "radio", "{}", a.done()).reason == "race.cmd.radio_args", "the radio answer waits on its args");
+    expect(l.command(1, "setup_update", "{}", a.done()).reason == "race.cmd.args", "a command with unmapped args is unavailable");
+    a = {};
+    l.command(2, "tyre_select", "{\"value\": 4}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 2, 4},
+           "tyre_select passes the car and the tyre set, as SelectedTyreChanged(carID, tyreID)");
+    expect(l.command(2, "tyre_select", "null", a.done()).code == Code::refused, "tyre_select needs a tyre set");
+    a = {};
+    l.command(1, "setup_submit", "{\"value\": 9}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 1, 0},
+           "setup_submit passes only the car, as SubmitActiveSessionSetup(carID)");
+    a = {};
+    l.command(2, "pit_request", "{\"tyre\": 3, \"penalty\": true}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && p.last6 == std::array<uintptr_t, 6>{handlers, 2, 1, 3, 0, 1},
+           "pit_request passes (car, change_tyres, tyre, change_parts, serve_penalty), as PitStopRequested");
+    a = {};
+    l.command(2, "pit_request", "{\"parts\": true}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && p.last6 == std::array<uintptr_t, 6>{handlers, 2, 0, 0, 1, 0},
+           "a pit stop for parts alone keeps the tyres");
+    expect(l.command(2, "pit_request", "{}", a.done()).code == Code::refused &&
+               l.command(2, "pit_request", "{\"tyre\": 300}", a.done()).code == Code::refused &&
+               l.command(2, "pit_request", "[1]", a.done()).code == Code::refused,
+           "a pit stop with nothing to do, a tyre set out of range or args that are not an object is refused");
+    a = {};
+    l.command(1, "fuel_load", "{\"fuel\": 42.5, \"laps\": 12}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 1, 0} && p.last_float == 42.5f && p.fourth == 12,
+           "fuel_load passes the fuel as a float (xmm2) and the laps (r9), as FuelLoadChange(carID, fuelLoad, laps)");
+    expect(l.command(1, "fuel_load", "{\"laps\": 3}", a.done()).code == Code::refused &&
+               l.command(1, "fuel_load", "{\"fuel\": 250}", a.done()).code == Code::refused &&
+               l.command(1, "fuel_load", "{\"fuel\": 20, \"laps\": -1}", a.done()).code == Code::refused,
+           "fuel_load needs 0..200 kg and 0..1000 laps");
+    a = {};
+    l.command(0, "quali_replace_part", "{\"part\": 5}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 0, 5} && p.fourth == 1,
+           "quali_replace_part passes (car, part, toggled), replacing unless told not to");
+    a = {};
+    l.command(0, "quali_replace_part", "{\"part\": 5, \"replace\": false}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && p.fourth == 0, "quali_replace_part with replace false takes the part off the list");
+    expect(l.command(0, "quali_replace_part", "{}", a.done()).code == Code::refused, "quali_replace_part needs a part");
+    a = {};
+    expect(l.command(NO_CAR, "playback_rate", "{\"value\": 4}", a.done()).ok(), "playback_rate with car null is queued");
+    l.on_engine_tick();
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 0, 0} && p.last_float == 4.0f &&
+               has(a.result, "\"rate\":4") && has(a.result, "\"puppeted\":false"),
+           "playback_rate calls the game's SetPlaybackRate(this, rate) with the rate as a float");
+    expect(l.command(1, "playback_rate", "{\"value\": 4}", a.done()).code == Code::refused,
+           "playback_rate with a car is refused");
+    expect(l.command(NO_CAR, "playback_rate", "{\"value\": 0}", a.done()).code == Code::refused &&
+               l.command(NO_CAR, "playback_rate", "{\"value\": 65}", a.done()).code == Code::refused &&
+               l.command(NO_CAR, "playback_rate", "\"fast\"", a.done()).code == Code::refused,
+           "a rate outside 0 < r <= 64 is refused");
+    expect(l.command(NO_CAR, "pace", "{\"value\": 2}", a.done()).code == Code::refused, "a car's order with car null is refused");
+    l.puppet(true);
+    a = {};
+    l.command(NO_CAR, "playback_rate", "0.5", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && p.last_float == 0.5f && has(a.result, "\"puppeted\":true"),
+           "while puppeted a member applies the host's rate to its own game, and says it is puppeted");
+    l.puppet(false);
     expect(l.command(1, "pace", "null", a.done()).code == Code::refused, "pace needs a value");
     expect(l.command(1, "warp", "null", a.done()).code == Code::refused, "an unknown command is refused");
     expect(l.command(-1, "pace", "3", a.done()).code == Code::refused, "a negative car is refused");
@@ -515,6 +709,88 @@ static void race()
     expect(l.no_pause_layers("[2]").ok() && !l.on_time_scale_push(2, true, 0.0f) && !l.on_time_scale_pop(2),
            "no_pause_layers filters the shared time-scale setter");
     expect(pit_release_refusal(0, 0) == std::nullopt, "no block, no hold: the game releases");
+}
+
+static void race_fields()
+{
+    using namespace f1m;
+    Fake p;
+    Live l;
+    Events ev;
+    auto rows = all_rows();
+    auto t = table(arm_all(), false, "race.read.fields");
+    l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
+    std::vector<uint8_t> sim(0xa04600, 0), session(0x5d610, 0), actor(cardata::CAR_DATA + cardata::SIZE, 0);
+    auto s = reinterpret_cast<uintptr_t>(sim.data());
+    p.allow(sim.data(), sim.size());
+    p.allow(session.data(), session.size());
+    p.allow(actor.data(), actor.size());
+    auto put = [](std::vector<uint8_t> &to, uintptr_t off, auto v) { std::memcpy(to.data() + off, &v, sizeof v); };
+    put(sim, sim::SESSION, reinterpret_cast<uintptr_t>(session.data()));
+    session[sim::COUNT] = 2;
+    put(sim, sim::SECOND, 3.0f);
+    for (unsigned i = 0; i < 2; i++)
+        put(sim, sim::CARS + i * sim::CAR_STRIDE + sim::CAR_INDEX, uint8_t(i));
+    put(sim, cardata::CAR_ACTORS + 8, reinterpret_cast<uintptr_t>(actor.data()));
+    actor[cardata::ACTOR_SIM_ID] = 1;
+    auto car = [&](uintptr_t off, auto v) { put(actor, cardata::CAR_DATA + off, v); };
+    car(cardata::RACE_POS, int32_t(3));
+    car(cardata::LAP_COUNT, int32_t(7));
+    car(cardata::LAP_PROGRESS, 0.5f);
+    car(cardata::COMPLETE, uint8_t(1));
+    car(cardata::PIT_STATE, uint8_t(4));
+    car(cardata::TYRE_COMPOUND, uint8_t(2));
+    car(cardata::TYRE_WEAR, uint8_t(37));
+    car(cardata::FUEL, 55.5f);
+    car(cardata::GAP_TO_LEADER, 1.5f);
+    car(cardata::ENGINE_WEAR, uint8_t(12));
+    car(cardata::SECTOR_TIMES + cardata::SECTOR_STRIDE, 31.25f);
+    car(cardata::SECTOR_TIMES + cardata::SECTOR_STRIDE + cardata::SECTOR_STATE, uint8_t(2));
+    car(cardata::SPEED_KPH, int32_t(250));
+    for (int i = 0; i < 3; i++)
+        car(cardata::POSITION + i * 8, std::array<double, 3>{100.5, -20.0, 3.0}[i]);
+    car(cardata::ORIENTATION + 2 * 8, 0.5);
+    car(cardata::ORIENTATION + 3 * 8, 0.75);
+
+    put(sim, sim::CLOCK, 12.5f);
+    l.on_race_tick(s);
+    size_t poses =
+        std::count_if(ev.got.begin(), ev.got.end(), [](const auto &e) { return e.first == SWOFTY_F1M_EVENT_RACE_POSE; });
+    l.on_race_tick(s);
+    expect(poses == 1 && std::count_if(ev.got.begin(), ev.got.end(),
+                                       [](const auto &e) { return e.first == SWOFTY_F1M_EVENT_RACE_POSE; }) == 1,
+           "race.pose goes out at most every 33 ms");
+    swofty::json::Error perr;
+    std::string pose_data;
+    for (const auto &e : ev.got)
+        if (e.first == SWOFTY_F1M_EVENT_RACE_POSE)
+            pose_data = e.second;
+    auto pv = swofty::json::parse(pose_data, &perr);
+    expect(perr.ok() && pv["poses"].size() == 1 && pv["poses"][0]["car"].as_int() == 1 &&
+               pv["poses"][0]["at"].as_int() == 12500 && pv["poses"][0]["position"][0].as_double() == 100.5 &&
+               pv["poses"][0]["orientation"][3].as_double() == 0.75 && pv["poses"][0].size() == 4,
+           "race.pose is {poses: [{car, at (sim clock ms), position, orientation}]}, the cars that read");
+    std::string json;
+    expect(l.frame(&json).ok(), "a frame");
+    swofty::json::Error err;
+    auto f = swofty::json::parse(json, &err);
+    const auto &c1 = f["cars"][1];
+    expect(err.ok() && c1["position"].as_int() == 3 && c1["lap"].as_int() == 7 && c1["lap_progress"].as_double() == 0.5 &&
+               c1["complete"].as_int() == 1 && c1["pit_state"].as_int() == 4 && c1["tyre"]["compound"].as_int() == 2 &&
+               c1["tyre"]["wear"].as_int() == 37 && c1["fuel"].as_double() == 55.5 && c1["gap_to_leader"].as_double() == 1.5 &&
+               c1["wear"]["engine"].as_int() == 12 && c1["times"]["sectors"][1]["time"].as_double() == 31.25 &&
+               c1["times"]["sectors"][1]["state"].as_int() == 2,
+           "with the gate lifted each car carries its FCarData standing, tyres, fuel, gaps, wear and times");
+    expect(c1["pose"]["position"][0].as_double() == 100.5 && c1["pose"]["position"][1].as_double() == -20.0 &&
+               c1["pose"]["orientation"][3].as_double() == 0.75 && c1["pose"]["speed_kph"].as_int() == 250,
+           "and its pose: world position (cm), orientation (x, y, z, w) and speed");
+    expect(!f["cars"][0].contains("position") && !f["unavailable"].contains("fields"),
+           "a car with no actor has no fields, and the frame no longer says fields are missing");
+    expect(ev.has(SWOFTY_F1M_EVENT_RACE_TICK, "\"lap_progress\":0.5"), "race.tick carries the fields too");
+    actor[cardata::ACTOR_SIM_ID] = 5;
+    l.frame(&json);
+    expect(!swofty::json::parse(json, &err)["cars"][1].contains("position"),
+           "an actor whose SimCarID is another car's is not read");
 }
 
 static void career()
@@ -592,7 +868,8 @@ static void career()
     auto t = table();
     l.start(&p, rows, t, nullptr, [](const std::string &) {});
     Answer a;
-    expect(l.career_import(image, SWOFTY_F1M_IMPORT_RELOAD, a.done()).reason == "career.slots", "reload waits on career.slots");
+    expect(l.career_import(image, SWOFTY_F1M_IMPORT_RELOAD, a.done()).reason == "career.import_reload",
+           "reload waits on career.import_reload");
     expect(l.career_export(a.done()).ok(), "an export is queued");
     expect(l.career_export(a.done()).code == Code::busy, "a second career call while one waits is busy");
     l.on_engine_tick();
@@ -651,6 +928,302 @@ static void reflection()
     expect(r.find_by_class("RaceSimManager") == 0, "a class with no object finds nothing");
     expect(r.find_name("SaveGameHandler") == n_class && !r.find_name("Nope"), "a name in the pool gives its index");
     expect(r.name(5u << 16) == "", "a block that is not there reads as nothing");
+}
+
+namespace {
+
+// A fake world for game.state: a name pool, classes with their supers, and the objects from GEngine down.
+struct World {
+    f1m::Platform *p = nullptr;
+    std::vector<uint8_t> pool = std::vector<uint8_t>(0x100, 0), block = std::vector<uint8_t>(f1m::ue::BLOCK_BYTES, 0);
+    uint32_t cursor = 2;
+    std::vector<std::vector<uint8_t>> objs;
+    std::vector<uint8_t> arr = std::vector<uint8_t>(0x40, 0);
+    uintptr_t gengine = 0;
+
+    uint32_t name(const std::string &s)
+    {
+        uint16_t header = static_cast<uint16_t>(s.size() << 6);
+        uint32_t off = cursor;
+        std::memcpy(block.data() + off, &header, 2);
+        std::memcpy(block.data() + off + 2, s.data(), s.size());
+        cursor += static_cast<uint32_t>((2 + s.size() + 1) & ~size_t(1));
+        return off / f1m::ue::ENTRY_STRIDE;
+    }
+    uintptr_t obj(size_t size, uintptr_t cls, const std::string &n)
+    {
+        objs.emplace_back(size, 0);
+        auto &o = objs.back();
+        uint32_t idx = name(n);
+        std::memcpy(o.data() + f1m::ue::OBJ_CLASS, &cls, 8);
+        std::memcpy(o.data() + f1m::ue::OBJ_NAME, &idx, 4);
+        return reinterpret_cast<uintptr_t>(o.data());
+    }
+    uintptr_t cls(const std::string &n, uintptr_t super = 0)
+    {
+        uintptr_t c = obj(0x60, 0, n);
+        put(c + f1m::state::STRUCT_SUPER, super);
+        return c;
+    }
+    template <class T> void put(uintptr_t at, T v) { std::memcpy(reinterpret_cast<void *>(at), &v, sizeof v); }
+    void allow_all(Fake &f)
+    {
+        auto b = reinterpret_cast<uintptr_t>(block.data());
+        std::memcpy(pool.data() + f1m::ue::POOL_BLOCKS, &b, 8);
+        std::memcpy(pool.data() + f1m::ue::POOL_CURSOR, &cursor, 4);
+        f.allow(pool.data(), pool.size());
+        f.allow(block.data(), block.size());
+        f.allow(arr.data(), arr.size());
+        for (auto &o : objs)
+            f.allow(o.data(), o.size());
+        f.allow(&gengine, sizeof gengine);
+    }
+};
+
+} // namespace
+
+static void game_state()
+{
+    using namespace f1m;
+    Fake p;
+    World w;
+    w.objs.reserve(64);
+    uintptr_t c_mode = w.cls("RaceGameGameMode"), c_mgmt = w.cls("RaceManagementGameMode", c_mode),
+              c_bp = w.cls("BP_RaceManagementGameMode_C", c_mgmt), c_menu = w.cls("MainMenuGameMode", c_mode),
+              c_sim_mode = w.cls("RaceSimGameMode", c_mode), c_cust = w.cls("CustomisationManager"),
+              c_handler = w.cls("SaveGameHandler"), c_db = w.cls("DatabaseManager"), c_ai = w.cls("AITeamsManager"),
+              c_events = w.cls("GameEventManager"), c_weekend = w.cls("RaceWeekendManager"), c_sim = w.cls("RaceSimManager");
+    uintptr_t engine = w.obj(0xa00, 0, "GameEngine_0"), viewport = w.obj(0x100, 0, "GameViewportClient_0"),
+              world = w.obj(0x200, 0, "World_0"), mgmt = w.obj(0x400, c_bp, "BP_RaceManagementGameMode_C_0"),
+              cust = w.obj(0x200, c_cust, "CustomisationManager_0"), handler = w.obj(0x250, c_handler, "SaveGameHandler_0"),
+              db = w.obj(0x450, c_db, "DatabaseManager_0"), cache = w.obj(0x500, 0, "cache"),
+              ai = w.obj(0x170, c_ai, "AITeamsManager_0"), events = w.obj(0x2b8, c_events, "GameEventManager_0"),
+              stray = w.obj(0x100, c_ai, "AITeamsManager_1");
+    w.gengine = engine;
+    w.put(engine + state::ENGINE_VIEWPORT, viewport);
+    w.put(viewport + state::VIEWPORT_WORLD, world);
+    w.put(world + state::WORLD_GAME_MODE, mgmt);
+    w.put(mgmt + state::MODE_CUSTOMISATION, cust);
+    w.put(cust + state::CUSTOMISATION_SAVE_HANDLER, handler);
+    w.put(handler + state::SAVE_HANDLER_DB, db);
+    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, ai);
+    w.put(ai + state::AI_TEAMS_EVENT_MANAGER, events);
+    w.put(db + state::DB_CACHE, cache);
+    w.put(cache + state::CACHE_PLAYER + state::PLAYER_TEAM, int64_t{3});
+    w.put(db + state::DB_OWNER_THREAD, uint32_t{7});
+    w.allow_all(p);
+    int day_calls = 0;
+    uintptr_t get_day = 0x7000;
+    p.fns[get_day] = [&](uintptr_t a, uintptr_t, uintptr_t) -> uintptr_t {
+        day_calls++;
+        return a == db ? 0xffffffff00000000ull + 45341 : 0;
+    };
+    StateRows rows{reinterpret_cast<uintptr_t>(w.arr.data()), reinterpret_cast<uintptr_t>(w.pool.data()),
+                   reinterpret_cast<uintptr_t>(&w.gengine), get_day};
+
+    GameState s = read_state(p, rows, true);
+    expect(s.screen == Screen::career && s.mode == "BP_RaceManagementGameMode_C",
+           "a Blueprint subclass of the management mode is the career screen");
+    expect(s.career_loaded && s.team_id == 3 && s.advancing == false && s.saving == false, "team, advancing and saving read");
+    expect(s.day == 45341 && day_calls == 1, "the day comes from GetDay(db), its 32 bits");
+    auto j = state_json(s, "Steam 1.11.0");
+    expect(has(j, "\"screen\":\"career\"") && has(j, "\"team_id\":3") && has(j, "\"day\":45341") &&
+               has(j, "\"in_session\":false") && has(j, "\"build\":\"Steam 1.11.0\""),
+           "state_json carries the fields");
+
+    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{4});
+    w.put(handler + state::SAVE_LOCK + state::LOCK_OWNER, uintptr_t{0x1234});
+    s = read_state(p, rows, false);
+    expect(s.advancing == true && s.saving == true && !s.day && day_calls == 1,
+           "days left is advancing, an owned lock is saving, no day unless asked");
+
+    w.put(db + state::DB_OWNER_THREAD, uint32_t{9});
+    s = read_state(p, rows, true);
+    expect(!s.day && day_calls == 1 && s.team_id == 3, "GetDay is never called while another thread owns the db");
+    w.put(db + state::DB_OWNER_THREAD, uint32_t{7});
+
+    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, cust);
+    s = read_state(p, rows, false);
+    expect(!s.advancing && s.career_loaded, "a hop that reaches the wrong class reads as not there");
+    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, stray);
+    s = read_state(p, rows, false);
+    expect(!s.advancing, "an AITeamsManager with no event manager has no advancing");
+    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, ai);
+
+    uintptr_t menu = w.obj(0x400, c_menu, "MainMenuGameMode_0");
+    p.allow(reinterpret_cast<void *>(menu), 0x400);
+    w.put(menu + state::MODE_CUSTOMISATION, cust);
+    w.put(world + state::WORLD_GAME_MODE, menu);
+    s = read_state(p, rows, true);
+    expect(s.screen == Screen::main_menu && !s.career_loaded && !s.team_id && !s.day && day_calls == 1 && s.saving == true,
+           "the main menu has no career and asks no day");
+
+    std::vector<uint8_t> simv(state::SIM_SESSION_STATE + 0x40, 0);
+    uintptr_t sim_mode = w.obj(0x460, c_sim_mode, "BP_RaceSimGameMode_C_0"),
+              weekend = w.obj(0x2eb00, c_weekend, "RaceWeekendManager_0"), stage_list = w.obj(0x40, 0, "stages"),
+              stage = w.obj(0x20, 0, "stage");
+    auto sim = reinterpret_cast<uintptr_t>(simv.data());
+    w.put(sim + ue::OBJ_CLASS, c_sim);
+    p.allow(simv.data(), simv.size());
+    for (uintptr_t o : {sim_mode, weekend, stage_list, stage})
+        p.allow(reinterpret_cast<void *>(o), o == weekend ? 0x2eb00 : o == sim_mode ? 0x460 : 0x40);
+    w.put(world + state::WORLD_GAME_MODE, sim_mode);
+    w.put(sim_mode + state::MODE_CUSTOMISATION, cust);
+    w.put(sim_mode + state::SIM_MODE_WEEKEND, weekend);
+    w.put(sim_mode + state::SIM_MODE_SIM, sim);
+    w.put(weekend + state::WEEKEND_EVENT_MANAGER, events);
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_ARRAY, stage_list);
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{2});
+    w.put(stage_list + 2 * 8, stage);
+    w.put(stage + state::STAGE_VALUE, uint8_t{9});
+    w.put(sim + state::SIM_SESSION_STATE, uint8_t{1});
+    uintptr_t c_comms = w.cls("RaceSimNotificationsManager"), comms = w.obj(0x40, c_comms, "RaceSimNotificationsManager_0");
+    p.allow(reinterpret_cast<void *>(c_comms), 0x60);
+    p.allow(reinterpret_cast<void *>(comms), 0x40);
+    w.put(reinterpret_cast<uintptr_t>(w.pool.data()) + ue::POOL_CURSOR, w.cursor);
+    w.put(sim_mode + state::SIM_MODE_COMMS, comms);
+    s = read_state(p, rows, false);
+    expect(s.comms == comms, "a race weekend reads its notifications manager, the radio's this");
+    expect(s.screen == Screen::race_weekend && s.weekend_stage == 9 && s.session_state == 1 && s.in_session() &&
+               s.career_loaded && s.advancing == true,
+           "a race weekend reads its stage, the sim's session state and the event manager through the weekend");
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{-1});
+    w.put(sim + state::SIM_SESSION_STATE, uint8_t{3});
+    s = read_state(p, rows, false);
+    expect(!s.weekend_stage && !s.in_session(), "a stage index out of range reads as none; a complete session is not in session");
+
+    w.put(world + state::WORLD_GAME_MODE, mgmt);
+    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{0});
+    w.put(handler + state::SAVE_LOCK + state::LOCK_OWNER, uintptr_t{0});
+    auto all = all_rows();
+    all["ue.guobjectarray"].address = rows.objects;
+    all["ue.name_pool"].address = rows.names;
+    all["ue.gengine"].address = rows.gengine;
+    all["game.db.get_day"].address = get_day;
+    Live l;
+    Events ev;
+    auto t = table(arm_of({"game"}));
+    std::vector<std::string> lines;
+    l.start(&p, all, t, ev.emit(), [&](const std::string &x) { lines.push_back(x); }, "Steam 1.11.0");
+    expect(p.hooked(Hook::engine_tick) && !p.hooked(Hook::race_tick) && game_queue().available() && p.hooks.size() == 1,
+           "game alone puts in the engine tick and nothing else");
+    l.on_engine_tick();
+    expect(ev.has(SWOFTY_F1M_EVENT_STATE_CHANGED, "\"screen\":\"career\"") && ev.has(SWOFTY_F1M_EVENT_CAREER_LOADED) &&
+               std::count_if(lines.begin(), lines.end(),
+                             [](const std::string &x) { return has(x, "engine tick: first call, on thread 7"); }) == 1 &&
+               std::count_if(lines.begin(), lines.end(), [](const std::string &x) { return has(x, "state (engine tick 1)"); }) ==
+                   1,
+           "the first engine tick logs, reads the state and sends state_changed and career_loaded");
+    size_t events_before = ev.got.size();
+    l.on_engine_tick();
+    expect(ev.got.size() == events_before, "no change, no event (and the poll waits its interval)");
+    Answer a;
+    expect(l.game_state(a.done()).ok() && !a.called, "game.state goes through the game queue");
+    game_queue().drain();
+    expect(a.called && a.status.ok() && has(a.result, "\"day\":45341") && day_calls == 2, "on the game thread it asks the day");
+    expect(has(l.last_state(), "\"day\":45341") && has(l.last_state(), "\"team_id\":3"),
+           "the last state keeps the day it learned");
+    l.on_day_end(45342);
+    expect(has(l.last_state(), "\"day\":45342"), "a day end moves it");
+
+    std::vector<uint8_t> heap(0x400, 0);
+    p.allow(heap.data(), heap.size());
+    size_t used = 0;
+    std::vector<uintptr_t> freed;
+    p.fns[at(all, "ue.fmemory_malloc")] = [&](uintptr_t n, uintptr_t, uintptr_t) {
+        uintptr_t r = reinterpret_cast<uintptr_t>(heap.data()) + used;
+        used += (n + 15) & ~size_t(15);
+        return r;
+    };
+    p.fns[at(all, "ue.fmemory_free")] = [&](uintptr_t ptr, uintptr_t, uintptr_t) {
+        freed.push_back(ptr);
+        return uintptr_t(0);
+    };
+    auto fstring = [](uintptr_t f) {
+        uintptr_t data = 0;
+        int32_t n = 0;
+        std::memcpy(&data, reinterpret_cast<const void *>(f), 8);
+        std::memcpy(&n, reinterpret_cast<const void *>(f + 8), 4);
+        std::string out;
+        for (int32_t i = 0; i + 1 < n; i++)
+            out.push_back(static_cast<char>(reinterpret_cast<const char16_t *>(data)[i]));
+        return out;
+    };
+    std::string slot;
+    uint8_t opt_set = 0;
+    uintptr_t kind = 99;
+    uint8_t starts_at = 2;
+    p.fns[at(all, "career.slots.save")] = [&](uintptr_t h, uintptr_t opt, uintptr_t k) {
+        slot = fstring(opt);
+        opt_set = *reinterpret_cast<const uint8_t *>(opt + career::OPTIONAL_SET);
+        kind = k;
+        w.put(h + career::HANDLER_SAVE_STATE, starts_at);
+        return uintptr_t(0);
+    };
+    a = {};
+    expect(l.save_slot("Bad Name", a.done()).code == Code::refused, "a slot name outside a-z, 0-9, _ and - is refused");
+    expect(l.save_slot("mp-base", a.done()).ok() && !a.called, "save_slot goes through the game queue");
+    game_queue().drain();
+    expect(
+        !a.called && slot == "swofty_mp-base" && opt_set == 1 && kind == career::SAVE_KIND_CAREER && p.fourth != 0,
+        "SaveSlot gets the handler, the std's slot as a set TOptional<FString> in the game's memory, a career save, a delegate");
+    Answer b;
+    expect(l.save_slot("other", b.done()).code == Code::busy, "one career call at a time");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(!a.called, "the call waits while the game writes the slot");
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(a.called && a.status.ok() && a.result == "{\"name\":\"mp-base\",\"slot\":\"swofty_mp-base\"}",
+           "once the handler is idle again the save answers its name and slot");
+    starts_at = 0;
+    a = {};
+    l.save_slot("mp-base", a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::refused && has(a.status.reason, "did not start"),
+           "a save the game does not start is refused");
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{1});
+    a = {};
+    l.save_slot("mp-base", a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::busy, "a save while the game writes its autosave is busy");
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
+
+    std::string loaded;
+    uintptr_t load_world = 0, params_string = reinterpret_cast<uintptr_t>(heap.data()) + 0x300;
+    p.fns[at(all, "career.slots.load_params")] = [&](uintptr_t params, uintptr_t name, uintptr_t) {
+        loaded = fstring(name);
+        w.put(params + career::START_PARAMS_STRINGS[2], params_string);
+        return params;
+    };
+    p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t wld, uintptr_t, uintptr_t) {
+        load_world = wld;
+        return uintptr_t(0);
+    };
+    freed.clear();
+    a = {};
+    expect(l.load_slot("mp-base", a.done()).ok(), "load_slot goes through the game queue");
+    game_queue().drain();
+    expect(!a.called && loaded == "swofty_mp-base" && load_world == world && freed.size() == 2 && freed[1] == params_string,
+           "InitLoad gets the slot, StartGame the world, and the core frees its name and the params' strings");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(!a.called, "the load waits for the new world");
+    uintptr_t world2 = w.obj(0x200, 0, "World_1");
+    p.allow(reinterpret_cast<void *>(world2), 0x200);
+    w.put(world2 + state::WORLD_GAME_MODE, mgmt);
+    w.put(viewport + state::VIEWPORT_WORLD, world2);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(a.called && a.status.ok() && has(a.result, "\"slot\":\"swofty_mp-base\""),
+           "a new world in the career answers the load");
+    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{2});
+    a = {};
+    l.load_slot("mp-base", a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::busy && has(a.status.reason, "advancing"), "never a load while days advance");
+    game_queue().set_available(false, "engine.tick");
 }
 
 static void flow()
@@ -738,6 +1311,34 @@ static void flow()
     l.on_engine_tick();
     expect(a.called && a.status.code == Code::failed && has(a.status.reason, "stopped at day 108, not day 107"),
            "a run that does not stop on the day fails clearly");
+
+    a = {};
+    advanced.clear();
+    expect(l.flow_advance(a.done()).ok(), "advance is queued");
+    expect(l.flow_advance(a.done()).code == Code::busy && l.flow_advance_to(200, a.done()).code == Code::busy,
+           "one day advance at a time, advance or advance_to");
+    l.on_engine_tick();
+    expect(advanced.size() == 1 && advanced[0] == std::vector<uintptr_t>{g, INT_MAX, 1},
+           "advance runs AdvanceDays with no day limit, as Continue's run to the next stop");
+    l.on_day_end(109);
+    l.on_day_end(140);
+    l.on_engine_tick();
+    expect(!a.called, "no day-end guard stops an advance");
+    days_left = 0;
+    l.on_engine_tick();
+    expect(a.called && a.status.ok() && a.result == "{\"day\":140,\"stopped_by\":\"game\"}" &&
+               ev.has(SWOFTY_F1M_EVENT_ADVANCED, "\"stopped_by\":\"game\""),
+           "the game's own stop answers advanced {day, stopped_by game}, with no target");
+
+    a = {};
+    l.flow_advance(a.done());
+    l.on_engine_tick();
+    l.on_can_advance_day(false);
+    l.on_day_end(141);
+    days_left = 0;
+    l.on_engine_tick();
+    expect(a.called && a.status.ok() && has(a.result, "\"stopped_by\":\"blocker\"") && has(a.result, "\"day\":141"),
+           "an advance the game cannot go on with reports the blocker");
 }
 
 static void ai_base()
@@ -772,8 +1373,109 @@ static void humans()
     expect(l.set_human_teams("[3]", &result).ok() && has(result, "next_load"),
            "after a list build a change applies at the next load");
     expect(l.human_teams(&json).ok() && json == "[3,7]", "until then the last build's teams stay in effect");
+    expect(l.set_human_teams("{\"teams\": [4]}", &result).ok(), "the room engine's {teams: [...]} shape is taken as the list");
     expect(l.set_human_teams("{}", &result).code == Code::refused && l.set_human_teams("[\"x\"]", &result).code == Code::refused,
            "team ids are a list of numbers");
+}
+
+static void humans_handback()
+{
+    using namespace f1m;
+    Fake p;
+    struct Action {
+        std::vector<uint8_t> body = std::vector<uint8_t>(0x100, 0), elements, decision = std::vector<uint8_t>(0x100, 0);
+    };
+    auto put = [](std::vector<uint8_t> &v, size_t off, auto x) { std::memcpy(v.data() + off, &x, sizeof x); };
+    auto make = [&](uint8_t type, std::vector<int64_t> keys) {
+        auto a = std::make_unique<Action>();
+        a->elements.assign(0x770 * (keys.size() + 1), 0);
+        for (size_t i = 0; i < keys.size(); i++)
+            put(a->elements, i * 0x770, keys[i]);
+        a->decision[0xd0] = type;
+        put(a->body, 0x10, reinterpret_cast<uintptr_t>(a->decision.data()));
+        put(a->body, 0x30, reinterpret_cast<uintptr_t>(a->elements.data()));
+        put(a->body, 0x38, static_cast<int32_t>(keys.size()));
+        uint32_t bits = keys.empty() ? 0 : (1u << keys.size()) - 1;
+        put(a->body, 0x30 + 0x10, bits);
+        put(a->body, 0x30 + 0x28, static_cast<int32_t>(keys.size()));
+        for (auto *v : {&a->body, &a->elements, &a->decision})
+            p.allow(v->data(), v->size());
+        return a;
+    };
+    auto contract = make(1, {1, 5}), parts = make(7, {1}), vote = make(11, {});
+    std::vector<uintptr_t> list = {reinterpret_cast<uintptr_t>(contract->body.data()), 0xc1,
+                                   reinterpret_cast<uintptr_t>(parts->body.data()),    0xc2,
+                                   reinterpret_cast<uintptr_t>(vote->body.data()),     0xc3};
+    std::vector<uint8_t> manager(0x200, 0);
+    put(manager, 0x100, reinterpret_cast<uintptr_t>(list.data()));
+    put(manager, 0x108, int32_t{3});
+    std::vector<uint8_t> heap(0x100, 0);
+    for (auto *v : {&manager, &heap})
+        p.allow(v->data(), v->size());
+    p.allow(list.data(), list.size() * sizeof(uintptr_t));
+    uintptr_t mgr = reinterpret_cast<uintptr_t>(manager.data());
+
+    std::vector<int64_t> keys;
+    expect(humans::score_keys(p, reinterpret_cast<uintptr_t>(contract->body.data()), &keys) &&
+               keys == std::vector<int64_t>({1, 5}),
+           "a score map reads its team keys");
+    put(contract->elements, 0, int64_t{99999});
+    expect(!humans::score_keys(p, reinterpret_cast<uintptr_t>(contract->body.data()), &keys) && keys.empty(),
+           "a key that is no team id means the layout is wrong");
+    put(contract->elements, 0, int64_t{1});
+    auto acts = humans::actions(p, mgr);
+    expect(acts.size() == 3 && acts[0].type == 1 && acts[1].type == 7 && acts[2].type == 11 && acts[0].controller == 0xc1,
+           "the manager's actions read with their decision types");
+    expect(humans::decision_type("contract") == 1 && humans::decision_type("parts") == 7 && humans::decision_type("vote") == 11 &&
+               humans::decision_type("x") == 0,
+           "decision names map to EAIAction");
+
+    int sets = 0, runs = 0, frees = 0;
+    uintptr_t set_team = 0, run_team = 0, run_day = 0, set_mgr = 0, set_first = 0, set_ctl = 0;
+    int32_t set_num = 0;
+    p.fns[0x1000] = [&](uintptr_t n, uintptr_t, uintptr_t) {
+        return n ? reinterpret_cast<uintptr_t>(heap.data()) : uintptr_t{0};
+    };
+    p.fns[0x2000] = [&](uintptr_t ctx, uintptr_t team, uintptr_t) {
+        auto *c = reinterpret_cast<uintptr_t *>(ctx);
+        auto *arr = reinterpret_cast<uintptr_t *>(c[1]);
+        set_mgr = c[0];
+        set_num = *reinterpret_cast<int32_t *>(arr + 1);
+        set_first = reinterpret_cast<uintptr_t *>(arr[0])[0];
+        set_ctl = reinterpret_cast<uintptr_t *>(arr[0])[1];
+        set_team = team;
+        sets++;
+        return uintptr_t{0};
+    };
+    p.fns[0x3000] = [&](uintptr_t ctx, uintptr_t team, uintptr_t) {
+        auto *c = reinterpret_cast<uintptr_t *>(ctx);
+        run_day = c[1];
+        run_team = team;
+        runs++;
+        return uintptr_t{0};
+    };
+    p.fns[0x4000] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        frees++;
+        return uintptr_t{0};
+    };
+    humans::Rows rows{0x2000, 0x3000, 0x1000, 0x4000};
+    auto h = humans::handback(p, rows, mgr, 5, 1, 45345);
+    expect(h.refused.empty() && h.actions == 1 && sets == 1 && runs == 1 && frees == 1 && set_team == 5 && run_team == 5 &&
+               run_day == 45345 && set_mgr == mgr && set_num == 1 &&
+               set_first == reinterpret_cast<uintptr_t>(contract->body.data()) && set_ctl == 0xc1,
+           "a handback queues the type's actions for the team, processes once and frees its buffer");
+    h = humans::handback(p, rows, mgr, 9, 1, 45345);
+    expect(!h.refused.empty() && sets == 1 && runs == 1,
+           "an action with no score entry for the team refuses before anything is called");
+    h = humans::handback(p, rows, mgr, 5, 11, 45345);
+    expect(!h.refused.empty() && sets == 1, "an action with an empty score map refuses too");
+    h = humans::handback(p, rows, mgr, 5, 3, 45345);
+    expect(!h.refused.empty() && sets == 1, "a type the game has no action for refuses");
+    std::string audit = humans::audit_json(p, mgr, {1, 5});
+    expect(has(audit, "\"actions\":3") && has(audit, "\"1\":{") &&
+               (has(audit, "\"scored\":2,\"of\":3") || has(audit, "\"of\":3,\"scored\":2")),
+           "the audit counts score entries per human team");
+    expect(has(audit, "\"keys\":[1,5]"), "the audit shows the first action's team keys");
 }
 
 static void base64_round_trip()
@@ -784,19 +1486,282 @@ static void base64_round_trip()
     expect(!f1m::ws::unbase64("a$b=", &back) && !f1m::ws::unbase64("ab=c", &back), "text that is not base64 is refused");
 }
 
+static void radio()
+{
+    using namespace f1m;
+    Fake p;
+    World w;
+    w.objs.reserve(16);
+    uintptr_t c_mode = w.cls("RaceGameGameMode"), c_sim_mode = w.cls("RaceSimGameMode", c_mode),
+              c_comms = w.cls("RaceSimNotificationsManager");
+    uintptr_t engine = w.obj(0xa00, 0, "GameEngine_0"), viewport = w.obj(0x100, 0, "GameViewportClient_0"),
+              world = w.obj(0x200, 0, "World_0"), mode = w.obj(0x460, c_sim_mode, "BP_RaceSimGameMode_C_0"),
+              comms = w.obj(0x100, c_comms, "RaceSimNotificationsManager_0"), other = w.obj(0x100, c_mode, "Other_0");
+    w.gengine = engine;
+    w.put(engine + state::ENGINE_VIEWPORT, viewport);
+    w.put(viewport + state::VIEWPORT_WORLD, world);
+    w.put(world + state::WORLD_GAME_MODE, mode);
+    w.put(mode + state::SIM_MODE_COMMS, comms);
+    w.allow_all(p);
+    auto rows = all_rows();
+    rows["ue.guobjectarray"].address = reinterpret_cast<uintptr_t>(w.arr.data());
+    rows["ue.name_pool"].address = reinterpret_cast<uintptr_t>(w.pool.data());
+    rows["ue.gengine"].address = reinterpret_cast<uintptr_t>(&w.gengine);
+    std::vector<uint8_t> sim(0xa04600, 0), session(0x5d610, 0);
+    p.allow(sim.data(), sim.size());
+    p.allow(session.data(), session.size());
+    auto s = reinterpret_cast<uintptr_t>(sim.data()), sess = reinterpret_cast<uintptr_t>(session.data());
+    std::memcpy(sim.data() + sim::SESSION, &sess, 8);
+    session[sim::COUNT] = 3;
+    std::vector<std::vector<uintptr_t>> calls;
+    p.fns[at(rows, "race.cmd.comms_response")] = [&calls](uintptr_t a, uintptr_t b, uintptr_t c) {
+        calls.push_back({a, b, c});
+        return uintptr_t(0);
+    };
+    Live l;
+    Events ev;
+    auto t = table(arm_all());
+    l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
+    l.on_race_tick(s);
+
+    Answer a;
+    expect(l.command(1, "radio", "{\"accept\": true, \"dilemma\": 1}", a.done()).ok(), "a radio answer is queued");
+    l.on_engine_tick();
+    expect(a.status.ok() && has(a.result, "\"via\":\"comms\"") && calls.size() == 1 &&
+               calls.back() == std::vector<uintptr_t>{comms, 1, 1} && p.fourth == 1,
+           "radio calls CommsResponse(notifications manager, carID, accept, dilemma), as the team comms panel sends it");
+    a = {};
+    l.command(2, "radio", "{\"accept\": false, \"dilemma\": 7}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{comms, 2, 0} && p.fourth == 7,
+           "a refusal passes accept false");
+    expect(l.command(1, "radio", "{}", a.done()).code == Code::refused &&
+               l.command(1, "radio", "{\"accept\": true, \"dilemma\": 0}", a.done()).code == Code::refused &&
+               l.command(1, "radio", "{\"accept\": true, \"dilemma\": 8}", a.done()).code == Code::refused &&
+               l.command(1, "radio", "{\"accept\": 1, \"dilemma\": 2}", a.done()).code == Code::refused,
+           "radio needs accept true or false and an ECommsDilemma 1..7");
+    w.put(mode + state::SIM_MODE_COMMS, other);
+    a = {};
+    l.command(1, "radio", "{\"accept\": true, \"dilemma\": 3}", a.done());
+    l.on_engine_tick();
+    expect(a.status.code == Code::refused && has(a.status.reason, "notifications manager") && calls.size() == 2,
+           "without a notifications manager of its class, radio is refused and nothing is called");
+}
+
+static void race_incidents()
+{
+    using namespace f1m;
+    using namespace f1m::incidents;
+    Fake p;
+    World w;
+    w.objs.reserve(16);
+    uintptr_t c_control = w.cls("RaceSimRaceControlDataAsset"), c_table = w.cls("DataTable"), c_other = w.cls("DataAsset");
+    uintptr_t control = w.obj(0x100, c_control, "RaceControl_0"), scaled = w.obj(0x80, c_table, "Scaled_0"),
+              full = w.obj(0x80, c_table, "Full_0"), wrong = w.obj(0x100, c_other, "Other_0");
+    w.allow_all(p);
+    std::vector<uint8_t> sim(0xa04600, 0), session(SESSION_DATA + 8, 0), data(DATA_RACE_CONTROL + 8, 0),
+        small(3 * MAP_ELEMENT, 0), big(40 * MAP_ELEMENT, 0), bits(8, 0), row_bytes(40 * 16, 0);
+    for (auto *v : {&sim, &session, &data, &small, &big, &bits, &row_bytes})
+        p.allow(v->data(), v->size());
+    auto addr = [](std::vector<uint8_t> &v, size_t off = 0) { return reinterpret_cast<uintptr_t>(v.data()) + off; };
+    auto row = [&](size_t i) { return addr(row_bytes, i * 16); };
+    for (size_t i = 0; i < 40; i++)
+        for (size_t k = 0; k < RESPONSE_COUNT; k++)
+            row_bytes[i * 16 + ROW_RESPONSES + k] = static_cast<uint8_t>(k == 0 ? 1 : k == 1 ? 5 : 6);
+    auto s = addr(sim);
+    w.put(s + sim::SESSION, addr(session));
+    w.put(addr(session, SESSION_DATA), addr(data));
+    w.put(addr(data, DATA_RACE_CONTROL), control);
+    w.put(control + RESPONSES[0], scaled);
+    w.put(control + RESPONSES[1], full);
+    uintptr_t sm = scaled + TABLE_ROW_MAP, fm = full + TABLE_ROW_MAP;
+    w.put(sm + MAP_DATA, addr(small));
+    w.put(sm + MAP_NUM, int32_t{3});
+    w.put(sm + MAP_NUM_BITS, int32_t{3});
+    w.put(sm + MAP_INLINE_BITS, uint32_t{0b101});
+    for (size_t i = 0; i < 3; i++)
+        w.put(addr(small, i * MAP_ELEMENT + MAP_VALUE), row(i));
+    w.put(fm + MAP_DATA, addr(big));
+    w.put(fm + MAP_NUM, int32_t{40});
+    w.put(fm + MAP_NUM_BITS, int32_t{40});
+    w.put(fm + MAP_SECONDARY_BITS, addr(bits));
+    w.put(addr(bits), uint32_t{1});
+    w.put(addr(bits, 4), uint32_t{1} << 7);
+    w.put(addr(big, 0 * MAP_ELEMENT + MAP_VALUE), row(0));
+    w.put(addr(big, 39 * MAP_ELEMENT + MAP_VALUE), row(39));
+    StateRows sr{reinterpret_cast<uintptr_t>(w.arr.data()), reinterpret_cast<uintptr_t>(w.pool.data()), 0, 0};
+    IsA is_a_fn = [&](uintptr_t o, std::string_view c) { return is_a(p, sr, o, c); };
+    auto found = incident_rows(p, s, is_a_fn);
+    expect(found == std::vector<uintptr_t>{row(0), row(2), row(39)},
+           "incident rows: the allocated elements of both tables (inline and secondary bits), each row once");
+    w.put(fm + MAP_SECONDARY_BITS, uintptr_t{0});
+    w.put(fm + MAP_NUM, int32_t{200});
+    w.put(fm + MAP_NUM_BITS, int32_t{200});
+    expect(incident_rows(p, s, is_a_fn).size() == 2, "a table of more than 128 rows with no secondary bits is skipped");
+    w.put(fm + MAP_SECONDARY_BITS, addr(bits));
+    w.put(fm + MAP_NUM, int32_t{40});
+    w.put(fm + MAP_NUM_BITS, int32_t{40});
+    w.put(addr(data, DATA_RACE_CONTROL), wrong);
+    expect(incident_rows(p, s, is_a_fn).empty(), "a race control of another class reads no rows");
+    w.put(addr(data, DATA_RACE_CONTROL), control);
+
+    auto rows = all_rows();
+    rows["ue.guobjectarray"].address = sr.objects;
+    rows["ue.name_pool"].address = sr.names;
+    Live l;
+    Events ev;
+    auto t = table(arm_all());
+    l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
+    l.on_race_tick(s);
+    auto responses = [&](size_t i) {
+        return std::vector<uint8_t>(row_bytes.begin() + i * 16 + ROW_RESPONSES, row_bytes.begin() + i * 16 + ROW_RESPONSES + 3);
+    };
+    Answer a;
+    expect(l.incidents(false, a.done()).ok() && !a.called, "incidents go through the game queue");
+    l.on_engine_tick();
+    expect(a.status.ok() && a.result == "{\"rows\":3}" && responses(0) == std::vector<uint8_t>{0, 0, 0} &&
+               responses(39) == std::vector<uint8_t>{0, 0, 0} && responses(1) == std::vector<uint8_t>{1, 5, 6},
+           "incidents off sets every response of each row to None and leaves the free slots alone");
+    a = {};
+    l.incidents(false, a.done());
+    l.on_engine_tick();
+    a = {};
+    l.incidents(true, a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && a.result == "{\"rows\":3}" && responses(0) == std::vector<uint8_t>{1, 5, 6} &&
+               responses(2) == std::vector<uint8_t>{1, 5, 6},
+           "incidents on puts back what was there before the first off, not the Nones of a second");
+    l.puppet(true);
+    l.incidents(false, a.done());
+    l.on_engine_tick();
+    l.puppet(false);
+    l.on_engine_tick();
+    expect(responses(39) == std::vector<uint8_t>{1, 5, 6}, "the puppet's end puts the responses back");
+    l.incidents(false, a.done());
+    l.on_engine_tick();
+    w.put(fm + MAP_NUM, int32_t{0});
+    a = {};
+    l.incidents(true, a.done());
+    l.on_engine_tick();
+    expect(a.result == "{\"rows\":2}" && responses(39) == std::vector<uint8_t>{0, 0, 0},
+           "only rows that still read are put back");
+    w.put(addr(data, DATA_RACE_CONTROL), wrong);
+    a = {};
+    l.incidents(false, a.done());
+    l.on_engine_tick();
+    expect(a.status.code == Code::refused, "with no incident table to read, incidents off is refused");
+}
+
+static std::string puppet_car(int index, int position, int lap)
+{
+    return "{\"index\":" + std::to_string(index) +
+           ",\"team\":1,\"controller\":1,\"control\":\"player\",\"position\":" + std::to_string(position) +
+           ",\"lap\":" + std::to_string(lap) +
+           ",\"lap_progress\":0.5,\"complete\":1,\"disqualified\":false,\"pit_state\":4,\"gap_to_leader\":1.5,"
+           "\"laps_lapped\":0,\"fuel\":55.5,\"damage\":2,"
+           "\"tyre\":{\"type\":2,\"compound\":1,\"set\":3,\"wear\":37,\"lowest_wear\":30,\"temperature\":90},"
+           "\"ers\":{\"percent\":80,\"charge\":1.5,\"deploy\":0.25,\"state\":2},"
+           "\"wear\":{\"engine\":12,\"gearbox\":5,\"ers\":3},"
+           "\"times\":{\"best_lap\":80.5,\"last_lap\":81.0,\"current_lap\":12.0,\"sectors\":[{\"time\":25.0,\"state\":1},"
+           "{\"time\":31.25,\"state\":2},{\"time\":0.0,\"state\":0}]},"
+           "\"penalty\":{\"seconds\":5.0,\"grid\":0},"
+           "\"pose\":{\"position\":[100.5,-20.0,3.0],\"orientation\":[0.0,0.0,0.5,0.75],\"velocity_kph\":[1.0,2.0,3.0],"
+           "\"speed_kph\":250}}";
+}
+
+static void puppet_apply()
+{
+    using namespace f1m;
+    Fake p;
+    Live l;
+    Events ev;
+    auto rows = all_rows();
+    auto t = table(arm_all(), false, "race.puppet.writes");
+    l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
+    std::vector<uint8_t> sim(0xa04600, 0), session(0x5d610, 0), actor0(cardata::CAR_DATA + cardata::SIZE, 0),
+        actor1(cardata::CAR_DATA + cardata::SIZE, 0);
+    auto s = reinterpret_cast<uintptr_t>(sim.data());
+    p.allow(sim.data(), sim.size());
+    p.allow(session.data(), session.size());
+    p.allow(actor0.data(), actor0.size());
+    p.allow(actor1.data(), actor1.size());
+    auto put = [](std::vector<uint8_t> &to, uintptr_t off, auto v) { std::memcpy(to.data() + off, &v, sizeof v); };
+    put(sim, sim::SESSION, reinterpret_cast<uintptr_t>(session.data()));
+    session[sim::COUNT] = 2;
+    put(sim, cardata::CAR_ACTORS, reinterpret_cast<uintptr_t>(actor0.data()));
+    put(sim, cardata::CAR_ACTORS + 8, reinterpret_cast<uintptr_t>(actor1.data()));
+    actor0[cardata::ACTOR_SIM_ID] = 0;
+    actor1[cardata::ACTOR_SIM_ID] = 1;
+    auto frame = "{\"sim_second\":42.0,\"car_count\":2,\"cars\":[" + puppet_car(0, 1, 7) + "," + puppet_car(1, 2, 7) + "]}";
+    auto poses = std::string("{\"poses\":[{\"car\":0,\"at\":42000,\"position\":[1.0,2.0,3.0],\"orientation\":[0,0,0,1]}]}");
+    Answer a;
+    expect(l.apply(frame, poses, a.done()).code == Code::refused, "apply is refused until puppet begin");
+    l.on_sim_step(s);
+    l.puppet(true);
+    expect(!l.on_car_update(0), "while puppeted the game's CarActor_UpdateCarData is skipped");
+    a = {};
+    expect(l.apply(frame, poses, a.done()).ok(), "apply is queued while puppeted");
+    l.on_engine_tick();
+    expect(a.status.ok() && has(a.result, "\"cars\":2") && has(a.result, "\"reverted\":0"),
+           "apply writes both cars and reads back what it wrote");
+    int32_t pos0 = 0, lap1 = 0;
+    float fuel1 = 0;
+    std::memcpy(&pos0, actor0.data() + cardata::CAR_DATA + cardata::RACE_POS, 4);
+    std::memcpy(&lap1, actor1.data() + cardata::CAR_DATA + cardata::LAP_COUNT, 4);
+    std::memcpy(&fuel1, actor1.data() + cardata::CAR_DATA + cardata::FUEL, 4);
+    expect(pos0 == 1 && lap1 == 7 && fuel1 == 55.5f, "race position, lap and fuel land on the car's FCarData");
+    double px = 0;
+    std::memcpy(&px, actor0.data() + cardata::CAR_DATA + cardata::POSITION, 8);
+    expect(px == 1.0, "a pose in the poses list overrides the frame's position for its car");
+    double py = 0;
+    std::memcpy(&py, actor1.data() + cardata::CAR_DATA + cardata::POSITION + 8, 8);
+    expect(py == -20.0, "a car without a pose entry takes the frame's own pose");
+    float sec = 0;
+    std::memcpy(&sec, sim.data() + sim::SECOND, 4);
+    expect(sec == 42.0f, "the session second is written from the frame");
+    uint8_t pit0 = 0;
+    std::memcpy(&pit0, actor0.data() + cardata::CAR_DATA + cardata::PIT_STATE, 1);
+    expect(pit0 == 4, "the pit state of each frame lands on the car's FCarData");
+    a = {};
+    expect(l.apply(std::string("{\"car_count\":3,\"cars\":[]}"), poses, a.done()).ok(), "a bad frame is queued and then refused");
+    l.on_engine_tick();
+    expect(a.status.code == Code::refused, "a frame with another car count is refused");
+    a = {};
+    std::string bad = frame;
+    bad.replace(bad.find("\"lap\":7"), 7, "\"lap\":\"x\"");
+    l.apply(bad, poses, a.done());
+    l.on_engine_tick();
+    expect(a.status.code == Code::refused, "a frame with a bad field is refused whole");
+    a = {};
+    l.apply("{\"finished\":true," + frame.substr(1), poses, a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && has(a.result, "\"released\":true"), "a finished frame applies and releases the puppet");
+    expect(l.on_car_update(0), "after a finished frame the game refreshes its cars again");
+    l.puppet(false);
+    expect(l.on_car_update(0), "after the puppet the game refreshes its cars again");
+}
+
 int main()
 {
     database();
     resolver();
     hooks();
     controllers();
+    stage_gate();
+    setup_args();
     time_scale();
     race();
+    race_fields();
+    puppet_apply();
     career();
     reflection();
+    game_state();
+    radio();
+    race_incidents();
     flow();
     ai_base();
     humans();
+    humans_handback();
     base64_round_trip();
     return check::done("f1m live");
 }

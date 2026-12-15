@@ -89,6 +89,7 @@ enum class CoreSetId : uint8_t {
     trackinfo_count,
     param_studio_slots,
     tow_pass,
+    pit_hold,
     count,
 };
 
@@ -171,6 +172,7 @@ constexpr std::array<std::string_view, CORE_SET_COUNT> CORE_SET_NAMES = {
     "trackinfo_count",
     "param_studio_slots",
     "tow_pass",
+    "pit_hold",
 };
 
 constexpr std::string_view core_set_name(CoreSetId id) { return CORE_SET_NAMES[size_t(id)]; }
@@ -252,6 +254,7 @@ constexpr std::array<CoreSetId, CORE_SET_COUNT - 1> COMMIT_ORDER = {
     CoreSetId::trackinfo_count,
     CoreSetId::param_studio_slots,
     CoreSetId::tow_pass,
+    CoreSetId::pit_hold,
 };
 
 constexpr bool settles(CoreSetId id) { return id != CoreSetId::garage_placement; }

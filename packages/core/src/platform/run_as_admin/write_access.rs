@@ -140,9 +140,16 @@ pub(crate) fn open_core_caches_with(
     elevated: impl FnOnce() -> bool,
     grant: impl Fn(&Path) -> std::result::Result<(), String>,
 ) -> Vec<String> {
+    // The core writes a race script only for builds that placed an intro plan.
+    // Other profiles need no additional cache directory or access change.
+    let broadcast = game
+        .join("swofty/registry/track-intros.json")
+        .is_file()
+        .then_some("swofty/cache/broadcast");
     let closed: Vec<&str> = CORE_CACHES
         .iter()
         .copied()
+        .chain(broadcast)
         .filter(|rel| {
             let dir = core_cache_dir(game, rel);
             let nearest = dir

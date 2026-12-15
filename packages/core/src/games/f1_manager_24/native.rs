@@ -266,7 +266,7 @@ pub fn own_ids_off(build_dir: &Path, game_dir: &Path, dist: Option<&Path>) -> Op
 pub const NEEDS_STEAM_COPY: &str = "Needs the Steam copy";
 
 /// Whether the copy in `game_dir` can't take a track with an id of its own: its exe is a build without `track.slots`
-/// (Epic 1.10.0) or one the native loader doesn't know (Epic 1.11.0), which loads and hooks nothing. An exe that can't
+/// or one the native loader doesn't know, which loads and hooks nothing. An exe that can't
 /// be read says nothing.
 pub fn own_ids_unavailable(game_dir: &Path) -> bool {
     match super::build_support::check(&exe(game_dir)) {

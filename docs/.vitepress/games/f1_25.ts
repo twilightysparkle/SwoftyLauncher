@@ -347,6 +347,7 @@ export default {
                     { text: "Telemetry", link: "/reference/std/telemetry", icon: "file" },
                     { text: "Live state", link: "/reference/std/live", icon: "file" },
                     { text: "Pit lane", link: "/reference/std/pitlane", icon: "file" },
+                    { text: "Pit stops", link: "/reference/std/pit-stops", icon: "file" },
                     { text: "Tyre damage", link: "/reference/std/tyre-damage", icon: "file" },
                     { text: "Race control", link: "/reference/std/race-control", icon: "file" },
                     { text: "Voice lines", link: "/reference/std/speech", icon: "file" },

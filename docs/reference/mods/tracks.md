@@ -14,6 +14,7 @@ testring.zip
 ├── manifest.json            the track code, name and activation, at the root of the zip
 ├── testring.erp             the track archive
 ├── mipmaps/                 optional textures
+├── videos/                  optional Bink 2 circuit maps
 └── ui/
     ├── images.json          track artwork
     └── minimap.json         minimap placement
@@ -46,7 +47,14 @@ testring.zip
   "trackinfo_tiles": "on",             // long tracks only: room for 256 height tiles instead of the game's 100
   "names": {                           // the track's own names in the menus; English where a language has none
     "title": "Test Ring",
+    "city_name": "Test Town",
+    "gp_long_name_multiline": "Test Ring Grand Prix",
     "gp_long_name": { "eng": "Test Ring Grand Prix", "ger": "Großer Preis von Testring" }
+  },
+  "video": {                           // optional race maps, relative to this manifest
+    "f1": "videos/track_map/testring.bk2",
+    "f1_2026": "videos/track_map/26/testring.bk2",
+    "f2": "videos/track_map/f2/testring_f2.bk2"
   },
   "copy_directories": [                // source folders in the package and their destination in the game
     { "source": "mipmaps/", "destination": "asset_groups/environment_package/tracks/testring/mipmaps/" }
@@ -54,6 +62,8 @@ testring.zip
   "ui": { "schema_version": 1, "images_file": "ui/images.json", "minimap_file": "ui/minimap.json" }
 }
 ```
+
+See [circuit intro videos](/std/systems/tracks#track-packages) for season choices, naming the F2 venue and showing an opening without a map.
 
 Import it and build:
 

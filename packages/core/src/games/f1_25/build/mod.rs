@@ -1,5 +1,6 @@
 mod addons;
 mod archives;
+mod broadcast;
 mod buildhash;
 mod cars;
 mod database;

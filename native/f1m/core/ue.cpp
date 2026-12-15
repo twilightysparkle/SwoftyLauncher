@@ -138,6 +138,18 @@ bool Reflection::is_subclass(uintptr_t cls, uintptr_t parent) const
     return false;
 }
 
+int32_t Reflection::item_cluster(int32_t i) const
+{
+    uintptr_t chunks = 0, chunk = 0;
+    int32_t cluster = 0;
+    if (i < 0 || !p_.get(objects_ + ue::ARRAY_OBJECTS, &chunks) || !chunks)
+        return 0;
+    auto u = static_cast<uint32_t>(i);
+    if (!p_.get(chunks + (u / ue::CHUNK_ITEMS) * 8, &chunk) || !chunk)
+        return 0;
+    return p_.get(chunk + (u % ue::CHUNK_ITEMS) * ue::ITEM_SIZE + ue::ITEM_CLUSTER, &cluster) ? cluster : 0;
+}
+
 uint32_t Reflection::item_flags(int32_t i) const
 {
     uintptr_t chunks = 0, chunk = 0;

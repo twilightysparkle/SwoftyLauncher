@@ -44,6 +44,9 @@ static READ: Cache<Vec<Unrun>> = Mutex::new(BTreeMap::new());
 /// The free-slot rounds each save had at the last read, by slot and `RaceID`.
 static SLOT_ROUNDS: Cache<Vec<(i64, Vec<i64>)>> = Mutex::new(BTreeMap::new());
 
+/// The own track ids each save has anywhere, by `TrackID`, whatever state its races are in.
+static REFERENCED: Cache<Vec<u32>> = Mutex::new(BTreeMap::new());
+
 /// A track id the games reads a career's race by.
 struct Id {
     id: u32,
@@ -91,6 +94,53 @@ pub fn unrun(conn: &Connection) -> rusqlite::Result<Vec<Unrun>> {
         }
     }
     Ok(out)
+}
+
+/// The own track ids (past the stock tracks, other than `ERaceTrack_MAX`) that any table of the career database `conn`
+/// has in a `TrackID` column: races of any season and state, templates on or off, the track rows. The game reads the
+/// data of the tracks it finds when it opens the menu, not only of the next race, and reads nothing for an id it has
+/// no entry for, so every one of them needs a track data entry whether or not a race is left there.
+pub fn referenced(conn: &Connection) -> rusqlite::Result<Vec<u32>> {
+    let tables: Vec<String> = conn
+        .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut ids = std::collections::BTreeSet::new();
+    for table in tables {
+        let has = conn
+            .prepare(&format!(
+                "SELECT 1 FROM pragma_table_info('{}') WHERE name = 'TrackID'",
+                table.replace('\'', "''")
+            ))?
+            .exists([])?;
+        if !has {
+            continue;
+        }
+        let found: Vec<Option<i64>> = conn
+            .prepare(&format!(
+                "SELECT DISTINCT TrackID FROM \"{}\" WHERE TrackID >= 27",
+                table.replace('"', "\"\"")
+            ))?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        ids.extend(
+            found
+                .into_iter()
+                .flatten()
+                .filter_map(|id| u32::try_from(id).ok())
+                .filter(|id| Slot::new_id(*id).is_some()),
+        );
+    }
+    Ok(ids.into_iter().collect())
+}
+
+/// [`referenced`] for the save `save`.
+fn referenced_in(save: &Listed, work: &Path) -> Result<Vec<u32>> {
+    cached(&REFERENCED, save, work, |c| {
+        referenced(c).map_err(|e| Error::Other(format!("{}: {e}", save.path.display())))
+    })
 }
 
 /// `find` run on the database of the save `save`, read through a copy of it in `work`, or what `cache` has from the last
@@ -159,13 +209,24 @@ pub fn standins_with(folder: &Folder, saves_dir: Option<&Path>, schemas: &Schema
         return Vec::new();
     };
     let risks = at_risk_with(&root, saves, schemas);
-    let raced: Vec<(u32, Option<String>)> = risks
+    let mut raced: Vec<(u32, Option<String>)> = risks
         .iter()
         .filter_map(|r| {
             let id = r.slot.strip_prefix("new_")?.parse::<u32>().ok()?;
             Some((id, r.track.clone()))
         })
         .collect();
+    let work = build::build_dir(&root);
+    for save in saves::list(saves) {
+        for id in referenced_in(&save, &work).unwrap_or_default() {
+            if !raced.iter().any(|r| r.0 == id) {
+                raced.push((
+                    id,
+                    known_track(id).map(|(addon, name)| format!("{name} ({addon})")),
+                ));
+            }
+        }
+    }
     if raced.is_empty() {
         return Vec::new();
     }
@@ -205,19 +266,19 @@ pub fn standins_with(folder: &Folder, saves_dir: Option<&Path>, schemas: &Schema
         }
     }
     out.retain(|s| !clashed.contains(&s.id));
-    for risk in &risks {
-        let Some(id) = risk.slot.strip_prefix("new_").and_then(|i| i.parse::<u32>().ok()) else {
-            continue;
-        };
+    for (id, track) in &raced {
+        let id = *id;
         let installed = out.iter().any(|s| s.id == id) || clashed.contains(&id);
-        if risk.addon.is_none()
+        let has_addon = risks.iter().any(|r| {
+            r.addon.is_some() && r.slot.strip_prefix("new_").and_then(|i| i.parse::<u32>().ok()) == Some(id)
+        });
+        if !has_addon
             && !installed
             && !taken_now.contains(&id)
             && Slot::new_id(id).is_some_and(Slot::native)
             && !out.iter().any(|s| s.id == id)
         {
-            let known = risk
-                .track
+            let known = track
                 .as_deref()
                 .and_then(|t| t.split(" (").next())
                 .map_or_else(|| id.to_string(), str::to_owned);
@@ -307,24 +368,55 @@ pub fn at_risk_with(root: &Path, saves_dir: &Path, schemas: &Schemas) -> Vec<Car
     out
 }
 
-/// The newest career save in `saves_dir` when it still races, or has a template for, tracks with an id of their own
-/// (past the game's own), which a copy without `track.slots` can't load.
-pub fn unloadable(root: &Path, saves_dir: &Path) -> Option<crate::games::UnloadableCareer> {
+/// The newest career save in `saves_dir` when it still races, or has a template for, tracks the game can't load: an id
+/// of its own on a copy without `track.slots` (`own_ids_off`), or a track in a free slot that no addon on in the data
+/// folder `root` takes.
+pub fn unloadable(
+    root: &Path,
+    saves_dir: &Path,
+    own_ids_off: bool,
+) -> Option<crate::games::UnloadableCareer> {
+    unloadable_with(root, saves_dir, own_ids_off, &Std::find().schemas)
+}
+
+/// [`unloadable`] with the registries' `schemas`.
+pub fn unloadable_with(
+    root: &Path,
+    saves_dir: &Path,
+    own_ids_off: bool,
+    schemas: &Schemas,
+) -> Option<crate::games::UnloadableCareer> {
     let save = saves::list(saves_dir).into_iter().next()?;
     let found = read(&save, &build::build_dir(root)).ok()?;
+    let folder = Folder::new(root);
+    let (on, _) = folder.on();
+    let now: Vec<u32> = taken(&on, schemas, &folder.picks())
+        .into_iter()
+        .map(|t| t.0)
+        .collect();
     let tracks: Vec<String> = found
         .iter()
         .map(|u| u.slot)
-        .filter(|id| *id > super::MAX_ID)
+        .filter(|id| {
+            if own_ids_off && *id > super::MAX_ID {
+                true
+            } else {
+                !now.contains(id)
+            }
+        })
         .map(|id| match known_track(id) {
             Some((_, name)) => format!("{name} ({id})"),
-            None => format!("track {id}"),
+            None => match SLOTS.iter().find(|s| s.id == id) {
+                Some(s) => format!("{} ({id})", s.name),
+                None => format!("track {id}"),
+            },
         })
         .collect();
     (!tracks.is_empty()).then(|| crate::games::UnloadableCareer {
         career: career_name(&save),
         save: save.path,
         tracks,
+        needs_steam: own_ids_off,
     })
 }
 

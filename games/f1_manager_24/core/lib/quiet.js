@@ -14,16 +14,17 @@ define(["require", "exports", "./log"], function (require, exports, log) {
 
     function expire() {
         const now = Date.now();
-        for (const [name, until] of Array.from(holds)) {
-            if (now > until) {
+        for (const [name, hold] of Array.from(holds)) {
+            if (now > hold.until) {
                 holds.delete(name);
-                log.core.warn("quit window: " + name + " was never released, ending it after " + HOLD_CAP_MS + " ms");
+                log.core.warn("quit window: " + name + " was never released, ending it after " + hold.ms + " ms");
             }
         }
     }
 
-    function hold(name) {
-        holds.set(name, Date.now() + HOLD_CAP_MS);
+    function hold(name, ms) {
+        const cap = ms > 0 ? ms : HOLD_CAP_MS;
+        holds.set(name, { until: Date.now() + cap, ms: cap });
         log.core.info("quit window: open (" + name + "), the polls that read game data stop");
     }
 

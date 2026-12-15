@@ -1,4 +1,5 @@
 #include "core/apply/tracks/box.hpp"
+#include "core/apply/tracks/broadcast.hpp"
 #include "core/apply/content/appliers.hpp"
 
 #include "core/boxes/era_logic.hpp"
@@ -154,6 +155,9 @@ const Facts &facts()
 
 bool any_track_video()
 {
+    uint64_t size = 0;
+    if (runtime::file_size(runtime::under_swofty(BROADCAST_PLAN), &size) && size)
+        return true;
     for (auto &[code, t] : facts().tracks)
         if (!t.video.empty())
             return true;

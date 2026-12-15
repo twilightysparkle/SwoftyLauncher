@@ -231,6 +231,50 @@ static void weekend_format_tests(const Fixture &f)
     }
 }
 
+static void broadcast_name_tests(const Fixture &f)
+{
+    const tk::Tables &t = tk::builtin_tables();
+    std::map<std::string, std::string> literals;
+    auto rec = swofty::json::parse(R"({"name":"Ring","video":{"f2":"map.bk2"},"names":{
+        "title":"lng_menu","city":{"literal":"Old Town"},"acronym":"RNG","gp":"lng_gp"}})");
+    auto names = tk::broadcast_names(rec, "ring");
+    auto labels = [&](const std::string &set) {
+        auto n = tk::names_for_set(names, set);
+        return tk::name_keys(n, "ring", literals);
+    };
+    tk::Db db(fixture_read(f));
+    auto own = tk::lower_track(db, t, {"mod.x/ring", "ring", "melbourne", "", 254, true, {}, {}, {}, labels});
+    check(own.error.empty(), "ring lowers with broadcast names");
+    auto block = [&](const char *set, const char *code = "ring") {
+        auto dataset = tk::Table::of(t.datasets).row_of(db, set, "_metadata_");
+        auto data = tk::Table::nested(dataset.value_or(tk::Key{}), "TrackData").row_of(db, code, "track");
+        return tk::row(tk::sub_table(data.value_or(tk::Key{}), "TrackNameData"), 0);
+    };
+    auto event = [&](const tk::Key &row, const char *gp) {
+        return tk::text_at(db, row, "gp_long_name") == gp && tk::text_at(db, row, "gp_long_name_multiline") == gp &&
+               tk::text_at(db, row, "gp_short_name") == gp;
+    };
+    check(event(block("f1"), "lng_gp") && event(block("f1_2026"), "lng_gp"), "F1 uses the GP on the grid and title card");
+    check(event(block("f2"), labels("f2").city.c_str()), "F2 takes the location supplied by the addon");
+    auto row = block("f2");
+    auto n = labels("f2");
+    check(literals.size() == 2 && literals[n.city] == "Old Town" && literals[n.acronym] == "RNG",
+          "repeated literal text and acronym use the same language keys in every data set");
+    check(tk::text_at(db, row, "title") == "lng_menu" && tk::text_at(db, row, "circuit") == "lng_menu" &&
+              tk::text_at(db, row, "city_name") == n.city && tk::text_at(db, row, "city_name_short") == n.city &&
+              tk::text_at(db, row, "acronym_name") == n.acronym,
+          "the menu and race use the same four TrackNames fields");
+    check(tk::text_at(db, block("f2", "melbourne"), "gp_long_name") == "lng_track_aus_f2_title" &&
+              tk::text_at(db, block("f1_2026", "melbourne"), "gp_long_name_multiline") == "lng_track_aus_gp_title_multiline_26",
+          "the donor keeps its F2 venue and F1 card");
+
+    auto basic = swofty::json::parse(R"({"name":"Other"})");
+    check(!tk::has_intro(Value{}, "mod.x/other", "other"), "no title edit without a broadcast");
+    auto defaults = tk::names_for_set(tk::broadcast_names(basic, "other"), "f2");
+    auto n2 = tk::name_keys(defaults, "other", literals);
+    check(n2.title == n2.gp && literals[n2.title] == "Other", "F2 falls back to the title without a city");
+}
+
 static void video_tests(const Fixture &f, const std::string &dir)
 {
     const tk::Tables &t = tk::builtin_tables();
@@ -324,7 +368,7 @@ static void declare_tracks(const std::string &regs)
     for (const char *name : {"track", "track.venue", "track.data", "track.per_package"}) {
         std::string_view n(name);
         std::string schema = slurp(regs + "/" + name +
-                                   (n == "track"               ? "/1.4.json"
+                                   (n == "track"               ? "/1.5.json"
                                     : n == "track.per_package" ? "/1.1.json"
                                                                : "/1.0.json"));
         t->declare(name, SwoftyText{schema.data(), schema.size()});
@@ -405,7 +449,8 @@ static void seed_tests(const Fixture &f, const std::string &regs)
     auto &st = registry::store();
     int r1 = registry::load_data_file("mod.a", "registry/track.json", R"j({ "track": {
         "sepang": { "code": "sepang", "name": "Sepang International Circuit", "base": "game/bahrain", "provides": ["venue/sepang"], "stat_id": "auto" },
-        "albert": { "code": "albert", "base": "game/melbourne", "provides": ["venue/albert_park"], "career_only": true },
+        "albert": { "code": "albert", "base": "game/melbourne", "provides": ["venue/albert_park"], "career_only": true,
+                    "broadcast_intro": true, "names": { "title": { "literal": "Albert Park" }, "gp": "lng_albert_gp" } },
         "fill_sochi": { "code": "sochi", "base": "game/baku", "slot": "game/sochi" } } })j");
     int r2 = registry::load_data_file("mod.b", "registry/track.json", R"j({ "track": {
         "a_bahrain24": { "code": "bahrain24", "base": "game/bahrain", "slot": "game/bahrain24" },
@@ -435,7 +480,9 @@ static void seed_tests(const Fixture &f, const std::string &regs)
         return {r.id, r.how};
     };
     tk::Db boot(fixture_read(f));
-    tk::Plan p = tk::lower_records(st, boot, tk::builtin_tables(), s, older.tracks, stat);
+    const auto intros = swofty::json::parse(R"({"version":1,"tail":"end","sections":[{
+        "stock":"start","occupied":[13],"tracks":{"mod.a/albert":{"code":"albert","actions":"<title/>"}}}]})");
+    tk::Plan p = tk::lower_records(st, boot, tk::builtin_tables(), s, older.tracks, stat, {}, {}, intros);
     for (auto &l : p.lines)
         std::printf("      %s\n", l.c_str());
     auto done = [&](const std::string &id) -> const tk::Done * {
@@ -451,6 +498,11 @@ static void seed_tests(const Fixture &f, const std::string &regs)
         return false;
     };
     check(done("mod.a/albert") && done("mod.a/albert")->stat_id == 254, "the first record track in load order takes stat id 254");
+    auto albert = tk::Table::of(tk::builtin_tables().track).row_of(boot, "albert", "_metadata_");
+    check(albert && p.literals[tk::text_at(boot, *albert, "title").value_or("")] == "Albert Park" &&
+              tk::text_at(boot, *albert, "country_name") == "lng_track_aus_title" &&
+              tk::text_at(boot, *albert, "city_name") == "lng_track_aus_city_name",
+          "the registered intro uses its literal title, preserving unspecified country and city");
     check(done("mod.a/sepang") && done("mod.a/sepang")->stat_id == 253, "the next takes 253");
     check(!done("mod.a/fill_sochi") &&
               said("[registry] track mod.a/fill_sochi: slot game/sochi is already filled by mod.older/sochi; refused"),
@@ -494,6 +546,42 @@ static void seed_tests(const Fixture &f, const std::string &regs)
     }
     std::size_t variants = tk::declare_data_variants(st, p);
     check(variants >= 4, std::to_string(variants) + " data block variant(s) declared");
+    auto donor = st.get("track.data", "game/melbourne/f2");
+    check(donor.status == registry::Status::ok && !donor.value["tyres"]["softer"].is_string(),
+          "an unused compound keeps the F2 track.data block usable for names");
+    auto place = st.get("track.data", "mod.a/albert/f2");
+    auto event = st.get("track.data", "mod.a/albert/f1_2026");
+    check(place.status == registry::Status::ok && place.value["names"]["gp"]["literal"].as_string() == "Albert Park",
+          "the F2 variant preserves a literal venue as Text");
+    check(event.status == registry::Status::ok && event.value["names"]["gp"].as_string() == "lng_albert_gp",
+          "the F1 variant exposes the GP");
+    registry::LayerSpec edit;
+    edit.addon = "mod.a";
+    edit.registry = "track.data";
+    edit.id = "mod.a/albert/f1_2026";
+    edit.source = "track_test";
+    edit.change.patch = swofty::json::parse(R"({"names":{"gp":{"literal":"Albert Park Grand Prix 2026"}}})");
+    uint32_t handle = 0;
+    check(st.layer(edit, &handle) == SWOFTY_ASSET_OK, "a data set supplies a different name for one year");
+    edit.id = "mod.a/albert/f2";
+    edit.change.patch = swofty::json::parse(R"({"names":{"gp":"lng_albert_round"}})");
+    check(st.layer(edit, &handle) == SWOFTY_ASSET_OK, "a track.data layer supplies the F2 venue");
+    tk::Db replay(fixture_read(f));
+    auto again = tk::lower_records(st, replay, tk::builtin_tables(), s, older.tracks, stat, {}, {}, intros);
+    auto label = [&](const char *track, const char *set, const char *field) {
+        auto ds = tk::Table::of(tk::builtin_tables().datasets).row_of(replay, set, "_metadata_");
+        auto data = tk::Table::nested(ds.value_or(tk::Key{}), "TrackData").row_of(replay, track, "track");
+        return tk::text_at(replay, tk::row(tk::sub_table(data.value_or(tk::Key{}), "TrackNameData"), 0), field);
+    };
+    auto gp = label("albert", "f1_2026", "gp_long_name").value_or("");
+    check(label("albert", "f1_2026", "gp_long_name_multiline") == gp && label("albert", "f1_2026", "gp_short_name") == gp &&
+              label("albert", "f1_2026", "gp_long_name_multiline_previous") == "lng_albert_gp" &&
+              again.literals[gp] == "Albert Park Grand Prix 2026" && label("albert", "f1", "gp_long_name") == "lng_albert_gp" &&
+              label("albert", "f2", "gp_long_name") == "lng_albert_round" &&
+              label("albert", "f2", "gp_long_name_multiline") == "lng_albert_round" &&
+              again.literals[label("albert", "f1_2026", "circuit").value_or("")] == "Albert Park" &&
+              label("melbourne", "f1_2026", "gp_long_name") != gp,
+          "track.data layers change the event without changing the circuit, other series or stock row");
     std::string lap_set;
     int64_t laps = 0;
     for (auto &bl : s.blocks)
@@ -643,6 +731,7 @@ int main(int argc, char **argv)
     lowering_tests(f);
     parity_tests(f, dir);
     weekend_format_tests(f);
+    broadcast_name_tests(f);
     video_tests(f, dir);
     seed_tests(f, regs);
     venue_seed_tests(regs);

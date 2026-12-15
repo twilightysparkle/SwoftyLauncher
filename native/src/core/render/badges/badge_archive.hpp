@@ -40,10 +40,17 @@ struct Pixels {
     unsigned width{}, height{};
     std::vector<uint8_t> rgba;
 };
+// The game draws a UI resource from the first copy it loads, and the boot group loads before any UI group: the boot
+// archive (BOOT_ARCHIVE) with its overlays, where an imported team mod's logo arrays and the launcher's logo build go,
+// and the shader archives, where Simplified Studio packs a team mod's logo arrays when it is put in the game folder
+// (UI_SHADERS, one per GPU build). overlays are the UI archives' overlays, boot_overlays the boot archive's.
+inline constexpr const char *BOOT_ARCHIVE = "2025_asset_groups/vfx_package/common.erp";
+inline constexpr const char *UI_SHADERS[] = {"shader_package_2025/ui_texture.nefx2.sm51.erp",
+                                             "shader_package_2025/ui_texture.nefx2.sm51_amd.erp"};
 struct Env {
     std::filesystem::path root;
     std::map<std::string, std::string> routes;
-    std::vector<std::string> overlays;
+    std::vector<std::string> overlays, boot_overlays;
 };
 inline bool safe(const std::string &s)
 {
@@ -117,7 +124,7 @@ struct Open {
 };
 
 class Resources {
-    std::vector<std::unique_ptr<Open>> stock, overlays;
+    std::vector<std::unique_ptr<Open>> stock, overlays, boot_overlays, shaders;
     std::unique_ptr<Open> boot;
     bool valid = true;
     static std::unique_ptr<Open> open(const Env &env, const std::string &rel)
@@ -190,17 +197,39 @@ public:
             }
             overlays.push_back(std::move(f));
         }
-        const std::string bootpath = "2025_asset_groups/vfx_package/common.erp";
-        if (env.routes.contains(bootpath)) {
-            boot = open(env, bootpath);
+        for (auto &path : env.boot_overlays) {
+            auto f = open(env, path);
+            if (!f) {
+                valid = false;
+                return;
+            }
+            boot_overlays.push_back(std::move(f));
+        }
+        if (env.routes.contains(BOOT_ARCHIVE)) {
+            boot = open(env, BOOT_ARCHIVE);
             if (!boot)
                 valid = false;
         }
+        // A shader archive is optional: a test game folder has none, and the reader skips one it cannot open.
+        for (auto *path : UI_SHADERS)
+            if (auto f = open(env, path))
+                shaders.push_back(std::move(f));
     }
-    bool read(const std::string &name, std::vector<std::string> &result)
+    // The copy of name the game draws (see Env), or with boot_first false the UI archives' copy, which a UI group loads.
+    bool read(const std::string &name, std::vector<std::string> &result, bool boot_first = true)
     {
         if (!valid)
             return false;
+        if (boot_first) {
+            for (auto it = boot_overlays.rbegin(); it != boot_overlays.rend(); ++it)
+                if ((*it)->arc.find(name))
+                    return (*it)->resource(name, result);
+            if (boot && boot->arc.find(name))
+                return boot->resource(name, result);
+            for (auto &file : shaders)
+                if (file->arc.find(name))
+                    return file->resource(name, result);
+        }
         for (auto it = overlays.rbegin(); it != overlays.rend(); ++it) {
             if ((*it)->arc.find(name))
                 return (*it)->resource(name, result);
@@ -217,8 +246,6 @@ public:
             result = std::move(bytes);
             found = true;
         }
-        if (!found && boot && boot->arc.find(name))
-            return boot->resource(name, result);
         return found;
     }
 };
@@ -290,7 +317,12 @@ struct Surface {
 struct Catalogue {
     live_image_reference::Catalogue descriptor;
     std::map<std::string, int> indices;
-    Surface surface;
+    // surface is the array the game draws. A copy loaded at boot can hold fewer slices than the UI archives' copy
+    // (a team mod's game-sized array beside an addon's grown one), and a key past its end takes its slice from
+    // later, the UI archives' copy, the array the key was added to.
+    Surface surface, later;
+    std::string image;
+    size_t rows = 0;
     explicit Catalogue(live_image_reference::Catalogue d = live_image_reference::BADGES) : descriptor(d) {}
     bool load(Resources &resources)
     {
@@ -300,13 +332,22 @@ struct Catalogue {
         uidb::Pkg pkg;
         if (!pkg.read(fragments[0]))
             return false;
-        return load(pkg.root,
-                    [&](const std::string &name, std::vector<std::string> &parts) { return resources.read(name, parts); });
+        if (!load(pkg.root,
+                  [&](const std::string &name, std::vector<std::string> &parts) { return resources.read(name, parts); }))
+            return false;
+        std::vector<std::string> ui;
+        if (surface.layers < rows && resources.read(image, ui, false)) {
+            Surface copy;
+            if (copy.load(ui) && copy.layers > surface.layers)
+                later = std::move(copy);
+        }
+        return true;
     }
     template <class Read> bool load(const uidb::Node &root, Read read)
     {
         indices.clear();
-        surface = Surface{};
+        surface = later = Surface{};
+        rows = 0;
         auto child = [](const uidb::Node *node, const std::string &key) -> const uidb::Node * {
             if (!node || node->kind != uidb::Node::object)
                 return nullptr;
@@ -347,6 +388,7 @@ struct Catalogue {
             return false;
         if (node->kind != uidb::Node::array || node->list.size() > 4096)
             return false;
+        rows = node->list.size();
         for (size_t index = 0; index < node->list.size(); index++) {
             auto &row = node->list[index];
             if (row.kind != uidb::Node::object)
@@ -362,7 +404,8 @@ struct Catalogue {
         // A catalogue may expose only part of an array. Preserve the badge
         // reader's per-reference availability: decode() bounds-checks the
         // requested index, so an unused/missing slice cannot hide valid rows.
-        return read("eaid://" + uri + ".image", fragments) && surface.load(fragments);
+        image = "eaid://" + uri + ".image";
+        return read(image, fragments) && surface.load(fragments);
     }
     std::string family() const
     {
@@ -380,10 +423,14 @@ struct Catalogue {
             if (const auto *shown = keys->mapped(family(), name)) {
                 auto mapped = indices.find(*shown);
                 if (mapped != indices.end() && mapped->second >= 0)
-                    return surface.decode(size_t(mapped->second), out);
+                    return slice(size_t(mapped->second), out);
             }
         auto it = indices.find(name);
-        return it != indices.end() && it->second >= 0 && surface.decode(size_t(it->second), out);
+        return it != indices.end() && it->second >= 0 && slice(size_t(it->second), out);
+    }
+    bool slice(size_t index, Pixels &out) const
+    {
+        return index < surface.layers ? surface.decode(index, out) : later.decode(index, out);
     }
 };
 } // namespace badge_images::archive

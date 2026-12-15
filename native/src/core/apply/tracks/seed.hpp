@@ -123,7 +123,9 @@ inline Value block_value(const Db &db, const Key &block, const std::string &trac
     for (auto [name, path] : {std::pair<const char *, const char *>{"softer", "TyreData_0.compound_softer"},
                               {"medium", "TyreData_0.compound_medium"},
                               {"harder", "TyreData_0.compound_harder"}})
-        if (auto t = text_at(db, block, path))
+        // F2 leaves unused slots blank. Publishing an empty compound rejects
+        // the whole track.data block, including its names and any variants.
+        if (auto t = text_at(db, block, path); t && !t->empty())
             tyres[name] = Value(*t);
     if (tyres.size())
         v["tyres"] = std::move(tyres);

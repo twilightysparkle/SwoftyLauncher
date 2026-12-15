@@ -229,6 +229,14 @@ impl Shell {
     ) {
         let career = match read {
             Ok(career) => career,
+            Err(_) if !path.is_file() => {
+                crate::app::app_log::note(&format!(
+                    "db editor: {} is gone, back to the list",
+                    path.display()
+                ));
+                self.close_career_now(cx);
+                return;
+            }
             Err(e) => {
                 crate::app::app_log::action("read a career again").failed(&e);
                 post(Notification::error(e), cx);

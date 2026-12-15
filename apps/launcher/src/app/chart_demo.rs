@@ -60,7 +60,7 @@ pub(crate) fn run() {
                 }),
                 ..TitleBar::window_options()
             };
-            let (main, _) = gpui_kit::open_window(options, cx, |_, cx| {
+            super::open_primary_window(options, cx, |_, cx| {
                 cx.new(|cx: &mut Context<Gallery>| {
                     let probe = std::env::var("SWOFTY_CHART_PROBE").ok().map(|path| {
                         Probe::decode(&std::fs::read(path).expect("read probe")).expect("decode probe charts")
@@ -92,15 +92,7 @@ pub(crate) fn run() {
                         images: chart::DemoImages::default(),
                     }
                 })
-            })
-            .expect("open native chart gallery");
-            cx.on_window_closed(move |cx, id| {
-                if id == main.window_id() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            cx.activate(true);
+            });
         });
 }
 

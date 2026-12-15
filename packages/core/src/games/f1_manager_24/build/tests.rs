@@ -1037,11 +1037,11 @@ fn pak_addons_keep_their_sets_under_load_order_names() {
         names,
         [
             "zzzz_swofty_P.pak",
-            "zzzz_swofty_2_x-track.one_P.pak",
-            "zzzz_swofty_2_x-track.one_P.ucas",
-            "zzzz_swofty_2_x-track.one_P.utoc",
-            "zzzz_swofty_3_y.two_1_P.pak",
-            "zzzz_swofty_3_y.two_2_P.pak",
+            "zzzz_swofty_002_x-track.one_P.pak",
+            "zzzz_swofty_002_x-track.one_P.ucas",
+            "zzzz_swofty_002_x-track.one_P.utoc",
+            "zzzz_swofty_003_y.two_001_P.pak",
+            "zzzz_swofty_003_y.two_002_P.pak",
         ]
     );
     assert_eq!(built.files[1].src, one.join("paks/Track_P.pak"));
@@ -2686,7 +2686,10 @@ fn a_pak_addon_mounts_only_the_set_its_options_name() {
     let by_default = run(&t, &stock, None);
     assert_eq!(mounted(&by_default), ["RS"]);
     let names: Vec<_> = by_default.files.iter().map(|f| f.name.as_str()).collect();
-    assert!(names.contains(&"zzzz_swofty_1_a.more-action_P.utoc"), "{names:?}");
+    assert!(
+        names.contains(&"zzzz_swofty_001_a.more-action_P.utoc"),
+        "{names:?}"
+    );
     assert!(!by_default.files.iter().any(|f| f.name.contains("_2_")));
 
     set_options(&t, "a.more-action", json!({ "intensity": "spicy" }));
@@ -2711,7 +2714,7 @@ fn a_pak_addon_mounts_only_the_set_its_options_name() {
     assert!(
         back.lines
             .iter()
-            .any(|l| l == "a.more-action: paks/RT as zzzz_swofty_1_a.more-action_P"),
+            .any(|l| l == "a.more-action: paks/RT as zzzz_swofty_001_a.more-action_P"),
         "{:?}",
         back.lines
     );
@@ -2743,6 +2746,66 @@ fn a_pak_addon_with_no_list_still_mounts_every_set() {
     more_action_paks(&t, json!([]));
     let built = run(&t, &FakeStock::pages(), None);
     assert_eq!(mounted(&built).len(), 4);
+}
+
+struct Looking<'a>(Folder, &'a str);
+
+impl Source for Looking<'_> {
+    fn on(&self) -> (Vec<OnAddon>, Vec<Dropped>) {
+        self.0.on()
+    }
+
+    fn career_look(&self) -> Option<String> {
+        Some(self.1).filter(|l| !l.is_empty()).map(str::to_owned)
+    }
+}
+
+fn run_looking(t: &Tree, look: &str) -> Built {
+    build(
+        &build_dir(&t.data()),
+        &Looking(Folder::new(&t.data()), look),
+        &FakeStock::pages(),
+        &game("stock 1"),
+        &std_of(None),
+    )
+    .unwrap()
+}
+
+fn career_sets() -> Value {
+    json!([
+        { "set": "RS" },
+        { "set": "RT", "when": { "career": "season-2025" } },
+        { "set": "SS", "when": { "career": "season-2026" } }
+    ])
+}
+
+#[test]
+fn a_pak_set_scoped_to_a_career_is_mounted_only_for_the_newest_careers_look() {
+    let t = Tree::new("pak-career-look");
+    more_action_paks(&t, career_sets());
+    let stock = run_looking(&t, "");
+    assert_eq!(mounted(&stock), ["RS"]);
+    assert_eq!(stock.look.as_deref(), Some("stock"));
+    let a = run_looking(&t, "a.more-action/season-2025");
+    assert!(!a.reused, "a new look rebuilds");
+    assert_eq!(mounted(&a), ["RS", "RT"]);
+    assert_eq!(a.look.as_deref(), Some("a.more-action/season-2025"));
+    let b = run_looking(&t, "a.more-action/season-2026");
+    assert_eq!(mounted(&b), ["RS", "SS"]);
+    assert_eq!(mounted(&run_looking(&t, "other.addon/season-2025")), ["RS"]);
+    assert_eq!(mounted(&run_looking(&t, "stock")), ["RS"]);
+}
+
+#[test]
+fn an_addon_with_no_career_scoped_set_builds_the_same_whatever_the_look() {
+    let t = Tree::new("pak-career-look-none");
+    more_action_paks(&t, four_sets());
+    let stock = run_looking(&t, "");
+    let season = run_looking(&t, "a.more-action/season-2026");
+    assert!(season.reused);
+    assert_eq!(season.hash, stock.hash);
+    assert_eq!(season.look, None);
+    assert_eq!(mounted(&season), ["RS"]);
 }
 
 const OTHER: &str = "F1Manager24/Content/Other/Thing.uasset";
@@ -2834,7 +2897,7 @@ fn what_the_build_writes_starts_from_the_package_a_pak_addon_mounts() {
     let placed = built
         .files
         .iter()
-        .find(|f| f.name == "zzzz_swofty_1_a.more-action_P.utoc")
+        .find(|f| f.name == "zzzz_swofty_001_a.more-action_P.utoc")
         .unwrap();
     let kept = Container::open(&placed.src, None).unwrap();
     assert!(
@@ -2852,7 +2915,7 @@ fn what_the_build_writes_starts_from_the_package_a_pak_addon_mounts() {
         built
             .files
             .iter()
-            .any(|f| f.name == "zzzz_swofty_1_a.more-action_P.pak"),
+            .any(|f| f.name == "zzzz_swofty_001_a.more-action_P.pak"),
         "{:?}",
         built.files
     );
@@ -3197,4 +3260,30 @@ fn a_tampered_stock_container_is_still_refused() {
         "{err:?}"
     );
     std::fs::remove_dir_all(&game).ok();
+}
+
+#[test]
+fn twelve_sets_of_one_addon_keep_their_order_in_their_names_and_a_lone_pak_is_a_set() {
+    let t = Tree::new("twelve-sets");
+    t.addon("y.many", "pak".into(), serde_json::Value::Null);
+    for i in 0..12 {
+        t.file(
+            &format!("data/games/f1_manager_24/addons/y.many/paks/S{i:02}.pak"),
+            b"p",
+        );
+    }
+    t.enable(&["y.many"]);
+    let built = run(&t, &FakeStock::pages(), None);
+    let names: Vec<String> = built
+        .files
+        .iter()
+        .map(|f| f.name.clone())
+        .filter(|n| n.starts_with("zzzz_swofty_001_"))
+        .collect();
+    assert_eq!(names.len(), 12, "each lone .pak is placed: {names:?}");
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(names, sorted, "the order of the names is the order of the sets");
+    assert_eq!(names[0], "zzzz_swofty_001_y.many_001_P.pak");
+    assert_eq!(names[11], "zzzz_swofty_001_y.many_012_P.pak");
 }

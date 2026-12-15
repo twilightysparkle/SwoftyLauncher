@@ -138,6 +138,7 @@ fn postfx_passes(run: Run, built: &mut Built, hash: &mut BuildHash, runtime: &mu
             options,
             budget_ms: budget,
             requires_data: pass.requires_data,
+            depth_projection: pass.depth_projection,
             addon_id: m.id.clone(),
             live: pass_live(m, pass),
             inputs: pass

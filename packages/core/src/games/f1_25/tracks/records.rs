@@ -20,10 +20,42 @@ pub struct RecordTrack {
     pub base: Option<String>,
     pub slot: Option<String>,
     pub files: Option<String>,
-    /// The record's `video`, a circuit intro for every box or one per box, or why it can't be read.
+    /// Ask for the pre-race coverage even in a series for which the addon has no map.
+    pub broadcast_intro: bool,
+    /// The record's `video`, one F1 map or a map per series, or why it can't be read.
     pub video: Option<Result<VideoSet, String>>,
-    /// The record's `time_trial_video`, the same shapes, for the Time Trial track select's background.
+    /// The record's `time_trial_video`, one file or the two F1 keys, for the track select background.
     pub time_trial_video: Option<Result<VideoSet, String>>,
+}
+
+impl RecordTrack {
+    // Both track records and track.add manifests use the same video fields.
+    pub(super) fn from_fields<'a>(
+        addon: &str,
+        key: &str,
+        code: String,
+        field: impl Fn(&str) -> Option<&'a serde_json::Value>,
+    ) -> Self {
+        let text = |name| field(name).and_then(|v| v.as_str()).map(str::to_owned);
+        let video = |name| {
+            field(name)
+                .filter(|v| !v.is_null())
+                .map(|v| VideoSet::parse(name, v))
+        };
+        Self {
+            id: format!("{addon}/{key}"),
+            code,
+            name: text("name"),
+            base: text("base"),
+            slot: text("slot"),
+            files: text("files"),
+            broadcast_intro: field("broadcast_intro")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+            video: video("video"),
+            time_trial_video: video("time_trial_video"),
+        }
+    }
 }
 
 /// The `track` records the addon's data files (`data_files`, relative to `dir`) add, in file
@@ -48,30 +80,15 @@ pub fn record_tracks(dir: &Path, addon: &str, data_files: &[String]) -> Vec<Reco
             if key.contains('/') || key.starts_with('$') {
                 continue;
             }
-            let s = |field: &str| value.get(field).and_then(|v| v.as_str()).map(str::to_owned);
-            let Some(code) = s("code") else {
+            let Some(code) = value.get("code").and_then(|v| v.as_str()) else {
                 continue;
             };
-            out.push(RecordTrack {
-                id: format!("{addon}/{key}"),
-                code,
-                name: s("name"),
-                base: s("base"),
-                slot: s("slot"),
-                files: s("files"),
-                video: video_of(value, "video"),
-                time_trial_video: video_of(value, "time_trial_video"),
-            });
+            out.push(RecordTrack::from_fields(addon, key, code.to_owned(), |f| {
+                value.get(f)
+            }));
         }
     }
     out
-}
-
-fn video_of(value: &serde_json::Value, field: &str) -> Option<Result<VideoSet, String>> {
-    value
-        .get(field)
-        .filter(|v| !v.is_null())
-        .map(|v| VideoSet::parse(field, v))
 }
 
 fn stock_code(id: &str) -> Option<&str> {

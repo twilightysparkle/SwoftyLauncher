@@ -333,7 +333,7 @@ fn select(db: &Db, table: &str, column: &str, ids: &[i64]) -> Result<Vec<BTreeMa
         .conn
         .prepare(&format!("SELECT * FROM {table} WHERE {column} IN ({list})"))
         .map_err(sql)?;
-    let names: Vec<String> = stmt.column_names().iter().map(|n| (*n).to_owned()).collect();
+    let names: Vec<String> = stmt.column_names().map(str::to_owned).collect();
     let rows = stmt
         .query_map([], |r| {
             let mut m = BTreeMap::new();

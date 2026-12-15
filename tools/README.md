@@ -15,6 +15,7 @@ and the same edit. They are not shipped, except Swofty UI.
 | `modswap.py` | The pristine-verify, install and restore pattern behind the journal |
 | `vtf.py` | Car handling files (`.vtf`, bxml plus TSMD): read, write, add a track's ERS settings |
 | `gfx_material.py` | `.material` (GfxMaterialRes) in the F1 25 and F1 23 layouts: read, write, dump, convert F1 23 materials to F1 25 (`convert`, `convert-erp`). `gfx_material_layouts.json` holds the F1 25 layout of each shader and is rebuilt with `catalog <game>/2025_asset_groups` ([format](../re/db/subsystems/gfx_material.md)) |
+| `track_check.py` | Checks the content of a track ERP or `.swoftyaddon` offline: collision tiles (quadtree names, JPAK order, tile size), TrackSpace and TSQuadTree, track space data (TS) sides and volume lengths, corner spans and brake lines, the racing line inside the legal volumes, spawn points on collision ground, pit boxes before the pit release. Each check names its evidence (in game / stock / advisory); `--ref` takes the stock ERP of the slot. Test: `TRACK_CHECK_ERP=<stock wep/<slot>_common.erp> python3 -I tools/tests/test_track_check.py` |
 | `map_check.py` | Checks a profile built with tracks against the game it was built from, using the build's `plan.json` |
 | `track_keys.py` | The game-DB names `F1_25.exe` reads, stack-built ones included, and the keys they resolve to on a track's rows |
 | `gdb_hashsim.py` | Replays the game's hash-map load of `gamedatabases.2025.bin` and prints the missing-key sentinel |
@@ -24,6 +25,7 @@ and the same edit. They are not shipped, except Swofty UI.
 | `ui_catalog.py nodes` | The UI node catalogue (`uicatalog/catalog.json`): every node type, property, command, event, pin and layout binding in the stock `.ui` files, and every scene element type and param in the stock `.idf` scenes. `packages/core` checks UI edits against it |
 | `pack_addon.py` | Packages an addon folder as a `.swoftyaddon`; `native/build.sh` uses it for the addons a release bundles |
 | `f1m-ue/` | F1 Manager 2024 track cook, run on the Windows UE 5.1 cook box: `gen_project.py` (the F1Manager24 project), `editor/import_track.py` and `editor/placeholders.py` (the level from port-export's glb, game assets referenced by path), `cook.ps1` and `run.ps1` (versioned IoStore cook), `iostore.py` (list, subset and check containers), `catalog.py` (the game's meshes, textures and materials with sizes, from its asset registry), `substitutes.py` (picks the game's own mesh for each stock F1 25 asset a track places), `glb.py`, `usmap.py`, `make_test_loop.py`. Tests: `python3 -I tools/tests/test_f1m_ue.py` |
+| `aispline.py` | AI racing lines (`.aispline`, AISplineData): gates, waypoints, lines and routes on top of `vtf.parse` / `vtf.write`; edits keep the stock number format, writes both fragments (bxml and TSMD) byte-identically |
 
 `packages/formats/tests/real_files.rs` runs the comparison:
 

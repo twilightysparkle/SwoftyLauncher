@@ -1775,10 +1775,37 @@ typedef struct SwoftyCareerRnd {
    of the garage's track options) and SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE (no_return_to_garage). It uses the
    game's own Game_OptionBinding_Detach and Game_OptionRestriction_Register; SWOFTY_ASSET_LATE when the mode carries
    none of them. restrictions_lifted answers the bits the core holds lifted. The core puts lifted restrictions back
-   when the session ends. Version 4 also brings session.garage.leave payload version 2 (swofty/systems/pitlane.hpp). */
-#define SWOFTY_SESSION_OPS_VERSION 4
+   when the session ends. Version 4 also brings session.garage.leave payload version 2 (swofty/systems/pitlane.hpp).
+   Version 5 adds the time penalty and the box hold, which work from any thread:
+   time_penalty reads the seconds of time penalty the car's race result carries (the game adds them to its race time
+   for the classification, the results and the UDP penalties field); set_time_penalty replaces them (0 or more, at
+   most 3600). Only the machine that runs the car's race writes the result that counts: offline the player's own game,
+   online the car's own game. SWOFTY_ASSET_LATE before the session has a rule manager or a result for the car.
+   set_pit_hold arms the car's next pit stop with seconds (at most 600, 0 disarms) the car stays in the box on top of
+   the crew's work and any stop-go; the core fixes the number when the car enters the pit lane, and the crew waits
+   through it before it works (the game's stop-go wait timed to the seconds, or a crew that stands still when that
+   clip is missing). pit_hold reads it back into a SwoftyPitHold whose size the caller sets: armed is the next stop,
+   holding the stop in the box now, served the extra seconds of the last stop that held the car to the end and serves
+   the count of such stops this session (a stop that ends another way serves nothing and keeps the car armed); crew is
+   how the crew waited at that stop (SWOFTY_PIT_CREW_*). SWOFTY_ASSET_UNAVAILABLE when the hold did not install on the
+   running build. */
+#define SWOFTY_SESSION_OPS_VERSION 5
 #define SWOFTY_PIT_RESTRICTION_NO_FLYING_LAP 1u
 #define SWOFTY_PIT_RESTRICTION_NO_RETURN_TO_GARAGE 2u
+
+#define SWOFTY_PIT_CREW_NONE 0
+#define SWOFTY_PIT_CREW_STRETCH 1
+#define SWOFTY_PIT_CREW_FREEZE 2
+
+typedef struct SwoftyPitHold {
+    uint32_t version, size;
+    float armed;
+    float holding;
+    float served;
+    uint32_t serves;
+    uint32_t crew;
+    uint32_t reserved[5];
+} SwoftyPitHold;
 
 typedef struct SwoftySessionOps {
     uint32_t version;
@@ -1804,6 +1831,10 @@ typedef struct SwoftySessionOps {
     int (*garage_return)(uint32_t car);
     int (*restriction_lift)(uint32_t restrictions, int lifted);
     int (*restrictions_lifted)(void);
+    int (*time_penalty)(uint32_t car, double *seconds);
+    int (*set_time_penalty)(uint32_t car, double seconds);
+    int (*set_pit_hold)(uint32_t car, float seconds);
+    int (*pit_hold)(uint32_t car, SwoftyPitHold *out);
 } SwoftySessionOps;
 
 /* Content ownership (standard library 1.8, experimental), from the core export SwoftyCoreContentOps; not a
@@ -2006,6 +2037,7 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_SHAVE_MFD (1ull << 21)
 #define SWOFTY_LIVE_SHAVE_CAMERA (1ull << 22)
 #define SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR (1ull << 23)
+#define SWOFTY_LIVE_SHAVE_PRACTICE_TARGET (1ull << 24)
 
 #define SWOFTY_LIVE_NO_CAR 0xff
 #define SWOFTY_LIVE_SC_DEPLOYED 0
@@ -2109,9 +2141,13 @@ typedef struct SwoftyLiveSession {
        none. The game suggests a gear only with its gearbox assist on Manual and Suggested Gear; with any other
        gearbox assist the value stays 0. The value the game sends as m_suggestedGear: from the game's suggested gear
        object where the core's suggested gear read is on for the running build, else from the game's UDP Car Telemetry
-       packet while its UDP telemetry output is on. It and pad3 take what was reserved[1]. */
+       packet while its UDP telemetry output is on. */
     uint8_t suggested_gear;
-    uint8_t pad3[3];
+    /* The player's timed practice target (SWOFTY_LIVE_SHAVE_PRACTICE_TARGET). When the bit is set, the game is
+       showing the programme's clock. practice_target_valid is 1 when it has a valid signed delta, elapsed minus
+       target in milliseconds. Both fields take what was pad3. */
+    uint8_t practice_target_valid;
+    int16_t practice_target_delta_ms;
 } SwoftyLiveSession;
 
 #define SWOFTY_LIVE_TURN_OFFICIAL 1

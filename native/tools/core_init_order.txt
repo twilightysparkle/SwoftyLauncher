@@ -11,6 +11,7 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/hooks/pit_hold.cpp
   src/core/guards/cars/tow_pass.cpp
   src/core/capacity/pit_stream_trace.cpp
   src/core/capacity/pit_lane.cpp
@@ -153,6 +154,7 @@ init
   src/core/render/d3d12/rtas_guard.cpp
   src/core/render/d3d12/srv_clamp.cpp
   src/core/render/d3d12/stock_lens.cpp
+  src/core/render/d3d12/depth_writer_probe.cpp
   src/core/render/d3d12/list_state.cpp
   src/core/render/d3d12/device_hooks.cpp
   src/core/render/d3d12/swapchain_hooks.cpp
@@ -287,6 +289,7 @@ exit
   src/core/render/d3d12/swapchain_hooks.cpp
   src/core/render/d3d12/device_hooks.cpp
   src/core/render/d3d12/list_state.cpp
+  src/core/render/d3d12/depth_writer_probe.cpp
   src/core/render/d3d12/stock_lens.cpp
   src/core/render/d3d12/srv_clamp.cpp
   src/core/render/d3d12/rtas_guard.cpp
@@ -429,6 +432,7 @@ exit
   src/core/capacity/pit_lane.cpp
   src/core/capacity/pit_stream_trace.cpp
   src/core/guards/cars/tow_pass.cpp
+  src/core/hooks/pit_hold.cpp
 mixins
   src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss)
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort)

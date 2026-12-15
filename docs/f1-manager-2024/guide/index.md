@@ -16,7 +16,7 @@ An addon declares **records**: a custom track, a change to the game's database f
 ## What works today
 
 - **The Steam build**, on Windows and under Proton on Linux. The launcher finds it, Play builds and applies your addons and starts the game through Steam.
-- **The Epic Games Store build**, on Windows through the Epic Games Launcher and on Linux through Heroic. Play asks the store to start the game, so its sign-in reaches it. Epic 1.10.0 is a build [Swofty Std native](/f1-manager-2024/std/native#builds) knows: `game`, `career.looks` and `track.ai_base` work there, and tracks with an id of their own are left out. The current Epic build will be added through the port tool.
+- **The Epic Games Store build**, on Windows through the Epic Games Launcher and on Linux through Heroic. Play asks the store to start the game, so its sign-in reaches it. Epic 1.10.0 and 1.11.0 are builds [Swofty Std native](/f1-manager-2024/std/native#builds) knows: `game`, `career.looks`, `track.slots` and `track.ai_base` work there, so tracks with an id of their own load as on Steam.
 - **The Library**: install addons from a zip or a folder, turn them on and off, uninstall them.
 - **Remove addon files**, in **Settings**, and `swofty --game f1_manager_24 restore`.
 - **The SWOFTY menu** in game, with the addons that are on, their options and the log, and the main menu's [home panel](/f1-manager-2024/guide/playing#the-home-panel).

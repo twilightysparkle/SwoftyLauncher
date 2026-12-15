@@ -4,77 +4,114 @@
 #include <cstdio>
 
 using namespace render::postfx;
+using render::StockEffect;
 
 int main()
 {
     StockLensRequests requests;
+    StockLensSnapshot snapshot;
+    int first = 0, second = 0, failed = 0;
+    constexpr auto water = StockEffect::lens_waterdrops;
+    constexpr auto dry = StockEffect::dry_screen_splats;
     constexpr When cockpit{1u << COCKPIT, 0};
-    constexpr When mounted{(1u << TCAM) | (1u << NOSE), PHOTO};
-    auto eligible = [&](unsigned frame, uint32_t serial, When when, uint32_t view, uint32_t flags = 0, bool valid = true) {
-        return requests.eligible("first", "lens", frame, serial, when, view, flags, valid);
+    constexpr When offset{1u << TCAM_OFFSET, PAUSED | REPLAY};
+    auto publish = [&](bool first_enabled = true) {
+        StockLensSnapshot::Masks masks{};
+        if (first_enabled)
+            requests.add_views(masks, "first", "lens", cockpit);
+        requests.add_views(masks, "second", "lens", cockpit);
+        requests.add_views(masks, "first", "other", offset);
+        snapshot.publish(masks);
     };
 
-    requests.set("first", "lens", true);
-    requests.set("second", "lens", true);
-    requests.set("first", "other", false);
-    assert(!eligible(10, 5, cockpit, COCKPIT));
+    assert(!snapshot.suppresses(water, COCKPIT, 0, true));
+    requests.set("first", "lens", true, water, &first);
+    requests.set("first", "lens", true, water, &first);
+    requests.set("second", "lens", true, water, &second);
+    requests.set("first", "other", true, dry, &first);
+    publish();
+    // Eligibility is available before the pass ever records or receives data.
+    assert(snapshot.suppresses(water, COCKPIT, 0, true));
+    assert(snapshot.suppresses(water, COCKPIT, REPLAY | PAUSED, true));
+    assert(!snapshot.suppresses(water, COCKPIT, 0, false));
+    for (auto flag : {MENU, CUTSCENE, SPECTATING, PHOTO})
+        assert(!snapshot.suppresses(water, COCKPIT, flag, true));
+    assert(!snapshot.suppresses(water, TRACKSIDE, 0, true));
+    assert(!snapshot.suppresses(water, TCAM_OFFSET, 0, true));
+    assert(snapshot.suppresses(dry, TCAM_OFFSET, 0, true));
+    assert(!snapshot.suppresses(dry, TCAM_OFFSET, PAUSED, true));
+    assert(!snapshot.suppresses(dry, TCAM_OFFSET, REPLAY, true));
+    assert(!snapshot.suppresses(dry, TCAM_OFFSET, PAUSED | REPLAY, true));
+    assert(!snapshot.suppresses(dry, COCKPIT, 0, true));
+    assert(!snapshot.suppresses(dry, VIEWS, 0, true));
 
-    requests.recorded("first", "lens", 10, 5);
-    assert(eligible(10, 5, cockpit, COCKPIT));
-    assert(eligible(11, 5, cockpit, COCKPIT, REPLAY | PAUSED));
-    assert(!eligible(12, 5, cockpit, COCKPIT));
-    assert(!eligible(11, 6, cockpit, COCKPIT));
-    assert(!eligible(11, 5, cockpit, COCKPIT, 0, false));
-    assert(!eligible(11, 5, cockpit, COCKPIT, MENU));
-    assert(!eligible(11, 5, cockpit, COCKPIT, CUTSCENE));
-    assert(!eligible(11, 5, cockpit, COCKPIT, SPECTATING));
-    assert(!eligible(11, 5, cockpit, COCKPIT, PHOTO));
-    assert(!eligible(11, 5, When{}, COCKPIT));
-    assert(!eligible(11, 5, mounted, COCKPIT));
-    assert(eligible(11, 5, mounted, TCAM));
-    assert(eligible(11, 5, mounted, NOSE));
-    assert(!eligible(11, 5, When{1u << TRACKSIDE, 0}, TRACKSIDE));
-    assert(!eligible(11, 5, When{1u << REVERSE_POD, 0}, REVERSE_POD));
-    assert(!eligible(11, 5, When{1u << CHASE_NEAR, 0}, CHASE_NEAR));
-    assert(!eligible(11, 5, mounted, 32));
+    publish(false);
+    assert(snapshot.suppresses(water, COCKPIT, 0, true));
+    requests.set("second", "lens", false, water, &second);
+    publish(false);
+    assert(!snapshot.suppresses(water, COCKPIT, 0, true));
+    publish();
+    assert(snapshot.suppresses(water, COCKPIT, 0, true));
+    requests.set("first", "lens", false, water, &first);
+    publish();
+    assert(!snapshot.suppresses(water, COCKPIT, 0, true));
+    assert(snapshot.suppresses(dry, TCAM_OFFSET, 0, true));
 
-    // A fresh request for a second owner does not inherit the first owner's readiness.
-    auto other = [&](unsigned frame, uint32_t serial, When when, uint32_t view) {
-        return requests.eligible("second", "lens", frame, serial, when, view, 0, true);
-    };
-    assert(!other(11, 5, cockpit, COCKPIT));
-    requests.recorded("second", "lens", 11, 5);
-    requests.set("first", "other", true);
-    requests.recorded("first", "other", 11, 5);
-    assert(eligible(11, 5, cockpit, COCKPIT) && other(11, 5, cockpit, COCKPIT));
-    assert(!eligible(12, 5, cockpit, COCKPIT) && other(12, 5, cockpit, COCKPIT));
-    assert(!other(12, 5, mounted, COCKPIT));
-    assert(!other(12, 6, cockpit, COCKPIT));
+    int helper = 0;
+    requests.begin_module("first", &first);
+    requests.activate_module(&first);
+    requests.begin_module("first", &failed);
+    assert(requests.set("first", "lens", true, water, &failed, true));
+    publish();
+    assert(!snapshot.suppresses(water, COCKPIT, 0, true));
+    assert(requests.set("first", "lens", true, water, &first));
+    assert(requests.set("first", "lens", false, water, &failed, true));
+    publish();
+    assert(snapshot.suppresses(water, COCKPIT, 0, true));
+    assert(requests.set("first", "lens", true, water, &failed, true));
+    assert(requests.set("first", "lens", true, water, &helper));
+    assert(requests.revoke_module("first", &failed));
+    assert(!requests.revoke_module("first", &failed));
+    assert(!requests.set("first", "lens", true, water, &helper));
+    assert(!requests.set("first", "lens", true, water, &failed));
 
-    // Releases are scoped by both owner and pass, and duplicate opt-ins preserve readiness.
-    requests.set("first", "lens", false);
-    requests.set("first", "lens", false);
-    requests.set("second", "lens", true);
-    assert(!eligible(11, 5, cockpit, COCKPIT) && other(11, 5, cockpit, COCKPIT));
-    assert(requests.eligible("first", "other", 11, 5, cockpit, COCKPIT, 0, true));
-    requests.set("second", "lens", false);
-    assert(!other(11, 5, cockpit, COCKPIT));
-    requests.set("second", "lens", true);
-    assert(!other(11, 5, cockpit, COCKPIT));
-    assert(requests.eligible("first", "other", 11, 5, cockpit, COCKPIT, 0, true));
-    const auto dry = render::StockEffect::dry_screen_splats;
-    constexpr When offset{1u << TCAM_OFFSET, 0};
-    requests.set("first", "lens", true, dry);
-    assert(!requests.eligible("first", "lens", 12, 7, offset, TCAM_OFFSET, 0, true, dry));
-    requests.recorded("first", "lens", 12, 7);
-    assert(requests.eligible("first", "lens", 12, 7, offset, TCAM_OFFSET, 0, true, dry));
-    assert(!requests.eligible("first", "lens", 12, 7, offset, COCKPIT, 0, true, dry));
-    assert(!requests.eligible("first", "lens", 13, 8, offset, TCAM_OFFSET, 0, true, dry));
-    assert(!eligible(12, 7, cockpit, COCKPIT));
-    requests.set("first", "lens", true);
-    requests.recorded("first", "lens", 13, 9);
-    requests.set("first", "lens", false, dry);
-    assert(eligible(13, 9, cockpit, COCKPIT));
-    assert(!requests.eligible("first", "lens", 13, 9, offset, TCAM_OFFSET, 0, true, dry));
+    assert(requests.set("first", "lens", true, water, &first));
+    assert(requests.set("second", "lens", true, water, &second));
+    publish(false);
+    assert(snapshot.suppresses(water, COCKPIT, 0, true));
+    assert(requests.set("second", "lens", false, water, &second));
+    publish();
+    assert(snapshot.suppresses(water, COCKPIT, 0, true));
+    assert(requests.set("first", "lens", false, water, &first));
+    assert(snapshot.suppresses(dry, TCAM_OFFSET, 0, true));
+
+    requests.begin_module("first", &failed);
+    assert(!requests.set("first", "lens", true, water, &failed));
+    assert(!requests.set("first", "lens", true, water, &helper));
+    assert(requests.set("first", "lens", true, water, &failed, true));
+    publish();
+    assert(!snapshot.suppresses(water, COCKPIT, 0, true));
+    requests.activate_module(&failed);
+    publish();
+    assert(snapshot.suppresses(water, COCKPIT, 0, true));
+    assert(requests.set("first", "lens", true, water, &helper));
+
+    StockLensSnapshot::Masks masks{};
+    requests.add_views(masks, "first", "other", When{1u << TRACKSIDE, 0});
+    requests.add_views(masks, "first", "other", When{});
+    snapshot.publish(masks);
+    assert(!snapshot.suppresses(dry, TRACKSIDE, 0, true));
+    assert(!snapshot.suppresses(dry, TCAM_OFFSET, 0, true));
+    assert(!StockLensInitScope::initializer());
+    {
+        StockLensInitScope init(&first);
+        assert(StockLensInitScope::initializer() == &first);
+        {
+            StockLensInitScope nested(&failed);
+            assert(StockLensInitScope::initializer() == &failed);
+        }
+        assert(StockLensInitScope::initializer() == &first);
+    }
+    assert(!StockLensInitScope::initializer());
     puts("Stock lens suppression policy passed.");
 }

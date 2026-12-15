@@ -15,7 +15,7 @@
 #include <cstring>
 #include <vector>
 
-// Tyre slot guard (re/db/globals.tsv site_Sess_TyreVisSlotLookup, site_Sess_TyreWearSlotLookup).
+// Tyre slot guard for fitted-set visibility, wear, and the pit-box compound change.
 //
 // A tyre component keeps a slot table (+0x9bd0, at most 5 slots: option, physical compound, visual compound; count
 // +0x9c48) built from the car's own compound class (+0x9bc0, from the car entity's 'compound class') and the
@@ -28,11 +28,14 @@
 // port) hit it in Time Trial: its cars use the F2 car template's F2-layout class (Medium, Harder, Wet), the
 // session's F1 track compounds narrow both dry options away, and a dry set finds only the Wet slot.
 //
-// Both sites sit right after the game's own table rebuild. A table whose pick is usable runs the game's code
+// The sites sit right after the game's own table rebuild. A table whose pick is usable runs the game's code
 // unchanged. A pick with a null compound takes a donor slot's compounds; a missing pick gets a slot for the option
 // with a donor slot's compounds (a slot of the same side, dry or wet, first), so the car runs on a compound of its
 // own class. With no usable slot, ShowFittedSet continues at its tail call and SetWearFactor returns, leaving the
-// wheels as they are.
+// wheels as they are. The pit-box change has the same unbounded fallback scan. Its visual byte also indexes a model
+// table, so check that index against the live model count before the engine uses it. The compound change leaves
+// the table alone when its cached class is current. Repair only that table, and keep the game's normal rebuild for
+// a new class. When no model can be chosen, run the compound change's final wear update through the guarded path.
 //
 // SWOFTY_TYRE_SLOT_GUARD=0 turns it off.
 
@@ -47,19 +50,33 @@ constexpr const char *VIS_SITE = "site_Sess_TyreVisSlotLookup";
 constexpr const char *VIS_TAIL = "site_Sess_TyreVisTailCall";
 constexpr const char *WEAR_SITE = "site_Sess_TyreWearSlotLookup";
 constexpr const char *WEAR_RETURN = "site_Sess_TyreWearReturn";
+constexpr const char *PIT_MIXIN = "swofty_core.dll (pit tyre slot guard)";
+constexpr const char *PIT_CHANGE = "Car_Tyre_ChangeToNextCompound";
+constexpr const char *PIT_WEAR = "Car_Tyre_SetWearFactor";
 constexpr size_t TC_CAR = 0x20;
 constexpr size_t CAR_LIVE = 0x58;
 constexpr size_t LIVE_VEHICLE_ID = 0xe8;
 constexpr size_t TC_SLOTS = 0x9bd0;
 constexpr size_t TC_COUNT = 0x9c48;
+constexpr size_t TC_CACHED_CLASS = 0x9c50;
+constexpr size_t TC_SLOT_CACHE = 0x9c58;
 constexpr size_t TC_FITTED = 0x9c98;
+constexpr size_t TC_CLASS = 0x9bc0;
+constexpr size_t TC_MODELS = 0x30;
+constexpr size_t TC_MODEL_COUNT = 0x98d0;
+constexpr size_t MODEL_STRIDE = 0xde0;
+constexpr size_t MAX_MODELS = (TC_MODEL_COUNT - TC_MODELS) / MODEL_STRIDE;
+constexpr size_t CLASS_VISUAL_MODEL_MAP = 0x1d8;
 constexpr ptrdiff_t FITTED_OPTION = -0x6c;
 constexpr size_t SLOT_STRIDE = 0x18;
 constexpr size_t SLOT_PHYSICAL = 0x8;
 constexpr size_t SLOT_VISUAL = 0x10;
 constexpr int LOG_FIRST = 8;
 
-uintptr_t vis_tail = 0, wear_return = 0;
+using CompoundChange = uint64_t(void *component, char pit_stop);
+using WearFactor = void(void *component, bool apply_set, uint16_t force);
+CompoundChange *original_change = nullptr;
+uintptr_t vis_tail = 0, wear_return = 0, pit_wear = 0;
 guards::LogFirst<LOG_FIRST> logged{"repairs"};
 
 uint8_t vehicle_of(uintptr_t tc)
@@ -105,29 +122,49 @@ void report(const char *where, uintptr_t tc, uint32_t option, const ts::Slot *sl
                     name_of(p.kind), slots[p.donor].option, line.tail);
 }
 
-bool repair(uintptr_t tc, const char *where)
+bool valid_model(uintptr_t tc, uintptr_t visual)
+{
+    uintptr_t compound_class = 0, model_map = 0;
+    uint64_t count = 0;
+    uint8_t compound = 0, model = 0;
+    return mem::read(tc + TC_MODEL_COUNT, count) && count <= MAX_MODELS && mem::read(tc + TC_CLASS, compound_class) &&
+           compound_class && mem::read(compound_class + CLASS_VISUAL_MODEL_MAP, model_map) && model_map &&
+           mem::read(visual, compound) && mem::read(model_map + compound, model) && model < count;
+}
+
+enum class Refit { ready, no_slot, no_model };
+
+Refit repair(uintptr_t tc, const char *where, bool check_model = false)
 {
     uint64_t count = 0;
     uintptr_t fitted = 0;
     uint32_t option = 0;
     if (!mem::object_like(tc) || !mem::read(tc + TC_COUNT, count) || !mem::read(tc + TC_FITTED, fitted) || !fitted ||
         !mem::read(fitted + FITTED_OPTION, option))
-        return true;
+        return check_model ? Refit::no_slot : Refit::ready;
     ts::Slot slots[ts::CAPACITY] = {};
     uint64_t n = count <= ts::CAPACITY ? count : 0;
     for (uint64_t i = 0; i < n; i++) {
         uintptr_t s = tc + TC_SLOTS + i * SLOT_STRIDE;
         if (!mem::read(s, slots[i].option) || !mem::read(s + SLOT_PHYSICAL, slots[i].physical) ||
             !mem::read(s + SLOT_VISUAL, slots[i].visual))
-            return true;
+            return check_model ? Refit::no_slot : Refit::ready;
     }
     auto p = ts::plan(slots, count, option);
-    if (p.kind == ts::Kind::keep)
-        return true;
     if (p.kind == ts::Kind::skip) {
         report(where, tc, option, slots, count, p);
-        return false;
+        return Refit::no_slot;
     }
+    int visual_slot = p.kind == ts::Kind::keep ? p.index : p.donor;
+    if (check_model && !valid_model(tc, slots[visual_slot].visual)) {
+        if (auto line = logged.note())
+            swofty::log("[tyres] slot guard (pit compound change): vehicle %u's fitted option %u has no usable model; "
+                        "visibility update skipped%s",
+                        unsigned(vehicle_of(tc)), option, line.tail);
+        return Refit::no_model;
+    }
+    if (p.kind == ts::Kind::keep)
+        return Refit::ready;
     const ts::Slot &d = slots[p.donor];
     uintptr_t s = tc + TC_SLOTS + size_t(p.index) * SLOT_STRIDE;
     if (p.kind == ts::Kind::add)
@@ -139,19 +176,40 @@ bool repair(uintptr_t tc, const char *where)
         std::memcpy(reinterpret_cast<void *>(tc + TC_COUNT), &grown, sizeof grown);
     }
     report(where, tc, option, slots, count, p);
-    return true;
+    return Refit::ready;
 }
 
 void vis_lookup(SwoftyContext *c)
 {
-    if (!repair(c->r14, "set visibility"))
+    if (repair(c->r14, "set visibility") != Refit::ready)
         c->rip = vis_tail;
 }
 
 void wear_lookup(SwoftyContext *c)
 {
-    if (!repair(c->rsi, "wear factor"))
+    if (repair(c->rsi, "wear factor") != Refit::ready)
         c->rip = wear_return;
+}
+
+bool current_class_table(uintptr_t tc)
+{
+    uintptr_t compound_class = 0, cached_class = 0, cache = 0;
+    return mem::object_like(tc) && mem::read(tc + TC_CLASS, compound_class) && compound_class &&
+           mem::read(tc + TC_CACHED_CLASS, cached_class) && cached_class == compound_class &&
+           mem::read(tc + TC_SLOT_CACHE, cache) && cache;
+}
+
+uint64_t pit_change(void *component, char pit_stop)
+{
+    const auto tc = reinterpret_cast<uintptr_t>(component);
+    if (pit_stop || !current_class_table(tc))
+        return original_change(component, pit_stop);
+    const auto refit = repair(tc, "pit compound change", true);
+    if (refit == Refit::ready)
+        return original_change(component, pit_stop);
+    if (refit == Refit::no_model && runtime::core_mixins_active(MIXIN))
+        reinterpret_cast<WearFactor *>(pit_wear)(component, true, 0x101);
+    return 0;
 }
 
 guards::SiteGuard guard{
@@ -165,6 +223,12 @@ guards::SiteGuard guard{
         .mixins = {{VIS_SITE, SWOFTY_MIXIN_SITE, 100, (void *)&vis_lookup, nullptr},
                    {WEAR_SITE, SWOFTY_MIXIN_SITE, 100, (void *)&wear_lookup, nullptr}},
         .armed = "a fitted tyre set whose option has no slot in the car's class takes a slot of the class instead of faulting",
+        .parts = {{.set = PIT_MIXIN,
+                   .name = "[tyres] pit tyre slot guard",
+                   .keeps = {{PIT_WEAR, &pit_wear}},
+                   .needs = {PIT_CHANGE, PIT_WEAR},
+                   .mixins = {{PIT_CHANGE, SWOFTY_MIXIN_WRAP, 100, (void *)&pit_change, (void **)&original_change}},
+                   .armed = "validates the fitted compound and its model before the pit-box visibility update"}},
     }};
 
 }

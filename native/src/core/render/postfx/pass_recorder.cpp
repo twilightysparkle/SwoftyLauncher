@@ -62,23 +62,33 @@ void PassRecorder::read_frequency(ID3D12CommandQueue *q)
 
 // Packs the data of the live passes into slot s's upload buffer (offsets[i] and sizes[i] for live[i]), growing
 // the buffer when they don't fit. Sizes are 0 where a pass has none. Under lock, for a slot the GPU is done with.
-void PassRecorder::pack_data(Slot &s, const std::vector<int> &live, std::vector<UINT> &offsets, std::vector<UINT> &sizes)
+void PassRecorder::pack_data(Slot &s, const std::vector<int> &live, std::vector<UINT> &offsets, std::vector<UINT> &sizes,
+                             std::vector<UINT> &depth_offsets, bool load_depth_projection)
 {
     offsets.assign(live.size(), 0);
     sizes.assign(live.size(), 0);
-    if (!any_data.load(std::memory_order_relaxed))
+    for (auto &pending : s.depth_uploads)
+        d3d12::depth_writer_abandon(pending);
+    s.depth_uploads.clear();
+    if (load_depth_projection)
+        depth_offsets.assign(live.size(), 0);
+    if (!any_data.load(std::memory_order_relaxed) && !load_depth_projection)
         return;
     std::vector<const std::string *> found(live.size(), nullptr);
     UINT total = 0;
     for (size_t i = 0; i < live.size(); i++) {
         const RenderPass &p = pipeline.config.passes[size_t(live[i])];
         const std::string *b = pass_data.find(postfx::DataStore::key(p.addon_id, p.name));
-        if (!b || b->empty())
-            continue;
-        found[i] = b;
+        found[i] = b && !b->empty() ? b : nullptr;
+        sizes[i] = found[i] ? UINT(b->size()) : 0;
         offsets[i] = total;
-        sizes[i] = UINT(b->size());
-        total += (sizes[i] + DATA_ALIGN - 1) / DATA_ALIGN * DATA_ALIGN;
+        UINT bytes = sizes[i];
+        if (load_depth_projection && p.depth_projection) {
+            const UINT at = std::max(4u, (bytes + 3u) & ~3u);
+            depth_offsets[i] = at;
+            bytes = at + UINT(sizeof(d3d12::DepthProjectionUpload));
+        }
+        total += (bytes + DATA_ALIGN - 1) / DATA_ALIGN * DATA_ALIGN;
     }
     if (!total)
         return;
@@ -99,6 +109,7 @@ void PassRecorder::pack_data(Slot &s, const std::vector<int> &live, std::vector<
             FAILED(b->Map(0, nullptr, &at))) {
             release(b);
             sizes.assign(live.size(), 0);
+            depth_offsets.clear();
             return;
         }
         pipeline.retire({s.data});
@@ -115,6 +126,9 @@ void PassRecorder::pack_data(Slot &s, const std::vector<int> &live, std::vector<
             bytes += sizes[i];
             with++;
         }
+    for (size_t i = 0; i < depth_offsets.size(); ++i)
+        if (depth_offsets[i])
+            memset(s.data_at + offsets[i] + depth_offsets[i], 0, sizeof(d3d12::DepthProjectionUpload));
     if (!data_logged) {
         data_logged = true;
         swofty::log("[postfx] passes read data from their addons' code (t10): %u pass(es), %u byte(s)", with, bytes);
@@ -228,12 +242,15 @@ bool PassRecorder::record(const Where &w, int k)
     pipeline.report.trace.view = v;
     unsigned idle = 0;
     std::vector<int> live;
-    std::vector<UINT> data_offsets, data_sizes;
+    std::vector<UINT> data_offsets, data_sizes, depth_offsets;
     {
         // Select passes and copy their data from the same snapshot.
         std::lock_guard<std::mutex> g(data_lock);
         live = pipeline.config.live_passes(v, &idle);
-        pack_data(s, live, data_offsets, data_sizes);
+        const bool load_depth_projection = d3d12::depth_writer_active() && std::any_of(live.begin(), live.end(), [&](int i) {
+                                               return pipeline.config.passes[size_t(i)].depth_projection;
+                                           });
+        pack_data(s, live, data_offsets, data_sizes, depth_offsets, load_depth_projection);
     }
     // An upload allocation failure leaves no usable data for this frame.
     for (size_t i = live.size(); i-- > 0;) {
@@ -242,6 +259,8 @@ bool PassRecorder::record(const Where &w, int k)
             live.erase(live.begin() + i);
             data_offsets.erase(data_offsets.begin() + i);
             data_sizes.erase(data_sizes.begin() + i);
+            if (!depth_offsets.empty())
+                depth_offsets.erase(depth_offsets.begin() + i);
         }
     }
     pipeline.report.trace.live = unsigned(live.size());
@@ -355,6 +374,9 @@ bool PassRecorder::record(const Where &w, int k)
             depth_copied = true;
         }
     }
+    if (pipeline.report.tracing() && depth)
+        swofty::log("[postfx] depth binding f=%u path=%s texture=%p", pipeline.frame_count, depth_copied ? "copy" : "direct",
+                    static_cast<void *>(depth));
     D3D12_RESOURCE_STATES depth_read = D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     bool depth_moved = depth && !depth_copied && !(w.depth_state & D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     if (depth_moved)
@@ -367,6 +389,12 @@ bool PassRecorder::record(const Where &w, int k)
     for (int index : live) {
         RenderPass &p = pipeline.config.passes[size_t(index)];
         UINT data_size = data_sizes[live_i], data_offset = data_offsets[live_i];
+        const UINT depth_offset = depth_offsets.empty() ? 0 : depth_offsets[live_i];
+        const UINT srv_size = depth_offset ? depth_offset + UINT(sizeof(d3d12::DepthProjectionUpload)) : data_size;
+        if (depth && depth_offset) {
+            auto *upload = reinterpret_cast<d3d12::DepthProjectionUpload *>(s.data_at + data_offset + depth_offset);
+            s.depth_uploads.push_back(d3d12::depth_writer_read(l, depth, depth_copied, upload));
+        }
         live_i++;
         ID3D12Resource *out = p.output < 0 ? wk.pic[next] : pipeline.frame.tex_of(size_t(p.output), k);
         DXGI_FORMAT of = p.output < 0 ? pipeline.frame.view : pipeline.config.textures[size_t(p.output)].format;
@@ -385,8 +413,8 @@ bool PassRecorder::record(const Where &w, int k)
             ID3D12Resource *r = pipeline.frame.input_res(p.inputs[i], k, f);
             put_srv(2 + i, r, f);
         }
-        if (data_size) { // written every frame: the bytes move within the buffer
-            pipeline.gpu.data_srv(s.data, data_offset, data_size, pipeline.frame.cpu_at(pipeline.frame.heap, at + DATA_AT));
+        if (srv_size) { // written every frame: the bytes move within the buffer
+            pipeline.gpu.data_srv(s.data, data_offset, srv_size, pipeline.frame.cpu_at(pipeline.frame.heap, at + DATA_AT));
             view[DATA_AT] = {};
         } else if (postfx::rewrite(view[DATA_AT], static_cast<ID3D12Resource *>(nullptr), DXGI_FORMAT_UNKNOWN)) {
             pipeline.gpu.data_srv(nullptr, 0, 0, pipeline.frame.cpu_at(pipeline.frame.heap, at + DATA_AT));
@@ -415,8 +443,6 @@ bool PassRecorder::record(const Where &w, int k)
             pipeline.frame.build_mips(l, out, of, ow, oh, pipeline.config.textures[size_t(p.output)].levels(), k);
         s.pass_of[s.passes++] = index;
         if (p.output < 0) {
-            if (data_size)
-                pipeline.stock_lens.recorded(p.addon_id, p.name, pipeline.frame_count, v.serial);
             cur = out;
             next = 1 - next;
         }

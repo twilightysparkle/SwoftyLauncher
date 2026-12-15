@@ -82,9 +82,25 @@ pub struct OnAddon {
     pub native: Vec<String>,
     /// The manifest's `paks`: which of its container sets are mounted for which option values.
     pub paks: Vec<PakSet>,
+    /// The career type id of the newest save, set at Play when a set is scoped to a career ([`CAREER`]).
+    pub career_look: Option<String>,
 }
 
+/// The `when` key of a set that is mounted for the look of one career type, not for an option.
+pub const CAREER: &str = "career";
+
 impl OnAddon {
+    /// Some set of this addon is mounted only for one career type's look.
+    pub fn career_scoped(&self) -> bool {
+        self.paks.iter().any(|p| p.when.contains_key(CAREER))
+    }
+
+    fn looks_like(&self, want: &str) -> bool {
+        self.career_look
+            .as_deref()
+            .is_some_and(|l| l == want || l.strip_prefix(&format!("{}/", self.id)) == Some(want))
+    }
+
     /// What the addon's option `id` is set to: the player's value, else the manifest's default, as text.
     pub fn option(&self, id: &str) -> Option<String> {
         let text = |v: &Value| match v {
@@ -110,9 +126,10 @@ impl OnAddon {
                 self.paks
                     .iter()
                     .filter(|p| {
-                        p.when
-                            .iter()
-                            .all(|(id, want)| self.option(id).as_deref() == Some(want))
+                        p.when.iter().all(|(id, want)| match id.as_str() {
+                            CAREER => self.looks_like(want),
+                            _ => self.option(id).as_deref() == Some(want),
+                        })
                     })
                     .map(|p| p.set.as_str())
                     .collect(),
@@ -138,6 +155,11 @@ pub trait Source {
     /// The player's picks where addons conflict, by [`crate::games::Conflict::key`].
     fn picks(&self) -> super::records::Picks {
         super::records::Picks::default()
+    }
+
+    /// The career type id of the newest save, which a pak set scoped to a career is mounted for.
+    fn career_look(&self) -> Option<String> {
+        None
     }
 
     /// Runtime records the launcher adds itself: the DB Editor's texts for careers' mail.
@@ -217,6 +239,10 @@ impl Source for Bridged<'_> {
 
     fn strings(&self) -> Vec<super::records::Record> {
         self.source.strings()
+    }
+
+    fn career_look(&self) -> Option<String> {
+        self.source.career_look()
     }
 
     fn bridge(&self) -> Option<String> {
@@ -350,6 +376,7 @@ impl Folder {
             dir,
             native: m.native,
             paks: m.paks,
+            career_look: None,
         })
     }
 
@@ -386,6 +413,12 @@ impl Source for Folder {
 
     fn picks(&self) -> super::records::Picks {
         crate::games::f1_manager_24::addons::Store::at(self.dir.clone()).picks()
+    }
+
+    fn career_look(&self) -> Option<String> {
+        let root = self.dir.ancestors().nth(2)?;
+        let saves = crate::games::f1_manager_24::saves::folder()?;
+        crate::games::f1_manager_24::saves::career_type::newest_career(root, &saves).map(|c| c.id)
     }
 
     fn strings(&self) -> Vec<super::records::Record> {

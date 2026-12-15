@@ -6,6 +6,7 @@ use swofty_formats::gvdb::Gvdb;
 use super::dbx::{Db, at, field, key, row, sub_count, sub_table};
 use crate::content::track_package::{Override, TrackPackage};
 use crate::ops::first_segment;
+use crate::tracks::TrackVideo;
 use crate::{Error, Result};
 
 pub const REGISTRY_JSON: &str = include_str!("track_tables.json");
@@ -466,6 +467,18 @@ pub fn activate_with(
     ui_lists: &std::collections::BTreeSet<String>,
     ids: Option<StatIds>,
 ) -> Result<Report> {
+    activate_with_video(gvdb, pkg, reg, route, ui_lists, ids, None)
+}
+
+pub(crate) fn activate_with_video(
+    gvdb: &mut Gvdb,
+    pkg: &TrackPackage,
+    reg: &Registry,
+    route: Option<&TrackHost>,
+    ui_lists: &std::collections::BTreeSet<String>,
+    ids: Option<StatIds>,
+    video: Option<&TrackVideo>,
+) -> Result<Report> {
     let mut db = Db::new(gvdb);
     let mut report = Report::default();
     let code = pkg.track_code.as_str();
@@ -627,6 +640,9 @@ pub fn activate_with(
             db.set_text(k, &o.value, &o.path)?;
         }
     }
+    if let Some(video) = video {
+        point_intro(&mut db, track_row, &sets, pkg, video, &mut report)?;
+    }
     if let Some(warning) = settle_nationality(&mut db, track_row)? {
         report.warnings.push(warning);
     }
@@ -635,6 +651,55 @@ pub fn activate_with(
         db.added, db.changed
     ));
     Ok(report)
+}
+
+// Only the slots the build actually placed can change a track.add package's rows.
+// As on a registry track, F1 owns TrackVideo and F2 labels a round by its location.
+fn point_intro(
+    db: &mut Db,
+    track: u64,
+    sets: &[Dataset],
+    pkg: &TrackPackage,
+    video: &TrackVideo,
+    report: &mut Report,
+) -> Result<()> {
+    if let Some(path) = &video.value {
+        let keys = expand(db, track, "TrackVideo_*.value")?;
+        if keys.is_empty() {
+            report
+                .warnings
+                .push(format!("video {path}: no TrackVideo row to update"));
+        }
+        for key in keys {
+            db.set_text(key, path, "TrackVideo")?;
+        }
+    }
+    if video.f2_intro()
+        && let Some(field) = ["city_name", "title"]
+            .into_iter()
+            .find(|f| pkg.names.contains_key(*f))
+    {
+        let venue = pkg.name_key(field);
+        for ds in sets
+            .iter()
+            .filter(|d| d.label == "f2" || d.label.starts_with("f2_"))
+        {
+            let Some(row) = ds.table.row_of(db, &pkg.track_code, "track") else {
+                continue;
+            };
+            for name in [
+                "gp_long_name",
+                "gp_long_name_multiline",
+                "gp_long_name_multiline_previous",
+                "gp_short_name",
+            ] {
+                for key in expand(db, row, &format!("TrackNameData_0.{name}"))? {
+                    db.set_text(key, &venue, name)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Per-track tables the game reads for every track it loads without checking that the track has a row
@@ -813,6 +878,98 @@ fn apply_overrides(
 mod tests {
     use super::*;
     use swofty_formats::gvdb::Record;
+
+    #[test]
+    fn a_manifest_opening_uses_the_location_only_in_f2_name_blocks() {
+        use crate::tracks::{Placed, Slot};
+        let gp = [
+            "gp_long_name",
+            "gp_long_name_multiline",
+            "gp_long_name_multiline_previous",
+            "gp_short_name",
+        ];
+        let mut rows = vec![
+            Record::new("tracks._Track_instancecount_", 0, "1"),
+            Record::new("tracks.Track_0._metadata_", 2, "base"),
+            Record::new("tracks.Track_0.statId", 0, "5"),
+            Record::new("track_data.game_setup._TrackDataSet_instancecount_", 0, "4"),
+        ];
+        let set = |i| format!("track_data.game_setup.TrackDataSet_{i}");
+        for (i, label) in ["f1", "f2", "f2_2026", "f2_2025"].into_iter().enumerate() {
+            let r = format!("{}.TrackData_0", set(i));
+            rows.push(Record::new(&format!("{}._metadata_", set(i)), 2, label));
+            rows.push(Record::new(
+                &format!("{}._TrackData_instancecount_", set(i)),
+                0,
+                "1",
+            ));
+            rows.push(Record::new(&format!("{r}.track"), 2, "base"));
+            rows.push(Record::new(&format!("{r}._metadata_"), 2, "base"));
+            if label == "f2_2025" {
+                continue; // Inherits f2. A broadcast must not create a partial name block.
+            }
+            rows.push(Record::new(&format!("{r}._TrackNameData_instancecount_"), 0, "1"));
+            for f in gp.into_iter().chain(["title", "city_name"]) {
+                rows.push(Record::new(&format!("{r}.TrackNameData_0.{f}"), 2, "lng_base"));
+            }
+        }
+        let mut pkg: TrackPackage = serde_json::from_value(serde_json::json!({
+            "track_code": "ring", "erp": "ring.erp", "activation": {"copy_from_track":"base"},
+            "names": {"city_name":"Town", "title":"Test Ring", "gp_long_name":"Test Grand Prix"}
+        }))
+        .unwrap();
+        for (slot, opening, venue) in [
+            (Slot::Wall, false, None),
+            (Slot::Intro, false, None),
+            (Slot::IntroF2, false, Some("city_name")),
+            (Slot::Wall, true, Some("title")),
+        ] {
+            if opening {
+                pkg.names.remove("city_name");
+            }
+            let mut db = Gvdb::new(rows.clone());
+            let video = TrackVideo {
+                id: "mod.test/ring".into(),
+                code: "ring".into(),
+                value: None,
+                broadcast_intro: opening,
+                placed: vec![Placed {
+                    slot,
+                    source: "map.bk2".into(),
+                    named_by: "video".into(),
+                    game_path: "videos/map.bk2".into(),
+                    seconds: Some(16),
+                }],
+            };
+            activate_with_video(
+                &mut db,
+                &pkg,
+                &Registry::builtin(),
+                None,
+                &Default::default(),
+                None,
+                Some(&video),
+            )
+            .unwrap();
+            let name = |i, row, field: &str| {
+                db.get_text(&format!("{}.TrackData_{row}.TrackNameData_0.{field}", set(i)))
+            };
+            assert_eq!(name(0, 1, "gp_long_name"), Some(pkg.name_key("gp_long_name")));
+            for i in [1, 2] {
+                assert_eq!(name(i, 0, "gp_long_name"), Some("lng_base".into()));
+                assert_eq!(name(i, 1, "title"), Some(pkg.name_key("title")));
+                for f in gp {
+                    let expected = match venue {
+                        Some(v) => pkg.name_key(v),
+                        None if f == "gp_long_name" => pkg.name_key(f),
+                        None => "lng_base".into(),
+                    };
+                    assert_eq!(name(i, 1, f), Some(expected), "{slot:?} {f}");
+                    assert_eq!(name(3, 1, f), None);
+                }
+            }
+        }
+    }
 
     #[test]
     fn override_paths_take_selectors() {

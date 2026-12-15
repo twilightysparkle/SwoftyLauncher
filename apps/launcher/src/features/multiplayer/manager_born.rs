@@ -11,6 +11,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{Disableable, TITLE_BAR_HEIGHT, h_flex, v_flex};
 use gpui_kit::*;
+use swofty_core::games::Careers;
 use swofty_core::games::f1_manager_24::multiplayer::launch::{
     LaunchIntent, LaunchOutcome, Manager, NewCareerSettings,
 };
@@ -30,20 +31,34 @@ use super::manager_shown::team_colour;
 /// How long a game start may take to begin before the create is given up.
 const BEGIN_WITHIN: Duration = Duration::from_secs(20);
 
-/// The kinds of career a room can start from. Only the stock 2024 season for now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CareerKind {
-    Stock2024,
+/// A season career type an installed, enabled addon adds, which a room can start from instead of the stock career.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Season {
+    /// `<addon id>/<key>`.
+    pub(crate) id: String,
+    pub(crate) name: String,
 }
 
-impl CareerKind {
-    pub(crate) const ALL: [CareerKind; 1] = [CareerKind::Stock2024];
-
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            CareerKind::Stock2024 => tr("Stock 2024"),
-        }
-    }
+/// The season career types of the addons that are on, in year order: what the Create dialog offers beside the stock
+/// career.
+pub(crate) fn seasons_on(careers: &Careers, on: impl Fn(&str) -> bool) -> Vec<Season> {
+    let mut types: Vec<(Option<i64>, Season)> = careers
+        .of_addon
+        .iter()
+        .filter(|(addon, _)| on(addon))
+        .flat_map(|(_, types)| types)
+        .map(|t| {
+            (
+                t.year,
+                Season {
+                    id: t.id.clone(),
+                    name: t.name.clone(),
+                },
+            )
+        })
+        .collect();
+    types.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
+    types.into_iter().map(|(_, s)| s).collect()
 }
 
 /// The ten Formula 1 teams of a stock 2024 career, by TeamID.
@@ -66,7 +81,8 @@ pub(crate) const LEVELS: [&str; 5] = ["Very easy", "Easy", "Medium", "Hard", "Ve
 /// The New Career a room starts from, as the dialog has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Create {
-    pub(crate) kind: CareerKind,
+    /// The season career type's id, or the stock career.
+    pub(crate) career: Option<String>,
     pub(crate) team: Option<i64>,
     pub(crate) guidance: bool,
     pub(crate) race_ai: u8,
@@ -77,7 +93,7 @@ pub(crate) struct Create {
 impl Default for Create {
     fn default() -> Self {
         Self {
-            kind: CareerKind::Stock2024,
+            career: None,
             team: None,
             guidance: false,
             race_ai: 2,
@@ -99,6 +115,7 @@ impl Create {
             return Err(tr("Type your manager's first and last name.").to_owned());
         }
         Ok(LaunchIntent::Create {
+            career: self.career.clone(),
             team: team as u8,
             manager: Manager {
                 first: first.to_owned(),
@@ -113,6 +130,9 @@ impl Create {
     }
 }
 
+/// How long the game that made a room's career has to close before the launcher ends it to start it for the room.
+const CLOSE_WITHIN: Duration = Duration::from_secs(20);
+
 /// A create that waits for the game to report the career it made.
 #[derive(Debug, Clone)]
 pub(crate) struct Pending {
@@ -121,6 +141,8 @@ pub(crate) struct Pending {
     pub(crate) listed: bool,
     pub(crate) began: Instant,
     pub(crate) polling: bool,
+    /// The window the create ran in, which starts the game again for the room once the career is made.
+    pub(crate) window: AnyWindowHandle,
 }
 
 /// The game's slot name (`save8`) as a file in the saves folder.
@@ -156,6 +178,19 @@ impl Shell {
         }
     }
 
+    /// The season career types a new room can start from: those of the addons that are on.
+    pub(crate) fn manager_seasons(&self) -> Vec<Season> {
+        let Some(side) = self.games.side() else {
+            return Vec::new();
+        };
+        seasons_on(&side.careers, |id| {
+            side.listing
+                .addons
+                .iter()
+                .any(|a| a.enabled && a.manifest.id == id)
+        })
+    }
+
     /// The intent the game gets with this start: a create waiting for its game, else the room's slot to load.
     pub(crate) fn manager_intent(&self) -> Option<LaunchIntent> {
         match &self.manager.pending {
@@ -169,12 +204,25 @@ impl Shell {
         let Some(Dialog::Create(c)) = self.manager.dialog.clone() else {
             return;
         };
-        if self.manager_in_room() || self.manager.pending.is_some() {
+        if self.manager_in_room() || self.manager.pending.is_some() || !self.manager_addons_ready(window, cx)
+        {
+            return;
+        }
+        if let Some(why) = self.manager_live_refusal() {
+            self.manager.error = Some(why);
+            cx.notify();
             return;
         }
         let first = self.manager.first.read(cx).value().to_string();
         let last = self.manager.last.read(cx).value().to_string();
         let name = self.manager.room_name.read(cx).value().trim().to_owned();
+        if let Some(id) = &c.career
+            && !self.manager_seasons().iter().any(|t| &t.id == id)
+        {
+            self.manager.error = Some(tr("Turn on the addon of that season first.").to_owned());
+            cx.notify();
+            return;
+        }
         let intent = match c.intent(&first, &last) {
             Ok(i) => i,
             Err(e) => {
@@ -194,6 +242,7 @@ impl Shell {
             listed: c.public,
             began: Instant::now(),
             polling: false,
+            window: window.window_handle(),
         });
         self.manager.dialog = None;
         self.manager.error = None;
@@ -215,11 +264,11 @@ impl Shell {
             .games
             .side_of(swofty_core::game::GameId::F1Manager24)
             .is_some_and(|s| s.starting);
-        let Some((began, polling, name, listed)) = self
+        let Some((began, polling, name, listed, window)) = self
             .manager
             .pending
             .as_ref()
-            .map(|p| (p.began, p.polling, p.name.clone(), p.listed))
+            .map(|p| (p.began, p.polling, p.name.clone(), p.listed, p.window))
         else {
             return;
         };
@@ -287,8 +336,23 @@ impl Shell {
                     }
                     Ok(Some(Ok(room))) => {
                         this.manager.pending = None;
+                        this.manager.relaunch = Some(window);
+                        this.stop_side(cx);
+                        cx.spawn(async move |this, cx| {
+                            cx.background_executor().timer(CLOSE_WITHIN).await;
+                            this.update(cx, |this, _| {
+                                if this.manager.relaunch.is_some() {
+                                    this.kill_side();
+                                }
+                            })
+                            .ok();
+                        })
+                        .detach();
                         post(
-                            Notification::success(trf!("Room {code} is open.", code = room.code)),
+                            Notification::success(trf!(
+                                "Room {code} is open. F1 Manager 2024 restarts to play the room live.",
+                                code = room.code
+                            )),
                             cx,
                         );
                     }
@@ -396,11 +460,27 @@ impl Shell {
                     .ok();
             }
         };
-        let kinds = CareerKind::ALL
-            .iter()
-            .fold(Segmented::new("f1m-mp-kind", p), |s, k| {
-                s.item(k.name(), c.kind == *k, |_, _| {})
-            });
+        let seasons = self.manager_seasons();
+        let kind_shell = cx.entity().downgrade();
+        let kind = |career: Option<String>| {
+            let shell = kind_shell.clone();
+            move |_: &mut Window, cx: &mut App| {
+                let career = career.clone();
+                shell
+                    .update(cx, |s, cx| s.manager_set_new(|c| c.career = career, cx))
+                    .ok();
+            }
+        };
+        let kinds = seasons.iter().fold(
+            Segmented::new("f1m-mp-kind", p).item(tr("Stock 2024"), c.career.is_none(), kind(None)),
+            |s, t| {
+                s.item(
+                    t.name.clone(),
+                    c.career.as_deref() == Some(t.id.as_str()),
+                    kind(Some(t.id.clone())),
+                )
+            },
+        );
         let teams: Vec<AnyElement> = STOCK_TEAMS
             .iter()
             .map(|(id, name)| {
@@ -471,7 +551,11 @@ impl Shell {
                 h_flex()
                     .gap(px(12.))
                     .items_start()
-                    .child(column(Field::new(tr("Career type"), h_flex().child(kinds))))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .child(Field::new(tr("Career type"), h_flex().child(kinds))),
+                    )
                     .child(column(Field::new(
                         tr("First-time guidance"),
                         h_flex().child(guidance),
@@ -613,6 +697,41 @@ mod tests {
     }
 
     #[test]
+    fn a_season_choice_rides_in_the_intent_and_stock_leaves_it_out() {
+        let season = Create {
+            career: Some("swofty.f1m-seasons-2021/2021".into()),
+            ..ready()
+        };
+        let doc = serde_json::to_value(season.intent("Ada", "Lovelace").unwrap()).unwrap();
+        assert_eq!(doc["career"], "swofty.f1m-seasons-2021/2021");
+        let stock = serde_json::to_value(ready().intent("Ada", "Lovelace").unwrap()).unwrap();
+        assert!(stock.get("career").is_none());
+    }
+
+    #[test]
+    fn only_the_season_types_of_addons_that_are_on_are_offered_in_year_order() {
+        use std::collections::BTreeMap;
+        let kind = |id: &str, year| swofty_core::games::AddonCareer {
+            id: id.into(),
+            name: format!("{year} Season"),
+            year: Some(year),
+            saves: Vec::new(),
+        };
+        let careers = Careers {
+            warnings: Vec::new(),
+            of_addon: BTreeMap::from([
+                ("b".to_owned(), vec![kind("b/2020", 2020)]),
+                ("a".to_owned(), vec![kind("a/2022", 2022), kind("a/2021", 2021)]),
+                ("off".to_owned(), vec![kind("off/2019", 2019)]),
+            ]),
+        };
+        let offered = seasons_on(&careers, |id| id != "off");
+        let ids: Vec<&str> = offered.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["b/2020", "a/2021", "a/2022"]);
+        assert_eq!(offered[0].name, "2020 Season");
+    }
+
+    #[test]
     fn a_create_needs_a_stock_team_and_both_names() {
         assert!(Create::default().intent("Ada", "Lovelace").is_err());
         assert!(ready().intent("", "Lovelace").is_err());
@@ -626,7 +745,6 @@ mod tests {
             "the created team is not a stock team"
         );
         assert_eq!(STOCK_TEAMS.len(), 10);
-        assert_eq!(CareerKind::ALL, [CareerKind::Stock2024]);
     }
 
     #[test]

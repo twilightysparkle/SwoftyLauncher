@@ -79,6 +79,13 @@ pub(super) fn game_due<'a>(
         .collect()
 }
 
+/// Updates a Manager profile must install before a solo launch or a new room. Track addons count
+/// even when their rows live on another page, and a failed or previously skipped update is still due.
+pub(super) fn manager_due<'a>(library: &Library, updates: &'a [Update]) -> Vec<&'a Update> {
+    let on = updated_addons(&library.addons, library.profile.is_vanilla(), false);
+    updates.iter().filter(|u| on.contains(u.id.as_str())).collect()
+}
+
 /// The game's name when updating its installed addons has to wait: it reads them from the store (`in_place`) and is
 /// starting or running (`playing`).
 pub(super) fn playing_in_place(name: &'static str, in_place: bool, playing: bool) -> Option<&'static str> {
@@ -186,6 +193,40 @@ impl Shell {
             &self.browser.skipped,
             self.prefs.update_off_addons,
         )
+    }
+
+    fn play_addon_updates(&self) -> Vec<&Update> {
+        if self.games.active != GameId::F1Manager24 {
+            return self.addon_updates();
+        }
+        // A running multiplayer room launches with the exact addons agreed by the host and guests.
+        if self.manager_starting()
+            && self
+                .manager
+                .view
+                .room
+                .as_ref()
+                .is_some_and(|room| !room.played_set().is_empty())
+        {
+            return Vec::new();
+        }
+        manager_due(self.lib(), &self.browser.updates)
+    }
+
+    pub(crate) fn manager_updates_take_play(&self) -> bool {
+        self.games.active == GameId::F1Manager24
+            && (self.updating_addons() || !self.play_addon_updates().is_empty())
+    }
+
+    pub(crate) fn manager_addons_ready(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.manager_updates_take_play() {
+            return true;
+        }
+        window.notify(
+            Notification::warning(tr("Update the enabled addons before starting F1 Manager 2024.")),
+            cx,
+        );
+        false
     }
 
     /// How many addon updates each game's Update all offers ([`game_due`]), in the game picker's order, for the games
@@ -394,6 +435,16 @@ impl Shell {
     /// does a game that plays its addons from the store ([`Shell::playing_in_place`]); F1 Manager 2024 takes them
     /// while it runs, as its rows' Update does, its files following once it is closed.
     pub(crate) fn update_addons(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let updates = self.addon_updates().into_iter().cloned().collect();
+        self.queue_addon_updates(updates, window, cx);
+    }
+
+    fn update_play_addons(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let updates = self.play_addon_updates().into_iter().cloned().collect();
+        self.queue_addon_updates(updates, window, cx);
+    }
+
+    fn queue_addon_updates(&mut self, updates: Vec<Update>, window: &mut Window, cx: &mut Context<Self>) {
         let side = self.games.side().is_some();
         if let Some(game) = self.playing_in_place() {
             window.notify(Notification::error(super::jobs::close_to_update(game)), cx);
@@ -409,10 +460,8 @@ impl Shell {
             return;
         }
         let building = self.game.build.clone().filter(|_| !side);
-        let (held, updates): (Vec<Update>, Vec<Update>) = self
-            .addon_updates()
+        let (held, updates): (Vec<_>, Vec<_>) = updates
             .into_iter()
-            .cloned()
             .partition(|u| building.as_ref().is_some_and(|b| b.holds(&u.id)));
         if !held.is_empty() {
             window.notify(Notification::warning(crate::features::update::BUILDING), cx);
@@ -481,7 +530,7 @@ impl Shell {
 
     pub(crate) fn addon_update_button(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let running = self.updating_addons();
-        let due = self.addon_updates();
+        let due = self.play_addon_updates();
         let (label, sub, progress) = match self.batch_progress().filter(|_| running) {
             Some((done, detail)) => (
                 trf!("Updating {percent}", percent = format::percent(done)),
@@ -515,7 +564,7 @@ impl Shell {
             .when(!running, |d| {
                 d.cursor_pointer()
                     .hover(move |s| s.bg(p.accent_hover))
-                    .on_click(cx.listener(|this, _, window, cx| this.update_addons(window, cx)))
+                    .on_click(cx.listener(|this, _, window, cx| this.update_play_addons(window, cx)))
             })
             .map(|d| {
                 if running {
@@ -584,7 +633,7 @@ impl Shell {
         if !matches!(state, PlayState::Ready | PlayState::Crashed(_)) {
             return None;
         }
-        let due = self.addon_updates();
+        let due = self.play_addon_updates();
         if !due.is_empty() {
             let changes: Vec<String> = due
                 .iter()

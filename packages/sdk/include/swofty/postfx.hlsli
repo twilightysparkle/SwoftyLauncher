@@ -248,6 +248,24 @@ bool has_depth()
     return swofty_has_depth != 0;
 }
 
+// Projection coefficients of the bound scene depth, in zz, zw, wz, ww order.
+// The pass must opt in. Unresolved depth and the launcher preview return false.
+bool scene_depth_projection(out float4 coefficients)
+{
+    coefficients = 0;
+#ifdef __spirv__
+    return false;
+#else
+    uint bytes;
+    swofty_data.GetDimensions(bytes);
+    uint offset = max(4u, (swofty_data_size + 3u) & ~3u);
+    if (!has_depth() || bytes < offset + 20 || swofty_data.Load(offset) == 0)
+        return false;
+    coefficients = asfloat(swofty_data.Load4(offset + 4));
+    return true;
+#endif
+}
+
 // The bytes the addon's code gave this pass with swofty::postfx::set_data (swofty/postfx.hpp), as they were
 // when this frame's passes were recorded: data_size() of them, 0 when it gave none. Read them 4 bytes at a
 // time at offsets that are multiples of 4; reads past the end return 0. The launcher's preview has no data.

@@ -1,6 +1,7 @@
 use gpui_kit::component::scroll::{Scrollable, ScrollableElement, Scrollbar, ScrollbarHandle, ScrollbarMode};
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{Anchor, App, ElementId, Global, Hsla, hsla, px, rgb};
+use gpui_kit::{Anchor, App, ElementId, Global, Hsla, WindowAppearance, hsla, px, rgb};
+use swofty_core::session::Appearance;
 
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -80,8 +81,55 @@ pub fn palette(cx: &App) -> Palette {
 }
 
 pub fn init(cx: &mut App) {
-    let p = Palette::dark();
-    Theme::change(ThemeMode::Dark, None, cx);
+    apply(false, cx);
+    cx.set_global(crate::shell::notices::Notices::default());
+}
+
+pub fn follow(preference: Appearance, system: WindowAppearance, cx: &mut App) {
+    let light = match preference {
+        Appearance::Dark => false,
+        Appearance::Light => true,
+        Appearance::System => matches!(system, WindowAppearance::Light | WindowAppearance::VibrantLight),
+    };
+    apply(light, cx);
+}
+
+fn apply(light: bool, cx: &mut App) {
+    let p = if light {
+        Palette {
+            chrome: hex(0xe9eaf1),
+            background: hex(0xf5f6fa),
+            surface: hex(0xffffff),
+            hover: hex(0xedeef5),
+            elevated: hex(0xe8e9f2),
+            selected: hex(0xe2defa),
+            border_variant: hex(0xdedfe8),
+            border: hex(0xc7cad8),
+            switch_off: hex(0x81879a),
+            text: hex(0x1d2332),
+            text_muted: hex(0x505a70),
+            text_placeholder: hex(0x616b80),
+            accent: hex(0x5743a6),
+            accent_hover: hex(0x463389),
+            on_accent: hex(0xffffff),
+            success: hex(0x226d42),
+            warning: hex(0x855700),
+            error: hex(0xa62942),
+            tab_home: hex(0x315db2),
+            tab_library: hex(0x855700),
+            tab_discover: hex(0x15736a),
+            tab_levels: hex(0x984500),
+            tab_editor: hex(0x175785),
+            tab_trial: hex(0xa23835),
+            tab_store: hex(0xa82b5d),
+            tab_multiplayer: hex(0xa23835),
+            tab_coop: hex(0x205c9a),
+            tab_friends: hex(0x226d42),
+        }
+    } else {
+        Palette::dark()
+    };
+    Theme::change(if light { ThemeMode::Light } else { ThemeMode::Dark }, None, cx);
     Theme::update(cx, |t| {
         t.font_size = px(14.);
         t.radius = px(5.);
@@ -132,7 +180,7 @@ pub fn init(cx: &mut App) {
         t.status_bar_border = p.border_variant;
         t.window_border = p.border;
         t.switch = p.switch_off;
-        t.switch_thumb = p.text;
+        t.switch_thumb = if light { p.on_accent } else { p.text };
         t.scrollbar_mode = ScrollbarMode::Always;
         t.scrollbar = hsla(0., 0., 0., 0.);
         t.scrollbar_thumb = p.switch_off;
@@ -145,7 +193,6 @@ pub fn init(cx: &mut App) {
         t.notification.margins.bottom = px(crate::shell::play_bar::HEIGHT + 16.);
     });
     cx.set_global(p);
-    cx.set_global(crate::shell::notices::Notices::default());
 }
 
 /// Room a column keeps clear of the scrollbar thumb at its right edge.

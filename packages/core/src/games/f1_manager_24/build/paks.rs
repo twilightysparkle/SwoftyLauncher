@@ -1,5 +1,5 @@
 //! The prebuilt containers of `pak` addons, placed as they are under names that keep the load order:
-//! `zzzz_swofty_<n>_<id>_P.*`, with the set's place in the addon after the id when it has more than one. An addon
+//! `zzzz_swofty_<nnn>_<id>_P.*`, with the set's place in the addon, both numbers zero-padded to three digits so the names keep their order, after the id when it has more than one. An addon
 //! whose manifest lists `paks` mounts only the listed sets whose option values hold ([`OnAddon::mounted_sets`]).
 
 use std::collections::BTreeMap;
@@ -120,8 +120,8 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
         let several = sets.len() > 1;
         for (m, (stem, mut files)) in sets.into_iter().enumerate() {
             let base = match several {
-                true => format!("zzzz_swofty_{}_{}_{}_P", n + 1, name_part(&addon.id), m + 1),
-                false => format!("zzzz_swofty_{}_{}_P", n + 1, name_part(&addon.id)),
+                true => format!("zzzz_swofty_{:03}_{}_{:03}_P", n + 1, name_part(&addon.id), m + 1),
+                false => format!("zzzz_swofty_{:03}_{}_P", n + 1, name_part(&addon.id)),
             };
             if !rewritten.is_empty()
                 && let Some((_, utoc)) = files.iter().find(|(ext, _)| ext == "utoc")

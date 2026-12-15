@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 
+#include "core/hud/drawlist/frame.hpp"
 #include "core/hud/font_upload.hpp"
 #include "core/hud/hud_image.hpp"
 #include "core/hud/overlay/texture_check.hpp"
@@ -13,7 +14,7 @@
 
 namespace hud::overlay {
 
-constexpr UINT TEX_MAX = 256;
+constexpr UINT TEX_MAX = drawlist::TEXTURE_SLOTS;
 
 struct Renderer;
 

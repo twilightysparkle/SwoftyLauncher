@@ -54,6 +54,7 @@ impl Pipeline<'_, '_> {
                 built.place_loader(rel, src)?;
             }
         }
+        let broadcasts_ready = super::broadcast::stage(&game.dir, fitted, &mut built)?;
         for (rel, bytes) in std::mem::take(&mut inputs.shader_files.files) {
             let path = built
                 .overlay
@@ -157,7 +158,7 @@ impl Pipeline<'_, '_> {
         );
         // A check keeps no row ids, so a build that reused this one would never keep them
         // either, and a later build could give those rows other ids than a career holds.
-        if let Some(saved) = saved.filter(|_| !row_ids_unsaved) {
+        if let Some(saved) = saved.filter(|_| !row_ids_unsaved && broadcasts_ready) {
             crate::write_json(&built.overlay.join(SAVED_FILE), &saved)?;
         }
         crate::write_json(&crate::profile::conflicts::path(store, profile), &built.report)?;

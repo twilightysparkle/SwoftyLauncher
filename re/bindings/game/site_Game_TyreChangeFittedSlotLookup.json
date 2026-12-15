@@ -1,0 +1,67 @@
+{
+ "schema": 1,
+ "name": "site_Game_TyreChangeFittedSlotLookup",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x142e94412",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:AWS Spot Steam 26566308 objdump Car_Tyre_ChangeToNextCompound 0x142e965d0-0x142e96c5f;xref:0x142e96991,0x142e9699d",
+  "notes": "After the rebuild, load the fitted compound slot count from rsi+0x9c48. The next scan uses the option at [[rsi+0x9c98]-0x6c], then scans for fallback option 1 or 4 without a bound. This guard repairs the slots or continues at the existing no-model branch."
+ },
+ "signature": {
+  "id": "game.tyre_change_fitted_slot_lookup",
+  "section": ".xtls",
+  "pattern": "48 8B 96 C0 9B 00 00 48 89 F9 E8 ?? ?? ?? ?? 48 8B 8E 48 9C 00 00",
+  "match": "0x142e94403",
+  "anchor": "0xf",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x142e94412",
+  "kind": "mid",
+  "names": [
+   "site_Game_TyreChangeFittedSlotLookup"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-15",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/cars/tyre_slots.cpp"
+  ],
+  "expect": "48 8B 8E 48 9C 00 00",
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x142e96993",
+  "made_on_target": "0x142e969a2",
+  "twin": "made on steam-26566308; the target 0x142e969a2 is KB 0x142e94412: Car_Tyre_ChangeToNextCompound (0x2e965d0) and Car_TyreSystem_PitstopComplete (0x2e96c60) on either side both sit 0x2590 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-15",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e96993",
+    "target": "0x142e969a2"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "be84416afbd8922b92ca289e062f34b1b13f9511b6b73c1513d5f0cdbd50b0cf"
+  }
+ ]
+}

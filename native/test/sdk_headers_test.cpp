@@ -927,6 +927,33 @@ static void content_ownership()
     swofty::detail::set_content_ops_table(nullptr);
 }
 
+static double g_penalty = 5.0;
+static float g_hold;
+static int fake_time_penalty(uint32_t car, double *s)
+{
+    if (car == 9)
+        return SWOFTY_ASSET_LATE;
+    *s = g_penalty;
+    return SWOFTY_ASSET_OK;
+}
+static int fake_set_time_penalty(uint32_t car, double s)
+{
+    if (s < 0 || s > 3600)
+        return SWOFTY_ASSET_INVALID;
+    return car == 9 ? SWOFTY_ASSET_LATE : (g_penalty = s, SWOFTY_ASSET_OK);
+}
+static int fake_set_pit_hold(uint32_t car, float s) { return car < 27 ? (g_hold = s, SWOFTY_ASSET_OK) : SWOFTY_ASSET_INVALID; }
+static int fake_pit_hold(uint32_t car, SwoftyPitHold *h)
+{
+    if (car >= 27 || h->size < sizeof(SwoftyPitHold))
+        return SWOFTY_ASSET_INVALID;
+    h->armed = g_hold;
+    h->holding = 0;
+    h->served = 4.5f;
+    h->serves = 2;
+    h->crew = SWOFTY_PIT_CREW_FREEZE;
+    return SWOFTY_ASSET_OK;
+}
 static void session_operations()
 {
     cars::live::Car car(3);
@@ -955,7 +982,11 @@ static void session_operations()
                          fake_clock_paused,
                          fake_garage_return,
                          fake_restriction_lift,
-                         fake_restrictions_lifted};
+                         fake_restrictions_lifted,
+                         fake_time_penalty,
+                         fake_set_time_penalty,
+                         fake_set_pit_hold,
+                         fake_pit_hold};
     CHECK(sessions::disqualify(car) == sessions::Result::unavailable);
     swofty::detail::set_session_ops_table(&ops);
     CHECK(sessions::disqualify(cars::live::Car(2)) == sessions::Result::ok);
@@ -991,6 +1022,19 @@ static void session_operations()
           pit::lift_restriction(pit::Restriction::no_return_to_garage, true) == sessions::Result::unavailable &&
           !pit::restriction_lifted(pit::Restriction::no_return_to_garage));
     ops.version = SWOFTY_SESSION_OPS_VERSION;
+    ops.version = 4;
+    CHECK(!sessions::time_penalty(car) && sessions::set_time_penalty(car, 0) == sessions::Result::unavailable);
+    CHECK(!sessions::pit_hold(car) && sessions::set_pit_hold(car, 3) == sessions::Result::unavailable);
+    ops.version = SWOFTY_SESSION_OPS_VERSION;
+    CHECK(sessions::time_penalty(car) == 5.0);
+    CHECK(!sessions::time_penalty(cars::live::Car(9)));
+    CHECK(sessions::set_time_penalty(car, 2.5) == sessions::Result::ok && sessions::time_penalty(car) == 2.5);
+    CHECK(sessions::set_time_penalty(car, -1) == sessions::Result::invalid);
+    CHECK(sessions::set_time_penalty(cars::live::Car(9), 1) == sessions::Result::late);
+    CHECK(sessions::set_pit_hold(car, 7.5f) == sessions::Result::ok);
+    auto hold = sessions::pit_hold(car);
+    CHECK(hold && hold->armed == 7.5f && hold->serves == 2 && hold->served == 4.5f && hold->crew == sessions::PitCrew::freeze);
+    CHECK(!sessions::pit_hold(cars::live::Car(30)));
     static_assert(sizeof(pit::events::GarageLeave) == 276 && offsetof(pit::events::GarageLeave, place) == 19 &&
                   pit::events::GarageLeave::version == 2);
     CHECK(sessions::set_control(car, sessions::Control::ai) == sessions::Result::ok && g_mode == 1);

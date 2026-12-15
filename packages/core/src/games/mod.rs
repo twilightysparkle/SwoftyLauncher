@@ -212,9 +212,14 @@ pub trait Launch: Sync {
         Vec::new()
     }
 
-    /// The newest career save of the copy in `game_dir` when it names tracks with an id of their own that this copy
-    /// can't load, which crashes the game at start; the F1 Manager page offers to move it aside.
+    /// The newest career save of the copy in `game_dir` when it names tracks this copy can't load, which crashes the game at start; the F1 Manager page offers to move it aside.
     fn career_unloadable(&self, _root: &Path, _game_dir: &Path) -> Option<UnloadableCareer> {
+        None
+    }
+
+    /// While the game runs: the name of the newest career's type when the look the game mounted at launch is not
+    /// its, so the game has to restart to show it.
+    fn stale_look(&self, _root: &Path, _game_dir: &Path) -> Option<String> {
         None
     }
 
@@ -246,6 +251,12 @@ pub trait Launch: Sync {
     /// Puts a career moved aside back in the saves folder.
     fn restore_career_aside(&self, _root: &Path, _aside: &AsideCareer) -> crate::Result<String> {
         Err(crate::Error::Other("this game has no careers to move".into()))
+    }
+
+    /// Before Play starts the game: repairs the newest save if it is a season career stuck at its first tutorial
+    /// dialog, after a backup, and says what it did.
+    fn fix_stuck_career(&self, _root: &Path, _game_dir: &Path) -> Option<String> {
+        None
     }
 
     /// The careers with rounds in a free stock slot that an addon on now has at an id of its own.
@@ -624,6 +635,8 @@ pub struct UnloadableCareer {
     pub career: String,
     /// The tracks, each as `Name (id)`.
     pub tracks: Vec<String>,
+    /// The copy can't take tracks of an id of their own, so an addon's tracks need the Steam copy.
+    pub needs_steam: bool,
 }
 
 /// A career save moved into the launcher's backups, which can be put back.

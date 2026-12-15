@@ -78,8 +78,18 @@ impl Shell {
             .icon(IconName::Users)
             .into_any_element()
         });
+        let look = side.stale_look.as_ref().map(|career| {
+            Callout::info(trf!(
+                "Restart {game} to load the {career} look. The game only loads looks when it starts.",
+                game = name,
+                career = career
+            ))
+            .icon(IconName::RotateCcw)
+            .into_any_element()
+        });
         waits
             .into_iter()
+            .chain(look)
             .chain(armed)
             .chain(self.side_core_problems(CORE_ID))
             .chain(self.side_unloadable_career(cx))
@@ -96,11 +106,19 @@ impl Shell {
         };
         let mut out = Vec::new();
         if let Some(c) = side.unloadable.clone() {
-            let text = trf!(
-                "Your newest career, {career}, has races at {tracks}, which this copy of the game can't load, and the game crashes at start with it. Moving it aside keeps it in the launcher's backups; you can put it back.",
-                career = c.career,
-                tracks = c.tracks.join(", ")
-            );
+            let text = if c.needs_steam {
+                trf!(
+                    "Your newest career, {career}, has races at {tracks}, which this copy of the game can't load, and the game crashes at start with it. Moving it aside keeps it in the launcher's backups; you can put it back.",
+                    career = c.career,
+                    tracks = c.tracks.join(", ")
+                )
+            } else {
+                trf!(
+                    "Your newest career, {career}, has races at {tracks}, and no addon you have on provides them, so the game crashes at start with it. Turn their addons on, or move it aside: that keeps it in the launcher's backups, and you can put it back.",
+                    career = c.career,
+                    tracks = c.tracks.join(", ")
+                )
+            };
             let save = c.save.clone();
             out.push(
                 h_flex()

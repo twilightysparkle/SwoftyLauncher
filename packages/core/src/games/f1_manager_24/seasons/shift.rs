@@ -260,9 +260,9 @@ pub fn rewrite(db: &Db, season: &Path, volta: &Path, created: &str) -> Result<Do
 
 fn run(conn: &Connection, base: i64, created: &str) -> Result<Done> {
     let (career, year) = season_year(conn)?;
-    if year >= base {
+    if year == base {
         return Err(Error::Other(format!(
-            "the career starts in {base}; a {year} start is not before it"
+            "the career starts in {base}; a {year} start is the season it already is"
         )));
     }
     let delta = dates::delta(base, year);
@@ -387,10 +387,15 @@ fn body(conn: &Connection, base: i64, year: i64, delta: i64, yd: i64, w1: i64, c
     for (t, cols) in YEARS {
         for c in *cols {
             let c = quote(c);
-            conn.execute_batch(&format!("UPDATE {} SET {c} = {c} - {yd}", quote(t)))
-                .map_err(sql)?;
+            conn.execute_batch(&format!(
+                "UPDATE {t} SET {c} = {c} - {yd} + {PARK};UPDATE {t} SET {c} = {c} - {PARK}",
+                t = quote(t)
+            ))
+            .map_err(sql)?;
         }
     }
+    previous_season(conn, year)?;
+    current_season_objectives(conn, year)?;
     let made = day_expr("DayCreated", delta, yd);
     let completed = day_expr("DayCompleted", delta, yd);
     conn.execute_batch(&format!(
@@ -403,7 +408,9 @@ fn body(conn: &Connection, base: i64, year: i64, delta: i64, yd: i64, w1: i64, c
          INSERT INTO Staff_PerformanceStats_StartOfMonth (StaffID, StatID, Val) SELECT StaffID, StatID, Val FROM Staff_PerformanceStats;"
     ))
     .map_err(sql)?;
+    drop_orphans(conn, "Seasons", "SeasonID")?;
     deadlines(conn, year, delta, yd)?;
+    testing_deadlines(conn, year, w1)?;
     conn.execute_batch(&format!(
         "CREATE TABLE {MARKER} (Key TEXT PRIMARY KEY NOT NULL, Value TEXT);\
          INSERT INTO {MARKER} (Key, Value) SELECT Key, Value FROM s.{MARKER} WHERE Key <> 'created';"
@@ -414,6 +421,155 @@ fn body(conn: &Connection, base: i64, year: i64, delta: i64, yd: i64, w1: i64, c
         [created],
     )
     .map_err(sql)?;
+    release_tutorial(conn, true)?;
+    custom_objects(conn)?;
+    Ok(())
+}
+
+pub(super) fn drop_orphans(conn: &Connection, parent: &str, key: &str) -> Result<()> {
+    let mut links: Vec<(String, String)> = Vec::new();
+    for table in tables(conn, "main")? {
+        let found: Vec<(String, String)> = conn
+            .prepare(&format!("PRAGMA main.foreign_key_list({})", quote(&table)))
+            .and_then(|mut s| {
+                s.query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(sql)?
+            .into_iter()
+            .filter(|(to, _, to_key)| to == parent && to_key.as_deref().is_none_or(|k| k == key))
+            .map(|(_, from, _)| (table.clone(), from))
+            .collect();
+        links.extend(found);
+    }
+    for (table, column) in links {
+        conn.execute_batch(&format!(
+            "DELETE FROM main.{} WHERE {} IS NOT NULL AND {} NOT IN (SELECT {} FROM main.{})",
+            quote(&table),
+            quote(&column),
+            quote(&column),
+            quote(key),
+            quote(parent)
+        ))
+        .map_err(sql)?;
+    }
+    Ok(())
+}
+
+const TUTORIAL: &str = "Onboarding_Tutorial_Enum_Sequences";
+const TUTORIAL_GATE: &str = "Onboarding_Tutorial_RestrictedActions";
+
+pub fn release_tutorial(conn: &Connection, fresh_only: bool) -> Result<bool> {
+    if !exists(conn, "main", TUTORIAL)? || !exists(conn, "main", TUTORIAL_GATE)? {
+        return Ok(false);
+    }
+    let on = one(
+        conn,
+        &format!("SELECT count(*) FROM {TUTORIAL_GATE} WHERE TutorialIsActiveSetting = 1"),
+    )? > 0;
+    let fresh = one(
+        conn,
+        &format!(
+            "SELECT count(*) FROM {TUTORIAL} WHERE Name = 'TM1_Introduction' AND State = 2 AND CurrentStep = 'TM1-01'"
+        ),
+    )? > 0;
+    if !on || (fresh_only && !fresh) {
+        return Ok(false);
+    }
+    conn.execute_batch(&format!(
+        "UPDATE {TUTORIAL} SET State = 0, CurrentStep = NULL, PlayerStepReferenceID = NULL, PlayerStepType = NULL, StaffID = NULL, UnlockDay = 0;\
+         UPDATE {TUTORIAL} SET StaffID = 1 WHERE Name = 'TM1_Introduction' AND EXISTS (SELECT 1 FROM Staff_BasicData WHERE StaffID = 1);\
+         UPDATE {TUTORIAL} SET UnlockDay = (SELECT Day FROM Player_State) + 5 WHERE Name = 'TM2_Emails';\
+         UPDATE {TUTORIAL_GATE} SET TutorialIsActiveSetting = 0;"
+    ))
+    .map_err(sql)?;
+    Ok(true)
+}
+
+fn names(conn: &Connection, q: &str) -> Result<Vec<String>> {
+    conn.prepare(q)
+        .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+        .map_err(sql)
+}
+
+fn create_if_missing(text: &str) -> String {
+    for kind in ["CREATE TABLE ", "CREATE UNIQUE INDEX ", "CREATE INDEX "] {
+        if let Some(rest) = text.strip_prefix(kind) {
+            return format!("{kind}IF NOT EXISTS {rest}");
+        }
+    }
+    text.to_string()
+}
+
+fn definition(conn: &Connection, kind: &str, name: &str) -> Result<String> {
+    conn.query_row(
+        "SELECT sql FROM s.sqlite_master WHERE type = ?1 AND name = ?2",
+        [kind, name],
+        |r| r.get(0),
+    )
+    .map_err(sql)
+}
+
+pub(super) fn custom_objects(conn: &Connection) -> Result<()> {
+    let own = [MARKER, EXTRA];
+    let skip = own.map(|n| format!("'{n}'")).join(", ");
+    let tables = names(
+        conn,
+        &format!(
+            "SELECT name FROM s.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' \
+             AND name NOT IN ({skip}) AND name NOT IN (SELECT name FROM v.sqlite_master WHERE type = 'table') ORDER BY name"
+        ),
+    )?;
+    for t in &tables {
+        conn.execute_batch(&create_if_missing(&definition(conn, "table", t)?))
+            .map_err(sql)?;
+        let into: Vec<String> = columns(conn, "main", t)?
+            .into_iter()
+            .map(|c| c.0)
+            .filter(|c| {
+                columns(conn, "s", t)
+                    .map(|s| s.iter().any(|x| &x.0 == c))
+                    .unwrap_or(false)
+            })
+            .collect();
+        let list = join(&into, "");
+        conn.execute_batch(&format!(
+            "INSERT OR REPLACE INTO main.{} ({list}) SELECT {list} FROM s.{}",
+            quote(t),
+            quote(t)
+        ))
+        .map_err(sql)?;
+    }
+    for t in &tables {
+        let indexes = names(
+            conn,
+            &format!(
+                "SELECT name FROM s.sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name = '{}' ORDER BY name",
+                t.replace('\'', "''")
+            ),
+        )?;
+        for i in indexes {
+            conn.execute_batch(&create_if_missing(&definition(conn, "index", &i)?))
+                .map_err(sql)?;
+        }
+    }
+    let triggers = names(
+        conn,
+        "SELECT name FROM s.sqlite_master WHERE type = 'trigger' \
+         AND name NOT IN (SELECT name FROM v.sqlite_master WHERE type = 'trigger') ORDER BY rowid",
+    )?;
+    for t in triggers {
+        conn.execute_batch(&format!("DROP TRIGGER IF EXISTS main.{}", quote(&t)))
+            .map_err(sql)?;
+        conn.execute_batch(&definition(conn, "trigger", &t)?)
+            .map_err(sql)?;
+    }
     Ok(())
 }
 
@@ -443,7 +599,7 @@ fn expertise(conn: &Connection) -> Result<()> {
     .map_err(sql)
 }
 
-fn drop_race_children(conn: &Connection, year: i64) -> Result<()> {
+fn drop_race_children(conn: &Connection, first: i64) -> Result<()> {
     let mut links: Vec<(String, String)> = Vec::new();
     for table in tables(conn, "main")? {
         let found: Vec<(String, String)> = conn
@@ -467,7 +623,7 @@ fn drop_race_children(conn: &Connection, year: i64) -> Result<()> {
     }
     for (table, column) in links {
         conn.execute_batch(&format!(
-            "DELETE FROM main.{} WHERE {} IN (SELECT RaceID FROM main.Races WHERE SeasonID >= {year})",
+            "DELETE FROM main.{} WHERE {} IN (SELECT RaceID FROM main.Races WHERE SeasonID >= {first})",
             quote(&table),
             quote(&column)
         ))
@@ -493,14 +649,31 @@ pub(super) fn races(conn: &Connection, base: i64, year: i64, w1: i64) -> Result<
     ]
     .join(", ");
     let cols = format!("SeasonID, Day, TrackID, State, {weather}, WeekendType");
-    drop_race_children(conn, year)?;
+    let first = year.min(base);
+    let week = "COALESCE(t.WeekOfYear, st.WeekOfYear)";
+    let weekday = "COALESCE(t.StartingWeekDay, st.StartingWeekDay)";
+    let kind = "COALESCE(t.WeekendType, st.WeekendType, 0)";
+    let join = "main.Races_Templates t LEFT JOIN s.Races_Templates st ON st.TrackID = t.TrackID";
+    let undated = names(
+        conn,
+        &format!(
+            "SELECT CAST(t.TrackID AS TEXT) FROM {join} WHERE t.Disabled = 0 AND ({week} IS NULL OR {weekday} IS NULL) ORDER BY t.TrackID"
+        ),
+    )?;
+    if !undated.is_empty() {
+        return Err(Error::Other(format!(
+            "the season's calendar turns on the tracks {} but gives them no week of the year or starting weekday",
+            undated.join(", ")
+        )));
+    }
+    drop_race_children(conn, first)?;
     conn.execute_batch(&format!(
         "CREATE TEMP TABLE _w AS SELECT TrackID, {weather} FROM main.Races WHERE SeasonID = {base};\
-         DELETE FROM main.Races WHERE SeasonID >= {year};\
+         DELETE FROM main.Races WHERE SeasonID >= {first};\
          CREATE TEMP TABLE _new AS SELECT {cols} FROM main.Races WHERE 0;\
          INSERT INTO _new ({cols}) \
-         SELECT {year}, {w1} + 7 * t.WeekOfYear + t.StartingWeekDay + 2, t.TrackID, 0, {list}, t.WeekendType \
-         FROM main.Races_Templates t LEFT JOIN _w w ON w.TrackID = t.TrackID WHERE t.Disabled = 0;"
+         SELECT {year}, {w1} + 7 * {week} + {weekday} + 2, t.TrackID, 0, {list}, {kind} \
+         FROM {join} LEFT JOIN _w w ON w.TrackID = t.TrackID WHERE t.Disabled = 0;"
     ))
     .map_err(sql)?;
     if exists(conn, "s", EXTRA)? {
@@ -521,9 +694,10 @@ pub(super) fn races(conn: &Connection, base: i64, year: i64, w1: i64) -> Result<
 }
 
 fn standings(conn: &Connection, base: i64, year: i64) -> Result<()> {
+    let first = year.min(base);
     conn.execute_batch(&format!(
         "CREATE TEMP TABLE _ds AS SELECT * FROM main.Races_DriverStandings WHERE SeasonID = {base} AND RaceFormula <> 1;\
-         DELETE FROM main.Races_DriverStandings WHERE SeasonID >= {year};\
+         DELETE FROM main.Races_DriverStandings WHERE SeasonID >= {first};\
          INSERT INTO main.Races_DriverStandings (SeasonID, DriverID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
          SELECT {year}, c.StaffID, 0, ROW_NUMBER() OVER (ORDER BY p.Position IS NULL, p.Position, c.TeamID, c.PosInTeam), 0, 0, 1 \
          FROM (SELECT k.StaffID, MIN(k.TeamID) AS TeamID, MIN(k.PosInTeam) AS PosInTeam FROM main.Staff_Contracts k \
@@ -534,7 +708,7 @@ fn standings(conn: &Connection, base: i64, year: i64) -> Result<()> {
          SELECT {year}, DriverID, 0, 0, 0, 0, RaceFormula FROM _ds;\
          DROP TABLE _ds;\
          CREATE TEMP TABLE _ts AS SELECT * FROM main.Races_TeamStandings WHERE SeasonID = {base} AND RaceFormula <> 1;\
-         DELETE FROM main.Races_TeamStandings WHERE SeasonID >= {year};\
+         DELETE FROM main.Races_TeamStandings WHERE SeasonID >= {first};\
          INSERT INTO main.Races_TeamStandings (SeasonID, TeamID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
          SELECT {year}, t.TeamID, 0, ROW_NUMBER() OVER (ORDER BY p.Position IS NULL, p.Position, t.TeamID), 0, 0, 1 \
          FROM main.Teams t LEFT JOIN main.Races_TeamStandings p ON p.SeasonID = {year} - 1 AND p.RaceFormula = 1 AND p.TeamID = t.TeamID \
@@ -547,12 +721,50 @@ fn standings(conn: &Connection, base: i64, year: i64) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn previous_season(conn: &Connection, year: i64) -> Result<()> {
+    let before = year - 1;
+    conn.execute_batch(&format!(
+        "INSERT INTO main.Seasons (SeasonID) SELECT {before} \
+         WHERE NOT EXISTS (SELECT 1 FROM main.Seasons WHERE SeasonID = {before});\
+         INSERT INTO main.Parts_TeamHistory (SeasonID, TeamID, EngineManufacturer) \
+         SELECT {before}, TeamID, EngineManufacturer FROM main.Parts_TeamHistory c WHERE c.SeasonID = {year} \
+         AND NOT EXISTS (SELECT 1 FROM main.Parts_TeamHistory p WHERE p.SeasonID = {before} AND p.TeamID = c.TeamID);\
+         INSERT INTO main.Board_TeamRating (TeamID, SeasonID, PtsFromConstructorResults, PtsFromDriverResults, \
+         PtsFromSeasonsEntered, PtsFromChampionshipsWon, PtsFromNewTeamHype) \
+         SELECT TeamID, {before}, PtsFromConstructorResults, PtsFromDriverResults, PtsFromSeasonsEntered, \
+         PtsFromChampionshipsWon, PtsFromNewTeamHype FROM main.Board_TeamRating c WHERE c.SeasonID = {year} \
+         AND NOT EXISTS (SELECT 1 FROM main.Board_TeamRating p WHERE p.SeasonID = {before} AND p.TeamID = c.TeamID);\
+         INSERT INTO main.Board_Confidence (Season, Confidence) SELECT {before}, Confidence FROM main.Board_Confidence \
+         WHERE Season = {year} AND NOT EXISTS (SELECT 1 FROM main.Board_Confidence WHERE Season = {before});\
+         INSERT INTO main.Races_TeamStandings (SeasonID, TeamID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
+         SELECT {before}, TeamID, Points, Position, 0, 0, RaceFormula FROM main.Races_TeamStandings c WHERE c.SeasonID = {year} \
+         AND NOT EXISTS (SELECT 1 FROM main.Races_TeamStandings p WHERE p.SeasonID = {before} AND p.RaceFormula = c.RaceFormula);\
+         INSERT INTO main.Races_DriverStandings (SeasonID, DriverID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
+         SELECT {before}, DriverID, Points, Position, 0, 0, RaceFormula FROM main.Races_DriverStandings c WHERE c.SeasonID = {year} \
+         AND NOT EXISTS (SELECT 1 FROM main.Races_DriverStandings p WHERE p.SeasonID = {before} AND p.RaceFormula = c.RaceFormula);"
+    ))
+    .map_err(sql)
+}
+
+pub(super) fn current_season_objectives(conn: &Connection, year: i64) -> Result<()> {
+    conn.execute_batch(&format!(
+        "UPDATE main.Board_SeasonObjectives SET SeasonID = {year} \
+         WHERE NOT EXISTS (SELECT 1 FROM main.Board_SeasonObjectives WHERE SeasonID = {year}) \
+         AND SeasonID = (SELECT MAX(SeasonID) FROM main.Board_SeasonObjectives)"
+    ))
+    .map_err(sql)
+}
+
 const CALENDAR_DAYS: &str = "Staff_PitCrew_DevelopmentPlan";
 
-fn day_expr(col: &str, delta: i64, yd: i64) -> String {
+pub(super) const NEVER_DAY: i64 = 90000;
+
+const PARK: i64 = 1_000_000;
+
+pub(super) fn day_expr(col: &str, delta: i64, yd: i64) -> String {
     let date = format!("date('1899-12-30', '+' || {col} || ' days')");
     format!(
-        "CASE WHEN {col} < 40000 THEN {col} \
+        "CASE WHEN {col} < 40000 OR {col} >= {NEVER_DAY} THEN {col} \
          WHEN strftime('%d', {date}) = '01' OR strftime('%m-%d', {date}) = '12-31' THEN {} \
          ELSE {col} - {delta} END",
         same_date(col, yd)
@@ -586,6 +798,48 @@ fn deadlines(conn: &Connection, year: i64, delta: i64, yd: i64) -> Result<()> {
         insert
             .execute(rusqlite::params![year, kind, dates::shift_day(day, delta, yd)])
             .map_err(sql)?;
+    }
+    Ok(())
+}
+
+const TESTING_START: i64 = 11;
+const TESTING_END: i64 = 12;
+const SPONSOR_SELECTION: i64 = 15;
+
+fn testing_deadlines(conn: &Connection, year: i64, w1: i64) -> Result<()> {
+    if !exists(conn, "main", "Seasons_PreSeasonTesting")? {
+        return Ok(());
+    }
+    let testing: Option<(i64, i64, i64)> = conn
+        .query_row(
+            "SELECT WeeksBeforeFirstRace, FirstDayOfWeek, Length FROM Seasons_PreSeasonTesting ORDER BY PeriodID LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .ok();
+    let first: Option<i64> = conn
+        .query_row(
+            &format!("SELECT MIN(Day) FROM Races WHERE SeasonID = {year}"),
+            [],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    let (Some((weeks, first_day, length)), Some(first)) = (testing, first) else {
+        return Ok(());
+    };
+    let race_week = first - (first - w1).rem_euclid(7);
+    let start = race_week - 7 * weeks + first_day;
+    let end = start + (length - 1).max(0);
+    for (kind, day) in [
+        (TESTING_START, start),
+        (TESTING_END, end),
+        (SPONSOR_SELECTION, end),
+    ] {
+        conn.execute(
+            "UPDATE Seasons_Deadlines SET Day = ?1 WHERE SeasonID = ?2 AND DeadlineType = ?3",
+            rusqlite::params![day, year, kind],
+        )
+        .map_err(sql)?;
     }
     Ok(())
 }

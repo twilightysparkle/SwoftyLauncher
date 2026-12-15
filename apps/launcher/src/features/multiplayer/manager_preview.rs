@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::*;
 use serde_json::{Value, json};
-use swofty_core::games::f1_manager_24::multiplayer::{Link, Listed, Look, MissingAddon, Room};
+use swofty_core::games::f1_manager_24::multiplayer::{Link, Listed, LivePage, Look, MissingAddon, Room};
 use swofty_core::social::Friend;
 
 use super::manager::{Create, Dialog, Join};
@@ -21,10 +21,14 @@ pub(super) const NAMES: &[&str] = &[
     "lobby-empty",
     "host",
     "player",
+    "trade",
+    "trade-card",
     "closed",
     "create",
     "join",
     "join-teams",
+    "live-host",
+    "live-player",
 ];
 
 const ME: &str = "u-me";
@@ -104,8 +108,14 @@ fn show(shell: &mut Shell, name: &str) {
         _ => rooms(),
     };
     match name {
-        "host" => {
+        "host" | "trade" | "trade-card" => {
             m.view.room = room(true);
+            if name != "host"
+                && let Some(kai) = m.view.room.as_mut().and_then(|r| r.members.last_mut())
+            {
+                kai.team = None;
+                kai.team_name = None;
+            }
             m.view.link = Some(Link::Live);
             m.view.online = online();
         }
@@ -129,6 +139,18 @@ fn show(shell: &mut Shell, name: &str) {
                 team: Some(3),
                 ..Create::default()
             }));
+        }
+        "live-host" => {
+            m.view.room = room(true);
+            m.view.link = Some(Link::Live);
+            m.view.online = online();
+            m.view.live = live_page(true);
+        }
+        "live-player" => {
+            m.view.room = room(false);
+            m.view.link = Some(Link::Live);
+            m.view.online = online();
+            m.view.live = live_page(false);
         }
         "join" => m.dialog = Some(Dialog::Join(Join::default())),
         "join-teams" => {
@@ -244,6 +266,46 @@ fn room(host: bool) -> Option<Room> {
     .ok()
 }
 
+/// The live document the room page reads, as the host's game (`host`) or a player's game sends it.
+fn live_page(host: bool) -> Option<LivePage> {
+    let now = crate::services::game::now_secs() as u64;
+    let member = |id: &str, name: &str, team: i64, host: bool, connected: bool, ready: bool| {
+        json!({"id": id, "name": name, "team": team, "host": host, "connected": connected, "ready": ready,
+               "spectator": false, "ping_ms": if connected { json!(42) } else { Value::Null }, "blocked": null})
+    };
+    let mut kai = member("u-kai", "Kai", 10, false, true, false);
+    if host {
+        kai["live"] = json!({"missing": ["race.control"]});
+    }
+    let members = json!([
+        member(ME, "Alex", 2, host, true, !host),
+        member("u-jordi", "Jordi", 1, !host, true, true),
+        member("u-maya", "Maya", 6, false, true, false),
+        kai,
+    ]);
+    let paused = match host {
+        true => json!({"member": "u-kai", "name": "Kai", "capability": "race.control"}),
+        false => Value::Null,
+    };
+    let day = json!({"date": "2026-12-15", "next": "Round 10 · Hungary", "advancing": true,
+                     "waiting_for": ["u-maya"], "can_advance_without": host, "without_after_s": 30});
+    let race = match host {
+        true => Value::Null,
+        false => json!({"session": "Practice 1",
+                        "gate": {"session": "Practice 1", "waiting_for": ["u-maya", "u-kai"],
+                                 "can_start_without": [], "wait_until_ms": (now + 30) * 1000}}),
+    };
+    let notices = json!([
+        {"id": "n1", "kind": "host", "text": "Jordi came back.", "at": now - 120},
+        {"id": "n2", "kind": "member", "text": "The day went on without Kai.", "at": now - 600},
+    ]);
+    serde_json::from_value(
+        json!({"phase": 2, "me": ME, "members": members, "day": day, "race": race,
+                                  "notices": notices, "host_left": false, "paused": paused}),
+    )
+    .ok()
+}
+
 fn online() -> std::collections::BTreeMap<String, bool> {
     [(ME, true), ("u-jordi", true), ("u-maya", false), ("u-kai", true)]
         .into_iter()
@@ -275,6 +337,39 @@ fn look() -> Option<Look> {
         "room_addons": true,
     }))
     .ok()
+}
+
+pub(super) fn trade_dialog(
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> Option<Entity<super::trade_dialog::TradeDialog>> {
+    use super::trade_dialog::TradeDialog;
+    if name() != Some("trade") {
+        return None;
+    }
+    let driver = |staff: i64, name: &str, team: i64, pos: i64, number: i64, locked: Option<&str>| {
+        json!({"staff": staff, "name": name, "team": team, "pos": pos, "race": pos <= 2, "salary": 19_500_000,
+               "end_season": 2026, "number": number, "locked": locked})
+    };
+    let drivers = serde_json::from_value(json!({
+        "mine": [driver(4, "Lando Norris", 2, 1, 4, None), driver(81, "Oscar Piastri", 2, 2, 81, None),
+                 driver(99, "Pato Garcia", 2, 3, 99, None),
+                 driver(14, "Zak Brown Jr", 2, 4, 14, Some("also drives for another team and stays put"))],
+        "theirs": [driver(16, "Charles Leclerc", 1, 1, 16, None), driver(44, "Lewis Hamilton", 1, 2, 44, None),
+                   driver(55, "Dino Beganovic", 1, 3, 55, None)],
+    }))
+    .ok()?;
+    let now = crate::services::game::now_secs() as i64;
+    let trades = serde_json::from_value(json!([
+        {"id": "7", "from": "u-jordi", "from_name": "Jordi", "to": ME, "to_name": "Alex", "give": [16], "get": [81],
+         "cash": 2_500_000, "note": "Fancy a swap?", "status": "proposed", "created_at": now - 600, "updated_at": now - 600},
+        {"id": "6", "from": ME, "from_name": "Alex", "to": "u-jordi", "to_name": "Jordi", "give": [99], "get": [55],
+         "cash": 0, "status": "applied", "text": "Trade: Pato Garcia to Ferrari, Dino Beganovic to McLaren",
+         "created_at": now - 90_000, "updated_at": now - 80_000},
+    ]))
+    .ok()?;
+    let (user, with, with_name) = (ME.to_owned(), "u-jordi".to_owned(), "Jordi".to_owned());
+    Some(cx.new(|cx| TradeDialog::preview(window, user, with, with_name, drivers, trades, cx)))
 }
 
 #[cfg(test)]

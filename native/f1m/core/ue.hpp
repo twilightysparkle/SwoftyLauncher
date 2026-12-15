@@ -22,10 +22,19 @@ inline constexpr uint32_t CHUNK_ITEMS = 64 * 1024, ITEM_SIZE = 0x18;
 // UObjectBase.
 inline constexpr uintptr_t OBJ_FLAGS = 0x8, OBJ_CLASS = 0x10, OBJ_NAME = 0x18, OBJ_OUTER = 0x20;
 // EObjectFlags: the class default object and the archetypes (blueprint component templates) are not live instances.
-inline constexpr uint32_t RF_CLASS_DEFAULT = 0x10, RF_ARCHETYPE = 0x20;
+inline constexpr uint32_t RF_CLASS_DEFAULT = 0x10, RF_ARCHETYPE = 0x20, RF_BEGIN_DESTROYED = 0x8000,
+                          RF_FINISH_DESTROYED = 0x10000;
+// An object still being built or loaded: NeedInitialization, NeedLoad, NeedPostLoad(Subobjects), WillBeLoaded, and a loaded
+// object (WasLoaded) whose LoadCompleted is not set yet.
+inline constexpr uint32_t RF_NEED_INITIALIZATION = 0x200, RF_NEED_LOAD = 0x400, RF_NEED_POST_LOAD = 0x1000,
+                          RF_NEED_POST_LOAD_SUBOBJECTS = 0x2000, RF_WAS_LOADED = 0x80000, RF_LOAD_COMPLETED = 0x200000,
+                          RF_WILL_BE_LOADED = 0x8000000;
+// EInternalObjectFlags (UE 5.x ObjectMacros.h): Garbage, Unreachable and the legacy PendingKill a Destroy()ed object waits
+// in until the garbage collector frees it. ReachableInCluster is 1 << 23, which a live object can carry.
+inline constexpr uint32_t ITEM_GARBAGE = 1u << 21, ITEM_UNREACHABLE = 1u << 28, ITEM_PENDING_KILL = 1u << 29;
 // The array item's own flags (EInternalObjectFlags) and serial number, after the object pointer; UObjectBase's
-// InternalIndex is the slot. The core only reports the flags (the probe's histogram), it never acts on a bit.
-inline constexpr uintptr_t ITEM_FLAGS = 0x8, ITEM_SERIAL = 0x10, OBJ_INDEX = 0xc;
+// InternalIndex is the slot. Only the guard's count of live instances acts on a bit (see ITEM_GARBAGE).
+inline constexpr uintptr_t ITEM_FLAGS = 0x8, ITEM_CLUSTER = 0xc, ITEM_SERIAL = 0x10, OBJ_INDEX = 0xc;
 // UStruct: SuperStruct, the first FProperty of ChildProperties. FField: its FFieldClass, Next, Name. FFieldClass: Name
 // first. FProperty: ElementSize, Offset_Internal.
 inline constexpr uintptr_t STRUCT_SUPER = 0x40, STRUCT_CHILD_PROPS = 0x50, STRUCT_PROPS_SIZE = 0x58;
@@ -71,6 +80,8 @@ public:
     bool is_subclass(uintptr_t cls, uintptr_t parent) const;
     // The array item's flags for slot i, 0 when it does not read.
     uint32_t item_flags(int32_t i) const;
+    // FUObjectItem.ClusterRootIndex: not 0 for a member or root of a garbage collection cluster.
+    int32_t item_cluster(int32_t i) const;
     // The object's flags (RF_*), 0 when they do not read.
     uint32_t object_flags(uintptr_t obj) const;
     // The class an object has (its UClass), 0 when it does not read.

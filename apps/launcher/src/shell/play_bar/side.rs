@@ -13,8 +13,8 @@ use swofty_core::updates::updater::Gate;
 use swofty_i18n::{tr, trf, trn};
 
 use super::{HEIGHT, badge, launch_failed, link, status_row};
-use crate::shell::Shell;
 use crate::shell::games::{Side, SideState, store_label};
+use crate::shell::{PlayState, Shell};
 use crate::ui::theme::Palette;
 
 fn store_colour(store: Option<StoreId>, p: Palette) -> Hsla {
@@ -35,6 +35,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let gate = self.update_gate(&self.play_state());
+        let needs_updates = side.state() == SideState::Ready && self.manager_updates_take_play();
         h_flex()
             .h(px(HEIGHT))
             .flex_shrink_0()
@@ -54,10 +55,14 @@ impl Shell {
                     .child(self.side_info(side, p, wide, cx))
                     .child(match self.update_status(gate, status_row(), p, cx) {
                         Some(row) => row.into_any_element(),
+                        None if needs_updates => self
+                            .addon_update_status(&PlayState::Ready, status_row(), p, cx)
+                            .map_or_else(|| self.side_status(side, p), |row| row.into_any_element()),
                         None => self.side_status(side, p),
                     })
                     .child(self.footer_links(p, cx))
                     .child(match gate {
+                        Gate::Play if needs_updates => self.addon_update_button(p, cx),
                         Gate::Play => self.side_button(side, p, cx),
                         _ => self.update_button(gate, p, cx),
                     }),

@@ -48,7 +48,7 @@ With no addon asking, Play takes them out again, and so does [**Remove addon fil
 - **Builds.** Swofty Std native knows each build of the game by its exe. A build is a store and a version, and each has its own capabilities, so an addon's capability is available on one build and not on another. On an exe it doesn't know, every capability is unavailable and the game starts as it is. Play never refuses a start for it, and says which:
 
 ```text
-the game's exe (e1bee7f15ce2) is not a build Swofty Std native knows (Steam 1.11.0, Epic 1.10.0); every native capability will be unavailable: build
+the game's exe (e1bee7f15ce2) is not a build Swofty Std native knows (Steam 1.11.0, Epic 1.10.0, Epic 1.11.0); every native capability will be unavailable: build
 native on Epic 1.10.0: race.read will answer unavailable, its rows aren't all found on this build yet
 ```
 - **Linux.** For a copy Steam installed, Proton loads its own `version.dll` unless told otherwise. Play first sets the game's Steam launch option `WINEDLLOVERRIDES="version=n,b" %command%`. Steam restarts once if it is running. A copy Heroic starts gets no launch option from Play.
@@ -61,10 +61,11 @@ Swofty Std native writes `native.log` in the launcher's session folder for a sta
 
 | Build | Available |
 |---|---|
-| Steam 1.11.0 | `game`, `career.live`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base` |
-| Epic 1.10.0 | `game`, `career.looks`, `track.ai_base` |
+| Steam 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base` |
+| Epic 1.10.0 | `game`, `career.looks`, `track.slots`, `track.ai_base` |
+| Epic 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base` |
 
-`track.slots` isn't on Epic 1.10.0, so a track with an id of its own is left out there (see [`track.slots`](#track-slots)). Play still starts the game. The current Epic build is added to Swofty Std native through its port tool, and the table gains a row then.
+Steam 1.11.0 and Epic 1.11.0 have every capability, so a Multiplayer Career plays on either. `track.slots` is on both Epic builds, so a track with an id of its own works on the Epic copy as on Steam (see [`track.slots`](#track-slots)). Epic 1.10.0 has no live capabilities: update the game to 1.11.0.
 
 <!-- TODO(docs): from the core's games/f1_manager_24/native.rs (arm, arm_of, with_override, is_native; 35270b5b4), play.rs (needs_override, setup, the foreign version.dll line), the launcher's addons/row.rs (Native game access, 00c6b27b9) and send_logs/f1_manager_24.rs (c19efb534). The Linux prompt reuses F1 25's text ("so Steam's overlay and invites work"). Packaging from mp's f1m/native-release (9969a4af7, 0def3c49f, check_dist.py in 18088c7ad): CI builds native/f1m, checks both DLLs and their exports, and packs them in native/f1_manager_24/ of the Linux and Windows archives; the self-updater copies every file of the release. Lookup order from native.rs find_dist_for: SWOFTY_F1M_NATIVE_DIR, BUNDLED, CHECKOUT. -->
 
@@ -88,10 +89,10 @@ INFO core: track.slots: ok; tracks 31 on
 
 Otherwise the tracks stay out, and the **SWOFTY** menu's **Tracks** page says `new track, id 31 (off: needs Swofty Std native's track.slots)`.
 
-On a build without `track.slots`, such as Epic 1.10.0, Play leaves every track with an id of its own out of the build and writes one log line. It doesn't refuse or warn:
+On a build without `track.slots`, such as a game build the native loader doesn't know, Play leaves every track with an id of its own out of the build and writes one log line. It doesn't refuse or warn:
 
 ```text
-tracks left out, not available on this game build: Jerez (pajko.f1m-jerez, id 36): track.slots isn't available on Epic 1.10.0 yet, and the game can't take a track id of its own without it
+tracks left out, not available on this game build: Jerez (pajko.f1m-jerez, id 36): track.slots isn't available on Steam 9.9.9 yet, and the game can't take a track id of its own without it
 ```
 
 At Play, without an addon on that lists `track.slots`: `tracks past the game's stock ids (Swofty31) need the native capability track.slots, which no addon on asks for; the game won't know them`. Two tracks with one id, or one name, leave the game's list stock: `track.slots is left stock: two tracks have the id 31`.

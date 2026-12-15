@@ -15,135 +15,12 @@
 #include "ws.hpp"
 
 #include "check.hpp"
+#include "ws_client.hpp"
 
 using check::expect;
 using check::has;
 using namespace f1m;
-
-namespace {
-
-bool port_free(uint16_t port)
-{
-    net::Handle h = net::listen_loopback(port, nullptr);
-    net::close(h);
-    return h != net::INVALID;
-}
-
-// The first of three free ports in a row, from a start that differs per run so test runs side by side don't meet.
-uint16_t base_port()
-{
-    for (int i = 0; i < 400; i++) {
-        auto p = static_cast<uint16_t>(41000 + ((::getpid() + i * 7) % 2000) * 10);
-        if (port_free(p) && port_free(static_cast<uint16_t>(p + 1)) && port_free(static_cast<uint16_t>(p + 2)))
-            return p;
-    }
-    return 0;
-}
-
-std::string recv_some(net::Handle h, int ms = 2000)
-{
-    net::set_timeout(h, ms);
-    char buf[65536];
-    bool blocked = false;
-    long n = net::recv(h, buf, sizeof buf, &blocked);
-    return n > 0 ? std::string(buf, static_cast<size_t>(n)) : std::string();
-}
-
-std::string http_get(uint16_t port, const std::string &head)
-{
-    net::Handle h = net::connect_loopback(port, 2000);
-    if (h == net::INVALID)
-        return {};
-    std::string req = "GET " + head + "\r\n\r\n";
-    bool blocked = false;
-    net::send(h, req.data(), req.size(), &blocked);
-    std::string all;
-    for (;;) {
-        std::string part = recv_some(h);
-        if (part.empty())
-            break;
-        all += part;
-    }
-    net::close(h);
-    return all;
-}
-
-struct Client {
-    net::Handle h = net::INVALID;
-    std::string in;
-    std::string handshake;
-
-    bool open(uint16_t port, const std::string &origin = "")
-    {
-        h = net::connect_loopback(port, 2000);
-        if (h == net::INVALID)
-            return false;
-        std::string req = "GET /swofty/std/hello HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n";
-        if (!origin.empty())
-            req += "Origin: " + origin + "\r\n";
-        req += "\r\n";
-        bool blocked = false;
-        net::send(h, req.data(), req.size(), &blocked);
-        while (in.find("\r\n\r\n") == std::string::npos) {
-            std::string part = recv_some(h);
-            if (part.empty())
-                break;
-            in += part;
-        }
-        auto end = in.find("\r\n\r\n");
-        if (end == std::string::npos)
-            return false;
-        handshake = in.substr(0, end + 4);
-        in.erase(0, end + 4);
-        return has(handshake, " 101 ");
-    }
-
-    void raw(const std::string &bytes)
-    {
-        bool blocked = false;
-        net::send(h, bytes.data(), bytes.size(), &blocked);
-    }
-
-    void text(const std::string &msg) { raw(ws::encode_masked(ws::TEXT, msg, 0x11223344)); }
-
-    bool next(ws::Frame &f, int ms = 2000)
-    {
-        for (;;) {
-            long used = ws::decode(in, f, false, 1 << 24);
-            if (used > 0) {
-                in.erase(0, static_cast<size_t>(used));
-                return true;
-            }
-            if (used < 0)
-                return false;
-            std::string part = recv_some(h, ms);
-            if (part.empty())
-                return false;
-            in += part;
-        }
-    }
-
-    // The next text message, skipping pongs.
-    std::string message(int ms = 2000)
-    {
-        ws::Frame f;
-        while (next(f, ms))
-            if (f.opcode == ws::TEXT)
-                return f.payload;
-        return {};
-    }
-
-    ~Client() { net::close(h); }
-};
-
-swofty::json::Value json(const std::string &text)
-{
-    swofty::json::Error err;
-    return swofty::json::parse(text, &err);
-}
-
-} // namespace
+using namespace ws_client;
 
 int main()
 {
@@ -156,9 +33,17 @@ int main()
     std::mutex m;
     std::map<int64_t, Reply> held;
     std::atomic<int> dispatched{0};
+    std::atomic<uint64_t> last_conn{0};
+    std::vector<uint64_t> closed;
+    Bridge *self = nullptr;
     Bridge bridge(
         [&](const Call &call, Reply reply) {
             dispatched++;
+            last_conn = call.conn;
+            if (call.method == "relay") {
+                self->forward(std::stoull(std::string(call.capability)), call, std::move(reply));
+                return;
+            }
             if (call.method == "hold") {
                 std::lock_guard<std::mutex> lock(m);
                 held[call.id] = std::move(reply);
@@ -172,6 +57,11 @@ int main()
             reply(Status::unavailable("ue.objects"), {});
         },
         [] { return std::string("{\"name\":\"swofty-std-native\"}"); });
+    self = &bridge;
+    bridge.on_closed([&](uint64_t conn) {
+        std::lock_guard<std::mutex> lock(m);
+        closed.push_back(conn);
+    });
     uint16_t port = bridge.start(first, static_cast<uint16_t>(first + 2), &why);
     expect(port == first + 1, "the bridge takes the first free port in its range");
 
@@ -315,8 +205,53 @@ int main()
         r(Status::good(), "{\"to\":\"two\"}");
         a = json(second.message());
         expect(a["id"].as_int() == 10 && a["result"]["to"].as_string() == "two", "an answer goes only to its own page");
+
+        second.text("{\"id\": 11, \"addon\": \"swofty.mp\", \"capability\": \"race.read\", \"method\": \"echo\"}");
+        json(second.message());
+        uint64_t two = last_conn;
+        bridge.emit("not.yours", "2", two);
+        bridge.emit("after", "3");
+        expect(json(c.message())["event"].as_string() == "not.yours" && json(second.message())["event"].as_string() == "after" &&
+                   json(c.message())["event"].as_string() == "after",
+               "an event can skip one connection (the one it came from)");
+
+        c.text("{\"id\": 40, \"addon\": \"swofty.hud\", \"capability\": \"" + std::to_string(two) +
+               "\", \"method\": \"relay\", \"args\": {\"x\": 1}}");
+        a = json(second.message());
+        int64_t rid = a["call"]["id"].as_int();
+        expect(rid > 0 && a["call"]["addon"].as_string() == "swofty.hud" && a["call"]["method"].as_string() == "relay" &&
+                   a["call"]["args"]["x"].as_int() == 1 && !a.contains("id"),
+               "a forwarded call reaches the serving connection with its own id, the addon, the method and the args");
+        c.text("{\"reply\": " + std::to_string(rid) + ", \"status\": \"ok\"}");
+        a = json(c.message());
+        expect(a["id"].is_null() && a["status"].as_string() == "refused" && has(a["reason"].as_string(), "not a reply"),
+               "only the connection a call was forwarded to may reply to it");
+        second.text("{\"reply\": " + std::to_string(rid) +
+                    ", \"status\": \"busy\", \"reason\": \"host only\", \"result\": {\"y\": 2}}");
+        a = json(c.message());
+        expect(a["id"].as_int() == 40 && a["status"].as_string() == "busy" && a["reason"].as_string() == "host only" &&
+                   a["result"]["y"].as_int() == 2,
+               "the service's reply answers the call on the caller's connection with the caller's id");
+        second.text("{\"reply\": " + std::to_string(rid) + ", \"status\": \"ok\"}");
+        expect(json(second.message())["status"].as_string() == "refused", "a call is replied to once");
+        c.text("{\"id\": 41, \"addon\": \"swofty.hud\", \"capability\": \"" + std::to_string(two) + "\", \"method\": \"relay\"}");
+        rid = json(second.message())["call"]["id"].as_int();
+        second.text("{\"reply\": " + std::to_string(rid) + ", \"status\": \"maybe\"}");
+        a = json(c.message());
+        expect(a["id"].as_int() == 41 && a["status"].as_string() == "failed" && has(a["reason"].as_string(), "unknown status"),
+               "a reply with a status the bridge does not know fails the call");
+        c.text("{\"id\": 42, \"addon\": \"swofty.hud\", \"capability\": \"" + std::to_string(two) + "\", \"method\": \"relay\"}");
+        expect(json(second.message())["call"]["id"].is_int(), "a call waits on the service");
     }
+    a = json(c.message());
+    expect(a["id"].as_int() == 42 && a["status"].as_string() == "unavailable" &&
+               has(a["reason"].as_string(), "closed its connection"),
+           "a call waiting on a service whose connection closes answers unavailable");
     expect(check::wait_for([&] { return bridge.connections() == 1; }), "a closed page leaves the bridge");
+    {
+        std::lock_guard<std::mutex> lock(m);
+        expect(closed.size() == 1 && closed[0] != 0, "the bridge says which connection closed");
+    }
 
     {
         Client bad;

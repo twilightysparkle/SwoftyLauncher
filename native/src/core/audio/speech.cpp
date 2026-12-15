@@ -66,10 +66,21 @@ namespace mem = swofty::mem;
 constexpr const char *MIXIN = "swofty_core.dll (speech events)";
 constexpr const char *POST_FN = "Game_SpeechSystem_PostLine";
 constexpr const char *const BINDINGS[] = {POST_FN};
+constexpr uint32_t STEAM_SPEECH_BUILDS = bp::bit(bp::Build::kb) | bp::bit(bp::Build::steam_1_0_145);
+// EA 1.0.145: PostLine at RVA a2f520 reads the speaker, duration and category.
+// The update reads the line id/state at a369e4/a3675c and the subtitle stem at a38179.
 constexpr bp::Proof LAYOUT{"the speech line layout (line +0x80 speaker index, +0x88 duration, +0x8c id, +0x138 subtitle stem, "
                            "+0x140 category, +0x144 state; the speech system's speaker table +0x728 and count +0x7cc)",
-                           bp::bit(bp::Build::kb) | bp::bit(bp::Build::steam_1_0_145)};
+                           STEAM_SPEECH_BUILDS | bp::bit(bp::Build::ea_1_0_145)};
 constexpr bp::Gate GATE{"[speech] voice line events", &LAYOUT, BINDINGS};
+// EA's proof covers observation of stock lines. Leave muting, injected subtitles
+// and the game's line request interface on their existing proven builds.
+bool speech_changes_supported()
+{
+    static const bool supported = (STEAM_SPEECH_BUILDS & bp::bit(runtime::running_build())) != 0;
+    return supported;
+}
+
 constexpr int32_t PRIORITY = -100;
 
 using PostLine = void(void *speech, void *line, uint8_t retrigger);
@@ -542,7 +553,7 @@ int c_mute(const char *speaker, uint8_t category)
     std::string addon = caller(__builtin_return_address(0));
     if (addon.empty())
         return SWOFTY_SPEECH_NO_ADDON;
-    if (!armed.load())
+    if (!armed.load() || !speech_changes_supported())
         return SWOFTY_SPEECH_OFF;
     int r = mutes.add(addon, speaker ? speaker : "", category);
     swofty::log("[speech] %s mutes %s (category %u): %d", addon.c_str(), speaker ? speaker : "", unsigned(category), r);
@@ -564,7 +575,7 @@ int c_mute_event(const char *event)
     std::string addon = caller(__builtin_return_address(0));
     if (addon.empty())
         return SWOFTY_SPEECH_NO_ADDON;
-    if (!armed.load())
+    if (!armed.load() || !speech_changes_supported())
         return SWOFTY_SPEECH_OFF;
     int r = mutes.add_event(addon, event ? event : "");
     swofty::log("[speech] %s mutes event %s: %d", addon.c_str(), event ? event : "", r);
@@ -775,7 +786,8 @@ void watch()
 bool runtime::speech_subtitle(uint32_t radio, const std::string &text, uint32_t ms, bool driver)
 {
     namespace st = subtitles;
-    if (!armed.load() || !st::env_on(st::show_on, "SWOFTY_SUBTITLE_SHOW", true) || text.empty() || !ms)
+    if (!armed.load() || !speech_changes_supported() || !st::env_on(st::show_on, "SWOFTY_SUBTITLE_SHOW", true) || text.empty() ||
+        !ms)
         return false;
     uintptr_t vm = st::model.load();
     st::Show show = st::original.load();
@@ -823,7 +835,8 @@ void runtime::speech_tick()
 {
     if (!armed.load())
         return;
-    subtitles::watch();
+    if (speech_changes_supported())
+        subtitles::watch();
     tracker.tick(now(), runtime::session_serial(), read_line, emit);
     retirer.tick(now(), retire_step, fire_dropped, retire_lost);
     if (!asks.any())
@@ -868,7 +881,7 @@ static bool find_carrier(uintptr_t speech, uint64_t &item)
 bool runtime::speech_carry(uint32_t radio, const int16_t *samples, size_t count, uint32_t rate, uint16_t channels,
                            const std::string &text)
 {
-    if (!armed.load() || !post_hook())
+    if (!armed.load() || !speech_changes_supported() || !post_hook())
         return false;
     auto media = std::make_shared<const std::vector<uint8_t>>(sc::wem_pcm(rate, channels, samples, count));
     Vo v;

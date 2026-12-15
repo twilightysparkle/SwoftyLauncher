@@ -82,6 +82,8 @@ pub struct Config {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reduce_motion: bool,
     #[serde(default)]
+    pub appearance: Appearance,
+    #[serde(default)]
     pub launch: LaunchConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_profile: Option<String>,
@@ -254,6 +256,16 @@ impl Default for Config {
     fn default() -> Self {
         serde_json::from_str("{}").expect("every field of Config has a default")
     }
+}
+
+/// The launcher's color scheme preference.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    #[default]
+    Dark,
+    Light,
+    System,
 }
 
 /// The launcher's two layouts: the desktop one, and TV mode for handhelds and

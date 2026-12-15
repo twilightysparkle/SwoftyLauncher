@@ -55,6 +55,7 @@ pub struct Shell {
     pub(crate) sliders: HashMap<String, SliderSlot>,
     pub(crate) requests: Option<SystemTime>,
     pub(crate) console: Option<AnyWindowHandle>,
+    pub(crate) console_opening: bool,
     /// The check at start for an unanswered ad consent form is running.
     pub(crate) consent_check: bool,
     reload_generation: u64,

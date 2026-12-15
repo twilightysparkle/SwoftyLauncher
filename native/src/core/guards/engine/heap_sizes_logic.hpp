@@ -11,6 +11,8 @@ namespace runtime::heap_sizes {
 
 constexpr uint64_t kMiB = 1048576;
 constexpr uint64_t kSmallRam = 12ull * 1024 * kMiB;
+// A 16 GiB machine may report less usable RAM after hardware reservations.
+constexpr uint64_t kRoomHeadroomRam = 15ull * 1024 * kMiB;
 
 constexpr size_t kConfigVirtual = 0x4;
 constexpr size_t kConfigExpand = 0x8;
@@ -37,6 +39,7 @@ struct Spec {
     const char *tag;
     const char *label;
     const char *frame;
+    uint32_t room_mb = 0;
 };
 
 constexpr Spec kHeaps[] = {
@@ -47,7 +50,7 @@ constexpr Spec kHeaps[] = {
     {"GAME_DEFAULT", Factory::plain, 390 * kMiB, Virtual::on, 0, false, 1024, 1024, 2600, 1, "SWOFTY_GAME_HEAP_MB", "[heap] ",
      "GAME_DEFAULT heap", nullptr},
     {"PARAMETER_STUDIO", Factory::plain, 52 * kMiB, Virtual::on, 0, false, 256, 128, 1024, 1, "SWOFTY_PARAMETER_STUDIO_MB",
-     "[heap] ", "PARAMETER_STUDIO heap", "PARAMETER_ST"},
+     "[heap] ", "PARAMETER_STUDIO heap", "PARAMETER_ST", 384},
     {"RACE", Factory::plain, 20 * kMiB, Virtual::on, 0, false, 64, 64, 512, 1, "SWOFTY_RACE_HEAP_MB", "[heap] ", "RACE heap",
      "RACE"},
 };
@@ -57,7 +60,7 @@ struct Config {
     uint32_t virt = 0, expand = 0, pagesize = 0;
 };
 
-enum class Source : uint8_t { off, ram, small_ram, env };
+enum class Source : uint8_t { off, ram, small_ram, room, env };
 
 struct Choice {
     uint64_t bytes = 0;
@@ -93,7 +96,7 @@ inline const Spec *find(Factory f, uint64_t size, const Config &c, const char *f
 
 inline uint64_t round_up(uint64_t bytes, uint64_t page) { return (bytes + page - 1) / page * page; }
 
-inline Choice choose(const Spec &s, const char *env, uint64_t physical_bytes)
+inline Choice choose(const Spec &s, const char *env, uint64_t physical_bytes, bool room = false)
 {
     Choice c;
     c.bytes = s.stock;
@@ -113,6 +116,12 @@ inline Choice choose(const Spec &s, const char *env, uint64_t physical_bytes)
         }
         c.bad_env = true;
     }
+    // Repeated multiplayer reports filled the entire 256 MiB effects heap before a race allocation failed.
+    if (room && s.room_mb && physical_bytes >= kRoomHeadroomRam) {
+        c.bytes = round_up(s.room_mb * kMiB, s.page);
+        c.source = Source::room;
+        return c;
+    }
     bool small = physical_bytes != 0 && physical_bytes < kSmallRam && s.small_mb != s.default_mb;
     c.bytes = round_up((small ? s.small_mb : s.default_mb) * kMiB, s.page);
     c.source = small ? Source::small_ram : Source::ram;
@@ -128,6 +137,8 @@ inline std::string source_text(const Spec &s, Source src)
         return "default";
     case Source::small_ram:
         return "default for a machine under 12 GiB";
+    case Source::room:
+        return "multiplayer room default";
     case Source::env:
         return s.env;
     }

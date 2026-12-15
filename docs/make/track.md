@@ -287,41 +287,44 @@ TrackVideo_N
 
 ### Give it its own circuit intro
 
-Before a session the game plays a circuit intro, the track's map with its corners and DRS zones. Hockenheim clones Austria's, so it would show the Red Bull Ring. To show Hockenheim's, add a Bink 2 file to the addon and name it in the record:
+Use `"broadcast_intro": true` in the track record for the race title, opening shots, commentary and weather. If you have a rendered circuit map, supplying a `video` enables those shots automatically for its series.
+
+If your addon already uses `track.add` without any track records, put the same video fields in the track's [manifest.json](/std/systems/tracks#track-packages). Keep your existing activation, operations and names.
 
 ```json [registry/track.json]
-{ "track": { "hockenheim": { "code": "hockenheim", "base": "game/austria", "files": "track/", "video": "videos/hockenheim.bk2" } } }
+{
+  "track": {
+    "hockenheim": {
+      "code": "hockenheim",
+      "base": "game/austria",
+      "files": "track/",
+      "names": {
+        "title": { "literal": "Hockenheimring" },
+        "gp": { "literal": "German Grand Prix" },
+        "acronym": "HOC"
+      },
+      "video": {
+        "f1": "videos/track_map/hockenheim.bk2",
+        "f1_2026": "videos/track_map/26/hockenheim.bk2",
+        "f2": "videos/track_map/f2/hockenheim_f2.bk2"
+      }
+    }
+  }
+}
 ```
-
-In the C++ version, set `extra["video"] = "videos/hockenheim.bk2"` on the record. The build places the file at `videos/track_map/swofty/mod.hockenheim/hockenheim.bk2` and a copy in `videos/track_map/26/swofty/mod.hockenheim/` for the F1 2026 box, and the core points the track's `TrackVideo_N` row at it when it clones the rows at boot.
-
-- The file is Bink 2 (it starts with `KB2`) and at most 256 MB. The game's own are 1920x1080, 30 fps, about 16 s, with no audio. Encode yours as [Make a startup video](/make/startup-video#_3-encode-bink-2) does: `radvideo64 binkc`.
-- Without `video`, Hockenheim plays Austria's intro, as before.
-- A missing file, a name that doesn't end in `.bk2`, a file that isn't Bink 2 or one over the limit is a build warning. Hockenheim is still added and plays Austria's intro.
-
-The core logs `circuit intro track_map/swofty/mod.hockenheim/hockenheim.bk2` for the track at boot, and `circuit intro opened: <path>` each time the game plays one. See [Circuit intro video](/std/systems/tracks#circuit-intro-video).
 
 #### A video per box
 
-The F1 2026 box has its own set of intros, so a track can bring a different one for it. Make `video` an object with a file per box:
+- `"video": "videos/track_map/hockenheim.bk2"` covers both F1 seasons. Either F1 key also works on its own. F2 uses only `video.f2`.
+- Put videos in the addon. In `registry/track.json`, give paths relative to the addon root. The launcher places these files before the game starts.
+- Reuse the same `names.title` and `names.gp` as the menus. For another event name in F2, put a `names.gp` layer on the track's `track.data` record for `f2`.
+- Render a silent 1920×1080 map with its corner numbers and DRS zones. The game's clips last about 16 seconds. [Encode as Bink 2](/make/startup-video#_3-encode-bink-2), up to 256 MiB per file.
 
-```json [registry/track.json]
-{ "track": { "hockenheim": { "code": "hockenheim", "base": "game/austria", "files": "track/",
-  "video": { "f1": "videos/hockenheim.bk2", "f1_2026": "videos/hockenheim-2026.bk2" } } } }
-```
-
-| Key | Plays in | Placed at |
-|---|---|---|
-| `f1` | the F1 boxes before 2026 | `videos/track_map/swofty/mod.hockenheim/hockenheim.bk2` |
-| `f1_2026` | the F1 2026 box | `videos/track_map/26/swofty/mod.hockenheim/hockenheim.bk2` |
-
-- A string is the same file for every box. With only `f1`, both play it; with only `f1_2026`, both play that, since the track has one row.
-- There is no key for F2: no row of the database names an F2 intro, so it can't be pointed at an add-on's file. An `f2` key is a build warning and the whole `video` is ignored.
-- A key whose file can't be used is a build warning, and that box falls back to the other key.
+See [Circuit intro video](/std/systems/tracks#circuit-intro-video) for the camera sequences, names and the file the game opens for each box.
 
 #### The Time Trial background
 
-The Time Trial track select plays a background video of the selected track. Give Hockenheim one with `time_trial_video`, a string or the same per-box object:
+The Time Trial track select plays a background video of the selected track. Give Hockenheim one with `time_trial_video`, a string or an object with the F1 keys.
 
 ```json [registry/track.json]
 { "track": { "hockenheim": { "code": "hockenheim", "base": "game/austria", "files": "track/",
@@ -427,7 +430,7 @@ A career addon's calendar names `venue/hockenheimring`, and gets whichever enabl
 
 <Split>
 
-Package the assets with a root `manifest.json`, then import `hockenheim.zip`. The [track importer](/std/systems/tracks#imported-tracks) creates `mod.hockenheim`, its file-placement operation and `registry/track.json`.
+Package the assets with a root `manifest.json`, then import `hockenheim.zip`. The [track importer](/std/systems/tracks#imported-tracks) creates an addon with a `track.add` operation.
 
 <template #example>
 <Example root="hockenheim.zip" data-file="manifest.json" files="hockenheim.erp, mipmaps/hockenheim_d.tif.mipmaps, ui/images.json, ui/minimap.json">
@@ -469,7 +472,7 @@ swofty build
 
 Import installs and enables the addon in the active profile. The imported package remains under `track/`, alongside `ops/track.json`; preserve the generated manifest and operations.
 
-A [track zip's display name](/reference/mods/tracks#the-track-s-name) doesn't supply menu strings, and the importer never guesses a venue from a track's code name. Add the **Without code** records from step 1 to the imported addon's `registry/track.json`, including `"provides": ["venue/hockenheimring"]`, and keep any other records the importer wrote.
+For a package with only `track.add`, supply [menu names](/reference/mods/tracks#the-track-s-name) and [intro videos](/std/systems/tracks#track-packages) in `track/manifest.json`. The track's display name alone does not supply menu strings. If you choose the **Without code** records from step 1 for an explicit venue, move the names, videos and race settings into the records as well. A track record transfers database activation to the core for every track in the addon.
 
 ## Try it
 

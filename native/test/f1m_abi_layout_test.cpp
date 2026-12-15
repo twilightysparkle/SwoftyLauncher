@@ -52,8 +52,9 @@ int main()
     AT(SwoftyF1mCareer, flow_close_blockers, 64);
     AT(SwoftyF1mCareer, set_human_teams, 72);
     AT(SwoftyF1mCareer, human_teams, 80);
-    expect(SWOFTY_F1M_CAREER_VERSION == 2 && sizeof(SwoftyF1mCareer) == 88,
-           "SwoftyF1mCareer version 2 is 88 bytes (version 1 ended at flow_close_blockers, 72)");
+    AT(SwoftyF1mCareer, flow_advance, 88);
+    expect(SWOFTY_F1M_CAREER_VERSION == 3 && sizeof(SwoftyF1mCareer) == 96,
+           "SwoftyF1mCareer version 3 is 96 bytes (version 1 ended at flow_close_blockers, 72, version 2 at human_teams, 88)");
 
     AT(SwoftyF1mRace, frame, 8);
     AT(SwoftyF1mRace, set_controllers, 16);

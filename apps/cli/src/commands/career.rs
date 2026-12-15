@@ -47,6 +47,18 @@ pub(crate) enum CareerCommand {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    #[command(
+        about = "Turn off a career's stuck first-time tutorial (the Experienced values), after a backup next to the save; saves with the tutorial already off are left alone"
+    )]
+    Release {
+        #[arg(
+            long,
+            help = "The save slot number, or its name; the newest save when left out"
+        )]
+        slot: Option<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     #[command(about = "List the career saves, newest first")]
     List {
         #[arg(
@@ -403,6 +415,23 @@ impl Execute for CareerCommand {
                     started.races,
                     started.backup.display()
                 );
+            }
+            Self::Release { slot, dir } => {
+                let here = Place {
+                    saves: dir,
+                    volta: None,
+                };
+                let slot = slot.map(serde_json::Value::String);
+                let (name, released) = Starter::at(root, here)
+                    .release_slot(slot.as_ref())
+                    .map_err(|e| anyhow!(e))?;
+                match released.backup {
+                    Some(backup) => println!(
+                        "{name}: tutorial turned off; the save before is {}",
+                        backup.display()
+                    ),
+                    None => println!("{name}: the tutorial is not on; nothing changed"),
+                }
             }
             Self::List { dir } => {
                 let dir = folder(dir)?;

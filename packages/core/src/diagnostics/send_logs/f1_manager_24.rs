@@ -30,6 +30,15 @@ const UE_LOGS: usize = 2;
 const NATIVE_LOG_CAP: u64 = 1 << 20;
 /// The folder of the multiplayer module's state, in the data folder, that keeps the uploads the host refused.
 const REJECTED: &str = "mp/rejected";
+/// The multiplayer module's live session logs, one JSON line per message, call and event of each live session.
+const LIVE: &str = "mp/live";
+/// How many live session logs are sent, the newest first, and how much of each: its start and the rest from its end.
+const LIVE_LOGS: usize = 2;
+const LIVE_CAP: u64 = 1 << 20;
+const LIVE_HEAD: u64 = 64 << 10;
+/// The trace of what the room page asked the game at its main menu and what it answered.
+const LAUNCH_TRACE: &str = "mp/launch-trace.log";
+const LAUNCH_TRACE_CAP: u64 = 256 << 10;
 /// How many of the refused uploads' notes are sent, and how much of each.
 const REJECTED_NOTES: usize = 5;
 const REJECTED_CAP: u64 = 16 << 10;
@@ -386,6 +395,21 @@ impl Collector {
                 None,
                 REJECTED_CAP,
             );
+        }
+        let mut live: Vec<PathBuf> = std::fs::read_dir(f1m.store.dir.join(LIVE))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "jsonl"))
+            .collect();
+        live.sort_by_key(|p| std::cmp::Reverse(modified(p)));
+        for log in live.iter().take(LIVE_LOGS) {
+            self.file_with_head(format!("{DIR}/live/{}", file_name(log)), log, LIVE_CAP, LIVE_HEAD);
+        }
+        let trace = f1m.store.dir.join(LAUNCH_TRACE);
+        if trace.is_file() {
+            self.file_capped(format!("{DIR}/launch-trace.log"), &trace, None, LAUNCH_TRACE_CAP);
         }
         for log in f1m.ue_logs() {
             self.file_with_head(

@@ -7,7 +7,7 @@
 // capabilities its manifest lists (`game` and plugins for any addon that lists one). Orders the player gives in the
 // race weekend (the game's engine.trigger) are reported as race.local_command, to the addons that listen and to the
 // core for its other connections, on behalf of an addon that lists race.control.
-define(["require", "exports", "../lib/native", "../lib/log"], function (require, exports, probe, log) {
+define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], function (require, exports, probe, log, trigger) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
 
@@ -15,7 +15,6 @@ define(["require", "exports", "../lib/native", "../lib/log"], function (require,
     const FIRST_CALL_ID = 2;
     const RECONNECT_MS = 500;
     const RETRY_MS = [10000, 30000, 60000];
-    const HOOK_TRIES = 60;
     const MAX_IN_FLIGHT = 16;
     const MAX_MESSAGE = 60 * 1024 * 1024;
     const BUFFERED_LIMIT = 4 * 1024 * 1024;
@@ -80,7 +79,7 @@ define(["require", "exports", "../lib/native", "../lib/log"], function (require,
     const listeners = new Map();
     let reportLocal = true;
     let reporter = null;
-    let ordersHooked = false;
+    let ordersWatch = null;
 
     function setState(next, reason) {
         const changed = next !== state || (reason || "") !== why;
@@ -402,52 +401,17 @@ define(["require", "exports", "../lib/native", "../lib/log"], function (require,
     }
 
     function hookOrders() {
-        if (ordersHooked)
-            return true;
-        const engine = typeof window !== "undefined" ? window.engine : null;
-        if (!engine || typeof engine.trigger !== "function")
-            return false;
-        const original = engine.trigger;
-        if (original.__swoftyOrders)
-            return (ordersHooked = true);
-        const wrapped = function () {
-            const result = original.apply(this, arguments);
-            try {
-                localOrder(arguments);
-            }
-            catch (e) {
-                log.core.error("reporting a race order failed", e);
-            }
-            return result;
-        };
-        wrapped.__swoftyOrders = true;
-        try {
-            engine.trigger = wrapped;
-        }
-        catch (e) {
-            log.core.warn("can't watch the game's race orders: engine.trigger is read-only");
-            return false;
-        }
-        ordersHooked = engine.trigger === wrapped;
-        return ordersHooked;
+        if (!ordersWatch)
+            ordersWatch = trigger.watch(localOrder, "the game's race orders");
+        return trigger.hooked();
     }
 
     function start(opts) {
         const o = opts || {};
         if (typeof o.orders === "string" && o.orders)
             reporter = o.orders;
-        if (o.orders && !hookOrders()) {
-            let tries = 0;
-            const again = () => {
-                if (hookOrders())
-                    return;
-                if (++tries < HOOK_TRIES)
-                    setTimeout(again, 1000);
-                else
-                    log.core.warn("can't watch the game's race orders: the page has no engine.trigger");
-            };
-            setTimeout(again, 1000);
-        }
+        if (o.orders)
+            hookOrders();
         return o.keep ? want() : Promise.resolve(available());
     }
 
@@ -473,5 +437,5 @@ define(["require", "exports", "../lib/native", "../lib/log"], function (require,
     exports.available = available;
     exports.hookOrders = hookOrders;
     exports.onConnection = (fn) => listen(CONNECTION, fn, CORE_ADDON);
-    exports.state = () => ({ state, reason: why, port: port || null, inFlight: pending.size, waiting: waiting.length, ordersHooked });
+    exports.state = () => ({ state, reason: why, port: port || null, inFlight: pending.size, waiting: waiting.length, ordersHooked: !!ordersWatch && trigger.hooked() });
 });

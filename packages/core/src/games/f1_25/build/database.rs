@@ -7,7 +7,7 @@ use super::inputs::Inputs;
 use super::run::Run;
 use super::tracks::Tracks;
 use super::{GVDB, Pipeline};
-use crate::activation::db::{Registry, TrackHost, activate_with};
+use crate::activation::db::{Registry, TrackHost, activate_with_video};
 use crate::activation::grid::grid_size;
 use crate::activation::place::{
     AiTeam, STOCK_AI, ai_teams, difficulty_stand_ins, layer_worlds, own_ai_folders, slot_asset_group,
@@ -237,7 +237,8 @@ impl Pipeline<'_, '_> {
                 given = id.as_ref().ok().map(|(id, _)| *id);
                 id
             };
-            let report = activate_with(db, pkg, &reg, Some(&route), &lists, Some(&mut give))?;
+            let video = fitted.videos.iter().find(|v| v.code == pkg.track_code);
+            let report = activate_with_video(db, pkg, &reg, Some(&route), &lists, Some(&mut give), video)?;
             rows.udp
                 .push((origin.addon.clone(), pkg.track_code.clone(), given));
             if let Some(id) = given {

@@ -39,6 +39,7 @@ pub(crate) use self::refs::keep_track_refs;
 pub(crate) use self::schedule::{
     Schedule, drop_left_out_orders, option_tracks, restore_weekends, season_tracks,
 };
+pub(crate) use self::video::package_video;
 pub use self::video::{
     KEYS as VIDEO_KEYS, MAX_VIDEO_BYTES, Placed, Slot, TrackVideo, VideoSet, track_videos, video_path_26,
     video_value, wall_path,

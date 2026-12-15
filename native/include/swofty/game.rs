@@ -25658,6 +25658,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_PitLane_BoxHoldSeconds: Binding = Binding {
+        id: "site_Game_PitLane_BoxHoldSeconds",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_PitLane_BoxPoseFalse: Binding = Binding {
         id: "site_Game_PitLane_BoxPoseFalse",
         kind: "site",
@@ -25765,6 +25770,21 @@ pub mod bindings {
     };
     pub const site_Game_PitStopInstance_Allocated: Binding = Binding {
         id: "site_Game_PitStopInstance_Allocated",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitStopLogic_ClipStartEvent: Binding = Binding {
+        id: "site_Game_PitStopLogic_ClipStartEvent",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitStopObserver_StopGoAnswerPlain: Binding = Binding {
+        id: "site_Game_PitStopObserver_StopGoAnswerPlain",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_PitStopObserver_StopGoAnswerPrefixed: Binding = Binding {
+        id: "site_Game_PitStopObserver_StopGoAnswerPrefixed",
         kind: "site",
         status: Status::Experimental,
     };
@@ -26230,6 +26250,11 @@ pub mod bindings {
     };
     pub const site_Sess_PitRankOwnSlot: Binding = Binding {
         id: "site_Sess_PitRankOwnSlot",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Sess_PitStopUpdateJob_ScaledDt: Binding = Binding {
+        id: "site_Sess_PitStopUpdateJob_ScaledDt",
         kind: "site",
         status: Status::Experimental,
     };

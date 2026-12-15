@@ -30,6 +30,11 @@ src/core/career/career_saves.cpp: std::string session_id = std::to_string(
 src/core/render/badges/badge_images.cpp: std::map<std::string, Image> images;
 src/core/render/badges/badge_images.cpp: ArchiveAccess archive_access;
 
+# The queue locks, observer hooks and observer lock default-construct independently of other units.
+src/core/render/d3d12/device_hooks.cpp: std::array<std::recursive_mutex, 32> depth_submit_locks;
+src/core/render/d3d12/depth_writer_probe.cpp: Hooks hooks;
+src/core/render/d3d12/depth_writer_probe.cpp: std::shared_mutex pipeline_metadata;
+
 # Reads the process environment.
 src/core/testing/direct_start.cpp: const bool diag_on = env_flag("SWOFTY_DIRECT_DIAG");
 # Write constinit function pointers in testing/direct_start.cpp, which hold their value before any dynamic
@@ -171,3 +176,4 @@ src/core/render/d3d12/srv_clamp.cpp: SrvReports reports;
 src/core/render/grade.cpp: Grader grader;
 src/core/render/postfx.cpp: Pipeline pipeline;
 src/core/telemetry/udp_ids.cpp: ids::Map map;
+src/core/hooks/pit_hold.cpp: HoldGuard guard{guards::CoreSetId::pit_hold,

@@ -307,3 +307,11 @@ fn a_cameras_file_puts_each_slot_on_its_shot() {
     assert!(heli.iter().all(|&s| (s as usize) < line.lap), "{heli:?}");
     check(&placed).unwrap();
 }
+
+#[test]
+fn a_track_on_its_own_scenery_without_cameras_is_one_log_line() {
+    let note = missing_note("a.f1m: track.json: track t");
+    assert!(note.starts_with("a.f1m: track.json: track t: "), "{note}");
+    assert!(note.contains("no cameras file"), "{note}");
+    assert!(!note.contains('\n'));
+}

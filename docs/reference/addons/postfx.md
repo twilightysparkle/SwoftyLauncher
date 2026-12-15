@@ -310,6 +310,12 @@ float3 srgb_to_linear(float3 c), linear_to_srgb(float3 c), pq_to_linear(float3 c
 - Where the function returns NaN or infinity, the header writes the pixel it was given instead: the picture's pixel in a pass that writes the picture, black in an addon texture.
 - The depth buffer is the game's own where the passes run inside its list. In the HUD's list, which never touches depth (on track and while paused), the passes read a copy the core makes each time the game stops writing depth, so `has_depth()` holds there too: `[postfx] the core copies the game's depth buffer (1920x1080, format 19) where the game stops writing it, for passes that run where it isn't readable`. Without a 3D picture this frame, as in a 2D menu, `has_depth()` is false.
 
+### Scene depth projection
+
+Set `"depth_projection": true` on a manifest pass that needs to compare its own geometry with `scene_depth(uv)`. Use `scene_depth_projection(out float4 coefficients)` to read the depth texture's projection for the current pass. The four coefficients are `zz`, `zw`, `wz` and `ww`. For a signed view-space depth `z`, the projected depth is `(z * zz + wz) / (z * zw + ww)`.
+
+Check the helper's return value before using the coefficients. It returns false when the scene depth or its projection cannot be resolved, including in the launcher preview and on unsupported game builds. The initial implementation supports F1 25 Steam depot 26566308. A valid depth texture can still have unavailable coefficients. The projection request defaults to false, and the bytes returned by `data_size()` and `data_uint()` still describe the addon's own payload.
+
 ## Data from the addon's code
 
 An addon with native code can give its passes bytes every frame: values a manifest option can't carry, such as a camera, positions or lines to draw. `swofty/postfx.hpp` has the call, and the pass reads the bytes with `data_size()` and `data_uint()`:
@@ -495,12 +501,14 @@ output from that pass, or handle the skipped output explicitly.
 ### Replacing stock lens droplets
 
 A native addon can call `swofty::postfx::replace_stock_lens(addon_id, pass, true)` before entering a
-track. Use an owned final picture pass with an explicit `views` filter and publish its data with
-`set_data`. An accepted request starts suppressing the stock screen-waterdrop draw after that pass
-records with data for the same view. The request expires for that view after a missed game frame.
-Each addon and pass can hold its own request. Use `replace_stock_lens(addon_id, pass, false)` to release
-that request. Suppression continues while at least one requested pass is ready and eligible for the
-current view. Stock resumes when no request qualifies.
+track. Use an owned final picture pass with an explicit `views` filter. Each enabled request
+suppresses the stock screen-waterdrop draw in the pass's eligible views. Suppression stays active
+when the replacement pass skips a frame or has no data. Addons should release their request with
+`replace_stock_lens(addon_id, pass, false)` when they want the stock effect back. Stock resumes
+when the last eligible request is released or its pass or addon is disabled. The core also
+releases requests if the loader rejects their native module. After a module is rejected,
+new requests need to come from an initialized module in that addon or its synchronous initializer.
+During initialization, a module can withdraw only its own pending requests.
 
 The initial recognizer covers the verified Steam 1.0.145 stock lens pipeline and the forward onboard
 views: cockpit, T-cam, offset T-cam, wing and both nose views. Unknown pipelines, unrecognized views,
@@ -510,12 +518,12 @@ stock particles while their draw is suppressed.
 ### Replacing stock dry screen splats
 
 Use `swofty::postfx::replace_stock_effect(addon_id, pass, StockEffect::dry_screen_splats, true)`
-with the same owned final pass, explicit view filter and replacement data contract. The target
+with the same owned final pass, explicit view filter and request lifetime. The target
 covers the stock dry foliage and dust screen splats. It is independent of waterdrop suppression.
 For example, a pass with `when.views: ["cockpit"]` takes over only in cockpit, while a pass with
 `when.views: ["tcam_offset"]` can take over only in offset T-cam.
 
-One eligible request for the target is enough. Release a request by calling with `false`. A missing
-or stale pass, camera cut or unrecognized draw leaves the stock effect active. The game continues
-simulating the particles. The default and existing waterdrop API keep their original behavior.
+One eligible request for the target is enough. Release a request by calling with `false`. A view
+without an eligible request or an unrecognized draw leaves the stock effect active. The game
+continues simulating the particles.
 The recognizer covers the verified Steam 1.0.145 pipeline.

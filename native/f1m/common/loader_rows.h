@@ -3,5 +3,7 @@
 #include "track_slots.h"
 
 static const SwoftyF1mLoaderRow SWOFTY_F1M_LOADER_ROWS[] = {
+    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "track.slots.enum_params", 0x74fcab8u},
+    {"e3dd88bd39aaca8a54edf2c082cf617dee889e7cfa2c7379dd708da2a9c341f7", "track.slots.enum_params", 0x752a0c8u},
     {"1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356", "track.slots.enum_params", 0x74c4fc8u},
 };

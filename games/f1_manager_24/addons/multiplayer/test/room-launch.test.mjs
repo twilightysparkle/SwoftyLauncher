@@ -247,3 +247,90 @@ test("the adapter passes the std's created promise through when it has one", asy
     assert.deepEqual(plain(await api.created()), { slot: "save4" });
     assert.equal(seasonsApi({ career: { newCareer() {}, loadGame() {} } }).created, null);
 });
+
+const season = { ...create, career: "swofty.f1m-seasons-2021/2021" };
+
+test("the adapter hands the career type to the std's newCareer", async () => {
+    const seen = [];
+    const api = seasonsApi({ career: { newCareer: (o) => { seen.push(o); return Promise.resolve({}); }, loadGame() {}, seasonFlow: () => Promise.resolve({ state: "none" }) } });
+    await api.newCareer(season);
+    await api.newCareer(create);
+    assert.equal(seen[0].type, "swofty.f1m-seasons-2021/2021");
+    assert.equal(seen[1].type, undefined);
+    assert.equal(typeof api.seasonFlow, "function");
+    assert.equal(seasonsApi({ career: { newCareer() {}, loadGame() {} } }).seasonFlow, null);
+});
+
+test("a season create hands the type to the std and reports nothing at the menu", async () => {
+    const careers = [];
+    const { launch, calls } = rig(season, {
+        api: () => ({
+            newCareer: (i) => { careers.push(i); return new Promise(() => {}); },
+            seasonFlow: () => Promise.resolve({ state: "none" }),
+            load: () => Promise.resolve(),
+        }),
+    });
+    const ran = launch.run();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(careers.length, 1);
+    assert.equal(careers[0].career, "swofty.f1m-seasons-2021/2021");
+    assert.deepEqual(plain(calls.posts), []);
+    void ran;
+});
+
+test("at the main menu after the season restart a running flow is left to the std, not created again", async () => {
+    const { launch, calls } = rig(season, {
+        api: () => ({
+            newCareer: () => { throw new Error("must not run again"); },
+            seasonFlow: () => Promise.resolve({ state: "running", stage: "born-start" }),
+            load: () => Promise.resolve(),
+        }),
+    });
+    assert.equal(await launch.run(), "resuming");
+    assert.deepEqual(plain(calls.posts), []);
+});
+
+test("a season flow that failed is reported as failed at season", async () => {
+    const { launch, calls } = rig(season, {
+        api: () => ({
+            newCareer: () => { throw new Error("must not run again"); },
+            seasonFlow: () => Promise.resolve({ state: "failed", why: "no hub" }),
+            load: () => Promise.resolve(),
+        }),
+    });
+    assert.equal(await launch.run(), "failed");
+    assert.deepEqual(plain(calls.posts), [["/room/failed", { step: "season", why: "no hub" }]]);
+});
+
+test("a season create on a std that can't make seasons fails at create", async () => {
+    const { launch, calls } = rig(season, { api: () => ({ newCareer: () => Promise.resolve({}), load: () => Promise.resolve() }) });
+    assert.equal(await launch.run(), "failed");
+    assert.equal(calls.posts[0][1].step, "create");
+});
+
+test("at the first hub a season career that is saved but not yet seasoned reports nothing", async () => {
+    const { launch, calls, state } = rig(season, {
+        api: () => ({ created: () => Promise.resolve({ slot: "save9", career: season.career, seasoned: false }) }),
+    });
+    state.menu = false;
+    assert.equal(await launch.resume(), "handed");
+    assert.deepEqual(plain(calls.posts), []);
+});
+
+test("at the hub after the season load the season-applied slot is reported", async () => {
+    const { launch, calls, state } = rig(season, {
+        api: () => ({ created: () => Promise.resolve({ slot: "save9", career: season.career, seasoned: true }) }),
+    });
+    state.menu = false;
+    assert.equal(await launch.resume(), "created");
+    assert.deepEqual(plain(calls.posts), [["/room/created", { slot: "save9" }]]);
+});
+
+test("a hub whose career is not the asked season fails at season", async () => {
+    const { launch, calls, state } = rig(season, {
+        api: () => ({ created: () => Promise.resolve({ slot: "save9", career: "stock", seasoned: true }) }),
+    });
+    state.menu = false;
+    assert.equal(await launch.resume(), "failed");
+    assert.equal(calls.posts[0][1].step, "season");
+});

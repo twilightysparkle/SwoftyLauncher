@@ -1,0 +1,136 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const TYPE = { id: "swofty.f1m-seasons-2021/2021", addon: "swofty.f1m-seasons-2021", addonName: "Seasons 2021", key: "2021", name: "2021 Season", year: 2021 };
+
+function rig(over) {
+    const o = over || {};
+    const state = { pending: null, saves: {}, of: {}, events: [], puts: [], playerTeam: 3, newSave: true };
+    const http = {
+        request: (method, url, body) => {
+            const route = url.replace("http://bridge", "");
+            const reply = (status, json) => Promise.resolve({ status, json });
+            if (route === "/pending" && method === "GET")
+                return reply(200, state.pending);
+            if (route === "/pending") {
+                const doc = JSON.parse(body);
+                state.puts.push(doc);
+                state.pending = doc.career === null ? null : doc;
+                return reply(200, doc);
+            }
+            if (route.indexOf("/of?slot=") === 0) {
+                const slot = decodeURIComponent(route.slice("/of?slot=".length));
+                return state.of[slot] ? reply(200, state.of[slot]) : reply(404, null);
+            }
+            if (route === "/start") {
+                state.started = JSON.parse(body);
+                return o.startFails ? reply(500, { error: "no" }) : reply(200, { ok: true });
+            }
+            return reply(404, null);
+        },
+        failure: (r) => new Error("bridge " + r.status),
+        stats: () => ({ waiting: 0, active: 0 }),
+    };
+    const Engine = {
+        sendEvent: (name, arg) => {
+            state.events.push(arg === undefined ? name : [name, arg]);
+            if (name === "NewSave" && state.newSave)
+                state.saves.save9 = { slotName: "save9", modificationTime: 1 };
+        },
+    };
+    const game = { loadAll: () => Promise.resolve({ "common/core/Engine": Engine, "project/utils/FrontendNavigation": null, "project/data/FrontendScreens": null }) };
+    const data = {
+        children: () => Object.keys(state.saves),
+        get: (p, prop, dflt) => {
+            if (p.length === 1 && p[0] === "Teams")
+                return state.playerTeam;
+            const slot = state.saves[p[2]];
+            return slot && prop in slot ? slot[prop] : dflt;
+        },
+        getMany: (ctx, props) => Object.fromEntries(props.map((prop) => [prop, undefined])),
+        raw: () => null,
+    };
+    const log = { core: { info() {}, warn() {}, error() {} } };
+    let exported = null;
+    const define = (deps, factory) => { exported = {}; factory(null, exported, log, http, game, data); };
+    new Function("define", fs.readFileSync(path.join(__dirname, "..", "core", "std", "career.js"), "utf8"))(define);
+    const emitted = [];
+    exported.setup({ bridge: { career: "http://bridge" }, careers: [TYPE], records: {} }, { emit: (n, v) => emitted.push([n, v]) });
+    return { career: exported, state, emitted };
+}
+
+test("a season career saved at the first hub reports the slot as not yet seasoned and quits to the menu", async () => {
+    const { career, state } = rig();
+    state.pending = { career: TYPE.id, team: 3, slot: null, stage: "created" };
+    await career.resumeCreated();
+    assert.deepStrictEqual(await career.created(), { slot: "save9", career: TYPE.id, seasoned: false });
+    assert.strictEqual(state.pending.stage, career.BORN.QUIT);
+    assert.strictEqual(state.pending.slot, "save9");
+    for (let i = 0; i < 120 && !state.events.includes("QuitGame"); i++)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.ok(state.events.includes("QuitGame"));
+});
+
+test("a stock career saved at the hub is final at once", async () => {
+    const { career, state } = rig();
+    state.pending = { career: "stock", team: 3, slot: null, stage: "created" };
+    await career.resumeCreated();
+    assert.deepStrictEqual(await career.created(), { slot: "save9", career: "stock", seasoned: true });
+    assert.strictEqual(state.pending, null);
+    assert.ok(!state.events.includes("QuitGame"));
+});
+
+test("the hub after the season load reports the season-applied slot once the save says so", async () => {
+    const { career, state, emitted } = rig();
+    state.pending = { career: TYPE.id, team: 3, slot: "save9", stage: career.BORN.LOADED };
+    state.of.save9 = { career: TYPE.id, year: 2021 };
+    await career.resumeCreated();
+    assert.deepStrictEqual(await career.created(), { slot: "save9", career: TYPE.id, seasoned: true });
+    assert.strictEqual(state.pending, null);
+    assert.strictEqual(emitted.filter((e) => e[0] === "career.created").length, 1);
+});
+
+test("a hub whose save is not the season fails instead of reporting it", async () => {
+    const { career, state } = rig();
+    state.pending = { career: TYPE.id, team: 3, slot: "save9", stage: career.BORN.LOAD };
+    state.of.save9 = { career: "stock", year: 2024 };
+    await career.resumeCreated();
+    await assert.rejects(career.created(), /not the 2021 season/);
+    assert.strictEqual(state.pending, null);
+});
+
+test("seasonFlow tells a running season flow from none and hands a failure over once", async () => {
+    const { career, state } = rig();
+    assert.deepStrictEqual(await career.seasonFlow(), { state: "none" });
+    state.pending = { career: TYPE.id, team: 3, slot: "save9", stage: career.BORN.START };
+    assert.deepStrictEqual(await career.seasonFlow(), { state: "running", stage: career.BORN.START });
+    state.pending = { career: TYPE.id, team: 3, slot: "save9", stage: career.BORN.FAILED, why: "no hub" };
+    assert.deepStrictEqual(await career.seasonFlow(), { state: "failed", why: "no hub" });
+    assert.deepStrictEqual(await career.seasonFlow(), { state: "none" });
+});
+
+test("a born season start runs start then load and leaves the loaded stage for the hub", async () => {
+    const { career, state } = rig();
+    await career.runStart(TYPE, { team: 3, slot: "save9", from: 1, born: true, show: false });
+    assert.deepStrictEqual(state.puts.map((p) => p.stage), [career.BORN.START, career.BORN.LOAD, career.BORN.LOADED]);
+    assert.deepStrictEqual(state.started, { career: TYPE.id, slot: "save9" });
+    assert.ok(state.events.some((e) => Array.isArray(e) && e[0] === "LoadGame" && e[1] === "save9"));
+    assert.strictEqual(state.pending.slot, "save9");
+});
+
+test("a born season start that fails leaves the failure for the main menu", async () => {
+    const { career, state } = rig({ startFails: true });
+    await assert.rejects(career.runStart(TYPE, { team: 3, slot: "save9", from: 1, born: true, show: false }));
+    assert.strictEqual(state.pending.stage, career.BORN.FAILED);
+    assert.ok(state.pending.why);
+});
+
+test("a plain season start still clears the pending state", async () => {
+    const { career, state } = rig();
+    await career.runStart(TYPE, { team: 3, slot: "save9", from: 1, show: false });
+    assert.deepStrictEqual(state.puts.map((p) => p.stage), ["start", "load", null]);
+    assert.strictEqual(state.pending, null);
+});

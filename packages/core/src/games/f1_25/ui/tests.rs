@@ -1659,7 +1659,6 @@ use swofty_formats::pkg::{Node, Pkg};
 use super::archives::*;
 use super::menu_rows::*;
 use super::picker_rows::*;
-use super::toggles::*;
 use super::*;
 use crate::addons::builtin::CORE_ID;
 const CACHED_SCREEN: &str = "eaid://ui_package/screens/a.ui";

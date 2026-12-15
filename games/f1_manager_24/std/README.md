@@ -408,6 +408,27 @@ any other order (`setup_update`, for now) gives the game's own arguments as `{ v
 one to Swofty Std native on behalf of the first addon that lists `race.control`, which passes it to its other
 connections (a launcher module, say) as the same event.
 
+### The session start: `std.gate` (std 1.1)
+
+`std.gate` holds the race weekend's session start on the JS side, until Swofty Std native can hold one itself. It
+needs `race.control` in the manifest's `native` list (without it every member is refused and its events never fire).
+While held, the pre-session screen's Continue (the engine event `PreSessionClosed`) is kept from the game and reported
+once as `start_pressed`; further presses are dropped while one is kept. A flow that skips the pre-session screen
+isn't held.
+
+| Member | What it is |
+|---|---|
+| `std.gate.hold(reason)`, `.release()` | Hold the session start until `release`, which also forgets a kept start |
+| `std.gate.start()` | Send the kept start to the game (the hold stays for the next session); rejects `refused` "no session start is held" when nothing is kept |
+| `std.gate.drop(why)` | Forget a kept start and keep holding. `std.race.puppet.begin()` does this too, since it steps the game into another game's session |
+| `std.gate.held`, `std.gate.kept`, `std.gate.needs()` | Whether it holds, whether a start is kept, and what the pre-session screen asks for now |
+| `std.gate.onStartPressed(fn)` | `{ session_type, stage }`: the kept press, with `Weekend.currentStage` and its `EWeekendStage` name |
+| `std.gate.onPreSession(fn)` | `{ needs: [{ car, player_car, part, why }] }` in the race weekend view: first what it asks for now, then each change. `car` is the sim's car index (`Weekend.PlayerDrivers.Driver<n>.driverSimID`, else `n`), `player_car` 1 or 2, `part` the `EPartType` name in snake case (`engine`, `ers`, `gearbox`, `body`, `front_wing`, ...), `why` `missing` (the car misses parts and has no item of that type fitted) or `destroyed` (a powertrain part fitted with `damageState` Destroyed). `needs` is `[]` when the screen asks for nothing or isn't open |
+
+`hold` resolves to `{ held: true, hooked }` (`hooked`: whether `engine.trigger` is wrapped yet; std keeps trying for
+a minute), `release` to `{ held: false, dropped }`, `start` to `{ started: true, session_type, stage }` and `drop` to
+`{ dropped }`.
+
 ### The escape hatch: `std.game`
 
 Unsupported: what it reaches changes with game updates, and anything an addon needs from it twice should become a

@@ -2,11 +2,42 @@
 // AI folders and difficulties, Time Trial), the world choice by setup mode and season, missing facts, the guard's
 // popup text and a box made from a content.package record. native/test/run_tests.sh track_lists builds and runs it.
 #include "fixture.hpp"
+#include "core/apply/tracks/broadcast.hpp"
 
 #include <map>
 
 int main()
 {
+    {
+        auto source = swofty::json::parse(R"({
+            "version":1,"tail":"</race>","sections":[{"stock":"<race>","occupied":[13,39],"tracks":{
+                "game/donor":{"code":"donor","actions":"<stock/>"},
+                "a/map":{"code":"ring","actions":"<map/>"},
+                "b/old":{"code":"old","actions":"<older/>"},
+                "c/dropped":{"code":"dropped","actions":"<absent/>"}
+            }}]})");
+        auto b = base_of({track("game/donor", "donor"), track("a/map", "ring", {}, trk::Kind::record),
+                          track("b/old", "old", {}, trk::Kind::older)});
+        b.tracks[0].stat_id = 14; // A stock track stays untouched even without its own sequence.
+        b.tracks[1].stat_id = 254;
+        b.tracks[2].stat_id = 43;
+        auto race = trk::race_broadcast(b, source);
+        expect(race.count == 2 && race.xml.starts_with("<race>") && race.xml.ends_with("</race>") &&
+                   race.xml.contains("<map/>") && race.xml.contains("<older/>") && !race.xml.contains("<stock/>") &&
+                   !race.xml.contains("<absent/>") && race.xml.contains("value=\"254\"") && race.xml.contains("value=\"43\""),
+               "broadcast binds active track records and track.add packages with their assigned stat IDs");
+        b.tracks[1].stat_id = 39;
+        expect(trk::race_broadcast(b, source).count == 1, "an existing stock sequence is never doubled");
+        b.tracks[1].stat_id = 43;
+        expect(!trk::race_broadcast(b, source).count, "an ambiguous ID never claims a broadcast");
+        b.tracks[1].stat_id = 255;
+        b.tracks[2].code = "changed";
+        expect(!trk::race_broadcast(b, source).count, "an invalid ID and a stale code get no shots");
+        auto broken = swofty::json::parse(R"({"version":1,"tail":"end","sections":[{"stock":"start","tracks":{}}]})");
+        expect(trk::race_broadcast(b, broken).xml.empty(), "missing stock IDs leave the original script in place");
+        source["version"] = Value(2);
+        expect(trk::race_broadcast(b, source).xml.empty(), "an unknown broadcast plan keeps stock coverage");
+    }
     std::string why;
     trk::Facts facts = trk::parse_facts(FACTS, &why);
     expect(facts.loaded && facts.grid_size == 22 && facts.layers.size() == 3 && facts.tracks.size() == 6,

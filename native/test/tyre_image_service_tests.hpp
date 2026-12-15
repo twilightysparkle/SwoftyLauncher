@@ -72,6 +72,15 @@ inline std::vector<std::string> surface(bool blue)
     parts[1][25] = parts[1][27] = 7;
     return parts;
 }
+// A one-slice array: surface()'s first slice alone.
+inline std::vector<std::string> one_slice(bool blue)
+{
+    auto parts = surface(blue);
+    const uint32_t layers = 1;
+    std::memcpy(parts[0].data() + 28, &layers, 4);
+    parts[1].resize(16);
+    return parts;
+}
 inline void erp(const fs::path &path, const std::map<std::string, std::vector<std::string>> &resources)
 {
     std::string entries, payload;
@@ -128,7 +137,7 @@ inline int run(const SwoftyLiveImages *api)
     {
         std::ofstream file(assets);
         file
-            << R"({"resource_erps":[{"file":"overlay.erp","erps":["2025_asset_groups/ui_package/base.erp"]},{"file":"last.erp","erps":["2025_asset_groups/ui_package/base.erp"]}]})";
+            << R"({"resource_erps":[{"file":"overlay.erp","erps":["2025_asset_groups/ui_package/base.erp"]},{"file":"last.erp","erps":["2025_asset_groups/ui_package/base.erp"]},{"file":"boot.erp","erps":["2025_asset_groups/vfx_package/common.erp"]}]})";
     }
     assert(SetEnvironmentVariableW(L"SWOFTY_BADGE_FIXTURE_ASSETS", assets.c_str()));
     const std::string uri = "ui_package/art/texture_arrays/test/tyres.texarray";
@@ -142,6 +151,7 @@ inline int run(const SwoftyLiveImages *api)
     erp(root / "swofty/last.erp", {{image, surface(true)}});
     erp(root / "swofty/copy.erp", {{image, surface(false)}});
     erp(root / "swofty/custom.erp", {{db, {database(false, custom)}}, {"eaid://" + custom + ".image", surface(true)}});
+    erp(root / "swofty/boot.erp", {});
     // Hide configured overlays for the initial stock/redirect checks using accepted route receipts.
     const auto empty = root / "swofty/empty.erp";
     erp(empty, {});
@@ -163,6 +173,49 @@ inline int run(const SwoftyLiveImages *api)
         archive::Pixels pixels;
         assert(c.decode(reference, pixels));
         assert(pixels.rgba[0] == 255);
+    }
+    {
+        // The game draws an array from the first copy it loads: the boot archive's overlays, the boot archive a route
+        // replaces, then the UI shader archives in the game folder (the plain GPU build first), and only then the UI
+        // archives' overlays and the stock UI archives, which read(..., false) keeps to.
+        auto tagged = [](char tag) {
+            auto parts = surface(false);
+            parts[1][31] = tag;
+            return parts;
+        };
+        const auto shaders = root / "shader_package_2025";
+        fs::create_directories(shaders);
+        erp(root / "swofty/early.erp", {{image, tagged(1)}});
+        erp(root / "swofty/whole.erp", {{image, tagged(2)}});
+        erp(shaders / "ui_texture.nefx2.sm51.erp", {{image, tagged(3)}});
+        erp(shaders / "ui_texture.nefx2.sm51_amd.erp", {{image, tagged(4)}});
+        erp(root / "swofty/carrier.erp", {{image, tagged(5)}});
+        erp(root / "swofty/ui.erp", {{image, tagged(6)}});
+        archive::Env env;
+        env.root = root;
+        env.routes = hidden;
+        env.routes[archive::BOOT_ARCHIVE] = "swofty/whole.erp";
+        env.overlays = {"swofty/ui.erp"};
+        env.boot_overlays = {"swofty/early.erp"};
+        auto from = [&](bool boot_first = true) {
+            archive::Resources resources(env);
+            std::vector<std::string> parts;
+            assert(resources.available() && resources.read(image, parts, boot_first));
+            return parts;
+        };
+        assert(from() == tagged(1));
+        assert(from(false) == tagged(6));
+        env.boot_overlays.clear();
+        assert(from() == tagged(2));
+        env.routes.erase(archive::BOOT_ARCHIVE);
+        assert(from() == tagged(3));
+        env.routes["shader_package_2025/ui_texture.nefx2.sm51.erp"] = "swofty/carrier.erp";
+        assert(from() == tagged(5));
+        env.routes.erase("shader_package_2025/ui_texture.nefx2.sm51.erp");
+        fs::remove(shaders / "ui_texture.nefx2.sm51.erp");
+        assert(from() == tagged(4));
+        fs::remove_all(shaders);
+        assert(from() == tagged(6));
     }
     uint8_t rgba[data::PIXELS]{};
     uint32_t w{}, h{};
@@ -210,6 +263,15 @@ inline int run(const SwoftyLiveImages *api)
     file_routes(hidden);
     session_unloaded();
     assert(wait() == SWOFTY_ASSET_OK && rgba[0] == 255);
+    // An imported team mod's array in the boot archive's overlay is the one the game draws, and a key past its end
+    // takes the UI archives' slice.
+    erp(root / "swofty/boot.erp", {{image, one_slice(true)}});
+    api->clear();
+    assert(wait() == SWOFTY_ASSET_OK && rgba[2] == 255 && rgba[0] == 0);
+    assert(wait("#overrides.tyre_allocation.key_icons.Wet") == SWOFTY_ASSET_OK && rgba[1] == 255 && rgba[2] == 0);
+    erp(root / "swofty/boot.erp", {});
+    api->clear();
+    assert(wait() == SWOFTY_ASSET_OK && rgba[0] == 255);
     // Ambiguous copies fail closed rather than choosing the last scanned ERP.
     erp(root / "2025_asset_groups/ui_package/duplicate.erp", {{image, surface(true)}});
     api->clear();
@@ -220,7 +282,7 @@ inline int run(const SwoftyLiveImages *api)
     assert(resolved.parent_path() == temp && resolved.filename().wstring().starts_with(L"swofty-tyre-service-test-"));
     fs::remove_all(resolved);
     std::puts("PASS: tyre archive worker, file routes, overlay order/copies, mod UIDB/array, route removal, cache revisions, "
-              "clear, session retirement and conflicting duplicates");
+              "clear, session retirement, boot and shader archive copies first and conflicting duplicates");
     return 0;
 }
 } // namespace tyre_image_service_tests

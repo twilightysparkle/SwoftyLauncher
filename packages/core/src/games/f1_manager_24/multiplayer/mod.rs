@@ -7,6 +7,8 @@
 mod grant;
 mod host;
 pub mod launch;
+mod page;
+pub mod report;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -21,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use host::ADDON_ID;
+pub use page::{Day, Gate, LivePage, Notice, PageMember, Race, Seat};
 pub use session::{START_GRACE, play_own, play_room_set};
 
 use crate::online::modules::library::{Hooks, Library};
@@ -145,7 +148,7 @@ pub fn settle(root: &Path) -> Vec<String> {
 }
 
 /// What this computer brings to a room, as the module reads it: the game's saves folder and game folder, Steam's
-/// build of the game, the addons on (by id and version) and whether the game runs.
+/// build of the game (none when Play starts an Epic Games copy), the addons on (by id and version) and whether the game runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Here {
     pub saves: PathBuf,
@@ -162,8 +165,10 @@ impl Here {
     /// This computer for the data folder `root`, with the game's saves in `saves` and the copy Play starts in
     /// `game_dir`.
     pub fn read(root: &Path, saves: &Path, game_dir: Option<&Path>) -> Self {
+        let epic = game_dir.is_some_and(|d| super::build_support::check(&super::native::exe(d)).is_epic());
         let steam_build = swofty_addon::game::F1_MANAGER_24
             .steam_app_id()
+            .filter(|_| !epic)
             .and_then(crate::platform::steam::find_app)
             .and_then(|i| i.build_id);
         let store = super::addons::Store::new(root);
@@ -324,6 +329,68 @@ impl RoomCareer {
     pub fn read_only(self) -> bool {
         matches!(self, Self::Member | Self::Copy)
     }
+}
+
+/// A trade of drivers one player proposed to another: `give` are the proposer's drivers, `get` the other's, by
+/// StaffID, and `cash` goes from the proposer to the other (negative: the other way).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Trade {
+    pub id: String,
+    /// The proposer and the player it is proposed to, by account id and name.
+    pub from: String,
+    pub from_name: String,
+    pub to: String,
+    pub to_name: String,
+    pub give: Vec<i64>,
+    pub get: Vec<i64>,
+    pub cash: i64,
+    pub note: String,
+    /// `proposed`, `accepted`, `declined`, `withdrawn`, `expired`, `applied` or `refused`.
+    pub status: String,
+    /// The host's word on an accepted trade: `applied`, or the code of the rule that refused it.
+    pub reason: String,
+    /// The trade in words once applied, or why the host refused it.
+    pub text: String,
+    pub version: Option<u64>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// A driver of a team the trade dialog lists.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TradeDriver {
+    pub staff: i64,
+    pub name: String,
+    pub team: i64,
+    /// The seat in the team: 1 and 2 race, 3 and up are reserves.
+    pub pos: i64,
+    pub race: bool,
+    pub salary: i64,
+    pub end_season: i64,
+    pub number: Option<i64>,
+    /// Why the driver can't be traded now, in words.
+    pub locked: Option<String>,
+}
+
+/// The drivers of this player's team and of another player's, for a trade between them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TradeDrivers {
+    pub mine: Vec<TradeDriver>,
+    pub theirs: Vec<TradeDriver>,
+}
+
+/// What a trade of drivers is to the player: a proposal to answer, one they made, or one the host dealt with.
+pub mod trade {
+    pub const PROPOSED: &str = "proposed";
+    pub const ACCEPTED: &str = "accepted";
+    pub const DECLINED: &str = "declined";
+    pub const WITHDRAWN: &str = "withdrawn";
+    pub const EXPIRED: &str = "expired";
+    pub const APPLIED: &str = "applied";
+    pub const REFUSED: &str = "refused";
 }
 
 /// An addon by id and version.
@@ -585,17 +652,15 @@ pub enum Link {
 }
 
 /// What the room's watcher says now.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Live {
     /// None while no watcher runs.
     pub link: Option<Link>,
     /// Whether each player's launcher is connected to the room, by account id.
     pub online: BTreeMap<String, bool>,
-    /// A sync is running or asked for.
-    pub busy: bool,
-    /// How many syncs the watcher ran, so a page sees a new one.
-    pub syncs: u64,
+    /// The live room's state for this player, while a live session runs.
+    pub live: Option<LivePage>,
 }
 
 /// Which launcher flow a room from a link opens.
@@ -731,11 +796,12 @@ impl Client {
         display: &str,
         here: &Here,
         code: &str,
-        team: i64,
+        team: Option<i64>,
     ) -> Result<Room, String> {
         self.read(
             "join",
-            json!({ "token": token, "user": user, "display": display, "here": here, "code": code, "team": team }),
+            json!({ "token": token, "user": user, "display": display, "here": here, "code": code,
+                    "team": team.unwrap_or(-1), "spectator": team.is_none() }),
         )
     }
 
@@ -774,6 +840,18 @@ impl Client {
     /// What the room's watcher says now.
     pub fn live(&self) -> Live {
         self.read("live.state", Value::Null).unwrap_or_default()
+    }
+
+    /// The room's manager deals as player `player` sees them (the host's book, filtered to the deals they are in).
+    pub fn deals(&self, player: &str) -> Result<Vec<Value>, String> {
+        let answer: Value = self.read("deals.book", json!({ "player": player }))?;
+        Ok(answer["deals"].as_array().cloned().unwrap_or_default())
+    }
+
+    /// Sends a deal topic (`deals.offer`, `deals.counter`, `deals.accept`, `deals.decline`) to the room's host.
+    pub fn deal_send(&self, topic: &str, body: Value) -> Result<(), String> {
+        self.call("deals.send", json!({ "topic": topic, "body": body }))
+            .map(drop)
     }
 
     /// The host's DB Editor opened (`on`) or closed the room's career: players' copies wait while it is open.
@@ -847,20 +925,73 @@ impl Client {
         self.call("launch.clear", Value::Null).map(drop)
     }
 
-    /// Asks the room's watcher for a sync now.
-    pub fn want(&self) -> Result<(), String> {
-        self.call("live.want", Value::Null).map(drop)
+    /// Proposes a trade to the player `to`: this player's drivers `give` for theirs `get`, with `cash` from this player
+    /// to them (negative: the other way). Refused with the game's reason when this player's copy of the career
+    /// wouldn't allow it.
+    pub fn trade_propose(
+        &self,
+        token: &str,
+        to: &str,
+        give: &[i64],
+        get: &[i64],
+        cash: i64,
+        note: &str,
+    ) -> Result<Trade, String> {
+        self.read(
+            "trade.propose",
+            json!({ "token": token, "to": to, "give": give, "get": get, "cash": cash, "note": note }),
+        )
+    }
+
+    /// The trades this player is in; the host's, every one of the career.
+    pub fn trades(&self, token: &str) -> Result<Vec<Trade>, String> {
+        #[derive(Deserialize)]
+        struct Trades {
+            trades: Vec<Trade>,
+        }
+        self.read::<Trades>("trade.list", json!({ "token": token }))
+            .map(|t| t.trades)
+    }
+
+    /// This player's `accept`, `decline` or `withdraw` of the trade `id`.
+    pub fn trade_act(&self, token: &str, id: &str, action: &str) -> Result<Trade, String> {
+        let op = match action {
+            "accept" => "trade.accept",
+            "decline" => "trade.decline",
+            "withdraw" => "trade.withdraw",
+            other => return Err(format!("a trade can't be `{other}`")),
+        };
+        self.read(op, json!({ "token": token, "id": id }))
+    }
+
+    /// The drivers of this player's team and of the player `with`'s, each with what stops a trade of them.
+    pub fn trade_drivers(&self, with: &str) -> Result<TradeDrivers, String> {
+        self.read("trade.drivers", json!({ "with": with }))
+    }
+
+    /// Reports this computer's live-ready check for the room, the launcher's `live.report`.
+    pub fn live_report(&self, here: &Here, report: &report::Report) -> Result<(), String> {
+        self.call("live.report", json!({ "here": here, "live": report }))
+            .map(drop)
+    }
+
+    /// The host's advance without `member`: the days, or the session start, go on without them.
+    pub fn live_without(&self, member: &str) -> Result<(), String> {
+        self.call("live.without", json!({ "member": member })).map(drop)
     }
 
     /// Gets the room ready before the launcher starts the game for it in the copy `game_dir`: the room's save synced
     /// and in the list the game reads at start, the player's own autosave kept aside, and the in-game page's bridge.
     /// From here to [`Client::session_exited`], a module that runs live sessions may ask `native.grant` for the room.
-    /// Gives a line for anything that went wrong.
-    pub fn session_start(&self, game_dir: &Path) -> Vec<String> {
+    /// Gives a line for anything that went wrong, and refuses the start of a room session the module can't make live.
+    pub fn session_start(&self, game_dir: &Path) -> Result<Vec<String>, String> {
         self.window
             .open(grant::Opened::of(self.room().as_ref(), game_dir));
-        self.read::<Lines>("session.start", Value::Null)
-            .map_or_else(|e| vec![e], |a| a.lines)
+        match self.read::<Lines>("session.start", Value::Null) {
+            Ok(a) => Ok(a.lines),
+            Err(e) if self.room().is_some() => Err(e),
+            Err(e) => Ok(vec![e]),
+        }
     }
 
     /// After the game the launcher started for the room closed, or a start that didn't start it: the bridge stops,

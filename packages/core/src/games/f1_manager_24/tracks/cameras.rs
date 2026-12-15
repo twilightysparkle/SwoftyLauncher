@@ -173,6 +173,12 @@ pub enum Rule {
     Share,
 }
 
+/// The one log line for a track on scenery of its own that brings no cameras file: its TV cameras stay at the base
+/// track's coordinates, so they look at nothing of the new track. The track is kept, the build is not refused.
+pub fn missing_note(track: &str) -> String {
+    format!("{track}: scenery of its own and no cameras file, so the TV cameras stay at the base track's")
+}
+
 /// The level `level` (the base's level with its final line) with its cameras on that line, from the base level
 /// `stock`: mapped by `rule`, then placed by `cameras` when given.
 pub fn place(stock: &[u8], level: &[u8], rule: Rule, cameras: Option<&Cameras>) -> Result<Vec<u8>> {

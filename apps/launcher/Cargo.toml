@@ -2,7 +2,7 @@
 name = "swofty-launcher"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.100"
 license.workspace = true
 repository.workspace = true
 publish = false
@@ -12,7 +12,7 @@ name = "swofty-launcher"
 path = "src/main.rs"
 
 [dependencies]
-gpui-kit = "=0.11.0"
+gpui-kit = "=0.13.0"
 anyhow.workspace = true
 base64.workspace = true
 presenceforge = { version = "0.3", features = ["tokio-runtime"] }

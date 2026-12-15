@@ -51,4 +51,4 @@ pub(crate) use seat::{SeatCard, seat_strip, team_mark};
 pub(crate) use section::{Field, SectionHead};
 pub(crate) use segmented::Segmented;
 pub(crate) use side_scroll::{side_scroll, side_scroll_on};
-pub(crate) use step::{StepState, TrackStep, numbered_step, step_track};
+pub(crate) use step::numbered_step;

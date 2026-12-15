@@ -35,6 +35,7 @@ public:
     GpuContext gpu;
     PassRecorder recorder{*this};
     StockLensRequests stock_lens;
+    StockLensSnapshot stock_lens_snapshot;
     FrameTextures frame{*this};
     RetireQueue retired;
     FrameReport report;
@@ -56,6 +57,7 @@ public:
 
     void setup();
     bool killed_now();
+    void publish_stock_lens();
     void retire(std::vector<IUnknown *> objects);
     void on_present(IDXGISwapChain3 *sc, const d3d12::Swapchain *known, void *caller);
     void game_frame(const void *was, ULONGLONG now);
@@ -67,6 +69,7 @@ private:
     void note_idle();
     void end_frame(ULONGLONG now);
     void tick(ULONGLONG now);
+    void poll_broken_stock_lens(ULONGLONG now);
     void stat_line(ULONGLONG now);
     bool frame_gen_on(ULONGLONG now);
     std::string own_frames_by(const d3d12::Swapchain *known, void *caller);
@@ -74,6 +77,7 @@ private:
     void passes_listed();
 
     hud::hardware_settings::Poll frame_gen_poll;
+    bool stock_lens_ready = false;
     bool frame_gen = true;
     void *own_frames_caller = nullptr;
     std::string own_frames_module;

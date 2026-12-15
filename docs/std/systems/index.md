@@ -64,6 +64,8 @@ Added in 1.10.0:
 - **[Weather setup](/reference/std/weather)** `swofty/systems/weather.hpp`: the `session.weather.setup` payload, `weather::set_seed` and `weather::script`.
 - **[Standings](/reference/std/standings)** `swofty/systems/career.hpp`: the loaded career's drivers' championship, `career::standings`, `Standings::find` and `StandingsDriver::points_in`.
 
+**[Pit stops](/reference/std/pit-stops)** uses `swofty/systems/sessions.hpp` to read a car's time penalty and arm an extra hold at its next pit stop.
+
 Experimental, not yet available:
 
 - **[Contacts and impulses](./contacts)** `swofty/systems/contacts.hpp`: car-vs-world contacts, `contacts::on_world_contact` and `contacts::add_impulse`.

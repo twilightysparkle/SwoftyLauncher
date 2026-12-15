@@ -469,6 +469,18 @@ fn apply_unless(
         .cloned()
         .collect();
     let blocked = applied::foreign(&store, game_dir, dir, &natives)?;
+    if !blocked.is_empty() && build::room_armed(game_dir, crate::catalog::now_secs()).is_some() {
+        return Err(Error::Other(format!(
+            "the multiplayer room plays live through Swofty Std native, and {} in the game's exe folder belongs to \
+             another mod, which the launcher never replaces: move it out of the game folder (or verify the game's \
+             files in Steam or Epic), then press Play",
+            blocked
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )));
+    }
     if !blocked.is_empty() {
         wanted.retain(|w| !native::is_native(&w.name));
         lines.push(format!(
@@ -899,6 +911,17 @@ pub fn waits_with(
 ) -> bool {
     copy.is_some_and(|copy| matches!(stale(&Store::new(root), copy, place), Ok(Some(_))))
         && !running().is_empty()
+}
+
+/// While F1 Manager 2024 runs: the name of the newest career's type when its look is not the one the build mounted
+/// at launch, so the game has to restart to load it.
+pub fn stale_look(root: &Path, game_dir: &Path) -> Option<String> {
+    if running_or_starting().is_empty() {
+        return None;
+    }
+    let mounted = super::build::saved(&super::build::build_dir(root))?.look?;
+    let newest = super::saves::career_type::newest_career(root, &super::saves::folder_for(Some(game_dir))?)?;
+    (newest.id != mounted).then_some(newest.name)
 }
 
 /// Takes every file the launcher placed back out of the copy it placed them in, once no F1 Manager 2024 runs;

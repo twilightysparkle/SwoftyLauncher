@@ -2,21 +2,31 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstring>
 
 #include <swofty/json.hpp>
 
 #include "career.hpp"
 #include "queue.hpp"
 #include "ue.hpp"
+#include "ws.hpp"
 
 namespace f1m {
 
 namespace {
 
 // A session is running while the race tick came within this.
+// A held pre-session proceed is released by the watchdog after this long (the engine's release comes well before).
+constexpr int64_t GATE_MAX_HOLD_MS = 600000;
 constexpr int64_t TICK_FRESH_MS = 2000;
 // UGameEventManager, as the AdvanceToNextEvent handler's view holds it.
 constexpr uintptr_t VIEW_EVENT_MANAGER = 0x38;
+// How often the engine tick reads game.state for its events.
+constexpr int64_t STATE_POLL_MS = 500;
+// How long a save or a load may take before its call answers failed.
+// race.pose at most 30 times a second.
+constexpr int64_t POSE_INTERVAL_MS = 33;
+constexpr int64_t SAVE_TIMEOUT_MS = 60000, LOAD_TIMEOUT_MS = 180000, SLOT_POLL_MS = 250;
 
 int64_t now_ms()
 {
@@ -37,6 +47,7 @@ const std::vector<Need> &needs()
         {Hook::engine_tick, "ue.game_engine_tick", {}},
         {Hook::race_tick, "race.manager_tick", {"race.read", "race.control"}},
         {Hook::sim_step, "race.sim_step", {"race.puppet"}},
+        {Hook::car_update, "race.read.car_actor_update", {"race.puppet"}},
         {Hook::controller_for, "race.control.controller_for", {"race.control"}},
         {Hook::time_scale_push, "race.time_scale_push", {"race.control"}},
         {Hook::time_scale_pop, "race.time_scale_pop", {"race.control"}},
@@ -61,6 +72,8 @@ const char *hook_name(Hook h)
         return "RaceSimManager::Tick";
     case Hook::sim_step:
         return "RaceSimManager::StepSecond";
+    case Hook::car_update:
+        return "CarActor_UpdateCarData";
     case Hook::controller_for:
         return "RaceSim_ControllerForCar";
     case Hook::time_scale_push:
@@ -75,6 +88,8 @@ const char *hook_name(Hook h)
         return "AITeamsManager::ProcessEvent_DayEnd";
     case Hook::can_advance_day:
         return "CanAdvanceDay";
+    case Hook::stage_proceed:
+        return "RaceWeekendManager::StageProceed";
     case Hook::ai_team_filter:
         return "BuildAITeamList's filter";
     case Hook::ai_setup:
@@ -84,12 +99,14 @@ const char *hook_name(Hook h)
 }
 
 void Live::start(Platform *platform, const std::map<std::string, RowResult> &rows, CapabilityTable &table, Emit emit,
-                 const std::function<void(const std::string &)> &log)
+                 const std::function<void(const std::string &)> &log, std::string build)
 {
     p_ = platform;
     rows_ = rows;
+    table_ = &table;
     emit_ = std::move(emit);
     log_ = log;
+    build_ = std::move(build);
     bool tick = false;
     for (const auto &n : needs()) {
         std::vector<std::string> caps;
@@ -126,13 +143,96 @@ void Live::start(Platform *platform, const std::map<std::string, RowResult> &row
                 table.set_unavailable(c, "hook " + std::string(hook_name(n.hook)) + ": " + why);
     }
     race_read_ = table.status("race.read").ok();
+    {
+        auto it = rows_.find("race.gate.stage_proceed");
+        std::string gate_why;
+        if (!p_)
+            gate_why = "no game to hook";
+        else if (!table.status("race.control").ok())
+            gate_why = "race.control is off";
+        else if (it == rows_.end() || !it->second.why.empty())
+            gate_why = "race.gate.stage_proceed";
+        else
+            gate_why = p_->hook(Hook::stage_proceed, it->second.address, 0, it->second.thunk);
+        gate_hooked_ = gate_why.empty();
+        log(gate_hooked_ ? std::string("hook RaceWeekendManager::StageProceed: in (race.gate)")
+                         : "hook RaceWeekendManager::StageProceed: not in (" + gate_why + "); race.gate is unavailable");
+    }
     Status game = table.status("game");
     game_queue().set_available(tick && game.ok(), tick ? std::string() : game.reason);
+    state_rows_ = {row("ue.guobjectarray"), row("ue.name_pool"), row("ue.gengine"), row("game.db.get_day")};
+    state_on_ = tick && game.ok() && p_ && table.check_call(SWOFTY_F1M_CAP_GAME, "state", {}, nullptr, nullptr).ok();
+}
+
+void Live::poll_state()
+{
+    int64_t now = now_ms();
+    if (now - last_poll_ms_ < STATE_POLL_MS)
+        return;
+    last_poll_ms_ = now;
+    GameState s = read_state(*p_, state_rows_, false);
+    GameState was;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (s.same(state_))
+            return;
+        was = state_;
+        state_ = s;
+        if (!s.career_loaded)
+            day_.reset();
+        s.day = day_;
+    }
+    std::string json = state_json(s, build_);
+    if (log_)
+        log_("state (engine tick " + std::to_string(ticks_) + "): " + json);
+    if (!emit_)
+        return;
+    emit_(SWOFTY_F1M_EVENT_STATE_CHANGED, json);
+    if (s.career_loaded != was.career_loaded)
+        emit_(s.career_loaded ? SWOFTY_F1M_EVENT_CAREER_LOADED : SWOFTY_F1M_EVENT_CAREER_UNLOADED, json);
+    if (s.weekend_stage && s.weekend_stage != was.weekend_stage)
+        emit_(SWOFTY_F1M_EVENT_WEEKEND_STAGE_CHANGED, "{\"weekend_stage\":" + std::to_string(*s.weekend_stage) + "}");
+    if (s.in_session() != was.in_session())
+        emit_(s.in_session() ? SWOFTY_F1M_EVENT_SESSION_STARTED : SWOFTY_F1M_EVENT_SESSION_ENDED, json);
+}
+
+Status Live::game_state(Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, done = std::move(done)] {
+        GameState s = read_state(*p_, state_rows_, true);
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            if (s.day)
+                day_ = s.day;
+            else if (s.career_loaded)
+                s.day = day_;
+        }
+        done(Status::good(), state_json(s, build_));
+    });
+}
+
+std::string Live::last_state()
+{
+    std::lock_guard<std::mutex> lock(m_);
+    GameState s = state_;
+    s.day = day_;
+    return state_json(s, build_);
 }
 
 void Live::on_engine_tick()
 {
+    if (ticks_++ == 0 && log_ && p_)
+        log_("engine tick: first call, on thread " + std::to_string(p_->thread_id()));
     game_queue().drain();
+    if (gate_held_ && now_ms() - gate_since_ms_ > GATE_MAX_HOLD_MS)
+        release_gate_now("the hold ran past its limit (watchdog)", false);
+    if (state_on_)
+        poll_state();
+    poll_slot();
+    if (looks_ && (looks_->pending() || looks_->following()) && !advancing(event_manager()))
+        looks_->tick(now_ms());
     bool on;
     {
         std::lock_guard<std::mutex> lock(m_);
@@ -148,6 +248,10 @@ void Live::on_race_tick(uintptr_t sim)
     last_tick_ms_ = now_ms();
     if (!race_read_ || !p_ || !emit_)
         return;
+    if (int64_t now = now_ms(); now - last_pose_ms_ >= POSE_INTERVAL_MS && fields_missing().empty()) {
+        last_pose_ms_ = now;
+        emit_(SWOFTY_F1M_EVENT_RACE_POSE, poses_json(*p_, sim));
+    }
     float second = 0;
     if (!p_->get(sim + sim::SECOND, &second) || second == last_second_)
         return;
@@ -157,7 +261,7 @@ void Live::on_race_tick(uintptr_t sim)
         std::lock_guard<std::mutex> lock(m_);
         applied = applied_;
     }
-    emit_(SWOFTY_F1M_EVENT_RACE_TICK, frame_json(*p_, sim, applied));
+    emit_(SWOFTY_F1M_EVENT_RACE_TICK, frame_json(*p_, sim, applied, fields_missing()));
 }
 
 bool Live::on_sim_step(uintptr_t sim)
@@ -165,6 +269,8 @@ bool Live::on_sim_step(uintptr_t sim)
     sim_ = sim;
     return !puppet_;
 }
+
+bool Live::on_car_update(uintptr_t) { return !puppet_; }
 
 uint8_t Live::on_controller_for(uint8_t car, bool, uint8_t game_value)
 {
@@ -202,15 +308,21 @@ bool Live::on_advance_pressed(uintptr_t view)
     return false;
 }
 
-void Live::on_day_end(int32_t day)
+void Live::on_day_end(int32_t day, uintptr_t manager)
 {
     last_day_ = day;
+    if (manager)
+        ai_manager_ = manager;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        day_ = day;
+    }
     if (emit_)
         emit_(SWOFTY_F1M_EVENT_DAY_ADVANCED, "{\"day\":" + std::to_string(day) + "}");
     bool stop = false;
     {
         std::lock_guard<std::mutex> lock(m_);
-        if (advance_.on && day >= advance_.target && advance_.stopped_by.empty()) {
+        if (advance_.on && !advance_.open && day >= advance_.target && advance_.stopped_by.empty()) {
             advance_.stopped_by = "day";
             stop = true;
         }
@@ -225,6 +337,86 @@ void Live::on_can_advance_day(bool can)
     std::lock_guard<std::mutex> lock(m_);
     if (!can && advance_.on && advance_.stopped_by.empty())
         advance_.stopped_by = "blocker";
+}
+
+bool Live::on_stage_proceed(uintptr_t weekend)
+{
+    uint8_t step = 0;
+    if (!p_ || !weekend || !p_->get(weekend + stage::INNER_STEP, &step) || step != stage::PRE_STAGE_UI || !gate_armed_) {
+        if (gate_armed_ && p_ && weekend)
+            gate_passed_++;
+        return true;
+    }
+    if (gate_held_.exchange(true))
+        return false;
+    gate_weekend_ = weekend;
+    gate_since_ms_ = now_ms();
+    gate_log("held the weekend stage proceed at inner step " + std::to_string(step) + " (PreStageUI, the pre-session screen)");
+    return false;
+}
+
+void Live::set_stage_replay(std::function<void(uintptr_t)> replay) { stage_replay_ = std::move(replay); }
+
+void Live::gate_log(const std::string &text)
+{
+    if (log_)
+        log_("race.gate: " + text);
+}
+
+void Live::release_gate_now(std::string_view why, bool disarm)
+{
+    if (disarm)
+        gate_armed_ = false;
+    if (!gate_held_.exchange(false))
+        return;
+    uintptr_t weekend = gate_weekend_.exchange(0);
+    gate_log("released the held stage proceed (" + std::string(why) + "), replayed once, weekend " + std::to_string(weekend) +
+             ", armed " + (gate_armed_ ? "yes" : "no"));
+    if (stage_replay_ && weekend)
+        stage_replay_(weekend);
+}
+
+Status Live::gate_state(Done done)
+{
+    swofty::json::Object o;
+    o["armed"] = gate_armed_.load();
+    o["held"] = gate_held_.load();
+    o["passed"] = static_cast<int64_t>(gate_passed_.load());
+    o["hooked"] = gate_hooked_;
+    done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(o))));
+    return Status::good();
+}
+
+Status Live::gate_arm(bool armed, Done done)
+{
+    if (!gate_hooked_)
+        return Status::unavailable("hook race.gate.stage_proceed: not in");
+    if (!armed) {
+        return gate_release(true, "disarmed", std::move(done));
+    }
+    gate_armed_ = true;
+    gate_log("armed (the pre-session stage's proceed is held until released)");
+    swofty::json::Object o;
+    o["armed"] = true;
+    o["held"] = gate_held_.load();
+    done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(o))));
+    return Status::good();
+}
+
+Status Live::gate_release(bool disarm, std::string_view why, Done done)
+{
+    if (!gate_hooked_)
+        return Status::unavailable("hook race.gate.stage_proceed: not in");
+    if (!p_)
+        return Status::unavailable("hooks");
+    std::string reason(why);
+    return game_queue().post([this, disarm, reason, done = std::move(done)] {
+        release_gate_now(reason, disarm);
+        swofty::json::Object o;
+        o["armed"] = gate_armed_.load();
+        o["held"] = gate_held_.load();
+        done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(o))));
+    });
 }
 
 void Live::set_track_bases(std::vector<std::pair<int64_t, int64_t>> bases)
@@ -274,6 +466,14 @@ uintptr_t Live::row(const char *id) const
 }
 
 bool Live::resolved(const char *id) const { return row(id) != 0; }
+
+std::string Live::fields_missing() const
+{
+    if (!table_)
+        return "race.read.fields";
+    Status s = table_->check_call(SWOFTY_F1M_CAP_RACE_READ, "fields", Arm{}, nullptr, nullptr);
+    return s.ok() ? std::string() : s.reason;
+}
 
 uintptr_t Live::sim()
 {
@@ -338,7 +538,8 @@ void Live::finish_advance(const char *why)
     std::string stopped_by = why ? why : a.stopped_by.empty() ? "game" : a.stopped_by;
     swofty::json::Object o;
     o["day"] = day;
-    o["target"] = a.target;
+    if (!a.open)
+        o["target"] = a.target;
     o["stopped_by"] = stopped_by;
     std::string json = swofty::json::dump(swofty::json::Value(std::move(o)));
     if (emit_)
@@ -363,7 +564,7 @@ Status Live::frame(std::string *json)
         std::lock_guard<std::mutex> lock(m_);
         applied = applied_;
     }
-    *json = frame_json(*p_, s, applied);
+    *json = frame_json(*p_, s, applied, fields_missing());
     return Status::good();
 }
 
@@ -392,15 +593,20 @@ Status Live::command(int32_t car, std::string_view name, std::string_view args, 
         return Status::refused("unknown command " + std::string(name));
     if (c->args == CommandArgs::unmapped || !resolved(c->row))
         return Status::unavailable(c->row);
+    if (c->args == CommandArgs::session_rate)
+        return rate_command(*c, car, args, std::move(done));
+    if (car == NO_CAR)
+        return Status::refused(std::string(c->name) + " is a car's order: car is the sim index");
     std::string why;
-    auto value = command_value(*c, args, &why);
-    if (!value)
+    auto params = command_params(*c, args, &why);
+    if (!params)
         return Status::refused(why);
     if (car < 0 || car >= static_cast<int32_t>(sim::MAX_CARS))
         return Status::refused("car " + std::to_string(car) + " is not a car index");
     if (!p_)
         return Status::unavailable("hooks");
-    return game_queue().post([this, c, car, v = *value, done = std::move(done)] {
+    return game_queue().post([this, c, car, params = *params, done = std::move(done)] {
+        uintptr_t v = params.rest[0];
         uintptr_t s = sim();
         unsigned n = car_count(*p_, s);
         if (!s || !n) {
@@ -428,8 +634,34 @@ Status Live::command(int32_t car, std::string_view name, std::string_view args, 
         uintptr_t handlers = handlers_;
         const char *via = nullptr;
         bool ran = false;
-        if (handlers) {
-            ran = p_->call(row(c->row), handlers, static_cast<uintptr_t>(car), v, &ret);
+        if (c->args == CommandArgs::setup) {
+            if (!handlers) {
+                done(Status::unavailable("the race's command handlers are not captured yet"), {});
+                return;
+            }
+            setup_command(handlers, row(c->row), car, *params.setup, done);
+            return;
+        }
+        if (c->args == CommandArgs::radio) {
+            uintptr_t comms = read_state(*p_, state_rows_, false).comms;
+            if (!comms) {
+                done(Status::refused("the race weekend's notifications manager is not there"), {});
+                return;
+            }
+            ran = p_->call4(row(c->row), comms, static_cast<uintptr_t>(car), params.rest[0], params.rest[1], &ret);
+            via = "comms";
+        } else if (handlers) {
+            auto u = static_cast<uintptr_t>(car);
+            const auto &r = params.rest;
+            uintptr_t fn = row(c->row);
+            if (params.fuel)
+                ran = p_->call_float3(fn, handlers, u, *params.fuel, r[0], &ret);
+            else if (params.count == 4)
+                ran = p_->call6(fn, {handlers, u, r[0], r[1], r[2], r[3]}, &ret);
+            else if (params.count == 2)
+                ran = p_->call4(fn, handlers, u, r[0], r[1], &ret);
+            else
+                ran = p_->call(fn, handlers, u, v, &ret);
             via = "handler";
         } else if (c->sim_row && resolved(c->sim_row)) {
             ran = p_->call(row(c->sim_row), s, static_cast<uintptr_t>(car), c->fixed >= 0 ? static_cast<uintptr_t>(c->fixed) : v,
@@ -449,6 +681,97 @@ Status Live::command(int32_t car, std::string_view name, std::string_view args, 
     });
 }
 
+namespace {
+
+float read_f32(const uint8_t *data, uintptr_t offset)
+{
+    float v = 0;
+    std::memcpy(&v, data + offset, sizeof v);
+    return v;
+}
+
+uint32_t read_u32(const uint8_t *data, uintptr_t offset)
+{
+    uint32_t v = 0;
+    std::memcpy(&v, data + offset, sizeof v);
+    return v;
+}
+
+} // namespace
+
+void Live::setup_command(uintptr_t handlers, uintptr_t fn, int32_t car, const SetupArgs &args, const Done &done)
+{
+    uintptr_t weekend = 0;
+    if (!p_->get(handlers + setup::WEEKEND, &weekend) || !weekend) {
+        done(Status::failed("the weekend's strategy object does not read"), {});
+        return;
+    }
+    uintptr_t at = setup::block(weekend, static_cast<unsigned>(car));
+    std::array<uint8_t, setup::SIZE> current{};
+    if (!p_->read(at, current.data(), current.size())) {
+        done(Status::failed("the car's session setup does not read"), {});
+        return;
+    }
+    std::string why;
+    auto next = apply_setup(current, args, &why);
+    if (!next) {
+        done(Status::refused(why), {});
+        return;
+    }
+    uintptr_t ret = 0;
+    if (!p_->call(fn, handlers, static_cast<uintptr_t>(car), reinterpret_cast<uintptr_t>(next->data()), &ret)) {
+        done(Status::failed("the game's UpdateCarSetup faulted"), {});
+        return;
+    }
+    std::array<uint8_t, setup::SIZE> after{};
+    if (!p_->read(at, after.data(), after.size())) {
+        done(Status::failed("the car's session setup does not read back"), {});
+        return;
+    }
+    swofty::json::Object o;
+    o["via"] = std::string("handler");
+    o["fuel"] = static_cast<double>(read_f32(after.data(), setup::FUEL));
+    o["tyre_type"] = static_cast<int64_t>(after[setup::TYRE_TYPE]);
+    o["tyre_id"] = static_cast<int64_t>(after[setup::TYRE_ID]);
+    o["driver"] = static_cast<int64_t>(read_u32(after.data(), setup::DRIVER));
+    swofty::json::Object values;
+    for (const auto &k : setup::KEYS)
+        values[k.name] = static_cast<double>(read_f32(after.data(), k.offset));
+    o["setup"] = std::move(values);
+    o["locked"] = args.locked;
+    done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(o))));
+}
+
+Status Live::rate_command(const Command &c, int32_t car, std::string_view args, Done done)
+{
+    if (car != NO_CAR)
+        return Status::refused(std::string(c.name) + " is session-wide: car is null");
+    std::string why;
+    auto rate = command_rate(args, &why);
+    if (!rate)
+        return Status::refused(why);
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, row = row(c.row), r = *rate, done = std::move(done)] {
+        uintptr_t handlers = handlers_, ret = 0;
+        if (!handlers) {
+            done(Status::unavailable("the race's command handlers are not captured yet (they are when a race weekend's "
+                                     "screen registers its events)"),
+                 {});
+            return;
+        }
+        if (!p_->call_float(row, handlers, r, &ret)) {
+            done(Status::failed("the game's SetPlaybackRate faulted"), {});
+            return;
+        }
+        swofty::json::Object o;
+        o["via"] = std::string("handler");
+        o["rate"] = static_cast<double>(r);
+        o["puppeted"] = puppet_.load();
+        done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(o))));
+    });
+}
+
 Status Live::no_pause_layers(std::string_view json)
 {
     std::string why;
@@ -462,7 +785,54 @@ Status Live::no_pause_layers(std::string_view json)
 Status Live::puppet(bool on)
 {
     puppet_ = on;
+    if (!on && p_)
+        game_queue().post([this] { restore_incidents(); });
     return Status::good();
+}
+
+size_t Live::restore_incidents()
+{
+    if (incident_saved_.empty())
+        return 0;
+    auto live = incident_rows(*p_, sim(), [this](uintptr_t o, std::string_view c) { return is_a(*p_, state_rows_, o, c); });
+    size_t put = 0;
+    for (const auto &[row, before] : incident_saved_)
+        if (std::find(live.begin(), live.end(), row) != live.end() &&
+            p_->write(row + incidents::ROW_RESPONSES, before.data(), before.size()))
+            put++;
+    incident_saved_.clear();
+    return put;
+}
+
+Status Live::incidents(bool on, Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, on, done = std::move(done)] {
+        if (on) {
+            size_t put = restore_incidents();
+            done(Status::good(), "{\"rows\":" + std::to_string(put) + "}");
+            return;
+        }
+        uintptr_t s = sim();
+        auto rows = incident_rows(*p_, s, [this](uintptr_t o, std::string_view c) { return is_a(*p_, state_rows_, o, c); });
+        if (rows.empty()) {
+            done(Status::refused("no race control incident table reads (no race session, or not of its class)"), {});
+            return;
+        }
+        const std::array<uint8_t, incidents::RESPONSE_COUNT> none{};
+        size_t set = 0;
+        for (uintptr_t row : rows) {
+            std::array<uint8_t, incidents::RESPONSE_COUNT> before{};
+            if (!p_->read(row + incidents::ROW_RESPONSES, before.data(), before.size()))
+                continue;
+            if (!incident_saved_.count(row))
+                incident_saved_[row] = before;
+            if (p_->write(row + incidents::ROW_RESPONSES, none.data(), none.size()))
+                set++;
+        }
+        done(Status::good(), "{\"rows\":" + std::to_string(set) + "}");
+    });
 }
 
 Status Live::set_human_teams(std::string_view json, std::string *result)
@@ -470,8 +840,10 @@ Status Live::set_human_teams(std::string_view json, std::string *result)
     swofty::json::Error err;
     auto v = swofty::json::parse(json, &err);
     const auto *arr = err.ok() ? v.if_array() : nullptr;
+    if (!arr && err.ok() && v.if_object())
+        arr = v["teams"].if_array();
     if (!arr)
-        return Status::refused("set_human_teams takes [team_id, ...]");
+        return Status::refused("set_human_teams takes [team_id, ...] or {\"teams\": [team_id, ...]}");
     std::set<int64_t> teams;
     for (const auto &t : *arr) {
         if (!t.is_int())
@@ -501,6 +873,121 @@ Status Live::human_teams(std::string *json)
     return Status::good();
 }
 
+uintptr_t Live::ai_teams_manager()
+{
+    if (uintptr_t m = ai_manager_; m)
+        return m;
+    if (!p_ || !resolved("ue.guobjectarray") || !resolved("ue.name_pool"))
+        return 0;
+    return Reflection(*p_, row("ue.guobjectarray"), row("ue.name_pool")).find_by_class("AITeamsManager");
+}
+
+uintptr_t Live::career_game_mode()
+{
+    if (!p_)
+        return 0;
+    GameState g = read_state(*p_, state_rows_, false);
+    uintptr_t mode = 0;
+    if (g.screen != Screen::career || !g.world || !p_->get(g.world + state::WORLD_GAME_MODE, &mode))
+        return 0;
+    return mode;
+}
+
+Status Live::humans_audit(Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, done = std::move(done)] {
+        uintptr_t m = ai_teams_manager();
+        if (!m) {
+            done(Status::refused("no AI teams manager (no career is loaded)"), {});
+            return;
+        }
+        std::vector<int64_t> teams;
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            teams.assign(humans_applied_.begin(), humans_applied_.end());
+            for (auto t : humans_)
+                if (!humans_applied_.count(t))
+                    teams.push_back(t);
+        }
+        if (teams.empty())
+            teams = {0};
+        done(Status::good(), humans::audit_json(*p_, m, teams));
+    });
+}
+
+Status Live::humans_handback(std::string_view json, Done done)
+{
+    swofty::json::Error err;
+    auto v = swofty::json::parse(json, &err);
+    if (!err.ok() || !v["team"].is_int() || !v["decision"].is_string())
+        return Status::refused("handback takes {\"team\": n, \"decision\": \"contract\" | \"parts\" | \"vote\" | \"sponsors\" | "
+                               "\"budget\" | \"spending\"}");
+    int64_t team = v["team"].as_int();
+    std::string decision(v["decision"].as_string());
+    uint8_t type = humans::decision_type(decision);
+    if (!type)
+        return Status::refused("unknown decision " + decision);
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (!humans_.count(team))
+            return Status::refused("team " + std::to_string(team) + " is not a human team (set_human_teams first)");
+    }
+    if (!p_ || !resolved("career.humans.ai_set_team_actions") || !resolved("career.humans.ai_team_process") ||
+        !resolved("ue.fmemory_malloc") || !resolved("ue.fmemory_free"))
+        return Status::unavailable("career.humans.ai_set_team_actions");
+    return game_queue().post([this, team, decision, type, done = std::move(done)] {
+        GameState g = read_state(*p_, state_rows_, false);
+        if (g.advancing.value_or(false) || g.saving.value_or(false)) {
+            done(Status::busy("days are advancing or the game is saving (the database is another thread's)"), {});
+            return;
+        }
+        if (g.screen != Screen::career) {
+            done(Status::refused("a handback runs at a career screen"), {});
+            return;
+        }
+        uintptr_t m = ai_teams_manager();
+        int64_t day = last_day_;
+        if (!m || day < 0) {
+            done(Status::refused("the AI has not run a day yet in this career (no day end seen)"), {});
+            return;
+        }
+        humans::Rows rows{row("career.humans.ai_set_team_actions"), row("career.humans.ai_team_process"),
+                          row("ue.fmemory_malloc"), row("ue.fmemory_free")};
+        humans::Handback h = humans::handback(*p_, rows, m, team, type, static_cast<int32_t>(day));
+        if (!h.refused.empty()) {
+            done(Status::refused(h.refused), {});
+            return;
+        }
+        swofty::json::Object o;
+        o["team"] = team;
+        o["decision"] = decision;
+        o["due_day"] = day;
+        o["by"] = std::string("ai");
+        o["scope"] = std::string("type");
+        o["actions"] = static_cast<int64_t>(h.actions);
+        std::string out = swofty::json::dump(swofty::json::Value(std::move(o)));
+        if (emit_)
+            emit_(SWOFTY_F1M_EVENT_DEADLINE_HANDLED, out);
+        done(Status::good(), out);
+    });
+}
+
+Status Live::flow_views(Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, done = std::move(done)] {
+        std::string json;
+        gui::Rows rows{row("career.gui.fanfares_class"), row("career.gui.mail_class")};
+        Status s = gui::views_json(
+            *p_, rows, career_game_mode(), [this](uintptr_t o, std::string_view c) { return is_a(*p_, state_rows_, o, c); },
+            &json);
+        done(s, json);
+    });
+}
+
 Status Live::flow_hold(std::string reason)
 {
     {
@@ -525,12 +1012,25 @@ Status Live::flow_advance_to(int64_t day, Done done)
     if (today >= 0 && day <= today)
         return Status::refused("day " + std::to_string(day) + " is not ahead (the last day that ended is " +
                                std::to_string(today) + ")");
+    return start_advance(day, std::move(done));
+}
+
+Status Live::flow_advance(Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return start_advance(std::nullopt, std::move(done));
+}
+
+Status Live::start_advance(std::optional<int64_t> target_day, Done done)
+{
     {
         std::lock_guard<std::mutex> lock(m_);
         if (advance_.on)
-            return Status::busy("an advance_to is running");
+            return Status::busy(advance_.open ? "an advance is running" : "an advance_to is running");
         advance_.on = true;
-        advance_.target = day;
+        advance_.open = !target_day;
+        advance_.target = target_day.value_or(0);
         advance_.done = std::move(done);
     }
     Status s = game_queue().post([this] {
@@ -554,12 +1054,14 @@ Status Live::flow_advance_to(int64_t day, Done done)
             return;
         }
         int64_t today = last_day_, target;
+        bool open;
         {
             std::lock_guard<std::mutex> lock(m_);
             advance_.started = true;
             target = advance_.target;
+            open = advance_.open;
         }
-        uintptr_t days = today >= 0 ? static_cast<uintptr_t>(std::min<int64_t>(target - today, INT_MAX)) : INT_MAX;
+        uintptr_t days = !open && today >= 0 ? static_cast<uintptr_t>(std::min<int64_t>(target - today, INT_MAX)) : INT_MAX;
         if (!p_->call(row("career.flow.advance_days"), gem, days, 1, &ret)) {
             fail(Status::failed("the game's AdvanceDays faulted"));
             return;
@@ -576,9 +1078,16 @@ Status Live::flow_advance_to(int64_t day, Done done)
 
 Looks *Live::looks()
 {
-    if (!looks_ && p_ && resolved("ue.guobjectarray") && resolved("ue.name_pool") && resolved("ue.process_event"))
+    if (!looks_ && p_ && resolved("ue.guobjectarray") && resolved("ue.name_pool") && resolved("ue.process_event")) {
         looks_ =
             std::make_unique<Looks>(*p_, Reflection(*p_, row("ue.guobjectarray"), row("ue.name_pool")), row("ue.process_event"));
+        looks_->on_session([this] { return session_running(); });
+        looks_->on_career([this] { return event_manager() != 0; });
+        looks_->on_log([this](const std::string &line) {
+            if (log_)
+                log_(line);
+        });
+    }
     return looks_.get();
 }
 
@@ -657,10 +1166,105 @@ Status Live::career_export(Done done)
     return s;
 }
 
+Status Live::save_slot(std::string_view name, Done done) { return start_slot(false, name, std::move(done)); }
+
+Status Live::load_slot(std::string_view name, Done done) { return start_slot(true, name, std::move(done)); }
+
+Status Live::start_slot(bool load, std::string_view name, Done done)
+{
+    std::string slot = slot_for(name);
+    if (slot.empty())
+        return Status::refused("a slot name is 1 to " + std::to_string(career::MAX_SLOT_NAME) + " of a-z, 0-9, _ and -");
+    if (!p_ || !state_on_)
+        return Status::unavailable("hooks");
+    if (career_busy_.exchange(true))
+        return Status::busy("another career call is running");
+    Status s = game_queue().post([this, load, name = std::string(name), slot, done = std::move(done)]() mutable {
+        GameState g = read_state(*p_, state_rows_, false);
+        SlotSites sites{row("ue.fmemory_malloc"), row("ue.fmemory_free"), row("career.slots.save"),
+                        row("career.slots.load_params"), row("career.slots.start_game")};
+        Status st = Status::good();
+        if (g.advancing.value_or(false))
+            st = Status::busy("days are advancing");
+        else if (g.saving.value_or(false))
+            st = Status::busy("the game is saving");
+        else if (load && g.screen != Screen::main_menu && g.screen != Screen::career && g.screen != Screen::race_weekend)
+            st = Status::refused("a load runs from the main menu, the career or a race weekend");
+        else if (!load && (g.screen != Screen::career && g.screen != Screen::race_weekend))
+            st = Status::refused("no career is loaded");
+        if (st.ok())
+            st = load ? start_load(*p_, sites, g.world, slot) : start_save(*p_, sites, g.save_handler, slot);
+        if (!st.ok()) {
+            career_busy_ = false;
+            done(st, {});
+            return;
+        }
+        if (log_)
+            log_(std::string(load ? "career.live: loading slot " : "career.live: saving slot ") + slot);
+        std::lock_guard<std::mutex> lock(m_);
+        slot_job_ = SlotJob{load, std::move(name), std::move(slot), std::move(done), now_ms(), g.world, g.save_handler};
+    });
+    if (!s.ok())
+        career_busy_ = false;
+    return s;
+}
+
+void Live::poll_slot()
+{
+    if (now_ms() - last_slot_poll_ms_ < SLOT_POLL_MS)
+        return;
+    last_slot_poll_ms_ = now_ms();
+    bool load;
+    int64_t started;
+    uintptr_t world, handler;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (!slot_job_)
+            return;
+        load = slot_job_->load;
+        started = slot_job_->started_ms;
+        world = slot_job_->world;
+        handler = slot_job_->handler;
+    }
+    int64_t waited = now_ms() - started;
+    if (load) {
+        GameState g = read_state(*p_, state_rows_, false);
+        if (g.world && g.world != world && (g.screen == Screen::career || g.screen == Screen::race_weekend) &&
+            !g.saving.value_or(false))
+            finish_slot(Status::good());
+        else if (waited > LOAD_TIMEOUT_MS)
+            finish_slot(Status::failed("the load did not reach the career in " + std::to_string(LOAD_TIMEOUT_MS / 1000) + " s"));
+        return;
+    }
+    uint8_t state = 1;
+    if (p_->get(handler + career::HANDLER_SAVE_STATE, &state) && state == 0)
+        finish_slot(Status::good());
+    else if (waited > SAVE_TIMEOUT_MS)
+        finish_slot(Status::failed("the save did not finish in " + std::to_string(SAVE_TIMEOUT_MS / 1000) + " s"));
+}
+
+void Live::finish_slot(const Status &s)
+{
+    std::optional<SlotJob> job;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        job.swap(slot_job_);
+    }
+    if (!job)
+        return;
+    career_busy_ = false;
+    if (log_)
+        log_("career.live: " + std::string(job->load ? "load of " : "save to ") + job->slot + ": " + text(s));
+    swofty::json::Object o;
+    o["name"] = job->name;
+    o["slot"] = job->slot;
+    job->done(s, s.ok() ? swofty::json::dump(swofty::json::Value(std::move(o))) : std::string());
+}
+
 Status Live::career_import(std::string bytes, int mode, Done done)
 {
     if (mode == SWOFTY_F1M_IMPORT_RELOAD)
-        return Status::unavailable("career.slots");
+        return Status::unavailable("career.import_reload");
     if (mode != SWOFTY_F1M_IMPORT_LIVE)
         return Status::refused("an import's mode is live or reload");
     if (!p_)
@@ -687,6 +1291,106 @@ Live &live()
 {
     static Live *l = new Live;
     return *l;
+}
+
+} // namespace f1m
+
+namespace f1m {
+
+Status Live::debug_read(std::string_view json, std::string *result)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    swofty::json::Error err;
+    const swofty::json::Value v = swofty::json::parse(json, &err);
+    if (!err.ok() || !v.is_object() || !v["what"].is_string() || !v["offset"].is_int() || !v["len"].is_int())
+        return Status::refused("debug_read takes {\"what\": \"sim\" | \"car\", \"car\"?, \"offset\", \"len\"}");
+    uintptr_t s = sim();
+    if (!s)
+        return Status::refused("no race session on this game");
+    uintptr_t base = s, size = sim::OBJECT_SIZE;
+    std::string what = std::string(v["what"].as_string());
+    if (what == "car") {
+        if (!v["car"].is_int() || v["car"].as_int() < 0 || v["car"].as_int() >= static_cast<int64_t>(sim::MAX_CARS))
+            return Status::refused("a car block needs car 0..31");
+        if (static_cast<unsigned>(v["car"].as_int()) >= car_count(*p_, s))
+            return Status::refused("no such car in this session");
+        base = car_block(s, static_cast<unsigned>(v["car"].as_int()));
+        size = sim::CAR_STRIDE;
+    } else if (what != "sim") {
+        return Status::refused("what is sim or car");
+    }
+    int64_t off = v["offset"].as_int(), len = v["len"].as_int();
+    if (off < 0 || len <= 0 || len > 0x4000 || static_cast<uintptr_t>(off) + static_cast<uintptr_t>(len) > size)
+        return Status::refused("the range is outside the object (or over 16 KiB)");
+    std::vector<uint8_t> buf(static_cast<size_t>(len));
+    if (!p_->read(base + static_cast<uintptr_t>(off), buf.data(), buf.size()))
+        return Status::failed("the range does not read");
+    swofty::json::Object o;
+    o["bytes"] = ws::base64(buf.data(), buf.size());
+    o["len"] = len;
+    *result = swofty::json::dump(swofty::json::Value(std::move(o)));
+    return Status::good();
+}
+
+Status Live::apply(std::string frame, std::string poses, Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    if (!puppet_)
+        return Status::refused("race.puppet.apply needs race.puppet begin first");
+    return game_queue().post([this, frame = std::move(frame), poses = std::move(poses), done = std::move(done)] {
+        if (!puppet_) {
+            done(Status::refused("the puppet ended before the apply ran"), {});
+            return;
+        }
+        std::string why;
+        auto r = apply_frame(*p_, sim(), frame, poses, &why);
+        if (!r) {
+            done(Status::refused(why), {});
+            return;
+        }
+        if (r->finished) {
+            puppet_ = false;
+            restore_incidents();
+        }
+        swofty::json::Object o;
+        o["cars"] = static_cast<int64_t>(r->cars);
+        o["fields"] = static_cast<int64_t>(r->fields);
+        o["held"] = static_cast<int64_t>(r->held);
+        o["reverted"] = static_cast<int64_t>(r->reverted);
+        o["released"] = r->finished;
+        done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(o))));
+    });
+}
+
+Status Live::incident_rows_json(std::string *json)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    uintptr_t s = sim();
+    if (!s)
+        return Status::refused("no race session on this game");
+    *json = incidents_json(*p_, s, [this](uintptr_t o, std::string_view c) { return is_a(*p_, state_rows_, o, c); });
+    return Status::good();
+}
+
+Status Live::incident_rows_apply(std::string json, Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    if (!puppet_)
+        return Status::refused("race.incidents apply needs race.puppet begin first");
+    return game_queue().post([this, json = std::move(json), done = std::move(done)] {
+        std::string why;
+        auto n = apply_incidents(
+            *p_, sim(), json, [this](uintptr_t o, std::string_view c) { return is_a(*p_, state_rows_, o, c); }, &why);
+        if (!n) {
+            done(Status::refused(why), {});
+            return;
+        }
+        done(Status::good(), "{\"rows\":" + std::to_string(*n) + "}");
+    });
 }
 
 } // namespace f1m

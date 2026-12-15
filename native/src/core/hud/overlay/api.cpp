@@ -140,7 +140,7 @@ int ov_load_image(const char *id, const char *file)
         std::lock_guard<std::mutex> g(overlay.reg_lock);
         slot = overlay.reg.set_image(owner_of(c) + "\n" + id, w, h, std::move(px.rgba));
     }
-    if (slot + 1 >= int(TEX_MAX)) {
+    if (slot < 0) {
         swofty::log("[overlay] api: %s load_image %s -> invalid: the overlay holds at most %u images", who, id, TEX_MAX - 1);
         return SWOFTY_ASSET_INVALID;
     }
@@ -168,7 +168,7 @@ int ov_load_image_rgba(const char *id, uint32_t width, uint32_t height, const vo
         std::lock_guard<std::mutex> g(overlay.reg_lock);
         slot = overlay.reg.set_image(owner_of(c) + "\n" + id, width, height, std::move(px));
     }
-    if (slot + 1 >= int(TEX_MAX)) {
+    if (slot < 0) {
         swofty::log("[overlay] api: %s load_image_rgba %s -> invalid: the overlay holds at most %u images", who, id, TEX_MAX - 1);
         return SWOFTY_ASSET_INVALID;
     }
@@ -583,7 +583,7 @@ int overlay_image(const std::string &id, const std::string &path, uint32_t *widt
         if (slot >= 0)
             overlay.reg.set_source(slot, key);
     }
-    if (slot + 1 >= int(hud::overlay::TEX_MAX))
+    if (slot < 0)
         return -1;
     swofty::log("[overlay] main menu image %s (%ux%u) loaded (slot %d)", path.c_str(), w, h, slot);
     if (width)

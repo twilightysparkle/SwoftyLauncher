@@ -20,7 +20,7 @@ use crate::{Result, io_err};
 /// repository's `games/f1_manager_24/addons/multiplayer/` and built into the launcher.
 pub const ADDON_ID: &str = "swofty.f1m-multiplayer";
 
-const FILES: [(&str, &str); 4] = [
+pub(super) const FILES: [(&str, &str); 6] = [
     (
         "swofty.json",
         include_str!("../../../../../../games/f1_manager_24/addons/multiplayer/swofty.json"),
@@ -39,6 +39,18 @@ const FILES: [(&str, &str); 4] = [
         "ui/swofty/addons/swofty.f1m-multiplayer/main.css",
         include_str!(
             "../../../../../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer/main.css"
+        ),
+    ),
+    (
+        "ui/swofty/addons/swofty.f1m-multiplayer/deals.js",
+        include_str!(
+            "../../../../../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer/deals.js"
+        ),
+    ),
+    (
+        "ui/swofty/addons/swofty.f1m-multiplayer/racecontrol.js",
+        include_str!(
+            "../../../../../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer/racecontrol.js"
         ),
     ),
 ];

@@ -3,6 +3,7 @@
 #include "core/render/postfx/effect_logic.hpp"
 #include "core/render/postfx/texture_logic.hpp"
 #include "core/render/postfx/view_logic.hpp"
+#include "core/render/d3d12/depth_writer_probe.hpp"
 
 #include <windows.h>
 
@@ -40,7 +41,7 @@ struct RenderPass {
     When when;
     double budget_ms = 1.5;
     ID3D12PipelineState *pso = nullptr;
-    bool off = false, on = true, ruled_off = false, requires_data = false;
+    bool off = false, on = true, ruled_off = false, requires_data = false, depth_projection = false;
     const char *why = nullptr;
     double ms_sum = 0, ms_peak = 0;
     unsigned ms_frames = 0, over = 0;
@@ -89,6 +90,7 @@ struct Slot {
     ID3D12Resource *data = nullptr;
     uint8_t *data_at = nullptr;
     UINT data_cap = 0;
+    std::vector<d3d12::PendingDepthProjectionPtr> depth_uploads;
 
     bool gpu_done() const { return !pending && fence->GetCompletedValue() >= fence_value; }
 };

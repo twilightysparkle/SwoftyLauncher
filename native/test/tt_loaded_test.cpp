@@ -33,6 +33,18 @@ int main()
     std::vector<tl::BoxLists> boxes{
         {"sw_f1_2015", ""}, {"bdx_s5_2012", "bdx_s5_2012_tt"}, {"ms_f1_2015", ""}, {"cs_f1_2021", ""}};
 
+    {
+        std::vector<tl::BoxLists> seasons{{"sw_f1_2012", "sw_f1_2012_tt"}};
+        auto lights = [&](const char *list, const char *mode) {
+            return tl::rev_lights_at_load(load(seasons, list, mode), mode, HOST);
+        };
+        expect(lights("sw_f1_2012", HOST) == tl::RevLights::apply, "a lobby without a box press gets the season rev lights");
+        expect(lights("sw_f1_2012_tt", HOST) == tl::RevLights::apply, "the separate Time Trial list selects season lights");
+        expect(lights("other", HOST) == tl::RevLights::restore, "an unlisted host grid releases the old rev lights");
+        expect(lights("", HOST) == tl::RevLights::keep, "a missing list preserves the last known selection");
+        expect(lights("sw_f1_2012", "f1_2026") == tl::RevLights::keep, "a stock setup is not changed");
+    }
+
     // The loaded list is the pressed box's: nothing changes.
     tl::Loaded same = load(boxes, "sw_f1_2015", HOST);
     expect(same.kind == tl::Kind::box && same.box == "sw_f1_2015", "a box's list is that box");

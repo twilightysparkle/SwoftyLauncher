@@ -193,3 +193,22 @@ test("a window nobody closes ends by itself and says so", async () => {
         assert.match(lines.join("\n"), /was never released, ending it after 90000 ms/);
     });
 });
+
+test("a window opened with its own length ends after that length and says so", async () => {
+    await withClock(async (c) => {
+        const model = { get: () => undefined, http: () => ({ waiting: 0, active: 0 }) };
+        const { lines, quiet } = load(model);
+        const reads = [];
+        const poll = pollerOn(quiet, reads, "the slot watch");
+        quiet.hold("career load", 15000);
+        poll();
+        assert.strictEqual(reads.length, 0);
+        await c.run(14000);
+        poll();
+        assert.strictEqual(reads.length, 0);
+        await c.run(2000);
+        poll();
+        assert.strictEqual(reads.length, 1);
+        assert.match(lines.join("\n"), /career load was never released, ending it after 15000 ms/);
+    });
+});

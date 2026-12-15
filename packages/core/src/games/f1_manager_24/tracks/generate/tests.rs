@@ -512,8 +512,8 @@ fn a_race_line_over_the_node_budget_is_refused() {
 fn an_ai_line_takes_its_hosts_line_offsets_and_kerbs_by_share_unless_it_has_its_own() {
     let mut host = oval();
     let t = host.track_nodes as usize;
-    for k in 0..t {
-        host.nodes[k].dynamic_line_offset = if (10..18).contains(&k) { 9.0 } else { -2.0 };
+    for (index, node) in host.nodes[..t].iter_mut().enumerate() {
+        node.dynamic_line_offset = if (10..18).contains(&index) { 9.0 } else { -2.0 };
     }
     host.nodes[14].high_risk_kerb = 1;
     host.nodes[30].high_risk_kerb = 1;
@@ -541,8 +541,8 @@ fn an_ai_line_takes_its_hosts_line_offsets_and_kerbs_by_share_unless_it_has_its_
 fn an_ai_line_from_its_own_shape_moves_towards_the_middle_in_bends_with_a_kerb_each_corner() {
     let mut host = oval();
     let t = host.track_nodes as usize;
-    for k in 0..t {
-        host.nodes[k].dynamic_line_offset = 2.5;
+    for node in &mut host.nodes[..t] {
+        node.dynamic_line_offset = 2.5;
     }
     host.nodes[3].high_risk_kerb = 1;
     let mut ai = dense_oval();
@@ -994,4 +994,60 @@ fn the_real_bahrain_from_its_own_ai_line_is_like_it() {
     assert!(made.corners >= 8, "{}", made.corners);
     assert_eq!(made.grid.len(), base.grid.len());
     assert_eq!(Component::parse(&made.to_bytes()).unwrap(), made);
+}
+
+/// A 300 m square lap with a point every 10 m, and a pit lane that leaves its south side at x = 150 and runs straight
+/// north across the square to its north side, so the lap point nearest it jumps ahead twice.
+fn square_with_a_shortcut() -> (Vec<[f64; 3]>, usize, usize) {
+    let mut pos: Vec<[f64; 3]> = Vec::new();
+    pos.extend((0..30).map(|i| [i as f64 * 1000.0, 0.0, 0.0]));
+    pos.extend((0..30).map(|i| [30000.0, i as f64 * 1000.0, 0.0]));
+    pos.extend((0..30).map(|i| [30000.0 - i as f64 * 1000.0, 30000.0, 0.0]));
+    pos.extend((0..30).map(|i| [0.0, 30000.0 - i as f64 * 1000.0, 0.0]));
+    let t = pos.len();
+    let lap = pos.clone();
+    pos.extend([
+        lap[14],
+        lap[15],
+        [15000.0, 10000.0, 0.0],
+        [15000.0, 20000.0, 0.0],
+        lap[75],
+        lap[76],
+    ]);
+    let p = pos.len() - t;
+    (pos, t, p)
+}
+
+fn lap_steps(map: &[PitMapping], line: &Line) -> Vec<f64> {
+    let arcs: Vec<f64> = map
+        .iter()
+        .map(|m| line.arc(idx(m.track_node), m.track_distance as f64, false))
+        .collect();
+    arcs.windows(2)
+        .map(|w| (w[1] - w[0] + line.lap / 2.0).rem_euclid(line.lap) - line.lap / 2.0)
+        .collect()
+}
+
+#[test]
+fn a_pit_lane_across_a_loop_of_the_lap_maps_to_the_lap_at_an_even_pace() {
+    let (pos, t, p) = square_with_a_shortcut();
+    let line = Line::new(&pos, t, p);
+    let mut near = None;
+    let raw: Vec<PitMapping> = (0..=311)
+        .map(|s| pit_point(&pos, &line, t, p, line.pit_at[1] + s as f64, &mut near))
+        .collect();
+    let worst = lap_steps(&raw, &line).into_iter().fold(0.0, f64::max);
+    assert!(
+        worst > SHORTCUT,
+        "the pit lane was meant to cut across the lap: {worst}"
+    );
+
+    let made = mapping(&Draft::default(), &line, &pos, t, p);
+    assert_eq!(made.len(), raw.len());
+    for step in lap_steps(&made, &line) {
+        assert!((0.0..=SHORTCUT).contains(&step), "a step of {step} m");
+    }
+    assert_eq!(made[0].pit_node, raw[0].pit_node);
+    assert_eq!(made[0].track_node, raw[0].track_node);
+    assert_eq!(made[311].track_node, raw[311].track_node);
 }

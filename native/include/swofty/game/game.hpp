@@ -1635,6 +1635,7 @@ inline constexpr site<"site_Game_MyTeamVehicleBases_AiConfigLoad"> site_Game_MyT
 inline constexpr site<"site_Game_MyTeamVehicleBases_NextBase"> site_Game_MyTeamVehicleBases_NextBase{}; // L2 experimental
 inline constexpr site<"site_Game_MyTeamVehicleBases_SaveRecord"> site_Game_MyTeamVehicleBases_SaveRecord{}; // L2 experimental
 inline constexpr site<"site_Game_PhysicsWorldConfigOverrides"> site_Game_PhysicsWorldConfigOverrides{}; // L2 experimental
+inline constexpr site<"site_Game_PitLane_BoxHoldSeconds"> site_Game_PitLane_BoxHoldSeconds{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_BoxPoseFalse"> site_Game_PitLane_BoxPoseFalse{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_BoxSlotRead"> site_Game_PitLane_BoxSlotRead{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_ExitSafetyCarPose"> site_Game_PitLane_ExitSafetyCarPose{}; // L2 experimental
@@ -1657,6 +1658,9 @@ inline constexpr site<"site_Game_PitLane_UpdatePoseCacheBoxRequest"> site_Game_P
 inline constexpr site<"site_Game_PitLane_UpdateReleaseBoxRequest"> site_Game_PitLane_UpdateReleaseBoxRequest{}; // L2 experimental
 inline constexpr site<"site_Game_PitStopInstance_AllocSize"> site_Game_PitStopInstance_AllocSize{}; // L2 experimental
 inline constexpr site<"site_Game_PitStopInstance_Allocated"> site_Game_PitStopInstance_Allocated{}; // L2 experimental
+inline constexpr site<"site_Game_PitStopLogic_ClipStartEvent"> site_Game_PitStopLogic_ClipStartEvent{}; // L2 experimental
+inline constexpr site<"site_Game_PitStopObserver_StopGoAnswerPlain"> site_Game_PitStopObserver_StopGoAnswerPlain{}; // L2 experimental
+inline constexpr site<"site_Game_PitStopObserver_StopGoAnswerPrefixed"> site_Game_PitStopObserver_StopGoAnswerPrefixed{}; // L2 experimental
 inline constexpr site<"site_Game_PitStops_CrewTemplateRead"> site_Game_PitStops_CrewTemplateRead{}; // L2 experimental
 inline constexpr site<"site_Game_PitStops_CrewTemplateSkip"> site_Game_PitStops_CrewTemplateSkip{}; // L2 experimental
 inline constexpr site<"site_Game_SaveData_ContainersChildren"> site_Game_SaveData_ContainersChildren{}; // L3 stable

@@ -502,7 +502,9 @@ void db_older_edits(const std::function<void(uint64_t key, int tag, const std::s
 int lang_add(const json::Value &entry);
 int file_add(const json::Value &entry);
 std::string file_route_prefix();
-bool file_route(const std::string &game_path, const std::string *target, const std::string &source, std::string &why);
+// A fallback must yield to existing routes, addon overlays and files already opened by the game.
+bool file_route(const std::string &game_path, const std::string *target, const std::string &source, std::string &why,
+                bool only_if_free = false);
 bool file_route_target(const std::string &game_path, std::string &target);
 
 }

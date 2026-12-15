@@ -215,7 +215,7 @@ impl RenderOnce for SeatCard {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .truncate()
+                                .when(!self.dense, |d| d.truncate())
                                 .text_size(px(name))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(if self.open { p.text_muted } else { p.text })

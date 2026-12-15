@@ -72,7 +72,7 @@ A track mod you put in `Content/Paks/` yourself, such as a pak that replaces Bah
 
 ## Game versions
 
-A track at an id of its own needs Swofty Std native's `track.slots` on your copy of the game, and the game build has to have it. The Steam build (1.11.0) has it. The Epic build 1.10.0 doesn't yet, so its tracks stay out. When a copy can't take them, **Play** isn't refused and doesn't warn: the build leaves the tracks out and writes one log line:
+A track at an id of its own needs Swofty Std native's `track.slots` on your copy of the game, and the game build has to have it. The Steam build (1.11.0) and the Epic builds (1.10.0 and 1.11.0) have it. On a game build Swofty Std native doesn't know, the tracks stay out. When a copy can't take them, **Play** isn't refused and doesn't warn: the build leaves the tracks out and writes one log line:
 
 ```text
 tracks left out, not available on this game build: Jerez (pajko.f1m-jerez, id 36): <why>
@@ -80,7 +80,7 @@ tracks left out, not available on this game build: Jerez (pajko.f1m-jerez, id 36
 
 See [Native capabilities](/f1-manager-2024/std/native).
 
-<!-- TODO(docs): own_ids_off is native.rs (reasons: native not installed, an exe the loader doesn't know, track.slots not available on the build, the community multiplayer mod) and tracks/mod.rs apply (one line), 212335f28 and 4332d5483. The Steam and Epic rows are bindings notes (steam-1.11.0 all capabilities; epic-1.10.0 game, career.looks and track.ai_base only). -->
+<!-- TODO(docs): own_ids_off is native.rs (reasons: native not installed, an exe the loader doesn't know, track.slots not available on the build, the community multiplayer mod) and tracks/mod.rs apply (one line), 212335f28 and 4332d5483. The Steam and Epic rows are bindings notes (steam-1.11.0 all capabilities; both Epic builds game, career.looks, track.slots and track.ai_base only). -->
 
 ## Racing a custom track
 

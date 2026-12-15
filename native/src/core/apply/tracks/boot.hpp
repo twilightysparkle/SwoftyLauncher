@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/apply/tracks/base.hpp"
+#include "core/apply/tracks/broadcast.hpp"
 #include "core/apply/tracks/seed.hpp"
 
 #include "core/registry/store.hpp"
@@ -10,6 +11,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The boot pass of the track registries, shared by the core (boot.cpp) and the host tests: the seeds go into the
@@ -75,10 +77,12 @@ struct Done {
     std::vector<std::string> provides, sets;
     bool new_row = false;
     bool career_only = false;
+    Value names;
 };
 
 struct Plan {
     std::vector<Done> done;
+    std::map<std::string, std::string> literals;
     std::vector<std::string> lines, stat_lines;
     std::map<std::string, std::string> filled;
     std::size_t fresh = 0;
@@ -121,8 +125,78 @@ inline std::vector<std::string> strings_of(const Value &v)
 using UiLists = std::function<std::vector<std::string>(const std::string &code)>;
 using VideoOf = std::function<std::string(const std::string &code)>;
 
+// Keep the SDK's Text values in the registry. Only translate literals to
+// language keys on the way into the game's database.
+inline Value broadcast_names(const Value &rec, const std::string &code)
+{
+    Value names = rec["names"].is_object() ? rec["names"] : Value::object();
+    const auto &title = rec["names"]["title"];
+    if (title.as_string().empty() && title["literal"].as_string().empty()) {
+        auto name = rec["name"].as_string();
+        names["title"] = Value::object({{"literal", Value(name.empty() ? std::string_view(code) : name)}});
+    }
+    return names;
+}
+
+inline bool f2_set(std::string_view set) { return set == "f2" || set.starts_with("f2_"); }
+
+inline bool has_text(const Value &v) { return !v.as_string().empty() || !v["literal"].as_string().empty(); }
+
+inline Value names_for_set(Value names, const std::string &set)
+{
+    // F2 labels a round by its location. Only use a city offered by the
+    // addon, never the one from the stock track it was based on.
+    const auto &fields = std::as_const(names);
+    if (f2_set(set) || !has_text(fields["gp"]))
+        names["gp"] = Value(fields[f2_set(set) && has_text(fields["city"]) ? "city" : "title"]);
+    return names;
+}
+
+inline Value effective_names(registry::Store &st, const std::string &id, const std::string &base_id, const Value &names,
+                             const std::string &set)
+{
+    const auto defaults = names_for_set(names, set);
+    const auto block = st.get("track.data", id + "/" + set);
+    if (block.status != registry::Status::ok)
+        return defaults;
+    const auto &fields = block.value["names"];
+    auto data = fields;
+    if (!has_text(fields["title"]))
+        data["title"] = defaults["title"];
+    // Do not write an inherited city into both the long and short fields.
+    const auto base = st.get("track.data", base_id + "/" + set);
+    for (const char *key : {"city", "acronym"})
+        if (!defaults.find(key) && fields[key] == base.value["names"][key])
+            data.erase(key);
+    if (!has_text(fields["gp"]) || (fields["gp"] == defaults["gp"] && (f2_set(set) || !has_text(names["gp"])))) {
+        data.erase("gp");
+        return names_for_set(std::move(data), set);
+    }
+    return data;
+}
+
+inline BroadcastNames name_keys(const Value &data, const std::string &code, std::map<std::string, std::string> &literals)
+{
+    auto literal = [&](std::string_view text) -> std::string {
+        if (text.empty())
+            return {};
+        for (auto &[key, value] : literals)
+            if (value == text)
+                return key;
+        auto key = "lng_swofty_broadcast_" + std::to_string(code.size()) + "_" + code + "_" + std::to_string(literals.size());
+        literals[key] = std::string(text);
+        return key;
+    };
+    auto label = [&](const char *name) {
+        const auto &v = data[name];
+        return v.as_string().empty() ? literal(v["literal"].as_string()) : std::string(v.as_string());
+    };
+    return {label("title"), label("gp"), label("city"), literal(data["acronym"].as_string()), {}};
+}
+
 inline Plan lower_records(registry::Store &st, Db &db, const Tables &t, const Scan &scan, const std::vector<Older> &older,
-                          const StatIds &stat, const UiLists &ui_lists = {}, const VideoOf &video_of = {})
+                          const StatIds &stat, const UiLists &ui_lists = {}, const VideoOf &video_of = {},
+                          const Value &intros = {})
 {
     Plan p;
     std::map<std::string, std::string> code_of;
@@ -189,7 +263,8 @@ inline Plan lower_records(registry::Store &st, Db &db, const Tables &t, const Sc
                     true,
                     ui_lists ? ui_lists(code) : std::vector<std::string>{},
                     strings_of(rec["sprint"]),
-                    video_of ? video_of(code) : std::string{}};
+                    video_of ? video_of(code) : std::string{},
+                    {}};
         StatId sid;
         if (!fills && stat) {
             int64_t pin = rec["stat_id"].is_int() ? rec["stat_id"].as_int() : -1;
@@ -201,6 +276,20 @@ inline Plan lower_records(registry::Store &st, Db &db, const Tables &t, const Sc
             req.stat_id = sid.id;
         }
         db.attribute(addon, id);
+        std::map<std::string, std::string> literals;
+        Value names = has_intro(intros, id, code) ? broadcast_names(rec, code) : Value{};
+        if (names.is_object())
+            req.names = [&](const std::string &set) {
+                auto keys = [&](const std::string &label) {
+                    auto data =
+                        stat && !label.empty() ? effective_names(st, id, base_id, names, label) : names_for_set(names, label);
+                    return name_keys(data, code, literals);
+                };
+                auto n = keys(set);
+                if (set == "f1_2026")
+                    n.previous = keys("f1").gp;
+                return n;
+            };
         std::size_t mark = db.mark();
         Lowered l = lower_track(db, t, req);
         if (!l.error.empty()) {
@@ -209,6 +298,7 @@ inline Plan lower_records(registry::Store &st, Db &db, const Tables &t, const Sc
             continue;
         }
         db.commit();
+        p.literals.merge(literals);
         p.applied++;
         code_of[id] = code;
         codes.insert(code);
@@ -218,7 +308,8 @@ inline Plan lower_records(registry::Store &st, Db &db, const Tables &t, const Sc
                base_id,   slot_id,
                addon,     std::string(rec["name"].as_string()),
                l.stat_id, strings_of(rec["provides"]),
-               l.sets,    l.new_row};
+               l.sets,    l.new_row,
+               false,     names};
         if (d.name.empty())
             d.name = code;
         d.career_only = rec["career_only"].as_bool(false);
@@ -248,6 +339,8 @@ inline std::size_t declare_data_variants(registry::Store &st, const Plan &p)
         for (auto &set : d.sets) {
             registry::Change c;
             c.patch = Value::object({{"track", Value(d.id)}, {"data_set", Value(set)}});
+            if (d.names.is_object())
+                c.patch["names"] = names_for_set(d.names, set);
             std::string out;
             if (st.variant(d.addon, "track.data", key_part(d.id) + "/" + set, d.base + "/" + set, c, &out) == SWOFTY_ASSET_OK)
                 n++;

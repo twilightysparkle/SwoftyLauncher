@@ -82,6 +82,8 @@ void forget(ListState *s, ID3D12PipelineState *pso)
     s->args = 0;
     s->graphics_root = nullptr;
     s->tables = 0;
+    s->live_graphics_tables = 0;
+    s->depth_writer = nullptr;
 }
 
 RootArg *arg_at(ListState *s, UINT index)
@@ -136,7 +138,10 @@ void STDMETHODCALLTYPE heaps_hook(ID3D12GraphicsCommandList *l, UINT n, ID3D12De
 {
     hooks.heaps.call<void>(l, n, h);
     ListState *s = tracked(l);
-    s->heaps = std::min<UINT>(n, 2);
+    n = std::min<UINT>(n, 2);
+    if (s->heaps != n || (n && !std::equal(h, h + n, s->heap)))
+        s->live_graphics_tables = 0;
+    s->heaps = n;
     for (UINT i = 0; i < s->heaps; i++)
         s->heap[i] = h[i];
 }
@@ -154,8 +159,10 @@ void STDMETHODCALLTYPE graphics_root_hook(ID3D12GraphicsCommandList *l, ID3D12Ro
 {
     hooks.graphics_root.call<void>(l, r);
     ListState *s = tracked(l);
-    if (s->graphics_root != r)
+    if (s->graphics_root != r) {
         s->tables = 0;
+        s->live_graphics_tables = 0;
+    }
     s->graphics_root = r;
 }
 
@@ -168,6 +175,7 @@ void STDMETHODCALLTYPE graphics_table_hook(ID3D12GraphicsCommandList *l, UINT i,
     for (UINT k = s->tables; k < i; k++)
         s->table[k] = 0;
     s->table[i] = h.ptr;
+    s->live_graphics_tables |= uint64_t{1} << i;
     s->tables = std::max(s->tables, i + 1);
 }
 
@@ -219,6 +227,14 @@ void STDMETHODCALLTYPE compute_view_hook(ID3D12GraphicsCommandList *l, UINT i, D
 }
 
 ID3D12PipelineState *bound_pipeline(ID3D12GraphicsCommandList *list) { return hooks.pso ? tracked(list)->pso : nullptr; }
+
+const ListState *recorded_depth_bindings(ID3D12GraphicsCommandList *list)
+{
+    const auto *state = tracked(list);
+    return state->depth_writer ? state : nullptr;
+}
+
+void note_depth_target(ID3D12GraphicsCommandList *list, DepthWriterList *writer) { tracked(list)->depth_writer = writer; }
 
 bool list_state(ID3D12GraphicsCommandList *list, ListState &out)
 {

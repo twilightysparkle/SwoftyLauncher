@@ -176,6 +176,13 @@ fn modified(path: &Path) -> Option<(u64, i64)> {
     Some((stat.len(), secs))
 }
 
+/// The career type of the newest career save in `saves`; none without a save.
+pub fn newest_career(root: &Path, saves: &Path) -> Option<CareerType> {
+    let newest = super::list(saves).into_iter().next()?;
+    let typed = typed(root, vec![newest]).into_iter().next()?;
+    Some(typed.career.unwrap_or_else(CareerType::stock))
+}
+
 /// `listed` with each save's career type: its marker, else the index entry of its CareerID, else stock.
 pub fn typed(root: &Path, listed: Vec<Listed>) -> Vec<Listed> {
     let cache_path = root.join(DIR).join(CACHE);

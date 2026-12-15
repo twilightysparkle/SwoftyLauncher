@@ -93,6 +93,7 @@ src/core/render/d3d12/subscribers.cpp
 src/core/render/d3d12/swapchain_hooks.cpp
 src/core/render/d3d12/device_hooks.cpp
 src/core/render/d3d12/list_state.cpp
+src/core/render/d3d12/depth_writer_probe.cpp
 src/core/render/d3d12/stock_lens.cpp
 src/core/render/d3d12/srv_clamp.cpp
 src/core/render/d3d12/rtas_guard.cpp
@@ -283,3 +284,4 @@ src/core/capacity/rip_scan.cpp
 src/core/capacity/vehicle_table.cpp
 src/core/guards/cars/tow_pass.cpp
 src/core/capacity/plans_vehicle_system.cpp
+src/core/hooks/pit_hold.cpp

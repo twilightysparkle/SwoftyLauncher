@@ -47,6 +47,18 @@ struct Loaded {
     std::string box;
 };
 
+// A lobby can load a box without a press, and a Time Trial can keep its
+// active content across loads. The rev bar still needs the actual list.
+// An unknown host list restores its original engine. An unread list leaves it alone.
+enum class RevLights { keep, apply, restore };
+
+inline RevLights rev_lights_at_load(const Loaded &loaded, std::string_view setup, std::string_view host)
+{
+    if (setup != host || loaded.kind == Kind::unread)
+        return RevLights::keep;
+    return loaded.kind == Kind::box ? RevLights::apply : RevLights::restore;
+}
+
 // The game's own boxes are pressed by the name of their Grand Prix list, while a Time Trial loads the setup
 // mode's custom team list (f1_2025 pressed, f1_custom_team of setup mode f1 loaded).
 inline std::string stock_box(std::string_view setup_mode, std::string_view list)

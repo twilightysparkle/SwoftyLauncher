@@ -8,15 +8,11 @@ use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::GameId;
-use swofty_core::games::f1_manager_24::career::names;
-use swofty_core::games::f1_manager_24::multiplayer::{Link, Listed, Room, Standing};
+use swofty_core::games::f1_manager_24::multiplayer::{Link, Listed, Room};
 use swofty_core::social::{RoomRef, Status};
 use swofty_i18n::{tr, trf};
 
-use super::manager::{
-    Access, Dialog, Join, Mood, SEATS, Work, ago, can_get_addons, can_update_addons, link_line, missing_line,
-    sentence, standing_word, synced_line,
-};
+use super::manager::{Access, Dialog, Join, SEATS, Work, can_get_addons, missing_line, sentence};
 use super::manager_preview;
 use super::manager_shown::{addon_count, career_place, team_colour};
 use super::room_dialog::dialog_card;
@@ -27,21 +23,12 @@ use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{
-    Callout, EmptyPanel, EmptyState, Field, Overlay, PageHeader, RAIL_WIDTH, RoomTile, SeatCard, StepState,
-    TrackStep, badge, code_chip, fit_columns, fits_rail, numbered_step, rail_card, rail_note, step_track,
-    team_mark,
+    Callout, EmptyPanel, EmptyState, Field, Overlay, PageHeader, RAIL_WIDTH, RoomTile, SeatCard, badge,
+    code_chip, fit_columns, fits_rail, numbered_step, rail_card, rail_note,
 };
 
 /// The space between the page and its rail.
 const RAIL_GAP: f32 = 24.;
-
-fn mood_colour(mood: Mood, p: Palette) -> Hsla {
-    match mood {
-        Mood::Good => p.success,
-        Mood::Waiting => p.warning,
-        Mood::Muted => p.text_muted,
-    }
-}
 
 fn room_name(name: &str) -> String {
     match name.trim().is_empty() {
@@ -51,7 +38,7 @@ fn room_name(name: &str) -> String {
 }
 
 /// A line of small print with an info mark, for what a player should know about a step.
-fn hint(text: &'static str, p: Palette) -> Div {
+pub(super) fn hint(text: &'static str, p: Palette) -> Div {
     h_flex()
         .gap(px(8.))
         .items_start()
@@ -102,9 +89,7 @@ impl Shell {
                         .on_click(cx.listener(|this, _, _, cx| this.open_login_sheet(cx))),
                 )
                 .into_any_element(),
-            Access::Denied => EmptyState::new(IconName::Lock, tr("No multiplayer access"))
-                .body(self.manager_denied())
-                .into_any_element(),
+            Access::Denied => return self.multiplayer_access_page(p, cx),
             Access::Open => self.manager_body(room.as_ref(), p, cx),
         };
         let chat = self.room_chat_rail(p, cx).map(|(panel, drawer)| match drawer {
@@ -152,8 +137,8 @@ impl Shell {
     }
 
     fn manager_lobby_header(&self, open: bool, cx: &mut Context<Self>) -> PageHeader {
-        let header = PageHeader::new(tr("Multiplayer")).subtitle(tr(
-            "Run your own team in a shared F1 Manager 2024 career. The launcher keeps everyone's save in step.",
+        let header = PageHeader::new(tr("Multiplayer Career")).subtitle(tr(
+            "Run your own team in a shared F1 Manager 2024 career. Everyone plays live in their own game.",
         ));
         match open {
             true => header.actions(
@@ -209,14 +194,6 @@ impl Shell {
     fn manager_body(&mut self, room: Option<&Room>, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let m = &self.manager;
         let running = self.manager_running();
-        let running_note = match room.is_some() {
-            true => tr(
-                "F1 Manager 2024 is running. The launcher sends what you save as you play, and takes a new version in once the game is closed, or from the game's SWOFTY menu at its main menu.",
-            ),
-            false => tr(
-                "F1 Manager 2024 is running. Close it to create or join a room: the launcher writes career saves only while the game is closed.",
-            ),
-        };
         let error = m.error.clone().filter(|_| m.dialog.is_none());
         let refused = m.refused.clone().filter(|_| room.is_none());
         let content = self.layout.content_width - self.room_chat_column_width();
@@ -233,8 +210,13 @@ impl Shell {
             .flex_1()
             .min_w_0()
             .gap(px(20.))
-            .when(running, |d| {
-                d.child(Callout::info(running_note).icon(IconName::Gamepad2))
+            .when(running && room.is_none(), |d| {
+                d.child(
+                    Callout::info(tr(
+                        "F1 Manager 2024 is running. Close it to create or join a room.",
+                    ))
+                    .icon(IconName::Gamepad2),
+                )
             })
             .children(refused.map(Callout::error))
             .children(error.map(Callout::error))
@@ -414,8 +396,8 @@ impl Shell {
                 ))
                 .child(numbered_step(
                     3,
-                    tr("Play, save and sync"),
-                    tr("The host's game runs the career. The launcher brings everyone's saved changes together."),
+                    tr("Play live"),
+                    tr("Everyone's game stays open. Each day waits for every player's Continue, and the page shows who it waits for."),
                     p,
                 ))
                 .into_any_element(),
@@ -569,9 +551,12 @@ impl Shell {
                 ),
             )
         });
+        let page = m.view.live.as_ref();
+        let host = self.manager_live_host(room, page, p, cx);
         v_flex()
             .gap(px(16.))
-            .child(self.manager_career_card(room, p, cx))
+            .child(self.manager_live_card(room, page, p, cx))
+            .children(self.manager_live_ready(page, p))
             .children(reopen)
             .children(missing)
             .children(editing)
@@ -589,278 +574,15 @@ impl Shell {
                         ),
                         p,
                     ))
-                    .child(self.manager_seats(room, width, p, cx)),
+                    .child(self.manager_live_seats(room, page, width, p, cx)),
             )
-            .into_any_element()
-    }
-
-    fn manager_career_card(&self, room: &Room, p: Palette, cx: &mut Context<Self>) -> Div {
-        let m = &self.manager;
-        let v = &m.view;
-        let now = crate::services::game::now_secs() as i64;
-        let closed = matches!(v.link, Some(Link::Closed(_)));
-        let team = room.team_name.clone().unwrap_or_default();
-        let title = match team.is_empty() {
-            true => tr("Career").to_owned(),
-            false => team.clone(),
-        };
-        let career = match (room.version, room.day) {
-            (0, _) => tr("The host hasn't shared the career yet.").to_owned(),
-            (version, Some(day)) => trf!(
-                "Version {version} \u{00b7} {date}",
-                version = version,
-                date = names::shown(day)
-            ),
-            (version, None) => trf!("Version {version}", version = version),
-        };
-        let link = v.link.as_ref().and_then(link_line).map(|(text, mood)| {
-            let colour = mood_colour(mood, p);
-            h_flex()
-                .gap(px(6.))
-                .items_center()
-                .flex_shrink_0()
-                .child(div().size(px(8.)).rounded_full().bg(colour))
-                .child(div().text_size(px(13.)).text_color(colour).child(text))
-        });
-        let head = h_flex()
-            .gap(px(14.))
-            .items_center()
-            .child(team_mark(
-                room.team.and_then(|t| m.shown.logos.get(&t)),
-                &title,
-                room.team.and_then(team_colour),
-                44.,
-                p,
-            ))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(17.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
-                    )
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(career)),
-            )
-            .children(link);
-        let standing = match room.host {
-            true => Standing::Host,
-            false => room
-                .members
-                .iter()
-                .find(|s| s.user == room.user)
-                .map(|s| s.standing)
-                .unwrap_or_default(),
-        };
-        let shared = room.version > 0;
-        let ready = matches!(standing, Standing::Host | Standing::Current | Standing::Nothing);
-        let (word, _) = standing_word(standing);
-        let steps = step_track(
-            vec![
-                TrackStep {
-                    title: tr("Career shared").into(),
-                    body: match shared {
-                        true => trf!("Version {version}", version = room.version).into(),
-                        false => tr("The host hasn't shared the career yet.").into(),
-                    },
-                    state: if shared { StepState::Done } else { StepState::Now },
-                },
-                TrackStep {
-                    title: tr("Your save").into(),
-                    body: word.into(),
-                    state: match (shared, ready) {
-                        (false, _) => StepState::Later,
-                        (true, true) => StepState::Done,
-                        (true, false) => StepState::Now,
-                    },
-                },
-                TrackStep {
-                    title: tr("Play").into(),
-                    body: tr(
-                        "Continue loads your newest save, which after a sync is the multiplayer career.",
-                    )
-                    .into(),
-                    state: if shared && ready {
-                        StepState::Now
-                    } else {
-                        StepState::Later
-                    },
-                },
-            ],
-            p,
-        );
-        let edit = (room.host && room.host_edits)
-            .then(|| room.slot.clone())
-            .flatten()
-            .map(|slot| {
-                Button::new("f1m-mp-edit")
-                    .ghost()
-                    .icon(IconName::Database)
-                    .label(tr("Edit in DB Editor"))
-                    .disabled(closed || self.manager_running())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_page(Page::SaveEditor, cx);
-                        this.open_career(slot.clone(), window, cx);
-                    }))
-            });
-        let buttons = h_flex()
-            .gap(px(8.))
-            .items_center()
-            .flex_wrap()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(200.))
-                    .text_size(px(13.))
-                    .text_color(p.text_muted)
-                    .child(synced_line(room, now)),
-            )
-            .children(edit)
-            .children(can_update_addons(room).then(|| {
-                Button::new("f1m-mp-update-addons")
-                    .ghost()
-                    .icon(IconName::Package)
-                    .label(tr("Update room addons"))
-                    .tooltip(tr(
-                        "Make the addons you have on now the room's, between sessions. The players get them before the \
-                         next one.",
-                    ))
-                    .loading(m.working == Some(Work::UpdateAddons))
-                    .disabled(closed || m.working.is_some() || self.manager_running())
-                    .on_click(cx.listener(|this, _, _, cx| this.manager_update_room_addons(cx)))
-            }))
-            .child(
-                Button::new("f1m-mp-sync")
-                    .primary()
-                    .icon(IconName::RefreshCw)
-                    .label(tr("Sync now"))
-                    .loading(v.busy)
-                    .disabled(closed || v.busy || m.working.is_some())
-                    .on_click(cx.listener(|this, _, _, cx| this.manager_sync_now(cx))),
-            );
-        v_flex()
-            .rounded(px(8.))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.surface)
-            .overflow_hidden()
-            .child(
-                div()
-                    .h(px(3.))
-                    .w_full()
-                    .bg(room.team.and_then(team_colour).unwrap_or(p.accent)),
-            )
-            .child(
-                v_flex()
-                    .p(px(18.))
-                    .gap(px(18.))
-                    .child(head)
-                    .child(steps)
-                    .child(hint(
-                        tr("Save in game before you quit: the launcher sends what you saved, and what you managed after the game's last save is lost."),
-                        p,
-                    )),
-            )
-            .child(
-                div()
-                    .px(px(18.))
-                    .py(px(12.))
-                    .border_t_1()
-                    .border_color(p.border_variant)
-                    .child(buttons),
-            )
-    }
-
-    fn manager_seats(&self, room: &Room, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let m = &self.manager;
-        let online = &m.view.online;
-        let taken = room.members.iter().map(|seat| {
-            let who = Person {
-                id: seat.user.clone(),
-                name: seat.name.clone(),
-                avatar: None,
-                host: seat.host,
-                friend: false,
-                me: seat.user == room.user,
-            };
-            let (word, mood) = standing_word(seat.standing);
-            let dot = online.get(&seat.user).map(|on| {
-                div().size(px(7.)).flex_shrink_0().rounded_full().bg(if *on {
-                    p.success
-                } else {
-                    p.text_placeholder
-                })
-            });
-            let person = h_flex()
-                .gap(px(6.))
-                .items_center()
-                .min_w_0()
-                .child(self.person_avatar("f1m-mp-seat", &who, 20., p, cx))
-                .child(
-                    self.person_name("f1m-mp-seat", &who, (13., p.text), p, cx)
-                        .font_weight(FontWeight::MEDIUM),
-                )
-                .children(dot);
-            let team = seat
-                .team_name
-                .clone()
-                .unwrap_or_else(|| tr("No team yet").to_owned());
-            let card = SeatCard::new(SharedString::from(format!("f1m-mp-seat-{}", seat.user)), team)
-                .colour(seat.team.and_then(team_colour))
-                .logo(seat.team.and_then(|t| m.shown.logos.get(&t).cloned()))
-                .who(person)
-                .status(word, mood_colour(mood, p));
-            let card = if seat.host { card.tag(tr("Host")) } else { card };
-            let card = if who.me { card.tag(tr("You")) } else { card };
-            card.into_any_element()
-        });
-        let open: Vec<AnyElement> = match &room.open_seats {
-            Some(seats) => seats
-                .iter()
-                .map(|seat| {
-                    SeatCard::new(
-                        SharedString::from(format!("f1m-mp-open-team-{}", seat.team)),
-                        seat.name.clone(),
-                    )
-                    .open(true)
-                    .colour(team_colour(seat.team))
-                    .logo(m.shown.logos.get(&seat.team).cloned())
-                    .who(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(p.text_placeholder)
-                            .child(tr("Open seat")),
-                    )
-                    .status(tr("A player with the invite code can take it."), p.text_muted)
-                    .into_any_element()
-                })
-                .collect(),
-            None => (room.members.len()..SEATS as usize)
-                .map(|i| {
-                    SeatCard::new(SharedString::from(format!("f1m-mp-open-{i}")), tr("Open seat"))
-                        .open(true)
-                        .status(tr("A player with the invite code can take it."), p.text_muted)
-                        .into_any_element()
-                })
-                .collect(),
-        };
-        div()
-            .w_full()
-            .grid()
-            .grid_cols(fit_columns(width, 190., 5))
-            .gap(px(10.))
-            .children(taken.collect::<Vec<_>>())
-            .children(open)
+            .children(host)
+            .child(self.manager_live_entries(room, page, p, cx))
             .into_any_element()
     }
 
     fn manager_room_rail(&self, room: &Room, p: Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let m = &self.manager;
-        let now = crate::services::game::now_secs() as i64;
         let mut rail = Vec::new();
         let played = room.played_set();
         if room.room_addons {
@@ -922,55 +644,12 @@ impl Shell {
             });
             rail.push(card.into_any_element());
         }
-        let entry = |icon: IconName, title: String, when: String| {
-            h_flex()
-                .gap(px(10.))
-                .items_start()
-                .child(
-                    Icon::new(icon)
-                        .size(px(14.))
-                        .text_color(p.text_placeholder)
-                        .mt(px(2.)),
-                )
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(1.))
-                        .child(div().text_size(px(13.)).line_height(px(18.)).child(title))
-                        .child(div().text_size(px(12.)).text_color(p.text_muted).child(when)),
-                )
-        };
-        let last = (room.at > 0 && !room.status.is_empty())
-            .then(|| entry(IconName::RefreshCw, sentence(&room.status), ago(room.at, now)));
-        let edits = room.edits.iter().rev().take(5).map(|e| {
-            let title = match e.summary.trim() {
-                "" => tr("The host edited the career.").to_owned(),
-                s => trf!("The host edited the career: {summary}", summary = sentence(s)),
-            };
-            entry(
-                IconName::Database,
-                title,
-                format!(
-                    "{} \u{00b7} {}",
-                    trf!("Version {version}", version = e.version),
-                    ago(e.at, now)
-                ),
-            )
-        });
-        let log = rail_card(tr("SYNC LOG"), p)
-            .gap(px(12.))
-            .children(last)
-            .children(edits);
-        let log = match room.at <= 0 && room.edits.is_empty() {
-            true => log.child(rail_note(tr("Not synced yet."), p)),
-            false => log,
-        };
-        rail.push(log.into_any_element());
+        rail.extend(self.manager_trade_card(room, p, cx));
+        rail.push(self.manager_live_log(m.view.live.as_ref(), p).into_any_element());
         rail.push(
             rail_card(tr("GOOD TO KNOW"), p)
                 .child(hint(
-                    tr("Steam Cloud uploads the room's save when the game exits, and may ask about a conflict if another computer changed it."),
+                    tr("A player whose game drops shows as away. The host can advance without them once the day has waited for them."),
                     p,
                 ))
                 .child(hint(
@@ -986,16 +665,22 @@ impl Shell {
     pub(crate) fn manager_dialog(
         &mut self,
         p: Palette,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
         if self.games.active != GameId::F1Manager24 || self.navigation.page != Page::Multiplayer {
             return None;
         }
-        let card = match self.manager.dialog.clone()? {
-            Dialog::Create(c) => self.manager_create_dialog(&c, p, window.viewport_size().height, cx),
-            Dialog::Join(j) => self.manager_join_dialog(&j, p, cx),
-            Dialog::Rejoin => self.manager_rejoin_dialog(p, cx),
+        self.manager_preview_trade(window, cx);
+        let card = match self.manager.trading.dialog.clone() {
+            Some(trade) => trade.into_any_element(),
+            None => match self.manager.dialog.clone()? {
+                Dialog::Create(c) => self
+                    .manager_create_dialog(&c, p, window.viewport_size().height, cx)
+                    .into_any_element(),
+                Dialog::Join(j) => self.manager_join_dialog(&j, p, cx).into_any_element(),
+                Dialog::Rejoin => self.manager_rejoin_dialog(p, cx).into_any_element(),
+            },
         };
         let shell = cx.entity().downgrade();
         Some(
@@ -1048,7 +733,15 @@ impl Shell {
             .label(tr("Join room"))
             .loading(working == Some(Work::Join))
             .disabled(j.team.is_none() || blocked || working.is_some())
-            .on_click(cx.listener(|this, _, window, cx| this.manager_join(window, cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.manager_join(false, window, cx)));
+        let spectate = Button::new("f1m-mp-spectate")
+            .outline()
+            .h(px(38.))
+            .px(px(18.))
+            .icon(IconName::Eye)
+            .label(tr("Spectate"))
+            .disabled(blocked || working.is_some())
+            .on_click(cx.listener(|this, _, window, cx| this.manager_join(true, window, cx)));
         let logos = &self.manager.shown.logos;
         let teams =
             div()
@@ -1122,12 +815,9 @@ impl Shell {
                         tr("The host's game runs the career, so its difficulty and created team are the host's. A seat is fixed once the career moves past the day it was taken."),
                         p,
                     ))
-                    .child(hint(
-                        tr("Steam Cloud uploads the room's save when the game exits, and may ask about a conflict if another computer changed it."),
-                        p,
-                    )),
             )
             .children(self.manager.error.clone().map(Callout::error))
+            .child(h_flex().child(spectate))
             .child(self.dialog_foot(join, cx))
     }
 
