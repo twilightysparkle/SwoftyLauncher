@@ -33,7 +33,7 @@ pub(super) fn heal_disk(game: &Path) -> Result<Vec<String>> {
     // owns it, and staging cannot drop the new one while it is there.
     let hook = game.join("swofty/mods/core/f1op_hook.dll");
     if hook.exists() {
-        with_retry(&hook, || std::fs::remove_file(&hook))?;
+        with_retry(&hook, || crate::remove_placed(&hook))?;
         notes.push("removed a stale hook from a previous session".into());
     }
     Ok(notes)

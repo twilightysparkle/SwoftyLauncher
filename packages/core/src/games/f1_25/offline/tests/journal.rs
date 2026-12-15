@@ -12,6 +12,8 @@ fn restore_replays_the_journal_backwards() {
     std::fs::rename(&launcher, &parked).unwrap();
     std::fs::write(&launcher, "stub").unwrap();
     std::fs::write(&hook, "hook").unwrap();
+    #[cfg(windows)]
+    make_read_only(&hook);
 
     let stub_digest = sha256_file(&launcher).unwrap();
     let hook_digest = sha256_file(&hook).unwrap();

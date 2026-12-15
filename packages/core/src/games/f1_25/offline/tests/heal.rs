@@ -13,6 +13,8 @@ fn heal_restores_a_half_staged_folder() {
     let hook = game.join("swofty/mods/core/f1op_hook.dll");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
     std::fs::write(&hook, "stale hook").unwrap();
+    #[cfg(windows)]
+    make_read_only(&hook);
 
     let journal = d.join("state/offline/staging.jsonl");
     let notes = heal_stale_backup(&game, &journal).unwrap();

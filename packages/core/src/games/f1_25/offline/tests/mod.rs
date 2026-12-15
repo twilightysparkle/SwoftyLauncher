@@ -25,6 +25,13 @@ mod heal;
 mod journal;
 mod stub;
 
+#[cfg(windows)]
+fn make_read_only(path: &Path) {
+    let mut permissions = std::fs::metadata(path).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(path, permissions).unwrap();
+}
+
 fn temp(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("swofty-offline-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&d).ok();

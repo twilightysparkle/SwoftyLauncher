@@ -266,7 +266,7 @@ fn replay(j: &Journal, force: bool) -> Result<Vec<String>> {
                         }
                     }
                 }
-                match with_retry(to, || std::fs::remove_file(to)) {
+                match with_retry(to, || crate::remove_placed(to)) {
                     Ok(()) => done.push(format!("removed {}", e.to)),
                     Err(err) => failures.push(err.to_string()),
                 }
