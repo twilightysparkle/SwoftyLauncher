@@ -112,6 +112,39 @@ fn columns(conn: &Connection, schema: &str, table: &str) -> Result<Vec<(String, 
         .map_err(sql)
 }
 
+const GUARDED_FOREIGN_COLUMNS: &[(&str, &str)] = &[
+    ("Staff_DriverNumbers", "CurrentHolder"),
+    ("Races_Templates", "WeekendType"),
+];
+
+fn foreign_columns(conn: &Connection, table: &str) -> Result<Vec<(String, String, String)>> {
+    conn.prepare(&format!("PRAGMA main.foreign_key_list({})", quote(table)))
+        .and_then(|mut s| {
+            s.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .map_err(sql)?
+        .into_iter()
+        .map(|(from, to, to_key)| {
+            let key = match to_key {
+                Some(k) => Some(k),
+                None => columns(conn, "main", &to)?
+                    .into_iter()
+                    .find(|c| c.1 == 1)
+                    .map(|c| c.0),
+            };
+            Ok(key.map(|k| (from, to, k)))
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(|all| all.into_iter().flatten().collect())
+}
+
 fn tables(conn: &Connection, schema: &str) -> Result<Vec<String>> {
     conn.prepare(&format!(
         "SELECT name FROM {schema}.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
@@ -179,8 +212,31 @@ pub fn delta_table(conn: &Connection, table: &str) -> Result<usize> {
             .join(" AND ")
     };
     let numeric = |a: &str, c: &str| format!("typeof({a}.{c}) IN ('integer', 'real')");
+    let links: Vec<_> = foreign_columns(conn, table)?
+        .into_iter()
+        .filter(|l| GUARDED_FOREIGN_COLUMNS.contains(&(table, l.0.as_str())))
+        .collect();
     let mut touched = 1;
     for c in names.iter().filter(|n| !key.contains(*n)) {
+        if let Some((parent, parent_key)) = links
+            .iter()
+            .find(|l| &l.0 == c)
+            .map(|l| (l.1.clone(), l.2.clone()))
+        {
+            let c = quote(c);
+            conn.execute_batch(&format!(
+                "UPDATE main.{q} AS m SET {c} = CASE WHEN m.{c} IS vv.{c} AND (ss.{c} IS NULL OR ss.{c} IN \
+                 (SELECT {} FROM main.{})) THEN ss.{c} ELSE m.{c} END \
+                 FROM v.{q} AS vv, s.{q} AS ss WHERE {} AND {} AND ss.{c} IS NOT vv.{c}",
+                quote(&parent_key),
+                quote(&parent),
+                on("m", "ss"),
+                on("vv", "ss"),
+            ))
+            .map_err(sql)?;
+            touched += 1;
+            continue;
+        }
         let c = quote(c);
         conn.execute_batch(&format!(
             "UPDATE main.{q} AS m SET {c} = CASE WHEN m.{c} IS vv.{c} THEN ss.{c} \

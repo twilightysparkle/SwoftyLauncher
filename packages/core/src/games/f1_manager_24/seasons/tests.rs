@@ -2585,3 +2585,89 @@ fn a_failing_realign_cannot_stop_the_engagement_repair() {
         vec![(2020, 11, 44000), (2020, 14, 43922), (2020, 16, 43924)]
     );
 }
+
+#[test]
+fn a_foreign_key_column_is_never_shifted_into_an_id_that_does_not_exist() {
+    let d = Dir::new("fkdelta");
+    let make = |name: &str, drivers: &str, numbers: &str| {
+        let p = d.0.join(name);
+        let c = Connection::open(&p).unwrap();
+        c.execute_batch(&format!(
+            "CREATE TABLE Staff_DriverData (StaffID INTEGER PRIMARY KEY);
+             CREATE TABLE Staff_DriverNumbers (Number INTEGER PRIMARY KEY, CurrentHolder INTEGER, FOREIGN KEY (CurrentHolder) REFERENCES Staff_DriverData (StaffID));
+             INSERT INTO Staff_DriverData VALUES {drivers};
+             INSERT INTO Staff_DriverNumbers VALUES {numbers};"
+        ))
+        .unwrap();
+        p
+    };
+    let v = make("v.db", "(1), (2), (3)", "(5, 1), (6, 1), (7, 1)");
+    let s = make("s.db", "(1), (2), (3), (99)", "(5, 3), (6, 99), (7, 3)");
+    let m = make("m.db", "(1), (2), (3), (50)", "(5, 1), (6, 1), (7, 50)");
+    let c = Connection::open(&m).unwrap();
+    c.execute("ATTACH DATABASE ?1 AS s", [s.to_str().unwrap()])
+        .unwrap();
+    c.execute("ATTACH DATABASE ?1 AS v", [v.to_str().unwrap()])
+        .unwrap();
+    delta_table(&c, "Staff_DriverNumbers").unwrap();
+    let holders: Vec<(i64, i64)> = c
+        .prepare("SELECT Number, CurrentHolder FROM main.Staff_DriverNumbers ORDER BY Number")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(holders, vec![(5, 3), (6, 1), (7, 50)]);
+    let bad: i64 = c
+        .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(bad, 0);
+}
+
+#[test]
+fn foreign_keys_outside_the_allowlist_keep_the_plain_shift() {
+    let d = Dir::new("fkscope");
+    let make = |name: &str, parents: &str, rows: &str| {
+        let p = d.0.join(name);
+        let c = Connection::open(&p).unwrap();
+        c.execute_batch(&format!(
+            "CREATE TABLE Later_Parent (Id INTEGER PRIMARY KEY);
+             CREATE TABLE Pair_Parent (A INTEGER, B INTEGER, PRIMARY KEY (A, B));
+             CREATE TABLE Early_Child (Id INTEGER PRIMARY KEY, Ref INTEGER, FOREIGN KEY (Ref) REFERENCES Later_Parent (Id));
+             CREATE TABLE Pair_Child (Id INTEGER PRIMARY KEY, A INTEGER, B INTEGER, FOREIGN KEY (A, B) REFERENCES Pair_Parent (A, B));
+             PRAGMA foreign_keys = OFF;
+             INSERT INTO Later_Parent VALUES {parents};
+             INSERT INTO Pair_Parent VALUES (1, 1) {};
+             {rows}",
+            if parents.contains('2') { ", (5, 5)" } else { "" }
+        ))
+        .unwrap();
+        p
+    };
+    let v = make(
+        "v.db",
+        "(1)",
+        "INSERT INTO Early_Child VALUES (1, 1); INSERT INTO Pair_Child VALUES (1, 1, 1);",
+    );
+    let s = make(
+        "s.db",
+        "(1), (2)",
+        "INSERT INTO Early_Child VALUES (1, 2); INSERT INTO Pair_Child VALUES (1, 5, 5);",
+    );
+    let m = make(
+        "m.db",
+        "(1)",
+        "INSERT INTO Early_Child VALUES (1, 1); INSERT INTO Pair_Child VALUES (1, 1, 1);",
+    );
+    let c = Connection::open(&m).unwrap();
+    c.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
+    c.execute("ATTACH DATABASE ?1 AS s", [s.to_str().unwrap()])
+        .unwrap();
+    c.execute("ATTACH DATABASE ?1 AS v", [v.to_str().unwrap()])
+        .unwrap();
+    delta_table(&c, "Early_Child").unwrap();
+    delta_table(&c, "Pair_Child").unwrap();
+    let one = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(one("SELECT Ref FROM main.Early_Child"), 2);
+    assert_eq!(one("SELECT A * 10 + B FROM main.Pair_Child"), 55);
+}
