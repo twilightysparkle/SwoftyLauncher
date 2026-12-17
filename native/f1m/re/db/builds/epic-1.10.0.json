@@ -20,6 +20,12 @@
   "track.slots.enum_params": {
    "target": "0x1474fcab8",
    "expect": "10 42 F0 41 01 00 00 00 00 00 00 00 00 00 00 00"
+  },
+  "track.guard.circuit_info": {
+   "pattern": "0F B6 9F 10 01 00 00 E8 ?? ?? ?? ?? 44 8B C3",
+   "match": "0x142142a44",
+   "target": "0x142142a44",
+   "expect": "0F B6 9F 10 01 00 00"
   }
  },
  "hints": {
@@ -306,6 +312,14 @@
   "race.sim.session_end": {
    "match": "0x1422b1e60",
    "target": "0x1422b1e60"
+  },
+  "career.guard.team_row_copy": {
+   "match": "0x1503e6bd6",
+   "target": "0x141fe4e90"
+  },
+  "career.guard.team_data_build": {
+   "match": "0x150dcdc58",
+   "target": "0x142096d20"
   }
  },
  "unresolvable": {
@@ -359,7 +373,19 @@
   "career.gui.fanfares_class": "no match in .srdata",
   "career.gui.mail_class": "no match in .srdata",
   "career.flow.mail_registrar": "no match in .srdata",
-  "race.cmd.comms_registrar": "no match in .srdata"
+  "race.cmd.comms_registrar": "no match in .srdata",
+  "heap.guard.pop_rax": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "heap.guard.pop_rsi": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "heap.guard.owner": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "sql.guard.step_busy": "not ported to this Epic build: the Steam exe's SQL statement-step loop only",
+  "heap.guard.pop_rax2": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "heap.guard.free_fast": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "heap.guard.free_slow": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "track.entry.getter": "not ported to this Epic build: the Steam exe's TrackDataMap getter only",
+  "car.setup.func": "not ported to this Epic build: the row came with the car setup relay of career.looks after its port",
+  "car.setup.da_call": "not ported to this Epic build: the row came with the car setup relay of career.looks after its port",
+  "track.fallback.trackdata": "not ported to this Epic build: the Steam exe's sim track data getters only",
+  "track.fallback.autogen": "not ported to this Epic build: the Steam exe's sim track data getters only"
  },
  "capabilities": {
   "game": true,
@@ -371,6 +397,12 @@
   "race.control": false,
   "race.puppet": false,
   "track.slots": true,
-  "track.ai_base": true
+  "track.ai_base": true,
+  "career.guard": true,
+  "track.guard": true,
+  "heap.guard": false,
+  "sql.guard": false,
+  "track.entry": false,
+  "track.fallback": false
  }
 }

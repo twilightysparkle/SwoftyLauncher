@@ -201,6 +201,9 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                 err.slot = reply.json && typeof reply.json.slot === "string" ? reply.json.slot : null;
                 throw err;
             }
+            if (reply.json && Array.isArray(reply.json.repairs))
+                for (const line of reply.json.repairs)
+                    log.core.warn("career start: the launcher's check of the season: " + line);
             return reply.json;
         });
     }
@@ -238,7 +241,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             for (const r of mine)
                 for (const w of r.data.writes)
                     writes.push(w);
-            return nativeBounded("set", { set: String(mine[0].data.set || type.key), writes }).then((reply) => {
+            return nativeBounded("set", { set: String(mine[0].data.set || type.key), writes, follow: true }).then((reply) => {
                 if (reply.status !== "ok")
                     log.core.info("career.looks.set: " + reply.status + (reply.reason ? " (" + reply.reason + ")" : "") + ", stock cars");
                 return reply.status === "ok";
@@ -507,18 +510,36 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     let createdFailure = null;
     let createdWaiters = [];
 
+    const BEGIN_TRIES = 3;
+    const BEGIN_RETRY_MS = 600;
+
+    function bridgeAddress() {
+        const m = bridge ? /^https?:\/\/([^/]+)\//.exec(bridge) : null;
+        return m ? m[1] : "127.0.0.1";
+    }
+
     function beginCreate(type, team) {
         const id = type && !type.stock ? type.id : "stock";
         if (!bridge)
             return Promise.reject(new Error("the launcher's career bridge is not available, so the new career could not be tracked across the view switch"));
         const body = JSON.stringify({ career: id, team: team === undefined || team === null ? null : Number(team), slot: null, stage: "created" });
-        return http.request("POST", bridge + "/pending", body, LOOKUP_TIMEOUT_MS).then((reply) => {
-            if (reply.status !== 200)
-                throw new Error("the launcher's career bridge refused the new career (" + reply.status + ")");
-            return reply.json;
-        }, (err) => {
-            throw new Error("the launcher's career bridge did not answer: " + (err && err.message));
+        const attempt = (n) => http.request("POST", bridge + "/pending", body, LOOKUP_TIMEOUT_MS).then((reply) => {
+            if (reply.status === 200)
+                return reply.json;
+            throw Object.assign(new Error("status " + reply.status), { status: reply.status });
+        }).catch((err) => {
+            if (n < BEGIN_TRIES) {
+                log.core.warn("career bridge /pending try " + n + " failed (" + (err && err.message) + "), trying again");
+                return pause(BEGIN_RETRY_MS).then(() => attempt(n + 1));
+            }
+            const status = err && err.status !== undefined ? err.status : null;
+            const unreachable = status === null || status === 0 || status === 404;
+            log.core.error("career bridge /pending failed after " + n + " tries (" + (err && err.message) + ") at " + bridgeAddress());
+            throw new Error(unreachable
+                ? "the launcher's career bridge did not answer at " + bridgeAddress() + " (" + (status === null ? (err && err.message) : status) + "). Keep Swofty Launcher open, start the game from its Play button and try again; a game started from Steam or Epic directly cannot make a season career"
+                : "the launcher's career bridge refused the new career (" + status + ")");
         });
+        return attempt(1);
     }
 
     function created() {
@@ -826,7 +847,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             chain = chain.then((M) => {
                 overlay(show, { step: s[0] });
                 log.core.info("career start: " + s[0]);
-                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: stages[i] }).then(() => s[1](M)).then(() => M, (e) => {
+                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: stages[i], since: typeof o.since === "number" ? o.since : null }).then(() => s[1](M)).then(() => M, (e) => {
                     failedAt = i;
                     throw e;
                 });

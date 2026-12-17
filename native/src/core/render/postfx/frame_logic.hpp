@@ -118,6 +118,24 @@ inline PictureWait picture_wait(bool step_open, bool latch, bool game_frames)
     return {step_open || latch, latch || (step_open && !game_frames)};
 }
 
+// Candidate HUD-less image inside one ExecuteCommandLists call. The picture and
+// the HUD must use the same back buffer and image with no intervening use of either.
+struct SubmittedPicture {
+    const void *back = nullptr, *hudless = nullptr;
+    unsigned frame = 0;
+
+    bool matches(const void *buffer, const void *image, unsigned now) const
+    {
+        return hudless && back == buffer && hudless == image && frame == now;
+    }
+
+    void invalidate(const void *buffer, const void *first_image, const void *last_image, bool ambiguous)
+    {
+        if (hudless && (back == buffer || hudless == first_image || hudless == last_image || ambiguous))
+            *this = {};
+    }
+};
+
 // Where one back buffer's passes go in a frame. It is fresh from the barrier that makes it a render target until
 // the passes are placed on it. A picture's list can end inside the HUD-less step; the list that closes the step
 // then sometimes draws the rest of the picture into the back buffer, over anything placed after the picture's list.

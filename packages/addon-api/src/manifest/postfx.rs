@@ -29,6 +29,9 @@ pub struct PostFx {
     /// Request projection coefficients for the scene depth texture.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub depth_projection: bool,
+    /// Read GPU spray exposure for the current onboard view.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spray_exposure: bool,
     /// The function the pass runs: a `float4 name(float2 uv, uint2 pixel)`, or with `raw` the
     /// compute entry point. Defaults to `effect`, or `main` with `raw`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

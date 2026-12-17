@@ -46,3 +46,26 @@ test("a game path that is not a plain game image path is refused and changes not
         assert.strictEqual(images.set("team.3.logo", bad, "seasons", true), null, bad);
     assert.strictEqual(TeamLogoConfig.getIconURLForFTeam(3), "TeamLogos/Standard/Stock3");
 });
+
+test("an inbox team icon follows the active season and other textures keep their source", () => {
+    const images = load();
+    const TeamLogoConfig = teams();
+    class Texture {
+        render(props) { return props.src; }
+    }
+    images.installInboxTeamLogos({ Texture }, images.installTeams(TeamLogoConfig));
+
+    const item = new Texture();
+    const stock = "TeamLogos/Standard/Stock8";
+    const props = { rootClassName: "InboxItem_texture", src: stock };
+    assert.strictEqual(item.render(props), stock);
+
+    const season = images.set("team.8.logo", "coui://season/alphatauri.png", "season");
+    assert.strictEqual(item.render(props), "'coui://season/alphatauri.png'");
+    assert.strictEqual(props.src, stock);
+    assert.strictEqual(item.render({ ...props, src: "Inbox/Staff" }), "Inbox/Staff");
+    assert.strictEqual(item.render({ ...props, rootClassName: "TeamSelection_logo" }), stock);
+
+    season.remove();
+    assert.strictEqual(item.render(props), stock);
+});

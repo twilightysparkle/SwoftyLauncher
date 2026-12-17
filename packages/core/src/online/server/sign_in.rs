@@ -653,6 +653,11 @@ fn set_avatar_at(
 /// End the session on the server and locally.
 pub fn sign_out(data_dir: &Path, session: &Session) {
     forget(data_dir);
+    end_on_server(session);
+}
+
+/// End the session on the server only, for one a newer sign-in already replaced on disk.
+pub fn end_on_server(session: &Session) {
     let url = format!("{}/v1/auth/launcher/logout", base_url());
     let _ = ureq::post(&url)
         .header("Authorization", &format!("Bearer {}", session.token))

@@ -40,4 +40,10 @@ Each write sets `property` of the game's objects of `class` to `asset`.
 | `exact` | optional | `true` writes only objects of exactly this class, not its subclasses. Default `false` |
 | `class_asset` | optional | A `/Game/` path of the class's own asset, when the class is found by it |
 
+An object property (such as `CarActor.CarDataAsset`) is never written on an object the engine's garbage collector does not scan, such as the native class default `Default__CarActor`: the pointer would keep nothing alive and dangle. The game loads `CarDataAssetObject` itself whenever `CarDataAsset` is empty, so setting the soft path is enough.
+
+A write whose asset is a team materials data asset (such as `BP_CarMaterialController_C.TeamMaterialData`) is not written as a pointer. The holders keep their stock data asset, and its `TeamsToMaterialsMap` gets the soft paths of the addon's asset for the teams that asset lists. Every car reads its materials from there, also after a career load. `"map_redirect": false` in the set writes the pointers instead.
+
+On a game build where Swofty Std can hook the car setup (Steam 1.11.0), car writes are not written into class defaults at all. A `CarActor` write of `CarDataAssetObject` or `CarDataAsset` makes each car's setup load the record's car data asset in place of its own; if that asset does not load as a `CarDataAsset`, the car loads its stock one. An object pointer write on a component class that is not redirected, such as `BP_CarMaterialController_C.TeamMaterialData` with `"map_redirect": false`, is written into each new car's own component right after its setup. `"setup_relay": false` and `"setup_materials": false` in the set write the class defaults instead.
+
 An addon that ships a `car.look` record lists `"native": ["career.looks"]` in its `swofty.json`. Without it the build warns and the looks don't apply.

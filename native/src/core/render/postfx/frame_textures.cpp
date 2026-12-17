@@ -126,6 +126,7 @@ void FrameTextures::build_mips(ID3D12GraphicsCommandList *l, ID3D12Resource *r, 
             else
                 pipeline.gpu.srv(nullptr, f, cpu_at(heap, at + i));
         pipeline.gpu.data_srv(nullptr, 0, 0, cpu_at(heap, at + DATA_AT));
+        pipeline.gpu.data_srv(nullptr, 0, 0, cpu_at(heap, at + SPRAY_EXPOSURE_AT));
         pipeline.gpu.uav(r, f, cpu_at(heap, at + TABLE - 1), level);
         postfx::Size to = postfx::mip_size(w, h, level);
         transition_level(l, r, level, HOME, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

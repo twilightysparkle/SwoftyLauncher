@@ -3,13 +3,14 @@ use gpui_kit::*;
 use swofty_core::online::server::api::{Api, ApiError};
 use swofty_core::online::server::sign_in::Session;
 use swofty_core::online::server::support::{
-    BIO_MAX, Claimed, Kind, Me, Preview, Subscription as Plan, Supporter, dollars_to_cents,
+    BIO_MAX, Claimed, Kind, Me, Preview, Subscription as Plan, Supporter, dollars_to_cents, tier_name,
 };
-use swofty_i18n::tr;
+use swofty_i18n::{tr, trf};
 
 use crate::features::time_trial::Load;
 use crate::shell::Shell;
 use crate::shell::host::{Host, Hosted};
+use crate::shell::notices::Notification;
 
 pub(super) struct Inputs {
     pub bio: Entity<InputState>,
@@ -23,6 +24,8 @@ pub(crate) struct StorePage {
     pub supporters: Load<Vec<Supporter>>,
     pub previews: Vec<Preview>,
     pub me: Load<Me>,
+    /// The session `me` belongs to, so a switch to another account fetches it again.
+    me_for: Option<String>,
     pub(super) inputs: Option<Inputs>,
     pub bio_synced: bool,
     pub mode: String,
@@ -41,6 +44,7 @@ impl Default for StorePage {
             supporters: Load::Idle,
             previews: Vec::new(),
             me: Load::Idle,
+            me_for: None,
             inputs: None,
             bio_synced: false,
             mode: "discord".to_owned(),
@@ -67,12 +71,18 @@ impl StoreNeeds<'_> {
     fn signed_in(&self) -> bool {
         self.session.is_some()
     }
+
+    fn who(&self) -> Option<&str> {
+        self.session.map(|s| s.token.as_str())
+    }
 }
 
 /// What the shell follows when the store page loads.
 pub(crate) enum StoreChange {
     /// The supporters' avatars and the previews' pictures to fetch.
     Images(Vec<String>),
+    /// An email account paid for this tier, which waits for a Discord sign-in.
+    Waiting(String),
 }
 
 impl Hosted for StorePage {
@@ -137,7 +147,7 @@ impl StorePage {
     /// Fetches the signed-in user's support once per sign-in, which decides their ads.
     pub(crate) fn sync<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
         let (page, needs) = host.split();
-        if page.follow_sign_in(needs.signed_in()) {
+        if page.follow_sign_in(needs.who()) {
             Self::fetch_me(host, cx);
         }
     }
@@ -155,6 +165,13 @@ impl StorePage {
                 let (page, needs) = host.split();
                 if needs.signed_in() {
                     page.me = load(me);
+                }
+                let waiting = match &page.me {
+                    Load::Ready(me) if me.discord_needed => me.waiting.clone(),
+                    _ => None,
+                };
+                if let Some(tier) = waiting {
+                    host.changed(StoreChange::Waiting(tier), cx);
                 }
                 cx.notify();
             })
@@ -312,12 +329,17 @@ impl StorePage {
             || (signed_in && matches!(self.me, Load::Idle | Load::Failed(_)))
     }
 
-    /// Forgets the support status of someone who signed out. True when a signed-in user's status
-    /// still has to be fetched.
-    fn follow_sign_in(&mut self, signed_in: bool) -> bool {
-        if !signed_in {
+    /// Forgets the support status of someone who signed out or switched accounts. True when the
+    /// signed-in user's status still has to be fetched.
+    fn follow_sign_in(&mut self, who: Option<&str>) -> bool {
+        let Some(who) = who else {
             self.me = Load::Idle;
+            self.me_for = None;
             return false;
+        };
+        if self.me_for.as_deref() != Some(who) {
+            self.me_for = Some(who.to_owned());
+            self.me = Load::Idle;
         }
         matches!(self.me, Load::Idle | Load::Failed(_))
     }
@@ -415,6 +437,21 @@ impl Host<StorePage> for Shell {
             StoreChange::Images(images) => {
                 crate::features::multiplayer::Multiplayer::load_faces(self, images, cx)
             }
+            StoreChange::Waiting(tier) => {
+                let shell = cx.entity().downgrade();
+                let note = Notification::warning(trf!(
+                    "You paid for {tier} with this email account. Supporter perks are Discord roles: log in with Discord on the Donate page and your payment moves there.",
+                    tier = tier_name(&tier)
+                ))
+                .title(tr("Your Supporter perks are waiting"))
+                .autohide(false)
+                .action(tr("Open Donate"), move |_, cx| {
+                    shell
+                        .update(cx, |s, cx| s.open_page(crate::shell::Page::Store, cx))
+                        .ok();
+                });
+                self.account.toasts.push(note);
+            }
         }
     }
 }
@@ -503,13 +540,24 @@ mod tests {
     #[test]
     fn signing_out_forgets_the_status_and_signing_in_fetches_it_once() {
         let mut page = StorePage::default();
-        assert!(page.follow_sign_in(true));
+        assert!(page.follow_sign_in(Some("a")));
         page.me = Load::Loading;
-        assert!(!page.follow_sign_in(true));
-        assert!(!page.follow_sign_in(false));
+        assert!(!page.follow_sign_in(Some("a")));
+        assert!(!page.follow_sign_in(None));
         assert!(matches!(page.me, Load::Idle));
         page.me = Load::Failed("down".to_owned());
-        assert!(page.follow_sign_in(true));
+        assert!(page.follow_sign_in(Some("a")));
+    }
+
+    #[test]
+    fn switching_accounts_fetches_the_new_accounts_status() {
+        let mut page = StorePage::default();
+        assert!(page.follow_sign_in(Some("mail")));
+        page.me = Load::Loading;
+        assert!(page.follow_sign_in(Some("discord")));
+        assert!(matches!(page.me, Load::Idle));
+        page.me = Load::Loading;
+        assert!(!page.follow_sign_in(Some("discord")));
     }
 
     #[test]

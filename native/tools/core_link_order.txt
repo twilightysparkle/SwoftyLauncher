@@ -285,3 +285,4 @@ src/core/capacity/vehicle_table.cpp
 src/core/guards/cars/tow_pass.cpp
 src/core/capacity/plans_vehicle_system.cpp
 src/core/hooks/pit_hold.cpp
+src/core/guards/tracks/season_track_guard.cpp

@@ -1,0 +1,100 @@
+#pragma once
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+
+// The crash context: when the game takes an access violation (or another hard fault), the core writes a compact text
+// record in the game's Saved/Swofty (crash-context.log, which Send Logs picks up with the other logs): the exception,
+// the faulting module+offset, the return addresses on the stack as module+offset, the registers, and what the core knew
+// of the session (build, a hash of arm.json, game day, engine ticks, bridge requests), so triage can symbolize a
+// report without the minidump. It only observes: the exception filter always continues the search, so the game's own
+// crash report still runs. Everything the filter touches is preallocated; nothing in it allocates or takes a lock.
+// This file is the portable half (the record, its text, the throttle and the guard table); crash_win.cpp is the
+// Windows filter.
+namespace f1m::crash {
+
+inline constexpr size_t MAX_FRAMES = 24;
+inline constexpr size_t MODULE_NAME = 32;
+inline constexpr size_t TEXT_CAP = 6144;
+inline constexpr size_t MAX_RECORDS = 4;
+inline constexpr size_t GUARD_SLOTS = 16;
+inline constexpr size_t PEEK_BYTES = 32;
+
+// Windows only (crash_win.cpp): a file the exception handler writes a byte to when it admits a hard fault.
+void arm_fault_flag(const wchar_t *path);
+void disarm_fault_flag(const wchar_t *path);
+
+struct Place {
+    uint64_t address = 0;
+    uint64_t base = 0;
+    char module[MODULE_NAME] = {};
+};
+
+struct Fault {
+    uint32_t code = 0;
+    uint32_t thread = 0;
+    // 0 read, 1 write, 8 execute; -1 when the exception carries no access.
+    int access = -1;
+    uint64_t target = 0;
+    uint64_t regs[16] = {};
+    // What the registers that point at readable memory point at, PEEK_BYTES of it each (peek_len[i] bytes, 0 when the
+    // register is not a readable pointer): the allocator's free-list head or the block a bad copy started from tells
+    // what overwrote it.
+    uint8_t peek[16][PEEK_BYTES] = {};
+    uint8_t peek_len[16] = {};
+    Place rip;
+    Place frames[MAX_FRAMES];
+    size_t frame_count = 0;
+};
+
+// The register order of Fault::regs.
+inline constexpr const char *REGISTER_NAMES[16] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
+                                                   "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
+
+struct Context {
+    char build[48] = "unknown";
+    char exe_sha[17] = {};
+    char arm_hash[17] = {};
+    char caps[160] = {};
+    char slots[96] = {};
+    std::atomic<int32_t> day{-1};
+    std::atomic<uint64_t> ticks{0};
+    std::atomic<uint64_t> bridge_requests{0};
+    std::atomic<uint64_t> guarded_faults{0};
+    uint64_t start_ms = 0;
+};
+
+Context &context();
+
+void set_text(char *to, size_t cap, const char *from);
+
+// Whether to write the record for this fault, with its place in the file: not for a fault inside one of the core's own
+// guarded reads and writes (the core probes memory on purpose; those are counted), not twice for the same fault, and
+// at most MAX_RECORDS per run. `seq` is the record's number from 1.
+bool admit(const Fault &fault, bool guarded, size_t *seq);
+void reset();
+
+// The record as text; returns the length (without a terminator), cut at `cap` - 1.
+size_t format(const Fault &fault, const Context &context, size_t seq, uint64_t now_ms, char *out, size_t cap);
+
+// A candidate return address: the bytes before it end a call instruction (E8 rel32, FF /2 in its encodings). `read`
+// returns whether the byte at the address could be read.
+bool after_call(uint64_t address, bool (*read)(uint64_t at, uint8_t *byte, void *user), void *user);
+
+// The core's own guarded regions (win.cpp's reads, writes and calls under SEH): a thread inside one is expected to
+// fault. A table of thread ids so the filter can look without a lock.
+void guard_enter(uint32_t thread);
+void guard_exit(uint32_t thread);
+bool guarded(uint32_t thread);
+
+#if defined(_WIN32)
+// Opens `file` (the previous run's moves to `previous` first when given), writes its head, and puts the filter in
+// front of the process's exception handlers. False when the file did not open or the filter did not go in.
+bool install(const wchar_t *file, const wchar_t *previous);
+#endif
+
+inline void note_tick() { context().ticks.fetch_add(1, std::memory_order_relaxed); }
+inline void note_day(int32_t day) { context().day.store(day, std::memory_order_relaxed); }
+inline void note_bridge_request() { context().bridge_requests.fetch_add(1, std::memory_order_relaxed); }
+
+} // namespace f1m::crash

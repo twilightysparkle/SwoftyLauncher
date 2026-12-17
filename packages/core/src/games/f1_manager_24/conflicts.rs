@@ -1,0 +1,273 @@
+//! The standalone online mod that makes Swofty Std native's core turn every capability off, track and career crash
+//! protection included. The core looks for it by the same rules ([`find`]); the launcher says so before Play and can
+//! move it aside into the data folder's backups.
+
+use std::path::{Path, PathBuf};
+
+use super::play::INNER_EXE;
+use crate::{Result, io_err};
+
+pub const MOD_NAME: &str = "F1M24OnlineNative";
+/// Where the data folder keeps what was moved aside.
+pub const ASIDE: &str = "games/f1_manager_24/mod-backups";
+const UE4SS_FOLDERS: [&str; 2] = ["ue4ss/Mods", "Mods"];
+const UI_MODULES: &[u8] = b"project/mods/Multiplayer/";
+const PAK_TAIL: u64 = 8 << 20;
+
+/// An installed mod the core refuses to run next to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conflict {
+    pub name: String,
+    pub path: PathBuf,
+    pub folder: bool,
+}
+
+impl Conflict {
+    /// What it is, for the line: its folder or pak.
+    pub fn what(&self) -> String {
+        format!("{} ({})", self.name, self.path.display())
+    }
+}
+
+/// The line Play, the page and the summary show for `found`, which names each folder or pak.
+pub fn line(found: &[Conflict]) -> String {
+    format!(
+        "{} installed: SWOFTY crash protection and custom tracks are OFF while it is installed, so the game can crash \
+         at start with a career that races a track it has no data for. Move it aside to turn them back on",
+        found.iter().map(Conflict::what).collect::<Vec<_>>().join(" and ")
+    )
+}
+
+fn is_ours_or_stock(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.starts_with("global.")
+        || (n.starts_with("pakchunk") && n.contains("-windows."))
+        || n.starts_with("zzzz_swofty_")
+}
+
+fn pak_has_ui_modules(pak: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(pak) else {
+        return false;
+    };
+    let Ok(size) = f.metadata().map(|m| m.len()) else {
+        return false;
+    };
+    let take = size.min(PAK_TAIL);
+    let mut tail = Vec::new();
+    f.seek(SeekFrom::Start(size - take)).is_ok()
+        && f.take(take).read_to_end(&mut tail).is_ok()
+        && tail.windows(UI_MODULES.len()).any(|w| w == UI_MODULES)
+}
+
+/// Every conflict the core would find in the copy in `game_dir`: the mod's UE4SS folder next to the exe, and each pak of
+/// the game's `Content/Paks` (also `~mods` and `LogicMods`) that holds its UI modules, such as the community
+/// multiplayer mod's pak.
+pub fn find(game_dir: &Path) -> Vec<Conflict> {
+    let mut out = Vec::new();
+    let exe = game_dir.join(INNER_EXE);
+    let Some(exe_dir) = exe.parent() else {
+        return out;
+    };
+    for mods in UE4SS_FOLDERS {
+        let dir = exe_dir.join(mods).join(MOD_NAME);
+        if dir.is_dir() {
+            out.push(Conflict {
+                name: MOD_NAME.to_owned(),
+                path: dir,
+                folder: true,
+            });
+        }
+    }
+    let Some(paks) = exe_dir
+        .parent()
+        .and_then(Path::parent)
+        .map(|p| p.join("Content").join("Paks"))
+    else {
+        return out;
+    };
+    for dir in [paks.clone(), paks.join("~mods"), paks.join("LogicMods")] {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("pak"))
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| is_ours_or_stock(&n.to_string_lossy()))
+            })
+            .collect();
+        found.sort();
+        for pak in found.into_iter().filter(|p| pak_has_ui_modules(p)) {
+            out.push(Conflict {
+                name: pak
+                    .file_name()
+                    .map_or_else(|| MOD_NAME.to_owned(), |n| n.to_string_lossy().into_owned()),
+                path: pak,
+                folder: false,
+            });
+        }
+    }
+    out
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    std::fs::create_dir_all(to).map_err(io_err(to))?;
+    for e in std::fs::read_dir(from).map_err(io_err(from))?.flatten() {
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        if src.is_dir() {
+            copy_tree(&src, &dst)?;
+        } else {
+            std::fs::copy(&src, &dst).map_err(io_err(&dst))?;
+        }
+    }
+    Ok(())
+}
+
+/// Moves the conflicting mod into the data folder `root`'s backups, to `<time>/<name>`, with a note of where it came
+/// from so [`put_back`] can return it. The copy is made whole before the original goes. Gives the backup's path.
+pub fn move_aside(root: &Path, conflict: &Conflict) -> Result<PathBuf> {
+    let stamp = crate::games::f1_25::saves::backup::stamp(crate::time::now_secs());
+    let mut dir = root.join(ASIDE).join(&stamp);
+    let mut n = 1;
+    while dir.exists() {
+        n += 1;
+        dir = root.join(ASIDE).join(format!("{stamp}-{n}"));
+    }
+    let name = conflict
+        .path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_default();
+    let to = dir.join(&name);
+    std::fs::create_dir_all(&dir).map_err(io_err(&dir))?;
+    if conflict.folder {
+        copy_tree(&conflict.path, &to)?;
+        std::fs::remove_dir_all(&conflict.path).map_err(io_err(&conflict.path))?;
+    } else {
+        std::fs::copy(&conflict.path, &to).map_err(io_err(&to))?;
+        std::fs::remove_file(&conflict.path).map_err(io_err(&conflict.path))?;
+    }
+    let from = dir.join("from.txt");
+    std::fs::write(&from, conflict.path.to_string_lossy().as_bytes()).map_err(io_err(&from))?;
+    Ok(to)
+}
+
+/// The mods moved aside that can still be put back, newest first: where each is now and where it came from.
+pub fn asides(root: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root.join(ASIDE))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("from.txt").is_file())
+        .collect();
+    dirs.sort();
+    dirs.reverse();
+    dirs.into_iter()
+        .filter_map(|d| {
+            let from = PathBuf::from(std::fs::read_to_string(d.join("from.txt")).ok()?);
+            let kept = d.join(from.file_name()?);
+            kept.exists().then_some((kept, from))
+        })
+        .collect()
+}
+
+/// Puts a mod moved aside back where it came from, unless something is there now.
+pub fn put_back(kept: &Path, from: &Path) -> Result<()> {
+    if from.exists() {
+        return Err(crate::Error::Other(format!(
+            "{} is there already; nothing is overwritten",
+            from.display()
+        )));
+    }
+    if let Some(parent) = from.parent() {
+        std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+    }
+    if kept.is_dir() {
+        copy_tree(kept, from)?;
+        std::fs::remove_dir_all(kept).map_err(io_err(kept))?;
+    } else {
+        std::fs::copy(kept, from).map_err(io_err(from))?;
+        std::fs::remove_file(kept).map_err(io_err(kept))?;
+    }
+    if let Some(dir) = kept.parent() {
+        std::fs::remove_file(dir.join("from.txt")).ok();
+        std::fs::remove_dir(dir).ok();
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(tag: &str) -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("swofty-f1m-conflicts-{tag}-{}-{n}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn game(dir: &Path) -> PathBuf {
+        let game = dir.join("game");
+        std::fs::create_dir_all(game.join(INNER_EXE).parent().unwrap()).unwrap();
+        std::fs::create_dir_all(game.join("F1Manager24/Content/Paks")).unwrap();
+        game
+    }
+
+    #[test]
+    fn a_clean_copy_has_no_conflict() {
+        let dir = temp("t");
+        let game = game(&dir);
+        std::fs::write(game.join("F1Manager24/Content/Paks/pakchunk0-Windows.pak"), b"x").unwrap();
+        assert!(find(&game).is_empty());
+    }
+
+    #[test]
+    fn the_ue4ss_folder_and_a_pak_with_the_ui_modules_are_conflicts() {
+        let dir = temp("t");
+        let game = game(&dir);
+        let pak = game.join("F1Manager24/Content/Paks/f1mp_P.pak");
+        std::fs::write(&pak, b"..project/mods/Multiplayer/main.js..").unwrap();
+        let found = find(&game);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].path.clone(), found[0].folder), (pak.clone(), false));
+        let mods = game.join("F1Manager24/Binaries/Win64/ue4ss/Mods").join(MOD_NAME);
+        std::fs::create_dir_all(&mods).unwrap();
+        let found = find(&game);
+        assert_eq!(found.len(), 2, "the folder and the pak, each named");
+        assert_eq!((found[0].path.clone(), found[0].folder), (mods, true));
+        let text = line(&found);
+        assert!(
+            text.contains(MOD_NAME) && text.contains("f1mp_P.pak") && text.contains("custom tracks are OFF")
+        );
+    }
+
+    #[test]
+    fn moving_it_aside_keeps_a_whole_copy_and_put_back_returns_it_and_never_overwrites() {
+        let dir = temp("t");
+        let game = game(&dir);
+        let mods = game.join("F1Manager24/Binaries/Win64/ue4ss/Mods").join(MOD_NAME);
+        std::fs::create_dir_all(mods.join("scripts")).unwrap();
+        std::fs::write(mods.join("scripts/main.lua"), b"lua").unwrap();
+        let root = dir.join("data");
+        let kept = move_aside(&root, &find(&game)[0]).unwrap();
+        assert!(!mods.exists());
+        assert_eq!(std::fs::read(kept.join("scripts/main.lua")).unwrap(), b"lua");
+        assert!(find(&game).is_empty());
+        let listed = asides(&root);
+        assert_eq!(listed, vec![(kept.clone(), mods.clone())]);
+        std::fs::create_dir_all(&mods).unwrap();
+        assert!(put_back(&kept, &mods).is_err());
+        std::fs::remove_dir_all(&mods).unwrap();
+        put_back(&kept, &mods).unwrap();
+        assert_eq!(std::fs::read(mods.join("scripts/main.lua")).unwrap(), b"lua");
+        assert!(asides(&root).is_empty());
+    }
+}

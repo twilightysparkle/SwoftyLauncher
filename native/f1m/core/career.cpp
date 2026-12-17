@@ -31,9 +31,10 @@ Status export_career(Platform &p, const CareerSites &s, uintptr_t handler, std::
     bool ran = p.call(s.export_image, dbm, reinterpret_cast<uintptr_t>(&out), 0, &ret);
     ByteArray arr{};
     Status st = Status::good();
+    bool owned = false;
     if (!ran)
         st = Status::failed("the game's export faulted");
-    else if (!out || !p.read(out, &arr, sizeof arr))
+    else if (!out || !(owned = p.read(out, &arr, sizeof arr)))
         st = Status::failed("the game's export gave no image");
     else if (arr.num <= 0 || !arr.data || static_cast<size_t>(arr.num) > career::MAX_IMAGE)
         st = Status::failed("the game's export gave an image of " + std::to_string(arr.num) + " bytes");
@@ -43,6 +44,12 @@ Status export_career(Platform &p, const CareerSites &s, uintptr_t handler, std::
             bytes->clear();
             st = Status::failed("the game's export image does not read");
         }
+    }
+    if (owned && s.free) {
+        uintptr_t freed = 0;
+        if (arr.data)
+            p.call(s.free, reinterpret_cast<uintptr_t>(arr.data), 0, 0, &freed);
+        p.call(s.free, out, 0, 0, &freed);
     }
     p.unlock(handler + career::HANDLER_LOCK);
     return st;

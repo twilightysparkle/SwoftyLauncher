@@ -29,6 +29,122 @@ pub struct Pending {
     pub since: Option<i64>,
 }
 
+pub const PENDING_FILE: &str = "games/f1_manager_24/career-pending.json";
+
+const SETTLE_STAGES: &[&str] = &["born-quit", "born-start", "quit", "start"];
+pub const SETTLE_WITHIN_SECS: i64 = 6 * 3600;
+const SETTLE_SLACK_SECS: i64 = 900;
+const PLAYED_AFTER_SECS: i64 = 120;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Kept {
+    pub written: i64,
+    pub pending: Pending,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    pub career: String,
+    pub slot: String,
+    pub since: i64,
+}
+
+pub fn settle_plan(kept: &Kept, now: i64) -> Option<Plan> {
+    let p = &kept.pending;
+    let stage = p.stage.as_deref()?;
+    if !SETTLE_STAGES.contains(&stage) || now - kept.written > SETTLE_WITHIN_SECS {
+        return None;
+    }
+    let slot = match p.slot.as_ref()? {
+        Value::String(s) if !s.is_empty() => s.clone(),
+        Value::Number(n) => format!("save{n}"),
+        _ => return None,
+    };
+    Some(Plan {
+        career: p.career.clone().filter(|c| !c.is_empty())?,
+        slot,
+        since: p.since.unwrap_or(kept.written - SETTLE_SLACK_SECS),
+    })
+}
+
+fn pending_file(root: &Path) -> PathBuf {
+    root.join(PENDING_FILE)
+}
+
+pub fn kept(root: &Path) -> Option<Kept> {
+    crate::read_json(&pending_file(root)).ok()
+}
+
+fn keep(root: &Path, pending: &Pending) {
+    let file = pending_file(root);
+    if pending.career.is_none() || pending.stage.is_none() {
+        std::fs::remove_file(&file).ok();
+        return;
+    }
+    let mut pending = pending.clone();
+    if pending.since.is_none() {
+        pending.since = kept(root)
+            .filter(|k| k.pending.career == pending.career)
+            .and_then(|k| k.pending.since);
+    }
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).ok();
+    }
+    crate::write_json(
+        &file,
+        &Kept {
+            written: crate::time::now_secs(),
+            pending,
+        },
+    )
+    .ok();
+}
+
+/// Finishes a season start the game left half done when it closed: the stock save it made is rewritten into the season
+/// it was asked for, so Continue and Load Career open the season. Gives a line for what it did.
+pub fn settle(root: &Path) -> Vec<String> {
+    settle_with(&Career::new(root))
+}
+
+pub fn settle_with(career: &Career) -> Vec<String> {
+    let root = career.root.as_path();
+    let Some(kept) = kept(root) else {
+        return Vec::new();
+    };
+    let file = pending_file(root);
+    let Some(plan) = settle_plan(&kept, crate::time::now_secs()) else {
+        std::fs::remove_file(&file).ok();
+        return Vec::new();
+    };
+    let slot = Value::String(plan.slot.clone());
+    let played = career
+        .slot(Some(&slot))
+        .is_ok_and(|path| mtime_of(&path) > kept.written + PLAYED_AFTER_SECS);
+    if played {
+        std::fs::remove_file(&file).ok();
+        return vec![format!(
+            "the game closed before {} was applied to {}, but that save changed after the start, so it was left as it is",
+            plan.career, plan.slot
+        )];
+    }
+    let result = career.start_picked(&plan.career, Some(&slot), Some(plan.since));
+    std::fs::remove_file(&file).ok();
+    vec![match result {
+        Ok((picked, started)) => format!(
+            "the game closed before {} was applied to {}: the launcher applied the {} season to it",
+            plan.career, picked.slot, started.year
+        ),
+        Err(Refused::Stale(p)) => format!(
+            "the game closed before {} was applied to {}, which is older than that start, so it was left as it is",
+            plan.career, p.slot
+        ),
+        Err(Refused::Failed(_, e)) => format!(
+            "the game closed before {} was applied to {} and the launcher could not apply it: {e}",
+            plan.career, plan.slot
+        ),
+    }]
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Place {
     pub saves: Option<PathBuf>,
@@ -204,6 +320,7 @@ impl Career {
             ("pending", "POST") => match serde_json::from_slice::<Pending>(body) {
                 Ok(p) => {
                     *self.pending.lock().unwrap_or_else(PoisonError::into_inner) = p.clone();
+                    keep(&self.root, &p);
                     (200, json!(p))
                 }
                 Err(_) => failure(
@@ -294,7 +411,7 @@ impl Career {
                 json!({
                     "ok": true, "career": s.career, "slot": picked.slot, "mtime": picked.mtime,
                     "picked": ask.slot.as_ref().is_none_or(Value::is_null),
-                    "year": s.year, "day": s.day, "races": s.races,
+                    "year": s.year, "day": s.day, "races": s.races, "repairs": s.repairs,
                 }),
             ),
             Err(Refused::Stale(picked)) => failure_with(

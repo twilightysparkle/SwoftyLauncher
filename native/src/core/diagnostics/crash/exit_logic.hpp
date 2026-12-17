@@ -5,9 +5,11 @@
 
 // Pure logic of the exit hooks' crash report (capture.cpp on_exit). An exit with a non-zero code gets a report unless
 // the game was asked to close: its window got WM_CLOSE or WM_ENDSESSION shortly before (the launcher's Stop or its
-// restart of the game, the window's close button, a settings restart), or the launcher asked the session to stop
-// after the game started. F1 25 answers WM_CLOSE with TerminateProcess(1). An exit soon after a fatal-class
-// exception gets a report whatever asked for it. No Windows calls, so the unit test runs on the host.
+// restart of the game, the window's close button, a settings restart), its root flow state exited (its own quit, from
+// its menu; crash.cpp crash_flow), or the launcher asked the session to stop after the game started. F1 25 answers WM_CLOSE with TerminateProcess(1). An exit soon after a fatal-class
+// exception gets a report, unless that exception came after the window was asked to close: F1 25's exit path can fault
+// in its own static destructors (Steam F1_25.exe+0x53804e8, EA +0x54878b8) and then end with TerminateProcess(0), and
+// that is still the close the player asked for. No Windows calls, so the unit test runs on the host.
 
 namespace exit_logic {
 
@@ -25,14 +27,20 @@ struct Exit {
     // GetTickCount64 when the game's window was last asked to close; 0 when it never was.
     uint64_t close_ms;
     bool stop_requested;
+    // GetTickCount64 of the last fatal-class exception; 0 when there was none.
+    uint64_t fatal_ms = 0;
 };
 
 inline bool window_closing(const Exit &e) { return e.close_ms && e.close_ms <= e.now_ms && e.now_ms - e.close_ms < CLOSE_MS; }
 
+// Whether the last fatal-class exception came while the game was closing: on or after the close its window was asked
+// for, inside the close window.
+inline bool fatal_while_closing(const Exit &e) { return window_closing(e) && e.fatal_ms && e.fatal_ms >= e.close_ms; }
+
 inline Verdict verdict(const Exit &e)
 {
     if (e.after_fatal)
-        return Verdict::Crash;
+        return fatal_while_closing(e) ? Verdict::Close : Verdict::Crash;
     if (!e.code)
         return Verdict::Clean;
     return e.stop_requested || window_closing(e) ? Verdict::Close : Verdict::Crash;

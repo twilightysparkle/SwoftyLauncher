@@ -1,0 +1,293 @@
+// track.guard on the Windows exception system (native/f1m/core/guard_veh.hpp, the code win.cpp runs): a load through a
+// null base register at a guarded instruction is answered by the stand-in entry and runs on; the same fault at an
+// instruction that is not guarded, or through a register that is not null, reaches the program's own handler.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <cstdio>
+
+#include "guard_veh.hpp"
+
+extern "C" {
+uint32_t guarded_load(void);
+uint32_t unguarded_load(void);
+uint32_t bad_base_load(void);
+void guarded_site(void);
+uint32_t heap_pop_rax(uint64_t *list);
+uint32_t heap_pop_rsi(uint64_t *list);
+uint32_t heap_owner(uint64_t ptr);
+uint32_t sql_load(uint64_t *holder);
+uint32_t learn_load(uint64_t base);
+uint32_t heap_free_fast(uint64_t a, uint64_t ptr);
+uint32_t heap_free_slow(uint64_t a, uint64_t ptr);
+void heap_free_fast_site(void);
+void heap_free_slow_site(void);
+void sql_site(void);
+void heap_pop_rax_site(void);
+void heap_pop_rsi_site(void);
+void heap_owner_site(void);
+}
+
+__asm__(".text\n"
+        ".globl guarded_load\n"
+        "guarded_load:\n"
+        "  push %r13\n"
+        "  xor %r13d, %r13d\n"
+        ".globl guarded_site\n"
+        "guarded_site:\n"
+        "  movzbl 0x110(%r13), %eax\n"
+        "  pop %r13\n"
+        "  ret\n"
+        ".globl unguarded_load\n"
+        "unguarded_load:\n"
+        "  push %r13\n"
+        "  xor %r13d, %r13d\n"
+        "  movzbl 0x110(%r13), %eax\n"
+        "  pop %r13\n"
+        "  ret\n"
+        ".globl bad_base_load\n"
+        "bad_base_load:\n"
+        "  push %r13\n"
+        "  mov $8, %r13d\n"
+        ".globl bad_base_site\n"
+        "bad_base_site:\n"
+        "  movzbl 0x110(%r13), %eax\n"
+        "  pop %r13\n"
+        "  ret\n"
+        ".globl heap_pop_rax\n"
+        "heap_pop_rax:\n"
+        "  mov %rcx, %rdx\n"
+        "  mov (%rdx), %rax\n"
+        "  test %rax, %rax\n"
+        "  je 1f\n"
+        "  decl 8(%rdx)\n"
+        ".globl heap_pop_rax_site\n"
+        "heap_pop_rax_site:\n"
+        "  mov (%rax), %rcx\n"
+        "  mov %rcx, (%rdx)\n"
+        "  mov $1, %eax\n"
+        "  ret\n"
+        "1:\n"
+        "  mov $2, %eax\n"
+        "  ret\n"
+        ".globl heap_pop_rsi\n"
+        "heap_pop_rsi:\n"
+        "  push %rsi\n"
+        "  mov (%rcx), %rsi\n"
+        "  test %rsi, %rsi\n"
+        "  .byte 0x0f, 0x84\n"
+        "  .long 2f - . - 4\n"
+        "  decl 8(%rcx)\n"
+        ".globl heap_pop_rsi_site\n"
+        "heap_pop_rsi_site:\n"
+        "  mov (%rsi), %rax\n"
+        "  mov %rax, (%rcx)\n"
+        "  pop %rsi\n"
+        "  mov $1, %eax\n"
+        "  ret\n"
+        "2:\n"
+        "  pop %rsi\n"
+        "  mov $2, %eax\n"
+        "  ret\n"
+        ".globl heap_free_fast\n"
+        "heap_free_fast:\n"
+        "  mov %rbx, 8(%rsp)\n"
+        "  push %rdi\n"
+        "  sub $0x20, %rsp\n"
+        "  mov %rdx, %rbx\n"
+        "  mov %rcx, %rdi\n"
+        "  mov %rbx, %rdx\n"
+        "  and $-65536, %rdx\n"
+        "  mov $7, %eax\n"
+        ".globl heap_free_fast_site\n"
+        "heap_free_fast_site:\n"
+        "  cmpb $0xe3, 3(%rdx)\n"
+        "  mov $1, %eax\n"
+        "  add $0x20, %rsp\n"
+        "  pop %rdi\n"
+        "  mov 8(%rsp), %rbx\n"
+        "  ret\n"
+        ".globl heap_free_slow\n"
+        "heap_free_slow:\n"
+        "  mov %rsp, %r11\n"
+        "  mov %rdx, 0x10(%r11)\n"
+        "  push %rbx\n"
+        "  push %rbp\n"
+        "  push %rsi\n"
+        "  push %rdi\n"
+        "  push %r12\n"
+        "  push %r14\n"
+        "  push %r15\n"
+        "  sub $0x60, %rsp\n"
+        "  mov %rdx, %rsi\n"
+        "  mov %rdx, %rbx\n"
+        "  and $-65536, %rbx\n"
+        "  mov $0x1111, %ebp\n"
+        "  mov $7, %eax\n"
+        ".globl heap_free_slow_site\n"
+        "heap_free_slow_site:\n"
+        "  movzbl 3(%rbx), %eax\n"
+        "  mov $1, %eax\n"
+        "  add $0x60, %rsp\n"
+        "  pop %r15\n"
+        "  pop %r14\n"
+        "  pop %r12\n"
+        "  pop %rdi\n"
+        "  pop %rsi\n"
+        "  pop %rbp\n"
+        "  pop %rbx\n"
+        "  ret\n"
+        ".globl learn_load\n"
+        "learn_load:\n"
+        "  push %rdi\n"
+        "  mov %rcx, %rdi\n"
+        "  movzbl -1(%rdi), %eax\n"
+        "  pop %rdi\n"
+        "  ret\n"
+        ".globl sql_load\n"
+        "sql_load:\n"
+        "  push %rdi\n"
+        "  mov %rcx, %rdi\n"
+        ".globl sql_site\n"
+        "sql_site:\n"
+        "  mov (%rdi), %rcx\n"
+        "  pop %rdi\n"
+        "  test %rcx, %rcx\n"
+        "  mov $1, %eax\n"
+        "  je 3f\n"
+        "  mov $2, %eax\n"
+        "3:\n"
+        "  ret\n"
+        ".globl heap_owner\n"
+        "heap_owner:\n"
+        "  mov %rcx, %rdx\n"
+        "  mov %rdx, %rax\n"
+        "  and $-65536, %rax\n"
+        ".globl heap_owner_site\n"
+        "heap_owner_site:\n"
+        "  cmpb $0xe3, 3(%rax)\n"
+        "  mov $1, %eax\n"
+        "  ret\n");
+
+extern "C" void bad_base_site(void);
+
+static int fails = 0;
+static int caught_count = 0;
+static uintptr_t caught_at = 0;
+
+static void check(bool ok, const char *what)
+{
+    std::printf("%s: %s\n", ok ? "ok  " : "FAIL", what);
+    if (!ok)
+        fails++;
+}
+
+static DWORD faults_at(uint64_t base, uint32_t *out)
+{
+    DWORD code = 0;
+    __try {
+        *out = learn_load(base);
+    } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return code;
+}
+
+static DWORD faults(uint32_t (*fn)(void), uint32_t *out)
+{
+    DWORD code = 0;
+    __try {
+        *out = fn();
+    } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return code;
+}
+
+int main()
+{
+    auto &st = f1m::guard::state();
+    st.standin[0x110] = 0x5a;
+    uint32_t got = 0;
+    check(faults(guarded_load, &got) == EXCEPTION_ACCESS_VIOLATION,
+          "before the guard is in, the null load is the game's own crash");
+    auto why = f1m::guard::add_site(reinterpret_cast<uintptr_t>(&guarded_site), [](uintptr_t at) {
+        caught_count++;
+        caught_at = at;
+    });
+    check(why.empty(), "a site goes in");
+    got = 0;
+    check(faults(guarded_load, &got) == 0 && got == 0x5a,
+          "a null base at the guarded instruction reads the stand-in entry and runs on");
+    check(caught_count == 1 && caught_at == reinterpret_cast<uintptr_t>(&guarded_site),
+          "the catch is reported with the site's address");
+    got = 0;
+    check(faults(guarded_load, &got) == 0 && got == 0x5a && caught_count == 2, "it answers every time");
+    check(faults(unguarded_load, &got) == EXCEPTION_ACCESS_VIOLATION, "the same fault at another instruction is not answered");
+    check(faults(bad_base_load, &got) == EXCEPTION_ACCESS_VIOLATION, "a base register that is not null is not answered");
+    check(caught_count == 2, "only the guarded fault was counted");
+    check(!f1m::guard::add_site(0, nullptr).empty(), "no site at address 0");
+    int heap_caught = 0;
+    static int *counter;
+    counter = &heap_caught;
+    auto on_heap = [](uintptr_t, int) { ++*counter; };
+    check(f1m::guard::add_heap_site(reinterpret_cast<uintptr_t>(&heap_pop_rax_site), SWOFTY_F1M_HEAP_POP_RAX, on_heap).empty() &&
+              f1m::guard::add_heap_site(reinterpret_cast<uintptr_t>(&heap_pop_rsi_site), SWOFTY_F1M_HEAP_POP_RSI, on_heap)
+                  .empty() &&
+              f1m::guard::add_heap_site(reinterpret_cast<uintptr_t>(&heap_owner_site), SWOFTY_F1M_HEAP_OWNER, on_heap).empty(),
+          "the three allocator sites go in");
+    alignas(16) static uint64_t list[4];
+    uint64_t block[2] = {0, 0};
+    list[0] = reinterpret_cast<uint64_t>(block);
+    list[1] = 5;
+    check(heap_pop_rax(list) == 1 && list[0] == 0 && list[1] == 4, "a good head is popped as the game does");
+    list[0] = 0x66;
+    list[1] = 5;
+    check(heap_pop_rax(list) == 2 && list[0] == 0 && heap_caught == 1, "a head of 0x66 empties the list and takes the slow path");
+    list[0] = reinterpret_cast<uint64_t>(block);
+    list[1] = 5;
+    check(heap_pop_rsi(list) == 1, "the second pop works on a good head");
+    list[0] = 0x3;
+    check(heap_pop_rsi(list) == 2 && list[0] == 0 && heap_caught == 2, "the second pop takes the slow path on a head of 3");
+    check(heap_owner(0x66) == 0 && heap_caught == 3, "an owner query on 0x66 answers not owned and returns");
+    check(f1m::guard::add_heap_site(reinterpret_cast<uintptr_t>(&heap_free_fast_site), SWOFTY_F1M_HEAP_FREE_FAST, on_heap)
+                  .empty() &&
+              f1m::guard::add_heap_site(reinterpret_cast<uintptr_t>(&heap_free_slow_site), SWOFTY_F1M_HEAP_FREE_SLOW, on_heap)
+                  .empty(),
+          "the two free sites go in");
+    int before_free = heap_caught;
+    check(heap_free_fast(1, 0x66) == 7 && heap_caught == before_free + 1, "a fast free of 0x66 returns to the caller as a no-op");
+    check(heap_free_slow(1, 0x66) == 7 && heap_caught == before_free + 2, "a slow free of 0x66 unwinds its frame and returns");
+    list[0] = 0x66;
+    list[1] = 9;
+    check(heap_pop_rax(list) == 2 && list[1] == 0, "a damaged list's count is reset with its head");
+    int learned = 0;
+    static int *lc;
+    lc = &learned;
+    f1m::guard::state().standin[0x28] = 0x5c;
+    check(faults_at(0x29, &got) == EXCEPTION_ACCESS_VIOLATION, "before learning is on, a null+0x29 read is the game's own crash");
+    {
+        auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        auto *nt =
+            reinterpret_cast<const IMAGE_NT_HEADERS64 *>(base + reinterpret_cast<const IMAGE_DOS_HEADER *>(base)->e_lfanew);
+        f1m::guard::learn(base, nt->OptionalHeader.SizeOfImage, [](uintptr_t) { ++*lc; });
+    }
+    got = 0;
+    check(faults_at(0x29, &got) == 0 && got == 0x5c && learned == 1,
+          "with learning on, a near-null read by the program's own code reads the stand-in and is reported once");
+    got = 0;
+    check(faults_at(0x29, &got) == 0 && got == 0x5c && learned == 1, "the same instruction is not reported again");
+    check(faults_at(0x7ff600000000ull, &got) == EXCEPTION_ACCESS_VIOLATION, "a real address is the game's own crash");
+    int sql_caught = 0;
+    static int *sc;
+    sc = &sql_caught;
+    check(f1m::guard::add_site(reinterpret_cast<uintptr_t>(&sql_site), [](uintptr_t) { ++*sc; }).empty(),
+          "the statement load goes in beside the circuit info one");
+    uint64_t statement = 0x1234;
+    uint64_t holder = reinterpret_cast<uint64_t>(&statement);
+    check(sql_load(&holder) == 2 && sql_caught == 0, "a holder with a statement is read as the game does");
+    check(sql_load(nullptr) == 1 && sql_caught == 1, "a null holder reads the stand-in: no statement, and the catch is reported");
+    got = 0;
+    check(faults(guarded_load, &got) == 0 && got == 0x5a && sql_caught == 1 && caught_count == 3,
+          "each site reports to its own callback");
+    std::printf("f1m track guard (wine): %s\n", fails ? "FAILED" : "all passed");
+    return fails ? 1 : 0;
+}

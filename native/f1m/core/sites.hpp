@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +18,14 @@ const SwoftyF1mKnownBuild *known_build(std::string_view sha256);
 
 // "Steam 1.11.0, Epic 1.10.0", for the log.
 std::string known_build_names();
+
+// The known build whose image has this SizeOfImage and PE timestamp, or nullptr: the same image in another file (one
+// with no image size on record never matches).
+const SwoftyF1mKnownBuild *twin_build(uint32_t image_size, uint32_t pe_timestamp);
+
+// Why a row with a signature for this build did not match in the image: the one reason a later scan may change, as
+// the game unpacks or finishes writing its code.
+inline constexpr const char *ROW_NO_MATCH = "no match on this build";
 
 struct Section {
     std::string name;
@@ -41,7 +50,10 @@ struct RowResult {
 
 // The rows as `build` has them (its section names for the analysed ones, its overrides over the analysed rows, no
 // scan for the rows its file lists as not resolving), each resolved in `sections`, the running exe's image.
-std::vector<RowResult> resolve_rows(const SwoftyF1mKnownBuild &build, const std::vector<Section> &sections);
+// With `only` given, just those rows are scanned (the others come back not found); every other result is as for the
+// whole scan.
+std::vector<RowResult> resolve_rows(const SwoftyF1mKnownBuild &build, const std::vector<Section> &sections,
+                                    const std::set<std::string> *only = nullptr);
 
 // Each row's match in `sections` (the running exe's image), resolved by its kind.
 std::vector<RowResult> resolve_rows(const SwoftyF1mSiteRow *rows, size_t count, const std::vector<Section> &sections);

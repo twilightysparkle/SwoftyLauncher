@@ -82,13 +82,20 @@ pub(crate) fn run_as_admin_text(r: &compat::RunAsAdmin) -> String {
 
 impl Shell {
     /// The game folder is one this launcher can't write in: say so and offer
-    /// to restart as administrator, on Windows.
+    /// to restart as administrator, on Windows. The administrator copy opens
+    /// `open` ([`compat::OPEN_ARG`]), such as the room the player was in.
     pub(crate) fn show_admin_needed(
         &mut self,
         install: &Install,
+        open: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        app_log::note(&format!(
+            "[play] stopped: F1 25's folder needs administrator rights ({}); asked to restart as administrator, then open {}",
+            install.dir.display(),
+            open.as_deref().unwrap_or("the start page")
+        ));
         let windows = cfg!(windows);
         let text = text(&install.dir, install.source, windows);
         window.open_alert_dialog(cx, move |alert, _, _| {
@@ -100,12 +107,13 @@ impl Shell {
                     if !windows {
                         return a.ok_text("OK");
                     }
-                    a.ok_text("Restart as administrator")
-                        .show_cancel(true)
-                        .on_ok(|_, window, cx| {
-                            restart_elevated(window, cx);
+                    a.ok_text("Restart as administrator").show_cancel(true).on_ok({
+                        let open = open.clone();
+                        move |_, window, cx| {
+                            restart_elevated(open.clone(), window, cx);
                             true
-                        })
+                        }
+                    })
                 })
         });
     }
@@ -125,10 +133,13 @@ fn not_restarted(text: String, window: &mut Window, cx: &mut App) {
 
 /// Starts the administrator copy and closes this one once it is still
 /// running a few seconds later. One that closes before then is reported.
-pub(crate) fn restart_elevated(window: &mut Window, cx: &mut App) {
-    app_log::note("restart as administrator: asking Windows");
+pub(crate) fn restart_elevated(open: Option<String>, window: &mut Window, cx: &mut App) {
+    app_log::note(&format!(
+        "restart as administrator: asking Windows; the new copy opens {}",
+        open.as_deref().unwrap_or("the start page")
+    ));
     let started = cx.background_executor().spawn(async move {
-        std::thread::spawn(compat::relaunch_elevated)
+        std::thread::spawn(move || compat::relaunch_elevated(open.as_deref()))
             .join()
             .unwrap_or_else(|_| Err("the administrator prompt failed".to_owned()))
     });

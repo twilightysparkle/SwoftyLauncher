@@ -111,6 +111,24 @@ void crash_close_asked(const char *msg)
        (unsigned long long)(exit_logic::CLOSE_MS / 1000));
 }
 
+/* The game's root flow state (StateApp) exits only when the game quits, from its menu or after its window was asked to
+   close. That quit counts as a close the game was asked for, from when it started: a close already under way keeps its
+   own time, so a fatal-class exception between the two still gets a report. */
+void crash_flow(uint32_t hash, uint32_t to)
+{
+    constexpr uint32_t STATE_APP = 0xe11edb87, EXITING = 3;
+    if (hash != STATE_APP || to != EXITING)
+        return;
+    ULONGLONG now = GetTickCount64();
+    if (capture.close_ms && now - capture.close_ms < exit_logic::CLOSE_MS)
+        return;
+    capture.close_msg = "the game's own quit (its app state exiting)";
+    capture.close_ms = now;
+    cl("[crash] the game's app state is exiting, so the game is quitting; an exit within %llu s is that quit, with no "
+       "crash report",
+       (unsigned long long)(exit_logic::CLOSE_MS / 1000));
+}
+
 }
 
 namespace {

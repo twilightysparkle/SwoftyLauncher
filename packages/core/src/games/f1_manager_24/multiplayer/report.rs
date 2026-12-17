@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::games::f1_manager_24::{build_support, native};
+use crate::games::f1_manager_24::{build_support, native, play};
 
 /// The capabilities a live room needs from every player's game.
 pub const LIVE: [&str; 6] = [
@@ -54,21 +54,23 @@ impl Report {
     }
 }
 
-/// The check for the game installed in `game_dir`, or none without a game folder.
-pub fn of(game_dir: Option<&Path>) -> Option<Report> {
-    let exe = native::exe(game_dir?);
+/// The check for the game installed in `game_dir`, or none without a game folder. The native core counts only while
+/// this copy's placed files are the launcher's ([`play::native_placed`]).
+pub fn of(root: &Path, game_dir: Option<&Path>) -> Option<Report> {
+    let game_dir = game_dir?;
+    let exe = native::exe(game_dir);
     let support = build_support::check(&exe);
-    let installed = native::find_dist().is_some();
+    let placed = native::find_dist().is_some() && play::native_placed(root, game_dir);
     let capabilities = LIVE
         .iter()
         .map(|name| {
-            let ok = installed && support.has(name);
+            let ok = placed && support.has(name);
             ((*name).to_owned(), if ok { "ok" } else { "unavailable" })
         })
         .collect();
     Some(Report {
         build: support.label(),
-        native: installed,
+        native: placed,
         capabilities,
     })
 }
@@ -86,7 +88,7 @@ mod tests {
         };
         assert_eq!(report.capabilities.len(), 6);
         assert!(report.capabilities.values().all(|s| *s == "ok"));
-        assert!(of(None).is_none());
+        assert!(of(Path::new(""), None).is_none());
     }
 
     #[test]

@@ -34,6 +34,76 @@ pub fn races_in_season(db: &Db, rule: Races) -> Result<i64> {
         .map_err(|e| Error::Other(format!("season rewrite: {e}")))
 }
 
+#[cfg(not(test))]
+const COMPLETE_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+#[cfg(not(test))]
+const COMPLETE_POLL: std::time::Duration = std::time::Duration::from_secs(1);
+#[cfg(test)]
+const COMPLETE_WAIT: std::time::Duration = std::time::Duration::from_millis(30);
+#[cfg(test)]
+const COMPLETE_POLL: std::time::Duration = std::time::Duration::from_millis(5);
+
+fn file_print(path: &Path) -> Option<(u64, Option<std::time::SystemTime>)> {
+    std::fs::metadata(path).ok().map(|m| (m.len(), m.modified().ok()))
+}
+
+fn incomplete(path: &Path) -> std::result::Result<Save, String> {
+    let save = match saves::read(path) {
+        Ok(save) => save,
+        Err(e) => return Err(format!("the file can't be read yet ({e})")),
+    };
+    if save.db.is_empty() {
+        return Err("its main career database is empty".into());
+    }
+    match Db::open(&save.db) {
+        Ok(db) => {
+            let has: i64 = db
+                .conn
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'Player_State'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            match has {
+                0 => Err("its career database has no Player_State table".into()),
+                _ => Ok(save),
+            }
+        }
+        Err(e) => Err(format!("its career database can't be opened ({e})")),
+    }
+}
+
+pub(super) fn wait_complete(
+    path: &Path,
+    wait: std::time::Duration,
+    poll: std::time::Duration,
+) -> Result<Save> {
+    let name = path
+        .file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let until = std::time::Instant::now() + wait;
+    loop {
+        let before = file_print(path);
+        std::thread::sleep(poll);
+        let after = file_print(path);
+        let why = if before.is_none() || before != after {
+            "the game is still writing it".to_string()
+        } else {
+            match incomplete(path) {
+                Ok(save) => return Ok(save),
+                Err(why) => why,
+            }
+        };
+        if std::time::Instant::now() >= until {
+            return Err(Error::Other(format!(
+                "The career save {name} is not finished: {why}. Your save is untouched. Open the game, load this career, save once, close the game and press Play again."
+            )));
+        }
+    }
+}
+
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,6 +113,8 @@ pub struct Started {
     pub day: i64,
     pub races: i64,
     pub backup: PathBuf,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repairs: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -95,6 +167,7 @@ pub fn already(path: &Path, career_ids: &[&str]) -> Option<Started> {
         day: save.meta()?.day,
         races: races_in_season(&db, RACES_IN_SEASON).ok()?,
         backup: backup_path(path),
+        repairs: Vec::new(),
     })
 }
 
@@ -143,7 +216,7 @@ pub fn rewrite_save(save: &Save, season: &Path, volta: &[u8], created: &str) -> 
 /// descriptions and checksums up to date, and restores the copy on any failure. `root` is the data folder (its
 /// save backups). A save that already has a career type is refused.
 pub fn start(root: &Path, path: &Path, season: &Path, volta: &[u8]) -> Result<Started> {
-    let save = saves::read(path)?;
+    let save = wait_complete(path, COMPLETE_WAIT, COMPLETE_POLL)?;
     if career_of(&save)?.career != "stock" {
         return Err(Error::Other(format!(
             "{} already has a career type",
@@ -165,10 +238,21 @@ pub fn start(root: &Path, path: &Path, season: &Path, volta: &[u8]) -> Result<St
         let meta = back
             .meta()
             .ok_or_else(|| Error::Other("the rewritten save has no description".into()))?;
-        if of.career != done.career || of.year != done.year || meta.day != done.day {
-            return Err(Error::Other(
-                "the rewritten save doesn't read back as the season".into(),
-            ));
+        let mut off = Vec::new();
+        if of.career != done.career {
+            off.push(format!("career {} for {}", of.career, done.career));
+        }
+        if of.year != done.year {
+            off.push(format!("year {} for {}", of.year, done.year));
+        }
+        if meta.day != done.day {
+            off.push(format!("header day {} for {}", meta.day, done.day));
+        }
+        if !off.is_empty() {
+            return Err(Error::Other(format!(
+                "the rewritten save doesn't read back as the season ({})",
+                off.join(", ")
+            )));
         }
         Ok(())
     };
@@ -179,6 +263,7 @@ pub fn start(root: &Path, path: &Path, season: &Path, volta: &[u8]) -> Result<St
         day: done.day,
         races: done.races,
         backup,
+        repairs: done.repairs,
     })
 }
 
@@ -257,4 +342,79 @@ pub fn release_newest(root: &Path, saves_dir: &Path) -> Option<String> {
         newest.name,
         backup.display()
     ))
+}
+
+pub fn repair_feeder(root: &Path, path: &Path) -> Result<bool> {
+    repair_feeder_noted(root, path, &mut Vec::new())
+}
+
+fn repair_feeder_noted(root: &Path, path: &Path, skipped: &mut Vec<String>) -> Result<bool> {
+    let mut save = saves::read(path)?;
+    let mut changed = false;
+    let mut fixed = |bytes: &mut Vec<u8>| -> Result<()> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let db = Db::open(bytes)?;
+        if shift::repair_save_noted(&db.conn, skipped)? > 0 {
+            *bytes = db.bytes()?;
+            changed = true;
+        }
+        Ok(())
+    };
+    fixed(&mut save.db)?;
+    for older in &mut save.older {
+        fixed(older)?;
+    }
+    if !changed {
+        return Ok(false);
+    }
+    let backup = path.with_file_name(format!(
+        "{}.swofty-pre-feeder",
+        path.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    ));
+    if !backup.exists() {
+        std::fs::copy(path, &backup).map_err(io_err(&backup))?;
+    }
+    saves::write(root, path, &save).inspect_err(|_| {
+        std::fs::copy(&backup, path).ok();
+    })?;
+    Ok(true)
+}
+
+pub fn repair_feeder_all(root: &Path, saves_dir: &Path) -> Option<String> {
+    let mut skipped: Vec<String> = Vec::new();
+    let fixed: Vec<String> = saves::list(saves_dir)
+        .into_iter()
+        .filter(|s| {
+            saves::read(&s.path)
+                .ok()
+                .and_then(|r| career_of(&r).ok())
+                .is_some_and(|c| c.career != "stock")
+        })
+        .filter(|s| {
+            let mut notes = Vec::new();
+            let changed = repair_feeder_noted(root, &s.path, &mut notes).unwrap_or(false);
+            skipped.extend(notes.into_iter().map(|why| format!("{}: {why}", s.name)));
+            changed
+        })
+        .map(|s| s.name)
+        .collect();
+    let mut notice = match fixed.is_empty() {
+        true => String::new(),
+        false => format!(
+            "Gave last season's Formula 2 and 3 standings their positions in {}, moved the sponsor engagement start off the first of the month and gave you its engagement lock, so the scouting email on 21 April, 13 September and the Continue button on 1 April no longer hang the game.",
+            fixed.join(", ")
+        ),
+    };
+    if !skipped.is_empty() {
+        notice.push_str(&format!(
+            " Could not line the pre-season testing and sponsor selection up with the calendar ({}).",
+            skipped.join("; ")
+        ));
+    }
+    let notice = notice.trim().to_owned();
+    (!notice.is_empty()).then_some(notice)
 }

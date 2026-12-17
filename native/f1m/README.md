@@ -47,3 +47,14 @@ not what `re/db` makes; regenerate with
    capabilities.
 
 Test: `python3 native/f1m/tools/test_builds.py` (also run by `native/test/run_tests.sh f1m`).
+
+## Crash context
+
+When the game takes a hard fault (access violation, in-page error, illegal or privileged instruction, divide by zero,
+array bounds), `swofty_std.dll` writes a record to `%LOCALAPPDATA%\F1Manager24\Saved\Swofty\crash-context.log` (the
+previous run's is `crash-context.1.log`; Send Logs collects both): the exception and the address it touched, the
+faulting place and a scan of the stack's return addresses as `module+offset`, the registers, the build, what arm.json
+armed and its hash, the track slots, and the core's counters (engine ticks, bridge requests, the last game day). The
+filter is first in line and always lets the search go on, so the game's own crash report is unchanged; it allocates
+nothing and takes no lock. Faults inside the core's own guarded reads and writes are counted, not recorded. A record
+means the fault happened, not that the game died of it (something may have handled it); at most four are written a run.

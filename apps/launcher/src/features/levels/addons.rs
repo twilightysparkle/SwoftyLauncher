@@ -594,6 +594,7 @@ mod tests {
             level_content: true,
             not_ready: Vec::new(),
             native: Vec::new(),
+            notes: Vec::new(),
         }
     }
 

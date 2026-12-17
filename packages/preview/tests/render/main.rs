@@ -75,6 +75,7 @@ fn pass(name: &str, inputs: &[&str], output: Option<&str>) -> PassDecl {
         when: None,
         budget_ms: None,
         requires_data: false,
+        spray_exposure: false,
     }
 }
 

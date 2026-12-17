@@ -20,25 +20,31 @@ static void expect(bool ok, const char *what)
 int main()
 {
     {
-        int queued = 0, revealed = 0;
-        auto offer = [&](const char *id) {
+        int reply_tag = 0, ctx_tag = 0;
+        void *reply = &reply_tag, *ctx = &ctx_tag;
+        int taken = 0, answerable = 0, revealed = 0;
+        auto offer = [&](const char *id, bool take) {
             return session_message::offer(
-                id,
-                [&] {
-                    ++queued;
-                    return true;
+                id, reply, ctx,
+                [&](void *r, void *c) {
+                    if (take)
+                        ++taken;
+                    if (r || c)
+                        ++answerable;
+                    return take;
                 },
                 [&] { ++revealed; });
         };
-        expect(!offer("online_services_generic_exception_online_with_code") &&
-                   !offer("online_services_generic_exception_offline") && !offer(nullptr) && queued == 0 && revealed == 2,
-               "the game keeps service dialogs and no response context reaches the room queue");
-        expect(offer("multiplayer_lan_msg") && offer("swofty_message") && queued == 2 && revealed == 2,
-               "ordinary room prompts still reach the listener");
-        expect(!session_message::offer(
-                   "other", [] { return false; }, [&] { ++revealed; }) &&
-                   revealed == 2,
-               "an unclaimed prompt stays with the game");
+        expect(offer("online_services_generic_exception_online_with_code", true) &&
+                   offer("online_services_generic_exception_offline", true) && taken == 2 && answerable == 0 && revealed == 0,
+               "a room can drop a service error, and its reply and context never reach the listener");
+        expect(!offer("online_services_generic_exception_online_with_code", false) && revealed == 1 && answerable == 0,
+               "a service error the listener leaves is shown over the cover");
+        expect(!offer(nullptr, true) && taken == 2 && revealed == 1, "a message with no id stays with the game");
+        expect(offer("multiplayer_lan_msg", true) && offer("swofty_message", true) && taken == 4 && answerable == 2 &&
+                   revealed == 1,
+               "ordinary room prompts reach the listener with their reply and context");
+        expect(!offer("other", false) && revealed == 1 && answerable == 3, "an unclaimed prompt stays with the game");
     }
     rc::Event ev;
     {

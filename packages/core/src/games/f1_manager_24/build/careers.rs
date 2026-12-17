@@ -164,8 +164,9 @@ pub fn build(
         std::fs::write(&target, &applied.db).map_err(io_err(&target))?;
         let conn =
             Connection::open(&target).map_err(|e| Error::Other(format!("{}: {e}", target.display())))?;
-        let stamped = stamp(&conn, &marker(record, addon, std)).and_then(|()| conn.execute_batch("VACUUM"));
-        stamped.map_err(|e| Error::Other(format!("{}: {e}", target.display())))?;
+        stamp(&conn, &marker(record, addon, std))
+            .map_err(|e| Error::Other(format!("{}: stamp career database: {e}", target.display())))?;
+        volta::compact(&conn, &target)?;
         drop(conn);
         made.lines.push(format!(
             "career {}: {} change(s) with the track rows",

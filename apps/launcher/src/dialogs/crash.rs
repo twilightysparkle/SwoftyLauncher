@@ -31,6 +31,7 @@ use crate::ui::theme::Palette;
 /// A crash newer than this opens the modal by itself; an older one only shows
 /// in the play bar.
 pub(crate) const FRESH_SECS: f64 = 15. * 60.;
+const DISMISSED_MARKER: &str = "crash-dialog-dismissed";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kicker {
@@ -133,6 +134,15 @@ impl Crashes {
         self.view.as_ref().filter(|_| self.open)
     }
 
+    fn dismiss_dialog(&mut self) {
+        if let Some(view) = self.shown()
+            && let Err(e) = std::fs::write(view.dir.join(DISMISSED_MARKER), [])
+        {
+            eprintln!("swofty-launcher: could not note the crash dialog dismissal: {e}");
+        }
+        self.open = false;
+    }
+
     /// Takes a session that crashed or ended and is not diagnosed yet; false for any other.
     fn begin(&mut self, s: &SessionRecord) -> bool {
         if !(s.crashed() || s.end.is_some()) || self.latest.as_ref().is_some_and(|(d, _)| *d == s.dir) {
@@ -172,7 +182,7 @@ impl Crashes {
                 summary: text.clone(),
                 auto,
             });
-            self.open |= fresh;
+            self.open |= fresh && !dir.join(DISMISSED_MARKER).is_file();
         }
         self.latest = Some((dir, summary));
         send
@@ -490,7 +500,7 @@ impl Shell {
             ),
         };
         let close = cx.listener(|this, _, _, cx| {
-            this.crashes.open = false;
+            this.crashes.dismiss_dialog();
             cx.notify();
         });
         let send = cx.listener(|this, _, window, cx| this.send_crash_logs(window, cx));
@@ -708,6 +718,31 @@ mod tests {
         assert!(crashes.shown().is_none());
         crashes.took(found("s2", Ok("exit c0000005".into()), true, true), Plan::Ask);
         assert_eq!(crashes.shown().map(|v| v.dir.clone()), Some(PathBuf::from("s2")));
+    }
+
+    #[test]
+    fn a_dismissed_crash_dialog_stays_closed_after_restart() {
+        let root = std::env::temp_dir().join(format!("swofty-crash-dismissed-{}", std::process::id()));
+        let dir = root.join("session-one");
+        std::fs::create_dir_all(&dir).unwrap();
+        let crash = || found(dir.to_str().unwrap(), Ok("exit c0000005".into()), true, true);
+        let mut initial = Crashes::default();
+        initial.took(crash(), Plan::Ask);
+        assert!(initial.shown().is_some());
+        initial.dismiss_dialog();
+        assert!(initial.shown().is_none());
+
+        let mut restarted = Crashes::default();
+        restarted.took(crash(), Plan::Ask);
+        assert!(restarted.shown().is_none());
+        assert_eq!(restarted.view.as_ref().map(|v| &v.dir), Some(&dir));
+        let next = root.join("session-two");
+        restarted.took(
+            found(next.to_str().unwrap(), Ok(String::new()), true, true),
+            Plan::Ask,
+        );
+        assert_eq!(restarted.shown().map(|v| &v.dir), Some(&next));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

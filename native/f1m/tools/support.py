@@ -35,6 +35,7 @@ def render(db):
                 f'        version: {rust_string(sites.build_version(b["name"], info))},',
                 f'        size: {info["size"]},',
                 f'        pe_timestamp: {info["pe_timestamp"]},',
+                f'        image_size: {info.get("size_of_image", 0)},',
                 f'        capabilities: &[{", ".join(rust_string(n) for n in names)}],',
                 '    },']
     out += ['];', '']

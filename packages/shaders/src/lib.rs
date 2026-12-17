@@ -140,6 +140,8 @@ pub struct PassDecl {
     pub budget_ms: Option<f64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_data: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spray_exposure: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

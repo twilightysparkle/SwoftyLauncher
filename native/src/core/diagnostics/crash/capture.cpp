@@ -397,14 +397,17 @@ void on_exit(const char *fn, UINT code)
         backtrace(ctx, true);
     leave();
     ULONGLONG now = GetTickCount64(), since = capture.last_fatal.ms ? now - capture.last_fatal.ms : ~0ull;
-    exit_logic::Exit x{code, since < EXIT_AFTER_FATAL_MS, now, capture.close_ms, code && launcher_stop()};
+    exit_logic::Exit x{code, since < EXIT_AFTER_FATAL_MS, now, capture.close_ms, code && launcher_stop(), capture.last_fatal.ms};
     switch (exit_logic::verdict(x)) {
     case exit_logic::Verdict::Clean:
         return;
     case exit_logic::Verdict::Close:
-        cl("[crash] %s(%u) ends a close the game was asked for (%s); no crash report", fn, code,
+        cl("[crash] %s(%u) ends a close the game was asked for (%s)%s; no crash report", fn, code,
            x.stop_requested ? "the launcher asked the session to stop"
-                            : fmt("%s %.1f s earlier", capture.close_msg, double(now - x.close_ms) / 1000).c_str());
+                            : fmt("%s %.1f s earlier", capture.close_msg, double(now - x.close_ms) / 1000).c_str(),
+           x.after_fatal
+               ? fmt(", after a fatal-class exception %.1f s into the close", double(x.fatal_ms - x.close_ms) / 1000).c_str()
+               : "");
         return;
     case exit_logic::Verdict::Crash:
         break;

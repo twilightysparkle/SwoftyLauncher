@@ -46,6 +46,28 @@ pub use self::policy::{policy_prefers, policy_source, prefers_system32, xml_text
 
 pub type Probe<T> = std::result::Result<T, String>;
 
+/// The full paths of the modules loaded in the process `pid`, read-only; an error saying why where it can't be done.
+#[cfg(windows)]
+pub fn process_modules(pid: u32) -> Probe<Vec<String>> {
+    platform::process_modules(pid)
+}
+
+/// The Windows settings that decide whether F1Manager24.exe loads an unsigned `version.dll` of its folder, as lines.
+#[cfg(windows)]
+pub fn manager_evidence(pid: u32) -> Vec<String> {
+    platform::manager_evidence(pid)
+}
+
+#[cfg(not(windows))]
+pub fn manager_evidence(_pid: u32) -> Vec<String> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
+pub fn process_modules(_pid: u32) -> Probe<Vec<String>> {
+    Err("the game's modules are only listed on Windows".to_owned())
+}
+
 /// Each Windows tool gets this long, and they run side by side.
 #[cfg_attr(not(windows), allow(dead_code))]
 const TOOL_WAIT: Duration = Duration::from_secs(2);

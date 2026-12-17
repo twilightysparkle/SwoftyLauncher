@@ -97,16 +97,21 @@ fn running_or_starting() -> Vec<Running> {
     all
 }
 
-/// Whether a store may start the copy in `game_dir` again after the game exits: an Epic copy.
-fn relaunches(game_dir: &Path) -> bool {
+/// Whether a store may start the copy in `game_dir` again after the game exits: an Epic copy, found by its manifest or
+/// by the `.egstore` folder the Epic Games Launcher puts in every install (a copy added by hand has no manifest here,
+/// and its exe started directly still exits and has the Epic Games Launcher start it again).
+pub fn relaunches(game_dir: &Path) -> bool {
     epic_app_in(&epic_dirs(), EXE, game_dir).is_some()
         || heroic::app_in(&heroic::installed_files(), EXE, game_dir).is_some()
+        || game_dir.join(".egstore").is_dir()
 }
 
 fn followed(pid: u32, game_dir: &Path, known: bool) -> Followed {
     let found = Followed::new(pid, EXE);
     match known || relaunches(game_dir) {
-        true => found.relaunching(Relaunch::new(RELAUNCH_GRACE, hold)),
+        true => found
+            .within(game_dir)
+            .relaunching(Relaunch::new(RELAUNCH_GRACE, hold)),
         false => found,
     }
 }
@@ -436,13 +441,17 @@ fn apply_unless(
             Some(_) => applied::restore(&store, &inputs)?,
             None => Vec::new(),
         };
-        Applied {
-            game_dir: game_dir.to_path_buf(),
-            dir: dir.to_path_buf(),
-            files: Vec::new(),
-            inputs,
+        let kept = Applied::read(&store).unwrap_or_default();
+        if kept.files.is_empty() {
+            Applied {
+                game_dir: game_dir.to_path_buf(),
+                dir: dir.to_path_buf(),
+                files: Vec::new(),
+                inputs,
+                past: kept.past,
+            }
+            .write(&store)?;
         }
-        .write(&store)?;
         return Ok(Some(lines));
     }
     let built = build::run(root, game_dir)?;
@@ -497,6 +506,30 @@ fn apply_unless(
     Ok(Some(lines))
 }
 
+/// Whether the native core is placed in the copy in `game_dir` and is the launcher's own: no file the launcher places
+/// for it is another mod's (the check the apply makes, [`applied::foreign`]), and none the launcher placed is gone. A
+/// copy that was never placed passes, since the start places it.
+pub fn native_placed(root: &Path, game_dir: &Path) -> bool {
+    let store = Store::new(root);
+    let record = Applied::read(&store).filter(|a| a.game_dir == game_dir);
+    let mods = record
+        .as_ref()
+        .map_or_else(|| applied::mods_dir(game_dir), Applied::files_dir);
+    let wanted: Vec<Wanted> = native::placed_names()
+        .into_iter()
+        .map(|name| Wanted {
+            name,
+            src: PathBuf::new(),
+        })
+        .collect();
+    let foreign = applied::foreign(&store, game_dir, &mods, &wanted);
+    let lost = record
+        .iter()
+        .flat_map(|a| &a.files)
+        .any(|f| native::is_native(&f.name) && !applied::target(game_dir, &mods, &f.name).is_file());
+    matches!(foreign, Ok(ref f) if f.is_empty()) && !lost
+}
+
 /// Whether the launcher's files in the copy in `game_dir` arm Swofty Std native: the last apply placed `arm.json`.
 pub fn armed(root: &Path, game_dir: &Path) -> bool {
     let arm = native::win64_name(&format!("{}/{}", native::NATIVE_DIR, native::ARM_FILE));
@@ -540,6 +573,19 @@ pub fn start_with(
             note(ClientNote::Log(format!("warning: {line}")));
             risks.push(line);
         }
+        for line in tracks::careers::check(root, &saves) {
+            note(ClientNote::Log(line));
+        }
+    }
+    let found = super::conflicts::find(game_dir);
+    let conflict = (!found.is_empty()).then(|| super::conflicts::line(&found));
+    if let Some(line) = &conflict {
+        note(ClientNote::Log(format!("warning: {line}")));
+    }
+    if armed(root, game_dir)
+        && let Some(line) = native::smart_app_control_line()
+    {
+        note(ClientNote::Log(format!("warning: {line}")));
     }
     let bridge = match bridge::serve(root) {
         Some(Ok(b)) => {
@@ -560,6 +606,9 @@ pub fn start_with(
         }
     };
     let held = applying();
+    for line in super::seasons::routes::settle(root) {
+        note(ClientNote::Log(line));
+    }
     for line in apply_now(root, game_dir)? {
         note(ClientNote::Log(line));
     }
@@ -571,6 +620,9 @@ pub fn start_with(
             "the game's pak folders also have files the launcher leaves alone: {}",
             players.join(", ")
         )));
+        if let Some(line) = applied::database_override_note(&players) {
+            note(ClientNote::Log(line));
+        }
     }
     let store = Store::new(root);
     let now = crate::catalog::now_secs();
@@ -581,6 +633,11 @@ pub fn start_with(
         if let Err(e) = std::fs::write(dir.join("careers.log"), text) {
             note(ClientNote::Log(format!("could not write careers.log: {e}")));
         }
+    }
+    if let Some(line) = &conflict
+        && let Err(e) = std::fs::write(dir.join("conflicts.log"), format!("{line}\n"))
+    {
+        note(ClientNote::Log(format!("could not write conflicts.log: {e}")));
     }
     let session = Session {
         launcher: launcher(),
@@ -703,12 +760,14 @@ pub fn start_with(
     if let Some(b) = &bridge {
         b.log_to(dir.join(BRIDGE_LOG));
     }
+    super::modules::watch(
+        &native::win64_dir(game_dir),
+        &dir,
+        pid,
+        super::saved_dir(game_dir),
+    );
     Ok(Started {
-        process: Process::Found(followed(
-            pid,
-            game_dir,
-            matches!(route, Route::Epic(_) | Route::Heroic(_)),
-        )),
+        process: Process::Found(followed(pid, game_dir, !matches!(route, Route::Steam(_)))),
         session: dir,
         exe: game_dir.join(INNER_EXE),
         placed,
@@ -841,6 +900,7 @@ pub fn tidy_with(
         return Vec::new();
     }
     let mut lines = settle_room(root);
+    lines.extend(super::seasons::routes::settle(root));
     let _held = match APPLYING.try_lock() {
         Ok(held) => held,
         Err(TryLockError::Poisoned(p)) => p.into_inner(),
@@ -920,8 +980,8 @@ pub fn stale_look(root: &Path, game_dir: &Path) -> Option<String> {
         return None;
     }
     let mounted = super::build::saved(&super::build::build_dir(root))?.look?;
-    let newest = super::saves::career_type::newest_career(root, &super::saves::folder_for(Some(game_dir))?)?;
-    (newest.id != mounted).then_some(newest.name)
+    let want = super::saves::look::current(root, &super::saves::folder_for(Some(game_dir))?);
+    (want.id_or_stock() != mounted).then_some(want.name)
 }
 
 /// Takes every file the launcher placed back out of the copy it placed them in, once no F1 Manager 2024 runs;

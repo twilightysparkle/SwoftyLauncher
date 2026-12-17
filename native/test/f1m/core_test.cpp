@@ -28,6 +28,7 @@ using check::has;
 
 static const std::string STEAM = "1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356";
 static const std::string EPIC = "e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1";
+static const std::string EPIC_111 = "e3dd88bd39aaca8a54edf2c082cf617dee889e7cfa2c7379dd708da2a9c341f7";
 static const std::string NONCE = "0123456789abcdef0123456789abcdef";
 static const int64_t NOW = 1'800'000'000;
 
@@ -91,6 +92,33 @@ static void arm_files()
            "track_slots entries with a base 1..26 give the AI table stand-ins, the rest none");
     auto none = parse_arm(arm_json("[]"), &why);
     expect(none && !none->armed("game"), "no capability arms nothing, game included");
+}
+
+static void twin_builds()
+{
+    using namespace f1m;
+    auto *steam = known_build(STEAM);
+    expect(steam && twin_build(steam->image_size, steam->pe_timestamp) == steam,
+           "a known build is its own twin by image size and timestamp");
+    expect(!twin_build(steam->image_size + 1, steam->pe_timestamp) && !twin_build(steam->image_size, steam->pe_timestamp + 1) &&
+               !twin_build(0, 0),
+           "another image size or timestamp has no twin, and a build with no image size on record never matches");
+    std::string why;
+    auto a = parse_arm(arm_json("[\"track.guard\", \"heap.guard\", \"career.live\", \"career.guard\", \"track.entry\"]"), &why);
+    TableInputs in;
+    in.build = "Steam 1.11.0 (other file)";
+    in.twin = true;
+    in.arm = *a;
+    in.row_missing = [](const std::string &) { return std::string(); };
+    CapabilityTable t;
+    t.compute(in);
+    expect(t.status("track.guard").ok() && t.status("heap.guard").ok(), "on a twin the fault guards are on");
+    expect(!t.status("career.live").ok() && has(t.status("career.live").reason, "known file") && !t.status("career.guard").ok() &&
+               !t.status("track.entry").ok(),
+           "on a twin the features and career.guard are off");
+    in.twin = false;
+    t.compute(in);
+    expect(t.status("career.live").ok(), "the same arm on a known file has career.live");
 }
 
 static void grants()
@@ -189,7 +217,7 @@ static void build_rows()
         {{"ue.process_event", "func_start", nullptr, nullptr, 0, 0, 0, 0, "40 53 48 83", 0}, 0x1000 + 200},
         {{"ue.name_pool", "data", ".srdata", "AA BB CC DD", 0, 0, 0, 4, nullptr, 0}, 0}};
     SwoftyF1mSectionMap map[] = {{".udata", ".srdata"}};
-    SwoftyF1mKnownBuild fake = {"x", "Test 1", map, 1, ov, 2, nullptr, 0};
+    SwoftyF1mKnownBuild fake = {"x", "Test 1", map, 1, ov, 2, nullptr, 0, 0, 0};
     auto o = resolve_rows(fake, {{".srdata", text.data(), text.size(), 0x1000}});
     expect(id(o, "ue.process_event").why.empty() &&
                id(o, "ue.process_event").address == reinterpret_cast<uintptr_t>(text.data() + 200),
@@ -199,6 +227,23 @@ static void build_rows()
     o = resolve_rows(fake, {{".srdata", text.data(), text.size(), 0x1000}});
     expect(has(id(o, "ue.process_event").why, "not the ones it expects"),
            "the bytes at a given target must be the expected ones");
+
+    const uint8_t mapped[] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66};
+    std::memcpy(text.data() + 400, mapped, sizeof mapped);
+    SwoftyF1mRowOverride analysed[] = {{{"ue.name_pool", "data", ".udata", "11 22 33 44 55 66", 0, 0, 0, 0, nullptr, 0}, 0}};
+    SwoftyF1mKnownBuild renamed = {"y", "Test 2", map, 1, analysed, 1, nullptr, 0, 0, 0};
+    o = resolve_rows(renamed, {{".srdata", text.data(), text.size(), 0x1000}, {".udata", other.data(), other.size(), 0x9000}});
+    expect(id(o, "ue.name_pool").why.empty() && id(o, "ue.name_pool").address == reinterpret_cast<uintptr_t>(text.data() + 400),
+           "an override's section is the analysed build's name, mapped onto this build's like every row's");
+
+    const auto *epic111 = known_build(EPIC_111);
+    std::vector<uint8_t> code(4096, 0xcc);
+    const uint8_t thunk[] = {0xe9, 0x10, 0x20, 0x30, 0x40, 0x09, 0x3b, 0xc1, 0xbb, 0xac, 0xd9, 0xeb, 0x31};
+    std::memcpy(code.data() + 128, thunk, sizeof thunk);
+    auto on_epic111 = resolve_rows(*epic111, {{".rsrc", code.data(), code.size(), 0x1000}});
+    expect(id(on_epic111, "career.export").why.empty() &&
+               id(on_epic111, "career.export").address == reinterpret_cast<uintptr_t>(code.data() + 128),
+           "on Epic 1.11.0 career.export's thunk is found in .rsrc, the analysed .udata");
 }
 
 static void rows()
@@ -241,7 +286,8 @@ static void table()
 {
     using namespace f1m;
     const auto &defs = capability_defs();
-    expect(defs.size() == 10, "ten capabilities (std-native 1.0, track.ai_base and career.looks)");
+    expect(defs.size() == 16, "sixteen capabilities (std-native 1.0, track.ai_base, career.looks, career.guard, track.guard, "
+                              "heap.guard, sql.guard, track.entry and track.fallback)");
     auto *slots = capability_def("track.slots");
     expect(slots && !slots->needs_grant("list") && slots->rows.size() == 1 && slots->rows[0] == "track.slots.enum_params",
            "track.slots: no grant, its one row and none of the game's");
@@ -377,8 +423,16 @@ static void websocket()
     expect(parse_request("GET / HTTP/1.1\r\nno colon\r\n\r\n", r) == -1, "a header with no colon is malformed");
     expect(parse_request(std::string(20000, 'a'), r) == -1, "a head longer than the cap is malformed");
 
-    expect(browser_origin("http://evil.example") && browser_origin("HTTPS://x") && browser_origin(" http://127.0.0.1:3000"),
+    expect(browser_origin("http://evil.example") && browser_origin("HTTPS://x") && browser_origin("https://127.0.0.1"),
            "http and https origins are web pages");
+    expect(!browser_origin("http://127.0.0.1") && !browser_origin(" http://127.0.0.1:3000") &&
+               !browser_origin("http://localhost") && !browser_origin("HTTP://LOCALHOST:8080") &&
+               !browser_origin("http://[::1]:5") && loopback_origin("http://[::1]"),
+           "the game's own loopback origins are not");
+    expect(browser_origin("http://127.0.0.1.evil.example") && browser_origin("http://localhost@evil.example") &&
+               browser_origin("http://127.0.0.1:80/x") && browser_origin("http://127.0.0.1:") && browser_origin("http://[::1") &&
+               browser_origin("http://127.0.0.2") && !loopback_origin("https://localhost"),
+           "look-alike and non-loopback hosts stay web pages");
     expect(!browser_origin("") && !browser_origin("null") && !browser_origin("coui://uiresources") && !browser_origin("file://"),
            "no origin, null, coui and file are not");
 
@@ -802,6 +856,7 @@ int main()
 {
     statuses();
     arm_files();
+    twin_builds();
     grants();
     builds();
     build_rows();

@@ -63,6 +63,14 @@ const runtime::Sig S_VIEWPORT_OWNER{
 const char *const CAMERA_NAMES[8] = {"wing",   "nose_cam",      "nose_cam_alt", "cockpit_cam",
                                      "tv_pod", "tv_pod_offset", "near_chase",   "far_chase"};
 
+// The flow machine's selected destination is stored on the node at +0xbd0
+// before its status callback. Both the standing-start and quit routes were
+// traced on Steam 26566308.
+constexpr size_t FLOW_PENDING_TARGET = 0xbd0;
+constexpr runtime::build_proof::Proof START_ROUTE_LAYOUT{"the race-start flow target",
+                                                         runtime::build_proof::bit(runtime::build_proof::Build::steam_1_0_145)};
+constexpr runtime::build_proof::Gate START_ROUTE_GATE{"race-start camera handoff", &START_ROUTE_LAYOUT};
+
 constexpr uint64_t pack(uint32_t kind, uint32_t flags, bool valid, uint32_t serial)
 {
     return uint64_t(kind & 0xff) | uint64_t(flags & 0xff) << 8 | uint64_t(valid ? 1 : 0) << 16 | uint64_t(serial) << 32;
@@ -83,7 +91,7 @@ public:
     frontend::view::State current() const { return unpack(packed.load(std::memory_order_acquire)); }
     uint32_t pause_reasons() const { return pause_mask.load(std::memory_order_relaxed); }
     bool seen_flow() const { return flow_seen.load(std::memory_order_relaxed); }
-    void flow(uint32_t hash, uint32_t to);
+    void flow(uint32_t hash, uint32_t to, uintptr_t node);
     void setup();
     void photo_on();
     void photo_off();
@@ -113,6 +121,7 @@ private:
     std::vector<CameraUid> trackside_camera_uids;
     bool trust_camera = false;
     bool finish_handoff = false;
+    bool start_handoff = false;
     std::atomic<int> pause_logged{0};
 };
 
@@ -211,7 +220,9 @@ void ViewState::recompute_locked()
         if (primary_camera(viewport, camera, type))
             finish_kind = camera_kind(type);
     }
-    bool player_view = in_session && (driving || paused || finish_kind != frontend::view::UNKNOWN);
+    if (is_photo)
+        start_handoff = false;
+    bool player_view = in_session && (driving || paused || start_handoff || finish_kind != frontend::view::UNKNOWN);
     if (!in_session || !(player_view || replay || cutscene || spectating || is_photo))
         flags |= frontend::view::MENU;
 
@@ -236,10 +247,10 @@ void ViewState::recompute_locked()
             valid = false;
     }
 
-    frontend::view::State old = unpack(packed.load(std::memory_order_relaxed));
+    const auto old = unpack(packed.load(std::memory_order_relaxed));
     if (old.kind == kind && old.flags == flags && old.valid == valid && old.serial)
         return;
-    uint32_t serial = old.serial + 1;
+    const auto serial = old.serial + 1;
     packed.store(pack(kind, flags, valid, serial), std::memory_order_release);
     swofty::log("[view] kind=%s flags=%s valid=%d serial=%u", kind_text(kind), flag_text(flags).c_str(), valid ? 1 : 0, serial);
 }
@@ -385,7 +396,7 @@ void ViewState::recover_driving_view()
                     unsigned(type));
 }
 
-void ViewState::flow(uint32_t hash, uint32_t to)
+void ViewState::flow(uint32_t hash, uint32_t to, uintptr_t node)
 {
     std::lock_guard lock(change_lock);
     for (size_t i = 0; i < TRACKED_N; i++) {
@@ -409,7 +420,16 @@ void ViewState::flow(uint32_t hash, uint32_t to)
             swofty::log("[view] photo mode cleared by the replay state leaving");
         break;
     }
-    finish_handoff = frontend::view_flow::finish_camera_handoff(finish_handoff, hash, to, groups_active());
+    const auto groups = groups_active();
+    if (start_handoff || (hash == view_flow::race_start::lights && to == 3)) {
+        uint32_t target = 0;
+        if (view_flow::race_start::needs_target(start_handoff, hash, to) && runtime::holds(START_ROUTE_GATE))
+            swofty::mem::read(node + FLOW_PENDING_TARGET, target);
+        const auto old = unpack(packed.load(std::memory_order_relaxed));
+        const bool live_view = old.valid && !old.flags && old.kind != UNKNOWN && old.kind != OTHER;
+        start_handoff = view_flow::race_start::handoff(start_handoff, hash, to, target, groups, live_view);
+    }
+    finish_handoff = view_flow::finish_camera_handoff(finish_handoff, hash, to, groups);
     flow_seen.store(true, std::memory_order_relaxed);
     recompute_locked();
 }
@@ -445,7 +465,7 @@ uint32_t pause_reasons() { return view_state.pause_reasons(); }
 
 bool flow_seen() { return view_state.seen_flow(); }
 
-void flow(uint32_t hash, uint32_t to) { view_state.flow(hash, to); }
+void flow(uint32_t hash, uint32_t to, uintptr_t node) { view_state.flow(hash, to, node); }
 
 void setup() { view_state.setup(); }
 

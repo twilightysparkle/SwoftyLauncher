@@ -425,6 +425,74 @@ fn a_file_in_mods_the_launcher_did_not_place_is_never_replaced_and_one_the_playe
 }
 
 #[test]
+fn a_placed_file_the_player_changed_stays_recorded_until_it_is_moved_out() {
+    let t = Tree::new("changed-kept");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let mods = applied::mods_dir(&game);
+    let both = vec![
+        wanted(&t, "zzzz_swofty_P.pak", b"pak one"),
+        wanted(&t, "zzzz_swofty_P.utoc", b"toc one"),
+    ];
+    applied::apply(&store, &game, &mods, &both, "a").unwrap();
+    std::fs::write(mods.join("zzzz_swofty_P.utoc"), b"the player's").unwrap();
+
+    let only_pak = vec![wanted(&t, "zzzz_swofty_P.pak", b"pak one")];
+    let lines = applied::apply(&store, &game, &mods, &only_pak, "b").unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("left") && l.contains("utoc") && l.contains("changed since")),
+        "{lines:?}"
+    );
+    assert_eq!(
+        std::fs::read(mods.join("zzzz_swofty_P.utoc")).unwrap(),
+        b"the player's"
+    );
+    let record = applied::Applied::read(&store).unwrap();
+    assert!(
+        record.files.iter().any(|f| f.name == "zzzz_swofty_P.utoc"),
+        "{record:?}"
+    );
+
+    let e = applied::apply(&store, &game, &mods, &both, "c")
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("isn't a file the launcher placed"), "{e}");
+
+    let lines = applied::restore(&store, "c").unwrap();
+    assert!(lines.iter().any(|l| l.contains("changed since")), "{lines:?}");
+    assert!(!mods.join("zzzz_swofty_P.pak").exists());
+    assert_eq!(
+        std::fs::read(mods.join("zzzz_swofty_P.utoc")).unwrap(),
+        b"the player's"
+    );
+    let record = applied::Applied::read(&store).unwrap();
+    assert!(
+        record.files.iter().any(|f| f.name == "zzzz_swofty_P.utoc"),
+        "{record:?}"
+    );
+}
+
+#[test]
+fn an_older_copy_of_ours_on_disk_is_replaced_by_the_next_apply_and_not_called_foreign() {
+    let t = Tree::new("older-ours");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let mods = applied::mods_dir(&game);
+    let pak = |bytes: &[u8]| vec![wanted(&t, "zzzz_swofty_P.pak", bytes)];
+    applied::apply(&store, &game, &mods, &pak(b"pak one"), "a").unwrap();
+    applied::apply(&store, &game, &mods, &pak(b"pak two"), "b").unwrap();
+    std::fs::write(mods.join("zzzz_swofty_P.pak"), b"pak one").unwrap();
+
+    let foreign = applied::foreign(&store, &game, &mods, &pak(b"pak two")).unwrap();
+    assert!(foreign.is_empty(), "{foreign:?}");
+    let lines = applied::apply(&store, &game, &mods, &pak(b"pak two"), "c").unwrap();
+    assert!(lines.iter().any(|l| l.starts_with("replaced")), "{lines:?}");
+    assert_eq!(std::fs::read(mods.join("zzzz_swofty_P.pak")).unwrap(), b"pak two");
+}
+
+#[test]
 fn an_apply_cut_short_is_settled_and_finished_by_the_next_one() {
     let t = Tree::new("settle");
     let store = addons::Store::new(&t.0.join("data"));
@@ -506,6 +574,7 @@ fn the_players_own_paks_are_listed_apart_from_the_games_and_the_launchers() {
             sha256: "ab".into(),
         }],
         inputs: String::new(),
+        past: Vec::new(),
     };
     assert_eq!(
         applied::players_paks(&game, Some(&ours)),
@@ -1212,6 +1281,7 @@ fn the_players_own_paks_in_the_saved_folder_are_listed_too() {
             sha256: "ab".into(),
         }],
         inputs: String::new(),
+        past: Vec::new(),
     };
     assert_eq!(
         applied::players_paks(&game, Some(&ours)),
@@ -1386,6 +1456,21 @@ fn arm_json_lists_the_known_capabilities_each_addon_asked_for() {
     assert_eq!(arm.addons["a"], ["race.read"]);
     assert!(native::arm_of(&asks[2..], "abc").is_none());
     assert!(native::arm_of(&[], "abc").is_none());
+}
+
+#[test]
+fn arm_json_lists_the_core_career_script_when_an_addon_asks_for_career_looks() {
+    let asks = vec![("swofty.f1m-cars-2020".to_owned(), vec!["career.looks".to_owned()])];
+    let arm = native::arm_of(&asks, "abc").unwrap();
+    assert_eq!(arm.addons["swofty.std.career"], ["career.looks"]);
+    assert_eq!(arm.addons["swofty.f1m-cars-2020"], ["career.looks"]);
+    let other = vec![("a".to_owned(), vec!["race.read".to_owned()])];
+    assert!(
+        !native::arm_of(&other, "abc")
+            .unwrap()
+            .addons
+            .contains_key("swofty.std.career")
+    );
 }
 
 #[test]
@@ -1632,6 +1717,49 @@ fn another_mods_version_dll_is_never_replaced() {
 }
 
 #[test]
+fn native_is_not_placed_while_another_mods_loader_is_in_the_game() {
+    let t = Tree::new("native-placed-foreign");
+    let data = t.0.join("data");
+    let game = game(&t);
+    assert!(
+        play::native_placed(&data, &game),
+        "a copy never placed passes, the start places it"
+    );
+    t.file("game/F1Manager24/Binaries/Win64/version.dll", b"another mod");
+    assert!(!play::native_placed(&data, &game));
+}
+
+#[test]
+fn native_is_not_placed_once_a_file_the_launcher_placed_is_gone() {
+    let t = Tree::new("native-placed-lost");
+    let data = t.0.join("data");
+    let store = addons::Store::new(&data);
+    let game = game(&t);
+    let mods = applied::mods_dir(&game);
+    let want = [wanted(&t, "@win64/version.dll", b"MZ loader")];
+    applied::apply(&store, &game, &mods, &want, "i").unwrap();
+    assert!(play::native_placed(&data, &game));
+    std::fs::remove_file(native::win64_dir(&game).join("version.dll")).unwrap();
+    assert!(!play::native_placed(&data, &game));
+}
+
+#[test]
+fn the_room_report_counts_the_native_core_only_while_this_copys_files_are_ours() {
+    let t = Tree::new("native-report");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let dist = dist(&t);
+    unsafe { std::env::set_var(native::ENV, &dist) };
+    let placed = |report: Option<multiplayer::report::Report>| report.map(|r| r.native);
+    assert_eq!(placed(multiplayer::report::of(&data, Some(&game))), Some(true));
+    t.file("game/F1Manager24/Binaries/Win64/version.dll", b"another mod");
+    let report = multiplayer::report::of(&data, Some(&game)).unwrap();
+    unsafe { std::env::remove_var(native::ENV) };
+    assert!(!report.native);
+    assert!(report.capabilities.values().all(|state| *state == "unavailable"));
+}
+
+#[test]
 fn play_places_native_writes_the_session_file_and_keeps_a_fresh_grant() {
     let t = Tree::new("native-play");
     let data = t.0.join("data");
@@ -1782,6 +1910,21 @@ fn a_session_grant_takes_only_session_scoped_capabilities_and_goes_stale() {
             "Z:\\home\\p\\data\\s1"
         );
     }
+}
+
+#[test]
+fn a_grant_written_before_a_slow_build_is_still_there_for_the_start() {
+    let t = Tree::new("slow-pickup");
+    let game = game(&t);
+    let now = crate::catalog::now_secs();
+    native::write_grant(&game, &["race.puppet"], Some("room-9"), now, native::GRANT_LIFE).unwrap();
+    let later = now + 1500;
+    assert!(!native::stale_grant(&game, later), "a slow build is not stale");
+    let session = t.0.join("session");
+    native::start_session(&game, &session, later).unwrap();
+    let g = native::read_grant(&game).unwrap();
+    assert_eq!(g.capabilities, ["race.puppet"]);
+    assert_eq!(g.room.as_deref(), Some("room-9"));
 }
 
 #[test]
@@ -2131,6 +2274,111 @@ fn arm_json_carries_track_slots_only_while_an_addon_asks_for_them() {
         bad.warnings.iter().any(|w| w.contains("left stock")),
         "{:?}",
         bad.warnings
+    );
+}
+
+#[test]
+fn a_placed_build_arms_the_track_guard_by_itself_and_warns_on_an_exe_it_does_not_know() {
+    let t = Tree::new("native-track-guard");
+    let game = game(&t);
+    let build_dir = t.0.join("build");
+    let dist = dist(&t);
+    let staged = build_dir.join("native").join(native::ARM_FILE);
+    let placed = || {
+        vec![build::Placed {
+            name: "zzzz_swofty_P.pak".to_owned(),
+            src: t.0.join("pak"),
+        }]
+    };
+
+    let mut modded = build::Built {
+        files: placed(),
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut modded).unwrap();
+    let arm: native::Arm = crate::read_json(&staged).unwrap();
+    assert_eq!(
+        arm.capabilities,
+        [
+            "career.guard",
+            "track.guard",
+            "heap.guard",
+            "sql.guard",
+            "track.entry",
+            "track.fallback"
+        ]
+    );
+    assert_eq!(
+        arm.addons.keys().collect::<Vec<_>>(),
+        [
+            "swofty.career-guard",
+            "swofty.heap-guard",
+            "swofty.sql-guard",
+            "swofty.track-entry",
+            "swofty.track-fallback",
+            "swofty.track-guard"
+        ]
+    );
+    assert!(arm.track_slots.is_empty());
+    assert!(
+        modded
+            .files
+            .iter()
+            .any(|f| f.name == native::win64_name(native::LOADER)),
+        "the loader goes in with the guard"
+    );
+
+    let mut asking = build::Built {
+        files: placed(),
+        native: vec![("swofty.mp".to_owned(), vec!["race.read".to_owned()])],
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, Some(&dist), &mut asking).unwrap();
+    let arm: native::Arm = crate::read_json(&staged).unwrap();
+    assert_eq!(
+        arm.capabilities,
+        [
+            "race.read",
+            "career.guard",
+            "track.guard",
+            "heap.guard",
+            "sql.guard",
+            "track.entry",
+            "track.fallback"
+        ]
+    );
+
+    let mut vanilla = build::Built::default();
+    arm_known(&build_dir, &game, Some(&dist), &mut vanilla).unwrap();
+    assert!(
+        !staged.exists(),
+        "a copy with nothing placed gets no native files"
+    );
+
+    let mut no_dist = build::Built {
+        files: placed(),
+        ..build::Built::default()
+    };
+    arm_known(&build_dir, &game, None, &mut no_dist).unwrap();
+    assert!(
+        !staged.exists() && no_dist.warnings.is_empty(),
+        "{:?}",
+        no_dist.warnings
+    );
+
+    let mut unknown = build::Built {
+        files: placed(),
+        ..build::Built::default()
+    };
+    native::arm_with(&build_dir, &game, Some(&dist), &mut unknown, |_| None).unwrap();
+    assert!(!staged.exists());
+    assert!(
+        unknown
+            .warnings
+            .iter()
+            .any(|w| w.contains("the crash guard is not placed")),
+        "{:?}",
+        unknown.warnings
     );
 }
 
@@ -2791,4 +3039,48 @@ fn heroic_saved_follows_the_configured_wine_or_proton_prefix() {
         std::fs::create_dir_all(users.join("another/AppData/Local/F1Manager24/Saved")).unwrap();
         assert_eq!(heroic_saved(&app), None);
     }
+}
+
+#[test]
+fn a_copy_with_an_egstore_folder_is_followed_through_the_epic_restart() {
+    let t = Tree::new("egstore");
+    t.file("Epic/F1Manager2024/F1Manager24.exe", b"MZ");
+    let epic = t.0.join("Epic/F1Manager2024");
+    assert!(!play::relaunches(&epic));
+    std::fs::create_dir_all(epic.join(".egstore")).unwrap();
+    assert!(play::relaunches(&epic));
+    let steam = t.0.join("Steam/F1Manager2024");
+    t.file("Steam/F1Manager2024/F1Manager24.exe", b"MZ");
+    assert!(!play::relaunches(&steam));
+}
+
+#[test]
+fn a_restart_counts_only_when_it_runs_from_the_game_folder() {
+    let dir = Path::new(r"E:\Games\F1Manager2024");
+    assert!(crate::games::runs_from(
+        r#""E:\Games\F1Manager2024\F1Manager24\Binaries\Win64\F1Manager24.exe" -EpicPortal"#,
+        dir
+    ));
+    assert!(crate::games::runs_from(
+        "e:/games/f1manager2024/F1Manager24.exe",
+        dir
+    ));
+    assert!(!crate::games::runs_from(r"D:\Other\F1Manager24.exe", dir));
+}
+
+#[test]
+fn paks_that_replace_the_database_are_named_and_others_are_not() {
+    let players: Vec<String> = [
+        "Saved/Paks/F1 Manager 2026 [Modular]/DataBase/Lite Version/Sector33DatabaseLite_P.pak",
+        "Saved/Paks/CMDesigns 2026 My Team/cars_P.pak",
+        "Content/Paks/zz_helmets_P.pak",
+    ]
+    .map(String::from)
+    .to_vec();
+    let found = applied::database_overrides(&players);
+    assert_eq!(found, vec![&players[0]]);
+    let note = applied::database_override_note(&players).unwrap();
+    assert!(note.contains("Sector33DatabaseLite_P.pak") && note.contains("remove them"));
+    assert!(!note.contains("helmets"));
+    assert_eq!(applied::database_override_note(&players[1..]), None);
 }

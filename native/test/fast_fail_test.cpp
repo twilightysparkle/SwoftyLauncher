@@ -1,5 +1,6 @@
 // Host unit test for the fast-fail crash report logic (fast_fail_logic.hpp). native/test/run_tests.sh fast_fail builds and runs it.
 #include "core/diagnostics/crash/fast_fail_logic.hpp"
+#include "core/diagnostics/crash/heap_storm_logic.hpp"
 #include "core/diagnostics/crash/prologue_cache_logic.hpp"
 #include "core/runtime/scan_cache.hpp"
 
@@ -103,6 +104,22 @@ static void prologue_cache()
            "a cached address outside the exe is not read and falls back to the scan");
 }
 
+static void heap_storm()
+{
+    using crash::heap_storm::Line;
+    using crash::heap_storm::line_for;
+    expect(line_for(1, 5000, 0) == Line::full && line_for(16, 5000, 5000) == Line::full,
+           "the first 16 non-fatal heap errors are written in full, however close together");
+    expect(line_for(17, 5100, 5000) == Line::none, "the 17th within 2 s of the last line is only counted");
+    expect(line_for(18, 7000, 5000) == Line::summary, "2 s after the last line one summary line counts the rest");
+    uint64_t lines = 16, last = 0;
+    for (uint64_t n = 17, now = 10000; n <= 10016; ++n, now += 1)
+        if (line_for(n, now, last) == Line::summary)
+            ++lines, last = now;
+    expect(lines == 21, "10,000 errors over 10 s past the first 16 write 5 summary lines, one per 2 s");
+    expect(line_for(40, 4000, 5000) == Line::none, "a last line stamped later by another thread is not a summary");
+}
+
 int main()
 {
     using fast_fail::Source;
@@ -150,5 +167,6 @@ int main()
     expect(fast_fail::matches(code + 1, p), "a pattern matches across its wildcards");
     expect(!fast_fail::matches(code, p), "a pattern does not match at another offset");
     prologue_cache();
+    heap_storm();
     return fails ? 1 : 0;
 }

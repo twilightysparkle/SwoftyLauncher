@@ -5,9 +5,10 @@ use rusqlite::Connection;
 use serde_json::json;
 
 use super::dates;
-use super::routes::{Career, Place};
+use super::routes::{Career, Kept, PENDING_FILE, Pending, Place, settle_plan, settle_with};
 use super::shift::{
-    DAYS, NEVER_DAY, current_season_objectives, delta_table, drop_orphans, previous_season, races, rewrite,
+    DAYS, NEVER_DAY, current_season_objectives, deadline_day, delta_table, drop_orphans, previous_season,
+    races, rewrite, validate,
 };
 use super::start::{RACES_IN_SEASON, Races, backup_path, career_of, races_in_season, rewrite_save, start};
 use crate::games::Probe;
@@ -71,6 +72,33 @@ fn q(c: &Connection, sql: &str) -> i64 {
     c.query_row(sql, [], |r| r.get::<_, Option<i64>>(0))
         .unwrap()
         .unwrap_or_default()
+}
+
+#[test]
+fn engagement_start_never_lands_on_an_anchored_day() {
+    let stock = [
+        dates::serial(2024, 4, 3),
+        dates::serial(2024, 5, 12),
+        dates::serial(2024, 6, 20),
+        dates::serial(2024, 7, 29),
+        dates::serial(2024, 9, 6),
+        dates::serial(2024, 10, 15),
+        dates::serial(2024, 11, 24),
+    ];
+    for year in 2010..=2030 {
+        let delta = dates::delta(2024, year);
+        for day in stock {
+            let moved = deadline_day(16, day, delta, 2024 - year);
+            assert!(
+                !dates::anchored(moved),
+                "{year}: type 16 on an anchored day {moved}"
+            );
+            assert_eq!(
+                deadline_day(14, dates::serial(2024, 4, 1), delta, 2024 - year),
+                dates::serial(year, 4, 1)
+            );
+        }
+    }
 }
 
 #[test]
@@ -1726,6 +1754,13 @@ fn a_start_after_the_career_year_moves_every_day_forward_and_leaves_the_sentinel
                 ),
             )
         };
+        assert_eq!(
+            q(c, "SELECT count(*) FROM Seasons_Deadlines"),
+            q(
+                &Db::open(&fresh.db).unwrap().conn,
+                "SELECT count(*) FROM Seasons_Deadlines"
+            )
+        );
         assert_eq!(deadline(11), start);
         assert_eq!(deadline(12), start + length - 1);
         assert_eq!(deadline(15), start + length - 1);
@@ -1785,4 +1820,768 @@ fn rows_left_pointing_at_a_removed_season_go() {
     drop_orphans(&c, "Seasons", "SeasonID").unwrap();
     assert_eq!(violations(&c), 0);
     assert_eq!(q(&c, "SELECT count(*) FROM Record"), 2);
+}
+
+fn kept(stage: &str, slot: Option<serde_json::Value>, since: Option<i64>, written: i64) -> Kept {
+    Kept {
+        written,
+        pending: Pending {
+            career: Some("a/2023".into()),
+            team: Some(json!(3)),
+            slot,
+            stage: Some(stage.into()),
+            why: None,
+            since,
+        },
+    }
+}
+
+#[test]
+fn only_a_start_the_game_left_before_the_season_was_applied_is_settled_and_only_while_it_is_recent() {
+    let now = 1_800_000_000;
+    let plan = |k: &Kept| settle_plan(k, now);
+    let got = plan(&kept(
+        "born-quit",
+        Some(json!("save4")),
+        Some(now - 100),
+        now - 50,
+    ))
+    .unwrap();
+    assert_eq!(
+        (got.career.as_str(), got.slot.as_str(), got.since),
+        ("a/2023", "save4", now - 100)
+    );
+    for stage in ["born-start", "quit", "start"] {
+        assert!(
+            plan(&kept(stage, Some(json!("save4")), Some(now - 100), now - 50)).is_some(),
+            "{stage}"
+        );
+    }
+    for stage in ["created", "born-load", "born-loaded", "born-failed", "load"] {
+        assert!(
+            plan(&kept(stage, Some(json!("save4")), Some(now - 100), now - 50)).is_none(),
+            "{stage}"
+        );
+    }
+    assert!(
+        plan(&kept("born-quit", None, Some(now - 100), now - 50)).is_none(),
+        "no slot"
+    );
+    assert!(
+        plan(&kept("born-quit", Some(json!("")), None, now - 50)).is_none(),
+        "empty slot"
+    );
+    assert!(
+        plan(&kept("born-quit", Some(json!("save4")), None, now - 7 * 3600)).is_none(),
+        "too old"
+    );
+    let numbered = plan(&kept("born-start", Some(json!(7)), None, now - 50)).unwrap();
+    assert_eq!(numbered.slot, "save7");
+    assert_eq!(
+        numbered.since,
+        now - 50 - 900,
+        "a start with no since falls back to a little before it was kept"
+    );
+}
+
+#[test]
+fn a_pending_start_is_kept_on_disk_with_its_since_and_cleared_with_the_flow() {
+    let d = Dir::new("pending-kept");
+    let routes = Career::at(
+        &d.0,
+        Place {
+            saves: Some(d.0.join("saves")),
+            volta: None,
+        },
+    );
+    let file = d.0.join(PENDING_FILE);
+    let post = |b: &str| routes.handle("pending", "POST", "", b.as_bytes()).unwrap().0;
+    assert_eq!(
+        post(r#"{"career":"a/2023","team":3,"slot":"save4","stage":"born-quit","since":1700000000}"#),
+        200
+    );
+    let first: Kept = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(first.pending.since, Some(1_700_000_000));
+    assert_eq!(
+        post(r#"{"career":"a/2023","team":3,"slot":"save4","stage":"born-start","since":null}"#),
+        200
+    );
+    let second: Kept = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(
+        (second.pending.stage.as_deref(), second.pending.since),
+        (Some("born-start"), Some(1_700_000_000)),
+        "a later stage keeps the since of the first"
+    );
+    assert_eq!(
+        post(r#"{"career":null,"team":null,"slot":null,"stage":null}"#),
+        200
+    );
+    assert!(!file.exists(), "a finished flow leaves nothing to settle");
+}
+
+#[test]
+fn settling_with_no_build_says_why_and_leaves_nothing_to_settle_again() {
+    let d = Dir::new("pending-settle");
+    std::fs::create_dir_all(d.0.join("saves")).unwrap();
+    let routes = Career::at(
+        &d.0,
+        Place {
+            saves: Some(d.0.join("saves")),
+            volta: None,
+        },
+    );
+    assert!(settle_with(&routes).is_empty(), "nothing kept, nothing done");
+    let now = crate::time::now_secs();
+    let post = format!(r#"{{"career":"a/2023","team":3,"slot":"save4","stage":"born-start","since":{now}}}"#);
+    assert_eq!(
+        routes.handle("pending", "POST", "", post.as_bytes()).unwrap().0,
+        200
+    );
+    let lines = settle_with(&routes);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains("could not apply") && lines[0].contains("save4"),
+        "{lines:?}"
+    );
+    assert!(!d.0.join(PENDING_FILE).exists());
+    assert!(settle_with(&routes).is_empty());
+}
+
+fn validate_fixture() -> Connection {
+    let c = Connection::open_in_memory().unwrap();
+    c.execute_batch(
+        "CREATE TABLE Races_Tracks (TrackID INTEGER PRIMARY KEY);\
+         CREATE TABLE Teams (TeamID INTEGER PRIMARY KEY);\
+         CREATE TABLE Races (RaceID INTEGER PRIMARY KEY AUTOINCREMENT, SeasonID INTEGER NOT NULL, Day INTEGER NOT NULL, TrackID INTEGER NOT NULL);\
+         CREATE TABLE Races_Results (RaceID INTEGER NOT NULL, Pos INTEGER NOT NULL, FOREIGN KEY (RaceID) REFERENCES Races (RaceID));\
+         CREATE TABLE Races_TeamStandings (SeasonID INTEGER NOT NULL, TeamID INTEGER, Points INTEGER);\
+         CREATE TABLE Races_DriverStandings (SeasonID INTEGER NOT NULL, DriverID INTEGER, Points INTEGER, Position INTEGER, RaceFormula INTEGER);\
+         CREATE TABLE Seasons_Deadlines (SeasonID INTEGER NOT NULL, DeadlineType INTEGER NOT NULL, Day INTEGER NOT NULL);\
+         INSERT INTO Races_Tracks VALUES (1), (2), (3), (4);\
+         INSERT INTO Teams VALUES (1), (2);",
+    )
+    .unwrap();
+    c
+}
+
+#[test]
+fn a_season_that_is_sound_gets_no_repair_and_no_note() {
+    let c = validate_fixture();
+    c.execute_batch(
+        "INSERT INTO Races (SeasonID, Day, TrackID) VALUES (2026, 46000, 1), (2026, 46014, 2), (2026, 46028, 3);\
+         INSERT INTO Races_TeamStandings VALUES (2026, 1, 0), (2026, 2, 0);\
+         INSERT INTO Seasons_Deadlines VALUES (2026, 1, 45900), (2026, 14, 46000);",
+    )
+    .unwrap();
+    assert_eq!(validate(&c, 2026).unwrap(), Vec::<String>::new());
+    assert_eq!(q(&c, "SELECT count(*) FROM Races"), 3);
+}
+
+#[test]
+fn races_on_a_track_without_data_or_on_a_day_another_race_holds_are_dropped_with_their_results_and_named() {
+    let c = validate_fixture();
+    c.execute_batch(
+        "INSERT INTO Races (SeasonID, Day, TrackID) VALUES (2026, 46000, 1), (2026, 46014, 99), (2026, 46021, 2), (2026, 46021, 3), (2026, 46035, 4);\
+         INSERT INTO Races_Results VALUES (2, 1), (4, 1), (1, 1);",
+    )
+    .unwrap();
+    let out = validate(&c, 2026).unwrap();
+    assert!(
+        out.iter().any(|l| l.starts_with("repaired:") && l.contains("99")),
+        "{out:?}"
+    );
+    assert!(
+        out.iter()
+            .any(|l| l.starts_with("repaired:") && l.contains("46021")),
+        "{out:?}"
+    );
+    assert_eq!(q(&c, "SELECT count(*) FROM Races WHERE SeasonID = 2026"), 3);
+    assert_eq!(q(&c, "SELECT count(*) FROM Races WHERE TrackID = 99"), 0);
+    assert_eq!(
+        q(&c, "SELECT RaceID FROM Races WHERE Day = 46021"),
+        3,
+        "the first of the doubled days stays"
+    );
+    assert_eq!(
+        q(&c, "SELECT count(*) FROM Races_Results"),
+        1,
+        "the results of the dropped races go"
+    );
+    assert_eq!(violations(&c), 0);
+}
+
+#[test]
+fn a_team_row_for_no_team_goes_and_a_long_gap_or_a_deadline_on_a_race_day_is_noted_only() {
+    let c = validate_fixture();
+    c.execute_batch(
+        "INSERT INTO Races (SeasonID, Day, TrackID) VALUES (2026, 46000, 1), (2026, 46001, 2), (2026, 46040, 3);\
+         INSERT INTO Races_TeamStandings VALUES (2026, 1, 5), (2026, 0, 5), (2026, NULL, 5), (2025, 0, 5);\
+         INSERT INTO Seasons_Deadlines VALUES (2026, 13, 46040), (2026, 14, 46040);",
+    )
+    .unwrap();
+    let out = validate(&c, 2026).unwrap();
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Races_TeamStandings WHERE SeasonID = 2026"
+        ),
+        1
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Races_TeamStandings WHERE SeasonID = 2025"
+        ),
+        1,
+        "other seasons are left"
+    );
+    assert!(
+        out.iter()
+            .any(|l| l.starts_with("repaired:") && l.contains("Races_TeamStandings")),
+        "{out:?}"
+    );
+    assert!(
+        out.iter()
+            .any(|l| l.starts_with("note:") && l.contains("39 days pass")),
+        "{out:?}"
+    );
+    assert!(
+        out.iter()
+            .any(|l| l.starts_with("note:") && l.contains("1 day(s) apart")),
+        "{out:?}"
+    );
+    assert!(
+        out.iter().any(|l| l.contains("13@46040")) && !out.iter().any(|l| l.contains("14@46040")),
+        "{out:?}"
+    );
+    assert_eq!(q(&c, "SELECT count(*) FROM Races"), 3, "a note changes nothing");
+}
+
+#[test]
+fn play_ranks_last_seasons_feeder_standings_that_an_older_save_left_at_position_zero() {
+    let Some(fx) = fixtures() else { return };
+    let d = Dir::new("feeder-play");
+    let path = d.0.join("save1.sav");
+    std::fs::copy(fx.join("fresh.sav"), &path).unwrap();
+    let mut save = saves::read(&path).unwrap();
+    let db = Db::open(&save.db).unwrap();
+    let season: i64 = db
+        .conn
+        .query_row("SELECT CurrentSeason FROM Player_State", [], |r| r.get(0))
+        .unwrap();
+    db.conn
+        .execute_batch(&format!(
+            "DELETE FROM Races_DriverStandings WHERE RaceFormula IN (2,3) AND SeasonID = {prev};\
+             INSERT INTO Races_DriverStandings (SeasonID, RaceFormula, DriverID, Points, Position) \
+             SELECT {prev}, 2, DriverID, 0, 0 FROM Races_DriverStandings WHERE RaceFormula = 2 AND SeasonID = {season};",
+            prev = season - 1
+        ))
+        .ok();
+    save.db = db.bytes().unwrap();
+    saves::write(&d.0, &path, &save).unwrap();
+    let zeroed = |p: &Path| {
+        let s = saves::read(p).unwrap();
+        let c = Db::open(&s.db).unwrap();
+        c.conn
+            .query_row(
+                &format!("SELECT count(*) FROM Races_DriverStandings WHERE RaceFormula IN (2,3) AND SeasonID = {} AND Position = 0", season - 1),
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap()
+    };
+    let before = zeroed(&path);
+    assert!(super::start::repair_feeder(&d.0, &path).unwrap() == (before > 0));
+    assert_eq!(zeroed(&path), 0);
+    assert!(!super::start::repair_feeder(&d.0, &path).unwrap());
+}
+
+#[test]
+fn rank_feeder_orders_by_points_then_driver_and_leaves_ranked_rows_alone() {
+    let c = Connection::open_in_memory().unwrap();
+    c.execute_batch(
+        "CREATE TABLE Races_DriverStandings(SeasonID INT, RaceFormula INT, DriverID INT, Points INT, Position INT);\
+         INSERT INTO Races_DriverStandings VALUES (4,2,10,5,0),(4,2,11,9,0),(4,2,12,5,0),(4,3,20,0,0),(4,1,1,0,0),(3,2,10,0,0),(4,3,21,7,3);",
+    )
+    .unwrap();
+    assert_eq!(super::shift::rank_feeder(&c, 4).unwrap(), 4);
+    let pos = |id: i64, f: i64| -> i64 {
+        c.query_row(
+            "SELECT Position FROM Races_DriverStandings WHERE SeasonID = 4 AND RaceFormula = ?1 AND DriverID = ?2",
+            [f, id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    assert_eq!((pos(11, 2), pos(10, 2), pos(12, 2)), (1, 2, 3));
+    assert_eq!(pos(20, 3), 2);
+    assert_eq!(pos(21, 3), 3);
+    assert_eq!(pos(1, 1), 0);
+}
+
+#[test]
+fn day_probe_rejects_a_trigger_that_breaks_the_day_under_foreign_keys() {
+    let build = |trigger_rows: &str| {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(&format!(
+            "CREATE TABLE Player_State(Day INTEGER);INSERT INTO Player_State VALUES (10);\
+             CREATE TABLE Drivers(StaffID INTEGER PRIMARY KEY);INSERT INTO Drivers VALUES (1),(2);\
+             CREATE TABLE Standings(DriverID INTEGER PRIMARY KEY REFERENCES Drivers(StaffID));\
+             CREATE TRIGGER OnDay AFTER UPDATE OF Day ON Player_State BEGIN \
+              INSERT OR IGNORE INTO Standings(DriverID) VALUES {trigger_rows}; END;"
+        ))
+        .unwrap();
+        c
+    };
+    let good = build("(1),(2)");
+    super::shift::day_probe(&good).unwrap();
+    assert_eq!(
+        good.query_row("SELECT Day FROM Player_State", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        10
+    );
+    let bad = build("(1),(99)");
+    let why = super::shift::day_probe(&bad).unwrap_err().to_string();
+    assert!(why.contains("day 1"), "{why}");
+    assert_eq!(
+        bad.query_row("SELECT Day FROM Player_State", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        10
+    );
+}
+
+#[test]
+fn repair_moves_an_engagement_start_off_the_first() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE Player_State (Day INTEGER);
+         CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER);
+         INSERT INTO Player_State VALUES (43921);
+         INSERT INTO Seasons_Deadlines VALUES (2020, 16, 43922), (2020, 14, 43922), (2020, 16, 43961), (2020, 16, 43900);",
+    )
+    .unwrap();
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 1);
+    let q = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(
+        q("SELECT Day FROM Seasons_Deadlines WHERE DeadlineType = 14"),
+        43922
+    );
+    assert_eq!(
+        q("SELECT count(*) FROM Seasons_Deadlines WHERE DeadlineType = 16 AND Day = 43924"),
+        1
+    );
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 0);
+}
+
+#[test]
+fn repair_unsticks_a_save_already_on_the_first() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE Player_State (Day INTEGER);
+         CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER);
+         INSERT INTO Player_State VALUES (43922);
+         INSERT INTO Seasons_Deadlines VALUES (2020, 16, 43922), (2020, 14, 43922), (2020, 3, 43927);",
+    )
+    .unwrap();
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 1);
+    let on_today: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM Seasons_Deadlines WHERE DeadlineType = 16 AND Day = (SELECT Day FROM Player_State)",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(on_today, 0);
+}
+
+#[test]
+fn deadlines_that_shift_onto_one_day_keep_a_single_row() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER, UNIQUE (SeasonID, DeadlineType, Day));
+         INSERT INTO Seasons_Deadlines VALUES (2024, 13, 45292), (2024, 13, 45294), (2024, 4, 45292), (2024, 16, 45385), (2024, 16, 45383);",
+    )
+    .unwrap();
+    let delta = dates::delta(2024, 2020);
+    super::shift::deadlines(&conn, 2020, delta, 4).unwrap();
+    let q = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(
+        q("SELECT count(*) FROM Seasons_Deadlines WHERE DeadlineType = 13"),
+        1
+    );
+    assert_eq!(
+        q("SELECT Day FROM Seasons_Deadlines WHERE DeadlineType = 13"),
+        dates::serial(2020, 1, 1)
+    );
+    assert_eq!(
+        q("SELECT count(*) FROM Seasons_Deadlines WHERE DeadlineType = 4"),
+        1
+    );
+    assert!(q("SELECT count(*) FROM Seasons_Deadlines WHERE DeadlineType = 16") >= 1);
+}
+
+#[test]
+fn testing_deadlines_collapse_a_kind_held_on_two_days() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE Seasons_PreSeasonTesting (PeriodID INTEGER, WeeksBeforeFirstRace INTEGER, FirstDayOfWeek INTEGER, Length INTEGER);
+         CREATE TABLE Races (SeasonID INTEGER, Day INTEGER);
+         CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER, UNIQUE (SeasonID, DeadlineType, Day));
+         INSERT INTO Seasons_PreSeasonTesting VALUES (1, 1, 3, 3);
+         INSERT INTO Races VALUES (2020, 44017);
+         INSERT INTO Seasons_Deadlines VALUES (2020, 11, 43900), (2020, 11, 43901), (2020, 12, 43902), (2020, 15, 43902), (2020, 3, 43927);",
+    )
+    .unwrap();
+    super::shift::testing_deadlines(&conn, 2020, dates::week_1_monday(2020)).unwrap();
+    let q = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(
+        q("SELECT count(*) FROM Seasons_Deadlines WHERE DeadlineType = 11"),
+        1
+    );
+    assert_eq!(
+        q("SELECT count(*) FROM Seasons_Deadlines WHERE DeadlineType = 3 AND Day = 43927"),
+        1
+    );
+}
+
+#[test]
+fn repair_does_not_collide_with_an_engagement_start_two_days_on() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE Player_State (Day INTEGER);
+         CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER, UNIQUE (SeasonID, DeadlineType, Day));
+         INSERT INTO Player_State VALUES (43921);
+         INSERT INTO Seasons_Deadlines VALUES (2020, 16, 43922), (2020, 16, 43924);",
+    )
+    .unwrap();
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 1);
+    assert_eq!(deadline_rows(&conn), vec![(2020, 16, 43924)]);
+    let n: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM Seasons_Deadlines WHERE DeadlineType = 16 AND Day = 43924",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+fn deadline_rows(conn: &Connection) -> Vec<(i64, i64, i64)> {
+    let mut st = conn
+        .prepare(
+            "SELECT SeasonID, DeadlineType, Day FROM Seasons_Deadlines ORDER BY SeasonID, DeadlineType, Day",
+        )
+        .unwrap();
+    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect()
+}
+
+const DEADLINES_TABLE: &str = "CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER, PRIMARY KEY (SeasonID, DeadlineType, Day));";
+
+#[test]
+fn a_2024_base_that_collapses_two_type_13_rows_keeps_the_rest() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(&format!(
+        "{DEADLINES_TABLE} INSERT INTO Seasons_Deadlines VALUES (2024, 13, 45292), (2024, 13, 45294), (2024, 13, 45295), (2024, 14, 45292);"
+    ))
+    .unwrap();
+    super::shift::deadlines(&conn, 2020, 1463, 4).unwrap();
+    assert_eq!(
+        deadline_rows(&conn),
+        vec![(2020, 13, 43831), (2020, 13, 43832), (2020, 14, 43831)]
+    );
+}
+
+#[test]
+fn a_2026_base_that_collapses_two_type_13_rows_keeps_one() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(&format!(
+        "{DEADLINES_TABLE} INSERT INTO Seasons_Deadlines VALUES (2026, 13, 46053), (2026, 13, 46054);"
+    ))
+    .unwrap();
+    super::shift::deadlines(&conn, 2020, 2191, 6).unwrap();
+    assert_eq!(deadline_rows(&conn), vec![(2020, 13, 43862)]);
+}
+
+#[test]
+fn testing_alignment_collapses_a_kind_on_two_days_and_leaves_others() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(&format!(
+        "{DEADLINES_TABLE}
+         CREATE TABLE Seasons_PreSeasonTesting (PeriodID INTEGER, WeeksBeforeFirstRace INTEGER, FirstDayOfWeek INTEGER, Length INTEGER);
+         CREATE TABLE Races (SeasonID INTEGER, Day INTEGER);
+         INSERT INTO Seasons_PreSeasonTesting VALUES (1, 1, 2, 3);
+         INSERT INTO Races VALUES (2020, 43865);
+         INSERT INTO Seasons_Deadlines VALUES (2020, 11, 43850), (2020, 11, 43851), (2020, 12, 43852), (2020, 15, 43852), (2020, 13, 43851), (2019, 11, 43484);"
+    ))
+    .unwrap();
+    super::shift::testing_deadlines(&conn, 2020, 43829).unwrap();
+    assert_eq!(
+        deadline_rows(&conn),
+        vec![
+            (2019, 11, 43484),
+            (2020, 11, 43859),
+            (2020, 12, 43861),
+            (2020, 13, 43851),
+            (2020, 15, 43861)
+        ]
+    );
+}
+
+#[test]
+fn a_2024_base_shifted_to_2026_keeps_one_row_when_two_days_meet() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(&format!(
+        "{DEADLINES_TABLE} INSERT INTO Seasons_Deadlines VALUES (2024, 13, 45323), (2024, 13, 45326), (2024, 16, 45385);"
+    ))
+    .unwrap();
+    super::shift::deadlines(&conn, 2026, dates::delta(2024, 2026), -2).unwrap();
+    let rows = deadline_rows(&conn);
+    assert_eq!(rows.iter().filter(|r| r.1 == 13).count(), 1);
+    assert_eq!(rows.iter().filter(|r| r.1 == 16).count(), 1);
+    assert!(rows.iter().all(|r| r.0 == 2026));
+}
+
+#[test]
+fn a_save_the_game_has_not_finished_is_refused_with_the_failing_check_named() {
+    let d = Dir::new("incomplete");
+    let wait = std::time::Duration::from_millis(30);
+    let poll = std::time::Duration::from_millis(5);
+    let missing = d.0.join("save1.sav");
+    let why = super::start::wait_complete(&missing, wait, poll)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        why.contains("save1") && why.contains("still writing") && why.contains("untouched"),
+        "{why}"
+    );
+
+    let empty = d.0.join("save2.sav");
+    std::fs::write(&empty, b"").unwrap();
+    let why = super::start::wait_complete(&empty, wait, poll)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        why.contains("save2") && why.contains("can't be read yet"),
+        "{why}"
+    );
+
+    let cut = d.0.join("save3.sav");
+    std::fs::write(&cut, b"GVAS\x03\x00\x00\x00truncated").unwrap();
+    let why = super::start::wait_complete(&cut, wait, poll)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        why.contains("save3") && why.contains("can't be read yet"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_finished_save_passes_and_each_missing_part_is_named() {
+    let Some(fx) = fixtures() else { return };
+    let d = Dir::new("complete");
+    let wait = std::time::Duration::from_millis(30);
+    let poll = std::time::Duration::from_millis(5);
+    let path = d.0.join("save1.sav");
+    std::fs::copy(fx.join("fresh.sav"), &path).unwrap();
+    super::start::wait_complete(&path, wait, poll).unwrap();
+
+    let mut save = saves::read(&path).unwrap();
+    save.older[0].clear();
+    saves::write(&d.0, &path, &save).unwrap();
+    let passed = super::start::wait_complete(&path, wait, poll).unwrap();
+    assert!(!passed.db.is_empty() && passed.older[0].is_empty());
+
+    let mut save = saves::read(&fx.join("fresh.sav")).unwrap();
+    save.db.clear();
+    saves::write(&d.0, &path, &save).unwrap();
+    let why = super::start::wait_complete(&path, wait, poll)
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains("main career database is empty"), "{why}");
+
+    let mut save = saves::read(&fx.join("fresh.sav")).unwrap();
+    let db = Db::open(&save.db).unwrap();
+    db.conn.execute_batch("DROP TABLE Player_State").unwrap();
+    save.db = db.bytes().unwrap();
+    saves::write(&d.0, &path, &save).unwrap();
+    let why = super::start::wait_complete(&path, wait, poll)
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains("no Player_State table"), "{why}");
+}
+
+#[test]
+fn repair_locks_the_player_on_an_engagement_start_day() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE Player_State (Day INTEGER);
+         CREATE TABLE Player (TeamID INTEGER);
+         CREATE TABLE Sponsorship_EngagementActivities_Locks (TeamID INTEGER PRIMARY KEY);
+         CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER, PRIMARY KEY (SeasonID, DeadlineType, Day));
+         INSERT INTO Player_State VALUES (43924);
+         INSERT INTO Player VALUES (2);
+         INSERT INTO Sponsorship_EngagementActivities_Locks VALUES (1), (3);
+         INSERT INTO Seasons_Deadlines VALUES (2020, 16, 43924), (2020, 14, 43922);",
+    )
+    .unwrap();
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 1);
+    let locked: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM Sponsorship_EngagementActivities_Locks WHERE TeamID = 2",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(locked, 1);
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 0);
+    conn.execute_batch("UPDATE Player_State SET Day = 43925; DELETE FROM Sponsorship_EngagementActivities_Locks WHERE TeamID = 2").unwrap();
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 0);
+}
+
+fn engagement_save(day: i64, deadline_day: i64) -> Connection {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(&format!(
+        "CREATE TABLE Player_State (Day INTEGER);
+         CREATE TABLE Player (TeamID INTEGER);
+         CREATE TABLE Sponsorship_EngagementActivities_Locks (TeamID INTEGER PRIMARY KEY);
+         CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER, PRIMARY KEY (SeasonID, DeadlineType, Day));
+         INSERT INTO Player_State VALUES ({day});
+         INSERT INTO Player VALUES (2);
+         INSERT INTO Seasons_Deadlines VALUES (2020, 16, {deadline_day});"
+    ))
+    .unwrap();
+    conn
+}
+
+fn engagement_state(conn: &Connection) -> (i64, i64) {
+    let day = conn
+        .query_row(
+            "SELECT Day FROM Seasons_Deadlines WHERE DeadlineType = 16",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let locks = conn
+        .query_row(
+            "SELECT count(*) FROM Sponsorship_EngagementActivities_Locks WHERE TeamID = 2",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    (day, locks)
+}
+
+#[test]
+fn one_repair_on_the_first_of_april_moves_the_row_and_locks_the_player() {
+    let first = dates::serial(2020, 4, 1);
+    let conn = engagement_save(first, first);
+    assert!(super::shift::repair_engagement(&conn).unwrap() >= 1);
+    assert_eq!(engagement_state(&conn), (first + 2, 1));
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 0);
+}
+
+#[test]
+fn one_repair_on_the_third_of_april_without_a_lock_locks_the_player() {
+    let third = dates::serial(2020, 4, 3);
+    let conn = engagement_save(third, third);
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 1);
+    assert_eq!(engagement_state(&conn), (third, 1));
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 0);
+}
+
+fn calendar_db(today: i64, first_race: i64, deadlines: &str) -> Connection {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(&format!(
+        "{DEADLINES_TABLE}
+         CREATE TABLE Player_State (CurrentSeason INTEGER, Day INTEGER);
+         CREATE TABLE Seasons_PreSeasonTesting (PeriodID INTEGER, WeeksBeforeFirstRace INTEGER, FirstDayOfWeek INTEGER, Length INTEGER);
+         CREATE TABLE Races (SeasonID INTEGER, Day INTEGER);
+         INSERT INTO Player_State VALUES (2020, {today});
+         INSERT INTO Seasons_PreSeasonTesting VALUES (1, 1, 3, 3);
+         INSERT INTO Races VALUES (2020, {first_race}), (2020, {first_race} + 14);
+         INSERT INTO Seasons_Deadlines VALUES {deadlines};"
+    ))
+    .unwrap();
+    conn
+}
+
+fn testing_days_for(first_race: i64) -> (i64, i64) {
+    let race_week = first_race - (first_race - dates::week_1_monday(2020)).rem_euclid(7);
+    let start = race_week - 7 + 3;
+    (start, start + 2)
+}
+
+#[test]
+fn a_pre_covid_calendar_pulls_testing_and_sponsor_selection_to_march() {
+    let first = dates::serial(2020, 3, 15);
+    let today = dates::serial(2020, 2, 16);
+    let june = dates::serial(2020, 6, 28);
+    let conn = calendar_db(
+        today,
+        first,
+        &format!(
+            "(2020, 11, {june}), (2020, 12, {}), (2020, 15, {}), (2020, 16, 43924), (2020, 2, 44200), (2020, 3, 43927)",
+            june + 2,
+            june + 2
+        ),
+    );
+    let (start, end) = testing_days_for(first);
+    assert_eq!(super::shift::realign_testing(&conn).unwrap(), 3);
+    assert_eq!(
+        deadline_rows(&conn),
+        vec![
+            (2020, 2, 44200),
+            (2020, 3, 43927),
+            (2020, 11, start),
+            (2020, 12, end),
+            (2020, 15, end),
+            (2020, 16, 43924),
+        ]
+    );
+    assert!(end < first);
+    assert_eq!(super::shift::realign_testing(&conn).unwrap(), 0);
+}
+
+#[test]
+fn realigning_leaves_started_testing_and_missing_kinds_alone() {
+    let first = dates::serial(2020, 3, 15);
+    let (start, end) = testing_days_for(first);
+    let conn = calendar_db(
+        end + 1,
+        first,
+        &format!("(2020, 11, {start}), (2020, 12, {end}), (2020, 15, 44010)"),
+    );
+    assert_eq!(super::shift::realign_testing(&conn).unwrap(), 0);
+    assert_eq!(
+        deadline_rows(&conn),
+        vec![(2020, 11, start), (2020, 12, end), (2020, 15, 44010)]
+    );
+    let none = calendar_db(dates::serial(2020, 2, 16), first, "(2020, 3, 43927)");
+    assert_eq!(super::shift::realign_testing(&none).unwrap(), 0);
+    assert_eq!(deadline_rows(&none), vec![(2020, 3, 43927)]);
+}
+
+#[test]
+fn a_failing_realign_cannot_stop_the_engagement_repair() {
+    let conn = calendar_db(
+        dates::serial(2020, 2, 16),
+        dates::serial(2020, 3, 15),
+        "(2020, 11, 44000), (2020, 16, 43922), (2020, 14, 43922)",
+    );
+    conn.execute_batch(
+        "CREATE TRIGGER boom BEFORE INSERT ON Seasons_Deadlines BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+    )
+    .unwrap();
+    let mut skipped = Vec::new();
+    assert_eq!(super::shift::repair_save_noted(&conn, &mut skipped).unwrap(), 1);
+    assert_eq!(skipped.len(), 1);
+    assert!(skipped[0].contains("boom"), "{skipped:?}");
+    assert_eq!(
+        deadline_rows(&conn),
+        vec![(2020, 11, 44000), (2020, 14, 43922), (2020, 16, 43924)]
+    );
 }

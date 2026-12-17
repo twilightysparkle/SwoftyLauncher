@@ -94,6 +94,21 @@ impl Shell {
             cx.notify();
             return;
         }
+        if let Some(install) = self.game.install.clone()
+            && swofty_core::platform::run_as_admin::write_blocker(&install.dir).is_some()
+        {
+            let list = if self.rooms.from_coop {
+                "coop"
+            } else {
+                "multiplayer"
+            };
+            let open = match &start {
+                Start::Join(code) => format!("join:{code}"),
+                Start::Create(_) => list.to_owned(),
+            };
+            self.show_admin_needed(&install, Some(open), window, cx);
+            return;
+        }
         let dir = self.game.install.as_ref().map(|i| i.dir.clone());
         let running = dir
             .as_ref()
@@ -1043,7 +1058,10 @@ impl Multiplayer {
         let Some(session) = &m.session else {
             return;
         };
-        let Some(ask) = m.game.due(session, needs.busy || needs.running) else {
+        let Some(ask) = m
+            .game
+            .due(session, needs.busy || needs.running || needs.play_waits)
+        else {
             return;
         };
         if !m

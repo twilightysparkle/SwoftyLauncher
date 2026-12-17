@@ -158,26 +158,29 @@ impl Game {
 }
 
 /// The stand-ins the build makes and the log line for those it leaves out: when `own_ids_off` says the game can't have
-/// ids of its own, no stand-in can be armed either.
+/// ids of its own, no stand-in past the game's stock ids can be armed, while the ones the game's enum already names
+/// (`COUNT`, Paul Ricard, Sochi) only need data entries and stay.
 pub fn standins_to_build(
     standins: &[apply::StandIn],
     own_ids_off: Option<&str>,
 ) -> (Vec<apply::StandIn>, Option<String>) {
-    match own_ids_off {
-        Some(why) if !standins.is_empty() => (
-            Vec::new(),
-            Some(format!(
-                "stand-ins left out, not available on this game build: {}: {why}",
-                standins
-                    .iter()
-                    .map(|s| format!("{} (id {})", s.name, s.id))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )),
-        ),
-        Some(_) => (Vec::new(), None),
-        None => (standins.to_vec(), None),
-    }
+    let Some(why) = own_ids_off else {
+        return (standins.to_vec(), None);
+    };
+    let (own, kept): (Vec<_>, Vec<_>) = standins
+        .iter()
+        .cloned()
+        .partition(|s| s.id > super::tracks::MAX_ID);
+    let line = (!own.is_empty()).then(|| {
+        format!(
+            "stand-ins left out, not available on this game build: {}: {why}",
+            own.iter()
+                .map(|s| format!("{} (id {})", s.name, s.id))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    });
+    (kept, line)
 }
 
 /// What the launcher brings to a build: the std lib's folder, the registries' schemas and the appliers of the
@@ -386,6 +389,28 @@ pub fn run_with(root: &Path, game_dir: &Path, source: &dyn Source, std_lib: &Std
     )
 }
 
+const LOOK_LINE: &str = "career look ";
+
+/// The log line for each addon with sets scoped to a career: the look chosen, why, and which of its sets mount.
+fn look_lines(on: &[OnAddon], look: Option<&str>, why: Option<String>) -> Vec<String> {
+    let Some(look) = look else {
+        return Vec::new();
+    };
+    let why = why.unwrap_or_else(|| "no career information, treated as stock".to_owned());
+    on.iter()
+        .filter(|a| a.career_scoped())
+        .map(|a| {
+            let (mounted, left) = a.career_sets();
+            format!(
+                "{LOOK_LINE}{look}: {why}; {} mounts [{}], leaves out [{}]",
+                a.id,
+                mounted.join(", "),
+                left.join(", ")
+            )
+        })
+        .collect()
+}
+
 /// Builds into `dir` unless its last build had the same inputs.
 pub fn build(
     dir: &Path,
@@ -418,6 +443,7 @@ pub fn build(
             a.career_look = Some(look.clone());
         }
     }
+    let look_lines = look_lines(&on, look.as_deref(), source.career_why());
     let layered = stock::Layered::new(stock, &paks::containers(&on));
     let stock: &dyn Stock = &layered;
     let picks = source.picks();
@@ -456,6 +482,8 @@ pub fn build(
     };
     let hash = cache::inputs(&stamp, core.map(|c| c.0.as_path()), &extra, &on);
     if let Some(mut saved) = saved(dir).filter(|s| s.hash == hash) {
+        saved.lines.retain(|l| !l.starts_with(LOOK_LINE));
+        saved.lines.extend(look_lines);
         saved.reused = true;
         return Ok(saved);
     }
@@ -479,6 +507,7 @@ pub fn build(
     };
     built.warnings.extend(std_lib.warnings.iter().cloned());
     built.lines.extend(off_lines);
+    built.lines.extend(look_lines);
 
     let mut tree = Tree::default();
     let versions = core.map(CoreDir::versions).unwrap_or_default();
@@ -707,6 +736,9 @@ pub fn build(
         false => Vec::new(),
     };
     let (placed, lines, warnings) = paks::placed(&on, dir, &rewritten);
+    let (overlapping, overlap_warnings) = paks::overlaps(&on);
+    built.conflicts.extend(overlapping);
+    built.warnings.extend(overlap_warnings);
     built.files.extend(placed);
     built.lines.extend(lines);
     built.warnings.extend(warnings);

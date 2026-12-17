@@ -53,6 +53,48 @@ static_assert(TRACKED_N <= 64, "the active set is one word");
 
 constexpr uint32_t GROUP_MASK_ALL = G_DRIVING | G_PAUSE | G_REPLAY | G_CUTSCENE | G_SPECTATE | G_SESSION;
 
+// Standing start on Steam 26566308. The flow stores its selected target
+// before reporting Exiting. Some of these nodes also serve garage or exit
+// routes, so only the edges reached from StartLights can preserve the view.
+namespace race_start {
+constexpr uint32_t lights = djb2("StartLights");
+constexpr uint32_t grid = 0xcf16b86fu;
+constexpr uint32_t release = 0x4852eb9au;
+constexpr uint32_t setup = 0xb540350eu;
+constexpr uint32_t setup_complete = 0xb17269d9u;
+constexpr uint32_t driving_parent = 0x03d0c539u;
+constexpr uint32_t in_game = djb2("InGame");
+
+constexpr bool needs_target(bool active, uint32_t hash, uint32_t to)
+{
+    if (to == 3)
+        return hash == lights || (active && (hash == grid || hash == release || hash == setup));
+    return active && hash == driving_parent && to == 1;
+}
+
+constexpr bool handoff(bool active, uint32_t hash, uint32_t to, uint32_t target, uint32_t groups, bool live_view)
+{
+    if (groups != G_SESSION)
+        return false;
+    if (hash == lights && to == 3)
+        return live_view && target == release;
+    if (!active)
+        return false;
+
+    if (to == 1)
+        return hash == release || hash == setup || (hash == driving_parent && target == in_game);
+    if (to == 3) {
+        if (hash == release || hash == grid)
+            return target == setup;
+        if (hash == setup)
+            return target == setup_complete;
+        if (hash == driving_parent)
+            return false;
+    }
+    return true;
+}
+}
+
 // The race flow hands the live viewport to PostRaceCameraControlInhibit
 // before WinnerSequence (or the terminal swipe) takes the picture.
 constexpr bool finish_camera_handoff(bool active, uint32_t hash, uint32_t to, uint32_t groups)

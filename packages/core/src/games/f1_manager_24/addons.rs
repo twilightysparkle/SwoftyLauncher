@@ -52,7 +52,25 @@ impl Shelved for Manifest {
     }
 
     fn not_ready(&self, dir: &Path) -> Vec<crate::games::NotReady> {
-        super::tracks::not_ready(dir)
+        let mut why = super::tracks::not_ready(dir);
+        why.extend(super::pak_import::not_ready(dir));
+        why
+    }
+
+    fn is_loose(path: &Path) -> bool {
+        super::pak_import::is_loose(path)
+    }
+
+    fn adopt(
+        sources: &[std::path::PathBuf],
+        label: Option<&str>,
+        scratch: &Path,
+    ) -> Result<Vec<std::path::PathBuf>> {
+        super::pak_import::adopt(sources, label, scratch)
+    }
+
+    fn notes(dir: &Path) -> Vec<String> {
+        super::pak_import::notes(dir)
     }
 
     fn conflicts(dir: &Path) -> Vec<Conflict> {

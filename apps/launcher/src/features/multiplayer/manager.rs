@@ -325,7 +325,7 @@ impl Shell {
 
     /// Why this computer's game can't manage a team in a live room, from its live-ready check.
     pub(crate) fn manager_live_refusal(&self) -> Option<String> {
-        mp::report::of(self.manager_copy().as_deref()).and_then(|r| r.refusal())
+        mp::report::of(&self.store.root, self.manager_copy().as_deref()).and_then(|r| r.refusal())
     }
 
     pub(crate) fn manager_access(&self) -> Access {
@@ -425,7 +425,7 @@ impl Shell {
         };
         match (
             view.room.is_some(),
-            mp::report::of(self.manager_copy().as_deref()),
+            mp::report::of(&self.store.root, self.manager_copy().as_deref()),
         ) {
             (true, Some(report)) if self.manager.reported.as_ref() != Some(&report) => {
                 self.manager_report_live(report, cx);
@@ -958,12 +958,22 @@ pub(crate) fn before_start(
     token: Option<&str>,
 ) -> Result<(), String> {
     let client = mp::loaded();
-    if client
+    if let Some(c) = client
         .as_ref()
-        .is_some_and(|c| c.room().is_some_and(|r| r.team.is_some()))
-        && let Some(why) = mp::report::of(Some(copy)).and_then(|r| r.refusal())
+        .filter(|c| c.room().is_some_and(|r| r.team.is_some()))
+        && let Some(report) = mp::report::of(root, Some(copy))
     {
-        return Err(why);
+        if let Some(why) = report.refusal() {
+            return Err(why);
+        }
+        // The room's start waits for every seated game's report, this one's too: it goes now, so a start right
+        // after a room opens doesn't race the page's own report.
+        let here = Here::read(root, &saves_folder()?, Some(copy));
+        if let Err(e) = c.live_report(&here, &report) {
+            note(&format!(
+                "play: F1 Manager 2024: multiplayer: the live-ready check didn't reach the room: {e}"
+            ));
+        }
     }
     if let Some(c) = client.as_ref().filter(|c| c.room().is_some_and(|r| r.host)) {
         let refusals = c

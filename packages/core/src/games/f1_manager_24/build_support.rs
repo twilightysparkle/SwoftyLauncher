@@ -24,6 +24,9 @@ pub struct KnownBuild {
     pub version: &'static str,
     pub size: u64,
     pub pe_timestamp: u32,
+    /// The exe's `SizeOfImage`, 0 where the database does not have it; with the PE timestamp it names the image of a
+    /// copy whose file differs (re-signed, injected).
+    pub image_size: u32,
     /// The capabilities every row of which resolves on this build, in the core's order.
     pub capabilities: &'static [&'static str],
 }
@@ -53,6 +56,20 @@ pub fn by_identity(size: u64, pe_timestamp: u32) -> Option<&'static KnownBuild> 
     BUILDS
         .iter()
         .find(|b| b.size == size && b.pe_timestamp == pe_timestamp)
+}
+
+/// The build whose image (`SizeOfImage` and PE timestamp) this is, whatever the file's hash and size.
+pub fn by_image(image_size: u32, pe_timestamp: u32) -> Option<&'static KnownBuild> {
+    BUILDS
+        .iter()
+        .find(|b| b.image_size != 0 && b.image_size == image_size && b.pe_timestamp == pe_timestamp)
+}
+
+pub fn image_identity(exe: &Path) -> Option<(u32, u32)> {
+    let mut file = BufReader::new(std::fs::File::open(exe).ok()?);
+    let size = swofty_formats::pe::size_of_image(&mut file).ok()?;
+    let stamp = swofty_formats::pe::timestamp(&mut file).ok()?;
+    Some((size, stamp))
 }
 
 pub fn identity(exe: &Path) -> Option<(u64, u32)> {

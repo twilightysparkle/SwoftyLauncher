@@ -278,6 +278,7 @@ void on_flow(SwoftyContext *c)
     if (perf_on())
         perf_flow(hash, uint32_t(from), to, name);
     runtime::watchdog_flow(hash, to, name.c_str());
+    runtime::crash_flow(hash, to);
     runtime::hub_calendar_flow(hash, to);
     runtime::load_stall_flow(hash, to, name.c_str());
     runtime::session_job_probe_flow(to, name.c_str());
@@ -287,7 +288,7 @@ void on_flow(SwoftyContext *c)
     runtime::session_host_flow(hash, to);
     runtime::entitlements_flow(hash, to);
     runtime::testagent_flow(name, to);
-    frontend::view::flow(hash, to);
+    frontend::view::flow(hash, to, c->rcx);
     if (known) {
         runtime::era_session_trace(known, int(to));
         runtime::era_session_unloaded(known, int(to));

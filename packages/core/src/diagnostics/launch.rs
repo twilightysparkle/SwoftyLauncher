@@ -179,6 +179,8 @@ pub struct LoaderSeen {
     pub second_copy: bool,
     /// The code of the first exception that reached the top-level filter.
     pub unhandled: Option<u32>,
+    /// The game closed with code zero and the loader reported a crash after a fatal exception.
+    pub fatal_zero_exit: bool,
     /// The game's exit code as the session launcher read it (its last line).
     pub stub_exit: Option<u32>,
     /// The game showed its own Insufficient Storage dialog.
@@ -203,6 +205,8 @@ impl LoaderSeen {
                     u32::from_str_radix(rest.split(|c: char| !c.is_ascii_hexdigit()).next()?, 16).ok()
                 });
             }
+            seen.fatal_zero_exit |= line.contains("[crash] writing a crash report: ")
+                && line.contains("after a fatal-class exception");
             if let Some((_, code)) = line.split_once(STUB_EXIT) {
                 seen.stub_exit = code.trim().parse().ok().or(seen.stub_exit);
             }
@@ -221,7 +225,7 @@ pub fn classify(
     others: impl FnOnce() -> Vec<u32>,
 ) -> Option<Cause> {
     let loader = loader.copied().unwrap_or_default();
-    if loader.window {
+    if loader.window || loader.fatal_zero_exit {
         return None;
     }
     if loader.second_copy {
@@ -266,6 +270,7 @@ mod tests {
                 window: false,
                 second_copy: false,
                 unhandled: None,
+                fatal_zero_exit: false,
                 stub_exit: None,
                 low_disk: false,
             }

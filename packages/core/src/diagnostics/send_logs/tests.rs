@@ -3633,6 +3633,11 @@ fn bundles_f1_manager_24_addons_kept_files_sessions_and_the_unreal_log() {
         "00:00:01.000 race.read: unavailable: ue.objects\n",
     );
     put(&saved.join("Swofty/notes.txt"), "not a log");
+    put(
+        &saved.join("Swofty/looks-guard.json"),
+        "{\"state\":\"applied\",\"strikes\":0,\"cool\":0,\"at_ms\":1}",
+    );
+    put(&saved.join("Swofty/looks-fault.flag"), "");
     let mut found = report(&game);
     found.f1_manager_24 = Some(crate::games::Found {
         game: crate::game::GameId::F1Manager24,
@@ -3650,6 +3655,7 @@ fn bundles_f1_manager_24_addons_kept_files_sessions_and_the_unreal_log() {
     let mut want: BTreeSet<String> = [
         "f1_manager_24/addons.json",
         "f1_manager_24/applied.json",
+        "f1_manager_24/native/win64-listing.txt",
         "f1_manager_24/sessions/20261212-201500/session.json",
     ]
     .map(String::from)
@@ -3659,6 +3665,7 @@ fn bundles_f1_manager_24_addons_kept_files_sessions_and_the_unreal_log() {
         want.insert("f1_manager_24/crash/UECC-Windows-1/CrashContext.runtime-xml".into());
         want.insert("f1_manager_24/crash/UECC-Windows-1/UEMinidump.dmp".into());
         want.insert("f1_manager_24/native/loader.log".into());
+        want.insert("f1_manager_24/native/looks-guard.json".into());
         want.insert("f1_manager_24/native/native.log".into());
     }
     assert_eq!(listing, want);

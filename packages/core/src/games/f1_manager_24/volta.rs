@@ -163,7 +163,8 @@ pub fn apply(db: &[u8], changes: &[Named], work: &Path) -> Result<Applied> {
     let mut applied = Vec::new();
     let mut failed = Vec::new();
     {
-        let mut conn = Connection::open(&path).map_err(sql_err(&path))?;
+        let mut conn = Connection::open(&path)
+            .map_err(|e| Error::Other(format!("{}: open working database: {e}", path.display())))?;
         guard(&conn).map_err(sql_err(&path))?;
         for named in changes {
             conn.execute_batch("SAVEPOINT swofty_change")
@@ -190,13 +191,20 @@ pub fn apply(db: &[u8], changes: &[Named], work: &Path) -> Result<Applied> {
         conn.close().map_err(|(_, e)| sql_err(&path)(e))?;
     }
     if !applied.is_empty() {
-        let conn = Connection::open(&path).map_err(sql_err(&path))?;
-        conn.execute_batch("VACUUM").map_err(sql_err(&path))?;
+        let conn = Connection::open(&path)
+            .map_err(|e| Error::Other(format!("{}: reopen working database: {e}", path.display())))?;
+        compact(&conn, &path)?;
         conn.close().map_err(|(_, e)| sql_err(&path)(e))?;
     }
     let db = std::fs::read(&path).map_err(io_err(&path))?;
     std::fs::remove_file(&path).map_err(io_err(&path))?;
     Ok(Applied { db, applied, failed })
+}
+
+/// Compacts a generated Volta database without requiring a writable system temp directory.
+pub(super) fn compact(conn: &Connection, path: &Path) -> Result<()> {
+    conn.execute_batch("PRAGMA temp_store = MEMORY; VACUUM")
+        .map_err(|e| Error::Other(format!("{}: compact database: {e}", path.display())))
 }
 
 /// The pragmas an addon's SQL may run: ones that only describe the schema.

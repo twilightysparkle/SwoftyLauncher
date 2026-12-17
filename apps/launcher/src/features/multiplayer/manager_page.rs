@@ -108,7 +108,7 @@ impl Shell {
             .flex_1()
             .min_h_0()
             .items_start()
-            .child(div().flex_1().min_w_0().h_full().child(body))
+            .child(v_flex().flex_1().min_w_0().h_full().child(body))
             .children(chat);
         v_flex().size_full().child(header).child(body).into_any_element()
     }

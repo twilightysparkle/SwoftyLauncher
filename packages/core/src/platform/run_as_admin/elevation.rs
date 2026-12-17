@@ -107,9 +107,9 @@ mod shell {
         format!("\"{inner}\"")
     }
 
-    pub fn relaunch_elevated() -> Result<Option<Process>, String> {
+    pub fn relaunch_elevated(args: &[String]) -> Result<Option<Process>, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let args: Vec<String> = std::env::args().skip(1).map(|a| quote(&a)).collect();
+        let args: Vec<String> = args.iter().map(|a| quote(a)).collect();
         let (verb, file) = (wide("runas".as_ref()), wide(exe.as_os_str()));
         let parameters = wide(args.join(" ").as_ref());
         let directory = std::env::current_dir().ok().map(|d| wide(d.as_os_str()));
@@ -190,12 +190,37 @@ impl Elevated {
     }
 }
 
-/// Starts this program again as administrator, with the same arguments,
-/// through the Windows elevation prompt. Ok with the new process once it has
-/// started; the caller waits a moment before it exits.
-pub fn relaunch_elevated() -> Result<Elevated, String> {
+/// The argument that asks a starting launcher to open a page, `--open=<page>` (the values
+/// `SWOFTY_LAUNCHER_OPEN_PAGE` takes, such as `multiplayer` or `join:<room code>`).
+pub const OPEN_ARG: &str = "--open=";
+
+/// The page `args` ask the launcher to open with [`OPEN_ARG`]; the last one wins.
+pub fn open_arg(args: impl IntoIterator<Item = String>) -> Option<String> {
+    args.into_iter()
+        .filter_map(|a| a.strip_prefix(OPEN_ARG).map(str::to_owned))
+        .filter(|page| !page.is_empty())
+        .last()
+}
+
+/// `args` with any page they asked for replaced by `open`.
+pub fn args_opening(args: impl IntoIterator<Item = String>, open: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = args.into_iter().filter(|a| !a.starts_with(OPEN_ARG)).collect();
+    if let Some(page) = open.filter(|p| !p.is_empty()) {
+        out.push(format!("{OPEN_ARG}{page}"));
+    }
+    out
+}
+
+/// Starts this program again as administrator, with the same arguments and `open` as the page
+/// to open ([`OPEN_ARG`]), through the Windows elevation prompt. Ok with the new process once it
+/// has started; the caller waits a moment before it exits.
+pub fn relaunch_elevated(open: Option<&str>) -> Result<Elevated, String> {
     #[cfg(windows)]
-    return shell::relaunch_elevated().map(|process| Elevated { process });
+    return shell::relaunch_elevated(&args_opening(std::env::args().skip(1), open))
+        .map(|process| Elevated { process });
     #[cfg(not(windows))]
-    Err("restarting as administrator is only for Windows".to_owned())
+    {
+        let _ = open;
+        Err("restarting as administrator is only for Windows".to_owned())
+    }
 }

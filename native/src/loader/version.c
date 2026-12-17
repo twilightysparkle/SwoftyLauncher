@@ -1737,8 +1737,9 @@ static void log_refused(void)
 
 /* Hook trampolines must sit within 2 GB of the code they patch. On a build whose core loads at the window
    stage the game has filled the address space around the image by then, so the pool is reserved here, at
-   attach, and the core takes it over (SwoftyLoaderHookPool). */
-#define HOOK_POOL_SIZE (2u << 20)
+   attach, and the core takes it over (SwoftyLoaderHookPool). The core keeps part of it and hands the rest to
+   addons, whose own hook libraries would otherwise search the full space (SwoftyCoreHookMemory). */
+#define HOOK_POOL_SIZE (8u << 20)
 #define HOOK_POOL_REACH 0x40000000ULL
 static uintptr_t hook_pool;
 
@@ -1768,8 +1769,8 @@ static void reserve_hook_pool(void)
         at = next < at ? next : at - 0x10000;
     }
     if (hook_pool)
-        slog("hook pool: %u KB reserved at %p (%s the image) for the core's hook trampolines", HOOK_POOL_SIZE >> 10,
-             (void *)hook_pool, hook_pool >= end ? "above" : "below");
+        slog("hook pool: %u KB reserved at %p (%s the image) for hook trampolines", HOOK_POOL_SIZE >> 10, (void *)hook_pool,
+             hook_pool >= end ? "above" : "below");
     else
         slog("hook pool: no free %u KB within 1 GB of the image at attach; the core searches for trampoline memory "
              "itself",

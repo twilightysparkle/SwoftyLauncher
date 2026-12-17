@@ -19,12 +19,14 @@ fn a_postfx_pass_is_checked_before_it_installs() {
     assert_eq!(m.postfx[0].label(), "grain");
     assert_eq!(m.postfx[0].order, -1);
     assert!(!m.postfx[0].requires_data);
+    assert!(!m.postfx[0].spray_exposure);
     let gated = with(
-        r#"[{ "shader": "fx/grain.hlsl", "requires_data": true }]"#,
+        r#"[{ "shader": "fx/grain.hlsl", "requires_data": true, "spray_exposure": true }]"#,
         r#"["postfx"]"#,
     )
     .unwrap();
     assert!(gated.postfx[0].requires_data);
+    assert!(gated.postfx[0].spray_exposure);
     assert_eq!(ExperimentalFeature::Postfx.name(), "postfx");
     let err = |postfx: &str| with(postfx, r#"["postfx"]"#).unwrap_err();
     let at = |msg: &str| format!("invalid manifest: author.fx: postfx[0]: {msg}");

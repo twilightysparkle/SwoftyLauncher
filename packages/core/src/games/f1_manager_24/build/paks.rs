@@ -2,7 +2,7 @@
 //! `zzzz_swofty_<nnn>_<id>_P.*`, with the set's place in the addon, both numbers zero-padded to three digits so the names keep their order, after the id when it has more than one. An addon
 //! whose manifest lists `paks` mounts only the listed sets whose option values hold ([`OnAddon::mounted_sets`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use swofty_formats::unreal::iostore::{self, ChunkKind, Container, ContainerWriter};
@@ -11,6 +11,8 @@ use swofty_formats::unreal::pak::PakWriter;
 use super::Placed;
 use super::addons::{Kind, OnAddon};
 use super::stock;
+use crate::games::f1_manager_24::pak_import;
+use crate::games::{Conflict, Won};
 use crate::{Result, io_err};
 
 /// The files of one container set.
@@ -153,4 +155,74 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
         }
     }
     (out, lines, warnings)
+}
+
+/// The game files two pak addons both have, as one conflict for each pair of them: the one later in the load order
+/// wins the mount. A set whose container id another addon's set also has is a warning, since the engine mounts one
+/// container for an id.
+pub fn overlaps(on: &[OnAddon]) -> (Vec<Conflict>, Vec<String>) {
+    let mut claims: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    let mut containers: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
+    for (n, addon) in on.iter().enumerate().filter(|(_, a)| a.carries(Kind::Pak)) {
+        let mut mine: BTreeSet<String> = BTreeSet::new();
+        for (stem, files) in sets_of(addon).0 {
+            let mut set = pak_import::Set {
+                stem,
+                ..Default::default()
+            };
+            for (ext, src) in files {
+                match ext.as_str() {
+                    "pak" => set.pak = Some(src),
+                    "utoc" => set.utoc = Some(src),
+                    _ => set.ucas = Some(src),
+                }
+            }
+            let Ok(info) = pak_import::inspect(&set) else {
+                continue;
+            };
+            mine.extend(info.files.iter().map(|f| f.to_ascii_lowercase()));
+            if let Some(id) = info.container_id {
+                let at = containers.entry(id).or_default();
+                if !at.contains(&n) {
+                    at.push(n);
+                }
+            }
+        }
+        for path in mine {
+            claims.entry(path).or_default().push(n);
+        }
+    }
+    let mut pairs: BTreeMap<(usize, usize), Vec<String>> = BTreeMap::new();
+    for (path, addons) in claims.iter().filter(|(_, a)| a.len() > 1) {
+        for (i, a) in addons.iter().enumerate() {
+            for b in &addons[i + 1..] {
+                pairs.entry((*a, *b)).or_default().push(path.clone());
+            }
+        }
+    }
+    let mut conflicts = Vec::new();
+    let mut warnings = Vec::new();
+    for ((a, b), paths) in pairs {
+        let (first, second) = (&on[a].id, &on[b].id);
+        warnings.push(format!(
+            "{first} and {second} both have {} game file(s), such as {}; {second} loads later and wins them",
+            paths.len(),
+            paths[0]
+        ));
+        conflicts.push(Conflict {
+            registry: "pak".to_owned(),
+            target: format!("{} game file(s), such as {}", paths.len(), paths[0]),
+            addons: vec![first.clone(), second.clone()],
+            winner: second.clone(),
+            by: Won::LoadOrder,
+        });
+    }
+    for (id, addons) in containers.into_iter().filter(|(_, a)| a.len() > 1) {
+        let names: Vec<&str> = addons.iter().map(|n| on[*n].id.as_str()).collect();
+        warnings.push(format!(
+            "{} have a container with the same id ({id:016x}): the game may mount only one of them",
+            names.join(" and ")
+        ));
+    }
+    (conflicts, warnings)
 }

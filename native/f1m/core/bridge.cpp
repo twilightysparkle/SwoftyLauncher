@@ -6,6 +6,7 @@
 
 #include <swofty/json.hpp>
 
+#include "crash.hpp"
 #include "log.hpp"
 #include "ws.hpp"
 
@@ -219,6 +220,7 @@ void Bridge::handshake(Conn &c)
         return;
     }
     c.in.erase(0, static_cast<size_t>(used));
+    crash::note_bridge_request();
     if (ws::browser_origin(req.header("Origin"))) {
         if (refused_pages_++ == 0) {
             logged_refusals_++;

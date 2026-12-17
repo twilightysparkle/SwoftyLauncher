@@ -304,6 +304,32 @@ impl<R: Read + Seek> Container<R> {
         (self.ids.get(slot) == Some(id)).then_some(slot)
     }
 
+    /// The compression methods the TOC lists, in the order blocks name them (1-based).
+    pub fn compression_methods(&self) -> &[Compression] {
+        &self.methods
+    }
+
+    /// Where the last block of the container ends in the `.ucas`; a `.ucas` shorter than this is cut off.
+    pub fn data_end(&self) -> u64 {
+        let encrypted = self.flags & FLAG_ENCRYPTED != 0;
+        self.blocks
+            .iter()
+            .map(|b| {
+                let stored = match encrypted {
+                    true => align16(b.compressed as usize) as u64,
+                    false => b.compressed as u64,
+                };
+                b.offset + stored
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The length of the `.ucas`.
+    pub fn data_len(&self) -> u64 {
+        self.ucas_len
+    }
+
     pub fn has_perfect_hash(&self) -> bool {
         !self.seeds.is_empty()
     }

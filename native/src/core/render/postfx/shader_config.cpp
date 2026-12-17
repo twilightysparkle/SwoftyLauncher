@@ -225,6 +225,7 @@ void ShaderConfig::install_plan(postfx::Plan next)
         p.shader = pp.decl->dxil;
         p.budget_ms = pp.decl->budget_ms;
         p.requires_data = pp.decl->requires_data;
+        p.spray_exposure = pp.decl->spray_exposure;
         p.threads[0] = pp.decl->threads[0];
         p.threads[1] = pp.decl->threads[1];
         memcpy(p.options, pi.options, sizeof p.options);
@@ -351,6 +352,7 @@ bool ShaderConfig::load_passes()
         p.enabled = e["enabled"].str();
         p.requires_data = e["requires_data"].type == json::Value::Bool && e["requires_data"].b;
         p.depth_projection = e["depth_projection"].type == json::Value::Bool && e["depth_projection"].b;
+        p.spray_exposure = e["spray_exposure"].type == json::Value::Bool && e["spray_exposure"].b;
         char probe[256] = {};
         DWORD probe_len = GetEnvironmentVariableA("SWOFTY_DEPTH_PROJECTION_TEST_PASS", probe, sizeof probe);
         if (probe_len && probe_len < sizeof probe && p.addon_id + "/" + p.name == probe)

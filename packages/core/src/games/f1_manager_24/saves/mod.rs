@@ -6,6 +6,7 @@
 
 pub mod career_type;
 pub mod gvas;
+pub mod look;
 #[cfg(test)]
 pub(crate) mod tests;
 

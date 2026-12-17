@@ -118,10 +118,9 @@ fn notice(skip: Skip, windows: bool) -> Option<Notification> {
         ))
         .title(tr("Ad folder can't be written"))
         .autohide(false)
-        .action(
-            tr("Restart as administrator"),
-            crate::dialogs::admin_needed::restart_elevated,
-        ),
+        .action(tr("Restart as administrator"), |window, cx| {
+            crate::dialogs::admin_needed::restart_elevated(None, window, cx)
+        }),
     )
 }
 

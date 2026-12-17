@@ -81,6 +81,14 @@ static void arm_slots()
     many += "]";
     expect(gate(with_slots(many), STEAM, &a) == SWOFTY_F1M_ARM_OK && a.slots_error && a.slot_count == SWOFTY_F1M_TRACK_SLOTS_MAX,
            "more slots than the loader keeps sets slots_error");
+    std::string seventy = "[";
+    for (int i = 0; i < 70; i++)
+        seventy += (i ? ",{\"name\": \"T" : "{\"name\": \"T") + std::to_string(i) + "\", \"id\": " + std::to_string(29 + i) + "}";
+    seventy += "]";
+    expect(gate(with_slots(seventy), STEAM, &a) == SWOFTY_F1M_ARM_OK && !a.slots_error && a.slot_count == 70,
+           "70 own ids, more than the 64 the loader once kept, are all taken");
+    expect(SWOFTY_F1M_TRACK_SLOTS_MAX == SWOFTY_F1M_TRACK_LAST_ID - SWOFTY_F1M_TRACK_FIRST_ID + 1,
+           "the loader keeps a slot for every id it accepts");
     expect(gate(with_slots("[{\"name\": }]"), STEAM, &a) == SWOFTY_F1M_ARM_UNREADABLE,
            "track_slots that is not JSON is unreadable");
     expect(gate(std::string("{\"schema\": 1, \"exe_sha256\": \"") + STEAM +

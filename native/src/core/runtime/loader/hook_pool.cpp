@@ -1,5 +1,6 @@
 #include "core/runtime/loader/hook_pool.hpp"
 
+#include "core/diagnostics/perf.hpp"
 #include "core/runtime/hook_errors.hpp"
 #include "core/runtime/loader/host_api.hpp"
 #include "core/runtime/loader/image.hpp"
@@ -43,19 +44,51 @@ void HookPool::adopt(void (*loader_fn)())
                  take ? "the loader reserved none at attach" : "this loader reserves none");
         return;
     }
-    if (!VirtualAlloc(reinterpret_cast<void *>(at), size, MEM_COMMIT, PAGE_EXECUTE_READWRITE)) {
+    size_t own = size > kCoreShare ? kCoreShare : size;
+    if (!VirtualAlloc(reinterpret_cast<void *>(at), own, MEM_COMMIT, PAGE_EXECUTE_READWRITE)) {
         api->log("[core] hook pool: committing %zu KB at 0x%llx failed, error %lu; trampolines come from "
                  "safetyhook's own search near each hook",
-                 size >> 10, (unsigned long long)at, GetLastError());
+                 own >> 10, (unsigned long long)at, GetLastError());
         VirtualFree(reinterpret_cast<void *>(at), 0, MEM_RELEASE);
         return;
     }
-    allocator_->adopt(reinterpret_cast<uint8_t *>(at), size);
+    allocator_->adopt(reinterpret_cast<uint8_t *>(at), own);
     pool_ = at;
+    {
+        std::scoped_lock lock{spare_mutex_};
+        spare_ = at + own;
+        spare_end_ = at + size;
+    }
     long long off = (long long)(at - image().base());
     api->log("[core] hook pool: %zu KB at 0x%llx (base%s0x%llx), reserved at loader attach; hook trampolines and "
              "stubs come from it",
-             size >> 10, (unsigned long long)at, off < 0 ? "-" : "+", (unsigned long long)(off < 0 ? -off : off));
+             own >> 10, (unsigned long long)at, off < 0 ? "-" : "+", (unsigned long long)(off < 0 ? -off : off));
+    if (size > own)
+        api->log("[core] hook pool: %zu KB after it for addons' hook libraries (SwoftyCoreHookMemory)", (size - own) >> 10);
+}
+
+bool HookPool::take(size_t size, void **at, size_t *got, const std::string &owner)
+{
+    if (!at || !got)
+        return false;
+    size_t want = !size ? kStep : size > (1u << 30) ? SIZE_MAX : (size + kStep - 1) & ~(kStep - 1);
+    std::scoped_lock lock{spare_mutex_};
+    if (!spare_ || want > spare_end_ - spare_) {
+        api->log("[core] hook pool: %s asked for %zu KB of hook memory; %s", owner.c_str(), size >> 10,
+                 !spare_ ? "this run has no addon share" : "the addon share is used up");
+        return false;
+    }
+    if (!VirtualAlloc(reinterpret_cast<void *>(spare_), want, MEM_COMMIT, PAGE_EXECUTE_READWRITE)) {
+        api->log("[core] hook pool: committing %zu KB at 0x%llx for %s failed, error %lu", want >> 10, (unsigned long long)spare_,
+                 owner.c_str(), GetLastError());
+        return false;
+    }
+    *at = reinterpret_cast<void *>(spare_);
+    *got = want;
+    spare_ += want;
+    api->log("[core] hook pool: %zu KB at %s for %s's hook trampolines; %zu KB left for addons", want >> 10,
+             where(reinterpret_cast<const uint8_t *>(*at)).c_str(), owner.c_str(), (spare_end_ - spare_) >> 10);
+    return true;
 }
 
 void HookPool::dump_free_regions_near(uintptr_t target)
@@ -146,3 +179,16 @@ std::string hook_error(const safetyhook::MidHook::Error &e)
 }
 
 }
+
+namespace {
+
+int api_take(size_t size, void **at, size_t *got)
+{
+    return runtime::loader::hook_pool().take(size, at, got, perf::owner_of(__builtin_return_address(0))) ? 1 : 0;
+}
+
+constexpr SwoftyHookMemory hook_memory_table = {SWOFTY_HOOK_MEMORY_VERSION, api_take};
+
+}
+
+extern "C" __declspec(dllexport) const SwoftyHookMemory *SwoftyCoreHookMemory(void) { return &hook_memory_table; }

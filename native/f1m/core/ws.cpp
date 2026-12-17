@@ -216,11 +216,36 @@ long parse_request(std::string_view buf, Request &out, size_t max_head)
     return static_cast<long>(end + 4);
 }
 
+bool loopback_origin(std::string_view origin)
+{
+    origin = trim(origin);
+    constexpr std::string_view scheme = "http://";
+    if (origin.size() < scheme.size() || !iequal(origin.substr(0, scheme.size()), scheme))
+        return false;
+    origin.remove_prefix(scheme.size());
+    size_t from = origin.starts_with('[') ? origin.find(']') : 0;
+    if (from == std::string_view::npos)
+        return false;
+    std::string_view host = origin;
+    if (auto colon = origin.find(':', from); colon != std::string_view::npos) {
+        std::string_view port = origin.substr(colon + 1);
+        if (port.empty() || port.size() > 5)
+            return false;
+        for (char ch : port)
+            if (ch < '0' || ch > '9')
+                return false;
+        host = origin.substr(0, colon);
+    }
+    return iequal(host, "127.0.0.1") || iequal(host, "localhost") || host == "[::1]";
+}
+
 bool browser_origin(std::string_view origin)
 {
     origin = trim(origin);
     auto starts = [&](std::string_view p) { return origin.size() >= p.size() && iequal(origin.substr(0, p.size()), p); };
-    return starts("http://") || starts("https://");
+    if (!starts("http://") && !starts("https://"))
+        return false;
+    return !loopback_origin(origin);
 }
 
 bool has_token(std::string_view value, std::string_view token)

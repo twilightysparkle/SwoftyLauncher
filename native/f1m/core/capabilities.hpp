@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -32,6 +33,8 @@ const CapabilityDef *capability_def(std::string_view name);
 struct TableInputs {
     // Empty for an unknown build.
     std::string build;
+    // The exe is not a known file but has a known build's size and PE timestamp: only the file guards may be on.
+    bool twin = false;
     // The conflicting mod found, empty for none.
     std::string conflict;
     Arm arm;
@@ -44,17 +47,29 @@ struct TableInputs {
 
 // A capability the loader applies before the game starts rather than the core (track.slots).
 bool loader_applied(std::string_view capability);
-// Whether `arm` armed a capability that needs the running game: any but those the loader applies. Without one the
-// core puts no hook in the game, and `game` is unavailable.
+// A capability that needs nothing of the running game's reflection or engine tick: the loader's (track.slots), and
+// track.guard, which only catches one access violation.
+bool standalone(std::string_view capability);
+// Whether `arm` armed a capability that needs the running game: any but the standalone ones. Without one the core
+// puts no hook in the game, and `game` is unavailable.
 bool needs_game(const Arm &arm);
+// The capabilities that may be on for an exe that is not a known file (see TableInputs::twin).
+bool file_guard(std::string_view capability);
 // Why `game` is unavailable when arm.json armed only capabilities the loader applies.
 inline constexpr const char *NO_GAME_NEEDED = "no capability that needs the game is armed";
 
 class CapabilityTable {
 public:
+    CapabilityTable() = default;
+    CapabilityTable(const CapabilityTable &other);
+    CapabilityTable &operator=(const CapabilityTable &other);
     void compute(const TableInputs &in, const std::vector<CapabilityDef> &defs = capability_defs());
+    // Recomputes each capability that is unavailable only because a row of its list did not resolve, once that row
+    // does (row_missing says so); one a hook, the arm, the build or the conflict turned off stays off. Answers the
+    // capabilities it looked at again, whatever they are now.
+    std::vector<std::string> recheck(const TableInputs &in);
     Status status(std::string_view name) const;
-    const std::vector<std::pair<std::string, Status>> &all() const { return statuses_; }
+    std::vector<std::pair<std::string, Status>> all() const;
     // {"<name>": "ok" | "unavailable: <reason>", ...}
     std::string json() const;
     // Turns a capability off on this run, when a hook it needs did not go in.
@@ -67,6 +82,10 @@ public:
                       const Grant *grant) const;
 
 private:
+    static Status compute_one(const CapabilityDef &d, const TableInputs &in);
+    Status status_locked(std::string_view name) const;
+
+    mutable std::mutex m_;
     std::vector<std::pair<std::string, Status>> statuses_;
     std::vector<CapabilityDef> defs_;
     std::function<std::string(const std::string &row)> row_missing_;

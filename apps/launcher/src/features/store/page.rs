@@ -208,15 +208,18 @@ impl Shell {
             .on_click(cx.listener(move |this, _, _, cx| {
                 StorePage::checkout(this, Kind::OneTime, Some(typed.clone()), cx)
             }));
-        let claim = Button::new("store-claim-open")
-            .outline()
-            .icon(IconName::ReceiptText)
-            .label(tr("Claim previous donation"))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.store_page.claim_open = true;
-                this.store_page.notice = None;
-                cx.notify();
-            }));
+        let email = self.account.session.as_ref().is_some_and(|s| s.is_email());
+        let claim = (!email).then(|| {
+            Button::new("store-claim-open")
+                .outline()
+                .icon(IconName::ReceiptText)
+                .label(tr("Claim previous donation"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.store_page.claim_open = true;
+                    this.store_page.notice = None;
+                    cx.notify();
+                }))
+        });
         let active = matches!(&self.store_page.me, Load::Ready(me) if me.active);
         let status = match &self.store_page.me {
             _ if self.account.session.is_none() => Some(
@@ -224,6 +227,7 @@ impl Shell {
                     .text_size(px(12.))
                     .text_center(),
             ),
+            _ if email => Some(self.store_email_status(p, cx)),
             Load::Ready(me) if me.active => {
                 let plus = me.tier.as_deref() == Some("supporter_plus");
                 let when = me.expires_at.as_ref().map(format_date).unwrap_or_default();
@@ -298,13 +302,64 @@ impl Shell {
                     .max_w(px(ACTION_W))
                     .mt(px(20.))
                     .items_center()
-                    .child(claim)
+                    .children(claim)
                     .children(status.map(|s| s.mt(px(10.))))
                     .children(edit.map(|e| div().mt(px(8.)).child(e)))
                     .children(manage.map(|m| div().mt(px(8.)).child(m)))
                     .children(note.map(|n| n.mt(px(10.)))),
             )
             .child(donate.mt(px(22.)))
+    }
+
+    /// An email account's status: Supporter perks are Discord roles, so it offers the Discord log in that also moves
+    /// what the account paid.
+    fn store_email_status(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        let waiting = match &self.store_page.me {
+            Load::Ready(me) => me.waiting.as_deref(),
+            _ => None,
+        };
+        let text = match waiting {
+            Some(tier) => trf!(
+                "You paid for {tier} with this email account. Supporter perks are Discord roles: log in with Discord and your payment moves there.",
+                tier = tier_name(tier)
+            ),
+            None => {
+                tr("Supporter perks are Discord roles, so subscribing needs a Discord log in.").to_owned()
+            }
+        };
+        let busy = self.account.busy;
+        let white = hsla(0., 0., 1., 1.);
+        let button = h_flex()
+            .id("store-move-discord")
+            .h(px(34.))
+            .px(px(14.))
+            .gap(px(8.))
+            .items_center()
+            .rounded(px(8.))
+            .bg(rgb(crate::ui::discord::BLURPLE))
+            .when(busy, |d| d.opacity(0.6))
+            .when(!busy, |d| {
+                d.cursor_pointer()
+                    .hover(|s| s.bg(rgb(crate::ui::discord::BLURPLE_HOVER)))
+            })
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(white)
+            .child(
+                svg()
+                    .data(crate::ui::discord::LOGO)
+                    .size(px(15.))
+                    .text_color(white),
+            )
+            .child(tr("Log in with Discord"))
+            .on_click(
+                cx.listener(|this, _, _, cx| crate::shell::account::Account::move_to_discord(this, cx)),
+            );
+        v_flex()
+            .items_center()
+            .gap(px(8.))
+            .child(muted(text, p).text_size(px(12.)).text_center())
+            .child(button)
     }
 
     fn store_tiers(&self, amount: Entity<InputState>, p: Palette, cx: &mut Context<Self>) -> Div {
@@ -408,6 +463,7 @@ impl Shell {
         let plus = kind == Kind::SupporterPlus;
         let busy = self.store_page.busy;
         let signed_in = self.account.session.is_some();
+        let email = self.account.session.as_ref().is_some_and(|s| s.is_email());
         let subscribed = self.store_page.subscription().map(|s| s.tier == kind.key());
         let label = match subscribed {
             Some(true) => tr("Manage"),
@@ -437,6 +493,13 @@ impl Shell {
         .on_click(cx.listener(move |this, _, _, cx| {
             if let Some(own) = subscribed {
                 StorePage::portal(this, (!own).then_some(kind), cx);
+            } else if email {
+                this.store_page.notice = Some((
+                    false,
+                    tr("Supporter perks are Discord roles, so subscribing needs a Discord log in.")
+                        .to_owned(),
+                ));
+                cx.notify();
             } else if signed_in {
                 StorePage::checkout(this, kind, None, cx);
             } else {

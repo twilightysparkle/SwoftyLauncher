@@ -45,6 +45,25 @@ Saved/Paks/
 
 The game's base files are encrypted and compressed. A mod pak loads unencrypted and uncompressed: cook it with the game's Unreal version, 5.1.1, and pack it without encryption.
 
+## Importing pak mods
+
+Drop pak mods that come without a `swofty.json` onto the **Library** of F1 Manager 2024, or use **Install addon…** then **Import pak files…**. It takes:
+
+- loose `.pak`, `.utoc` and `.ucas` files; the files beside a dropped one with the same name come with it
+- a folder, or a zip or rar, holding sets in any subfolder (`~mods`, `LogicMods`)
+
+Each becomes a local addon, `local.<name>`, named for the file, folder or archive, with its sets in `paks/` and an `import.json` that records what was found. It is on, installs at the next **Play**, and turns off or is removed like any pak addon. A folder or archive with sets in several folders (variants to pick one of) makes an addon for each folder.
+
+Before it is installed each set is read:
+
+- A set is a `.pak`, `.utoc` and `.ucas` together. A container with no `.pak` gets an empty one, which the engine mounts it through.
+- It is refused when encrypted, when its container is not Unreal 5.1's (TOC versions 3 to 5, container header 1 or 2), when it is compressed with a method the game doesn't have, or when the `.ucas` is cut off. The reason is in the error.
+- It is imported with a note when a plain pak holds Unreal packages (the game loads those from containers), when a mount point is not `../../../`, when it came from `LogicMods` (Blueprint mods that need a script loader), or when it has the community multiplayer mod's screens.
+- Script mods (UE4SS, Lua, installers) are not imported. A zip of only scripts is refused; scripts beside paks are left out and noted. 7z archives are not read: unpack them first.
+- The project folder a container was cooked in (`energyarrows/`, `F1m24/`) doesn't matter: the engine finds packages by name.
+
+Order is the Library's, not the file name's: a leading `!`, `pakchunk0-` or `_P` number does not set the mount order. **Check conflicts** names two pak addons that have the same game file; the one lower in the Library wins. Two sets with one container id are warned about.
+
 ## Sets chosen by an option
 
 An addon with several sets can mount one of them for the value of a [`choice` option](/f1-manager-2024/registries/option). List the sets in `paks` in `swofty.json`, each with the option values it is for:

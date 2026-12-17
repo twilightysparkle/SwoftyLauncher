@@ -57,6 +57,7 @@ cbuffer SwoftyPostFx : register(b0)
     uint swofty_has_previous;
     uint swofty_data_size;
     float4 swofty_params[4];
+    uint swofty_has_spray_exposure;
 };
 
 Texture2D<float4> swofty_scene : register(t0);
@@ -74,6 +75,7 @@ Texture2D<float4> swofty_input7 : register(t9);
 Texture2D<float4> swofty_inputs[SWOFTY_INPUTS] : register(t2);
 // The bytes the addon's code gave this pass (swofty/postfx.hpp set_data); read with data_uint and the others.
 ByteAddressBuffer swofty_data : register(t10);
+ByteAddressBuffer swofty_spray_exposure : register(t11);
 #endif
 #ifdef __spirv__
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> swofty_output : register(u0);
@@ -298,6 +300,26 @@ float4 data_float4(uint byte_offset)
     return 0;
 #else
     return byte_offset + 16 <= swofty_data_size ? asfloat(swofty_data.Load4(byte_offset)) : 0;
+#endif
+}
+
+// Filtered local spray exposure and lateral bias. Exposure is 0..1 and bias is -1 (left) to 1 (right).
+// Opt in with "spray_exposure": true. The preview and views without a valid GPU sample return zero.
+bool has_spray_exposure()
+{
+#ifdef __spirv__
+    return false;
+#else
+    return swofty_has_spray_exposure != 0;
+#endif
+}
+
+float2 spray_exposure()
+{
+#ifdef __spirv__
+    return 0;
+#else
+    return has_spray_exposure() ? asfloat(swofty_spray_exposure.Load2(0)) : 0;
 #endif
 }
 

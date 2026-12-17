@@ -223,6 +223,27 @@ pub trait Launch: Sync {
         None
     }
 
+    /// A line about a mod installed in the copy in `game_dir` that makes the game's native core turn every capability
+    /// off, crash protection included; none when there is none.
+    fn mod_conflict(&self, _game_dir: &Path) -> Option<String> {
+        None
+    }
+
+    /// Moves that mod into the launcher's backups, where it can be put back; says where it went.
+    fn move_mod_aside(&self, _root: &Path, _game_dir: &Path) -> crate::Result<String> {
+        Err(crate::Error::Other("this game has no mod to move".into()))
+    }
+
+    /// How many mods moved aside by [`Launch::move_mod_aside`] can still be put back.
+    fn mod_asides(&self, _root: &Path) -> usize {
+        0
+    }
+
+    /// Puts every mod moved aside back where it came from; says what it did.
+    fn restore_mod_aside(&self, _root: &Path) -> crate::Result<String> {
+        Err(crate::Error::Other("this game has no mod to put back".into()))
+    }
+
     /// The installed addons whose tracks the copy in `game_dir` can't take, which need the Steam copy.
     fn needs_steam_copy(&self, _root: &Path, _game_dir: &Path) -> Vec<String> {
         Vec::new()
@@ -350,6 +371,8 @@ pub struct Followed {
     pub exe: String,
     probe: Option<crate::platform::process::ExitProbe>,
     relaunch: Option<Relaunch>,
+    /// The game folder a restarted process must run from to keep the session going, when known.
+    under: Option<PathBuf>,
 }
 
 /// A game its store may start again after it exits (the Epic Games Launcher does for a game started without its
@@ -399,7 +422,14 @@ impl Followed {
             exe: exe.to_owned(),
             probe: crate::platform::process::ExitProbe::open(pid).ok(),
             relaunch: None,
+            under: None,
         }
+    }
+
+    /// Counts only processes of the exe that run from `dir` when judging a relaunch.
+    pub fn within(mut self, dir: &Path) -> Self {
+        self.under = Some(dir.to_path_buf());
+        self
     }
 
     pub fn relaunching(mut self, relaunch: Relaunch) -> Self {
@@ -408,10 +438,14 @@ impl Followed {
     }
 
     pub fn running(&self) -> bool {
-        self.running_among(
-            &crate::platform::process::running_named(&self.exe),
-            std::time::Instant::now(),
-        )
+        let mut listed = crate::platform::process::running_named(&self.exe);
+        if let (Some(dir), Some(_)) = (&self.under, &self.relaunch) {
+            listed.retain(|pid| {
+                *pid == self.pid
+                    || crate::platform::process::command_line(*pid).is_none_or(|line| runs_from(&line, dir))
+            });
+        }
+        self.running_among(&listed, std::time::Instant::now())
     }
 
     /// Whether the game still runs given the pids of every process named like it, listed at `now`.
@@ -421,6 +455,14 @@ impl Followed {
             Some(r) => r.seen(now, !listed.is_empty()),
         }
     }
+}
+
+/// Whether the command line `line` runs a program from inside `dir`, with either slash in any case.
+pub fn runs_from(line: &str, dir: &Path) -> bool {
+    let norm = |t: &str| t.replace('\\', "/").to_ascii_lowercase();
+    let dir = norm(&dir.to_string_lossy());
+    let dir = dir.trim_end_matches('/');
+    !dir.is_empty() && norm(line).contains(dir)
 }
 
 /// How a game the launcher followed ended.
@@ -626,6 +668,8 @@ pub struct Installed {
     pub not_ready: Vec<NotReady>,
     /// The native capabilities it asks for (F1 Manager 2024's Swofty Std native), shown like a permission.
     pub native: Vec<String>,
+    /// What importing it left the player to know ([`store::Shelved::notes`]).
+    pub notes: Vec<String>,
 }
 
 /// A career save naming tracks the copy can't load.
@@ -637,6 +681,8 @@ pub struct UnloadableCareer {
     pub tracks: Vec<String>,
     /// The copy can't take tracks of an id of their own, so an addon's tracks need the Steam copy.
     pub needs_steam: bool,
+    /// Whether an installed community multiplayer mod blocks this save's native track slots.
+    pub blocked_by_community_mod: bool,
 }
 
 /// A career save moved into the launcher's backups, which can be put back.
@@ -654,6 +700,8 @@ pub enum NotReady {
     StockTrack(String),
     /// Its track has this id of its own, past the game's tracks, which this launcher doesn't add to the game yet.
     NewTrackId(u32),
+    /// A pak file set it holds can't be read or loaded any more, with why.
+    Pak(String),
 }
 
 /// An installed addon folder the store can't read, with why.
@@ -757,6 +805,11 @@ pub trait Addons: Sync {
     fn list(&self, root: &Path) -> Listing;
     /// Installs every addon the folder, zip or rar at `src` holds; each one installed comes back on.
     fn install(&self, root: &Path, src: &Path) -> Vec<crate::Result<Installed>>;
+    /// Installs everything a drop holds: [`Addons::install`] for each path, with loose files that belong together
+    /// made into one addon.
+    fn install_many(&self, root: &Path, srcs: &[PathBuf]) -> Vec<crate::Result<Installed>> {
+        srcs.iter().flat_map(|s| self.install(root, s)).collect()
+    }
     fn set_enabled(&self, root: &Path, id: &str, on: bool) -> crate::Result<()>;
     fn uninstall(&self, root: &Path, id: &str) -> crate::Result<()>;
 

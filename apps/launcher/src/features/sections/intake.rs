@@ -422,7 +422,7 @@ impl Shell {
                             .text_color(p.text_muted)
                             .child(match self.games.side() {
                                 Some(side) => trf!(
-                                    "Addon folders and zip archives for {game}; they come on when they are installed.",
+                                    "Addon folders and zip archives for {game}, and .pak, .utoc and .ucas files, folders or zip and rar archives of them; they come on when they are installed.",
                                     game = side.def.info.name
                                 ),
                                 None => tr(

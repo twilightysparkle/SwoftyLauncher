@@ -143,6 +143,48 @@ pub fn compile(source: &Path, cache: &Path, entry: Entry) -> Result<Compiled, Co
     })
 }
 
+/// Compiles the core's spray producer only when an installed pass asks for its output.
+pub(crate) fn compile_spray(cache: &Path) -> Result<[Vec<u8>; 2], CompileError> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    const SOURCE: &str = "#include \"swofty/spray_exposure.hlsli\"\n";
+    const SHADER: &str = include_str!("spray_exposure.hlsl");
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let dxc = dxc().ok_or_else(|| "dxc was not found".to_owned())?;
+    let source = cache.join("producer.hlsl");
+    let write_source = || -> std::io::Result<()> {
+        std::fs::create_dir_all(cache)?;
+        if std::fs::read_to_string(&source).ok().as_deref() != Some(SOURCE) {
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let tmp = cache.join(format!("producer.{}-{n}.tmp", std::process::id()));
+            std::fs::write(&tmp, SOURCE)?;
+            if let Err(e) = std::fs::rename(&tmp, &source) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+        }
+        Ok(())
+    };
+    write_source().map_err(|e| format!("{}: {e}", source.display()))?;
+    let compile = |name| {
+        swofty_shaders::compile_pass(
+            &source,
+            swofty_shaders::PassEntry {
+                name: Some(name),
+                raw: true,
+            },
+            swofty_shaders::Target::Dxil,
+            &dxc,
+            &[("swofty/spray_exposure.hlsli", SHADER)],
+            cache,
+        )
+        .map_err(|e| CompileError {
+            summary: e.summary,
+            log: e.log,
+        })
+    };
+    Ok([compile("live")?, compile("reduce_live")?])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

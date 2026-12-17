@@ -3,11 +3,15 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <atomic>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <swofty_f1m_api.h>
@@ -37,6 +41,8 @@ struct Env {
     // empty when unknown.
     std::filesystem::path saved_dir;
     std::string exe_sha256;
+    uint32_t image_size = 0;
+    uint32_t pe_timestamp = 0;
     int64_t now = 0;
     // The exe's image, for the rows; never read on an unknown build.
     std::vector<Section> sections;
@@ -50,12 +56,22 @@ struct Env {
     uint16_t first_port = Bridge::FIRST_PORT;
     uint16_t last_port = Bridge::LAST_PORT;
     bool bridge = true;
+    // SWOFTY_F1M_LOOKS from the environment: "off" or "0" keeps career.looks from writing anything; a comma list of
+    // "noredirect", "norelay" and "nosetup" turns those parts of it off (Looks::set_env).
+    std::string looks_env;
+    // Scans the rows (only those named, when given) in place of the exe's image, for the host tests.
+    std::function<std::vector<RowResult>(const std::set<std::string> *only)> scan;
+    // A row with a signature for this build that did not match is scanned again every retry_interval_ms for up to
+    // retry_limit_ms, on a thread of the core's own.
+    int retry_interval_ms = 250;
+    int retry_limit_ms = 60000;
     // The game's memory, calls and hooks (win.cpp's); nullptr where there is no game, so no hook goes in.
     Platform *platform = nullptr;
 };
 
 class Core {
 public:
+    ~Core() { stop(); }
     // 0 once it is up (also on an unknown build, where every capability is unavailable).
     int start(const Env &env);
     void stop();
@@ -96,8 +112,19 @@ private:
     // The core methods (capability ""): hello, capabilities, local_command, serve, emit.
     void core_method(const Call &call, Reply reply);
     void closed(uint64_t conn);
+    std::vector<RowResult> scan_rows(const std::set<std::string> *only);
+    std::string twin_why(const RowResult &r) const;
+    void retry_rows();
 
     Env env_;
+    const SwoftyF1mKnownBuild *scan_build_ = nullptr;
+    bool twin_ = false;
+    TableInputs inputs_;
+    mutable std::mutex rows_m_;
+    std::thread retry_;
+    std::mutex retry_m_;
+    std::condition_variable retry_cv_;
+    bool retry_stop_ = false;
     std::string sha_;
     std::string build_;
     Arm arm_;

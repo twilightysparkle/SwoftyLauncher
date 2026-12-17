@@ -223,7 +223,8 @@ bool session_host_message(const char *id, void *reply, void *ctx)
 {
     auto fn = message.fn.load();
     return fn && session_message::offer(
-                     id, [&] { return fn(id, reply, ctx, message.user.load()) != 0; }, hud::room_cover::reveal_dialog);
+                     id, reply, ctx, [&](void *r, void *c) { return fn(id, r, c, message.user.load()) != 0; },
+                     hud::room_cover::reveal_dialog);
 }
 
 void session_host_home(void *vm)

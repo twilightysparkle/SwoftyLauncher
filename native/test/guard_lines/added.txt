@@ -120,3 +120,9 @@ off [tow] slipstream pass off (SWOFTY_TOW_PASS=%s)
 unresolved [tow] slipstream pass off: needs site_Car_PhysicsPreAdvance_TowStart and site_Car_PhysicsPreAdvance_CarsAdvance, which this build does not resolve
 armed [tow] slipstream pass armed: the slipstream pass of a step with more than 26 cars runs in the core, up to 26 the game's
 not_installed [tow] slipstream pass did not install (see the [core] lines)
+
+[season_track]
+off [season] missing track guard off (SWOFTY_SEASON_TRACK_GUARD=%s)
+unresolved [season] missing track guard off: needs site_Game_SeasonDocument_MissingTrack, which this build does not resolve
+armed [season] missing track guard armed: a championship event whose track this game does not have unpacks with an empty track record instead of faulting
+not_installed [season] missing track guard did not install (see the [core] lines)

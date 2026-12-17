@@ -118,6 +118,14 @@ const SwoftyF1mKnownBuild *known_build(std::string_view sha256)
     return nullptr;
 }
 
+const SwoftyF1mKnownBuild *twin_build(uint32_t image_size, uint32_t pe_timestamp)
+{
+    for (const auto &b : SWOFTY_F1M_KNOWN_BUILDS)
+        if (b.image_size && b.image_size == image_size && b.pe_timestamp == pe_timestamp)
+            return &b;
+    return nullptr;
+}
+
 std::string known_build_names()
 {
     std::string out;
@@ -189,7 +197,7 @@ std::vector<RowResult> resolve_rows(const SwoftyF1mSiteRow *rows, size_t count, 
         if (!searched[r])
             out[r].why = std::string("the exe has no ") + (rows[r].section ? rows[r].section : "section") + " section";
         else if (!hits[r])
-            out[r].why = "no match on this build";
+            out[r].why = ROW_NO_MATCH;
         else if (hits[r] > 1)
             out[r].why = std::to_string(hits[r]) + " matches on this build (needs exactly one)";
         else
@@ -198,26 +206,32 @@ std::vector<RowResult> resolve_rows(const SwoftyF1mSiteRow *rows, size_t count, 
     return out;
 }
 
-std::vector<RowResult> resolve_rows(const SwoftyF1mKnownBuild &build, const std::vector<Section> &sections)
+std::vector<RowResult> resolve_rows(const SwoftyF1mKnownBuild &build, const std::vector<Section> &sections,
+                                    const std::set<std::string> *only)
 {
     const size_t count = site_row_count();
     std::vector<SwoftyF1mSiteRow> rows(SWOFTY_F1M_SITE_ROWS, SWOFTY_F1M_SITE_ROWS + count);
     std::vector<unsigned> targets(count, 0);
     std::vector<std::string> known_miss(count);
     for (size_t r = 0; r < count; r++) {
-        for (int i = 0; i < build.section_count; i++)
-            if (rows[r].section && !std::strcmp(rows[r].section, build.sections[i].from))
-                rows[r].section = build.sections[i].to;
         for (int i = 0; i < build.override_count; i++)
             if (!std::strcmp(rows[r].id, build.overrides[i].row.id)) {
                 rows[r] = build.overrides[i].row;
                 targets[r] = build.overrides[i].target_rva;
+            }
+        // An override names its section as the analysed build does, like every row, so it is mapped too.
+        for (int i = 0; i < build.section_count; i++)
+            if (rows[r].section && !std::strcmp(rows[r].section, build.sections[i].from)) {
+                rows[r].section = build.sections[i].to;
+                break;
             }
         for (int i = 0; i < build.miss_count; i++)
             if (!std::strcmp(rows[r].id, build.misses[i].row)) {
                 rows[r].pattern = nullptr;
                 known_miss[r] = std::string("does not resolve on this build: ") + build.misses[i].why;
             }
+        if (only && !only->count(rows[r].id) && !targets[r])
+            rows[r].pattern = nullptr;
     }
     auto out = resolve_rows(rows.data(), count, sections);
     uintptr_t image = 0;

@@ -111,6 +111,10 @@ pub(crate) struct Side {
     pub(crate) needs_steam: Vec<String>,
     /// The newest career save, when it names tracks the copy can't load.
     pub(crate) unloadable: Option<swofty_core::games::UnloadableCareer>,
+    /// A mod installed in the copy that turns the native core's crash protection off.
+    pub(crate) mod_conflict: Option<String>,
+    /// How many mods moved aside can be put back.
+    pub(crate) mod_asides: usize,
     /// The careers moved aside, which can be put back.
     pub(crate) asides: Vec<swofty_core::games::AsideCareer>,
     /// Why no native files are placed in the copy, for Settings.
@@ -148,6 +152,8 @@ impl Side {
             addon_options: HashMap::new(),
             needs_steam: Vec::new(),
             unloadable: None,
+            mod_conflict: None,
+            mod_asides: 0,
             asides: Vec::new(),
             native_note: None,
             gave_up: None,
@@ -188,12 +194,15 @@ impl Side {
     pub(crate) fn refresh_copy(&mut self, root: &Path) {
         let (launch, dir) = (self.def.launch, self.copy().map(|c| c.dir.clone()));
         self.asides = launch.map(|l| l.careers_aside(root)).unwrap_or_default();
+        self.mod_asides = launch.map_or(0, |l| l.mod_asides(root));
         match (launch, dir) {
             (Some(l), Some(dir)) => {
+                self.mod_conflict = l.mod_conflict(&dir);
                 self.needs_steam = l.needs_steam_copy(root, &dir);
                 self.native_note = l.native_note(&dir);
             }
             _ => {
+                self.mod_conflict = None;
                 self.needs_steam.clear();
                 self.native_note = None;
             }
@@ -260,9 +269,38 @@ impl Side {
         let run = self.run.as_mut()?;
         let status = run.started.exited()?;
         let run = self.run.take()?;
+        if self.game() == GameId::F1Manager24
+            && let Some(paused) =
+                swofty_core::games::f1_manager_24::native::looks_paused(&run.started.session)
+        {
+            crate::app::app_log::note(&format!("games: {paused}"));
+            self.notice = Some(paused);
+        }
+        if self.game() == GameId::F1Manager24 && !run.started.placed.is_empty() {
+            let ran = (crate::services::game::now_secs() as u64).saturating_sub(run.at) as i64;
+            let copy = self.copy().map(|c| c.dir.clone());
+            if let Some(why) = copy.and_then(|dir| {
+                swofty_core::games::f1_manager_24::native::not_loaded(&dir, &run.started.session, ran)
+            }) {
+                crate::app::app_log::note(&format!("games: {why}"));
+                self.notice = Some(why);
+            }
+        }
         run.started.finish();
+        let end = status.session_end(self.def.info.name, run.stopping);
+        if self.game() == GameId::F1Manager24
+            && !run.stopping
+            && let Some(saved) = self
+                .copy()
+                .and_then(|c| swofty_core::games::f1_manager_24::saved_dir(&c.dir))
+            && swofty_core::games::f1_manager_24::native::mark_looks_fault(&saved, end.exit_code)
+        {
+            crate::app::app_log::note(&format!(
+                "games: {} ended ({status}) close to a car look apply; the next start counts it as a crash of the look",
+                self.def.info.name
+            ));
+        }
         if let Some(report) = run.usage {
-            let end = status.session_end(self.def.info.name, run.stopping);
             std::thread::spawn(move || report.end(&end));
         }
         let status_file = swofty_core::games::overcooked_2::session::read_status(&run.started.session);
@@ -1507,25 +1545,30 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let results = cx
                 .background_executor()
-                .spawn(async move {
-                    paths
-                        .iter()
-                        .flat_map(|p| shelf.install(&root, p))
-                        .collect::<Vec<_>>()
-                })
+                .spawn(async move { shelf.install_many(&root, &paths) })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 for result in results {
                     match result {
-                        Ok(a) => window.notify(
-                            Notification::success(trf!(
-                                "Installed {addon} {version} for {game}; it is on.",
-                                addon = a.manifest.name,
-                                version = a.manifest.version,
-                                game = name
-                            )),
-                            cx,
-                        ),
+                        Ok(a) => {
+                            window.notify(
+                                Notification::success(trf!(
+                                    "Installed {addon} {version} for {game}; it is on.",
+                                    addon = a.manifest.name,
+                                    version = a.manifest.version,
+                                    game = name
+                                )),
+                                cx,
+                            );
+                            if !a.notes.is_empty() {
+                                window.notify(
+                                    Notification::warning(a.notes.join("\n"))
+                                        .title(trf!("{addon}: check this", addon = a.manifest.name))
+                                        .autohide(false),
+                                    cx,
+                                );
+                            }
+                        }
                         Err(e) => window.notify(
                             Notification::error(e.to_string()).title(tr("Couldn't install the addon")),
                             cx,

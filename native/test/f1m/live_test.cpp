@@ -6,11 +6,14 @@
 // career.humans' filter.
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <climits>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
@@ -20,7 +23,9 @@
 
 #include "capabilities.hpp"
 #include "career.hpp"
+#include "core.hpp"
 #include "live.hpp"
+#include "log.hpp"
 #include "queue.hpp"
 #include "race.hpp"
 #include "sites.hpp"
@@ -225,7 +230,8 @@ static void database()
     expect(patterns >= 79 && pending >= 1, "the database has the RE lane's rows and the core's pending ones");
     expect(known_build("1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356") != nullptr,
            "the RE lane's build file is the known build");
-    expect(capability_defs().size() == 10, "ten capabilities, with career.humans, career.looks, track.slots and track.ai_base");
+    expect(capability_defs().size() == 16, "sixteen capabilities, with career.humans, career.looks, career.guard, track.slots, "
+                                           "track.ai_base, track.guard, heap.guard, sql.guard, track.entry and track.fallback");
     auto t = table();
     expect(t.status("game").ok() && t.status("career.live").ok() && t.status("race.read").ok() && t.status("race.control").ok() &&
                t.status("race.puppet").ok() && t.status("career.flow").ok() && t.status("career.humans").ok(),
@@ -326,12 +332,62 @@ static void hooks()
                "every ok capability's hooks go in");
         expect(!p.hooked(Hook::ai_team_filter), "career.humans is off, so its filter never goes in");
         expect(p.hooked(Hook::ai_setup), "track.ai_base puts the strategist setup hook in");
+        expect(p.hooked(Hook::team_data_build) && p.hooked(Hook::team_row_copy),
+               "career.guard puts in the team data build and the team row copy");
+        size_t build_at = 0, copy_at = 0, n = 0;
+        for (const auto &[h, a] : p.hooks) {
+            n++;
+            if (h == Hook::team_data_build)
+                build_at = n;
+            if (h == Hook::team_row_copy)
+                copy_at = n;
+        }
+        expect(build_at && copy_at && build_at < copy_at,
+               "the build goes in before the copy, so a zeroed row never reaches the game's build");
+        expect(p.hooked(Hook::track_guard), "track.guard puts its guarded instruction in");
         expect(game_queue().available(), "with the engine tick hooked the queue is on");
         size_t hooked = 0;
         for (const auto &[h, a] : p.hooks)
             if (h == Hook::controller_for)
                 hooked = a;
         expect(hooked == rows.at("race.control.controller_for").site, "the controller hook goes at the call's site");
+        uintptr_t da_at = 0, setup_at = 0;
+        for (const auto &[h, a] : p.hooks) {
+            if (h == Hook::car_da_load)
+                da_at = a;
+            if (h == Hook::car_setup)
+                setup_at = a;
+        }
+        expect(da_at == rows.at("car.setup.da_call").site && setup_at == rows.at("car.setup.func").address,
+               "career.looks puts in the car data asset relay at its call and the car setup hook");
+        l.rows_resolved({});
+        size_t looks_hooks = 0;
+        for (const auto &[h, a] : p.hooks)
+            looks_hooks += h == Hook::car_da_load || h == Hook::car_setup;
+        expect(looks_hooks == 2, "a later pass over late rows does not put the car setup hooks in a second time");
+    }
+    {
+        Fake p;
+        p.fail = {Hook::car_da_load};
+        Live l;
+        auto t = table();
+        std::vector<std::string> lines;
+        l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+        expect(t.status("career.looks").ok() && !p.hooked(Hook::car_setup) &&
+                   std::any_of(lines.begin(), lines.end(),
+                               [](const std::string &s) {
+                                   return s.find("career.looks writes the class defaults for it instead") != std::string::npos;
+                               }),
+               "a car setup hook that does not go in leaves career.looks on, writing the class defaults: the hooks are optional");
+    }
+    {
+        Fake p;
+        p.fail = {Hook::team_data_build};
+        Live l;
+        auto t = table();
+        l.start(&p, rows, t, nullptr, [](const std::string &) {});
+        expect(!t.status("career.guard").ok() && !p.hooked(Hook::team_row_copy) && t.status("race.control").ok(),
+               "without the build hook the copy hook stays out, and only career.guard goes off");
     }
     {
         Fake p;
@@ -360,8 +416,10 @@ static void hooks()
         l.start(&p, rows, t, nullptr, [](const std::string &) {});
         bool none = true;
         for (const auto &[n, s] : t.all())
-            none = none && !s.ok();
-        expect(none && !game_queue().available(), "without the engine tick nothing runs");
+            none = none && (!s.ok() || n == "track.guard" || n == "heap.guard" || n == "sql.guard" || n == "track.entry" ||
+                            n == "track.fallback");
+        expect(none && t.status("track.guard").ok() && !game_queue().available(),
+               "without the engine tick nothing runs but the guard, which needs none");
     }
     {
         Live l;
@@ -821,6 +879,21 @@ static void career()
     std::string bytes;
     expect(export_career(p, s, h, &bytes).ok() && bytes == image && p.locks == 1 && p.unlocks == 1,
            "the export copies the game's image under the save handler's lock");
+    std::vector<uintptr_t> freed;
+    p.fns[0x600] = [&](uintptr_t ptr, uintptr_t, uintptr_t) {
+        freed.push_back(ptr);
+        return uintptr_t(0);
+    };
+    CareerSites with_free = s;
+    with_free.free = 0x600;
+    bytes.clear();
+    expect(export_career(p, with_free, h, &bytes).ok() && bytes == image && freed.size() == 2 &&
+               freed[0] == reinterpret_cast<uintptr_t>(image.data()) && freed[1] == reinterpret_cast<uintptr_t>(&game_copy),
+           "with FMemory::Free the export frees the game's image after the copy, its data and then the array");
+    game_copy.num = 0;
+    freed.clear();
+    expect(export_career(p, with_free, h, &bytes).code == Code::failed && freed.size() == 2, "an image it refuses is freed too");
+    game_copy.num = static_cast<int32_t>(image.size());
     p.held_elsewhere = true;
     expect(export_career(p, s, h, &bytes).code == Code::busy, "busy while another thread holds the lock");
     p.held_elsewhere = false;
@@ -1361,6 +1434,163 @@ static void ai_base()
     expect(lines.size() == 3, "a second sight of an id logs nothing");
 }
 
+static void track_guard()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(capability_def("track.guard") &&
+               capability_def("track.guard")->rows == std::vector<std::string>{"track.guard.circuit_info"},
+           "track.guard needs its one row and nothing of the running game");
+    expect(standalone("track.guard") && standalone("track.slots") && !standalone("race.read"),
+           "the guard and the loader's capability need no game");
+    {
+        Fake p;
+        Live l;
+        auto t = table(arm_of({"track.guard"}));
+        std::vector<std::string> lines;
+        l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+        expect(t.status("track.guard").ok() && !t.status("game").ok(), "armed alone, the guard is on and the game is off");
+        expect(p.hooks.size() == 1 && p.hooked(Hook::track_guard) && !p.hooked(Hook::engine_tick),
+               "armed alone, only the guard's instruction is hooked: no engine tick, no patch of the game");
+        uintptr_t site = 0;
+        for (const auto &[h, a] : p.hooks)
+            if (h == Hook::track_guard)
+                site = a;
+        expect(site == rows.at("track.guard.circuit_info").address, "the hook is at the row's address");
+        lines.clear();
+        for (int i = 0; i < 9; i++)
+            l.on_track_guard(site);
+        expect(l.track_guard_repairs() == 9, "every catch is counted");
+        expect(lines.size() == 4 && has(lines[0], "found no TrackDataMap entry") && has(lines[3], "not logged again"),
+               "the first four are logged, the last says so");
+    }
+    {
+        Fake p;
+        p.fail = {Hook::track_guard};
+        Live l;
+        auto t = table(arm_of({"track.guard", "race.read"}));
+        l.start(&p, rows, t, nullptr, [](const std::string &) {});
+        expect(!t.status("track.guard").ok() && has(t.status("track.guard").reason, "hook") && t.status("race.read").ok(),
+               "a guard that does not go in turns off only itself");
+    }
+}
+
+static void track_entry()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(standalone("track.entry") && capability_def("track.entry") &&
+               capability_def("track.entry")->rows == std::vector<std::string>{"track.entry.getter"},
+           "track.entry needs its getter row and nothing of the running game");
+    Fake p;
+    Live l;
+    auto t = table(arm_of({"track.entry"}));
+    std::vector<std::string> lines;
+    l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    expect(t.status("track.entry").ok() && p.hooks.size() == 1 && p.hooked(Hook::track_entry),
+           "armed alone, only the getter is hooked");
+    lines.clear();
+    for (int i = 0; i < 6; i++)
+        l.on_track_entry_miss(29);
+    expect(l.track_entry_misses() == 6 && lines.size() == 4 && has(lines[0], "track 29"),
+           "every miss is counted, the first four logged");
+}
+
+static void track_fallback()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(standalone("track.fallback") && !file_guard("track.fallback") && capability_def("track.fallback") &&
+               capability_def("track.fallback")->rows ==
+                   std::vector<std::string>{"track.fallback.trackdata", "track.fallback.autogen"},
+           "track.fallback needs its two getter rows and nothing of the running game, and is no fault guard");
+    {
+        Fake p;
+        Live l;
+        auto t = table(arm_of({"track.fallback"}));
+        l.start(&p, rows, t, nullptr, [](const std::string &) {});
+        expect(t.status("track.fallback").ok() && p.hooks.size() == 2 && p.hooked(Hook::track_fallback_data) &&
+                   p.hooked(Hook::track_fallback_autogen),
+               "armed alone, only the two getters are hooked");
+        expect(l.on_track_getter_miss(TrackGetter::data, 0, 8) == 8 && l.track_fallback().misses() == 0,
+               "a miss with no sim answers the miss");
+    }
+    {
+        Fake p;
+        p.fail = {Hook::track_fallback_autogen};
+        Live l;
+        auto t = table(arm_of({"track.fallback", "track.guard"}));
+        l.start(&p, rows, t, nullptr, [](const std::string &) {});
+        expect(!t.status("track.fallback").ok() && has(t.status("track.fallback").reason, "hook") && t.status("track.guard").ok(),
+               "a getter that does not go in turns off only the capability");
+    }
+    {
+        Fake p;
+        Live l;
+        auto t = table(arm_of({"track.guard"}));
+        l.start(&p, rows, t, nullptr, [](const std::string &) {});
+        expect(!t.status("track.fallback").ok() && !p.hooked(Hook::track_fallback_data), "not armed, not hooked");
+    }
+}
+
+static void sql_guard()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(capability_def("sql.guard") && capability_def("sql.guard")->rows == std::vector<std::string>{"sql.guard.step_busy"} &&
+               standalone("sql.guard"),
+           "sql.guard needs its one row and nothing of the running game");
+    Fake p;
+    Live l;
+    auto t = table(arm_of({"sql.guard"}));
+    std::vector<std::string> lines;
+    l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    expect(t.status("sql.guard").ok() && p.hooks.size() == 1 && p.hooked(Hook::sql_guard),
+           "armed alone, only the statement load is hooked");
+    lines.clear();
+    for (int i = 0; i < 9; i++)
+        l.on_sql_guard(0x14146b2c0);
+    expect(l.sql_guard_repairs() == 9 && lines.size() == 4 && has(lines[3], "not logged again"),
+           "every catch is counted and the first four are logged");
+}
+
+static void heap_guard()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(capability_def("heap.guard") &&
+               capability_def("heap.guard")->rows == std::vector<std::string>{"heap.guard.pop_rax", "heap.guard.pop_rsi",
+                                                                              "heap.guard.owner", "heap.guard.pop_rax2",
+                                                                              "heap.guard.free_fast", "heap.guard.free_slow"},
+           "heap.guard needs its six rows and nothing of the running game");
+    expect(standalone("heap.guard"), "the allocator guard needs no game");
+    {
+        Fake p;
+        Live l;
+        auto t = table(arm_of({"heap.guard"}));
+        std::vector<std::string> lines;
+        l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+        expect(t.status("heap.guard").ok() && !t.status("game").ok(), "armed alone, the guard is on and the game is off");
+        expect(p.hooks.size() == 6 && p.hooked(Hook::heap_pop_rax) && p.hooked(Hook::heap_pop_rsi) &&
+                   p.hooked(Hook::heap_owner) && !p.hooked(Hook::engine_tick),
+               "armed alone, only the six allocator instructions are hooked");
+        lines.clear();
+        for (int i = 0; i < 9; i++)
+            l.on_heap_guard(0x1423cd301, 1);
+        expect(l.heap_guard_repairs() == 9, "every catch is counted");
+        expect(lines.size() == 4 && has(lines[0], "small value") && has(lines[3], "not logged again"),
+               "the first four are logged, the last says so");
+    }
+    {
+        Fake p;
+        p.fail = {Hook::heap_owner};
+        Live l;
+        auto t = table(arm_of({"heap.guard", "race.read"}));
+        l.start(&p, rows, t, nullptr, [](const std::string &) {});
+        expect(!t.status("heap.guard").ok() && t.status("race.read").ok(), "a guard that does not go in turns off only itself");
+    }
+}
+
 static void humans()
 {
     using namespace f1m;
@@ -1741,8 +1971,152 @@ static void puppet_apply()
     expect(l.on_car_update(0), "after the puppet the game refreshes its cars again");
 }
 
+static std::string arm_file(const std::string &caps)
+{
+    return "{\"schema\": 1, \"exe_sha256\": \"1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356\", "
+           "\"capabilities\": " +
+           caps + ", \"addons\": {\"swofty.a\": " + caps + "}}";
+}
+
+static void table_recheck()
+{
+    using namespace f1m;
+    bool tick_there = false;
+    TableInputs in;
+    in.build = "Steam 1.11.0";
+    in.arm = arm_of({"career.looks", "career.guard", "track.guard"});
+    in.row_missing = [&](const std::string &row) {
+        if (row == "ue.game_engine_tick")
+            return tick_there ? std::string() : std::string(ROW_NO_MATCH);
+        for (const auto &r : SWOFTY_F1M_SITE_ROWS)
+            if (row == r.id)
+                return r.pattern ? std::string() : std::string("not found yet");
+        return std::string("not in the database");
+    };
+    CapabilityTable t;
+    t.compute(in);
+    expect(t.status("career.looks").reason == "ue.game_engine_tick" && t.status("career.guard").reason == "ue.game_engine_tick" &&
+               t.status("track.guard").ok(),
+           "a row that does not match turns off the capabilities that list it");
+    t.set_unavailable("track.guard", "hook the circuit info builder's TrackDataMap load: x");
+    expect(t.recheck(in).empty() && !t.status("career.looks").ok(), "while the row is still missing nothing is looked at again");
+    tick_there = true;
+    auto looked = t.recheck(in);
+    expect(t.status("career.looks").ok() && t.status("career.guard").ok() && t.status("game").ok() && looked.size() >= 3,
+           "once the row resolves the capabilities that waited on it come on");
+    expect(!t.status("track.guard").ok() && has(t.status("track.guard").reason, "hook "),
+           "a capability a failed hook turned off stays off");
+}
+
+namespace {
+
+struct Run {
+    check::TempDir dir{"retry"};
+    f1m::Env env;
+    std::atomic<int> scans{0};
+    std::vector<std::set<std::string>> asked;
+    std::mutex m;
+    int appears_on = 3;
+    Run(const std::string &caps, f1m::Platform *p)
+    {
+        env.exe = dir.path / "F1Manager24" / "Binaries" / "Win64" / "F1Manager24.exe";
+        env.native_dir = env.exe.parent_path() / "swofty" / "native";
+        env.paks_dir = dir.path / "Paks";
+        env.saved_dir = dir.path / "Saved";
+        env.exe_sha256 = "1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356";
+        env.now = 1'800'000'000;
+        env.port_answers = [](uint16_t) { return false; };
+        env.bridge = false;
+        env.platform = p;
+        env.retry_interval_ms = 20;
+        env.retry_limit_ms = 3000;
+        std::filesystem::create_directories(env.paks_dir);
+        check::write(env.native_dir / "arm.json", arm_file(caps));
+        env.scan = [this](const std::set<std::string> *only) {
+            int n = ++scans;
+            {
+                std::lock_guard<std::mutex> lock(m);
+                asked.push_back(only ? *only : std::set<std::string>());
+            }
+            std::vector<f1m::RowResult> out;
+            for (auto &[id, r] : all_rows()) {
+                if (id == "ue.game_engine_tick" && n < appears_on) {
+                    r = {};
+                    r.id = id;
+                    r.why = f1m::ROW_NO_MATCH;
+                }
+                if (!only || only->count(id) || n == 1)
+                    out.push_back(r);
+            }
+            return out;
+        };
+    }
+    bool wait_for(const std::function<bool()> &ok, int ms = 5000)
+    {
+        for (int i = 0; i < ms / 10 && !ok(); i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return ok();
+    }
+};
+
+} // namespace
+
+static void row_retry()
+{
+    using namespace f1m;
+    table_recheck();
+    {
+        Fake p;
+        Run run("[\"career.looks\", \"career.guard\", \"track.guard\"]", &p);
+        Core c;
+        c.start(run.env);
+        expect(!p.hooked(Hook::engine_tick) && !c.status("career.looks").ok() &&
+                   c.status("career.looks").reason == "ue.game_engine_tick" && c.status("track.guard").ok() &&
+                   p.hooked(Hook::track_guard),
+               "the first scan misses the tick: career.looks is off, the guard that needs no tick is in");
+        expect(run.wait_for([&] { return p.hooked(Hook::engine_tick); }), "the tick hook goes in once the row appears");
+        expect(run.wait_for([&] { return c.status("career.guard").ok() && game_queue().available(); }),
+               "career.looks and career.guard come on and the game queue with them");
+        expect(c.status("career.looks").ok() && p.hooked(Hook::team_data_build) && p.hooked(Hook::team_row_copy),
+               "the hooks career.guard needs go in late too");
+        c.stop();
+        std::string lines = check::read(run.env.saved_dir / "Swofty" / "native.log");
+        expect(has(lines, "row ue.game_engine_tick resolved after 3 retries") &&
+                   has(lines, "hook UGameEngine::Tick: in (after its row resolved late)"),
+               "the log says the row resolved after its retries, and the hook went in");
+        expect(run.scans.load() == 4, "the row is scanned until it has matched twice at one address, then no more");
+        bool only_it = true;
+        for (size_t i = 1; i < run.asked.size(); i++)
+            only_it = only_it && run.asked[i] == std::set<std::string>{"ue.game_engine_tick"};
+        expect(run.asked[0].empty() && only_it, "after the first scan only the row that missed is scanned");
+        size_t ticks = 0;
+        for (const auto &[h, a] : p.hooks)
+            ticks += h == Hook::engine_tick;
+        expect(ticks == 1, "the tick is hooked once");
+        log().close();
+    }
+    {
+        Fake p;
+        Run run("[\"career.looks\"]", &p);
+        run.appears_on = 1000000;
+        run.env.retry_limit_ms = 200;
+        Core c;
+        c.start(run.env);
+        std::string lines;
+        expect(run.wait_for([&] {
+            lines = check::read(run.env.saved_dir / "Swofty" / "native.log");
+            return has(lines, "row ue.game_engine_tick still unresolved after 0.2 s");
+        }),
+               "a row that never appears is given up on, and the log says so");
+        c.stop();
+        expect(!p.hooked(Hook::engine_tick) && !c.status("career.looks").ok(), "its capabilities stay unavailable");
+        log().close();
+    }
+}
+
 int main()
 {
+    row_retry();
     database();
     resolver();
     hooks();
@@ -1760,6 +2134,11 @@ int main()
     race_incidents();
     flow();
     ai_base();
+    track_guard();
+    heap_guard();
+    sql_guard();
+    track_entry();
+    track_fallback();
     humans();
     humans_handback();
     base64_round_trip();

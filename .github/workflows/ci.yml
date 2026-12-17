@@ -100,6 +100,8 @@ jobs:
               - packages/sdk/std/**
               - tools/std/**
               - templates/std/**
+              - games/f1_manager_24/core/**
+              - games/f1_manager_24/tests/**
             compat:
               - *always
               - tools/compat/**
@@ -307,6 +309,10 @@ jobs:
       # This checks the templates' registry data files against the schemas.
       - name: Template data files
         run: python3 tools/std/templates.py --no-build
+
+      # The F1 Manager 24 core's std modules against fakes of the game, bridge and http: node only, no game.
+      - name: F1 Manager 24 core tests
+        run: node --test games/f1_manager_24/tests/*.test.cjs
 
   # Built only when the run asks for them (the release-binaries input above). A tag on this commit takes its
   # binaries from here (release.yml) instead of building again.

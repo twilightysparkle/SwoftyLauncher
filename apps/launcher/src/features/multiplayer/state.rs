@@ -314,6 +314,18 @@ impl Multiplayer {
         self.outro.is_some()
     }
 
+    /// What a launcher restarted as administrator opens to keep this player in their room: a joiner joins the
+    /// room again; a host's room closes as they leave, so they get the room list to open it again.
+    pub(crate) fn kept_across_restart(&self) -> Option<String> {
+        self.session.as_ref()?;
+        let state = self.state.as_ref()?;
+        let list = if self.from_coop { "coop" } else { "multiplayer" };
+        match state.room.as_ref() {
+            Some(room) if !state.host => Some(format!("join:{}", room.code)),
+            _ => Some(list.to_owned()),
+        }
+    }
+
     /// The code of the room the page shows, once the room has one.
     pub(crate) fn room_code(&self) -> Option<String> {
         self.state.as_ref()?.room.as_ref().map(|r| r.code.clone())
@@ -788,6 +800,9 @@ pub(crate) struct OnlineNeeds<'a> {
     pub(crate) processes: &'a [GameProcess],
     /// A launch, a build or a restore of the game folder is running.
     pub(crate) busy: bool,
+    /// Play would not take a launch now: its checks or the addon conflict check are running, or the data
+    /// folder is moving. A room's launch ask waits for it instead of failing.
+    pub(crate) play_waits: bool,
     /// The online page is open and the account may use it.
     pub(crate) shown: bool,
     /// The account may list and play in race rooms.
@@ -815,6 +830,9 @@ impl Host<Multiplayer> for Shell {
                 busy: self.launching.launch.is_some()
                     || self.game.build.is_some()
                     || self.launching.restoring,
+                play_waits: self.launching.play_pending.is_active()
+                    || self.addons.conflicts.checking
+                    || self.overlays.moving.is_some(),
                 shown: matches!(
                     self.navigation.page,
                     Page::Online | Page::Multiplayer | Page::Coop

@@ -20,6 +20,7 @@ use swofty_i18n::{tr, trf};
 
 use super::manager::{Dialog, Work, sentence};
 use super::room_dialog::dialog_card;
+use crate::app::app_log::note;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
 use crate::ui::scale::{Hit, px};
@@ -357,6 +358,9 @@ impl Shell {
                         );
                     }
                     Ok(Some(Err(e))) | Err(e) => {
+                        note(&format!(
+                            "play: F1 Manager 2024: multiplayer: no room was made: {e}"
+                        ));
                         this.manager.pending = None;
                         this.manager.error = Some(e.clone());
                         post(Notification::error(e), cx);

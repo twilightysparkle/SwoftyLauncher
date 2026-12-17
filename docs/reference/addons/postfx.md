@@ -498,6 +498,21 @@ budget still apply. Passes without this option still run with an empty payload.
 A skipped pass does not update its output texture. Gate any consumer that needs fresh
 output from that pass, or handle the skipped output explicitly.
 
+### Sampling onboard spray exposure
+
+Declare `"spray_exposure": true` on a pass that reads the game's spray near the current onboard
+camera. In HLSL, `spray_exposure()` returns a `float2` with filtered exposure in the 0–1 range and
+lateral bias from −1 on the left to 1 on the right.
+
+`has_spray_exposure()` reports whether the current view has a fresh sample. Both values are zero
+when there is no sample, including in Preview. A valid zero exposure means the camera is in
+clear air. The GPU sample and any native addon data can be used together in the same pass.
+
+On the verified Steam 1.0.145 build, the launcher stages the producer when a compiled manifest pass
+or the starting shader configuration asks for it. Start the game with the requesting configuration
+selected. The producer reads the game's volume density atlas. Unsupported builds leave the sample
+unavailable.
+
 ### Replacing stock lens droplets
 
 A native addon can call `swofty::postfx::replace_stock_lens(addon_id, pass, true)` before entering a

@@ -8,6 +8,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
+
+ID3D12Resource *find_spray_exposure(uint32_t view, std::shared_ptr<void> &held, UINT &offset);
 
 namespace render::postfx {
 
@@ -218,6 +221,10 @@ bool PassRecorder::record(const Where &w, int k)
     pipeline.capture.land(slots, pipeline.frame.desc, pipeline.frame.view);
     pipeline.retired.free(pipeline.frame_count);
     Slot &s = slots[k];
+    // This slot is reusable only after its previous fence completes.
+    static std::shared_ptr<void> wake_samples[FRAMES];
+    auto &wake_sample = wake_samples[k];
+    wake_sample.reset();
     postfx::hold(s.depth, w.depth);
     read_times(s);
     s.passes = 0;
@@ -386,6 +393,9 @@ bool PassRecorder::record(const Where &w, int k)
     ID3D12Resource *cur = wk.orig;
     int next = 0;
     size_t live_i = 0;
+    bool found_spray = false;
+    ID3D12Resource *spray = nullptr;
+    UINT spray_offset = 0;
     for (int index : live) {
         RenderPass &p = pipeline.config.passes[size_t(index)];
         UINT data_size = data_sizes[live_i], data_offset = data_offsets[live_i];
@@ -413,6 +423,24 @@ bool PassRecorder::record(const Where &w, int k)
             ID3D12Resource *r = pipeline.frame.input_res(p.inputs[i], k, f);
             put_srv(2 + i, r, f);
         }
+        if (p.spray_exposure && v.valid && !found_spray) {
+            spray = find_spray_exposure(v.serial, wake_sample, spray_offset);
+            found_spray = true;
+        }
+        if (p.spray_exposure) {
+            static unsigned eligible = 0, covered = 0;
+            static uint32_t serial = 0;
+            if (serial != v.serial) {
+                eligible = covered = 0;
+                serial = v.serial;
+            }
+            covered += spray != nullptr;
+            if (++eligible == 120) {
+                swofty::log("[live-spray] release washout covered %u/%u frames (view %u serial %u)", covered, eligible, v.kind,
+                            v.serial);
+                eligible = covered = 0;
+            }
+        }
         if (srv_size) { // written every frame: the bytes move within the buffer
             pipeline.gpu.data_srv(s.data, data_offset, srv_size, pipeline.frame.cpu_at(pipeline.frame.heap, at + DATA_AT));
             view[DATA_AT] = {};
@@ -420,6 +448,20 @@ bool PassRecorder::record(const Where &w, int k)
             pipeline.gpu.data_srv(nullptr, 0, 0, pipeline.frame.cpu_at(pipeline.frame.heap, at + DATA_AT));
         }
         c[postfx::DATA_SIZE_AT] = data_size;
+        auto *exposure = p.spray_exposure ? spray : nullptr;
+        c[HAS_SPRAY_EXPOSURE_AT] = exposure != nullptr;
+        if (exposure) {
+            pipeline.gpu.data_srv(exposure, spray_offset, 2 * sizeof(float),
+                                  pipeline.frame.cpu_at(pipeline.frame.heap, at + SPRAY_EXPOSURE_AT));
+            view[SPRAY_EXPOSURE_AT] = {};
+            static bool logged = false;
+            if (!logged) {
+                logged = true;
+                swofty::log("[live-spray] bound declared spray exposure");
+            }
+        } else if (postfx::rewrite(view[SPRAY_EXPOSURE_AT], static_cast<ID3D12Resource *>(nullptr), DXGI_FORMAT_UNKNOWN)) {
+            pipeline.gpu.data_srv(nullptr, 0, 0, pipeline.frame.cpu_at(pipeline.frame.heap, at + SPRAY_EXPOSURE_AT));
+        }
         if (postfx::rewrite(view[TABLE - 1], out, of))
             pipeline.gpu.uav(out, of, pipeline.frame.cpu_at(pipeline.frame.heap, at + TABLE - 1));
         transition(l, out, HOME, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -461,9 +503,13 @@ bool PassRecorder::record(const Where &w, int k)
     if (pipeline.capture.armed())
         pipeline.capture.copy(l, w.back, 1);
     transition(l, w.back, D3D12_RESOURCE_STATE_COPY_SOURCE, w.back_state);
-    if (w.hudless && cur != wk.orig && pipeline.fg_on.load()) {
-        D3D12_RESOURCE_DESC hd = w.hudless->GetDesc();
-        if (hd.Width == d.Width && hd.Height == d.Height && view_format(hd.Format) == pipeline.frame.view) {
+    if (w.hudless && w.hudless != w.back && cur != wk.orig && pipeline.fg_on.load()) {
+        const D3D12_RESOURCE_DESC hd = w.hudless->GetDesc();
+        // The post-process output is a single-mip, single-sample 2D colour
+        // texture. CopyResource requires matching shape and compatible formats.
+        if (hd.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && hd.DepthOrArraySize == 1 && hd.MipLevels == 1 &&
+            hd.SampleDesc.Count == 1 && hd.SampleDesc.Quality == 0 && hd.Width == d.Width && hd.Height == d.Height &&
+            view_format(hd.Format) == pipeline.frame.view) {
             transition(l, w.hudless, w.hudless_state, D3D12_RESOURCE_STATE_COPY_DEST);
             l->CopyResource(w.hudless, cur);
             transition(l, w.hudless, D3D12_RESOURCE_STATE_COPY_DEST, w.hudless_state);

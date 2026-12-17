@@ -56,6 +56,40 @@ int main()
     expect(!finish_camera_handoff(handoff, 0, 1, G_SESSION | G_REPLAY), "replay takes precedence");
     expect(!finish_camera_handoff(handoff, 0, 1, 0), "leaving the session ends the handoff");
 
+    namespace start = race_start;
+    bool starting = start::handoff(false, start::lights, 3, start::release, G_SESSION, true);
+    expect(starting, "the verified StartLights exit opens the handoff");
+    const struct {
+        uint32_t node, to, target;
+    } start_steps[] = {
+        {start::lights, 0, 0},
+        {start::release, 1, 0},
+        {start::release, 2, 0},
+        {start::release, 3, start::setup},
+        {start::release, 0, 0},
+        {start::grid, 3, start::setup},
+        {start::setup, 1, 0},
+        {start::setup, 3, start::setup_complete},
+        {start::driving_parent, 1, start::in_game},
+        {start::driving_parent, 1, start::in_game},
+        {start::driving_parent, 2, 0},
+    };
+    for (const auto &step : start_steps) {
+        starting = start::handoff(starting, step.node, step.to, step.target, G_SESSION, true);
+        expect(starting, "the traced race-start route keeps the handoff");
+    }
+    expect(!start::handoff(starting, start::in_game, 1, 0, G_SESSION | G_DRIVING, true), "InGame ends the handoff");
+    expect(!start::handoff(false, start::lights, 3, 0x7c8b79e8u, G_SESSION, true), "quitting from the grid does not bridge");
+    expect(!start::handoff(false, start::lights, 3, 0, G_SESSION, true), "an unavailable target does not bridge");
+    expect(!start::handoff(false, start::lights, 3, start::release, G_SESSION, false), "an invalid camera cannot bridge");
+    expect(!start::handoff(false, start::release, 1, 0, G_SESSION, true), "a shared state alone cannot start the handoff");
+    expect(!start::handoff(true, start::release, 3, 0, G_SESSION, true), "leaving the release route ends the handoff");
+    expect(!start::handoff(true, start::driving_parent, 1, 0, G_SESSION, true), "the shared parent must target InGame");
+    expect(!start::handoff(true, djb2("StateUnloadSession"), 1, 0, G_SESSION, true), "unloading ends the handoff");
+    for (auto groups : {0u, unsigned(G_SESSION | G_PAUSE), unsigned(G_SESSION | G_REPLAY), unsigned(G_SESSION | G_CUTSCENE),
+                        unsigned(G_SESSION | G_SPECTATE)})
+        expect(!start::handoff(true, 0, 1, 0, groups, true), "leaving the live session phases ends the handoff");
+
     using namespace frontend::view;
     ViewportCamera camera;
     expect(!camera.observe(0, 3) && camera.kind() == UNKNOWN, "camera commits outside a session are ignored");

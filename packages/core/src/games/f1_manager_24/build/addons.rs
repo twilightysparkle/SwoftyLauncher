@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::records::Dropped;
+use super::records::{CAREER_LOOKS, Dropped};
 use crate::Result;
 
 pub const GAME_DIR: &str = "games/f1_manager_24";
@@ -95,6 +95,16 @@ impl OnAddon {
         self.paks.iter().any(|p| p.when.contains_key(CAREER))
     }
 
+    /// The sets scoped to a career type that this addon mounts, and those it leaves out.
+    pub fn career_sets(&self) -> (Vec<&str>, Vec<&str>) {
+        let on = self.mounted_sets().unwrap_or_default();
+        self.paks
+            .iter()
+            .filter(|p| p.when.contains_key(CAREER))
+            .map(|p| p.set.as_str())
+            .partition(|set| on.contains(set))
+    }
+
     fn looks_like(&self, want: &str) -> bool {
         self.career_look
             .as_deref()
@@ -159,6 +169,11 @@ pub trait Source {
 
     /// The career type id of the newest save, which a pak set scoped to a career is mounted for.
     fn career_look(&self) -> Option<String> {
+        None
+    }
+
+    /// Why [`Source::career_look`] says what it does, for the log.
+    fn career_why(&self) -> Option<String> {
         None
     }
 
@@ -245,6 +260,10 @@ impl Source for Bridged<'_> {
         self.source.career_look()
     }
 
+    fn career_why(&self) -> Option<String> {
+        self.source.career_why()
+    }
+
     fn bridge(&self) -> Option<String> {
         self.url.clone()
     }
@@ -253,7 +272,12 @@ impl Source for Bridged<'_> {
         self.home.clone()
     }
 
+    /// None in a live room session: the room's addons decide its tracks, and every player's game has to offer the
+    /// same track slots, so stand-ins for this player's other saves would block the others.
     fn standins(&self, schemas: &super::records::Schemas) -> Vec<super::apply::StandIn> {
+        if self.live {
+            return Vec::new();
+        }
         self.source.standins(schemas)
     }
 }
@@ -339,6 +363,12 @@ impl Folder {
         }
     }
 
+    fn look(&self) -> Option<crate::games::f1_manager_24::saves::look::Look> {
+        let root = self.dir.ancestors().nth(2)?;
+        let saves = crate::games::f1_manager_24::saves::folder()?;
+        Some(crate::games::f1_manager_24::saves::look::current(root, &saves))
+    }
+
     fn enabled(&self) -> Vec<String> {
         crate::read_json::<Enabled>(&self.dir.join(ENABLED_FILE))
             .map(|e| e.enabled)
@@ -408,6 +438,21 @@ impl Source for Folder {
                 Err(e) => left.push(Dropped::of(&id, format!("{id} is left out: {e}"))),
             }
         }
+        // The official 2020–2023 Cars releases moved into their matching season packs.
+        // Keep the installed companion for older seasons and avoid mounting it twice with a bundle.
+        let bundled: Vec<_> = on
+            .iter()
+            .filter_map(|a| {
+                let year = a.id.strip_prefix("swofty.f1m-seasons-")?;
+                (matches!(year, "2020" | "2021" | "2022" | "2023")
+                    && a.kinds.contains(&Kind::Pak)
+                    && a.native.iter().any(|cap| cap == CAREER_LOOKS)
+                    && a.dir.join("paks").is_dir()
+                    && a.dir.join("registry/cars.json").is_file())
+                .then(|| format!("swofty.f1m-cars-{year}"))
+            })
+            .collect();
+        on.retain(|addon| !bundled.contains(&addon.id));
         (on, left)
     }
 
@@ -416,9 +461,11 @@ impl Source for Folder {
     }
 
     fn career_look(&self) -> Option<String> {
-        let root = self.dir.ancestors().nth(2)?;
-        let saves = crate::games::f1_manager_24::saves::folder()?;
-        crate::games::f1_manager_24::saves::career_type::newest_career(root, &saves).map(|c| c.id)
+        self.look().and_then(|l| l.id)
+    }
+
+    fn career_why(&self) -> Option<String> {
+        self.look().map(|l| l.why)
     }
 
     fn strings(&self) -> Vec<super::records::Record> {

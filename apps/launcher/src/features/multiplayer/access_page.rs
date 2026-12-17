@@ -76,8 +76,11 @@ impl Shell {
                                     .font_weight(FontWeight::BOLD)
                                     .line_height(px(42.))
                                     .text_color(p.text)
-                                    .child(tr("You must be Supporter or Supporter+ to access this")),
+                                    .child(tr("Multiplayer is in beta testing")),
                             )
+                            .child(div().text_size(px(16.)).text_color(p.text_muted).child(tr(
+                                "Beta testing access is available to Supporter and Supporter+ members.",
+                            )))
                             .child(
                                 div()
                                     .text_size(px(16.))

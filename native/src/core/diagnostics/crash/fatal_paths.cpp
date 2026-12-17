@@ -10,6 +10,7 @@
 #include "core/diagnostics/crash/crash_log.hpp"
 #include "core/diagnostics/crash/fast_fail_logic.hpp"
 #include "core/diagnostics/crash/constants.hpp"
+#include "core/diagnostics/crash/heap_storm_logic.hpp"
 #include "core/diagnostics/crash/process.hpp"
 #include "core/diagnostics/crash/prologue_cache_logic.hpp"
 #include "core/diagnostics/crash/symbolizer.hpp"
@@ -51,11 +52,12 @@ void clean(char *s)
             *s = ' ';
 }
 
+static std::atomic_flag small_block_logged{};
+
 // Paired room logs show this warning seconds before an exit with no fatal stack.
 static void log_first_small_block_exhaustion()
 {
-    static std::atomic_flag logged{};
-    if (logged.test_and_set(std::memory_order_relaxed))
+    if (small_block_logged.test_and_set(std::memory_order_relaxed))
         return;
 
     void *frames[16]{};
@@ -68,8 +70,45 @@ static void log_first_small_block_exhaustion()
     }
 }
 
+static bool small_block_exhaustion(int code, const char *msg)
+{
+    return code == 0xe && msg && readable(reinterpret_cast<uintptr_t>(msg), 1) && strstr(msg, "pool=GLOBAL_SMALL_ALLOCS");
+}
+
+// heap_storm_logic.hpp: true when this non-fatal error is only counted or summed up, not written in full.
+static bool heap_error_left_out(int code, const char *msg)
+{
+    static std::atomic<uint64_t> seen{0}, left_out{0}, last_line_ms{0};
+    const uint64_t nth = seen.fetch_add(1, std::memory_order_relaxed) + 1;
+    const uint64_t now = GetTickCount64();
+    uint64_t last = last_line_ms.load(std::memory_order_relaxed);
+    const heap_storm::Line line = heap_storm::line_for(nth, now, last);
+    if (line == heap_storm::Line::full) {
+        last_line_ms.store(now, std::memory_order_relaxed);
+        return false;
+    }
+    if (!small_block_logged.test(std::memory_order_relaxed) && small_block_exhaustion(code, msg))
+        log_first_small_block_exhaustion();
+    if (line == heap_storm::Line::summary && last_line_ms.compare_exchange_strong(last, now, std::memory_order_relaxed)) {
+        char text[192] = {};
+        if (msg && readable(reinterpret_cast<uintptr_t>(msg), 1)) {
+            memcpy(text, msg, strnlen(msg, sizeof text - 1));
+            clean(text);
+        }
+        cl("[crash] Ne heap error 0x%x (not fatal) on thread %lu: %llu non-fatal heap error(s) since the last line, %llu "
+           "in all; only the first %llu are written in full; the latest: %s",
+           code, GetCurrentThreadId(), (unsigned long long)(left_out.exchange(0, std::memory_order_relaxed) + 1),
+           (unsigned long long)nth, (unsigned long long)heap_storm::kFullLines, text);
+        return true;
+    }
+    left_out.fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
 void on_heap_error(int code, const char *msg, bool is_fatal, void *heap)
 {
+    if (!is_fatal && heap_error_left_out(code, msg))
+        return;
     HeapError &h = game_paths.heap_error;
     h = {};
     h.code = code;

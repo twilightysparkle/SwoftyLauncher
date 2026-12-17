@@ -25,6 +25,22 @@ pub(super) fn grade(
     if !shader_files.files.is_empty() {
         runtime.enable("postfx");
     }
+    if shader_files.spray_exposure || runtime.assets.postfx.iter().any(|pass| pass.spray_exposure) {
+        let cache = run.store.shaders_cache_dir().join("spray");
+        match crate::content::postfx::compile_spray(&cache) {
+            Ok([sample, reduce]) => {
+                hash.update(&sample);
+                hash.update(&reduce);
+                shader_files.files.extend([
+                    ("postfx/spray/live.dxil".into(), sample),
+                    ("postfx/spray/reduce.dxil".into(), reduce),
+                ]);
+            }
+            Err(e) => built
+                .warnings
+                .push(format!("postfx: onboard spray is unavailable: {e}")),
+        }
+    }
     hash.update(format!("shaders {};", shader_files.digest));
     built.lines.extend(shader_files.line.take());
     built.warnings.append(&mut shader_files.warnings);
@@ -139,6 +155,7 @@ fn postfx_passes(run: Run, built: &mut Built, hash: &mut BuildHash, runtime: &mu
             budget_ms: budget,
             requires_data: pass.requires_data,
             depth_projection: pass.depth_projection,
+            spray_exposure: pass.spray_exposure,
             addon_id: m.id.clone(),
             live: pass_live(m, pass),
             inputs: pass

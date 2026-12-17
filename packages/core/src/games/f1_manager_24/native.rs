@@ -21,7 +21,7 @@ use super::build::{Built, Placed};
 use crate::{Error, Result, io_err};
 
 /// The capabilities of std-native 1.0, in the order the core lists them.
-pub const CAPABILITIES: [&str; 10] = [
+pub const CAPABILITIES: [&str; 16] = [
     "game",
     "career.live",
     "career.humans",
@@ -32,16 +32,52 @@ pub const CAPABILITIES: [&str; 10] = [
     "race.puppet",
     "track.slots",
     "track.ai_base",
+    "career.guard",
+    "track.guard",
+    "heap.guard",
+    "sql.guard",
+    "track.entry",
+    "track.fallback",
 ];
 /// The capability that adds names past the game's stock track ids, which the loader applies before the game starts.
 pub const TRACK_SLOTS: &str = "track.slots";
 /// The capability that has the game's AI tables, which stop at the stock ids, read a [`TrackSlot`]'s `base` track in
 /// its place. Armed whenever [`TRACK_SLOTS`] adds a track, whether or not an addon asks for it.
 pub const TRACK_AI_BASE: &str = "track.ai_base";
+/// The capability that catches the one access violation of the game's circuit info builder, which reads
+/// `TrackDataMap[TrackID]` without a null check, and gives it a default entry, so a calendar track the game has no
+/// data for no longer ends the game at startup. It patches nothing and needs no game thread, so Play arms it for every
+/// copy it places a build in, whether or not an addon asks for it.
+pub const TRACK_GUARD: &str = "track.guard";
+/// The capability that catches the access violation of the game's allocator when it pops a freed block whose link was
+/// overwritten with a small number (a write through a dangling pointer, seen as reads of 0x66 and 0x3 at the
+/// allocator's free-list pops), and sends the allocator down its empty-list path so the corrupt block is dropped. It
+/// patches nothing and needs no game thread; Play arms it with [`TRACK_GUARD`] for every copy it places a build in.
+pub const HEAP_GUARD: &str = "heap.guard";
+/// The capability that catches the null holder the game's SQL step loop (behind its `Clear*` table stubs) loads its
+/// statement through, as seen in the null read at `+146b2c0` on a day or season advance, and has the loop see no
+/// statement. It patches nothing and needs no game thread; Play arms it with [`TRACK_GUARD`].
+pub const SQL_GUARD: &str = "sql.guard";
+/// The capability that keeps the game from crashing when an email asks for a team the career database has no row for
+/// (`GetTeamData`). It hooks the game's engine tick, which Play arms it with for every copy it places a build in, so
+/// the guard shipped in 1.12.15 is on for players and not only for addons that ask for it.
+/// The capability that hooks the game's `TrackDataMap` getter so a track the map has no key for returns an empty entry
+/// instead of the address 8, which every caller then reads a field of. Armed by Play with [`TRACK_GUARD`].
+pub const TRACK_ENTRY: &str = "track.entry";
+/// The capability that hooks the race sim's two track data getters so a track the maps have no key for answers the
+/// Hungaroring's entry (key 28) instead of the address 8. Armed by Play with [`TRACK_GUARD`].
+pub const TRACK_FALLBACK: &str = "track.fallback";
+/// The capabilities that may arm on an exe that is not a known file but has a known build's image (`SizeOfImage` and PE
+/// timestamp): the ones that only act on a fault at a place whose bytes the core checks, and patch nothing.
+pub const FILE_GUARDS: [&str; 3] = [TRACK_GUARD, HEAP_GUARD, SQL_GUARD];
+pub const CAREER_GUARD: &str = "career.guard";
 /// The first and last id [`TRACK_SLOTS`] can add: 27 is `ERaceTrack::COUNT` and 28 `ERaceTrack_MAX`, both already
 /// names of the stock enum, and a save's header keeps the track id as a signed int8, so an id past 127 would read
 /// back negative.
 pub const TRACK_SLOT_IDS: std::ops::RangeInclusive<u8> = 29..=127;
+/// How many slots the loader keeps (`SWOFTY_F1M_TRACK_SLOTS_MAX` in `native/f1m/common/track_slots.h`): one for each id
+/// of [`TRACK_SLOT_IDS`], since it refuses the whole list past this.
+pub const TRACK_SLOTS_MAX: usize = 99;
 /// The stock tracks a slot can take its AI data from: `ERaceTrack` 1 (Albert Park) to 26 (Qatar), the ids the game's
 /// own AI tables have entries for.
 pub const TRACK_SLOT_BASES: std::ops::RangeInclusive<u8> = 1..=26;
@@ -110,7 +146,7 @@ pub const COMMUNITY_MOD: &str = "ue4ss/Mods/F1M24OnlineNative";
 /// The longest a session grant lasts.
 pub const GRANT_LIFE: i64 = 12 * 3600;
 /// A grant the start after it keeps: one written this recently, for that start.
-pub const GRANT_PICKUP: i64 = 600;
+pub const GRANT_PICKUP: i64 = 3600;
 
 /// The names of `names` std-native 1.0 doesn't have.
 pub fn unknown(names: &[String]) -> Vec<&str> {
@@ -184,6 +220,12 @@ fn is_true(b: &bool) -> bool {
 /// most [`TRACK_SLOT_NAME_MAX`] characters or is one of the enum's own, a name or id twice, an id outside
 /// [`TRACK_SLOT_IDS`], or a base outside [`TRACK_SLOT_BASES`]. Names compare without case, as the game's names do.
 pub fn track_slots_problem(slots: &[TrackSlot]) -> Option<String> {
+    if slots.len() > TRACK_SLOTS_MAX {
+        return Some(format!(
+            "{} tracks have an id of their own, and the loader keeps {TRACK_SLOTS_MAX}",
+            slots.len()
+        ));
+    }
     let mut names = std::collections::BTreeSet::new();
     let mut ids = std::collections::BTreeSet::new();
     for s in slots {
@@ -289,6 +331,17 @@ pub struct Arm {
     pub track_slots: Vec<TrackSlot>,
 }
 
+const CAREER_LOOKS: &str = "career.looks";
+
+/// The id the core's own career script calls the bridge with (games/f1_manager_24/core/core.js); with `career.looks`
+/// armed it is listed too, or the bridge refuses the looks the core applies for a car addon's records.
+const CORE_CAREER_ADDON: &str = "swofty.std.career";
+
+fn asks_for(asks: &[(String, Vec<String>)], capability: &str) -> bool {
+    asks.iter()
+        .any(|(_, names)| names.iter().any(|n| n == capability))
+}
+
 /// The `arm.json` for the addons' asks (`(id, names)`) and the exe `exe_sha256`; None when no addon asks for a
 /// capability std-native 1.0 has.
 pub fn arm_of(asks: &[(String, Vec<String>)], exe_sha256: &str) -> Option<Arm> {
@@ -302,6 +355,11 @@ pub fn arm_of(asks: &[(String, Vec<String>)], exe_sha256: &str) -> Option<Arm> {
         if !known.is_empty() {
             addons.insert(id.clone(), known);
         }
+    }
+    if addons.values().any(|l| l.iter().any(|n| n == CAREER_LOOKS)) {
+        addons
+            .entry(CORE_CAREER_ADDON.to_owned())
+            .or_insert_with(|| vec![CAREER_LOOKS.to_owned()]);
     }
     let capabilities: Vec<String> = CAPABILITIES
         .iter()
@@ -353,6 +411,170 @@ pub fn exe_sha256(cache_dir: &Path, exe: &Path) -> Result<String> {
         },
     )?;
     Ok(sha256)
+}
+
+/// A session that ran this many seconds with the native files in the copy but no `native.log` is named.
+pub const NOT_LOADED_AFTER: i64 = 20;
+
+const NATIVE_LOG: &str = "native.log";
+const LOADER_LOG: &str = "loader.log";
+
+/// Why Swofty Std native did not load, for a session of `ran` seconds that started with the native files in the
+/// copy: the core writes `native.log` in the session folder as it starts, the loader writes `loader.log` in the game's
+/// `Saved/Swofty` when the game loads it. None while the session is young or the core wrote its log.
+pub fn not_loaded(game_dir: &Path, session: &Path, ran: i64) -> Option<String> {
+    if ran < NOT_LOADED_AFTER || session.join(NATIVE_LOG).is_file() {
+        return None;
+    }
+    let win64 = win64_dir(game_dir);
+    let loader = win64.join(LOADER).is_file();
+    let core = native_dir(game_dir).join(CORE).is_file();
+    let loader_ran = super::saved_dir(game_dir)
+        .map(|d| d.join("Swofty").join(LOADER_LOG))
+        .and_then(|l| std::fs::metadata(l).ok()?.modified().ok()?.elapsed().ok())
+        .is_some_and(|age| age.as_secs() as i64 <= ran + 60);
+    let control = smart_app_control_line()
+        .map(|l| format!(" {l}"))
+        .unwrap_or_default();
+    let system_proxy = std::fs::read_to_string(session.join(super::modules::FILE))
+        .is_ok_and(|m| m.contains("version.dll:") && m.contains(super::modules::SYSTEM_PROXY));
+    if system_proxy {
+        return Some(format!(
+            "SWOFTY native layer did not load: Windows loaded the system version.dll instead of the one in the game's \
+             Win64 folder; likely cause: Exploit Protection, a signature mitigation or KnownDLLs.{control} \
+             modules.log in Send Logs lists what Windows has set."
+        ));
+    }
+    let why = match (loader, core, loader_ran) {
+        (false, _, _) | (_, false, _) => {
+            "a file of it is missing from the game folder after the start, which is what an antivirus quarantine does"
+        }
+        (true, true, false) => {
+            "the game never started its loader: another version.dll in the game's Win64 folder, or an antivirus \
+             block on version.dll"
+        }
+        (true, true, true) => {
+            "the loader started but the core (swofty_std.dll) did not load: an antivirus block"
+        }
+    };
+    Some(format!(
+        "SWOFTY native layer did not load (antivirus block? another version.dll in Win64?): {why}. Send Logs lists \
+         the game's Win64 folder.{control}"
+    ))
+}
+
+/// The core's own line for a pause of the car looks: they were paused because the last session ended within seconds of
+/// a car look apply, so the cars keep the stock look.
+const LOOKS_PAUSED: &str = "career.looks: paused:";
+
+/// What the session's `native.log` says about the car looks being paused, for the player and for Send Logs: the
+/// pause is a guess from a crash, so it says so and how to try again.
+pub fn looks_paused(session: &Path) -> Option<String> {
+    let log = std::fs::read_to_string(session.join(NATIVE_LOG)).ok()?;
+    let line = log.lines().find(|l| l.contains(LOOKS_PAUSED))?;
+    let why = line.split_once(LOOKS_PAUSED)?.1.trim();
+    Some(format!(
+        "Car looks are paused this session after a crash close to the last car look change, so the cars are stock \
+         ({why}). Close the game and press Play again: they come back by themselves."
+    ))
+}
+
+/// The fault flag a car look apply arms beside the crash context in the game's `Saved/Swofty` (looks_guard.hpp): the
+/// core's exception handler writes a byte to it on a hard fault, and the next start counts a strike for a written flag.
+/// The core deletes it once the look is trusted or put back, so it is there only close to an apply.
+const LOOKS_FAULT_FLAG: &str = "looks-fault.flag";
+
+/// Writes the car look fault flag in `saved` (the game's `Saved` folder) for a session that ended on `exit_code` while
+/// the flag was armed, so the next start counts the strike even when the core's exception handler never ran: a fault
+/// Windows could not hand to it ends the process at once, with an access violation exit code and no crash report. Only
+/// a non-zero exit counts, and only an armed flag is written. True when it wrote one.
+pub fn mark_looks_fault(saved: &Path, exit_code: Option<i32>) -> bool {
+    if exit_code.is_none_or(|c| c == 0) {
+        return false;
+    }
+    let flag = saved.join("Swofty").join(LOOKS_FAULT_FLAG);
+    if !flag.is_file() {
+        return false;
+    }
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&flag)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, b"1"))
+        .is_ok()
+}
+
+const CODE_INTEGRITY_POLICY: &str = r"HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy";
+const SMART_APP_CONTROL: &str = "VerifiedAndReputablePolicyState";
+
+/// Windows 11's Smart App Control state: 0 off, 1 on, 2 evaluation. None where the value is not there.
+pub fn smart_app_control() -> Option<u32> {
+    crate::platform::registry::read(CODE_INTEGRITY_POLICY, Default::default())?.dword(SMART_APP_CONTROL)
+}
+
+/// What Smart App Control being on or evaluating could do to the loader, as a line to show or log; None when it is
+/// off or not there. It is a candidate only: the player confirms the cause.
+pub fn smart_app_control_line() -> Option<String> {
+    let state = smart_app_control().filter(|s| matches!(s, 1 | 2))?;
+    Some(format!(
+        "Windows Smart App Control is {} and blocks files it does not know, which could stop the game loading \
+         Swofty's version.dll.",
+        if state == 1 { "on" } else { "in evaluation" }
+    ))
+}
+
+/// The game's Win64 folder and the core's folder as Send Logs lists them: each name with its size, and `web` when
+/// Windows marks the file as downloaded from the web (a Mark of the Web an antivirus or SmartScreen can act on).
+pub fn win64_listing(game_dir: &Path) -> String {
+    let mut out = String::new();
+    out.push_str(&format!(
+        "Smart App Control state: {}\n",
+        smart_app_control().map_or("not present".to_owned(), |s| s.to_string())
+    ));
+    let loader_log = super::saved_dir(game_dir).map(|d| d.join("Swofty").join(LOADER_LOG));
+    out.push_str(&format!(
+        "loader.log: {}\n",
+        match loader_log.as_deref().map(std::fs::metadata) {
+            Some(Ok(m)) => format!("{} bytes", m.len()),
+            _ => "none".to_owned(),
+        }
+    ));
+    for dir in [win64_dir(game_dir), native_dir(game_dir)] {
+        out.push_str(&format!("{}\n", dir.display()));
+        let mut entries: Vec<_> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        entries.sort();
+        if entries.is_empty() {
+            out.push_str("  (empty or missing)\n");
+        }
+        for path in entries {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if path.is_dir() {
+                out.push_str(&format!("  {name}/\n"));
+                continue;
+            }
+            let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+            let web = if cfg!(windows) && web_marked(&path) {
+                " web"
+            } else {
+                ""
+            };
+            out.push_str(&format!("  {name} {size}{web}\n"));
+        }
+    }
+    out
+}
+
+fn web_marked(path: &Path) -> bool {
+    let mut stream = path.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    std::fs::metadata(stream).is_ok()
 }
 
 /// The community multiplayer mod in the copy, when it is there.
@@ -411,6 +633,26 @@ pub fn arm_with(
     {
         asks.push(("swofty.tracks".to_owned(), vec![TRACK_SLOTS.to_owned()]));
     }
+    let guards = [
+        (TRACK_GUARD, "swofty.track-guard"),
+        (HEAP_GUARD, "swofty.heap-guard"),
+        (SQL_GUARD, "swofty.sql-guard"),
+        (CAREER_GUARD, "swofty.career-guard"),
+        (TRACK_ENTRY, "swofty.track-entry"),
+        (TRACK_FALLBACK, "swofty.track-fallback"),
+    ];
+    let guard_only = !asks.iter().any(|(_, names)| {
+        names
+            .iter()
+            .any(|n| CAPABILITIES.contains(&n.as_str()) && !guards.iter().any(|(g, _)| g == n))
+    });
+    if !built.files.is_empty() && dist.is_some_and(holds_dist) {
+        for (capability, id) in guards {
+            if !asks_for(&asks, capability) {
+                asks.push((id.to_owned(), vec![capability.to_owned()]));
+            }
+        }
+    }
     if arm_of(&asks, "").is_none() {
         return clear();
     }
@@ -448,33 +690,65 @@ pub fn arm_with(
             }
         }
     }
-    match known(&sha) {
-        None => {
-            built.warnings.push(format!(
-                "the game's exe ({}) is not a build Swofty Std native knows ({}); native is not placed in this \
-                 copy, and custom tracks need the Steam copy",
-                &sha[..12],
-                super::build_support::builds()
+    let twin = known(&sha).is_none().then(|| {
+        super::build_support::image_identity(&exe)
+            .and_then(|(size, stamp)| super::build_support::by_image(size, stamp))
+    });
+    if let Some(Some(build)) = twin {
+        arm.capabilities
+            .retain(|c| FILE_GUARDS.contains(&c.as_str()) && build.has(c));
+        arm.addons.retain(|_, caps| {
+            caps.retain(|c| FILE_GUARDS.contains(&c.as_str()) && build.has(c));
+            !caps.is_empty()
+        });
+        arm.track_slots.clear();
+        if arm.capabilities.is_empty() {
+            return clear();
+        }
+        built.warnings.push(format!(
+            "the game's exe ({}) is not the file of {} Swofty Std native knows, though its image is the same; only \
+             the fault guards ({}) are placed in this copy, and custom tracks need the Steam copy",
+            &sha[..12],
+            build.label(),
+            arm.capabilities.join(", ")
+        ));
+    } else {
+        match known(&sha) {
+            None => {
+                let known_builds = super::build_support::builds()
                     .iter()
                     .map(super::build_support::KnownBuild::label)
                     .collect::<Vec<_>>()
-                    .join(", ")
-            ));
-            return clear();
-        }
-        Some(build) => {
-            let lacking: Vec<&str> = arm
-                .capabilities
-                .iter()
-                .map(String::as_str)
-                .filter(|c| !build.has(c))
-                .collect();
-            if !lacking.is_empty() {
-                built.warnings.push(format!(
+                    .join(", ");
+                built.warnings.push(if guard_only {
+                format!(
+                    "the game's exe ({}) is not a build Swofty Std native knows ({known_builds}); the crash guard is \
+                     not placed in this copy, so a calendar track the game has no data for ends it at startup",
+                    &sha[..12]
+                )
+            } else {
+                format!(
+                    "the game's exe ({}) is not a build Swofty Std native knows ({known_builds}); native is not \
+                     placed in this copy, and custom tracks need the Steam copy",
+                    &sha[..12]
+                )
+            });
+                return clear();
+            }
+            Some(build) => {
+                let lacking: Vec<&str> = arm
+                    .capabilities
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|c| !build.has(c))
+                    .collect();
+                if !lacking.is_empty() {
+                    built.warnings.push(format!(
                     "native on {}: {} will answer unavailable, its rows aren't all found on this build yet",
                     build.label(),
                     lacking.join(", ")
                 ));
+                }
             }
         }
     }
@@ -529,6 +803,15 @@ pub fn arm_with(
 /// Whether a name of the apply journal is one of the native files.
 pub fn is_native(name: &str) -> bool {
     name.starts_with(WIN64)
+}
+
+/// The files the launcher places for the native core in the copy's exe folder: the loader, the core and `arm.json`.
+pub fn placed_names() -> [String; 3] {
+    [
+        win64_name(LOADER),
+        win64_name(&format!("{NATIVE_DIR}/{CORE}")),
+        win64_name(&format!("{NATIVE_DIR}/{ARM_FILE}")),
+    ]
 }
 
 /// `session.json`, as the core reads it: what one start of the game may do beyond what `arm.json` armed.
@@ -778,4 +1061,104 @@ pub fn with_override(options: &str) -> String {
 /// Whether Steam launch options have Wine load the game folder's `version.dll`.
 pub fn has_override(options: &str) -> bool {
     with_override(options) == options
+}
+
+#[cfg(test)]
+mod not_loaded_tests {
+    #[test]
+    fn a_system_proxy_in_the_modules_log_names_exploit_protection() {
+        let dir = game("proxy");
+        let session = dir.join("session");
+        std::fs::write(
+            session.join(super::super::modules::FILE),
+            "version.dll: C:\\Windows\\System32\\version.dll (the system's)\n",
+        )
+        .unwrap();
+        let text = not_loaded(&dir, &session, 300).unwrap();
+        assert!(
+            text.contains("system version.dll") && text.contains("KnownDLLs"),
+            "{text}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_crash_exit_writes_only_an_armed_look_fault_flag() {
+        let saved = std::env::temp_dir().join(format!("swofty-f1m-look-fault-{}", std::process::id()));
+        let flag = saved.join("Swofty").join(super::LOOKS_FAULT_FLAG);
+        std::fs::create_dir_all(saved.join("Swofty")).unwrap();
+        assert!(!super::mark_looks_fault(&saved, Some(0xC000_0005_u32 as i32)));
+        assert!(!flag.exists(), "a flag the core did not arm is never made");
+        std::fs::write(&flag, b"").unwrap();
+        assert!(!super::mark_looks_fault(&saved, Some(0)));
+        assert!(!super::mark_looks_fault(&saved, None));
+        assert_eq!(
+            std::fs::metadata(&flag).unwrap().len(),
+            0,
+            "a quit leaves the flag empty"
+        );
+        assert!(super::mark_looks_fault(&saved, Some(0xC000_0005_u32 as i32)));
+        assert_eq!(std::fs::metadata(&flag).unwrap().len(), 1);
+        std::fs::remove_dir_all(&saved).ok();
+    }
+
+    #[test]
+    fn a_pause_in_the_core_log_is_named_for_the_player() {
+        let dir = std::env::temp_dir().join(format!("swofty-f1m-paused-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(super::looks_paused(&dir).is_none());
+        std::fs::write(
+            dir.join("native.log"),
+            "x\ncareer.looks: paused: the last session ended within 90 s of a car look apply (strike 1)\n",
+        )
+        .unwrap();
+        let text = super::looks_paused(&dir).unwrap();
+        assert!(
+            text.contains("strike 1") && text.contains("press Play again"),
+            "{text}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    use super::*;
+
+    fn game(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("swofty-f1m-not-loaded-{tag}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(native_dir(&dir)).unwrap();
+        std::fs::create_dir_all(dir.join("session")).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_young_session_or_one_with_a_core_log_is_not_named() {
+        let dir = game("young");
+        std::fs::write(win64_dir(&dir).join(LOADER), b"x").unwrap();
+        std::fs::write(native_dir(&dir).join(CORE), b"x").unwrap();
+        assert!(not_loaded(&dir, &dir.join("session"), NOT_LOADED_AFTER - 1).is_none());
+        assert!(not_loaded(&dir, &dir.join("session"), 300).is_some());
+        std::fs::write(dir.join("session").join(NATIVE_LOG), b"x").unwrap();
+        assert!(not_loaded(&dir, &dir.join("session"), 300).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_missing_file_is_named_as_a_quarantine() {
+        let dir = game("missing");
+        std::fs::write(win64_dir(&dir).join(LOADER), b"x").unwrap();
+        let text = not_loaded(&dir, &dir.join("session"), 300).unwrap();
+        assert!(text.starts_with("SWOFTY native layer did not load"));
+        assert!(text.contains("quarantine"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_listing_has_names_and_sizes() {
+        let dir = game("list");
+        std::fs::write(win64_dir(&dir).join(LOADER), b"abcd").unwrap();
+        let text = win64_listing(&dir);
+        assert!(text.contains("version.dll 4"));
+        assert!(text.contains("(empty or missing)"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

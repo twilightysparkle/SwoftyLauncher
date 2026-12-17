@@ -50,6 +50,14 @@ int32_t Reflection::count() const
     return p_.get(objects_ + ue::ARRAY_COUNT, &n) && n > 0 ? n : 0;
 }
 
+std::optional<int32_t> Reflection::first_gc_index() const
+{
+    int32_t first = 0;
+    if (!p_.get(objects_ + ue::ARRAY_FIRST_GC, &first) || first < 0)
+        return std::nullopt;
+    return first;
+}
+
 uintptr_t Reflection::object(int32_t i) const
 {
     uintptr_t chunks = 0, chunk = 0, obj = 0;
@@ -215,6 +223,88 @@ std::optional<Property> Reflection::find_property(uintptr_t structure, std::stri
         }
     }
     return std::nullopt;
+}
+
+std::vector<Property> Reflection::object_properties(uintptr_t structure) const
+{
+    std::vector<Property> out;
+    for (int depth = 0; structure && depth < ue::MAX_CHAIN; depth++, structure = super_of(structure)) {
+        uintptr_t field = 0;
+        if (!p_.get(structure + ue::STRUCT_CHILD_PROPS, &field))
+            return {};
+        for (int n = 0; field && n < ue::MAX_PROPS; n++) {
+            Property prop;
+            prop.field = field;
+            if (field_type(field) == "ObjectProperty" && p_.get(field + ue::PROP_OFFSET, &prop.offset) &&
+                p_.get(field + ue::PROP_ELEMENT_SIZE, &prop.size) && prop.size == 8 &&
+                p_.get(field + ue::PROP_INNER, &prop.inner)) {
+                prop.type = "ObjectProperty";
+                out.push_back(prop);
+            }
+            if (!p_.get(field + ue::FIELD_NEXT, &field))
+                return {};
+        }
+    }
+    return out;
+}
+
+std::string Reflection::field_type(uintptr_t field) const
+{
+    uintptr_t fc = 0;
+    uint32_t cname[2];
+    return field && p_.get(field + ue::FIELD_CLASS, &fc) && fc && p_.read(fc, cname, sizeof cname) ? name(cname[0], cname[1])
+                                                                                                   : std::string();
+}
+
+std::optional<SoftMap> Reflection::find_soft_map(uintptr_t structure) const
+{
+    for (int depth = 0; structure && depth < ue::MAX_CHAIN; depth++, structure = super_of(structure)) {
+        uintptr_t field = 0;
+        if (!p_.get(structure + ue::STRUCT_CHILD_PROPS, &field))
+            return std::nullopt;
+        for (int n = 0; field && n < ue::MAX_PROPS; n++) {
+            uint32_t size = 0, offset = 0, key_size = 0, key_offset = 0, value_size = 0, value_offset = 0;
+            uintptr_t key = 0, value = 0;
+            if (field_type(field) == "MapProperty" && p_.get(field + ue::PROP_ELEMENT_SIZE, &size) && size == ue::MAP_SIZE &&
+                p_.get(field + ue::PROP_OFFSET, &offset) && p_.get(field + ue::PROP_INNER, &key) &&
+                p_.get(field + ue::PROP_MAP_VALUE, &value) && p_.get(key + ue::PROP_ELEMENT_SIZE, &key_size) &&
+                p_.get(key + ue::PROP_OFFSET, &key_offset) && p_.get(value + ue::PROP_ELEMENT_SIZE, &value_size) &&
+                p_.get(value + ue::PROP_OFFSET, &value_offset) && key_size == 1 && key_offset == 0 &&
+                value_size == ue::SOFT_PTR_SIZE && value_offset == 8 && field_type(value) == "SoftObjectProperty") {
+                uint32_t fname[2] = {};
+                p_.read(field + ue::FIELD_NAME, fname, sizeof fname);
+                return SoftMap{name(fname[0], fname[1]), offset, value_offset + value_size + ue::MAP_HASH_TAIL, value_offset};
+            }
+            if (!p_.get(field + ue::FIELD_NEXT, &field))
+                return std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::vector<MapEntry>> Reflection::map_entries(uintptr_t at, const SoftMap &m) const
+{
+    uintptr_t data = 0, heap = 0;
+    int32_t num = 0, bits = 0;
+    if (!m.stride || !p_.get(at + ue::MAP_DATA, &data) || !p_.get(at + ue::MAP_NUM, &num) ||
+        !p_.get(at + ue::MAP_BITS_HEAP, &heap) || !p_.get(at + ue::MAP_BITS_NUM, &bits) || num < 0 ||
+        num > static_cast<int32_t>(ue::MAP_MAX) || bits < num || (num && !data))
+        return std::nullopt;
+    std::vector<uint32_t> words((static_cast<size_t>(num) + 31) / 32);
+    if (!words.empty() && !p_.read(heap ? heap : at + ue::MAP_BITS_INLINE, words.data(), words.size() * 4))
+        return std::nullopt;
+    std::vector<MapEntry> out;
+    for (int32_t i = 0; i < num; i++) {
+        if (!(words[i / 32] >> (i % 32) & 1))
+            continue;
+        uintptr_t element = data + static_cast<uintptr_t>(i) * m.stride;
+        MapEntry e;
+        if (!p_.get(element, &e.key))
+            return std::nullopt;
+        e.value = element + m.value;
+        out.push_back(e);
+    }
+    return out;
 }
 
 std::vector<uintptr_t> Reflection::find_classes(std::string_view name) const

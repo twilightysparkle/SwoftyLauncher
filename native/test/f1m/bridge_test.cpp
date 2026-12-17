@@ -79,10 +79,16 @@ int main()
     expect(has(web, "403 Forbidden") && !has(web, "swofty-std-native"), "a web page's http Origin is refused before anything");
     web = http_get(port, "/swofty/std/hello HTTP/1.1\r\nOrigin: HTTPS://localhost:3000");
     expect(has(web, "403 Forbidden"), "an https Origin is refused, in any case");
-    for (int i = 0; i < 3; i++)
-        expect(has(http_get(port, "/swofty/std/hello HTTP/1.1\r\nOrigin: http://127.0.0.1"), "403 Forbidden"),
-               "every web page request still gets the 403");
-    expect(bridge.refused_pages() == 5 && bridge.logged_refusals() == 1,
+    for (const char *o : {"http://127.0.0.1.evil.example", "http://localhost.evil.example:80", "http://127.0.0.1@evil.example",
+                          "http://127.0.0.1:80/x", "http://127.0.0.1:", "http://127.0.0.1:8a", "http://192.168.0.2",
+                          "https://127.0.0.1", "http://[::1]x"})
+        expect(has(http_get(port, std::string("/swofty/std/hello HTTP/1.1\r\nOrigin: ") + o), "403 Forbidden"),
+               std::string("the Origin ") + o + " still gets the 403");
+    for (const char *o :
+         {"http://127.0.0.1", "http://127.0.0.1:8080", "http://localhost", "HTTP://LOCALHOST:3000", "http://[::1]:9"})
+        expect(has(http_get(port, std::string("/swofty/std/hello HTTP/1.1\r\nOrigin: ") + o), "swofty-std-native"),
+               std::string("the loopback Origin ") + o + " is answered");
+    expect(bridge.refused_pages() == 11 && bridge.logged_refusals() == 1,
            "five refusals are counted and only the first is logged (" + std::to_string(bridge.refused_pages()) + "/" +
                std::to_string(bridge.logged_refusals()) + ")");
     expect(has(http_get(port, "/other HTTP/1.1"), "404 Not Found"), "another path is not found");
@@ -98,8 +104,13 @@ int main()
 
     {
         Client web_ws;
-        expect(!web_ws.open(port, "http://127.0.0.1:8080") && has(web_ws.handshake, "403"),
+        expect(!web_ws.open(port, "http://evil.example:8080") && has(web_ws.handshake, "403"),
                "a WebSocket upgrade from a web page is refused too");
+    }
+    {
+        Client game_ws;
+        expect(game_ws.open(port, "http://127.0.0.1"),
+               "a WebSocket upgrade with the game's http://127.0.0.1 Origin goes through");
     }
 
     Client c;
@@ -250,7 +261,7 @@ int main()
     expect(check::wait_for([&] { return bridge.connections() == 1; }), "a closed page leaves the bridge");
     {
         std::lock_guard<std::mutex> lock(m);
-        expect(closed.size() == 1 && closed[0] != 0, "the bridge says which connection closed");
+        expect(closed.size() == 2 && closed[0] != 0 && closed[1] != 0, "the bridge says which connection closed");
     }
 
     {

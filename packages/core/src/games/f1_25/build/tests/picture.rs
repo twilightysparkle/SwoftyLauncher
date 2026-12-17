@@ -330,6 +330,20 @@ fn the_template_postfx_pass_compiles_into_the_build() {
         "{:?}",
         built.lines
     );
+    let producers = ["swofty/postfx/spray/live.dxil", "swofty/postfx/spray/reduce.dxil"];
+    assert!(producers.iter().all(|p| !built.plan.loader.contains_key(*p)));
+
+    let manifest_path = store.addons_dir().join(&m.id).join("swofty.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
+    manifest["postfx"][0]["spray_exposure"] = true.into();
+    crate::write_json(&manifest_path, &manifest).unwrap();
+    let opted_in = build(&store, "default", &game).unwrap();
+    for p in producers {
+        let dxil = std::fs::read(&opted_in.plan.loader[p]).unwrap();
+        assert!(crate::content::postfx::signed(&dxil), "{p}");
+    }
+
     std::fs::remove_dir_all(&root).ok();
 }
 

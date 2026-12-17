@@ -3,7 +3,9 @@ use gpui_kit::*;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+use swofty_core::online::server::api::{Api, ApiError};
 use swofty_core::online::server::sign_in::{self, Ban, Refreshed, Session, SignInError};
+use swofty_core::online::server::support::{Moved, tier_name};
 use swofty_i18n::{tr, trf};
 
 use super::Shell;
@@ -84,6 +86,21 @@ impl Account {
                 self.sign_in_failed(e);
                 false
             }
+        }
+    }
+
+    /// Takes what moving an email account's payments to its new Discord sign-in did.
+    pub(crate) fn take_move(&mut self, moved: Option<Result<Moved, ApiError>>) {
+        match moved {
+            Some(Ok(m)) if m.moved > 0 => self.toasts.push(Notification::success(trf!(
+                "Your {tier} moved to your Discord account",
+                tier = tier_name(m.tier.as_deref().unwrap_or_default())
+            ))),
+            Some(Err(e)) => self.toasts.push(Notification::error(trf!(
+                "Your payment did not move to Discord: {e}. Log in with your email account again and retry, or ask in #f1-help.",
+                e = e.message
+            ))),
+            _ => {}
         }
     }
 
@@ -174,6 +191,65 @@ impl Account {
             this.update(cx, |host, cx| {
                 let (account, needs) = host.split();
                 if account.finish_sign_in(result, needs.data) {
+                    Self::sync_avatar(host, cx);
+                    host.changed(AccountChange::Session, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Signs an email account in with Discord instead and moves what it paid to the Discord account, since Supporter
+    /// perks are Discord roles. The email account's session ends once its payments moved.
+    pub(crate) fn move_to_discord<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
+        let (account, needs) = host.split();
+        let Some(old) = account.session.clone().filter(Session::is_email) else {
+            return;
+        };
+        if account.busy || account.locked_while(needs.game_busy) {
+            cx.notify();
+            return;
+        }
+        let (pending, url) = match sign_in::begin() {
+            Ok(v) => v,
+            Err(e) => {
+                account.sign_in_failed(e);
+                cx.notify();
+                return;
+            }
+        };
+        account.busy = true;
+        cx.open_url(&url);
+        let dir = needs.data.to_path_buf();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { pending.wait(&dir) })
+                .await;
+            let moved = match &result {
+                Ok(new) if !new.is_email() => {
+                    let api = Api::new(&new.token);
+                    Some(
+                        cx.background_executor()
+                            .spawn(async move {
+                                let moved = api.support_move(&old.token);
+                                if moved.is_ok() {
+                                    sign_in::end_on_server(&old);
+                                }
+                                moved
+                            })
+                            .await,
+                    )
+                }
+                _ => None,
+            };
+            this.update(cx, |host, cx| {
+                let (account, needs) = host.split();
+                if account.finish_sign_in(result, needs.data) {
+                    account.take_move(moved);
                     Self::sync_avatar(host, cx);
                     host.changed(AccountChange::Session, cx);
                 }

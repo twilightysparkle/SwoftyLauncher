@@ -548,9 +548,34 @@
   "race.gate.stage_proceed": {
    "match": "0x1509d1cd0",
    "target": "0x1509d1cd0"
+  },
+  "career.guard.team_row_copy": {
+   "match": "0x14f1e8436",
+   "target": "0x141ff0360"
+  },
+  "career.guard.team_data_build": {
+   "match": "0x14fab00eb",
+   "target": "0x1420a5cd0"
+  },
+  "track.guard.circuit_info": {
+   "match": "0x1421128ac",
+   "target": "0x1421128ac"
   }
  },
- "unresolvable": {},
+ "unresolvable": {
+  "heap.guard.pop_rax": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "heap.guard.pop_rsi": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "heap.guard.owner": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "sql.guard.step_busy": "not ported to this Epic build: the Steam exe's SQL statement-step loop only",
+  "heap.guard.pop_rax2": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "heap.guard.free_fast": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "heap.guard.free_slow": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "track.entry.getter": "not ported to this Epic build: the Steam exe's TrackDataMap getter only",
+  "car.setup.func": "not ported to this Epic build yet: the row came with the car setup relay of career.looks; career.looks works without it",
+  "car.setup.da_call": "not ported to this Epic build yet: the row came with the car setup relay of career.looks; career.looks works without it",
+  "track.fallback.trackdata": "not ported to this Epic build: the Steam exe's sim track data getters only",
+  "track.fallback.autogen": "not ported to this Epic build: the Steam exe's sim track data getters only"
+ },
  "capabilities": {
   "game": true,
   "career.live": true,
@@ -561,6 +586,12 @@
   "race.control": true,
   "race.puppet": true,
   "track.slots": true,
-  "track.ai_base": true
+  "track.ai_base": true,
+  "career.guard": true,
+  "track.guard": true,
+  "heap.guard": false,
+  "sql.guard": false,
+  "track.entry": false,
+  "track.fallback": false
  }
 }

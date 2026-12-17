@@ -43,6 +43,39 @@ enum class Hook {
     // race.ai_setup: the AI strategist's setup, where it picks its per-track tables by track id; Live::on_ai_setup_track
     // names the id it sees.
     ai_setup,
+    // career.guard.team_data_build: the rel32 call in GetTeamData's body that fills its FTeamData from the team row,
+    // pointed at a relay to Live::on_team_data_build (skipped for a row the getter did not find), `target` the game's.
+    team_data_build,
+    // career.guard.team_row_copy: the rel32 call in the team row getter that copies its optional row to the caller,
+    // pointed at a relay to Live::on_team_row_missing / on_team_row_found, `target` the game's copy.
+    team_row_copy,
+    // track.guard.circuit_info: the circuit-info builder's unchecked load of a TrackDataMap entry; `at` is that
+    // instruction. Nothing is patched: an access violation there is caught and the load's base register pointed at a
+    // zeroed stand-in entry; Live::on_track_guard says it did.
+    track_guard,
+    // heap.guard.pop_rax, heap.guard.pop_rsi, heap.guard.owner: the allocator's free-list pops and owner query; `at` is
+    // the load that faults when a freed block's link was overwritten with a small value. Nothing is patched: the fault
+    // is caught and the allocator sent down its own empty-list path (or the owner query answers "not mine").
+    // sql.guard.step_busy: the SQL step loop's load of its statement through a holder pointer; a null holder is caught and
+    // pointed at a zeroed stand-in, as track_guard does.
+    sql_guard,
+    // track.entry.getter: the TrackDataMap getter (mgr, track) -> entry, detoured so a miss returns the stand-in entry.
+    track_entry,
+    // track.fallback.trackdata / track.fallback.autogen: the sim's two track data getters (this) -> entry, detoured so a
+    // miss returns the Hungaroring's entry (Live::on_track_getter_miss).
+    track_fallback_data,
+    track_fallback_autogen,
+    heap_pop_rax,
+    heap_pop_rsi,
+    heap_owner,
+    heap_pop_rax2,
+    heap_free_fast,
+    heap_free_slow,
+    // car.setup.func: CarActor_Setup(this, params), every car actor once at spawn; Live::on_car_setup after the game's.
+    car_setup,
+    // car.setup.da_call: the rel32 call in CarActor_Setup that TryLoads the car data asset from CarDataAssetObject, pointed
+    // at a relay that loads the path Live::on_car_da_path names first, `target` the game's TryLoad.
+    car_da_load,
 };
 
 const char *hook_name(Hook h);
@@ -68,8 +101,8 @@ public:
     virtual void unlock(uintptr_t cs) = 0;
     // The calling thread's id (GetCurrentThreadId), to compare with the thread a game object says owns it.
     virtual uint32_t thread_id() = 0;
-    // Puts a hook in at `at` (a function, or for controller_for and ai_team_filter the instruction's site with
-    // `target` the function it reaches); "" once it is in, else why not.
+    // Puts a hook in at `at` (a function, or for controller_for, ai_team_filter, team_data_build, team_row_copy and car_da_load the instruction's site with
+    // `target` the function it reaches, or for track_guard the instruction it guards); "" once it is in, else why not.
     virtual std::string hook(Hook which, uintptr_t at, uintptr_t target, bool thunk) = 0;
 
     template <class T> bool get(uintptr_t at, T *out) { return read(at, out, sizeof(T)); }

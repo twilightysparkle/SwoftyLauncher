@@ -14,7 +14,12 @@ pub(crate) fn command(root: &Path, game: &GameDef, shelf: &dyn Addons, cmd: Addo
             let mut failed = None;
             for result in shelf.install(root, &path) {
                 match result {
-                    Ok(a) => println!("installed {} {} (on)", a.manifest.id, a.manifest.version),
+                    Ok(a) => {
+                        println!("installed {} {} (on)", a.manifest.id, a.manifest.version);
+                        for note in &a.notes {
+                            println!("  note: {note}");
+                        }
+                    }
                     Err(e) => {
                         eprintln!("swofty: installing {}: {e}", path.display());
                         failed = Some(e);

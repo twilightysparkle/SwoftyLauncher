@@ -212,6 +212,12 @@ fn rar_names(path: &Path) -> Option<Vec<String>> {
 
 /// Unpacks a zip (an addon package is one) or a rar into `dest`.
 pub fn unpack(archive: &Path, dest: &Path) -> Result<()> {
+    if has_extension(archive, "7z") {
+        return Err(Error::Other(format!(
+            "{} is a 7z archive, which the launcher can't open: unpack it and drop the folder, or pack it as a zip",
+            archive.display()
+        )));
+    }
     if is_rar(archive) {
         unrar(archive, dest)
     } else {

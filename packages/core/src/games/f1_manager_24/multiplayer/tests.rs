@@ -675,3 +675,44 @@ fn every_addon_script_is_installed() {
         );
     }
 }
+
+#[test]
+fn a_settle_loads_the_module_with_the_signed_in_token_unless_the_server_cleared_no_game_here() {
+    use crate::online::server::sign_in::Session;
+    let session = |games: serde_json::Value| -> Session {
+        serde_json::from_value(
+            json!({ "token": "tok", "name": "n", "allowed": true, "allowed_games": games }),
+        )
+        .unwrap()
+    };
+    let yes = session(json!({ "f1_manager_24": true }));
+    assert_eq!(super::settle_token(Some(&yes)).as_deref(), Some("tok"));
+    let unsaid = session(json!({}));
+    assert_eq!(super::settle_token(Some(&unsaid)).as_deref(), Some("tok"));
+    let no = session(json!({ "f1_manager_24": false }));
+    assert_eq!(super::settle_token(Some(&no)), None);
+    assert_eq!(super::settle_token(None), None);
+}
+
+#[test]
+fn a_settle_loads_the_module_only_when_a_room_journal_is_on_disk() {
+    let root = std::env::temp_dir().join(format!("swofty-f1m-settle-journal-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    std::fs::create_dir_all(&root).unwrap();
+    let mut loads = 0;
+    let mut load = || {
+        loads += 1;
+        Some(1u8)
+    };
+    assert_eq!(super::module_for_settle(&root, None, &mut load), None);
+    assert_eq!(super::module_for_settle(&root, Some(7u8), &mut load), Some(7));
+    let journal = super::solo_journal(&root);
+    std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    std::fs::write(&journal, b"{}").unwrap();
+    assert_eq!(super::module_for_settle(&root, None, &mut load), Some(1));
+    std::fs::remove_dir_all(&root).ok();
+    assert_eq!(
+        loads, 1,
+        "no load without a journal, and none when already loaded"
+    );
+}

@@ -140,8 +140,35 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
 
     function installTeams(TeamLogoConfig) {
         wrap(TeamLogoConfig, "getSmallIconURLForFTeam", (id) => "team." + id + ".logo-small", true);
-        wrap(TeamLogoConfig, "getIconURLForFTeam", (id) => "team." + id + ".logo", true);
+        const stockIcon = wrap(TeamLogoConfig, "getIconURLForFTeam", (id) => "team." + id + ".logo", true);
         wrap(TeamLogoConfig, "getLargeIconURLForFTeam", (id) => "team." + id + ".logo-large", true);
+        return stockIcon && stockIcon.bind(TeamLogoConfig);
+    }
+
+    function installInboxTeamLogos(Texture, stockIcon) {
+        const proto = Texture && Texture.Texture && Texture.Texture.prototype;
+        const original = proto && proto.render;
+        if (typeof original !== "function" || original.__swoftyInbox || typeof stockIcon !== "function")
+            return;
+
+        const teamByPath = new Map();
+        for (let team = 1; team <= 10; team++) {
+            const path = stockIcon(team);
+            if (typeof path === "string" && path.startsWith("TeamLogos/Standard/"))
+                teamByPath.set(path, team);
+        }
+        const wrapped = function (props, state, context) {
+            // Mail items arrive with a stock texture path from the game's data store.
+            if (props && props.rootClassName === "InboxItem_texture") {
+                const team = teamByPath.get(props.src);
+                const entry = team === undefined ? null : images.get("team." + team + ".logo");
+                if (entry)
+                    props = Object.assign({}, props, { src: entry.game ? entry.url : texture(entry.url) });
+            }
+            return original.call(this, props, state, context);
+        };
+        wrapped.__swoftyInbox = true;
+        proto.render = wrapped;
     }
 
     function installStaff(CharacterImage) {
@@ -214,6 +241,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
     exports.VARIANTS = VARIANTS;
     exports.installTracks = installTracks;
     exports.installTeams = installTeams;
+    exports.installInboxTeamLogos = installInboxTeamLogos;
     exports.installStaff = installStaff;
     exports.set = set;
     exports.flagFrom = flagFrom;

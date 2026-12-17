@@ -68,6 +68,24 @@ pub trait Shelved: Sized + Clone + PartialEq + std::fmt::Debug {
         Vec::new()
     }
 
+    /// Whether `path` is one loose file of a mod the game takes without a `swofty.json`, such as a pak file.
+    fn is_loose(_path: &Path) -> bool {
+        false
+    }
+
+    /// The addon folders [`Shelved::adopt`] made in `scratch` for what `sources` hold, a mod that has no
+    /// `swofty.json`: each is a folder [`Shelved::load`] reads. `label` names the folder or archive the sources
+    /// came from; loose files have none. Empty when they hold nothing the game takes; an error says why the
+    /// game can't take what they hold.
+    fn adopt(_sources: &[PathBuf], _label: Option<&str>, _scratch: &Path) -> Result<Vec<PathBuf>> {
+        Ok(Vec::new())
+    }
+
+    /// What importing the addon in `dir` left the player to know: files it left out and what to look out for.
+    fn notes(_dir: &Path) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The conflicts between the addons that the last build of the game's folder in the data folder, `dir`, found.
     fn conflicts(_dir: &Path) -> Vec<Conflict> {
         Vec::new()
@@ -352,7 +370,7 @@ impl<M> Store<M> {
             .find(|name| name != id && name.eq_ignore_ascii_case(id))
     }
 
-    fn unpack(&self, archive: &Path) -> Result<Scratch> {
+    fn scratch(&self) -> Result<Scratch> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = self
@@ -360,7 +378,11 @@ impl<M> Store<M> {
             .join(format!(".unpack-{}-{n}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).map_err(io_err(&dir))?;
-        let scratch = Scratch(dir);
+        Ok(Scratch(dir))
+    }
+
+    fn unpack(&self, archive: &Path) -> Result<Scratch> {
+        let scratch = self.scratch()?;
         crate::addons::import::unpack(archive, &scratch.0)?;
         Ok(scratch)
     }
@@ -423,14 +445,37 @@ impl<M: Shelved> Store<M> {
     }
 
     /// Every addon the folder, zip or rar at `src` holds, installed and on, or off while the vanilla profile is
-    /// active.
+    /// active. A folder, archive or file with no `swofty.json` is made into an addon when the game takes what it
+    /// holds ([`Shelved::adopt`]).
     pub fn install(&self, src: &Path) -> Vec<Result<Stored<M>>> {
+        self.install_many(std::slice::from_ref(&src.to_path_buf()))
+    }
+
+    /// [`Store::install`] for every path of a drop: loose files that belong together are one addon.
+    pub fn install_many(&self, srcs: &[PathBuf]) -> Vec<Result<Stored<M>>> {
+        let (loose, rest): (Vec<&PathBuf>, Vec<&PathBuf>) =
+            srcs.iter().partition(|p| p.is_file() && M::is_loose(p));
+        let mut out: Vec<Result<Stored<M>>> = rest.into_iter().flat_map(|p| self.install_one(p)).collect();
+        if !loose.is_empty() {
+            let loose: Vec<PathBuf> = loose.into_iter().cloned().collect();
+            out.extend(self.install_adopted(&loose, None));
+        }
+        out
+    }
+
+    fn install_one(&self, src: &Path) -> Vec<Result<Stored<M>>> {
         if !src.exists() {
             return vec![Err(Error::Other(format!("{} is not there", src.display())))];
         }
+        let label = src.file_stem().map(|n| n.to_string_lossy().into_owned());
         if src.is_dir() {
-            let root = crate::addons::import::addon_root(src).unwrap_or_else(|| src.to_path_buf());
-            return vec![self.install_folder(&root, None)];
+            if let Some(root) = crate::addons::import::addon_root(src) {
+                return vec![self.install_folder(&root, None)];
+            }
+            return match self.install_adopted(std::slice::from_ref(&src.to_path_buf()), label.as_deref()) {
+                found if found.is_empty() => vec![self.install_folder(src, None)],
+                found => found,
+            };
         }
         let scratch = match self.unpack(src) {
             Ok(s) => s,
@@ -438,6 +483,10 @@ impl<M: Shelved> Store<M> {
         };
         let found = crate::addons::import::found_addons(&scratch.0);
         if found.is_empty() {
+            let adopted = self.install_adopted(std::slice::from_ref(&scratch.0), label.as_deref());
+            if !adopted.is_empty() {
+                return adopted;
+            }
             return vec![Err(Error::Other(format!(
                 "{} has no {}",
                 src.display(),
@@ -445,6 +494,17 @@ impl<M: Shelved> Store<M> {
             )))];
         }
         found.iter().map(|dir| self.install_folder(dir, None)).collect()
+    }
+
+    fn install_adopted(&self, sources: &[PathBuf], label: Option<&str>) -> Vec<Result<Stored<M>>> {
+        let scratch = match self.scratch() {
+            Ok(s) => s,
+            Err(e) => return vec![Err(e)],
+        };
+        match M::adopt(sources, label, &scratch.0) {
+            Ok(folders) => folders.iter().map(|dir| self.install_folder(dir, None)).collect(),
+            Err(e) => vec![Err(e)],
+        }
     }
 
     /// Installs the addon folder `src`; `listed` is the id and version the catalog says it holds.
@@ -544,6 +604,7 @@ pub fn installed<M: Shelved>(a: &Stored<M>) -> Installed {
         level_content: a.manifest.level_content(),
         not_ready: a.manifest.not_ready(&a.dir),
         native: a.manifest.native(),
+        notes: M::notes(&a.dir),
     }
 }
 
@@ -605,6 +666,14 @@ impl<M: Shelved> Addons for Shelf<M> {
     fn install(&self, root: &Path, src: &Path) -> Vec<Result<Installed>> {
         Store::<M>::new(root)
             .install(src)
+            .into_iter()
+            .map(|r| r.map(|a| installed(&a)))
+            .collect()
+    }
+
+    fn install_many(&self, root: &Path, srcs: &[PathBuf]) -> Vec<Result<Installed>> {
+        Store::<M>::new(root)
+            .install_many(srcs)
             .into_iter()
             .map(|r| r.map(|a| installed(&a)))
             .collect()

@@ -734,3 +734,18 @@ fn an_elevated_launcher_opens_the_caches_of_a_game_folder_only_administrators_ca
     assert!(open_core_caches(&game).is_empty());
     std::fs::remove_dir_all(&game).ok();
 }
+
+#[test]
+fn the_elevated_copy_opens_the_page_it_is_asked_for_and_no_older_one() {
+    let args = |v: &[&str]| v.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        args_opening(args(&["--verbose", "--open=settings"]), Some("join:F1-ABC123")),
+        args(&["--verbose", "--open=join:F1-ABC123"])
+    );
+    assert_eq!(args_opening(args(&["--open=coop"]), None), Vec::<String>::new());
+    assert_eq!(
+        open_arg(args(&["--open=coop", "--open=join:F1-ABC123"])).as_deref(),
+        Some("join:F1-ABC123")
+    );
+    assert_eq!(open_arg(args(&["--open=", "x"])), None);
+}

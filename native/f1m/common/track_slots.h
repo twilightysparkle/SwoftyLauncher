@@ -12,7 +12,7 @@
    ERaceTrack_MAX records (and the data-only TrackID 28) off 28. Plain C that also compiles as C++, with no Windows
    calls and no allocation, so the loader can run it under the loader lock and the unit test runs on the host. */
 
-#define SWOFTY_F1M_TRACK_SLOTS_MAX 64
+#define SWOFTY_F1M_TRACK_SLOTS_MAX 99
 #define SWOFTY_F1M_TRACK_NAME_MAX 63
 #define SWOFTY_F1M_TRACK_FIRST_ID 29
 #define SWOFTY_F1M_TRACK_LAST_ID 127

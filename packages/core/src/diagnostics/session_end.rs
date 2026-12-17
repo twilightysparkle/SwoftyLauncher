@@ -28,6 +28,13 @@ impl SessionEnd {
                 .map(|n| format!("{n}, "))
                 .unwrap_or_default()
         };
+        if loader.fatal_zero_exit {
+            return end(
+                Ending::Crash,
+                loader.unhandled,
+                "F1 25 closed after a fatal exception and reported exit code 0".into(),
+            );
+        }
         let Some(c) = code else {
             return match (stopped, loader.unhandled) {
                 (Some(who), _) => end(Ending::Stopped, None, format!("{who}; {unread}")),
@@ -200,6 +207,28 @@ mod tests {
             );
         }
         assert_eq!(SessionEnd::resolve(Some(0), "", None, None).end, Ending::Quit);
+    }
+
+    #[test]
+    fn a_confirmed_fatal_exit_with_code_zero_is_a_crash() {
+        let first_chance = "[crash] #1 first-chance ACCESS_VIOLATION (0xc0000005) on thread 6276\n";
+        let termination = "[crash] TerminateProcess(0) on thread 6276, 52 s after load\n";
+        let report = "[crash] writing a crash report: TerminateProcess(0 = 0x0) on thread 6276, 0.0 s after a fatal-class exception\n";
+        let stub = "[stub] [offline] game exited with code 0\n";
+        let log = format!("{ATTACHED}{first_chance}{termination}{report}{stub}");
+        let seen = seen(&log);
+        for stopped in [None, Some("Stop in the launcher closed F1 25")] {
+            let end = SessionEnd::resolve(Some(0), "", stopped, Some(&seen));
+            assert_eq!((end.end, end.exit_code), (Ending::Crash, Some(0)));
+        }
+        assert!(
+            crate::diagnostics::launch::classify(0, std::time::Duration::ZERO, Some(&seen), Vec::new)
+                .is_none()
+        );
+
+        let recovered = format!("{ATTACHED}{first_chance}{termination}{stub}");
+        let end = SessionEnd::resolve(Some(0), "", None, Some(&LoaderSeen::scan(&recovered)));
+        assert_eq!((end.end, end.exit_code), (Ending::Quit, Some(0)));
     }
 
     #[test]

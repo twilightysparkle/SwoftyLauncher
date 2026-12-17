@@ -28,6 +28,8 @@ public:
         ID3D12Resource *target = nullptr, *hudless = nullptr, *depth = nullptr, *ran_back = nullptr, *drew = nullptr;
         D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON, hudless_state = D3D12_RESOURCE_STATE_COMMON,
                               depth_state = D3D12_RESOURCE_STATE_COMMON;
+        ID3D12Resource *first_hudless = nullptr;
+        bool hudless_closes_first = false, hudless_state_whole = false, multiple_hudless = false;
         std::vector<D3D12_RESOURCE_BARRIER> seen;
         std::string order;
     };

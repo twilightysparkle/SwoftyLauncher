@@ -11,6 +11,7 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/tracks/season_track_guard.cpp
   src/core/hooks/pit_hold.cpp
   src/core/guards/cars/tow_pass.cpp
   src/core/capacity/pit_stream_trace.cpp
@@ -433,6 +434,7 @@ exit
   src/core/capacity/pit_stream_trace.cpp
   src/core/guards/cars/tow_pass.cpp
   src/core/hooks/pit_hold.cpp
+  src/core/guards/tracks/season_track_guard.cpp
 mixins
   src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss)
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort)

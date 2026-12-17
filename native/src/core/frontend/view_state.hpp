@@ -31,6 +31,6 @@ bool flow_seen();
 uint32_t pause_reasons();
 void setup();
 void load_trackside_cameras(std::string_view track);
-void flow(uint32_t hash, uint32_t to);
+void flow(uint32_t hash, uint32_t to, uintptr_t node);
 
 }

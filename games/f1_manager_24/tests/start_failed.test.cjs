@@ -32,6 +32,11 @@ function load(opts) {
         request: (method, url, body) => {
             const route = url.split("?")[0].replace(/^.*\//, "");
             requests.push({ method, route, body: body ? JSON.parse(body) : null });
+            if (route === "pending" && method === "POST" && opts && opts.pendingPosts && opts.pendingPosts.length) {
+                const status = opts.pendingPosts.shift();
+                if (status !== 200)
+                    return Promise.resolve({ status, json: null });
+            }
             if (route === "pending" && method === "POST") {
                 pending = JSON.parse(body);
                 return Promise.resolve({ status: 200, json: pending });
@@ -80,7 +85,7 @@ test("Retry runs /start again and finishes the career start when it works", asyn
     assert.strictEqual(t.requests.filter((r) => r.route === "start").length, 2);
     assert.deepStrictEqual(t.ui.notices[t.ui.notices.length - 1], null, "the notice is cleared");
     assert.deepStrictEqual(t.sent, ["LoadGame:save2"], "then the rewritten save loads");
-    assert.deepStrictEqual(t.getPending(), { career: null, team: null, slot: null, stage: null, since: null });
+    assert.deepStrictEqual(t.getPending(), { career: null, team: null, slot: null, stage: null, since: null, why: null });
 });
 
 test("Resume the stage continues from the stage the bridge holds", async () => {
@@ -240,4 +245,30 @@ test("an error overlay is refused once the hub is reached and no flow runs", asy
     const before = t.ui.overlays.length;
     assert.ok(t.ui.overlays[before - 1] === null);
     assert.ok(!t.ui.overlays.some((o) => o && o.error));
+});
+
+test("a new career asks the bridge again when the first answers are 404 and goes on once it answers", async () => {
+    const t = load({ pendingPosts: [404, 404, 200] });
+    await t.career.beginCreate(t.career.find("a/2023"), 3);
+    assert.strictEqual(t.requests.filter((r) => r.method === "POST" && r.route === "pending").length, 3);
+    assert.strictEqual(t.getPending().stage, "created");
+});
+
+test("a new career names the address and what to do when the bridge never answers", async () => {
+    const t = load({ pendingPosts: [404, 404, 404] });
+    await assert.rejects(t.career.beginCreate(t.career.find("a/2023"), 3), (e) => {
+        assert.match(e.message, /did not answer at 127\.0\.0\.1:1 \(404\)/);
+        assert.match(e.message, /Keep Swofty Launcher open/);
+        return true;
+    });
+    assert.strictEqual(t.requests.filter((r) => r.method === "POST" && r.route === "pending").length, 3);
+});
+
+test("a stage the game saves keeps the since of the start so the launcher can finish it when the game closes", async () => {
+    const t = load();
+    await t.career.runStart(t.career.find("a/2023"), { team: 3, slot: "save3", since: 1234, from: 1, born: true });
+    const puts = t.requests.filter((r) => r.method === "POST" && r.route === "pending" && (r.body.stage === "born-start" || r.body.stage === "born-load"));
+    assert.strictEqual(puts.length, 2);
+    for (const p of puts)
+        assert.strictEqual(p.body.since, 1234, p.body.stage);
 });

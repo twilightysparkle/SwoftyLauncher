@@ -201,6 +201,76 @@ impl Shell {
         .detach();
     }
 
+    /// Moves the mod that turns the native core's crash protection off into the launcher's backups, off the UI thread.
+    pub(crate) fn move_mod_aside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((launch, dir)) = self
+            .games
+            .side()
+            .and_then(|s| Some((s.def.launch?, s.copy()?.dir.clone())))
+        else {
+            return;
+        };
+        let root = self.store.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { launch.move_mod_aside(&root, &dir) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                match done {
+                    Ok(text) => {
+                        crate::app::app_log::note(&format!("play: {text}"));
+                        window.notify(Notification::success(text).title(tr("Mod moved aside")), cx);
+                    }
+                    Err(e) => {
+                        crate::app::app_log::action("move a mod aside").failed(&e);
+                        window.notify(
+                            Notification::error(e.to_string()).title(tr("Couldn't move the mod")),
+                            cx,
+                        );
+                    }
+                }
+                this.reload_side(cx);
+                this.rediscover_games(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Puts the mods moved aside back, off the UI thread.
+    pub(crate) fn restore_mod_aside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(launch) = self.games.side().and_then(|s| s.def.launch) else {
+            return;
+        };
+        let root = self.store.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { launch.restore_mod_aside(&root) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                match done {
+                    Ok(text) => {
+                        crate::app::app_log::note(&format!("play: {text}"));
+                        window.notify(Notification::success(text).title(tr("Mod put back")), cx);
+                    }
+                    Err(e) => {
+                        crate::app::app_log::action("put a mod back").failed(&e);
+                        window.notify(
+                            Notification::error(e.to_string()).title(tr("Couldn't put the mod back")),
+                            cx,
+                        );
+                    }
+                }
+                this.reload_side(cx);
+                this.rediscover_games(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Puts a career moved aside back in the saves folder, off the UI thread.
     pub(crate) fn restore_career_aside(
         &mut self,

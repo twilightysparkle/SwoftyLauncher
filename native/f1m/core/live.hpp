@@ -17,10 +17,13 @@
 #include "gui.hpp"
 #include "humans.hpp"
 #include "looks.hpp"
+#include "looks_guard.hpp"
 #include "platform.hpp"
 #include "race.hpp"
+#include "track_fallback.hpp"
 #include "sites.hpp"
 #include "state.hpp"
+#include "guard.hpp"
 #include "status.hpp"
 
 // The core's side of the running game: it puts in the hooks of every capability that is ok (a hook that does not go
@@ -40,8 +43,12 @@ public:
     void start(Platform *platform, const std::map<std::string, RowResult> &rows, CapabilityTable &table, Emit emit,
                const std::function<void(const std::string &)> &log, std::string build = {});
 
+    // Rows that did not resolve at start and have since (core.cpp's retry): puts in the hooks the capabilities that came
+    // on need, once, and turns the queue on with the engine tick. The table is the one given to start.
+    void rows_resolved(const std::map<std::string, RowResult> &rows);
+
     // Hook callbacks, on the game thread.
-    void on_engine_tick();
+    void on_engine_tick(float delta = 0);
     void on_race_tick(uintptr_t sim);
     // Whether the game's step of the sim runs (not while puppeted).
     bool on_sim_step(uintptr_t sim);
@@ -66,6 +73,34 @@ public:
     bool on_ai_team_filter(int64_t team);
     // The track id the AI strategist's setup sees for the sim's `id`: the slot's base track for an own-id slot, else 0.
     uint8_t on_ai_setup_track(uint8_t id);
+    // career.guard: the team row getter found no row for `team` (`row` is the caller's storage for it) / found one.
+    void on_team_row_missing(uintptr_t row, int64_t team);
+    void on_team_row_found(uintptr_t row);
+    // Whether GetTeamData skips building its FTeamData from `row`, which the getter found no team for.
+    bool on_team_data_build(uintptr_t row);
+    const TeamGuard &team_guard() const { return team_guard_; }
+    // track.guard: the circuit-info builder's load found no TrackDataMap entry and the guard gave it a stand-in. May run
+    // on any thread, inside the exception handler.
+    void on_track_guard(uintptr_t site);
+    void on_track_learn(uintptr_t rva);
+    uint32_t track_learned() const { return learned_.load(); }
+    void on_track_entry_miss(uint8_t track);
+    uint32_t track_entry_misses() const { return entry_misses_.load(); }
+    // track.fallback: a sim track data getter answered `miss` for the sim `sim`'s track; the entry to answer instead (the
+    // Hungaroring's), or `miss` again. May run on any thread.
+    uintptr_t on_track_getter_miss(TrackGetter getter, uintptr_t sim, uintptr_t miss);
+    const TrackFallback &track_fallback() const { return fallback_; }
+    void on_sql_guard(uintptr_t site);
+    uint32_t sql_guard_repairs() const { return sql_repairs_.load(); }
+    void on_heap_guard(uintptr_t site, int kind);
+    uint32_t heap_guard_repairs() const { return heap_repairs_.load(); }
+    uint32_t track_guard_repairs() const { return guard_repairs_.load(); }
+    // career.looks: CarActor_Setup's load of the car data asset, `path` the actor's own CarDataAssetObject. The path to
+    // load first (0 for the actor's own), then whether what it gave back may be used (false: the stock path is loaded).
+    uintptr_t on_car_da_path(uintptr_t path);
+    bool on_car_da_loaded(uintptr_t path, uintptr_t obj);
+    // career.looks: CarActor_Setup of `actor` returned.
+    void on_car_setup(uintptr_t actor);
     void set_track_bases(std::vector<std::pair<int64_t, int64_t>> bases);
 
     // game.state: a fresh read on the game thread, with the day; and the engine tick's last read, from any thread.
@@ -105,6 +140,10 @@ public:
     // The game's own save to, and load of, a std-owned slot; each answers {name, slot} once the game finished.
     Status save_slot(std::string_view name, Done done);
     Status load_slot(std::string_view name, Done done);
+    // The self-healing marker of career.looks (looks_guard.hpp); set before the first look call.
+    void set_looks_guard(std::unique_ptr<LooksGuard> guard);
+    // SWOFTY_F1M_LOOKS from the environment, handed to career.looks (Looks::set_env).
+    void set_looks_env(std::string env) { looks_env_ = std::move(env); }
     // career.looks: on the game thread through the queue; the status is read there too.
     Status looks_apply(std::string json, Done done);
     Status looks_restore(Done done);
@@ -143,8 +182,13 @@ private:
     void finish_advance(const char *why);
 
     Platform *p_ = nullptr;
+    mutable std::mutex rows_m_;
     std::map<std::string, RowResult> rows_;
     const CapabilityTable *table_ = nullptr;
+    CapabilityTable *table_mut_ = nullptr;
+    std::set<Hook> attempted_;
+    bool tick_hooked_ = false, gate_final_ = false;
+    void install_hooks(bool first);
     Emit emit_;
     std::function<void(const std::string &)> log_;
     bool race_read_ = false;
@@ -160,6 +204,12 @@ private:
     std::mutex m_;
     std::vector<std::pair<int64_t, int64_t>> track_bases_;
     std::set<uint8_t> track_base_logged_;
+    std::atomic<uint32_t> guard_repairs_{0};
+    std::atomic<uint32_t> heap_repairs_{0};
+    std::atomic<uint32_t> sql_repairs_{0};
+    std::atomic<uint32_t> learned_{0};
+    std::atomic<uint32_t> entry_misses_{0};
+    TrackFallback fallback_;
     std::map<uint8_t, Controller> controllers_, applied_;
     TimeScaleFilter pause_;
 
@@ -174,6 +224,14 @@ private:
     std::atomic<uint64_t> gate_passed_{0};
     std::function<void(uintptr_t)> stage_replay_;
     bool gate_hooked_ = false;
+    // career.looks' car setup hooks (car.setup.da_call, car.setup.func) and the game's TryLoad; the engine tick's thread.
+    bool car_da_hooked_ = false, car_setup_hooked_ = false;
+    std::string looks_env_;
+    uintptr_t tryload_ = 0;
+    std::atomic<uint32_t> game_thread_{0};
+    // How often the car setup hooks ran, and off the game thread (where career.looks is not asked).
+    std::atomic<uint64_t> car_da_calls_{0}, car_setups_{0}, car_off_thread_{0};
+    bool on_game_thread() const;
     void gate_log(const std::string &text);
     void release_gate_now(std::string_view why, bool disarm);
     std::string hold_reason_;
@@ -186,10 +244,12 @@ private:
         Done done;
     } advance_;
     std::unique_ptr<Looks> looks_;
+    std::unique_ptr<LooksGuard> looks_guard_;
     std::set<int64_t> humans_, humans_applied_;
+    TeamGuard team_guard_;
     bool list_built_ = false;
 
-    bool state_on_ = false;
+    std::atomic<bool> state_on_{false};
     StateRows state_rows_;
     std::string build_;
     int64_t last_poll_ms_ = 0;

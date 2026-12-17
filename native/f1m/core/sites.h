@@ -46,6 +46,8 @@ typedef struct {
     int override_count;
     const SwoftyF1mRowMiss *misses;
     int miss_count;
+    unsigned image_size;
+    unsigned pe_timestamp;
 } SwoftyF1mKnownBuild;
 
 static const SwoftyF1mSectionMap SWOFTY_F1M_B0_SECTIONS[] = {
@@ -54,6 +56,7 @@ static const SwoftyF1mSectionMap SWOFTY_F1M_B0_SECTIONS[] = {
 };
 static const SwoftyF1mRowOverride SWOFTY_F1M_B0_OVERRIDES[] = {
     {{"track.slots.enum_params", "data", NULL, NULL, 0, 0, 0, 0, "10 42 F0 41 01 00 00 00 00 00 00 00 00 00 00 00", 0}, 122669752u},
+    {{"track.guard.circuit_info", "mid", ".udata", "0F B6 9F 10 01 00 00 E8 ?? ?? ?? ?? 44 8B C3", 0, 0, 0, 0, "0F B6 9F 10 01 00 00", 0}, 0u},
 };
 static const SwoftyF1mRowMiss SWOFTY_F1M_B0_MISSES[] = {
     {"game.db.get_day", "not ported to this Epic build: the row came with the multiplayer capabilities after its port"},
@@ -107,6 +110,18 @@ static const SwoftyF1mRowMiss SWOFTY_F1M_B0_MISSES[] = {
     {"career.gui.mail_class", "no match in .srdata"},
     {"career.flow.mail_registrar", "no match in .srdata"},
     {"race.cmd.comms_registrar", "no match in .srdata"},
+    {"heap.guard.pop_rax", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"heap.guard.pop_rsi", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"heap.guard.owner", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"sql.guard.step_busy", "not ported to this Epic build: the Steam exe's SQL statement-step loop only"},
+    {"heap.guard.pop_rax2", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"heap.guard.free_fast", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"heap.guard.free_slow", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"track.entry.getter", "not ported to this Epic build: the Steam exe's TrackDataMap getter only"},
+    {"car.setup.func", "not ported to this Epic build: the row came with the car setup relay of career.looks after its port"},
+    {"car.setup.da_call", "not ported to this Epic build: the row came with the car setup relay of career.looks after its port"},
+    {"track.fallback.trackdata", "not ported to this Epic build: the Steam exe's sim track data getters only"},
+    {"track.fallback.autogen", "not ported to this Epic build: the Steam exe's sim track data getters only"},
 };
 
 static const SwoftyF1mSectionMap SWOFTY_F1M_B1_SECTIONS[] = {
@@ -137,7 +152,18 @@ static const SwoftyF1mRowOverride SWOFTY_F1M_B1_OVERRIDES[] = {
     {{"race.time_scale_pop", "func_start", ".udata", "E9 ?? ?? ?? ?? 39 BA 9A E9 C8 59 12 FE", 0, 0, 0, 0, NULL, 0}, 0u},
 };
 static const SwoftyF1mRowMiss SWOFTY_F1M_B1_MISSES[] = {
-    {NULL, NULL},
+    {"heap.guard.pop_rax", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"heap.guard.pop_rsi", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"heap.guard.owner", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"sql.guard.step_busy", "not ported to this Epic build: the Steam exe's SQL statement-step loop only"},
+    {"heap.guard.pop_rax2", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"heap.guard.free_fast", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"heap.guard.free_slow", "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"},
+    {"track.entry.getter", "not ported to this Epic build: the Steam exe's TrackDataMap getter only"},
+    {"car.setup.func", "not ported to this Epic build yet: the row came with the car setup relay of career.looks; career.looks works without it"},
+    {"car.setup.da_call", "not ported to this Epic build yet: the row came with the car setup relay of career.looks; career.looks works without it"},
+    {"track.fallback.trackdata", "not ported to this Epic build: the Steam exe's sim track data getters only"},
+    {"track.fallback.autogen", "not ported to this Epic build: the Steam exe's sim track data getters only"},
 };
 
 static const SwoftyF1mSectionMap SWOFTY_F1M_B2_SECTIONS[] = {
@@ -151,9 +177,9 @@ static const SwoftyF1mRowMiss SWOFTY_F1M_B2_MISSES[] = {
 };
 
 static const SwoftyF1mKnownBuild SWOFTY_F1M_KNOWN_BUILDS[] = {
-    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "Epic 1.10.0", SWOFTY_F1M_B0_SECTIONS, 2, SWOFTY_F1M_B0_OVERRIDES, 1, SWOFTY_F1M_B0_MISSES, 51},
-    {"e3dd88bd39aaca8a54edf2c082cf617dee889e7cfa2c7379dd708da2a9c341f7", "Epic 1.11.0", SWOFTY_F1M_B1_SECTIONS, 2, SWOFTY_F1M_B1_OVERRIDES, 21, SWOFTY_F1M_B1_MISSES, 0},
-    {"1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356", "Steam 1.11.0", SWOFTY_F1M_B2_SECTIONS, 0, SWOFTY_F1M_B2_OVERRIDES, 0, SWOFTY_F1M_B2_MISSES, 0},
+    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "Epic 1.10.0", SWOFTY_F1M_B0_SECTIONS, 2, SWOFTY_F1M_B0_OVERRIDES, 2, SWOFTY_F1M_B0_MISSES, 63, 0u, 1732564587u},
+    {"e3dd88bd39aaca8a54edf2c082cf617dee889e7cfa2c7379dd708da2a9c341f7", "Epic 1.11.0", SWOFTY_F1M_B1_SECTIONS, 2, SWOFTY_F1M_B1_OVERRIDES, 21, SWOFTY_F1M_B1_MISSES, 12, 0u, 1739472822u},
+    {"1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356", "Steam 1.11.0", SWOFTY_F1M_B2_SECTIONS, 0, SWOFTY_F1M_B2_OVERRIDES, 0, SWOFTY_F1M_B2_MISSES, 0, 561684480u, 1739474423u},
 };
 
 static const SwoftyF1mSiteRow SWOFTY_F1M_SITE_ROWS[] = {
@@ -280,6 +306,21 @@ static const SwoftyF1mSiteRow SWOFTY_F1M_SITE_ROWS[] = {
     {"career.slots.name_autosave", "data", ".udata", "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 48 83 C4 28 E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC 48 83 EC 28 48 8D 05", 1, 0, 7, 3, NULL, 0},
     {"career.slots.name_save_prefix", "data", ".udata", "48 8B 57 08 E8 ?? ?? ?? ?? 41 B8 01 00 00 00 48 8D 15", 1, 15, 7, 18, NULL, 0},
     {"race.gate.stage_proceed", "func_start", ".xtext", "40 53 48 83 EC 20 80 B9 F2 00 00 00 00 48 89 CB", 0, 0, 0, 0, NULL, 0},
+    {"track.guard.circuit_info", "mid", ".udata", "41 0F B6 BD 10 01 00 00 E8 ?? ?? ?? ?? 44 8B C7", 0, 0, 0, 0, "41 0F B6 BD 10 01 00 00", 0},
+    {"heap.guard.pop_rax", "mid", ".udata", "FF 4A 08 48 8B 08 48 89 0A 48 8B 5C 24 30 48 8B 74 24 38", 0, 0, 0, 3, "48 8B 08 48 89 0A", 0},
+    {"heap.guard.pop_rsi", "mid", ".udata", "FF 49 08 48 8B 06 48 89 01 48 85 DB 74 6D", 0, 0, 0, 3, "48 8B 06 48 89 01", 0},
+    {"heap.guard.owner", "mid", ".udata", "48 8B C2 48 25 00 00 FF FF 80 78 03 E3 75 09 0F B7 00", 0, 0, 0, 9, "80 78 03 E3", 0},
+    {"heap.guard.pop_rax2", "mid", ".udata", "74 1D FF 4A 08 48 8B 08 48 89 0A 48 83 C4 60", 0, 0, 0, 5, "48 8B 08 48 89 0A", 0},
+    {"heap.guard.free_fast", "mid", ".udata", "48 81 E2 00 00 FF FF 80 7A 03 E3 75 55 0F B6 4A 02", 0, 0, 0, 7, "80 7A 03 E3", 0},
+    {"heap.guard.free_slow", "mid", ".udata", "48 81 E3 00 00 FF FF 0F B6 43 03 3C E3 74 2B", 0, 0, 0, 7, "0F B6 43 03", 0},
+    {"sql.guard.step_busy", "mid", ".udata", "48 8B F9 33 F6 0F 1F 00 48 8B 0F 48 85 C9 74 2E", 0, 0, 0, 8, "48 8B 0F", 0},
+    {"track.entry.getter", "func_start", ".xtext", "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 0F B6 FA E8 ?? ?? ?? ?? 48 8D B0 00 01 00 00 E8 ?? ?? ?? ?? 31 ED 48 89 C3", 0, 0, 0, 0, NULL, 0},
+    {"career.guard.team_row_copy", "func_start", ".xtext", "48 8D 55 A0 48 89 D9 E8 ?? ?? ?? ??", 2, 7, 5, 0, NULL, 0},
+    {"career.guard.team_data_build", "func_start", ".xtext", "4C 8D 8C 24 A0 00 00 00 48 89 D9 4C 8D 44 24 20 48 8D 94 24 90 02 00 00 E8 ?? ?? ?? ??", 2, 24, 5, 0, NULL, 0},
+    {"car.setup.func", "func_start", ".udata", "48 8B C4 55 48 8D A8 B8 FE FF FF 48 81 EC 40 02 00 00", 0, 0, 0, 0, NULL, 0},
+    {"car.setup.da_call", "func_start", ".udata", "49 8D 8E B0 03 00 00 33 D2 E8 ?? ?? ?? ?? 48 8B D8", 2, 9, 5, 0, NULL, 0},
+    {"track.fallback.trackdata", "func_start", ".udata", "48 8B 81 10 D6 05 00 4C 8B 88 30 04 00 00 41 8B 41 38 41 3B 41 64 74 ?? 44 0F B6 91 DF D5 05 00", 0, 0, 0, 0, NULL, 0},
+    {"track.fallback.autogen", "func_start", ".udata", "48 8B 81 10 D6 05 00 48 8B 90 30 04 00 00 4C 8B 8A 20 01 00 00 41 8B 41 38 41 3B 41 64 74 ?? 44 0F B6 91 DF D5 05 00", 0, 0, 0, 0, NULL, 0},
     {"career.import_reload", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},
     {"race.puppet.writes", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},
     {"race.read.debug", "pending", NULL, NULL, 0, 0, 0, 0, NULL, 0},
@@ -301,6 +342,12 @@ static const SwoftyF1mCapRow SWOFTY_F1M_CAP_ROWS[] = {
     {"race.puppet", "*", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick,race.sim_step,race.read.car_actor_update"},
     {"track.slots", "-", "track.slots.enum_params"},
     {"track.ai_base", "-", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick,race.ai_setup"},
+    {"career.guard", "-", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick,career.guard.team_data_build,career.guard.team_row_copy"},
+    {"track.guard", "-", "track.guard.circuit_info"},
+    {"heap.guard", "-", "heap.guard.pop_rax,heap.guard.pop_rsi,heap.guard.owner,heap.guard.pop_rax2,heap.guard.free_fast,heap.guard.free_slow"},
+    {"sql.guard", "-", "sql.guard.step_busy"},
+    {"track.entry", "-", "track.entry.getter"},
+    {"track.fallback", "-", "track.fallback.trackdata,track.fallback.autogen"},
 };
 
 static const SwoftyF1mMethodRow SWOFTY_F1M_METHOD_ROWS[] = {

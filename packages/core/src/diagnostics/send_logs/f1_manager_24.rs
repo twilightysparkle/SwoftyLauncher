@@ -132,7 +132,7 @@ impl F1Manager24 {
     }
 
     /// The logs of Swofty Std native in the game's `Saved/Swofty/`: the loader's, and the core's for starts the
-    /// launcher didn't make.
+    /// launcher didn't make, with the car look guard's marker (its strikes and whether a look was applied last).
     fn native_logs(&self) -> Vec<PathBuf> {
         let Some(dir) = self.saved_dir().map(|d| d.join("Swofty")) else {
             return Vec::new();
@@ -142,7 +142,11 @@ impl F1Manager24 {
             .flatten()
             .flatten()
             .map(|e| e.path())
-            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "log"))
+            .filter(|p| {
+                p.is_file()
+                    && (p.extension().is_some_and(|x| x == "log")
+                        || p.file_name().is_some_and(|n| n == "looks-guard.json"))
+            })
             .collect();
         logs.sort();
         logs
@@ -239,6 +243,27 @@ impl F1Manager24 {
                 }
             }
             None => at(&mut out, "Sessions", "none: never started from the launcher"),
+        }
+        if let Some(newest) = self.sessions.first() {
+            let layer = match (
+                newest.join("native.log").is_file(),
+                game::native::looks_paused(newest),
+            ) {
+                (_, Some(paused)) => paused,
+                (true, None) => "loaded (native.log)".to_owned(),
+                (false, None) => {
+                    "no native.log in the newest session (see native/win64-listing.txt, modules.log)"
+                        .to_owned()
+                }
+            };
+            at(&mut out, "Native layer", &layer);
+        }
+        let found = self
+            .game_dir()
+            .map(|d| game::conflicts::find(&d))
+            .unwrap_or_default();
+        if !found.is_empty() {
+            at(&mut out, "Conflicting mod", &game::conflicts::line(&found));
         }
         let kept = match applied::Applied::read(&self.store) {
             Some(a) if a.files.is_empty() => "none: restored, or nothing to place (applied.json)".to_owned(),
@@ -425,6 +450,13 @@ impl Collector {
                 &log,
                 None,
                 NATIVE_LOG_CAP,
+            );
+        }
+        if let Some(dir) = f1m.game_dir() {
+            self.push(
+                format!("{DIR}/native/win64-listing.txt"),
+                game::native::win64_listing(&dir).into_bytes(),
+                None,
             );
         }
         if let Some(crash) = f1m.newest_crash() {

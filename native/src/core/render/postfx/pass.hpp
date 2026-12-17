@@ -15,10 +15,12 @@
 
 namespace render::postfx {
 
-// A pass's descriptor table: t0 the picture, t1 depth, t2..t9 its inputs, t10 its data (DATA_AT), u0 its
-// output (TABLE - 1). DATA_MAX bytes of data at most a pass, DATA_ALIGN apart in a slot's upload buffer.
+// A pass's descriptor table: t0 the picture, t1 depth, t2..t9 its inputs, t10 native addon data,
+// t11 spray exposure, u0 its output (TABLE - 1).
+// DATA_MAX bytes of addon data at most a pass, DATA_ALIGN apart in a slot's upload buffer.
 inline constexpr UINT FRAMES = 8, MAX_PASSES = 64, CONSTANTS = CONSTANT_COUNT, BUDGET_FRAMES = 120, INPUTS = 8,
-                      DATA_AT = 2 + INPUTS, TABLE = DATA_AT + 2, DATA_MAX = 64 * 1024, DATA_ALIGN = 256;
+                      DATA_AT = 2 + INPUTS, SPRAY_EXPOSURE_AT = DATA_AT + 1, TABLE = SPRAY_EXPOSURE_AT + 2, DATA_MAX = 64 * 1024,
+                      DATA_ALIGN = 256;
 inline constexpr UINT MIP_STEPS = 512;
 inline constexpr D3D12_RESOURCE_STATES HOME = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 inline constexpr D3D12_RESOURCE_STATES READ_STATES =
@@ -42,6 +44,7 @@ struct RenderPass {
     double budget_ms = 1.5;
     ID3D12PipelineState *pso = nullptr;
     bool off = false, on = true, ruled_off = false, requires_data = false, depth_projection = false;
+    bool spray_exposure = false;
     const char *why = nullptr;
     double ms_sum = 0, ms_peak = 0;
     unsigned ms_frames = 0, over = 0;

@@ -345,7 +345,10 @@ impl PromptHost<Launching> for Shell {
         match prompt {
             Prompt::EaAppWarn => self.ea_app_warn(window, cx),
             Prompt::EaMoved(moved) => self.show_ea_moved(moved, window, cx),
-            Prompt::AdminNeeded(install) => self.show_admin_needed(&install, window, cx),
+            Prompt::AdminNeeded(install) => {
+                let open = self.rooms.kept_across_restart();
+                self.show_admin_needed(&install, open, window, cx)
+            }
             Prompt::Setup => self.open_setup(window, cx),
             Prompt::ConfirmOffline => self.confirm_offline_play(window, cx),
             Prompt::FirstLaunch => self.first_launch_notice(window, cx),
@@ -375,18 +378,29 @@ impl Launching {
         let press = Press::of(busy, needs.game.install.as_ref(), needs.checking_addons, || {
             crate::dialogs::ea_app::warn_due(store)
         });
+        let stopped = |why: &str| {
+            if room.is_some() {
+                crate::app::app_log::note(&format!("[play] room launch stopped: {why}"));
+            }
+        };
         let install = match press {
-            Press::Ignored => return false,
+            Press::Ignored => {
+                stopped("Play is busy (a check or a data folder move is running), or F1 25 was not found");
+                return false;
+            }
             Press::EaAppWarn => {
+                stopped("the EA app warning is shown");
                 host.prompt(Prompt::EaAppWarn, window, cx);
                 return false;
             }
             Press::WaitForConflicts => {
+                stopped("the addon conflict check is still running");
                 let wait = Notification::info(tr("Play when the conflict check finishes."));
                 host.prompt(Prompt::Notice(wait), window, cx);
                 return false;
             }
             Press::EaMoved(moved) => {
+                stopped("the EA app moved F1 25");
                 host.prompt(Prompt::EaMoved(moved), window, cx);
                 return false;
             }
@@ -466,7 +480,12 @@ impl Launching {
         let played = step.played();
         let prompt = match step {
             Step::AdminNeeded => Some(Prompt::AdminNeeded(install.clone())),
-            Step::Setup => Some(Prompt::Setup),
+            Step::Setup => {
+                crate::app::app_log::note(
+                    "[play] stopped: the launcher's setup is not finished; setup opens",
+                );
+                Some(Prompt::Setup)
+            }
             Step::ConfirmOffline => Some(Prompt::ConfirmOffline),
             Step::FirstLaunch => Some(Prompt::FirstLaunch),
             Step::Rtss => Some(Prompt::Rtss(rtss)),

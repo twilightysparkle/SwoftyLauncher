@@ -32,6 +32,25 @@ pub fn timestamp(r: &mut (impl Read + Seek)) -> Result<u32> {
     Reader::new(&head, 8).u32()
 }
 
+pub fn size_of_image(r: &mut (impl Read + Seek)) -> Result<u32> {
+    let dos = read_at(r, 0, 64)?;
+    if !dos.starts_with(b"MZ") {
+        return Err(Error::Magic {
+            offset: 0,
+            expected: "MZ",
+        });
+    }
+    let pe = Reader::new(&dos, 0x3c).u32()? as u64;
+    let head = read_at(r, pe, 24 + 60)?;
+    if !head.starts_with(b"PE\0\0") {
+        return Err(Error::Magic {
+            offset: pe as usize,
+            expected: "PE",
+        });
+    }
+    Reader::new(&head, 24 + 56).u32()
+}
+
 pub fn file_version(r: &mut (impl Read + Seek)) -> Result<Option<String>> {
     let dos = read_at(r, 0, 64)?;
     if !dos.starts_with(b"MZ") {

@@ -3269,6 +3269,407 @@
    "used_by": [],
    "capability": "race.control",
    "match_count": 1
+  },
+  {
+   "id": "track.guard.circuit_info",
+   "section": ".udata",
+   "pattern": "41 0F B6 BD 10 01 00 00 E8 ?? ?? ?? ?? 44 8B C7",
+   "match": "0x1420b97cc",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1420b97cc",
+   "kind": "mid",
+   "names": [
+    "site_CircuitInfo_TrackDataEntryLoad"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-track-guard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "track.guard",
+   "match_count": 1,
+   "expect": "41 0F B6 BD 10 01 00 00"
+  },
+  {
+   "id": "heap.guard.pop_rax",
+   "section": ".udata",
+   "pattern": "FF 4A 08 48 8B 08 48 89 0A 48 8B 5C 24 30 48 8B 74 24 38",
+   "match": "0x1423cd2fe",
+   "anchor": "0x3",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1423cd301",
+   "kind": "mid",
+   "names": [
+    "site_Alloc_FreeListPopRax"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-heap-guard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "heap.guard",
+   "match_count": 1,
+   "expect": "48 8B 08 48 89 0A"
+  },
+  {
+   "id": "heap.guard.pop_rsi",
+   "section": ".udata",
+   "pattern": "FF 49 08 48 8B 06 48 89 01 48 85 DB 74 6D",
+   "match": "0x1423cddc7",
+   "anchor": "0x3",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1423cddca",
+   "kind": "mid",
+   "names": [
+    "site_Alloc_FreeListPopRsi"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-heap-guard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "heap.guard",
+   "match_count": 1,
+   "expect": "48 8B 06 48 89 01"
+  },
+  {
+   "id": "heap.guard.owner",
+   "section": ".udata",
+   "pattern": "48 8B C2 48 25 00 00 FF FF 80 78 03 E3 75 09 0F B7 00",
+   "match": "0x1423cc545",
+   "anchor": "0x9",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1423cc54e",
+   "kind": "mid",
+   "names": [
+    "site_Alloc_OwnerQuery"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-heap-guard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "heap.guard",
+   "match_count": 1,
+   "expect": "80 78 03 E3"
+  },
+  {
+   "id": "heap.guard.pop_rax2",
+   "section": ".udata",
+   "pattern": "74 1D FF 4A 08 48 8B 08 48 89 0A 48 83 C4 60",
+   "match": "0x1423cd5c5",
+   "anchor": "0x5",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1423cd5ca",
+   "kind": "mid",
+   "names": [
+    "site_Alloc_FreeListPopRax2"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-heap-guard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "heap.guard",
+   "match_count": 1,
+   "expect": "48 8B 08 48 89 0A"
+  },
+  {
+   "id": "heap.guard.free_fast",
+   "section": ".udata",
+   "pattern": "48 81 E2 00 00 FF FF 80 7A 03 E3 75 55 0F B6 4A 02",
+   "match": "0x1423cbdfd",
+   "anchor": "0x7",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1423cbe04",
+   "kind": "mid",
+   "names": [
+    "site_Alloc_FreeFastOwner"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-heap-guard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "heap.guard",
+   "match_count": 1,
+   "expect": "80 7A 03 E3"
+  },
+  {
+   "id": "heap.guard.free_slow",
+   "section": ".udata",
+   "pattern": "48 81 E3 00 00 FF FF 0F B6 43 03 3C E3 74 2B",
+   "match": "0x1423cc177",
+   "anchor": "0x7",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1423cc17e",
+   "kind": "mid",
+   "names": [
+    "site_Alloc_FreeSlowOwner"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-heap-guard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "heap.guard",
+   "match_count": 1,
+   "expect": "0F B6 43 03"
+  },
+  {
+   "id": "sql.guard.step_busy",
+   "section": ".udata",
+   "pattern": "48 8B F9 33 F6 0F 1F 00 48 8B 0F 48 85 C9 74 2E",
+   "match": "0x14146b2b8",
+   "anchor": "0x8",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14146b2c0",
+   "kind": "mid",
+   "names": [
+    "site_Sql_StepBusyLoop_HolderLoad"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-sql-guard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "sql.guard",
+   "match_count": 1,
+   "expect": "48 8B 0F"
+  },
+  {
+   "id": "track.entry.getter",
+   "section": ".xtext",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 0F B6 FA E8 ?? ?? ?? ?? 48 8D B0 00 01 00 00 E8 ?? ?? ?? ?? 31 ED 48 89 C3",
+   "match": "0x152933340",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x152933340",
+   "kind": "func_start",
+   "names": [
+    "RaceTrackData_Get"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-track-entry",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "track.entry",
+   "match_count": 1
+  },
+  {
+   "id": "career.guard.team_row_copy",
+   "section": ".xtext",
+   "pattern": "48 8D 55 A0 48 89 D9 E8 ?? ?? ?? ??",
+   "match": "0x151b22616",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 7
+   },
+   "target": "0x141f98760",
+   "kind": "func_start",
+   "names": [
+    "TeamRow_CopyOptionalCall"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-guard",
+     "how": "static: unique in .xtext (count 1); the call in the team row getter (body 0x151b22570, thunk 0x141fa40f0) that copies its TOptional<TeamRow> (storage rbp-0x60, set flag rbp+0x18 = src+0x78) to the caller whether or not the cache query set it"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.guard",
+   "match_count": 1
+  },
+  {
+   "id": "career.guard.team_data_build",
+   "section": ".xtext",
+   "pattern": "4C 8D 8C 24 A0 00 00 00 48 89 D9 4C 8D 44 24 20 48 8D 94 24 90 02 00 00 E8 ?? ?? ?? ??",
+   "match": "0x1527a6c70",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 24
+   },
+   "target": "0x14204d0a0",
+   "kind": "func_start",
+   "names": [
+    "TeamData_BuildFromRow"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-guard",
+     "how": "static: unique in .xtext (count 1); the call in GetTeamData's body (0x1527a6be0, thunk 0x142043aa0) that fills the FTeamData (r9) from the team row (r8 = rsp+0x20) and the season"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.guard",
+   "match_count": 1
+  },
+  {
+   "id": "car.setup.func",
+   "section": ".udata",
+   "pattern": "48 8B C4 55 48 8D A8 B8 FE FF FF 48 81 EC 40 02 00 00",
+   "match": "0x142200ff0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142200ff0",
+   "kind": "func_start",
+   "names": [
+    "CarActor_Setup"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-looks",
+     "how": "static: unique in .udata (count 1); (ACarActor* this, FCarSetupParams*), every car actor (UICar, CutsceneCar, race and safety car) once at spawn: stores the team byte at +0x579 and, when CarDataAsset (+0xa88) is null, TryLoads CarDataAssetObject (+0x3b0) (re-campaign/cardata.md section 2)"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.looks",
+   "match_count": 1
+  },
+  {
+   "id": "car.setup.da_call",
+   "section": ".udata",
+   "pattern": "49 8D 8E B0 03 00 00 33 D2 E8 ?? ?? ?? ?? 48 8B D8",
+   "match": "0x1422013d9",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 9
+   },
+   "target": "0x142657440",
+   "kind": "func_start",
+   "names": [
+    "FSoftObjectPath_TryLoad"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-16",
+     "by": "f1m-looks",
+     "how": "static: unique in .udata (count 1); the call at 0x1422013e2 in CarActor_Setup that loads the car data asset: rcx = this+0x3b0 (CarDataAssetObject), edx = 0, the UObject* back in rax and cast to UCarDataAsset at 0x2199ca0 before the store at +0xa88 (re-campaign/cardata.md section 4 A)"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.looks",
+   "match_count": 1
+  },
+  {
+   "id": "track.fallback.trackdata",
+   "section": ".udata",
+   "pattern": "48 8B 81 10 D6 05 00 4C 8B 88 30 04 00 00 41 8B 41 38 41 3B 41 64 74 ?? 44 0F B6 91 DF D5 05 00",
+   "match": "0x14227eb80",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14227eb80",
+   "kind": "func_start",
+   "names": [
+    "RaceSim_GetTrackData"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-17",
+     "by": "f1m-getterguard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "track.fallback",
+   "match_count": 1
+  },
+  {
+   "id": "track.fallback.autogen",
+   "section": ".udata",
+   "pattern": "48 8B 81 10 D6 05 00 48 8B 90 30 04 00 00 4C 8B 8A 20 01 00 00 41 8B 41 38 41 3B 41 64 74 ?? 44 0F B6 91 DF D5 05 00",
+   "match": "0x14227ace0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14227ace0",
+   "kind": "func_start",
+   "names": [
+    "RaceSim_GetAutogenData"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-17",
+     "by": "f1m-getterguard",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "track.fallback",
+   "match_count": 1
   }
  ]
 }

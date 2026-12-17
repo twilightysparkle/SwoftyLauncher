@@ -55,6 +55,10 @@ pub struct Applied {
     /// What the files were made from ([`super::addons::inputs`]); empty when it isn't known.
     #[serde(default)]
     pub inputs: String,
+    /// Copies the launcher placed under a name it has since replaced or found changed; one of them on disk again is
+    /// still the launcher's.
+    #[serde(default)]
+    pub past: Vec<File>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +99,30 @@ impl Applied {
             .iter()
             .find(|f| f.name == name)
             .map(|f| f.sha256.as_str())
+    }
+
+    /// Whether `sha` is a copy of `name` the launcher placed: the one it has now, or one it placed before.
+    fn holds(&self, name: &str, sha: &str) -> bool {
+        self.sha(name) == Some(sha) || self.past.iter().any(|f| f.name == name && f.sha256 == sha)
+    }
+}
+
+/// The record an apply or a restore leaves: `files` placed in `dir` for `game_dir`, with the copies `before` placed
+/// and no longer has kept in `past`.
+fn next(before: &Applied, game_dir: &Path, dir: &Path, files: Vec<File>, inputs: &str) -> Applied {
+    let mut past = before.past.clone();
+    for f in &before.files {
+        if !past.contains(f) {
+            past.push(f.clone());
+        }
+    }
+    past.retain(|p| !files.contains(p));
+    Applied {
+        game_dir: game_dir.to_path_buf(),
+        dir: dir.to_path_buf(),
+        files,
+        inputs: inputs.to_owned(),
+        past,
     }
 }
 
@@ -175,9 +203,8 @@ pub fn foreign(store: &Store, game_dir: &Path, mods: &Path, wanted: &[Wanted]) -
     let mut out = Vec::new();
     for w in wanted {
         let path = target(game_dir, mods, &w.name);
-        let ours = before.as_ref().and_then(|b| b.sha(&w.name));
         if let Some(d) = sha256_opt(&path)?
-            && Some(d.as_str()) != ours
+            && !before.as_ref().is_some_and(|b| b.holds(&w.name, &d))
         {
             out.push(path);
         }
@@ -219,20 +246,26 @@ pub fn settle(store: &Store) -> Vec<String> {
             .iter()
             .chain(&applying.take)
             .any(|f| f.name == name && f.sha256 == sha)
-            || before.as_ref().and_then(|b| b.sha(name)) == Some(sha.as_str());
+            || before.as_ref().is_some_and(|b| b.holds(name, &sha));
         if ours {
             files.push(File {
                 name: name.to_owned(),
                 sha256: sha,
             });
+        } else if let Some(f) = before
+            .as_ref()
+            .and_then(|b| b.files.iter().find(|f| f.name == name))
+        {
+            files.push(f.clone());
         }
     }
-    let settled = Applied {
-        game_dir: applying.game_dir.clone(),
-        dir: mods.clone(),
+    let settled = next(
+        before.as_ref().unwrap_or(&Applied::default()),
+        &applying.game_dir,
+        &mods,
         files,
-        inputs: String::new(),
-    };
+        "",
+    );
     let mut lines = vec![format!(
         "settled an apply to {} that was cut short; {} file(s) there are the launcher's",
         mods.display(),
@@ -268,7 +301,7 @@ pub fn apply(
     }
     let mut before = Applied::read(store).unwrap_or_default();
     if !before.files.is_empty() && (before.game_dir != game_dir || before.files_dir() != mods) {
-        lines.extend(take_out(store, &before)?);
+        lines.extend(take_out(store, &before)?.0);
         before = Applied::default();
     }
     let mut keep = Vec::new();
@@ -277,13 +310,12 @@ pub fn apply(
         let sha = sha256_file(&w.src)?;
         let path = target(game_dir, mods, &w.name);
         let on_disk = sha256_opt(&path)?;
-        let ours = before.sha(&w.name);
         match on_disk {
-            Some(d) if Some(d.as_str()) == ours && d == sha => keep.push(File {
+            Some(d) if before.holds(&w.name, &d) && d == sha => keep.push(File {
                 name: w.name.clone(),
                 sha256: sha,
             }),
-            Some(d) if Some(d.as_str()) != ours => {
+            Some(d) if !before.holds(&w.name, &d) => {
                 return Err(Error::Other(format!(
                     "{} isn't a file the launcher placed; move it out of {} and press Play again",
                     path.display(),
@@ -300,6 +332,7 @@ pub fn apply(
         }
     }
     let mut take = Vec::new();
+    let mut kept = Vec::new();
     for f in &before.files {
         if wanted.iter().any(|w| w.name == f.name) {
             continue;
@@ -307,23 +340,27 @@ pub fn apply(
         let path = target(game_dir, mods, &f.name);
         match sha256_opt(&path)? {
             Some(d) if d == f.sha256 => take.push(f.clone()),
-            Some(_) => lines.push(format!(
-                "left {}: it changed since the launcher placed it",
-                path.display()
-            )),
+            Some(d) if before.holds(&f.name, &d) => take.push(File {
+                name: f.name.clone(),
+                sha256: d,
+            }),
+            Some(_) => {
+                lines.push(format!(
+                    "left {}: it changed since the launcher placed it",
+                    path.display()
+                ));
+                kept.push(f.clone());
+            }
             None => {}
         }
     }
     let placed: Vec<&File> = keep.iter().chain(put.iter().map(|(_, f)| f)).collect();
-    let after = Applied {
-        game_dir: game_dir.to_path_buf(),
-        dir: mods.to_path_buf(),
-        files: wanted
-            .iter()
-            .filter_map(|w| placed.iter().find(|f| f.name == w.name).map(|f| (*f).clone()))
-            .collect(),
-        inputs: inputs.to_owned(),
-    };
+    let files = wanted
+        .iter()
+        .filter_map(|w| placed.iter().find(|f| f.name == w.name).map(|f| (*f).clone()))
+        .chain(kept)
+        .collect();
+    let after = next(&before, game_dir, mods, files, inputs);
     if put.is_empty() && take.is_empty() {
         if before != after {
             after.write(store)?;
@@ -369,8 +406,8 @@ pub fn apply(
 }
 
 /// Takes every file of `applied` that still holds what the launcher put there out of its folder, then the folder
-/// itself once it is empty.
-fn take_out(store: &Store, applied: &Applied) -> Result<Vec<String>> {
+/// itself once it is empty. Gives the lines, and the files it left because they changed since.
+fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)> {
     let mods = applied.files_dir();
     if applied.files.iter().any(|f| native::is_native(&f.name)) {
         native::revoke_grant(&applied.game_dir)?;
@@ -386,26 +423,30 @@ fn take_out(store: &Store, applied: &Applied) -> Result<Vec<String>> {
         crate::write_json(&applying_path(store), &applying)?;
     }
     let mut lines = Vec::new();
+    let mut kept = Vec::new();
     for f in &applied.files {
         let path = applied.target(&f.name);
         std::fs::remove_file(part_of(&path)).ok();
         match sha256_opt(&path)? {
-            Some(d) if d == f.sha256 => {
+            Some(d) if applied.holds(&f.name, &d) => {
                 std::fs::remove_file(&path).map_err(io_err(&path))?;
                 prune(&applied.game_dir, &f.name);
                 lines.push(format!("took {} out", path.display()));
             }
-            Some(_) => lines.push(format!(
-                "left {}: it changed since the launcher placed it",
-                path.display()
-            )),
+            Some(_) => {
+                lines.push(format!(
+                    "left {}: it changed since the launcher placed it",
+                    path.display()
+                ));
+                kept.push(f.clone());
+            }
             None => {}
         }
     }
     if std::fs::remove_dir(&mods).is_ok() {
         lines.push(format!("removed the empty {}", mods.display()));
     }
-    Ok(lines)
+    Ok((lines, kept))
 }
 
 /// Takes every file the launcher placed back out of the folder it placed them in, and the folder once it is empty,
@@ -417,14 +458,9 @@ pub fn restore(store: &Store, inputs: &str) -> Result<Vec<String>> {
         lines.push("the launcher has placed nothing in a copy of F1 Manager 2024".into());
         return Ok(lines);
     };
-    lines.extend(take_out(store, &applied)?);
-    Applied {
-        game_dir: applied.game_dir.clone(),
-        dir: applied.files_dir(),
-        files: Vec::new(),
-        inputs: inputs.to_owned(),
-    }
-    .write(store)?;
+    let (taken, kept) = take_out(store, &applied)?;
+    lines.extend(taken);
+    next(&applied, &applied.game_dir, &applied.files_dir(), kept, inputs).write(store)?;
     std::fs::remove_file(applying_path(store)).ok();
     if lines.is_empty() {
         lines.push(format!(
@@ -439,6 +475,30 @@ pub fn restore(store: &Store, inputs: &str) -> Result<Vec<String>> {
 pub(crate) fn stock_pak(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.starts_with("global.") || (lower.starts_with("pakchunk") && lower.contains("-windows."))
+}
+
+/// The hand-placed pak files (from [`players_paks`]) whose names say they replace the game's databases or base data:
+/// a `Database`, `DataBase` or `Modular` folder or file. A season shift is built on the game's own database, so a
+/// changed one can break a new career.
+pub fn database_overrides(players: &[String]) -> Vec<&String> {
+    players
+        .iter()
+        .filter(|p| {
+            let lower = p.to_ascii_lowercase();
+            lower.contains("database") || lower.contains("modular")
+        })
+        .collect()
+}
+
+pub fn database_override_note(players: &[String]) -> Option<String> {
+    let found = database_overrides(players);
+    if found.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "These files in the game's Paks folders change its databases, which can make a new career or a season start fail: {}. They are not from the launcher; remove them to play SWOFTY seasons.",
+        found.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ")
+    ))
 }
 
 /// The files in the folders the copy loads paks from (its `Content/Paks/` and `Paks/` in its `Saved` folder) that

@@ -25823,6 +25823,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_SeasonDocument_MissingTrack: Binding = Binding {
+        id: "site_Game_SeasonDocument_MissingTrack",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_SessionEnoughPlayersCount: Binding = Binding {
         id: "site_Game_SessionEnoughPlayersCount",
         kind: "site",

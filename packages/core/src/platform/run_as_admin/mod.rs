@@ -25,7 +25,7 @@ pub use ea::{
     EA_APP_EXES, ELEVATION_REQUIRED, Elevation, RunAsAdmin, STUB_ELEVATION, ea_blocker, ea_blocker_in,
     game_refused, game_refused_in, needs_elevation, refused_start, refused_start_in, stub_needs_elevation,
 };
-pub use elevation::{Elevated, elevated, relaunch_elevated};
+pub use elevation::{Elevated, OPEN_ARG, args_opening, elevated, open_arg, relaunch_elevated};
 pub(crate) use tools::windows_tool;
 #[cfg(windows)]
 pub(crate) use tools::windows_tool_within;

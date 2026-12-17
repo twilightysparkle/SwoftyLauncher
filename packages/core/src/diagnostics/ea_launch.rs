@@ -20,8 +20,9 @@ pub const EVENTS_KEPT: usize = 40;
 pub const EVENTS_READ: usize = 400;
 pub const LOG_FILES: usize = 4;
 pub const LOG_TAIL: u64 = 256 << 10;
-const EVENT_MARKERS: [&str; 6] = [
+const EVENT_MARKERS: [&str; 7] = [
     "f1_25.exe",
+    "f1manager24.exe",
     "overcooked2.exe",
     "eaanticheat",
     "eadesktop",
@@ -257,6 +258,7 @@ pub fn is_relevant(event: &str) -> bool {
             || lower.contains("eaanticheat")
             || lower.contains("eadesktop")
             || lower.contains("f1_25.exe")
+            || lower.contains("f1manager24.exe")
             || lower.contains("overcooked2.exe"))
 }
 
@@ -268,13 +270,13 @@ pub fn relevant_events(text: &str, keep: usize) -> Vec<&str> {
 pub fn events_report(text: &str) -> String {
     let kept = relevant_events(text, EVENTS_KEPT);
     if kept.is_empty() {
-        return "no Application log entries naming F1_25.exe, Overcooked2.exe, EAAntiCheat or the EA app in the last 24 \
-                hours\n"
+        return "no Application log entries naming F1_25.exe, F1Manager24.exe, Overcooked2.exe, EAAntiCheat or the EA app \
+                in the last 24 hours\n"
             .to_owned();
     }
     let mut out = format!(
-        "{} Application log entries from the last 24 hours that name F1_25.exe, Overcooked2.exe, EAAntiCheat or the EA \
-         app, newest first\n\n",
+        "{} Application log entries from the last 24 hours that name F1_25.exe, F1Manager24.exe, Overcooked2.exe, \
+         EAAntiCheat or the EA app, newest first\n\n",
         kept.len()
     );
     for e in kept {
@@ -414,6 +416,9 @@ Fault bucket, type 5\nP1: EADesktop.exe\n";
 
     const OVERCOOKED_2_CRASH: &str = "Event[0]:\n  Log Name: Application\n  Source: Application Error\n  \
 Description:\nFaulting application name: Overcooked2.exe, version: 2017.4.8.0\nFaulting module name: mono.dll\n";
+
+    const MANAGER_CRASH: &str = "Event[0]:\n  Log Name: Application\n  Source: Application Error\n  \
+Description:\nFaulting application name: F1Manager24.exe, version: 0.0.0.0\nException code: 0xc0000005\n";
 
     const PROXY_BLOCKED: &str = "\
 839:    20\t[2026-11-01T01:57:04.895Z]\tPID: 13588\tTID: 29620\tERROR   \t(eax::services::process::ProcessWin::createProcess)\t[PROCESS] Create Process: Operation did not complete successfully because the file contains a virus or potentially unwanted software. | exe=[C:\\F1 25\\F1 25\\EAAntiCheat.GameServiceLauncher.exe], args=[], dir=[C:\\F1 25\\F1 25\\] | OS ErrorCode:  0xe1
@@ -570,6 +575,7 @@ Description:\nFaulting application name: Overcooked2.exe, version: 2017.4.8.0\nF
 
     #[test]
     fn keeps_overcooked_2_crashes() {
+        assert!(is_relevant(MANAGER_CRASH));
         assert!(is_relevant(OVERCOOKED_2_CRASH));
         assert_eq!(relevant_events(OVERCOOKED_2_CRASH, 10).len(), 1);
         assert!(events_report(OVERCOOKED_2_CRASH).starts_with("1 Application log entries"));

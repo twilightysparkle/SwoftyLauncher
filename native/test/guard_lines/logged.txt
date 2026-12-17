@@ -429,6 +429,9 @@
 [gp] weekend track guard off: neither site is found on this build
 [gp] weekend track guard armed%s: a Grand Prix, Driver Career or My Team weekend whose track has no track data record races melbourne instead of %s
 
+[log tracks/season_track_guard.cpp]
+[season] championship event %llu names track %llu, and this game has %llu tracks (the host has a track this game does not); the season document lists it as track byte 0 instead of faulting%s
+
 [log tracks/track_acclim.cpp]
 [acclim] Track Acclimatisation programme 0x%llx has no targets at this track (targets 0x%llx); refresh skipped%s
 [acclim] Track Acclimatisation programme 0x%llx has no targets at this track (targets 0x%llx); penalty flag skipped%s

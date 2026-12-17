@@ -211,41 +211,41 @@ impl Shell {
         shell.social_follow_account(cx);
         shell.update_discord_presence();
         shell.rediscover_games(cx);
-        match std::env::var("SWOFTY_LAUNCHER_OPEN_PAGE").as_deref() {
-            Ok("saves") => shell.open_page(Page::Careers, cx),
-            Ok("shaders") => shell.open_page(Page::Shaders, cx),
-            Ok("addons") => shell.open_page(Page::Addons, cx),
-            Ok("online") => {
+        match asked_page().as_deref() {
+            Some("saves") => shell.open_page(Page::Careers, cx),
+            Some("shaders") => shell.open_page(Page::Shaders, cx),
+            Some("addons") => shell.open_page(Page::Addons, cx),
+            Some("online") => {
                 let page = shell.tab_home(crate::shell::tabs::Tab::Multiplayer);
                 shell.open_page(page, cx);
             }
-            Ok("friends") => shell.open_page(Page::Friends, cx),
-            Ok("login") => shell.open_login_sheet(cx),
-            Ok("multiplayer") => shell.open_page(Page::Multiplayer, cx),
-            Ok("coop") => shell.open_page(Page::Coop, cx),
-            Ok("time-trial" | "timetrial") => shell.open_page(Page::Online, cx),
-            Ok("browser") => shell.open_page(Page::Browser, cx),
-            Ok("modpacks") => shell.open_page(Page::Modpacks, cx),
-            Ok("levels") => shell.open_page(Page::Levels, cx),
-            Ok("db-editor") => shell.open_page(Page::SaveEditor, cx),
-            Ok(link) if link == "account" || link.starts_with("settings") => {
+            Some("friends") => shell.open_page(Page::Friends, cx),
+            Some("login") => shell.open_login_sheet(cx),
+            Some("multiplayer") => shell.open_page(Page::Multiplayer, cx),
+            Some("coop") => shell.open_page(Page::Coop, cx),
+            Some("time-trial" | "timetrial") => shell.open_page(Page::Online, cx),
+            Some("browser") => shell.open_page(Page::Browser, cx),
+            Some("modpacks") => shell.open_page(Page::Modpacks, cx),
+            Some("levels") => shell.open_page(Page::Levels, cx),
+            Some("db-editor") => shell.open_page(Page::SaveEditor, cx),
+            Some(link) if link == "account" || link.starts_with("settings") => {
                 crate::features::settings::open_link(&mut shell, link, cx)
             }
-            Ok("donate" | "store" | "support") => shell.open_page(Page::Store, cx),
-            Ok("moderation") => shell.open_page(Page::Moderation, cx),
-            Ok("reports") => {
+            Some("donate" | "store" | "support") => shell.open_page(Page::Store, cx),
+            Some("moderation") => shell.open_page(Page::Moderation, cx),
+            Some("reports") => {
                 shell.open_page(Page::Moderation, cx);
                 shell.tt.view = crate::features::time_trial::View::Reports;
             }
-            Ok("profile") => shell.open_profile_outside(None, cx),
-            Ok(page) if page.starts_with("join:") => {
+            Some("profile") => shell.open_profile_outside(None, cx),
+            Some(page) if page.starts_with("join:") => {
                 shell.join_link(page.trim_start_matches("join:").to_owned(), window, cx);
             }
-            Ok(page) if page.starts_with("profile:") => {
+            Some(page) if page.starts_with("profile:") => {
                 shell.open_profile_outside(Some(page.trim_start_matches("profile:").to_owned()), cx);
             }
-            Ok(page) if page.starts_with("addon:") => shell.open_addon_link(&page["addon:".len()..], cx),
-            Ok(page) if page.starts_with("section:") => {
+            Some(page) if page.starts_with("addon:") => shell.open_addon_link(&page["addon:".len()..], cx),
+            Some(page) if page.starts_with("section:") => {
                 let section = page.trim_start_matches("section:");
                 if let Some(i) = shell
                     .library
@@ -543,4 +543,13 @@ impl Shell {
             .detach();
         }
     }
+}
+
+/// The page this start asks to open: `SWOFTY_LAUNCHER_OPEN_PAGE`, else an `--open=<page>` argument (which
+/// the copy restarted as administrator gets, to keep the room the player was in).
+fn asked_page() -> Option<String> {
+    std::env::var("SWOFTY_LAUNCHER_OPEN_PAGE")
+        .ok()
+        .filter(|p| !p.is_empty())
+        .or_else(|| swofty_core::platform::run_as_admin::open_arg(std::env::args().skip(1)))
 }

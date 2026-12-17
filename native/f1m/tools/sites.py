@@ -291,7 +291,7 @@ def render(builds, rows, caps, methods):
             'typedef struct {', '    const char *row, *why;', '} SwoftyF1mRowMiss;', '',
             'typedef struct {', '    const char *sha256, *name;', '    const SwoftyF1mSectionMap *sections;', '    int section_count;',
             '    const SwoftyF1mRowOverride *overrides;', '    int override_count;', '    const SwoftyF1mRowMiss *misses;',
-            '    int miss_count;', '} SwoftyF1mKnownBuild;', '']
+            '    int miss_count;', '    unsigned image_size;', '    unsigned pe_timestamp;', '} SwoftyF1mKnownBuild;', '']
     for i, b in enumerate(builds):
         text.append(f'static const SwoftyF1mSectionMap SWOFTY_F1M_B{i}_SECTIONS[] = {{')
         text += [f'    {{{c_string(f)}, {c_string(t)}}},' for f, t in b['sections'].items()] or ['    {NULL, NULL},']
@@ -304,7 +304,8 @@ def render(builds, rows, caps, methods):
     text.append('static const SwoftyF1mKnownBuild SWOFTY_F1M_KNOWN_BUILDS[] = {')
     for i, b in enumerate(builds):
         text.append(f'    {{{c_string(b["sha"])}, {c_string(b["label"])}, SWOFTY_F1M_B{i}_SECTIONS, {len(b["sections"])}, '
-                    f'SWOFTY_F1M_B{i}_OVERRIDES, {len(b["overrides"])}, SWOFTY_F1M_B{i}_MISSES, {len(b["misses"])}}},')
+                    f'SWOFTY_F1M_B{i}_OVERRIDES, {len(b["overrides"])}, SWOFTY_F1M_B{i}_MISSES, {len(b["misses"])}, '
+                    f'{b["doc"]["build"].get("size_of_image", 0)}u, {b["doc"]["build"]["pe_timestamp"]}u}},')
     text += ['};', '', 'static const SwoftyF1mSiteRow SWOFTY_F1M_SITE_ROWS[] = {']
     text += [f'    {site_text(r)},' for r in rows]
     text += ['};', '', 'static const SwoftyF1mCapRow SWOFTY_F1M_CAP_ROWS[] = {']

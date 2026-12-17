@@ -1,0 +1,219 @@
+// Host unit test of the crash context's portable half (native/f1m/core/crash.cpp): the record's text, what is admitted
+// to the file, the guard table and the return-address check.
+#include <cstring>
+#include <map>
+#include <string>
+
+#include "crash.hpp"
+
+#include "check.hpp"
+
+using check::expect;
+using check::has;
+using namespace f1m::crash;
+
+static Fault sample()
+{
+    Fault f;
+    f.code = 0xC0000005;
+    f.thread = 4632;
+    f.access = 1;
+    f.target = 0x1276f4273c;
+    for (size_t i = 0; i < 16; i++)
+        f.regs[i] = 0x1000 + i;
+    f.rip.address = 0x1425640c7;
+    f.rip.base = 0x140000000;
+    set_text(f.rip.module, sizeof f.rip.module, "F1Manager24.exe");
+    f.frames[0] = {0x1425661e0 + 0x1f1, 0x140000000, {}};
+    set_text(f.frames[0].module, sizeof f.frames[0].module, "F1Manager24.exe");
+    f.frames[1] = {0x7ffc5b69c17b, 0x7ffc5b680000, {}};
+    set_text(f.frames[1].module, sizeof f.frames[1].module, "VCRUNTIME140.dll");
+    f.frame_count = 2;
+    f.peek_len[2] = 12;
+    for (size_t i = 0; i < 12; i++)
+        f.peek[2][i] = static_cast<uint8_t>(0x60 + i);
+    return f;
+}
+
+static void text_has_the_fault()
+{
+    reset();
+    auto &c = context();
+    set_text(c.build, sizeof c.build, "Steam 1.11.0");
+    set_text(c.exe_sha, sizeof c.exe_sha, "1198feb7b1f39653");
+    set_text(c.arm_hash, sizeof c.arm_hash, "0123456789abcdef");
+    set_text(c.caps, sizeof c.caps, "track.slots,track.ai_base");
+    set_text(c.slots, sizeof c.slots, "Sepang=39");
+    c.start_ms = 1000;
+    c.ticks = 77;
+    c.bridge_requests = 0;
+    c.day = 44976;
+    char out[TEXT_CAP];
+    size_t n = format(sample(), c, 1, 13000, out, sizeof out);
+    std::string t(out, n);
+    expect(n == std::strlen(out), "the length is the text's");
+    expect(has(t, "record 1"), "the record's number");
+    expect(has(t, "EXCEPTION_ACCESS_VIOLATION 0xc0000005 writing 0x1276f4273c"), "the exception, access and address");
+    expect(has(t, "at: F1Manager24.exe+0x25640c7"), "the faulting place as module+offset");
+    expect(has(t, "thread: 4632"), "the thread");
+    expect(has(t, "build: Steam 1.11.0"), "the build");
+    expect(has(t, "armed: track.slots,track.ai_base arm_hash 0123456789abcdef"), "what was armed and its hash");
+    expect(has(t, "track slots: Sepang=39"), "the track slots");
+    expect(has(t, "12 s since the core started, ticks 77, bridge requests 0, game day 44976"), "the session counters");
+    expect(has(t, "rax=0x1000 rcx=0x1001"), "the registers");
+    expect(has(t, "memory the registers point at:\n  [rdx] 6061626364656667 68696a6b\n"), "what a register points at");
+    expect(has(t, "  F1Manager24.exe+0x2566"), "a stack frame as module+offset");
+    expect(has(t, "  VCRUNTIME140.dll+0x1c17b"), "a frame in another module");
+}
+
+static void text_for_odd_faults()
+{
+    reset();
+    auto &c = context();
+    c.day = -1;
+    c.caps[0] = 0;
+    c.arm_hash[0] = 0;
+    Fault f = sample();
+    f.access = -1;
+    f.rip.base = 0;
+    f.frame_count = 0;
+    char out[TEXT_CAP];
+    std::string t(out, format(f, c, 2, c.start_ms, out, sizeof out));
+    expect(has(t, "EXCEPTION_ACCESS_VIOLATION 0xc0000005\n"), "no access, no address");
+    expect(has(t, "at: unmapped 0x1425640c7"), "an address outside every module");
+    expect(has(t, "game day unknown"), "an unknown day");
+    expect(has(t, "[rdx] "), "peek stays with the fault");
+    expect(has(t, "armed: (nothing) arm_hash none"), "nothing armed");
+    f.code = 0xC0000094;
+    t.assign(out, format(f, c, 3, 0, out, sizeof out));
+    expect(has(t, "EXCEPTION_INT_DIVIDE_BY_ZERO"), "another exception's name");
+    f.code = 0xC00000FD;
+    t.assign(out, format(f, c, 4, 0, out, sizeof out));
+    expect(has(t, "EXCEPTION_STACK_OVERFLOW 0xc00000fd"), "a stack overflow is named");
+}
+
+static void text_is_cut_not_overrun()
+{
+    char out[64];
+    std::memset(out, 'x', sizeof out);
+    size_t n = format(sample(), context(), 1, 0, out, sizeof out);
+    expect(n == sizeof out - 1 && out[n] == 0, "a small buffer is cut and terminated");
+    char tiny[1];
+    expect(format(sample(), context(), 1, 0, tiny, sizeof tiny) == 0 && tiny[0] == 0, "a one-byte buffer holds only the end");
+}
+
+static void admission()
+{
+    reset();
+    Fault f = sample();
+    size_t seq = 0;
+    expect(admit(f, true, &seq) == false && context().guarded_faults == 1,
+           "a fault inside a guarded region is counted, not written");
+    expect(admit(f, false, &seq) && seq == 1, "the first fault is record 1");
+    expect(!admit(f, false, &seq), "the same fault again is not written twice");
+    Fault g = f;
+    g.rip.address += 4;
+    expect(admit(g, false, &seq) && seq == 2, "another place is record 2");
+    Fault h = f;
+    h.target += 1;
+    expect(admit(h, false, &seq) && seq == 3, "another address is record 3");
+    Fault i = f;
+    i.thread += 1;
+    expect(admit(i, false, &seq) && seq == 4, "another thread is record 4");
+    Fault j = f;
+    j.rip.address += 8;
+    expect(!admit(j, false, &seq), "no more than MAX_RECORDS");
+    reset();
+    expect(admit(f, false, &seq) && seq == 1, "reset starts the count over");
+}
+
+static void guards()
+{
+    reset();
+    expect(!guarded(10), "no thread is guarded at first");
+    guard_enter(10);
+    guard_enter(10);
+    guard_enter(11);
+    expect(guarded(10) && guarded(11) && !guarded(12), "the threads inside a guard");
+    guard_exit(10);
+    expect(guarded(10), "a nested guard keeps the thread guarded until the outer one leaves");
+    guard_exit(10);
+    expect(!guarded(10) && guarded(11), "leaving clears only that thread");
+    guard_exit(11);
+    for (uint32_t t = 1; t <= GUARD_SLOTS + 4; t++)
+        guard_enter(t);
+    expect(guarded(1) && guarded(GUARD_SLOTS), "a full table keeps what it holds");
+    expect(!guarded(GUARD_SLOTS + 4), "a thread past the table is simply not guarded");
+    for (uint32_t t = 1; t <= GUARD_SLOTS + 4; t++)
+        guard_exit(t);
+    expect(!guarded(1), "everything leaves");
+}
+
+struct Memory {
+    std::map<uint64_t, uint8_t> bytes;
+    void put(uint64_t at, std::initializer_list<uint8_t> b)
+    {
+        for (uint8_t v : b)
+            bytes[at++] = v;
+    }
+};
+
+static bool read_memory(uint64_t at, uint8_t *out, void *user)
+{
+    auto &m = *static_cast<Memory *>(user);
+    auto it = m.bytes.find(at);
+    if (it == m.bytes.end())
+        return false;
+    *out = it->second;
+    return true;
+}
+
+static void call_sites()
+{
+    Memory m;
+    uint64_t at = 0x1000;
+    m.put(at - 5, {0xE8, 1, 2, 3, 4});
+    expect(after_call(at, read_memory, &m), "call rel32");
+    Memory reg;
+    reg.put(at - 2, {0xFF, 0xD0});
+    expect(after_call(at, read_memory, &reg), "call rax");
+    Memory prefixed;
+    prefixed.put(at - 3, {0x41, 0xFF, 0xD1});
+    expect(after_call(at, read_memory, &prefixed), "call r9 with a REX prefix");
+    Memory disp8;
+    disp8.put(at - 3, {0xFF, 0x50, 0x10});
+    expect(after_call(at, read_memory, &disp8), "call [rax+0x10]");
+    Memory sib;
+    sib.put(at - 4, {0xFF, 0x54, 0x24, 0x20});
+    expect(after_call(at, read_memory, &sib), "call [rsp+0x20]");
+    Memory rip;
+    rip.put(at - 6, {0xFF, 0x15, 1, 2, 3, 4});
+    expect(after_call(at, read_memory, &rip), "call [rip+disp32]");
+    Memory far;
+    far.put(at - 6, {0xFF, 0x90, 1, 2, 3, 4});
+    expect(after_call(at, read_memory, &far), "call [rax+disp32]");
+    Memory jump;
+    jump.put(at - 2, {0xFF, 0xE0});
+    expect(!after_call(at, read_memory, &jump), "jmp rax is not a call");
+    Memory wrong;
+    wrong.put(at - 6, {0x90, 0x90, 0x90, 0x90, 0x90, 0x90});
+    wrong.put(at - 3, {0xFF, 0x50, 0x10});
+    expect(after_call(at, read_memory, &wrong), "a call whose bytes sit among others");
+    Memory none;
+    expect(!after_call(at, read_memory, &none), "unreadable bytes are not a call");
+    Memory data;
+    data.put(at - 5, {0x00, 0x11, 0x22, 0x33, 0x44});
+    data.put(at - 8, {0x00, 0x00, 0x00});
+    expect(!after_call(at, read_memory, &data), "plain data is not a call");
+}
+
+int main()
+{
+    text_has_the_fault();
+    text_for_odd_faults();
+    text_is_cut_not_overrun();
+    admission();
+    guards();
+    call_sites();
+    return check::done("f1m crash");
+}

@@ -16,8 +16,11 @@ namespace ue {
 // FNamePool: Blocks after the lock, the current block and its cursor; blocks of 0x20000 bytes, entries 2-aligned.
 inline constexpr uintptr_t POOL_CURRENT_BLOCK = 0x8, POOL_CURSOR = 0xc, POOL_BLOCKS = 0x10;
 inline constexpr uint32_t BLOCK_BYTES = 0x20000, ENTRY_STRIDE = 2, MAX_BLOCKS = 8192;
-// FUObjectArray's TUObjectArray: chunk table, element count; 64K items of 0x18 bytes per chunk.
-inline constexpr uintptr_t ARRAY_OBJECTS = 0x10, ARRAY_COUNT = 0x24;
+// FUObjectArray: ObjFirstGCIndex first, then its TUObjectArray: chunk table, element count; 64K items of 0x18 bytes per
+// chunk. The slots below ObjFirstGCIndex are the disregard-for-GC pool (what the engine built before CloseDisregardForGC:
+// native class defaults among them): the collector's mark phase starts at ObjFirstGCIndex (exe+0x2592cc4 on Steam
+// 1.11.0), so it never reads the references those objects hold.
+inline constexpr uintptr_t ARRAY_FIRST_GC = 0x0, ARRAY_OBJECTS = 0x10, ARRAY_COUNT = 0x24;
 inline constexpr uint32_t CHUNK_ITEMS = 64 * 1024, ITEM_SIZE = 0x18;
 // UObjectBase.
 inline constexpr uintptr_t OBJ_FLAGS = 0x8, OBJ_CLASS = 0x10, OBJ_NAME = 0x18, OBJ_OUTER = 0x20;
@@ -40,10 +43,30 @@ inline constexpr uintptr_t ITEM_FLAGS = 0x8, ITEM_CLUSTER = 0xc, ITEM_SERIAL = 0
 inline constexpr uintptr_t STRUCT_SUPER = 0x40, STRUCT_CHILD_PROPS = 0x50, STRUCT_PROPS_SIZE = 0x58;
 inline constexpr uintptr_t FIELD_CLASS = 0x8, FIELD_NEXT = 0x20, FIELD_NAME = 0x28;
 inline constexpr uintptr_t PROP_ELEMENT_SIZE = 0x3c, PROP_OFFSET = 0x4c;
-// What follows FProperty (0x78 bytes): an object property's class, a struct property's struct.
-inline constexpr uintptr_t PROP_INNER = 0x78;
+// What follows FProperty (0x78 bytes): an object property's class, a struct property's struct, a map property's key
+// property (its value property after it).
+inline constexpr uintptr_t PROP_INNER = 0x78, PROP_MAP_VALUE = 0x80;
 inline constexpr int MAX_CHAIN = 64, MAX_PROPS = 4096;
+// TMap (a TSet of TPair, 0x50 bytes): its TSparseArray's element data and count, then the allocation bits: inline words,
+// a heap pointer that replaces them when set, the bit count. An element is the pair, then HashNextId and HashIndex.
+inline constexpr uintptr_t MAP_DATA = 0x0, MAP_NUM = 0x8, MAP_BITS_INLINE = 0x10, MAP_BITS_HEAP = 0x20, MAP_BITS_NUM = 0x28;
+inline constexpr uint32_t MAP_SIZE = 0x50, MAP_MAX = 1024, MAP_HASH_TAIL = 8;
+// TSoftObjectPtr: FWeakObjectPtr (index, serial), TagAtLastTest, then its FSoftObjectPath (package and asset FNames, the
+// sub path FString: data, num, max).
+inline constexpr uint32_t SOFT_PTR_SIZE = 48, SOFT_PTR_NAMES = 16, SOFT_PTR_SUBPATH_NUM = 40;
 } // namespace ue
+
+// A TMap<1-byte enum or byte, TSoftObjectPtr> property: where it is in its object, the element stride, where the value
+// is in an element.
+struct SoftMap {
+    std::string name;
+    uint32_t offset = 0, stride = 0, value = 0;
+};
+
+struct MapEntry {
+    uint8_t key = 0;
+    uintptr_t value = 0;
+};
 
 struct Property {
     uintptr_t field = 0;
@@ -65,6 +88,8 @@ public:
     std::string class_name(uintptr_t obj) const;
     // How many slots the object array has now.
     int32_t count() const;
+    // FUObjectArray.ObjFirstGCIndex: the first slot the garbage collector traces; nullopt when it does not read.
+    std::optional<int32_t> first_gc_index() const;
     // The object in slot i, 0 for an empty slot or a failed read.
     uintptr_t object(int32_t i) const;
     // The first live object of the class with this name (the class's own name, without its U prefix), skipping the
@@ -92,6 +117,14 @@ public:
     bool derives_from(uintptr_t cls, std::string_view name) const;
     // A property by name on a struct or its parents; nullopt when there is none or the chain does not read.
     std::optional<Property> find_property(uintptr_t structure, std::string_view name) const;
+    // Every 8-byte ObjectProperty of a struct and its parents (an actor's component properties); empty when the chain does
+    // not read.
+    std::vector<Property> object_properties(uintptr_t structure) const;
+    // The first TMap<1-byte key, TSoftObjectPtr> property of a struct or its parents (TeamMaterials' TeamsToMaterialsMap).
+    std::optional<SoftMap> find_soft_map(uintptr_t structure) const;
+    // The allocated elements of the map at `at`, by its allocation bits; nullopt when it does not read or holds more than
+    // MAP_MAX elements.
+    std::optional<std::vector<MapEntry>> map_entries(uintptr_t at, const SoftMap &m) const;
     // The classes (objects whose own class is a Class, a BlueprintGeneratedClass or any class named *Class) with this
     // name.
     std::vector<uintptr_t> find_classes(std::string_view name) const;
@@ -103,6 +136,8 @@ public:
     std::optional<uint32_t> find_name(std::string_view text) const;
 
 private:
+    std::string field_type(uintptr_t field) const;
+
     Platform &p_;
     uintptr_t objects_, names_;
 };

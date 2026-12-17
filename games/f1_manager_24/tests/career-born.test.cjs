@@ -27,7 +27,9 @@ function rig(over) {
             }
             if (route === "/start") {
                 state.started = JSON.parse(body);
-                return o.startFails ? reply(500, { error: "no" }) : reply(200, { ok: true });
+                if (!o.startFails)
+                    state.of[state.started.slot] = { career: state.started.career, year: TYPE.year };
+                return o.startFails ? reply(500, { error: "no" }) : reply(200, { ok: true, slot: state.started.slot });
             }
             return reply(404, null);
         },
@@ -55,7 +57,9 @@ function rig(over) {
     };
     const log = { core: { info() {}, warn() {}, error() {} } };
     let exported = null;
-    const define = (deps, factory) => { exported = {}; factory(null, exported, log, http, game, data); };
+    const quiet = {};
+    new Function("define", fs.readFileSync(path.join(__dirname, "..", "core", "lib", "quiet.js"), "utf8"))((deps, factory) => factory(null, quiet, log));
+    const define = (deps, factory) => { exported = {}; factory(null, exported, log, quiet, http, game, data); };
     new Function("define", fs.readFileSync(path.join(__dirname, "..", "core", "std", "career.js"), "utf8"))(define);
     const emitted = [];
     exported.setup({ bridge: { career: "http://bridge" }, careers: [TYPE], records: {} }, { emit: (n, v) => emitted.push([n, v]) });

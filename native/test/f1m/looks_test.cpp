@@ -29,7 +29,7 @@ using namespace f1m;
 
 namespace {
 
-constexpr uintptr_t PE = 0x7000;
+constexpr uintptr_t PE = 0x7000, TRYLOAD = 0x7100;
 
 struct World final : Platform {
     std::deque<std::vector<uint8_t>> blobs;
@@ -38,11 +38,12 @@ struct World final : Platform {
     std::vector<uintptr_t> items;
     std::vector<uint8_t> *pool = nullptr, *block = nullptr, *arr = nullptr, *chunk = nullptr, *chunks = nullptr;
     uint32_t cursor = 0;
-    uintptr_t cls_class = 0, cls_function = 0, field_struct = 0, field_object = 0, field_str = 0, field_soft = 0;
+    uintptr_t cls_class = 0, cls_function = 0, field_struct = 0, field_object = 0, field_str = 0, field_soft = 0, field_map = 0,
+              field_enum = 0;
     std::map<std::string, uintptr_t> assets;
     std::map<std::string, std::function<void()>> on_load;
     uintptr_t conv = 0, conv_cdo = 0, load = 0, load_cdo = 0;
-    int fail_write_at = -1, writes = 0, calls = 0;
+    int fail_write_at = -1, writes = 0, calls = 0, tryloads = 0;
     std::vector<std::pair<uintptr_t, size_t>> written;
     bool break_load = false;
 
@@ -137,11 +138,16 @@ struct World final : Platform {
         cls_class = object(0, "Class");
         set<uintptr_t>(cls_class + ue::OBJ_CLASS, cls_class);
         cls_function = object(0, "Function");
-        uintptr_t fc_struct = alloc(0x20), fc_object = alloc(0x20), fc_str = alloc(0x20), fc_soft = alloc(0x20);
+        uintptr_t fc_struct = alloc(0x20), fc_object = alloc(0x20), fc_str = alloc(0x20), fc_soft = alloc(0x20),
+                  fc_map = alloc(0x20), fc_enum = alloc(0x20);
         set<uint32_t>(fc_struct, name("StructProperty"));
         set<uint32_t>(fc_object, name("ObjectProperty"));
         set<uint32_t>(fc_str, name("StrProperty"));
         set<uint32_t>(fc_soft, name("SoftObjectProperty"));
+        set<uint32_t>(fc_map, name("MapProperty"));
+        set<uint32_t>(fc_enum, name("EnumProperty"));
+        field_map = fc_map;
+        field_enum = fc_enum;
         field_struct = fc_struct;
         field_object = fc_object;
         field_str = fc_str;
@@ -180,10 +186,11 @@ struct World final : Platform {
             if (items[i] == o)
                 set<uint32_t>(reinterpret_cast<uintptr_t>(chunk->data()) + i * ue::ITEM_SIZE + ue::ITEM_FLAGS, f);
     }
+    void first_gc(int32_t index) { set<int32_t>(array_addr() + ue::ARRAY_FIRST_GC, index); }
     uintptr_t cls(const std::string &nm, uintptr_t super = 0) { return object(cls_class, nm, 0, 0, super); }
     uintptr_t prop(uintptr_t owner, const std::string &nm, uintptr_t fclass, uint32_t offset, uint32_t size, uintptr_t inner = 0)
     {
-        uintptr_t f = alloc(0x80);
+        uintptr_t f = alloc(0xa0);
         set<uintptr_t>(f + ue::FIELD_CLASS, fclass);
         set<uint32_t>(f + ue::FIELD_NAME, name(nm));
         set<uint32_t>(f + ue::PROP_ELEMENT_SIZE, size);
@@ -207,6 +214,56 @@ struct World final : Platform {
         uintptr_t o = object(c, nm, 0, pkg);
         assets[path] = o;
         return o;
+    }
+    void team_map(uintptr_t owner)
+    {
+        uintptr_t key = alloc(0xa0), value = alloc(0xa0);
+        set<uintptr_t>(key + ue::FIELD_CLASS, field_enum);
+        set<uint32_t>(key + ue::PROP_ELEMENT_SIZE, 1);
+        set<uintptr_t>(value + ue::FIELD_CLASS, field_soft);
+        set<uint32_t>(value + ue::PROP_ELEMENT_SIZE, 48);
+        set<uint32_t>(value + ue::PROP_OFFSET, 8);
+        uintptr_t f = prop(owner, "TeamsToMaterialsMap", field_map, 0x30, ue::MAP_SIZE, key);
+        set<uintptr_t>(f + ue::PROP_MAP_VALUE, value);
+    }
+    struct Value {
+        uint8_t key;
+        std::string package, asset;
+    };
+    void fill_map(uintptr_t da, const std::vector<Value> &values, uint32_t free_slots = 0)
+    {
+        uint32_t n = static_cast<uint32_t>(values.size()) + free_slots;
+        uintptr_t data = alloc(64 * n);
+        uint32_t bits = 0;
+        for (uint32_t i = 0, v = 0; i < n; i++) {
+            if (i % 2 == 1 && i / 2 < free_slots)
+                continue;
+            const Value &x = values[v++];
+            set<uint8_t>(data + i * 64, x.key);
+            set<uint32_t>(data + i * 64 + 8 + 16, name(x.package));
+            set<uint32_t>(data + i * 64 + 8 + 24, name(x.asset));
+            bits |= 1u << i;
+        }
+        set<uintptr_t>(da + 0x30 + ue::MAP_DATA, data);
+        set<int32_t>(da + 0x30 + ue::MAP_NUM, static_cast<int32_t>(n));
+        set<int32_t>(da + 0x30 + ue::MAP_NUM + 4, static_cast<int32_t>(n));
+        set<uint32_t>(da + 0x30 + ue::MAP_BITS_INLINE, bits);
+        set<int32_t>(da + 0x30 + ue::MAP_BITS_NUM, static_cast<int32_t>(n));
+    }
+    uintptr_t map_value(uintptr_t da, uint8_t key)
+    {
+        uintptr_t data = get<uintptr_t>(da + 0x30 + ue::MAP_DATA);
+        int32_t n = get<int32_t>(da + 0x30 + ue::MAP_NUM);
+        uint32_t bits = get<uint32_t>(da + 0x30 + ue::MAP_BITS_INLINE);
+        for (int32_t i = 0; i < n; i++)
+            if ((bits >> i & 1) && get<uint8_t>(data + i * 64) == key)
+                return data + i * 64 + 8;
+        return 0;
+    }
+    std::string map_text(uintptr_t da, uint8_t key)
+    {
+        uintptr_t v = map_value(da, key);
+        return v ? text_of(get<uint32_t>(v + 16)) + "." + text_of(get<uint32_t>(v + 24)) : std::string("(none)");
     }
     void free_object(uintptr_t o)
     {
@@ -235,8 +292,14 @@ struct World final : Platform {
     std::string text_of(uint32_t index) { return Reflection(*this, array_addr(), pool_addr()).name(index); }
 };
 
-bool World::call(uintptr_t fn, uintptr_t, uintptr_t func, uintptr_t parms, uintptr_t *ret)
+bool World::call(uintptr_t fn, uintptr_t path, uintptr_t func, uintptr_t parms, uintptr_t *ret)
 {
+    if (fn == TRYLOAD) {
+        tryloads++;
+        auto it = assets.find(text_of(get<uint32_t>(path)) + "." + text_of(get<uint32_t>(path + 8)));
+        *ret = it == assets.end() ? 0 : it->second;
+        return true;
+    }
     if (fn != PE)
         return false;
     calls++;
@@ -283,7 +346,7 @@ struct Scene {
         car_actor = w.cls("CarActor");
         bp_car = w.cls("BP_BaseCar2022_Actor_C", car_actor);
         ui_car = w.cls("UICar_C", car_actor);
-        uintptr_t ctrl = w.cls("CarMaterialController");
+        uintptr_t ctrl = w.cls("CarMaterialController", w.cls("ActorComponent"));
         controller_bp = w.cls("BP_CarMaterialController_C", ctrl);
         wheel_bp = w.cls("BP_WheelFront_A_Right_C");
         cls_tm = w.cls("TeamMaterials");
@@ -292,6 +355,7 @@ struct Scene {
         w.prop(car_actor, "CarDataAssetObject", w.field_struct, 0x100, 32, soft_struct);
         w.prop(car_actor, "CarDataAsset", w.field_object, 0x140, 8, cls_cda);
         w.prop(ctrl, "TeamMaterialData", w.field_object, 0x100, 8, cls_tm);
+        w.prop(bp_car, "BP_CarMaterialController", w.field_object, 0x180, 8, controller_bp);
         w.prop(wheel_bp, "MaterialData", w.field_object, 0x100, 8, cls_tm);
         w.prop(wheel_bp, "Label", w.field_str, 0x120, 16);
         cdo_car = w.cdo(car_actor);
@@ -915,7 +979,7 @@ void follow_set()
     expect(s.soft(live_car) == CAR && s.w.get<uintptr_t>(live_ctrl + 0x100) == s.a_mat,
            "an instance seen on two passes in a row gets the look, the live race car and the live controller");
     expect(s.soft(cut) != CAR, "a cutscene car is never written");
-    expect(log.count("follow: wrote 2 new target(s) (2 live)") == 1, "the pass logs what it wrote");
+    expect(log.count("follow: wrote 2 new target(s) (2 live, 0 map values)") == 1, "the pass logs what it wrote");
     size_t before_logs = log.lines.size();
     l.tick(1200);
     expect(log.lines.size() == before_logs, "a pass with nothing to do is silent");
@@ -1253,6 +1317,545 @@ void hard_pointers_are_checked()
     }
 }
 
+std::string hard_car_json(const std::string &extra = {})
+{
+    return set_json(std::string(",{\"class\":\"CarActor\",\"property\":\"CarDataAsset\",\"asset\":\"") + CAR + "\"}" + extra);
+}
+
+void unscanned_holders_get_no_hard_pointer()
+{
+    std::string out;
+    {
+        Scene s;
+        s.w.first_gc(s.w.get<int32_t>(s.cdo_car + ue::OBJ_INDEX) + 1);
+        Looks l = s.make();
+        Logged log;
+        l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+        Status st = l.apply(hard_car_json(), &out);
+        expect(st.ok() && l.applied() && has(out, "\"gc_blind_skipped\":1") && has(out, "\"unscanned_hard\":false"),
+               "a set with a hard pointer into a disregard-for-GC class default applies without it: " + text(st) + " " + out);
+        expect(s.w.get<uintptr_t>(s.cdo_car + 0x140) == 0, "Default__CarActor (below ObjFirstGCIndex) gets no hard pointer");
+        expect(s.soft(s.cdo_car) == CAR, "and still gets the soft path the game loads itself");
+        expect(s.w.get<uintptr_t>(s.cdo_bp + 0x140) == s.a_car && s.w.get<uintptr_t>(s.cdo_ui + 0x140) == s.a_car,
+               "class defaults the collector traces get the hard pointer");
+        expect(log.count("disregard-for-GC pool") == 1 && log.count("the game loads the set's soft path itself") == 1,
+               "the skipped target is logged once");
+        l.restore(&out);
+        expect(s.stock() && s.w.get<uintptr_t>(s.cdo_bp + 0x140) == 0 && s.w.get<uintptr_t>(s.cdo_ui + 0x140) == 0,
+               "restore puts everything written back");
+    }
+    {
+        Scene s;
+        s.w.first_gc(s.w.get<int32_t>(s.cdo_car + ue::OBJ_INDEX) + 1);
+        Looks l = s.make();
+        Status st = l.apply(hard_car_json().replace(1, 0, "\"unscanned_hard\":true,"), &out);
+        expect(st.ok() && s.w.get<uintptr_t>(s.cdo_car + 0x140) == s.a_car && has(out, "\"gc_blind_skipped\":0"),
+               "\"unscanned_hard\": true keeps the old path: " + text(st) + " " + out);
+        l.restore(&out);
+        expect(s.stock() && s.w.get<uintptr_t>(s.cdo_car + 0x140) == 0, "and restores it");
+    }
+    {
+        Scene s;
+        s.w.first_gc(-1);
+        Looks l = s.make();
+        Status st = l.apply(hard_car_json(), &out);
+        expect(st.ok() && s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.stock_mat && s.w.get<uintptr_t>(s.cdo_bp + 0x140) == 0 &&
+                   s.soft(s.cdo_bp) == CAR,
+               "an ObjFirstGCIndex that does not read writes no hard pointer at all, soft paths still: " + out);
+    }
+    {
+        GateScene g;
+        Scene &s = g.s;
+        s.w.first_gc(s.w.get<int32_t>(s.cdo_car + ue::OBJ_INDEX) + 1);
+        Looks l = s.make();
+        std::string j = hard_car_json();
+        j.replace(1, 0, "\"follow\":true,\"live_hard\":true,");
+        expect(l.apply(j, &out).ok() && s.w.get<uintptr_t>(s.cdo_car + 0x140) == 0, "a following set applies: " + out);
+        uintptr_t reloaded = s.w.cdo(s.bp_car);
+        uintptr_t car = s.w.object(s.bp_car, "BP_BaseCar2022_Actor_C_1");
+        for (int64_t t = 1000; t <= 1400; t += 100)
+            l.tick(t);
+        expect(s.w.get<uintptr_t>(s.cdo_car + 0x140) == 0, "the follow never writes the hard pointer into Default__CarActor");
+        expect(s.w.get<uintptr_t>(reloaded + 0x140) == s.a_car && s.w.get<uintptr_t>(car + 0x140) == s.a_car &&
+                   s.soft(reloaded) == CAR,
+               "a reloaded class default and a live car the collector traces get it");
+        l.restore(&out);
+        expect(s.w.get<uintptr_t>(reloaded + 0x140) == 0 && s.w.get<uintptr_t>(car + 0x140) == 0, "restore puts them back");
+    }
+    {
+        Scene s;
+        s.w.first_gc(s.w.get<int32_t>(s.cdo_car + ue::OBJ_INDEX) + 1);
+        Looks l = s.make();
+        std::string probe = "{\"writes\":[{\"class\":\"CarActor\",\"property\":\"CarDataAsset\"}]}";
+        expect(l.probe(probe, &out).ok() && has(out, "\"first_gc_index\":") && has(out, "\"gc_traced\":false") &&
+                   has(out, "\"gc_traced\":true") && s.w.writes == 0,
+               "the probe shows ObjFirstGCIndex and which holders the collector traces: " + out);
+    }
+}
+
+struct MapScene {
+    Scene s;
+    const std::string STOCK_BODY = "/Game/Cars/TeamCars/MI_Body", SEASON_BODY = "/Game/Swofty/Seasons/2021/Cars/MI_Body";
+    MapScene()
+    {
+        s.w.team_map(s.cls_tm);
+        stock_values(s.stock_mat);
+        s.w.fill_map(
+            s.a_mat,
+            {{1, SEASON_BODY + "_1", "MI_Body_1"}, {2, SEASON_BODY + "_2", "MI_Body_2"}, {9, SEASON_BODY + "_9", "MI_Body_9"}});
+        s.w.fill_map(s.stock_wheel, {{1, STOCK_BODY + "_W1", "MI_Body_W1"}});
+        s.w.fill_map(s.a_wheel, {{1, SEASON_BODY + "_W1", "MI_Body_W1"}});
+    }
+    void stock_values(uintptr_t da)
+    {
+        s.w.fill_map(
+            da, {{1, STOCK_BODY + "_1", "MI_Body_1"}, {2, STOCK_BODY + "_2", "MI_Body_2"}, {3, STOCK_BODY + "_3", "MI_Body_3"}},
+            1);
+    }
+    bool stock(uintptr_t da)
+    {
+        return s.w.map_text(da, 1) == STOCK_BODY + "_1.MI_Body_1" && s.w.map_text(da, 2) == STOCK_BODY + "_2.MI_Body_2" &&
+               s.w.map_text(da, 3) == STOCK_BODY + "_3.MI_Body_3";
+    }
+    bool season(uintptr_t da)
+    {
+        return s.w.map_text(da, 1) == SEASON_BODY + "_1.MI_Body_1" && s.w.map_text(da, 2) == SEASON_BODY + "_2.MI_Body_2" &&
+               s.w.map_text(da, 3) == STOCK_BODY + "_3.MI_Body_3" && s.w.map_text(da, 9) == "(none)";
+    }
+};
+
+void team_materials_are_redirected()
+{
+    std::string out;
+    {
+        MapScene m;
+        Scene &s = m.s;
+        Looks l = s.make();
+        Logged log;
+        l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+        uintptr_t weak = s.w.map_value(s.stock_mat, 1);
+        s.w.set<uint64_t>(weak, 0x0000000700001234ull);
+        Status st = l.apply(set_json(), &out);
+        expect(st.ok() && has(out, "\"redirected\":2") && has(out, "TeamsToMaterialsMap (2 values)"),
+               "both team material writes are redirected: " + text(st) + " " + out);
+        expect(s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.stock_mat && s.w.get<uintptr_t>(s.tmpl_ctrl + 0x100) == s.stock_mat &&
+                   s.w.get<uintptr_t>(s.cdo_wheel + 0x100) == s.stock_wheel,
+               "no holder gets an object pointer: they keep the stock data asset");
+        expect(m.season(s.stock_mat) && s.w.map_text(s.stock_wheel, 1) == m.SEASON_BODY + "_W1.MI_Body_W1",
+               "the stock data assets' map values for the season's keys name the season materials, the rest stay stock");
+        expect(s.w.get<uint64_t>(weak) == 0, "the weak pointer of a redirected value is cleared, so the game resolves the path");
+        expect(s.soft(s.cdo_car) == CAR && s.soft(s.cdo_bp) == CAR, "the soft path writes are made as before");
+        expect(log.count("keeps its stock TeamMaterials") == 2, "each redirect is logged");
+        s.w.set<uint64_t>(s.w.map_value(s.stock_mat, 1), 0x0000000900004321ull);
+        expect(has(l.status_json(), "\"stock\":false"), "status reads the redirected values back");
+        st = l.restore(&out);
+        expect(st.ok() && m.stock(s.stock_mat) && s.w.map_text(s.stock_wheel, 1) == m.STOCK_BODY + "_W1.MI_Body_W1" &&
+                   s.stock() && !has(out, "held another value"),
+               "restore puts the stock paths back, a weak pointer the game filled is no drift: " + out);
+    }
+    {
+        MapScene m;
+        Scene &s = m.s;
+        Looks l = s.make();
+        std::string j = set_json();
+        j.replace(1, 0, "\"map_redirect\":false,");
+        Status st = l.apply(j, &out);
+        expect(st.ok() && has(out, "\"redirected\":0") && s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.a_mat &&
+                   m.stock(s.stock_mat),
+               "\"map_redirect\": false writes the object pointers as before: " + out);
+    }
+    {
+        MapScene m;
+        Scene &s = m.s;
+        s.w.set<uintptr_t>(s.tmpl_ctrl + 0x100, 0);
+        Looks l = s.make();
+        Logged log;
+        l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+        Status st = l.apply(set_json(), &out);
+        expect(st.ok() && has(out, "\"redirected\":1") && s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.a_mat &&
+                   s.w.get<uintptr_t>(s.cdo_wheel + 0x100) == s.stock_wheel && log.count("is written as an object pointer") == 1,
+               "a write with a holder that has no stock data asset is written as a pointer, the other is redirected: " + out);
+    }
+    {
+        MapScene m;
+        Scene &s = m.s;
+        s.w.fill_map(s.a_wheel, {{4, m.SEASON_BODY + "_W4", "MI_Body_W4"}});
+        Looks l = s.make();
+        Status st = l.apply(set_json(), &out);
+        expect(st.ok() && has(out, "\"redirected\":1") && s.w.get<uintptr_t>(s.cdo_wheel + 0x100) == s.a_wheel,
+               "a season asset with none of the stock keys is written as a pointer: " + out);
+    }
+}
+
+void follow_redirects_a_reloaded_data_asset()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    std::string out, j = set_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok() && m.season(s.stock_mat), "a following set redirects: " + out);
+    s.w.set<uint64_t>(s.w.map_value(s.stock_mat, 2), 0x0000000500000077ull);
+    l.tick(1000);
+    expect(!has(l.status_json(), "\"follow_rewritten\":1") && log.count("follow: wrote") == 0,
+           "a weak pointer the game filled is not written again");
+    uintptr_t old = s.stock_mat;
+    s.w.free_object(old);
+    uintptr_t again = s.w.asset(s.STOCK_MAT, "DA_CarTeamMaterial", s.cls_tm);
+    m.stock_values(again);
+    uintptr_t ctrl = s.w.cdo(s.controller_bp);
+    s.w.set<uintptr_t>(ctrl + 0x100, again);
+    l.tick(1100);
+    expect(m.season(again) && s.w.get<uintptr_t>(ctrl + 0x100) == again,
+           "the stock data asset the game loaded again gets the season paths; its holder keeps it");
+    expect(log.count("2 map values") == 1, "the pass logs the map values it wrote");
+    uintptr_t season_copy = s.w.asset("/Game/Swofty/Seasons/2021/Cars/DA_Other.DA_Other", "DA_CarTeamMaterial", s.cls_tm);
+    m.stock_values(season_copy);
+    l.tick(1200);
+    expect(m.stock(season_copy), "a data asset at another path is left alone");
+    Status st = l.restore(&out);
+    expect(st.ok() && m.stock(again), "restore puts the reloaded asset's stock paths back: " + out);
+}
+
+void follow_finds_a_reloaded_class_with_no_target_left()
+{
+    Scene s;
+    Looks l = s.make();
+    std::string out, j = set_json();
+    j.replace(1, 0, "\"follow\":true,\"map_redirect\":false,");
+    expect(l.apply(j, &out).ok() && s.w.get<uintptr_t>(s.cdo_wheel + 0x100) == s.a_wheel, "a following set applies: " + out);
+    s.w.free_object(s.cdo_wheel);
+    l.tick(1000);
+    expect(!has(l.status_json(), "\"property\":\"MaterialData\",\"targets\":1"), "the freed class default is no target any more");
+    uintptr_t again = s.w.cdo(s.wheel_bp);
+    s.w.set<uintptr_t>(again + 0x100, s.stock_wheel);
+    l.tick(1100);
+    expect(s.w.get<uintptr_t>(again + 0x100) == s.a_wheel,
+           "a class default loaded again after every target of its write was gone still gets the look");
+    l.restore(&out);
+    expect(s.w.get<uintptr_t>(again + 0x100) == s.stock_wheel, "and restore puts its stock value back");
+}
+
+void follow_clears_dangling_pointers()
+{
+    GateScene g;
+    Scene &s = g.s;
+    s.w.first_gc(s.w.get<int32_t>(s.cdo_car + ue::OBJ_INDEX) + 1);
+    Looks l = s.make();
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    std::string out, j = hard_car_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok(), "a following set applies: " + out);
+    uintptr_t gone = s.w.asset("/Game/Swofty/Seasons/2021/Cars/DA_Old.DA_Old", "DA_Old", s.cls_cda);
+    s.w.free_object(gone);
+    uintptr_t reloaded = s.w.cdo(s.bp_car);
+    s.w.set<uintptr_t>(reloaded + 0x140, gone);
+    s.w.set<uintptr_t>(s.cdo_car + 0x140, gone);
+    uintptr_t car = s.w.object(s.bp_car, "BP_BaseCar2022_Actor_C_1");
+    s.w.set<uintptr_t>(car + 0x140, gone);
+    l.tick(1000);
+    expect(log.count("pointer check at the first career state") == 0, "no career state, no career pointer check");
+    expect(s.w.get<uintptr_t>(reloaded + 0x140) == s.a_car,
+           "a reloaded class default that inherited a freed pointer gets the look (the collector traces it)");
+    expect(s.w.get<uintptr_t>(s.cdo_car + 0x140) == 0,
+           "Default__CarActor's freed pointer is cleared: the game loads the soft path");
+    expect(log.count("which is not a live CarDataAsset") == 2, "each cleared pointer is logged");
+    l.tick(1100);
+    expect(s.w.get<uintptr_t>(car + 0x140) == 0, "a live car's freed pointer is cleared once it was seen twice (no live_hard)");
+    expect(has(l.status_json(), "\"applied\":true"), "the set stays on");
+}
+
+void follow_sightings_use_a_fingerprint()
+{
+    GateScene g;
+    Scene &s = g.s;
+    Looks l = s.make();
+    std::string out, j = gated_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok(), "a following set applies: " + out);
+    uintptr_t car = s.w.object(s.bp_car, "BP_BaseCar2022_Actor_C_1");
+    l.tick(1000);
+    s.w.set<uint32_t>(car + ue::OBJ_NAME, s.w.name("BP_BaseCar2022_Actor_C_7"));
+    l.tick(1100);
+    expect(s.soft(car) != CAR, "an address that holds another object on the next pass is a first sighting again");
+    l.tick(1200);
+    expect(s.soft(car) == CAR, "and gets the look once it was seen twice as the same object");
+}
+
+void pointer_checks_are_logged()
+{
+    GateScene g;
+    Scene &s = g.s;
+    bool career = false;
+    Looks l = s.make();
+    l.on_career([&] { return career; });
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    std::string out, j = hard_car_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok() && has(out, "\"first_gc_index\":0"), "a following set applies: " + out);
+    bool full = false;
+    for (const auto &x : log.lines)
+        full = full || (has(x, "pointer check after apply: ObjFirstGCIndex 0") && has(x, "0 dangling") &&
+                        has(x, "CarDataAsset look DA_CarDataAsset alive") && has(x, "redirected map values 0 of 0"));
+    expect(full, "the apply logs a pointer check with ObjFirstGCIndex, the look's object and no dangling pointer");
+    uintptr_t gone = s.w.asset("/Game/Swofty/Seasons/2021/Cars/DA_Old.DA_Old", "DA_Old", s.cls_cda);
+    s.w.free_object(gone);
+    s.w.set<uintptr_t>(s.cdo_ui + 0x140, gone);
+    s.w.free_object(s.cdo_bp);
+    career = true;
+    l.tick(1000);
+    l.tick(1100);
+    expect(log.count("pointer check at the first career state") == 1, "the first career state logs one pointer check");
+    bool named = false;
+    for (const auto &x : log.lines)
+        named =
+            named || (has(x, "pointer check at the first career state") && has(x, "1 dangling: Default__UICar_C.CarDataAsset") &&
+                      has(x, "not in their slot any more (BP_BaseCar2022_Actor_C"));
+    expect(named, "it names the dangling holder and the targets whose object is gone");
+}
+
+uintptr_t spawn_car(Scene &s, const std::string &name)
+{
+    uintptr_t car = s.w.object(s.bp_car, name);
+    s.w.set<uint32_t>(car + 0x100, s.w.name("/Game/Cars/DA_CarDataAsset"));
+    s.w.set<uint32_t>(car + 0x108, s.w.name("DA_CarDataAsset"));
+    uintptr_t comp = s.w.object(s.controller_bp, "BP_CarMaterialController", 0, car);
+    s.w.set<uintptr_t>(comp + 0x100, s.stock_mat);
+    s.w.set<uintptr_t>(car + 0x180, comp);
+    return car;
+}
+
+std::string path_at(Scene &s, uintptr_t path)
+{
+    return s.w.text_of(s.w.get<uint32_t>(path)) + "." + s.w.text_of(s.w.get<uint32_t>(path + 8));
+}
+
+void setup_hooks_serve_car_writes()
+{
+    Scene s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    std::string out;
+    Status st = l.apply(hard_car_json(), &out);
+    expect(st.ok() && has(out, std::string("\"relay\":\"") + CAR + "\"") && has(out, "\"setup_writes\":1") &&
+               has(out, "\"targets\":1"),
+           "with the setup hooks only the wheel's class default is a target: " + text(st) + " " + out);
+    const std::string stock = "/Game/Cars/DA_CarDataAsset.DA_CarDataAsset";
+    expect(s.soft(s.cdo_car) == stock && s.soft(s.cdo_bp) == stock && s.soft(s.cdo_ui) == stock &&
+               s.w.get<uintptr_t>(s.cdo_bp + 0x140) == 0 && s.w.get<uintptr_t>(s.cdo_ui + 0x140) == 0,
+           "no CarActor class default gets the car data asset, as a soft path or a pointer");
+    expect(s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.stock_mat && s.w.get<uintptr_t>(s.tmpl_ctrl + 0x100) == s.stock_mat,
+           "the material controller's default and archetype keep their stock pointer");
+    expect(s.w.get<uintptr_t>(s.cdo_wheel + 0x100) == s.a_wheel, "a write of a class that is not a component is made as before");
+    expect(log.count("relay: CarActor.CarDataAssetObject is not written") == 1 &&
+               log.count("relay: CarActor.CarDataAsset is not written") == 1 &&
+               log.count("setup: CarMaterialController.TeamMaterialData is not written into class defaults") == 1,
+           "each write a hook serves is logged");
+
+    uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+    uintptr_t path = l.car_da_path(car + 0x100);
+    expect(path && path_at(s, path) == CAR && s.w.get<uint64_t>(path + 16) == 0 && s.w.get<uint64_t>(path + 24) == 0,
+           "a car's setup loads the season car data asset's path, with an empty sub path");
+    expect(l.car_da_loaded(car + 0x100, s.a_car), "a car data asset is kept");
+    expect(!l.car_da_loaded(car + 0x100, s.stock_mat) && !l.car_da_loaded(car + 0x100, 0) &&
+               log.count("so it loads its own /Game/Cars/DA_CarDataAsset.DA_CarDataAsset") == 2,
+           "anything else makes the setup load the car's own path, and is logged");
+    expect(l.car_da_path(s.cdo_wheel + 0x100) == 0 && l.car_da_path(0x100) == 0,
+           "a path that is not a car's CarDataAssetObject loads itself");
+
+    uintptr_t comp = s.w.get<uintptr_t>(car + 0x180);
+    l.car_setup(car);
+    expect(s.w.get<uintptr_t>(comp + 0x100) == s.a_mat, "the car's own controller gets the season material after its setup");
+    expect(log.count("setup: BP_BaseCar2022_Actor_C_0 (BP_BaseCar2022_Actor_C); CarDataAsset (empty); BP_CarMaterialController "
+                     "TeamMaterialData "
+                     "DA_CarTeamMaterial -> DA_CarTeamMaterial") == 1,
+           "the setup write is logged");
+    int writes = s.w.writes;
+    l.car_setup(car);
+    expect(s.w.writes == writes, "a component that already holds the look is not written again");
+    uintptr_t ui = s.w.object(s.ui_car, "UICar_C_0");
+    l.car_setup(ui);
+    l.car_setup(ui);
+    expect(log.count("setup: UICar_C has no component of a setup write's class") == 1, "a car class with no such component is "
+                                                                                       "logged once");
+    std::string status = l.status_json();
+    expect(log.count("which no relayed write names") == 1 && log.count("is not an object in its slot") == 1,
+           "a load the relay does not serve is logged with why");
+    expect(has(status, "\"relay_calls\":3") && has(status, "\"relay_skips\":2") && has(status, "\"relay_loads\":1") &&
+               has(status, "\"relay_fallbacks\":2") && has(status, "\"setup_written\":1") && has(status, "\"setup_cars\":4"),
+           "status counts the relay's loads and the setup writes: " + status);
+
+    st = l.restore(&out);
+    expect(st.ok() && s.stock() && s.w.get<uintptr_t>(comp + 0x100) == s.stock_mat,
+           "restore puts the wheel and the car's component back: " + out);
+    expect(l.car_da_path(car + 0x100) == 0, "after the restore every car loads its own path");
+    l.car_setup(car);
+    expect(s.w.get<uintptr_t>(comp + 0x100) == s.stock_mat, "and no setup is written");
+}
+
+void setup_hooks_keep_the_old_path()
+{
+    std::string out;
+    {
+        Scene s;
+        Looks l = s.make();
+        l.set_setup_hooks(true, true, TRYLOAD);
+        std::string j = set_json();
+        j.replace(1, 0, "\"setup_relay\":false,\"setup_materials\":false,");
+        Status st = l.apply(j, &out);
+        expect(st.ok() && has(out, "\"targets\":6") && has(out, "\"relay\":\"\"") && s.soft(s.cdo_car) == CAR &&
+                   s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.a_mat,
+               "\"setup_relay\": false and \"setup_materials\": false write the class defaults as before: " + out);
+        uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+        l.car_setup(car);
+        expect(l.car_da_path(car + 0x100) == 0 && s.w.get<uintptr_t>(s.w.get<uintptr_t>(car + 0x180) + 0x100) == s.stock_mat,
+               "and the hooks do nothing");
+        expect(l.restore(&out).ok() && s.stock(), "restore: " + out);
+    }
+    {
+        Scene s;
+        s.w.set<uintptr_t>(s.a_car + ue::OBJ_CLASS, s.cls_tm);
+        Looks l = s.make();
+        l.set_setup_hooks(true, false, TRYLOAD);
+        Logged log;
+        l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+        Status st = l.apply(set_json(), &out);
+        expect(st.ok() && s.soft(s.cdo_car) == CAR && s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.a_mat &&
+                   log.count("relay: not used (" + std::string(CAR) + " is a TeamMaterials, not a CarDataAsset)") == 1,
+               "a season asset that is not a car data asset is not relayed: the class defaults get the path: " + out);
+    }
+    {
+        Scene s;
+        Looks l = s.make();
+        l.set_setup_hooks(true, true, TRYLOAD);
+        std::string other = "/Game/Swofty/Seasons/2022/Cars/DA_CarDataAsset.DA_CarDataAsset";
+        s.w.asset(other, "DA_CarDataAsset", s.cls_cda);
+        Status st =
+            l.apply(set_json(",{\"class\":\"CarActor\",\"property\":\"CarDataAsset\",\"asset\":\"" + other + "\"}"), &out);
+        expect(st.ok() && has(out, "\"relay\":\"\"") && s.soft(s.cdo_car) == CAR,
+               "a set that names two car data assets is not relayed: " + out);
+    }
+}
+
+void setup_loads_a_gone_material_again()
+{
+    Scene s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    std::string out;
+    expect(l.apply(set_json(), &out).ok(), "applies: " + out);
+    s.w.free_object(s.a_mat);
+    uintptr_t again = s.w.asset(MAT, "DA_CarTeamMaterial", s.cls_tm);
+    uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+    l.car_setup(car);
+    uintptr_t comp = s.w.get<uintptr_t>(car + 0x180);
+    expect(s.w.get<uintptr_t>(comp + 0x100) == again && s.w.tryloads == 1,
+           "a season material the collector freed is loaded again with TryLoad before the write");
+    uintptr_t car2 = spawn_car(s, "BP_BaseCar2022_Actor_C_1");
+    s.w.free_object(again);
+    s.w.assets.erase(MAT);
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    l.car_setup(car2);
+    expect(s.w.get<uintptr_t>(s.w.get<uintptr_t>(car2 + 0x180) + 0x100) == s.stock_mat &&
+               log.count("not written: " + std::string(MAT) + " is gone and TryLoad did not load it again") == 1,
+           "one that does not load again is not written, and logged");
+    l.restore(&out);
+    expect(s.w.get<uintptr_t>(comp + 0x100) == s.stock_mat, "restore puts the first car's component back: " + out);
+}
+
+void setup_leaves_redirected_materials_to_the_map()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    std::string out;
+    Status st = l.apply(set_json(), &out);
+    expect(st.ok() && has(out, "\"redirected\":2") && has(out, "\"setup_writes\":0"),
+           "a redirected team material write is not a setup write: " + text(st) + " " + out);
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+    s.w.set<uintptr_t>(car + 0x140, s.a_car);
+    l.car_setup(car);
+    expect(s.w.get<uintptr_t>(s.w.get<uintptr_t>(car + 0x180) + 0x100) == s.stock_mat && m.season(s.stock_mat),
+           "the car keeps the stock data asset, whose map names the season materials");
+    expect(log.count(std::string("setup: BP_BaseCar2022_Actor_C_0 (BP_BaseCar2022_Actor_C); CarDataAsset ") + CAR) == 1,
+           "each car setup logs the car data asset the car got");
+}
+
+void setup_takes_materials_the_map_does_not()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    std::string out;
+    std::string j = set_json();
+    j.replace(1, 0, "\"map_redirect\":false,");
+    Status st = l.apply(j, &out);
+    expect(st.ok() && has(out, "\"setup_writes\":1") && m.stock(s.stock_mat) &&
+               s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.stock_mat,
+           "with \"map_redirect\": false the controller write is made on each car after its setup instead: " + out);
+    uintptr_t car2 = spawn_car(s, "BP_BaseCar2022_Actor_C_1");
+    l.car_setup(car2);
+    expect(s.w.get<uintptr_t>(s.w.get<uintptr_t>(car2 + 0x180) + 0x100) == s.a_mat, "and the new car gets the season asset");
+}
+
+void moved_maps_are_not_written()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    std::string out;
+    expect(l.apply(set_json(), &out).ok() && m.season(s.stock_mat), "applies: " + out);
+    uintptr_t old = s.w.get<uintptr_t>(s.stock_mat + 0x30 + ue::MAP_DATA);
+    m.stock_values(s.stock_mat);
+    uintptr_t now = s.w.get<uintptr_t>(s.stock_mat + 0x30 + ue::MAP_DATA);
+    s.w.written.clear();
+    Status st = l.restore(&out);
+    bool into_old = std::any_of(s.w.written.begin(), s.w.written.end(),
+                                [&](const auto &w) { return w.first >= old && w.first < old + 64 * 4; });
+    expect(st.ok() && now != old && !into_old && m.stock(s.stock_mat),
+           "a data asset whose map the game built again (same object, same slot) gets nothing written at its old "
+           "element addresses at the restore: " +
+               out);
+    expect(has(out, "DA_CarTeamMaterial is gone") || has(out, "TeamMaterials is gone"), "and the restore says so: " + out);
+}
+
+void env_turns_parts_off()
+{
+    std::string out;
+    {
+        MapScene m;
+        Scene &s = m.s;
+        Looks l = s.make();
+        l.set_setup_hooks(true, true, TRYLOAD);
+        l.set_env("noredirect,norelay");
+        Status st = l.apply(set_json(), &out);
+        expect(st.ok() && has(out, "\"redirected\":0") && has(out, "\"relay\":\"\"") && has(out, "\"setup_writes\":1") &&
+                   has(out, "\"env\":\"noredirect,norelay\"") && s.soft(s.cdo_car) == CAR && m.stock(s.stock_mat),
+               "SWOFTY_F1M_LOOKS=noredirect,norelay writes no map value and relays nothing; the setup write stays: " + out);
+    }
+    {
+        Scene s;
+        Looks l = s.make();
+        l.set_setup_hooks(true, true, TRYLOAD);
+        l.set_env("nosetup");
+        Status st = l.apply(set_json(), &out);
+        expect(st.ok() && has(out, "\"setup_writes\":0") && s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.a_mat &&
+                   has(out, std::string("\"relay\":\"") + CAR + "\""),
+               "SWOFTY_F1M_LOOKS=nosetup writes the controller's class defaults again: " + out);
+    }
+}
+
 void failures_leave_stock()
 {
     Scene s;
@@ -1377,6 +1980,78 @@ void capability_gate()
 
 } // namespace
 
+void follow_pauses_trusts_and_holds_after_a_hitch()
+{
+    GateScene g;
+    Scene &s = g.s;
+    Looks l = s.make();
+    int applied = 0, trusted = 0;
+    std::string paused = "a strike";
+    l.on_pause([&] { return paused; });
+    l.on_applied([&] { applied++; });
+    l.on_trusted([&] { trusted++; });
+    std::string out;
+    std::string j = gated_json();
+    j.replace(1, 0, "\"follow\":true,");
+    Status st = l.apply(j, &out);
+    expect(!st.ok() && st.code == Code::refused && has(st.reason, "paused") && has(st.reason, "a strike") && !l.applied() &&
+               s.w.writes == 0 && applied == 0,
+           "a paused guard refuses a set and writes nothing: " + text(st));
+    st = l.restore(&out);
+    expect(st.ok() && trusted == 0, "restore works while paused and has nothing to trust");
+    paused.clear();
+    st = l.apply(j, &out);
+    expect(st.ok() && l.following() && applied == 1 && trusted == 0, "an allowed following set reports the apply once");
+    uintptr_t car = s.w.object(s.bp_car, "BP_BaseCar2022_Actor_C_1");
+    s.w.set<uint32_t>(car + 0x100, s.w.name("/Game/Cars/DA_CarDataAsset"));
+    s.w.set<uint32_t>(car + 0x108, s.w.name("DA_CarDataAsset"));
+    l.tick(1000);
+    l.hitch(1020);
+    l.tick(1100);
+    l.tick(1200);
+    expect(s.soft(car) != CAR, "no pass runs within the hold after a hitch");
+    l.tick(1500);
+    l.tick(1600);
+    expect(s.soft(car) == CAR, "the passes resume once the hold is over");
+    l.tick(1000 + looks::TRUST_MS - 1);
+    expect(trusted == 0, "a set is not trusted before TRUST_MS");
+    l.tick(1000 + looks::TRUST_MS + 100);
+    expect(trusted == 1, "a set that stayed on TRUST_MS is trusted once");
+    l.tick(1000 + looks::TRUST_MS * 2);
+    expect(trusted == 1, "and only once");
+    st = l.restore(&out);
+    expect(st.ok() && trusted == 1, "a restore after the trust does not report again");
+    st = l.apply(j, &out);
+    expect(st.ok() && applied == 2, "the next apply reports again");
+    st = l.restore(&out);
+    expect(st.ok() && trusted == 2, "a restore that put everything back trusts the set");
+}
+
+void follow_never_writes_a_condemned_pointer()
+{
+    GateScene g;
+    Scene &s = g.s;
+    Looks l = s.make();
+    std::string out;
+    std::string j = gated_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok() && s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.a_mat, "a following set applies: " + out);
+    for (uint32_t bit : {21u, 28u, 29u}) {
+        s.w.item_flags(s.a_mat, 1u << bit);
+        uintptr_t reloaded = s.w.cdo(s.controller_bp);
+        s.w.set<uintptr_t>(reloaded + 0x100, s.stock_mat);
+        s.w.set<uintptr_t>(s.cdo_ctrl + 0x100, s.stock_mat);
+        l.tick(1000 + bit * 1000);
+        l.tick(1200 + bit * 1000);
+        expect(s.w.get<uintptr_t>(reloaded + 0x100) != s.a_mat && s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) != s.a_mat,
+               "an asset the collector has condemned (bit " + std::to_string(bit) +
+                   ") is written to neither a new class default nor one the game set back");
+        s.w.item_flags(s.a_mat, 0);
+        l.tick(1400 + bit * 1000);
+        expect(s.w.get<uintptr_t>(s.cdo_ctrl + 0x100) == s.a_mat, "and the writes resume once it is sound again");
+    }
+}
+
 int main()
 {
     writes_and_restore();
@@ -1404,12 +2079,28 @@ int main()
     follow_waits_for_finished_objects();
     follow_restores_with_the_career();
     follow_leaves_live_hard_pointers();
+    follow_pauses_trusts_and_holds_after_a_hitch();
+    follow_never_writes_a_condemned_pointer();
     gate_refuses_other_cars();
     gate_dying_and_counts();
     gate_default_unchanged_and_refusals();
     gate_session_and_failed_write();
     targets_select_the_writes();
     hard_pointers_are_checked();
+    unscanned_holders_get_no_hard_pointer();
+    team_materials_are_redirected();
+    follow_redirects_a_reloaded_data_asset();
+    follow_finds_a_reloaded_class_with_no_target_left();
+    follow_clears_dangling_pointers();
+    follow_sightings_use_a_fingerprint();
+    pointer_checks_are_logged();
+    setup_hooks_serve_car_writes();
+    setup_hooks_keep_the_old_path();
+    setup_loads_a_gone_material_again();
+    setup_leaves_redirected_materials_to_the_map();
+    setup_takes_materials_the_map_does_not();
+    moved_maps_are_not_written();
+    env_turns_parts_off();
     failures_leave_stock();
     class_loaded_on_demand();
     drift_and_gone();
