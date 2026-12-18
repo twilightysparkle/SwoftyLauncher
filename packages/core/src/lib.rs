@@ -263,6 +263,23 @@ pub(crate) fn is_locked_file_error(e: &std::io::Error) -> bool {
     e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(32)
 }
 
+/// Runs a folder move or delete, waiting out a file that is still briefly in
+/// use (see [`is_locked_file_error`]): one a helper held until it exited, or
+/// one an antivirus is still reading right after the launcher wrote it.
+pub(crate) fn waiting_out_locks(mut op: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    const DELAYS_MS: [u64; 5] = [50, 150, 300, 600, 1000];
+    let mut attempt = 0;
+    loop {
+        match op() {
+            Err(e) if is_locked_file_error(&e) && attempt < DELAYS_MS.len() => {
+                std::thread::sleep(std::time::Duration::from_millis(DELAYS_MS[attempt]));
+                attempt += 1;
+            }
+            r => return r,
+        }
+    }
+}
+
 /// Clears a read-only attribute on a file the launcher put in the game
 /// folder, so it can be deleted or replaced: a copy carries the attribute
 /// over from its source, and Windows then refuses both with Access Denied.

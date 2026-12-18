@@ -925,6 +925,26 @@ pub fn is_native(name: &str) -> bool {
     name.starts_with(WIN64)
 }
 
+/// Words of the loader's first log line, in every build of it; no other mod's `version.dll` holds them.
+const LOADER_MARK: &[u8] = b"swofty std native loader";
+
+/// Whether the native file `name` at `path` is the launcher's own, whichever record placed it: a file in the core's
+/// own folder, or a loader that holds [`LOADER_MARK`]. A record lost to a new data folder or a reinstall leaves these
+/// in the game folder, and they are replaced like any copy the launcher placed.
+pub fn is_launchers(name: &str, path: &Path) -> bool {
+    let Some(rel) = name.strip_prefix(WIN64) else {
+        return false;
+    };
+    if rel
+        .strip_prefix(NATIVE_DIR)
+        .is_some_and(|rest| rest.starts_with('/'))
+    {
+        return true;
+    }
+    rel == LOADER
+        && std::fs::read(path).is_ok_and(|bytes| bytes.windows(LOADER_MARK.len()).any(|w| w == LOADER_MARK))
+}
+
 /// The files the launcher places for the native core in the copy's exe folder: the loader, the core and `arm.json`.
 pub fn placed_names() -> [String; 3] {
     [

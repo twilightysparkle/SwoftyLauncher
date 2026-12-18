@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::Store;
 use super::scan::manifest_id;
 use crate::manifest::AddonManifest;
-use crate::{Error, Result};
+use crate::{Error, Result, waiting_out_locks};
 
 /// Where an addon's old copy waits to be deleted, next to the addons.
 pub(super) const OLD_PREFIX: &str = ".old-";
@@ -20,22 +20,6 @@ pub(super) const SCRATCH_PREFIX: &str = ".importing-";
 pub(super) type Rename<'a> = &'a mut dyn FnMut(&Path, &Path) -> std::io::Result<()>;
 
 pub(super) type Delete<'a> = &'a mut dyn FnMut(&Path) -> std::io::Result<()>;
-
-/// Runs a folder move or delete, waiting out a file that is still briefly in
-/// use once its helper has exited.
-pub(super) fn waiting_out_locks(mut op: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
-    const DELAYS_MS: [u64; 5] = [50, 150, 300, 600, 1000];
-    let mut attempt = 0;
-    loop {
-        match op() {
-            Err(e) if crate::is_locked_file_error(&e) && attempt < DELAYS_MS.len() => {
-                std::thread::sleep(std::time::Duration::from_millis(DELAYS_MS[attempt]));
-                attempt += 1;
-            }
-            r => return r,
-        }
-    }
-}
 
 pub(super) fn not_done(what: &str, e: &std::io::Error) -> Error {
     Error::Other(if crate::is_locked_file_error(e) {

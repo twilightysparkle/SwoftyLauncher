@@ -46,6 +46,8 @@ To play the EA app copy, add its folder with **Add another folder…** in the ga
 
 Install the launcher and set the launch option in Desktop Mode. Once that's set, you can use **Play** in the Deck's library to start the modded game in Game Mode too.
 
+Select **Proton Experimental** for F1 25 in Steam → F1 25 → **Properties** → **Compatibility**. On a Steam Deck with Proton 10.0, F1 25 closed a few seconds after its window opened, while Proton built the game's first shaders. Proton Experimental started it with and without mods.
+
 ## If your game files aren't the ones Steam installed
 
 Before a modded session builds anything, the launcher checks the game against Steam's record of the files it installed. If a file was changed outside the launcher, for example by another mod tool or a manual install, F1 25 is not started and a **Your game files have been edited** modal says how many files changed, names the first six, and lists the fix. A DLL other than `steam_api64.dll` that differs from Steam's copy, such as an FSR 4, DLSS or VR runtime drop-in, doesn't stop the launch; a missing one does.

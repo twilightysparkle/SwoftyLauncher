@@ -2902,3 +2902,91 @@ fn the_grand_prix_track_select_takes_tabs_within_the_loader_rules() {
     }
     std::fs::remove_dir_all(&out).ok();
 }
+
+fn rows(n: usize, distinct: bool) -> Pkg {
+    use swofty_formats::pkg::{Arr, Obj, Val};
+    let row = |i: usize| {
+        let v = if distinct { i as u32 } else { 7 };
+        Node::Obj(Obj::new(vec![(Val::str("type"), Node::Val(Val::u32(v)))]))
+    };
+    Pkg {
+        name: *b"rows",
+        root: Node::Obj(Obj::new(vec![(
+            Val::str("Rows"),
+            Node::Arr(Arr::new((0..n).map(row).collect())),
+        )])),
+        vca: Vec::new(),
+        layout: None,
+    }
+}
+
+#[test]
+fn a_menu_edit_that_unshares_a_ui_file_over_the_limit_writes_it_shared_again() {
+    let root = std::env::temp_dir().join(format!("swofty-ui-limit-shared-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let big = rows(400_000, false);
+    let shared = big.to_bytes_shared().unwrap();
+    assert!(big.to_bytes().unwrap().len() > crate::hud::walk::PKG_LIMIT);
+    let src = write(&root, "a.erp", vec![resource(mfd::TEMPLATES, "UIDF", &[&shared])]);
+    let dst = root.join("out/a.erp");
+    let patch: Patch = Box::new(|d: &[u8]| node::edit(d, |_| Ok(())));
+    write_archive(
+        &src,
+        &dst,
+        vec![(mfd::TEMPLATES, 0, patch)],
+        Vec::new(),
+        &ArchiveWriter::new(&Packer::default()),
+    )
+    .unwrap();
+    let out = read_frag(&dst, mfd::TEMPLATES, 0).unwrap();
+    assert!(out.len() <= crate::hud::walk::PKG_LIMIT, "{}", out.len());
+    assert_eq!(out, shared);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_menu_edit_that_leaves_a_ui_file_over_the_limit_even_shared_is_refused() {
+    let root = std::env::temp_dir().join(format!("swofty-ui-limit-refused-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let big = rows(400_000, true);
+    assert!(big.to_bytes_shared().unwrap().len() > crate::hud::walk::PKG_LIMIT);
+    let src = write(&root, "a.erp", vec![resource(mfd::TEMPLATES, "UIDF", &[&ui()])]);
+    let dst = root.join("out/a.erp");
+    let bytes = big.to_bytes().unwrap();
+    let patch: Patch = Box::new(move |_: &[u8]| Ok(bytes));
+    let e = write_archive(
+        &src,
+        &dst,
+        vec![(mfd::TEMPLATES, 0, patch)],
+        Vec::new(),
+        &ArchiveWriter::new(&Packer::default()),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("health warning screen"), "{e}");
+    assert!(e.contains(mfd::TEMPLATES), "{e}");
+    assert!(!dst.exists());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_menu_edit_under_the_limit_is_written_as_it_is() {
+    let root = std::env::temp_dir().join(format!("swofty-ui-limit-under-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let small = rows(1_000, false);
+    let src = write(&root, "a.erp", vec![resource(mfd::TEMPLATES, "UIDF", &[&ui()])]);
+    let dst = root.join("out/a.erp");
+    let bytes = small.to_bytes().unwrap();
+    let want = bytes.clone();
+    let patch: Patch = Box::new(move |_: &[u8]| Ok(bytes));
+    write_archive(
+        &src,
+        &dst,
+        vec![(mfd::TEMPLATES, 0, patch)],
+        Vec::new(),
+        &ArchiveWriter::new(&Packer::default()),
+    )
+    .unwrap();
+    assert_eq!(read_frag(&dst, mfd::TEMPLATES, 0).unwrap(), want);
+    std::fs::remove_dir_all(&root).ok();
+}

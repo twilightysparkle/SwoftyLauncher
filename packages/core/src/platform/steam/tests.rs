@@ -484,3 +484,38 @@ fn detects_wrapper() {
     ));
     assert!(!wrapper_installed("echo %command%"));
 }
+
+#[test]
+fn pick_proton_is_the_named_tool_else_the_newest_valve_proton() {
+    let root = proton_tree("pick");
+    put_proton(&root.join("steamapps/common/Proton 98.0"));
+    put_proton(&root.join("steamapps/common/Proton 99.0"));
+    put_proton(&root.join("compatibilitytools.d/GE-Proton9-20"));
+    let app = STEAM_APP_ID;
+
+    let none = pick_proton(&root, None, app);
+    assert_eq!(none.tool, None);
+    assert_eq!(none.found, Some(root.join("steamapps/common/Proton 99.0")));
+    assert!(!none.as_named());
+
+    mapping(&root, "\"3059520\" { \"name\" \"GE-Proton9-20\" }");
+    let named = pick_proton(&root, None, app);
+    assert_eq!(named.found, Some(root.join("compatibilitytools.d/GE-Proton9-20")));
+    assert!(named.as_named());
+
+    mapping(&root, "\"3059520\" { \"name\" \"proton-stable\" }");
+    let missing = pick_proton(&root, None, app);
+    assert_eq!(missing.tool.as_deref(), Some("proton-stable"));
+    assert_eq!(missing.found, Some(root.join("steamapps/common/Proton 99.0")));
+    assert!(!missing.as_named());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn pick_proton_finds_nothing_without_any_proton() {
+    let root = proton_tree("pick-none");
+    let pick = pick_proton(&root, None, STEAM_APP_ID);
+    assert_eq!(pick.found, None);
+    assert!(!pick.search.searched.is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}

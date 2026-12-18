@@ -810,6 +810,7 @@ fn two_screen_records_get_a_host_scene_each() {
             cap: cap_slots,
             hosts,
             records: 2,
+            tower: 0,
         },
     );
     assert!(out.lines.contains(&board), "{board}");

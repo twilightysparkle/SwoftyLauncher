@@ -54,6 +54,10 @@ impl Shell {
         let mode = self.scaling.mode.unwrap_or_default();
         crate::ui::scale::apply(mode, self.scaling.percent, window, cx);
         self.watch_tours(window, cx);
+        if swofty_core::data::paths::dangling_link(&self.store.root).is_some() {
+            window.focus(&self.root_focus, cx);
+            return;
+        }
         if !self.store.config().needs_onboarding() {
             window.focus(&self.root_focus, cx);
             self.check_ad_consent(window, cx);

@@ -118,6 +118,35 @@ pub fn newest_proton(search: &ProtonSearch) -> Option<PathBuf> {
         .or_else(|| found.first().cloned())
 }
 
+/// The Proton to run an app with: what Steam names for it, with the folders looked in.
+pub struct ProtonPick {
+    /// The compatibility tool Steam names for the app (its own pick, else Steam's default).
+    pub tool: Option<String>,
+    pub search: ProtonSearch,
+    /// The Proton folder to run with: the named tool when found, else the newest one there is.
+    pub found: Option<PathBuf>,
+}
+
+impl ProtonPick {
+    /// True when the Proton in `found` is the one Steam names, not a fallback.
+    pub fn as_named(&self) -> bool {
+        self.tool.is_some() && self.search.found.is_some()
+    }
+}
+
+/// The Proton Steam is set to run the app `app_id` with, else its default, else the newest one it has. `library` is
+/// searched ahead of the rest.
+pub fn pick_proton(steam_root: &Path, library: Option<&Path>, app_id: u32) -> ProtonPick {
+    let tool = compat_tool_for(steam_root, app_id);
+    let search = find_proton(steam_root, library, tool.as_deref().unwrap_or_default());
+    let found = search
+        .found
+        .clone()
+        .filter(|_| tool.is_some())
+        .or_else(|| newest_proton(&search));
+    ProtonPick { tool, search, found }
+}
+
 pub fn find_proton_in(
     steam_root: &Path,
     first: Option<&Path>,

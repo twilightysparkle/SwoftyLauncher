@@ -3200,3 +3200,139 @@ fn the_checked_facts_name_the_tutorial_gate_and_the_first_two_sequences() {
     let bare = Connection::open_in_memory().unwrap();
     assert!(super::shift::tutorial_fact(&bare).is_none());
 }
+
+fn cadillac_db(seats: [(i64, i64); 2], player_team: i64) -> Connection {
+    let c = Connection::open_in_memory().unwrap();
+    stamp(&c, &[("career", super::shift::POWERTRAIN_CAREER.into())]).unwrap();
+    c.execute_batch(
+        "CREATE TABLE Teams (TeamID INTEGER PRIMARY KEY);
+         INSERT INTO Teams VALUES (2), (7), (32);
+         CREATE TABLE Player (TeamID INTEGER);
+         CREATE TABLE Player_State (Day INTEGER, CurrentSeason INTEGER);
+         INSERT INTO Player_State VALUES (46023, 2026);
+         CREATE TABLE Staff_DriverData (StaffID INTEGER PRIMARY KEY);
+         INSERT INTO Staff_DriverData VALUES (5), (8), (13), (17);
+         CREATE TABLE Staff_Contracts (StaffID INTEGER NOT NULL, ContractType INTEGER NOT NULL DEFAULT 0, TeamID INTEGER NOT NULL, PosInTeam INTEGER NOT NULL, StartDay INTEGER NOT NULL DEFAULT 0, EndSeason INTEGER NOT NULL DEFAULT 0, Salary INTEGER NOT NULL DEFAULT 0, StartingBonus INTEGER NOT NULL DEFAULT 0, RaceBonus INTEGER NOT NULL DEFAULT 0, RaceBonusTargetPos INTEGER NOT NULL DEFAULT 1, BreakoutClause REAL NOT NULL DEFAULT 0.5, AffiliateDualRoleClause INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (StaffID, ContractType, TeamID));
+         CREATE TABLE Staff_ContractOffers (StaffID INTEGER, TeamID INTEGER);
+         CREATE TABLE Races_DriverStandings (SeasonID INTEGER, DriverID INTEGER, Points INTEGER, Position INTEGER, LastPointsChange INTEGER, LastPositionChange INTEGER, RaceFormula INTEGER, PRIMARY KEY (SeasonID, DriverID, RaceFormula));
+         CREATE TABLE Races_TeamStandings (SeasonID INTEGER, TeamID INTEGER, Points INTEGER, Position INTEGER, LastPointsChange INTEGER, LastPositionChange INTEGER, RaceFormula INTEGER, PRIMARY KEY (SeasonID, TeamID, RaceFormula));
+         CREATE TABLE Races_TeamPerformance (SeasonID INTEGER, TeamID INTEGER, TrackID INTEGER, Straights REAL, SlowCorners REAL, MediumCorners REAL, FastCorners REAL, PRIMARY KEY (SeasonID, TeamID, TrackID));
+         CREATE TABLE Board_Objectives (TeamID INTEGER, Type INTEGER, StartYear INTEGER, TargetEndYear INTEGER, State INTEGER, EndYear INTEGER);
+         CREATE TABLE Parts_TeamHistory (SeasonID INTEGER, TeamID INTEGER, EngineManufacturer INTEGER, PRIMARY KEY (SeasonID, TeamID));
+         CREATE TABLE Buildings_HQ (BuildingID INTEGER, BuildingType INTEGER, TeamID INTEGER, DegradationValue REAL, BuildingState INTEGER, WorkDone INTEGER, PRIMARY KEY (BuildingType, TeamID));
+         CREATE TABLE Custom_Engine_Allocations (teamId INTEGER, engineId INTEGER);
+         INSERT INTO Races_TeamStandings VALUES (2026, 2, 0, 1, 0, 0, 1), (2026, 7, 0, 2, 0, 0, 1);
+         INSERT INTO Races_TeamPerformance VALUES (2026, 7, 1, 1.0, 1.0, 1.0, 1.0);
+         INSERT INTO Races_DriverStandings VALUES (2026, 5, 0, 1, 0, 0, 1);",
+    )
+    .unwrap();
+    c.execute("INSERT INTO Player VALUES (?1)", [player_team])
+        .unwrap();
+    for (pos, (driver, team)) in seats.into_iter().enumerate() {
+        c.execute(
+            "INSERT INTO Staff_Contracts (StaffID, ContractType, TeamID, PosInTeam) VALUES (?1, 0, ?2, ?3)",
+            rusqlite::params![driver, team, pos as i64 + 1],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO Races_DriverStandings VALUES (2026, ?1, 0, ?2, 0, 0, 1)",
+            rusqlite::params![driver, pos as i64 + 2],
+        )
+        .unwrap();
+    }
+    c
+}
+
+fn cadillac_seats(c: &Connection) -> Vec<(i64, i64)> {
+    c.prepare("SELECT StaffID, PosInTeam FROM Staff_Contracts WHERE TeamID = 32 ORDER BY PosInTeam")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[test]
+fn a_career_started_with_ricciardo_in_a_cadillac_seat_gets_bottas_and_perez_back() {
+    let c = cadillac_db([(13, 32), (8, 32)], 2);
+    assert_eq!(super::shift::repair_cadillac(&c).unwrap(), 1);
+    assert_eq!(cadillac_seats(&c), vec![(8, 1), (17, 2)]);
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Races_DriverStandings WHERE DriverID = 13"
+        ),
+        0
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT Position FROM Races_DriverStandings WHERE DriverID = 8"
+        ),
+        2
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT Position FROM Races_DriverStandings WHERE DriverID = 17"
+        ),
+        3
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Races_DriverStandings WHERE DriverID = 5"
+        ),
+        1
+    );
+    assert_eq!(
+        q(&c, "SELECT count(*) FROM Board_Objectives WHERE TeamID = 32"),
+        1
+    );
+    assert_eq!(
+        q(&c, "SELECT count(*) FROM Parts_TeamHistory WHERE TeamID = 32"),
+        2
+    );
+    assert_eq!(q(&c, "SELECT count(*) FROM Buildings_HQ WHERE TeamID = 32"), 1);
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Custom_Engine_Allocations WHERE teamId = 32"
+        ),
+        1
+    );
+    assert_eq!(super::shift::repair_cadillac(&c).unwrap(), 0);
+    assert_eq!(cadillac_seats(&c), vec![(8, 1), (17, 2)]);
+}
+
+#[test]
+fn the_cadillac_repair_runs_inside_the_save_repair_and_is_reported() {
+    let c = cadillac_db([(13, 32), (8, 32)], 2);
+    let mut skipped = Vec::new();
+    let mut done = Vec::new();
+    super::shift::repair_save_done(&c, &mut skipped, &mut done).unwrap();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert!(done.contains(&super::shift::CADILLAC), "{done:?}");
+}
+
+#[test]
+fn the_cadillac_repair_leaves_a_manager_of_cadillac_and_a_correct_grid_alone() {
+    let managed = cadillac_db([(13, 32), (8, 32)], 32);
+    assert_eq!(super::shift::repair_cadillac(&managed).unwrap(), 0);
+    assert_eq!(cadillac_seats(&managed), vec![(13, 1), (8, 2)]);
+
+    let right = cadillac_db([(8, 32), (17, 32)], 2);
+    assert_eq!(super::shift::repair_cadillac(&right).unwrap(), 0);
+    assert_eq!(cadillac_seats(&right), vec![(8, 1), (17, 2)]);
+    assert_eq!(q(&right, "SELECT count(*) FROM Board_Objectives"), 0);
+
+    let moved = cadillac_db([(8, 32), (13, 2)], 2);
+    assert_eq!(super::shift::repair_cadillac(&moved).unwrap(), 0);
+
+    let bare = Connection::open_in_memory().unwrap();
+    assert_eq!(super::shift::repair_cadillac(&bare).unwrap(), 0);
+
+    let other = cadillac_db([(13, 32), (8, 32)], 2);
+    stamp(&other, &[("career", "stock".into())]).unwrap();
+    assert_eq!(super::shift::repair_cadillac(&other).unwrap(), 0);
+}

@@ -43,6 +43,25 @@ pub(super) fn read_frag(path: &Path, name: &str, index: usize) -> Result<Vec<u8>
         .data()?)
 }
 
+/// A UI package an edit leaves over the game's 8 MiB limit written in the form with identical leaf chunks
+/// once, as the HUD composer and the UI merge write it; an error when it is too big even so.
+fn within_limit(src: &Path, res: &Resource, data: Vec<u8>) -> Result<Vec<u8>> {
+    let limit = crate::hud::walk::PKG_LIMIT;
+    if data.len() <= limit || res.kind() != "UIDF" || !swofty_formats::pkg::is_pkg(&data) {
+        return Ok(data);
+    }
+    let shared = crate::erp::ui_bytes(&swofty_formats::pkg::Pkg::parse(&data)?)?;
+    if shared.len() > limit {
+        let archive = src.file_name().unwrap_or(src.as_os_str()).to_string_lossy();
+        return Err(err(format!(
+            "{archive}: {} is {} bytes with the launcher's menu edits, and the game can address only {limit} bytes of one UI file, so it stays on the health warning screen at start and never reaches the menu; turn off an addon that changes the HUD",
+            res.name,
+            shared.len()
+        )));
+    }
+    Ok(shared)
+}
+
 pub(super) fn write_erp(
     src: &Path,
     dst: &Path,
@@ -93,7 +112,7 @@ pub(super) fn write_archive_copying(
             .fragments
             .get(index)
             .ok_or_else(|| err(format!("{name} has no fragment {index}")))?;
-        let data = f(&frag.data()?)?;
+        let data = within_limit(src, &res, f(&frag.data()?)?)?;
         res.set_fragment_with(packer, index, &data)?;
         res.repair_stats_with(packer)?;
         owned.insert(name.to_owned(), res);

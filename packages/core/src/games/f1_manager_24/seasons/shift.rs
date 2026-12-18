@@ -1273,6 +1273,7 @@ pub const FEEDER: &str = "feeder";
 pub const ENGAGEMENT: &str = "engagement";
 pub const REALIGN: &str = "realign";
 pub const POWERTRAINS: &str = "powertrains";
+pub const CADILLAC: &str = "cadillac";
 
 pub fn repair_save_done(
     conn: &Connection,
@@ -1301,6 +1302,7 @@ pub fn repair_save_facts(
             n
         }),
         (REALIGN, guarded(conn, REALIGN, skipped, realign_testing)?),
+        (CADILLAC, guarded(conn, CADILLAC, skipped, repair_cadillac)?),
         (POWERTRAINS, {
             let mut left = Vec::new();
             let n = guarded(conn, POWERTRAINS, skipped, |c| {
@@ -1429,6 +1431,47 @@ pub fn repair_powertrains_noted(conn: &Connection, left: &mut Vec<String>) -> Re
         ));
     }
     Ok(changed)
+}
+
+const CADILLAC_REPAIR: &str = include_str!("cadillac_repair.sql");
+
+pub fn repair_cadillac(conn: &Connection) -> Result<usize> {
+    for t in [
+        "Staff_Contracts",
+        "Staff_DriverData",
+        "Teams",
+        "Player",
+        "Player_State",
+        "Races_DriverStandings",
+        MARKER,
+    ] {
+        if !exists(conn, "main", t)? {
+            return Ok(0);
+        }
+    }
+    let career: Option<String> = conn
+        .query_row(
+            &format!("SELECT Value FROM main.{MARKER} WHERE Key = 'career'"),
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    if career.as_deref() != Some(POWERTRAIN_CAREER) {
+        return Ok(0);
+    }
+    let wrong = one(
+        conn,
+        "SELECT (SELECT count(*) FROM main.Staff_Contracts WHERE TeamID = 32 AND ContractType = 0 AND PosInTeam IN (1, 2) \
+         AND StaffID NOT IN (8, 17) AND StaffID IN (SELECT StaffID FROM main.Staff_DriverData)) > 0 \
+         AND NOT EXISTS (SELECT 1 FROM main.Staff_Contracts WHERE StaffID = 17 AND ContractType = 0) \
+         AND EXISTS (SELECT 1 FROM main.Teams WHERE TeamID = 32) \
+         AND NOT EXISTS (SELECT 1 FROM main.Player WHERE TeamID = 32)",
+    )?;
+    if wrong == 0 {
+        return Ok(0);
+    }
+    conn.execute_batch(CADILLAC_REPAIR).map_err(sql)?;
+    Ok(1)
 }
 
 pub fn realign_testing(conn: &Connection) -> Result<usize> {

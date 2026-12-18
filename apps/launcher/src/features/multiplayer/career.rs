@@ -10,7 +10,7 @@ use swofty_core::online::multiplayer::types::{
 };
 use swofty_i18n::{tr, trf};
 
-use super::model::{JoinStep, repeats};
+use super::model::{JoinStep, fit_room_name, repeats};
 
 /// How often the saved careers are read again while the page shows.
 pub(super) const CAREERS_EVERY: Duration = Duration::from_secs(30);
@@ -343,10 +343,10 @@ pub(crate) fn outdated_lines() -> [&'static str; 2] {
 /// The name of the room a player's career is played in: theirs, or "Co-op career" while their name isn't
 /// known. Only the two players see it, as the room is private.
 pub(crate) fn coop_room_name(player: Option<&str>) -> String {
-    player.map_or_else(
-        || tr("Co-op career").to_owned(),
-        |name| trf!("{name}'s career", name = name),
-    )
+    let nameless = || tr("Co-op career").to_owned();
+    player.map_or_else(nameless, |name| {
+        fit_room_name(name, |n| trf!("{name}'s career", name = n), nameless)
+    })
 }
 
 /// The other member of `career`: its partner for the player who started it, and the player who started it for

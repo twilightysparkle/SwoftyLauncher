@@ -540,7 +540,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             const unreachable = status === null || status === 0 || status === 404;
             log.core.error("career bridge /pending failed after " + n + " tries (" + (err && err.message) + ") at " + bridgeAddress());
             throw new Error(unreachable
-                ? "the launcher's career bridge did not answer at " + bridgeAddress() + " (" + (status === null ? (err && err.message) : status) + "). Keep Swofty Launcher open, start the game from its Play button and try again; a game started from Steam or Epic directly cannot make a season career"
+                ? "the launcher's career bridge did not answer at " + bridgeAddress() + " (" + (status === null ? (err && err.message) : status) + "). Keep Swofty Launcher open, start the game from its Play button and try again; a game started from Steam or Epic directly cannot make a season career. If you did start it with Play, a VPN or proxy on this PC can keep the game from reaching the launcher, so turn it off and try again"
                 : "the launcher's career bridge refused the new career (" + status + ")");
         });
         return attempt(1);

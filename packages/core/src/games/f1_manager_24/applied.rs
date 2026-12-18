@@ -8,7 +8,8 @@
 //! a temporary name and renames it over the old one, and records what it placed, and where, once it is done. An
 //! apply cut short is settled the next time: every file it named that holds bytes the launcher wrote is kept as the
 //! launcher's, and the rest is the player's. A file is only replaced or taken out while it still holds what the
-//! launcher put there, and nothing outside that folder and those native files is ever touched.
+//! launcher put there, or is one of the launcher's own that a lost record left behind ([`left_by_lost_record`]),
+//! and nothing outside that folder and those native files is ever touched.
 
 use std::path::{Path, PathBuf};
 
@@ -29,6 +30,8 @@ pub const APPLIED_FILE: &str = "applied.json";
 pub const APPLYING_FILE: &str = "applying.json";
 /// The ending of a file being written, before it is renamed to its own name.
 pub const PART: &str = ".swofty-part";
+/// How the name of every pak file Play places in the folder starts ([`super::build`]).
+const PAK_PREFIX: &str = "zzzz_swofty_";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct File {
@@ -104,6 +107,11 @@ impl Applied {
     /// Whether `sha` is a copy of `name` the launcher placed: the one it has now, or one it placed before.
     fn holds(&self, name: &str, sha: &str) -> bool {
         self.sha(name) == Some(sha) || self.past.iter().any(|f| f.name == name && f.sha256 == sha)
+    }
+
+    /// Whether the record names `name` at all, now or in the past.
+    fn knows(&self, name: &str) -> bool {
+        self.files.iter().chain(&self.past).any(|f| f.name == name)
     }
 }
 
@@ -196,8 +204,50 @@ fn prune(game_dir: &Path, name: &str) {
     }
 }
 
+/// Whether `name` is a pak name Play gives the files it places in the folder.
+fn is_launchers_pak(name: &str) -> bool {
+    !name.contains('/') && !name.ends_with(PART) && name.to_ascii_lowercase().starts_with(PAK_PREFIX)
+}
+
+/// Whether the file `name` at `path` is the launcher's own whichever record placed it: a pak with the launcher's
+/// [`PAK_PREFIX`], or one of its native files ([`native::is_launchers`]).
+fn is_launchers(name: &str, path: &Path) -> bool {
+    is_launchers_pak(name) || native::is_launchers(name, path)
+}
+
+/// Whether the file `name` at `path`, holding bytes the record `before` doesn't hold for it, was left by a lost
+/// record (a new data folder or a reinstall): the record doesn't name it at all and it is the launcher's own
+/// ([`is_launchers`]), so Play replaces it like any copy it placed. One the record names was changed since, and is
+/// the player's.
+fn left_by_lost_record(before: Option<&Applied>, name: &str, path: &Path) -> bool {
+    !before.is_some_and(|b| b.knows(name)) && is_launchers(name, path)
+}
+
+/// The paks with the launcher's own names in `mods` that the record `before` doesn't name and `wanted` doesn't
+/// either, as they are on disk: ones a lost record left behind, which still load in every start of the game.
+fn strays(mods: &Path, wanted: &[Wanted], before: &Applied) -> Result<Vec<File>> {
+    let mut names: Vec<String> = std::fs::read_dir(mods)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| is_launchers_pak(n))
+        .filter(|n| !wanted.iter().any(|w| &w.name == n) && !before.knows(n))
+        .collect();
+    names.sort();
+    let mut out = Vec::new();
+    for name in names {
+        if let Some(sha256) = sha256_opt(&mods.join(&name))? {
+            out.push(File { name, sha256 });
+        }
+    }
+    Ok(out)
+}
+
 /// The files of `wanted` that a file the launcher didn't place stands in the way of, for the copy in `game_dir` with
-/// its files in `mods`: one there now that holds other bytes than the launcher's record of it.
+/// its files in `mods`: one there now that holds other bytes than the launcher's record of it, and wasn't left by a
+/// lost record ([`left_by_lost_record`]).
 pub fn foreign(store: &Store, game_dir: &Path, mods: &Path, wanted: &[Wanted]) -> Result<Vec<PathBuf>> {
     let before = Applied::read(store).filter(|a| a.game_dir == game_dir && a.files_dir() == mods);
     let mut out = Vec::new();
@@ -205,6 +255,7 @@ pub fn foreign(store: &Store, game_dir: &Path, mods: &Path, wanted: &[Wanted]) -
         let path = target(game_dir, mods, &w.name);
         if let Some(d) = sha256_opt(&path)?
             && !before.as_ref().is_some_and(|b| b.holds(&w.name, &d))
+            && !left_by_lost_record(before.as_ref(), &w.name, &path)
         {
             out.push(path);
         }
@@ -281,9 +332,10 @@ pub fn settle(store: &Store) -> Vec<String> {
 }
 
 /// Brings the folder `mods` that the copy in `game_dir` loads to `wanted`, made from `inputs`: writes the files
-/// that are new or changed, takes out the ones the launcher placed that aren't wanted any more, and leaves alone the
-/// ones that already hold the wanted bytes. Files the launcher placed for another copy or in another folder come
-/// out of it first. Refuses, before changing anything, to replace a file in `mods` the launcher didn't place. Gives
+/// that are new or changed, takes out the ones the launcher placed that aren't wanted any more (and the paks with
+/// its names a lost record left, [`strays`]), and leaves alone the ones that already hold the wanted bytes. Files the
+/// launcher placed for another copy or in another folder come out of it first. Refuses, before changing anything, to
+/// replace a file in `mods` the launcher didn't place, unless a lost record left it ([`left_by_lost_record`]). Gives
 /// a line for each change.
 pub fn apply(
     store: &Store,
@@ -315,7 +367,7 @@ pub fn apply(
                 name: w.name.clone(),
                 sha256: sha,
             }),
-            Some(d) if !before.holds(&w.name, &d) => {
+            Some(d) if !before.holds(&w.name, &d) && !left_by_lost_record(Some(&before), &w.name, &path) => {
                 return Err(Error::Other(format!(
                     "{} isn't a file the launcher placed; move it out of {} and press Play again",
                     path.display(),
@@ -354,6 +406,7 @@ pub fn apply(
             None => {}
         }
     }
+    take.extend(strays(mods, wanted, &before)?);
     let placed: Vec<&File> = keep.iter().chain(put.iter().map(|(_, f)| f)).collect();
     let files = wanted
         .iter()
@@ -405,20 +458,22 @@ pub fn apply(
     Ok(lines)
 }
 
-/// Takes every file of `applied` that still holds what the launcher put there out of its folder, then the folder
-/// itself once it is empty. Gives the lines, and the files it left because they changed since.
+/// Takes every file of `applied` that still holds what the launcher put there out of its folder, and the paks with
+/// the launcher's names a lost record left there ([`strays`]), then the folder itself once it is empty. Gives the
+/// lines, and the files it left because they changed since.
 fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)> {
     let mods = applied.files_dir();
     if applied.files.iter().any(|f| native::is_native(&f.name)) {
         native::revoke_grant(&applied.game_dir)?;
     }
+    let strays = strays(&mods, &[], applied)?;
     let applying = Applying {
         game_dir: applied.game_dir.clone(),
         dir: mods.clone(),
         put: Vec::new(),
-        take: applied.files.clone(),
+        take: applied.files.iter().chain(&strays).cloned().collect(),
     };
-    if !applied.files.is_empty() {
+    if !applying.take.is_empty() {
         std::fs::create_dir_all(&store.dir).map_err(io_err(&store.dir))?;
         crate::write_json(&applying_path(store), &applying)?;
     }
@@ -442,6 +497,11 @@ fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)
             }
             None => {}
         }
+    }
+    for f in &strays {
+        let path = mods.join(&f.name);
+        std::fs::remove_file(&path).map_err(io_err(&path))?;
+        lines.push(format!("took {} out", path.display()));
     }
     if std::fs::remove_dir(&mods).is_ok() {
         lines.push(format!("removed the empty {}", mods.display()));

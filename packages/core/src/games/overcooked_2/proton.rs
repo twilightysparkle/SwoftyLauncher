@@ -134,17 +134,20 @@ fn runtime_for(dir: &Path, steam_root: &Path, library: Option<&Path>) -> Option<
 
 /// The Proton Steam is set to run the game with, else its default, else the newest one it has.
 fn pick(steam_root: &Path, library: Option<&Path>) -> Result<PathBuf> {
-    let tool = steam::compat_tool_for(steam_root, APP_ID);
-    let search = steam::find_proton(steam_root, library, tool.as_deref().unwrap_or_default());
-    if let Some(found) = search.found.clone().filter(|_| tool.is_some()) {
-        return Ok(found);
-    }
-    steam::newest_proton(&search).ok_or_else(|| {
-        let looked: Vec<String> = search.searched.iter().map(|p| p.display().to_string()).collect();
+    let pick = steam::pick_proton(steam_root, library, APP_ID);
+    pick.found.ok_or_else(|| {
+        let looked: Vec<String> = pick
+            .search
+            .searched
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect();
         Error::Other(format!(
             "no Proton to run the Windows build of Overcooked 2 with{}; install Proton in Steam (search the \
              Library for Proton). Looked in {}",
-            tool.map(|t| format!(" (Steam names {t})")).unwrap_or_default(),
+            pick.tool
+                .map(|t| format!(" (Steam names {t})"))
+                .unwrap_or_default(),
             looked.join(", ")
         ))
     })

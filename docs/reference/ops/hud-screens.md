@@ -167,9 +167,18 @@ record on the screen once, and each host holds the cap and its own record's root
 
 ```text
 board      = (1 + records on the screen) x cap slots + every record's root and editor copy
+             + other addons' copies of the board's scenes
 race tree  = board + about 17,500 slots of the rest of the race HUD
 HUD editor = 3 x board + 816
 ```
+
+Another addon's copy of the standings table and its masks counts with the nodes it holds beyond the
+game's own, and with the cap again for every further instance of the cap in it. Project Halo 0.3.0
+puts its 6,571-slot tower in the cap and instances the cap twice in its table (the stock reference
+and its own `tt_host`), so beside TV Timing Tower 0.26.1's 9,518-slot host the board is 22,660 slots
+and the HUD editor tree about 68,796. The game closed opening HUD customisation with that pair on
+and a tree of 66,895 slots, when the estimate counted the tower once (about 49,083) and gave no
+warning.
 
 SWOFTY 2010, SWOFTY 2011 and TV Timing Tower on the standings make a 14,125-slot board, a race tree
 of about 31,625 slots and a HUD editor tree of about 43,191. A board past the limit stops the build
@@ -183,7 +192,9 @@ the HUD elements do not compose: Tower A, Tower B and Tower C together make the 
 
 A standings board whose HUD editor tree passes the limit while the race tree fits still builds, and
 the race HUD is unchanged. The build gives a warning that names every addon with a record on the
-standings and the ones whose removal alone brings the HUD editor tree inside the limit. Three
+standings and the ones whose removal alone brings the HUD editor tree inside the limit. When other
+addons' copies of the board's scenes add to it, the addons whose archive changes put the standings
+table or its cap there are named too, and listed to turn off when the tree fits without them. Three
 9,510-slot towers make a 28,562-slot board, a race tree of about 46,062 slots and a HUD editor tree
 of about 86,502:
 

@@ -13,8 +13,12 @@
 //! for the stock board and once per record. Each screen record now has a host scene of its own (the
 //! cap with only that record's root and editor copy), so a board holds the bare cap once and each
 //! record's own host once ([`Board`]): its cost grows with the records' sum, not with the records'
-//! count times their sum. Stacks do not add up: a record's root is walked with only its later
-//! siblings waiting, so each record keeps its own.
+//! count times their sum. Another addon's copy of the board's scenes adds its own nodes, and every
+//! further instance of the cap in it holds the whole cap again: Project Halo 0.3.0 instances its
+//! 6,571-slot tower twice in the standings table, and HUD customisation aborted with a tree of 66,895
+//! slots (an `EGO_UI` block of 0x1054f0 bytes) beside TV Timing Tower 0.26.1 when the estimate counted
+//! the tower once. Stacks do not add up: a record's root is walked with only its later siblings
+//! waiting, so each record keeps its own.
 
 use swofty_formats::pkg::Node;
 
@@ -89,12 +93,14 @@ impl Cost {
 
 /// One screen's board: the stock instance of the bare cap (`cap` slots) and one instance of each of
 /// the `records` screen records' own host scenes, `hosts` slots between them (each host holds the cap
-/// and its record's root and editor copy).
+/// and its record's root and editor copy), and the `tower` slots other addons' copies of the board's
+/// scenes add: their nodes beyond the game's copy and the cap again for each further instance of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Board {
     pub cap: usize,
     pub hosts: usize,
     pub records: usize,
+    pub tower: usize,
 }
 
 impl Board {
@@ -103,7 +109,7 @@ impl Board {
     }
 
     pub fn slots(&self) -> usize {
-        self.cap + self.hosts
+        self.cap + self.hosts + self.tower
     }
 
     /// The slots of the tree of the screen that shows the board.
@@ -129,10 +135,15 @@ impl Board {
     /// on the screen.
     pub fn without(&self, slots: usize, here: usize) -> Board {
         Board {
-            cap: self.cap,
             hosts: self.hosts.saturating_sub(slots),
             records: self.records.saturating_sub(here),
+            ..*self
         }
+    }
+
+    /// The board without what other addons' copies of its scenes add.
+    pub fn without_tower(&self) -> Board {
+        Board { tower: 0, ..*self }
     }
 }
 
@@ -162,12 +173,21 @@ pub fn lines(addon: &str, pfx: &str, live: Cost, preview: Cost) -> Vec<String> {
 
 /// The build line for the board of `screen`; the standings line also counts HUD customisation's tree.
 pub fn board_line(screen: &str, b: Board) -> String {
-    let mut line = format!(
-        "screen {screen}: the board holds the bare cap ({} walk slots) and {} record host scene{} ({} walk slots), {} in all; the screen's UI tree about {} of the {SLOT_LIMIT} slots it can index",
-        b.cap,
+    let hosts = format!(
+        "{} record host scene{} ({} walk slots)",
         b.records,
         if b.records == 1 { "" } else { "s" },
-        b.hosts,
+        b.hosts
+    );
+    let held = match b.tower {
+        0 => format!("the bare cap ({} walk slots) and {hosts}", b.cap),
+        t => format!(
+            "the cap ({} walk slots), {hosts} and {t} walk slots of other addons' copies of its scenes",
+            b.cap
+        ),
+    };
+    let mut line = format!(
+        "screen {screen}: the board holds {held}, {} in all; the screen's UI tree about {} of the {SLOT_LIMIT} slots it can index",
         b.slots(),
         b.tree()
     );
@@ -187,6 +207,26 @@ pub struct EditorOver {
     pub addons: Vec<String>,
     pub off: Vec<String>,
     pub board: Board,
+}
+
+impl EditorOver {
+    /// The warning with the addons whose archive changes to the board's scenes put `tower` there:
+    /// each is on the board, and one to turn off when the tree fits without the tower.
+    pub fn with_towers(mut self, towers: &[String]) -> EditorOver {
+        if self.board.tower == 0 {
+            return self;
+        }
+        let fits = !self.board.without_tower().editor_over();
+        for a in towers {
+            if !self.addons.contains(a) {
+                self.addons.push(a.clone());
+            }
+            if fits && !self.off.contains(a) {
+                self.off.push(a.clone());
+            }
+        }
+        self
+    }
 }
 
 #[cfg(test)]
@@ -243,6 +283,7 @@ mod tests {
             cap: CAP,
             hosts: own.iter().map(|o| CAP + o).sum(),
             records: own.len(),
+            tower: 0,
         }
     }
 
@@ -347,6 +388,69 @@ mod tests {
         let five = b.without(CAP + TVTT, 1);
         assert_eq!(five, board(&[TVTT; 5]));
         assert!(!five.over() && five.editor_over());
+    }
+
+    const HALO: usize = 6571;
+    const TVTT_26: usize = 9518;
+
+    /// Project Halo 0.3.0 and TV Timing Tower 0.26.1 on one standings board: Halo's copy of the
+    /// standings table instances its 6,571-slot tower as the cap twice (the stock cap reference and
+    /// its own `tt_host`), and TV Timing Tower's own host takes 9,518. Counted once, the tower left
+    /// HUD customisation at about 49,083 slots and Play gave no warning; the game aborted opening it
+    /// with a tree of 66,895 slots. Counted twice the tree is past the limit, and turning either addon
+    /// off brings it back inside (the abort's `EGO_UI` block was 0x1054f0 bytes).
+    #[test]
+    fn a_tower_its_table_instances_twice_counts_twice() {
+        let once = Board {
+            cap: HALO,
+            hosts: TVTT_26,
+            records: 1,
+            tower: 0,
+        };
+        assert_eq!(once.editor(), 49_083);
+        assert!(!once.editor_over());
+        let b = Board { tower: HALO, ..once };
+        assert_eq!((b.slots(), b.tree(), b.editor()), (22_660, 40_160, 68_796));
+        assert!(!b.over() && b.editor_over());
+        assert_eq!(b.without(TVTT_26, 1).editor(), 40_242);
+        assert_eq!(b.without_tower(), once);
+        let line = board_line("standings", b);
+        assert!(
+            line.contains(
+                "the board holds the cap (6571 walk slots), 1 record host scene (9518 walk slots) and 6571 walk slots of other addons' copies of its scenes, 22660 in all"
+            ),
+            "{line}"
+        );
+        assert!(
+            line.ends_with("; HUD customisation's tree about 68796 (3 boards)"),
+            "{line}"
+        );
+
+        let over = EditorOver {
+            addons: vec!["pablo.tv-timing-tower".into()],
+            off: vec!["pablo.tv-timing-tower".into()],
+            board: b,
+        };
+        let named = over.clone().with_towers(&["nick.f1-2026-halo".into()]);
+        assert_eq!(named.addons, ["pablo.tv-timing-tower", "nick.f1-2026-halo"]);
+        assert_eq!(named.off, ["pablo.tv-timing-tower", "nick.f1-2026-halo"]);
+        let big = EditorOver {
+            board: Board {
+                hosts: 3 * TVTT_26,
+                records: 3,
+                ..b
+            },
+            off: vec![],
+            ..over.clone()
+        };
+        let still = big.with_towers(&["nick.f1-2026-halo".into()]);
+        assert_eq!(still.addons, ["pablo.tv-timing-tower", "nick.f1-2026-halo"]);
+        assert!(still.off.is_empty());
+        let plain = EditorOver {
+            board: once,
+            ..over.clone()
+        };
+        assert_eq!(plain.clone().with_towers(&["nick.f1-2026-halo".into()]), plain);
     }
 
     /// The three roots of the race-start abort as siblings: their stacks of 62, 62 and 129 do not add

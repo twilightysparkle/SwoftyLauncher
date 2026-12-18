@@ -1,11 +1,12 @@
 //! Replacing and deleting an addon or level folder whole. The old folder is renamed aside before anything in it is
 //! deleted, so on Windows, where a folder can't be renamed while a program has a file in it open (the game holding
-//! an addon's assembly), the change fails before anything is lost instead of leaving half a folder.
+//! an addon's assembly), the change fails before anything is lost instead of leaving half a folder. A rename that
+//! meets a file still briefly in use (an antivirus reading the files just copied) is tried again first.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::{Error, Result};
+use crate::{Error, Result, waiting_out_locks};
 
 const ASIDE: &str = ".old-";
 
@@ -21,7 +22,8 @@ fn aside(dir: &Path) -> PathBuf {
 
 fn in_use(what: &str, dir: &Path, e: &std::io::Error) -> Error {
     Error::Other(format!(
-        "could not {what} {}: {e}; if the game is running, close it and try again",
+        "could not {what} {}: {e}; if the game or another Swofty Launcher window is open, close it and try \
+         again; if neither is, your antivirus may still be checking the files, so try again in a minute",
         dir.display()
     ))
 }
@@ -38,12 +40,14 @@ pub fn clear_aside(parent: &Path) {
 /// Puts the folder `staging` at `dest`, replacing the folder there.
 pub fn swap_in(staging: &Path, dest: &Path) -> Result<()> {
     let old = dest.exists().then(|| aside(dest));
-    if let Some(old) = &old {
-        std::fs::rename(dest, old).map_err(|e| in_use("replace", dest, &e))?;
+    if let Some(old) = &old
+        && let Err(e) = waiting_out_locks(|| std::fs::rename(dest, old))
+    {
+        return Err(in_use("replace", dest, &e));
     }
-    if let Err(e) = std::fs::rename(staging, dest) {
+    if let Err(e) = waiting_out_locks(|| std::fs::rename(staging, dest)) {
         if let Some(old) = &old {
-            std::fs::rename(old, dest).ok();
+            waiting_out_locks(|| std::fs::rename(old, dest)).ok();
         }
         return Err(in_use("replace", dest, &e));
     }
@@ -59,7 +63,9 @@ pub fn swap_in(staging: &Path, dest: &Path) -> Result<()> {
 /// Deletes the folder `dir` whole.
 pub fn remove(dir: &Path) -> Result<()> {
     let old = aside(dir);
-    std::fs::rename(dir, &old).map_err(|e| in_use("remove", dir, &e))?;
+    if let Err(e) = waiting_out_locks(|| std::fs::rename(dir, &old)) {
+        return Err(in_use("remove", dir, &e));
+    }
     std::fs::remove_dir_all(&old).ok();
     if let Some(parent) = dir.parent() {
         clear_aside(parent);

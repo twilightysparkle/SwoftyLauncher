@@ -615,12 +615,43 @@ pub(crate) fn leaves_on_exit(state: Option<&SessionState>) -> bool {
     state.is_none_or(|s| s.steps.is_empty())
 }
 
+/// The longest room name the room server accepts, in characters after trimming.
+pub(crate) const ROOM_NAME_MAX: usize = 40;
+
+/// A room name made of the player's name by `make`, kept within [`ROOM_NAME_MAX`]: the player's name is cut short
+/// and ends in "…" when it has to be, and `fallback` stands in when even that doesn't fit or there is no name.
+pub(crate) fn fit_room_name(
+    name: &str,
+    make: impl Fn(&str) -> String,
+    fallback: impl FnOnce() -> String,
+) -> String {
+    let name = name.trim();
+    if name.is_empty() {
+        return fallback();
+    }
+    let fits = |s: &str| s.chars().count() <= ROOM_NAME_MAX;
+    let whole = make(name);
+    if fits(&whole) {
+        return whole;
+    }
+    let kept = name.chars().count().min(ROOM_NAME_MAX);
+    (1..kept)
+        .rev()
+        .map(|n| {
+            let head: String = name.chars().take(n).collect();
+            format!("{}…", head.trim_end())
+        })
+        .map(|short| make(&short))
+        .find(|made| fits(made))
+        .unwrap_or_else(fallback)
+}
+
 /// The name the create form starts with: the player's room, or "Your room" while the player's name isn't known.
 pub(crate) fn default_room_name(player: Option<&str>) -> String {
-    player.map_or_else(
-        || tr("Your room").to_owned(),
-        |name| trf!("{name}'s room", name = name),
-    )
+    let nameless = || tr("Your room").to_owned();
+    player.map_or_else(nameless, |name| {
+        fit_room_name(name, |n| trf!("{name}'s room", name = n), nameless)
+    })
 }
 
 pub(crate) fn exit_notice(host: bool) -> &'static str {

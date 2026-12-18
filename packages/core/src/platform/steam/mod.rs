@@ -23,8 +23,8 @@ pub use library::{
     registered_roots, root_of_game, root_of_game_in, steam_roots,
 };
 pub use proton::{
-    ProtonSearch, compat_tool, compat_tool_for, find_proton, find_proton_in, newest_proton,
-    system_compat_dirs,
+    ProtonPick, ProtonSearch, compat_tool, compat_tool_for, find_proton, find_proton_in, newest_proton,
+    pick_proton, system_compat_dirs,
 };
 pub use saves::{
     SaveSearch, active_user, find_save_dir, save_dir, save_dir_with, search_save, search_save_in,

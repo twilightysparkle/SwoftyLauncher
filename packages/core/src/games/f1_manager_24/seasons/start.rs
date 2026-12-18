@@ -542,6 +542,9 @@ pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: 
             "moved the sponsor engagement start off the first of the month and gave you its engagement lock, so the Continue button on 1 April no longer hangs the game"
         }
         shift::REALIGN => "lined the pre-season testing and sponsor selection up with the calendar",
+        shift::CADILLAC => {
+            "put Bottas and Perez back in the two Cadillac seats and took the other driver out of them and out of the standings"
+        }
         _ => {
             "gave the Alpine and Aston Martin cars the power units the 2026 season expects, so a missing engine, ERS or gearbox no longer blocks the game"
         }

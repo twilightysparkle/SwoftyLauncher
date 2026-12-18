@@ -163,7 +163,9 @@ pub fn find_app(app_id: u32) -> Option<GameInstall> {
         .find_map(|root| find_app_in(&root, app_id))
 }
 
-/// The first library of `steam_root` whose `appmanifest_<app_id>.acf` names an install folder.
+/// The first library of `steam_root` whose `appmanifest_<app_id>.acf` names an install folder. The prefix is the
+/// app's `compatdata` folder in that library, else in the Steam root, else in any other library: Steam keeps some
+/// prefixes away from the game, and a prefix moved on its own is still the game's.
 pub fn find_app_in(steam_root: &Path, app_id: u32) -> Option<GameInstall> {
     libraries(steam_root).into_iter().find_map(|lib| {
         let steamapps = lib.join("steamapps");
@@ -174,13 +176,16 @@ pub fn find_app_in(steam_root: &Path, app_id: u32) -> Option<GameInstall> {
             .get("buildid")
             .and_then(Vdf::str)
             .and_then(|b| b.parse().ok());
-        let compat = steamapps.join("compatdata").join(app_id.to_string());
+        let compatdata = std::iter::once(lib.clone())
+            .chain(libraries(steam_root))
+            .map(|l| l.join("steamapps/compatdata").join(app_id.to_string()))
+            .find(|c| c.is_dir());
         Some(GameInstall {
             steam_root: steam_root.to_path_buf(),
             library: lib.clone(),
             dir,
             build_id,
-            compatdata: compat.is_dir().then_some(compat),
+            compatdata,
         })
     })
 }

@@ -87,9 +87,22 @@ pub(super) fn attempt(
             Some(version)
         }
         Err(e) => {
-            ran.failed.push((part, release.tag_name.clone(), e.to_string()));
+            ran.failed.push((part, release.tag_name.clone(), failure(e)));
             None
         }
+    }
+}
+
+pub(super) const ANTIVIRUS: &str = "Windows Security or another antivirus refused the file as a threat. Add the Swofty \
+     Launcher folder, %LOCALAPPDATA%\\Swofty and the F1 25 folder as exclusions, restore what it quarantined, then update \
+     again";
+
+fn failure(e: Error) -> String {
+    match &e {
+        Error::Io { source, .. } if crate::diagnostics::quarantine::is_virus_error(source) => {
+            format!("{e}. {ANTIVIRUS}")
+        }
+        _ => e.to_string(),
     }
 }
 

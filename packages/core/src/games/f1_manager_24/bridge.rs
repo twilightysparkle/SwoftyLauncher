@@ -251,6 +251,7 @@ impl Options {
 struct Log {
     file: Option<PathBuf>,
     started: Option<Instant>,
+    connected: bool,
     got: bool,
     refused: usize,
 }
@@ -264,6 +265,20 @@ impl Log {
         let line = format!("+{at:.1}s {text}\n");
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
             f.write_all(line.as_bytes()).ok();
+        }
+    }
+
+    fn connection(&mut self) {
+        if !self.connected && self.file.is_some() {
+            self.connected = true;
+            self.line("first connection");
+        }
+    }
+
+    fn refuse(&mut self, what: &str, answer: &Answer) {
+        if self.refused < LOGGED_REFUSALS {
+            self.refused += 1;
+            self.line(&format!("{what} refused {}: {}", answer.status, answer.text()));
         }
     }
 }
@@ -445,6 +460,7 @@ struct Served {
 
 impl Served {
     fn answer(&self, mut stream: TcpStream, log: &Mutex<Log>) {
+        log.lock().unwrap_or_else(PoisonError::into_inner).connection();
         stream.set_nonblocking(false).ok();
         stream.set_read_timeout(Some(READ_TIMEOUT)).ok();
         stream.set_write_timeout(Some(READ_TIMEOUT)).ok();
@@ -454,7 +470,12 @@ impl Served {
                 note(log, &request, &answer);
                 answer
             }
-            Err(answer) => answer,
+            Err(answer) => {
+                log.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .refuse("request", &answer);
+                answer
+            }
         };
         stream.write_all(&answer.bytes()).ok();
         stream.flush().ok();
@@ -479,11 +500,7 @@ fn note(log: &Mutex<Log>, request: &Request, answer: &Answer) {
             log.line(&format!("POST {what} {body}"));
         }
         (_, 200 | 204) => {}
-        (method, status) if log.refused < LOGGED_REFUSALS => {
-            log.refused += 1;
-            log.line(&format!("{method} refused {status}: {}", answer.text()));
-        }
-        _ => {}
+        (method, _) => log.refuse(method, answer),
     }
 }
 
@@ -1047,8 +1064,10 @@ mod tests {
         ));
         assert!(big.starts_with("HTTP/1.1 413"), "{big}");
         let text = std::fs::read_to_string(&log).unwrap();
+        assert!(text.contains("first connection"), "{text}");
         assert!(text.contains("first GET answered"), "{text}");
         assert!(text.contains("POST set"), "{text}");
+        assert!(text.contains("request refused 413"), "{text}");
         assert!(!text.contains(&secret), "{text}");
 
         let port = bridge.port;

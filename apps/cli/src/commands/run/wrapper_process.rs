@@ -182,14 +182,34 @@ pub(crate) fn start_wrapper(
             .arg("run")
             .arg(flag("game", game));
         if let Some(g) = install.as_ref().filter(|_| !cfg!(windows)) {
-            let tool = steam::compat_tool(&g.steam_root)
-                .context("Steam has no Proton build set for F1 25 and no default; pick one in the game's Properties > Compatibility")?;
-            let search = steam::find_proton(&g.steam_root, Some(&g.library), &tool);
-            let proton = search.found.with_context(|| {
-                let looked: Vec<String> = search.searched.iter().map(|p| p.display().to_string()).collect();
+            let pick = steam::pick_proton(&g.steam_root, Some(&g.library), STEAM_APP_ID);
+            let proton = pick.found.clone().with_context(|| {
+                let looked: Vec<String> = pick.search.searched.iter().map(|p| p.display().to_string()).collect();
                 format!(
-                    "could not find the Proton build Steam uses for F1 25 ({tool}); looked in {}",
+                    "no Proton to run F1 25 with{}; install Proton in Steam (search the Library for Proton). Looked in {}",
+                    pick.tool.as_ref().map(|t| format!(" (Steam names {t})")).unwrap_or_default(),
                     looked.join(", ")
+                )
+            })?;
+            if !pick.as_named() {
+                let names = pick.tool.as_deref().map_or_else(
+                    || "no Proton for F1 25".to_owned(),
+                    |t| format!("{t}, which is not installed"),
+                );
+                say(
+                    "info",
+                    &format!("Steam names {names}; running F1 25 with {}", proton.display()),
+                );
+            }
+            let compatdata = g.compatdata.clone().unwrap_or_else(|| {
+                g.library
+                    .join("steamapps/compatdata")
+                    .join(STEAM_APP_ID.to_string())
+            });
+            std::fs::create_dir_all(&compatdata).with_context(|| {
+                format!(
+                    "could not create the Proton prefix folder {}",
+                    compatdata.display()
                 )
             })?;
             let runtime =
@@ -199,7 +219,7 @@ pub(crate) fn start_wrapper(
                 "STEAM_COMPAT_TOOL_PATHS",
                 std::env::join_paths([&proton, runtime])?,
             )
-            .env("STEAM_COMPAT_DATA_PATH", g.compatdata.clone().unwrap_or_default())
+            .env("STEAM_COMPAT_DATA_PATH", &compatdata)
             .env("STEAM_COMPAT_CLIENT_INSTALL_PATH", &g.steam_root)
             .env("STEAM_COMPAT_INSTALL_PATH", game)
             .env("STEAM_COMPAT_LIBRARY_PATHS", g.library.join("steamapps"))

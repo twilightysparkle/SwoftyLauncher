@@ -78,6 +78,41 @@ impl ErpBuild<'_> {
         self.fragment_zero(erp, resource)
     }
 
+    // A UI package an op leaves over the game's 8 MiB limit is written with identical leaf chunks
+    // once, as a merge writes it, and refused when it is too big even so.
+    pub(super) fn fit_ui(&mut self, erp: &str, resource: &str, origin: &str) -> Result<()> {
+        let limit = crate::hud::walk::PKG_LIMIT;
+        let (i, data) = {
+            let target = self.erp(erp)?;
+            let Some(i) = target
+                .position(resource)
+                .map_err(|e| fail(format!("{erp}: {e}")))?
+            else {
+                return Ok(());
+            };
+            let res = target.loaded(i)?;
+            let over = res.kind() == "UIDF" && res.fragments.first().is_some_and(|f| f.size as usize > limit);
+            if !over {
+                return Ok(());
+            }
+            (i, res.fragments[0].data()?)
+        };
+        let Ok(pkg) = Pkg::parse(&data) else {
+            return Ok(());
+        };
+        let bytes = ui_bytes(&pkg).map_err(|e| fail(format!("{erp}: {resource}: {e}")))?;
+        if bytes.len() > limit {
+            return Err(fail(format!(
+                "{erp}: {resource}: {} makes it {} bytes, and the game can address only {limit} bytes of one UI file, so it stays on the health warning screen at start and never reaches the menu",
+                addon_of(origin),
+                bytes.len()
+            )));
+        }
+        let packer = self.packer.clone();
+        let target = self.erp(erp)?;
+        pack::set_fragment(&packer, target.owned(i)?, 0, &bytes).map_err(|e| fail(format!("{erp}: {e}")))
+    }
+
     fn fragment_zero(&mut self, erp: &str, resource: &str) -> Result<Option<Vec<u8>>> {
         let Some(res) = self.current(erp, resource)? else {
             return Ok(None);

@@ -150,10 +150,14 @@ fn epic_manifest_dirs() -> Vec<PathBuf> {
     if !cfg!(windows) || steam::isolated_root().is_some() {
         return Vec::new();
     }
-    std::env::var_os("ProgramData")
-        .map(|p| PathBuf::from(p).join(r"Epic\EpicGamesLauncher\Data\Manifests"))
-        .into_iter()
-        .collect()
+    let mut dirs = Vec::new();
+    if let Some(p) = std::env::var_os("ProgramData") {
+        dirs.push(PathBuf::from(p).join(r"Epic\EpicGamesLauncher\Data\Manifests"));
+    }
+    if let Some(p) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(p).join("com.epicgames.eglv2"));
+    }
+    dirs
 }
 
 /// A game the Epic Games Launcher installed: its folder and the three ids its launch URI names.
@@ -187,10 +191,22 @@ pub fn epic_installs(dirs: &[PathBuf], exe: &str) -> Vec<PathBuf> {
     epic_apps(dirs, exe).into_iter().map(|a| a.dir).collect()
 }
 
-/// The games of the manifests in `dirs` whose launch exe is `exe` and is in the folder, with their ids.
+/// The games of the manifests in `dirs` (classic `*.item` files or EGL v2 `installations.jsonl`) whose launch exe
+/// is `exe` and is in the folder, with their ids.
 pub fn epic_apps(dirs: &[PathBuf], exe: &str) -> Vec<EpicApp> {
     let mut out: Vec<EpicApp> = Vec::new();
+    let mut push_unique = |app: EpicApp| {
+        if !out.iter().any(|o| same_dir(&o.dir, &app.dir)) {
+            out.push(app);
+        }
+    };
     for dir in dirs {
+        if dir.is_file() {
+            for app in eglv2_installations(dir, exe) {
+                push_unique(app);
+            }
+            continue;
+        }
         let mut items: Vec<PathBuf> = std::fs::read_dir(dir)
             .into_iter()
             .flatten()
@@ -200,8 +216,12 @@ pub fn epic_apps(dirs: &[PathBuf], exe: &str) -> Vec<EpicApp> {
             .collect();
         items.sort();
         for app in items.iter().filter_map(|i| epic_item(i, exe)) {
-            if !out.iter().any(|o| same_dir(&o.dir, &app.dir)) {
-                out.push(app);
+            push_unique(app);
+        }
+        let jsonl = dir.join("installations.jsonl");
+        if jsonl.is_file() {
+            for app in eglv2_installations(&jsonl, exe) {
+                push_unique(app);
             }
         }
     }
@@ -220,6 +240,28 @@ pub fn epic_dirs() -> Vec<PathBuf> {
     epic_manifest_dirs()
 }
 
+fn epic_app_if_matches(
+    dir: PathBuf,
+    launch_executable: &str,
+    namespace: String,
+    item: String,
+    app: String,
+    exe: &str,
+) -> Option<EpicApp> {
+    let launch = PathBuf::from(launch_executable.replace('\\', "/"));
+    let named = launch
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case(exe));
+    let launched = named && dir.join(&launch).is_file();
+    (launched || holds_named(&dir, exe)).then_some(EpicApp {
+        dir,
+        namespace,
+        item,
+        app,
+    })
+}
+
 fn epic_item(path: &Path, exe: &str) -> Option<EpicApp> {
     #[derive(Deserialize)]
     #[serde(rename_all = "PascalCase")]
@@ -234,13 +276,78 @@ fn epic_item(path: &Path, exe: &str) -> Option<EpicApp> {
         app_name: String,
     }
     let item: Item = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    let launch = PathBuf::from(item.launch_executable.replace('\\', "/"));
-    let named = launch.file_name()?.to_str()?.eq_ignore_ascii_case(exe);
-    let launched = named && item.install_location.join(&launch).is_file();
-    (launched || holds_named(&item.install_location, exe)).then_some(EpicApp {
-        dir: item.install_location,
-        namespace: item.catalog_namespace,
-        item: item.catalog_item_id,
-        app: item.app_name,
-    })
+    epic_app_if_matches(
+        item.install_location,
+        &item.launch_executable,
+        item.catalog_namespace,
+        item.catalog_item_id,
+        item.app_name,
+        exe,
+    )
+}
+
+fn eglv2_installations(path: &Path, exe: &str) -> Vec<EpicApp> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Entry {
+        #[serde(default)]
+        installation_id: String,
+        #[serde(default)]
+        complete: Option<bool>,
+        #[serde(default)]
+        uninstalled: Option<bool>,
+        #[serde(default)]
+        dir: Option<PathBuf>,
+        #[serde(default)]
+        launch_executable: String,
+        #[serde(default)]
+        namespace: String,
+        #[serde(default)]
+        item_id: String,
+        #[serde(default)]
+        artifact_id: String,
+    }
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let mut latest: Vec<(String, Entry)> = Vec::new();
+    for (idx, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(entry) = serde_json::from_str::<Entry>(line) else {
+            continue;
+        };
+        if entry.dir.is_none() && entry.installation_id.is_empty() {
+            continue;
+        }
+        let key = if entry.installation_id.is_empty() {
+            format!("line:{idx}")
+        } else {
+            entry.installation_id.clone()
+        };
+        if let Some(pos) = latest.iter().position(|(k, _)| k == &key) {
+            latest[pos].1 = entry;
+        } else {
+            latest.push((key, entry));
+        }
+    }
+    latest
+        .into_iter()
+        .filter_map(|(_, entry)| {
+            if entry.complete == Some(false) || entry.uninstalled == Some(true) {
+                return None;
+            }
+            let dir = entry.dir?;
+            epic_app_if_matches(
+                dir,
+                &entry.launch_executable,
+                entry.namespace,
+                entry.item_id,
+                entry.artifact_id,
+                exe,
+            )
+        })
+        .collect()
 }

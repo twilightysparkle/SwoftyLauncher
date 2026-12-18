@@ -158,3 +158,76 @@ fn one_addon_replacing_twice_and_a_build_without_a_baseline_are_not_merged() {
     rig.replace(&mut b, "b.two", "two.pkg");
     assert!(b.take_ui_merges().is_empty());
 }
+
+fn rows(n: usize, distinct: bool) -> Vec<u8> {
+    let row = |i: usize| {
+        let v = if distinct { i as u32 } else { 7 };
+        Node::Obj(Obj::new(vec![(Val::str("type"), Node::Val(Val::u32(v)))]))
+    };
+    Pkg {
+        name: *b"rows",
+        root: Node::Obj(Obj::new(vec![(
+            Val::str("Rows"),
+            Node::Arr(Arr::new((0..n).map(row).collect())),
+        )])),
+        vca: Vec::new(),
+        layout: None,
+    }
+    .to_bytes()
+    .unwrap()
+}
+
+fn replace_whole(build: &mut ErpBuild, src: &Path, origin: &str, file: &str) -> Result<()> {
+    let op = ErpOp::ReplaceResource {
+        erp: "ui/a.erp".into(),
+        resource: TEMPLATE.into(),
+        fragment: 0,
+        source: Source {
+            root: crate::asset::Root::Addon,
+            path: file.into(),
+        },
+    };
+    build.apply_for(&op, origin, &|s: &Source| Ok(src.join(&s.path)))
+}
+
+#[test]
+fn one_addon_ui_file_over_the_limit_is_written_shared_or_refused() {
+    let root = std::env::temp_dir().join(format!("swofty-uimerge-limit-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    std::fs::create_dir_all(root.join("game/ui")).unwrap();
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(
+        root.join("game/ui/a.erp"),
+        typed_erp("UIDF", &[(TEMPLATE, tree(&|_| {}))]),
+    )
+    .unwrap();
+    let (repeated, distinct) = (rows(400_000, false), rows(400_000, true));
+    assert!(repeated.len() > crate::hud::walk::PKG_LIMIT);
+    std::fs::write(root.join("src/repeated.pkg"), &repeated).unwrap();
+    std::fs::write(root.join("src/distinct.pkg"), &distinct).unwrap();
+    let (game, src) = (root.join("game"), root.join("src"));
+    let original = |rel: &str| game.join(rel);
+
+    let mut b = ErpBuild::new(&original).with_baseline(&original);
+    replace_whole(&mut b, &src, "a.one", "repeated.pkg").unwrap();
+    let out = b.fragments("ui/a.erp", TEMPLATE).unwrap().unwrap().remove(0);
+    assert!(out.len() <= crate::hud::walk::PKG_LIMIT, "{}", out.len());
+    assert_eq!(out, Pkg::parse(&repeated).unwrap().to_bytes_shared().unwrap());
+
+    let mut b = ErpBuild::new(&original).with_baseline(&original);
+    let e = replace_whole(&mut b, &src, "a.one", "distinct.pkg")
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("health warning screen"), "{e}");
+    assert!(e.contains("a.one makes it"), "{e}");
+
+    let mut b = ErpBuild::new(&original).with_baseline(&original);
+    let small = tree(&|k| k.push(leaf("from_one")));
+    std::fs::write(root.join("src/small.pkg"), &small).unwrap();
+    replace_whole(&mut b, &src, "a.one", "small.pkg").unwrap();
+    assert_eq!(
+        b.fragments("ui/a.erp", TEMPLATE).unwrap().unwrap().remove(0),
+        small
+    );
+    std::fs::remove_dir_all(&root).ok();
+}

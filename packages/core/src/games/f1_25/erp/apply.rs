@@ -209,6 +209,7 @@ impl ErpBuild<'_> {
             ErpOp::AddMipmaps { .. } | ErpOp::Overlay { .. } | ErpOp::AppendSlices { .. } => None,
         };
         if let Some((erp, name)) = written {
+            self.fit_ui(erp, name, origin)?;
             self.writers
                 .insert((erp.clone(), name.to_owned()), origin.to_owned());
             if !self.origins.iter().any(|o| o == origin) {

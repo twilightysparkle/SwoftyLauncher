@@ -514,9 +514,16 @@ pub fn compose_in_build(
         .collect();
     lines.extend(output.lines.iter().cloned());
     let editor = output.editor.as_ref().map(|e| {
+        let towers = conflict::addons_of(
+            changes
+                .iter()
+                .filter(|ch| [screens::STACKED, screens::CAP].contains(&ch.resource.as_str()))
+                .map(|ch| ch.addon),
+        );
+        let e = e.clone().with_towers(&towers);
         let e = walk::EditorOver {
             off: turn_off(cx, &e.off),
-            ..e.clone()
+            ..e
         };
         editor_text(cx.name, &e)
     });
@@ -795,6 +802,7 @@ mod tests {
                 cap: 8,
                 hosts,
                 records,
+                tower: 0,
             },
         };
         let five = editor(vec![S10, S11, TOWER], vec![S10, S11, TOWER], 29_000, 5);

@@ -11,8 +11,9 @@ use super::model::{
     member_word, refusal, refusal_text, restart_ok_text, room_meta_players, room_tiles, round_trip_ms,
 };
 use super::model::{
-    RoomFocus, StepCard, StepRow, closed_subtitle, default_room_name, fix_lines, game_after_room,
-    leaves_on_exit, lobby_hint, repeats, room_focus, shows_ad, starting, step_title,
+    ROOM_NAME_MAX, RoomFocus, StepCard, StepRow, closed_subtitle, default_room_name, fit_room_name,
+    fix_lines, game_after_room, leaves_on_exit, lobby_hint, repeats, room_focus, shows_ad, starting,
+    step_title,
 };
 use super::state::{Lobby, outro_wait, room_sizes, unasked};
 use swofty_core::online::multiplayer::types::RoomContent;
@@ -476,6 +477,39 @@ fn a_room_offers_every_size_from_two_to_twenty_four_and_starts_at_the_servers_de
 fn the_create_form_names_the_room_after_the_player() {
     assert_eq!(default_room_name(Some("Max")), "Max's room");
     assert_eq!(default_room_name(None), "Your room");
+}
+
+const LONG_NAME: &str = "Taqulius Rontangle Swigglebottom";
+
+#[test]
+fn a_generated_room_name_stays_within_the_servers_limit() {
+    use super::career::coop_room_name;
+    assert_eq!(LONG_NAME.chars().count(), 32);
+    assert_eq!(coop_room_name(Some("Max")), "Max's career");
+    assert_eq!(default_room_name(Some(LONG_NAME)), format!("{LONG_NAME}'s room"));
+    let coop = coop_room_name(Some(LONG_NAME));
+    assert_eq!(coop.chars().count(), ROOM_NAME_MAX);
+    assert!(coop.ends_with("…'s career"), "{coop}");
+    let sixty = "x".repeat(60);
+    assert!(coop_room_name(Some(&sixty)).chars().count() <= ROOM_NAME_MAX);
+    assert!(default_room_name(Some(&sixty)).chars().count() <= ROOM_NAME_MAX);
+    let spaced = format!("  {LONG_NAME}  ");
+    assert!(coop_room_name(Some(&spaced)).chars().count() <= ROOM_NAME_MAX);
+    assert_eq!(default_room_name(Some(&spaced)), format!("{LONG_NAME}'s room"));
+    assert_eq!(coop_room_name(Some("   ")), "Co-op career");
+}
+
+#[test]
+fn a_room_name_that_cannot_fit_any_player_falls_back() {
+    let template = |n: &str| format!("{n}{}", "y".repeat(ROOM_NAME_MAX));
+    assert_eq!(
+        fit_room_name("Max", template, || "Fallback".to_owned()),
+        "Fallback"
+    );
+    let made = fit_room_name("A b", |n| format!("{n}!"), || "Fallback".to_owned());
+    assert_eq!(made, "A b!");
+    let cut = fit_room_name(&"word ".repeat(20), |n| n.to_owned(), || "Fallback".to_owned());
+    assert!(cut.ends_with("word…"), "{cut}");
 }
 
 #[test]

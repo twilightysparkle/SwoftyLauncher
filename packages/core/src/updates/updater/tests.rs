@@ -605,6 +605,37 @@ fn a_failed_launcher_still_updates_a_compatible_importer() {
 }
 
 #[test]
+fn an_antivirus_refusal_says_how_to_let_the_update_through() {
+    let c = catalog(&[("v0.7.0", Some(">=1.3.0"))]);
+    let p = plan(
+        &c,
+        Some(&v("0.7.0")),
+        Some(&launcher_release("v1.3.1")),
+        &v("1.3.0"),
+        None,
+    );
+    let ran = run(
+        &p,
+        &v("1.3.0"),
+        &Log(Mutex::default()),
+        |part, release, _, _| match part {
+            Part::Launcher => Err(Error::Io {
+                path: std::path::PathBuf::from(r"R:\SwoftyLauncher\loader\version.dll"),
+                source: std::io::Error::from_raw_os_error(225),
+            }),
+            Part::Addon => Ok(release.version().unwrap()),
+        },
+    );
+    let error = ran.error().unwrap();
+    assert!(error.contains("version.dll"), "{error}");
+    assert_eq!(
+        error.contains(super::apply::ANTIVIRUS),
+        cfg!(windows),
+        "only Windows reads 225 as an antivirus refusal: {error}"
+    );
+}
+
+#[test]
 fn the_log_says_whether_the_running_copy_can_update_itself() {
     let exe = Ok(std::path::PathBuf::from(r"C:\Swofty\bin\swofty-launcher.exe"));
     let ok = Install {

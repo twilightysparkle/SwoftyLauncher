@@ -181,10 +181,11 @@ The build writes `UIGameface/swofty/registry.json`: the addons that are on, in l
 - **`std`** and **`core`** come from the core's `core.json`. **`game_build`** is the Steam build of the copy, when known.
 - **`addons`** lists every addon that is on, of every kind. The **SWOFTY** menu lists them all. **`entry`** is `null` for an addon with no JavaScript.
 - **`options`** are the player's values from the launcher, else each option's `default`. While the game runs, the core reads every value from **`bridge.options`** once a second and sends each change made in game there. Without a bridge, a change made in game is kept in that view's in-memory `localStorage` under `swofty.f1m.options`, until the game closes.
-- **`bridge`**, while Play serves it, is the launcher's options bridge: an HTTP listener on `127.0.0.1`, on the first free port from 47990 to 47999, under a path with a secret made once per data folder and kept in `bridge.json`. `GET` returns `{ "options": { "<addon>": { "<key>": value } } }` for every addon on and the core. `POST { "addon", "key", "value" }` checks the value against the option, writes it to `addon-data/<id>/options.json` and returns the same. It answers no other host and no web page. `SWOFTY_F1M_BRIDGE_URL` puts another URL in the registry, and Play serves nothing. Each session's folder has a `bridge.log`:
+- **`bridge`**, while Play serves it, is the launcher's options bridge: an HTTP listener on `127.0.0.1`, on the first free port from 47990 to 47999, under a path with a secret made once per data folder and kept in `bridge.json`. `GET` returns `{ "options": { "<addon>": { "<key>": value } } }` for every addon on and the core. `POST { "addon", "key", "value" }` checks the value against the option, writes it to `addon-data/<id>/options.json` and returns the same. It answers no other host and no web page. `SWOFTY_F1M_BRIDGE_URL` puts another URL in the registry, and Play serves nothing. Each session's folder has a `bridge.log`. `first connection` is the first time anything reached the port, and the first 20 refused requests are named, including one that never arrived whole or in time (`request refused 408`). A log with only its first line means nothing on the machine reached the bridge:
 
 ```text [bridge.log]
 +6.1s options bridge on 127.0.0.1:47990
++40.4s first connection
 +40.5s first GET answered
 +102.0s POST set {"addon":"swofty.hello-weekend","key":"corner","value":"bottom-left"}
 ```
