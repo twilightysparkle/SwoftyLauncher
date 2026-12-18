@@ -21,7 +21,7 @@ use super::build::{Built, Placed};
 use crate::{Error, Result, io_err};
 
 /// The capabilities of std-native 1.0, in the order the core lists them.
-pub const CAPABILITIES: [&str; 16] = [
+pub const CAPABILITIES: [&str; 17] = [
     "game",
     "career.live",
     "career.humans",
@@ -38,6 +38,7 @@ pub const CAPABILITIES: [&str; 16] = [
     "sql.guard",
     "track.entry",
     "track.fallback",
+    "career.advance_lock",
 ];
 /// The capability that adds names past the game's stock track ids, which the loader applies before the game starts.
 pub const TRACK_SLOTS: &str = "track.slots";
@@ -67,6 +68,9 @@ pub const TRACK_ENTRY: &str = "track.entry";
 /// The capability that hooks the race sim's two track data getters so a track the maps have no key for answers the
 /// Hungaroring's entry (key 28) instead of the address 8. Armed by Play with [`TRACK_GUARD`].
 pub const TRACK_FALLBACK: &str = "track.fallback";
+/// The capability that writes the player team's engagement lock row, through the game's own writer, when the day body's
+/// CanAdvanceDay refuses the day a sponsor period starts for want of it. Armed by Play with [`TRACK_GUARD`].
+pub const ADVANCE_LOCK: &str = "career.advance_lock";
 /// The capabilities that may arm on an exe that is not a known file but has a known build's image (`SizeOfImage` and PE
 /// timestamp): the ones that only act on a fault at a place whose bytes the core checks, and patch nothing.
 pub const FILE_GUARDS: [&str; 3] = [TRACK_GUARD, HEAP_GUARD, SQL_GUARD];
@@ -423,6 +427,49 @@ const LOADER_LOG: &str = "loader.log";
 /// copy: the core writes `native.log` in the session folder as it starts, the loader writes `loader.log` in the game's
 /// `Saved/Swofty` when the game loads it. None while the session is young or the core wrote its log.
 pub fn not_loaded(game_dir: &Path, session: &Path, ran: i64) -> Option<String> {
+    not_loaded_with(
+        game_dir,
+        session,
+        ran,
+        &crate::platform::run_as_admin::layers_named(super::modules::GAME_EXE),
+    )
+}
+
+/// What the player is told when Windows has a compatibility layer on the game's exe: it loads the system
+/// `version.dll` before the game's own folder is searched, so the native layer never starts. None without one.
+pub fn layers_notice(found: &[crate::platform::run_as_admin::AdminLayer]) -> Option<String> {
+    let mut flags: Vec<String> = Vec::new();
+    for l in found {
+        for f in l.layers.split_whitespace().filter(|f| *f != "~") {
+            let f = f.to_ascii_uppercase();
+            if !flags.contains(&f) {
+                flags.push(f);
+            }
+        }
+    }
+    (!found.is_empty()).then(|| {
+        let admin = flags.iter().any(|f| f == "RUNASADMIN");
+        format!(
+            "Windows compatibility flags are set on F1Manager24.exe ({}): they stop Swofty mods from loading{}. Clear \
+             them on both F1Manager24.exe files, the one in the game folder and the one in F1Manager24\\Binaries\\Win64: \
+             right-click each > Properties > Compatibility, untick everything (and Change settings for all users), then \
+             Play.",
+            flags.join(", "),
+            if admin {
+                ", and run as administrator stops the launcher reaching the game"
+            } else {
+                ""
+            }
+        )
+    })
+}
+
+fn not_loaded_with(
+    game_dir: &Path,
+    session: &Path,
+    ran: i64,
+    layers: &[crate::platform::run_as_admin::AdminLayer],
+) -> Option<String> {
     if ran < NOT_LOADED_AFTER || session.join(NATIVE_LOG).is_file() {
         return None;
     }
@@ -436,6 +483,9 @@ pub fn not_loaded(game_dir: &Path, session: &Path, ran: i64) -> Option<String> {
     let control = smart_app_control_line()
         .map(|l| format!(" {l}"))
         .unwrap_or_default();
+    if let Some(notice) = layers_notice(layers) {
+        return Some(format!("SWOFTY native layer did not load: {notice}{control}"));
+    }
     let system_proxy = std::fs::read_to_string(session.join(super::modules::FILE))
         .is_ok_and(|m| m.contains("version.dll:") && m.contains(super::modules::SYSTEM_PROXY));
     if system_proxy {
@@ -445,9 +495,16 @@ pub fn not_loaded(game_dir: &Path, session: &Path, ran: i64) -> Option<String> {
              modules.log in Send Logs lists what Windows has set."
         ));
     }
+    let guarded = std::fs::read_to_string(session.join(super::modules::FILE))
+        .is_ok_and(|m| m.contains("process not opened (access denied)"));
     let why = match (loader, core, loader_ran) {
         (false, _, _) | (_, false, _) => {
             "a file of it is missing from the game folder after the start, which is what an antivirus quarantine does"
+        }
+        (true, true, false) if guarded => {
+            "the game never started its loader, and Windows refused the launcher access to the game process: the game is \
+             set to run as administrator (F1Manager24.exe > Properties > Compatibility), or security software that \
+             guards programs is the likeliest block on version.dll"
         }
         (true, true, false) => {
             "the game never started its loader: another version.dll in the game's Win64 folder, or an antivirus \
@@ -458,9 +515,71 @@ pub fn not_loaded(game_dir: &Path, session: &Path, ran: i64) -> Option<String> {
         }
     };
     Some(format!(
-        "SWOFTY native layer did not load (antivirus block? another version.dll in Win64?): {why}. Send Logs lists \
-         the game's Win64 folder.{control}"
+        "SWOFTY native layer did not load (a Windows compatibility layer on F1Manager24.exe, an antivirus block or \
+         another version.dll in Win64?): {why}. Send Logs lists the game's Win64 folder.{control}"
     ))
+}
+
+/// How long a session with the options bridge up must have run, in seconds, for an unanswered bridge to mean the core
+/// in the game's UI did not start: its first request comes from the menu, about half a minute in.
+pub const CORE_SILENT_AFTER: i64 = 90;
+
+/// The merged pak's name in the session's applied list.
+const MERGED_PAK: &str = "zzzz_swofty_P.pak";
+
+/// What the notice and the log say when the session's native layer armed the car looks, the options bridge was up and
+/// no request of the in-game core (the Gameface JS) ever reached it in `ran` seconds: the cars are stock because the
+/// core did not run, which is not a crash of the looks. Names the merged pak's hash and the addons on, from
+/// `session.json`, so the logs can tell a pak that was changed after the start from one that was never loaded.
+pub fn core_not_started(session: &Path, ran: i64) -> Option<String> {
+    if ran < CORE_SILENT_AFTER {
+        return None;
+    }
+    let read = |name: &str| std::fs::read_to_string(session.join(name)).ok();
+    let bridge = read(super::play::BRIDGE_LOG)?;
+    if !bridge.contains("options bridge on") || bridge.contains("first GET answered") {
+        return None;
+    }
+    if !read(NATIVE_LOG)?.contains("asks for career.looks") {
+        return None;
+    }
+    let info: serde_json::Value = serde_json::from_str(&read(super::play::SESSION_FILE)?).ok()?;
+    let sha = info["applied"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|f| f["name"] == MERGED_PAK)
+        .and_then(|f| f["sha256"].as_str())
+        .map_or("none", |h| h.get(..12).unwrap_or(h));
+    let addons = info["addons"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!(
+        "Std core did not start: the options bridge was up for {ran} s and the game's UI never asked it for anything, \
+         so the car looks were not applied and the cars are stock. Merged pak {MERGED_PAK} {sha}; addons on: {addons}. \
+         Close the game and every Swofty Launcher window (an older one still open can replace the files), then press Play \
+         again; if it repeats, send the logs."
+    ))
+}
+
+/// [`core_not_started`] for a finished session read back from its folder, as Send Logs does: the session ran from
+/// `started` in `session.json` until the core last wrote `native.log`.
+pub fn core_not_started_in(session: &Path) -> Option<String> {
+    let info: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(session.join(super::play::SESSION_FILE)).ok()?).ok()?;
+    let started = info["started"].as_i64()?;
+    let last = std::fs::metadata(session.join(NATIVE_LOG))
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs() as i64;
+    core_not_started(session, last - started)
 }
 
 /// The core's own line for a pause of the car looks: they were paused because the last session ended within seconds of
@@ -640,6 +759,7 @@ pub fn arm_with(
         (CAREER_GUARD, "swofty.career-guard"),
         (TRACK_ENTRY, "swofty.track-entry"),
         (TRACK_FALLBACK, "swofty.track-fallback"),
+        (ADVANCE_LOCK, "swofty.advance-lock"),
     ];
     let guard_only = !asks.iter().any(|(_, names)| {
         names
@@ -1083,6 +1203,36 @@ mod not_loaded_tests {
     }
 
     #[test]
+    fn a_refused_process_open_in_the_modules_log_points_at_security_software() {
+        let dir = game("guarded");
+        let session = dir.join("session");
+        std::fs::write(win64_dir(&dir).join(LOADER), b"x").unwrap();
+        std::fs::write(native_dir(&dir).join(CORE), b"x").unwrap();
+        std::fs::write(
+            session.join(super::super::modules::FILE),
+            "modules not listed: could not open the game process (error 5)\nrunning exe: process not opened (access denied)\n",
+        )
+        .unwrap();
+        let text = not_loaded(&dir, &session, 300).unwrap();
+        assert!(
+            text.contains("set to run as administrator")
+                && text.contains("security software that guards programs"),
+            "{text}"
+        );
+        std::fs::write(
+            session.join(super::super::modules::FILE),
+            "running exe: D:\\g\\F1Manager24.exe\n",
+        )
+        .unwrap();
+        assert!(
+            !not_loaded(&dir, &session, 300)
+                .unwrap()
+                .contains("security software")
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn a_crash_exit_writes_only_an_armed_look_fault_flag() {
         let saved = std::env::temp_dir().join(format!("swofty-f1m-look-fault-{}", std::process::id()));
         let flag = saved.join("Swofty").join(super::LOOKS_FAULT_FLAG);
@@ -1131,6 +1281,41 @@ mod not_loaded_tests {
     }
 
     #[test]
+    fn a_silent_bridge_in_a_long_session_names_the_pak_and_the_addons() {
+        let dir = game("silent");
+        let session = dir.join("session");
+        std::fs::write(
+            session.join(super::super::play::BRIDGE_LOG),
+            "+1.3s options bridge on 127.0.0.1:47990\n",
+        )
+        .unwrap();
+        std::fs::write(
+            session.join(NATIVE_LOG),
+            "arm.json: career.looks\n  a.b asks for career.looks\n",
+        )
+        .unwrap();
+        std::fs::write(
+            session.join(super::super::play::SESSION_FILE),
+            r#"{"addons":["a.b 1.0","c.d 2.0"],"applied":[{"name":"zzzz_swofty_P.pak","sha256":"2be09d3a85df1234"}]}"#,
+        )
+        .unwrap();
+        assert!(core_not_started(&session, CORE_SILENT_AFTER - 1).is_none());
+        let text = core_not_started(&session, CORE_SILENT_AFTER).unwrap();
+        assert!(text.starts_with("Std core did not start"), "{text}");
+        assert!(
+            text.contains("2be09d3a85df") && text.contains("a.b 1.0, c.d 2.0"),
+            "{text}"
+        );
+        std::fs::write(
+            session.join(super::super::play::BRIDGE_LOG),
+            "+1.3s options bridge on x\n+30.9s first GET answered\n",
+        )
+        .unwrap();
+        assert!(core_not_started(&session, 600).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn a_young_session_or_one_with_a_core_log_is_not_named() {
         let dir = game("young");
         std::fs::write(win64_dir(&dir).join(LOADER), b"x").unwrap();
@@ -1139,6 +1324,38 @@ mod not_loaded_tests {
         assert!(not_loaded(&dir, &dir.join("session"), 300).is_some());
         std::fs::write(dir.join("session").join(NATIVE_LOG), b"x").unwrap();
         assert!(not_loaded(&dir, &dir.join("session"), 300).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_compatibility_layer_on_the_exe_is_named_first() {
+        use crate::platform::run_as_admin::AdminLayer;
+        let dir = game("layers");
+        std::fs::write(win64_dir(&dir).join(LOADER), b"x").unwrap();
+        let layer = AdminLayer {
+            all_users: false,
+            name: "F1Manager24.exe".into(),
+            exe: r"D:\Games\F1Manager24.exe".into(),
+            layers: "~ WIN8RTM".into(),
+        };
+        let text = not_loaded_with(&dir, &dir.join("session"), 300, std::slice::from_ref(&layer)).unwrap();
+        assert!(text.starts_with(
+            "SWOFTY native layer did not load: Windows compatibility flags are set on F1Manager24.exe (WIN8RTM)"
+        ));
+        assert!(text.contains("Properties > Compatibility") && text.contains("Binaries\\Win64"));
+        assert!(!text.contains("antivirus") && !text.contains("run as administrator"));
+        let admin = AdminLayer {
+            layers: "~ WIN8RTM RUNASADMIN".into(),
+            ..layer
+        };
+        let both = layers_notice(&[admin]).unwrap();
+        assert!(
+            both.contains("(WIN8RTM, RUNASADMIN)")
+                && both.contains("run as administrator stops the launcher")
+        );
+        assert!(layers_notice(&[]).is_none());
+        let plain = not_loaded_with(&dir, &dir.join("session"), 300, &[]).unwrap();
+        assert!(plain.contains("compatibility layer on F1Manager24.exe, an antivirus block"));
         std::fs::remove_dir_all(&dir).ok();
     }
 

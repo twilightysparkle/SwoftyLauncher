@@ -73,18 +73,113 @@ pub fn report(paths: &[String], win64: &str, windows: Option<&str>) -> String {
     out
 }
 
+/// The file `watch` writes in the session when the game that started is not the copy the launcher staged into.
+pub const COPY_FILE: &str = "copy.log";
+pub(super) const GAME_EXE: &str = "F1Manager24.exe";
+
+fn running_exe(evidence: &[String]) -> Option<&str> {
+    let path = evidence.iter().find_map(|l| l.strip_prefix("running exe: "))?;
+    (!path.starts_with("not read") && !path.starts_with("process not opened")).then_some(path)
+}
+
+/// Whether `path` is the game's exe: a pid that was reused by another program names that program's exe instead.
+pub fn is_game_exe(path: &str) -> bool {
+    name(path).eq_ignore_ascii_case(GAME_EXE)
+}
+
+fn folder(path: &str) -> &str {
+    path.rsplit_once(['\\', '/']).map_or(path, |(dir, _)| dir)
+}
+
 /// The game's own exe the evidence line `running exe:` names, against the folder the launcher staged `version.dll` in:
 /// a game started from another copy never loads the staged proxy.
 pub fn exe_line(evidence: &[String], win64: &str) -> Option<String> {
-    let path = evidence.iter().find_map(|l| l.strip_prefix("running exe: "))?;
-    if path.starts_with("not read") || path.starts_with("process not opened") {
-        return None;
-    }
+    let path = running_exe(evidence)?;
     Some(if under(path, win64) {
         format!("the running exe is in the folder where version.dll was staged: {path}")
     } else {
         format!("the running exe is NOT in the folder where version.dll was staged ({win64}): {path}")
     })
+}
+
+/// Every F1Manager24.exe in `running`, with the exe path `exe_of` reads for it: a pid whose image is another program
+/// (a reused pid, an overlay) is left out, and one whose path cannot be read is listed with an empty path.
+pub fn game_processes(
+    running: &[super::play::Running],
+    exe_of: &dyn Fn(u32) -> Option<String>,
+) -> Vec<(u32, String)> {
+    running
+        .iter()
+        .filter_map(|r| match exe_of(r.pid) {
+            Some(path) if is_game_exe(&path) => Some((r.pid, path)),
+            Some(_) => None,
+            None => Some((r.pid, String::new())),
+        })
+        .collect()
+}
+
+/// The `F1Manager24.exe` processes and the folder each runs from, one line for `modules.log`.
+pub fn processes_line(procs: &[(u32, String)]) -> String {
+    if procs.is_empty() {
+        return "F1Manager24.exe processes: none seen\n".to_owned();
+    }
+    let each: Vec<String> = procs
+        .iter()
+        .map(|(pid, path)| {
+            if path.is_empty() {
+                format!("pid {pid} (exe not read)")
+            } else {
+                format!("pid {pid} in {}", folder(path))
+            }
+        })
+        .collect();
+    format!("F1Manager24.exe processes: {}\n", each.join("; "))
+}
+
+/// What the player is told when an F1Manager24.exe runs from another folder than the one the launcher staged into
+/// (`win64`); none when every running one is in it, or when none could be read. The stock root exe, in a folder
+/// above `win64` (Steam's bootstrap that starts the nested exe), is the same install, not another copy.
+pub fn copy_notice(procs: &[(u32, String)], win64: &str) -> Option<String> {
+    let elsewhere: Vec<&(u32, String)> = procs
+        .iter()
+        .filter(|(_, p)| !p.is_empty() && !under(p, win64) && !under(win64, folder(p)))
+        .collect();
+    let first = elsewhere.first()?;
+    let also = procs.iter().any(|(_, p)| under(p, win64));
+    Some(format!(
+        "The game that started is in {} (pid {}), but Swofty staged into {win64}{}: launch the game from the folder \
+         Swofty staged into, or set the game folder in the launcher to the first. Until then the addons' native \
+         features do not run in that copy.",
+        folder(&first.1),
+        first.0,
+        if also { " (a copy there also runs)" } else { "" }
+    ))
+}
+
+/// [`copy_notice`] for a finished or running session, from the file `watch` wrote in it.
+pub fn copy_notice_in(session: &Path) -> Option<String> {
+    std::fs::read_to_string(session.join(COPY_FILE))
+        .ok()
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty())
+}
+
+/// The game process to follow instead of `gone`: another game exe of the launcher's copy that started, the newest.
+pub fn replacement(running: &[super::play::Running], gone: u32) -> Option<u32> {
+    let mut inner: Vec<&super::play::Running> = running.iter().filter(|r| r.inner && r.pid != gone).collect();
+    inner.sort_by_key(|r| r.started);
+    inner.last().map(|r| r.pid)
+}
+
+fn exe_path(pid: u32) -> Option<String> {
+    running_exe(&manager_evidence(pid)).map(str::to_owned)
+}
+
+/// Whether the snapshot `text` is of the game: its `running exe:` line, when it has one, names the game's exe.
+fn names_the_game(text: &str) -> bool {
+    text.lines()
+        .find_map(|l| l.strip_prefix("running exe: "))
+        .is_none_or(|p| p.starts_with("not read") || p.starts_with("process not opened") || is_game_exe(p))
 }
 
 /// What the staged proxy and the loader's log look like on disk.
@@ -134,7 +229,9 @@ pub fn watch(win64: &Path, session: &Path, pid: u32, saved: Option<std::path::Pa
     }
     let win64 = win64.to_path_buf();
     let file = session.join(FILE);
+    let copy = session.join(COPY_FILE);
     std::thread::spawn(move || {
+        let mut pid = pid;
         let started = std::time::Instant::now();
         let mut kept = String::new();
         let mut last = String::new();
@@ -144,7 +241,24 @@ pub fn watch(win64: &Path, session: &Path, pid: u32, saved: Option<std::path::Pa
             std::thread::sleep(next.saturating_sub(at));
             at = next;
             let label = format!("{} s after the game started", at.as_secs());
-            match snapshot(&label, &win64, saved.as_deref(), pid) {
+            let mut shot = snapshot(&label, &win64, saved.as_deref(), pid).filter(|t| names_the_game(t));
+            if shot.is_none()
+                && let Some(next) = replacement(&super::play::running(), pid)
+            {
+                kept.push_str(&format!(
+                    "== {label} ==\nthe followed process (pid {pid}) was gone or is not the game; following pid {next}\n"
+                ));
+                pid = next;
+                shot = snapshot(&label, &win64, saved.as_deref(), pid).filter(|t| names_the_game(t));
+            }
+            let procs = game_processes(&super::play::running(), &exe_path);
+            if let Some(notice) = copy_notice(&procs, &win64.to_string_lossy()) {
+                std::fs::write(&copy, notice).ok();
+            }
+            if let Some(text) = shot.as_mut() {
+                text.push_str(&processes_line(&procs));
+            }
+            match shot {
                 Some(text) if at <= SECOND => kept.push_str(&text),
                 Some(text) => last = text,
                 None => {
@@ -211,6 +325,111 @@ mod tests {
         let elsewhere = vec![r"running exe: D:\Other\F1Manager24\Binaries\Win64\F1Manager24.exe".to_owned()];
         assert!(exe_line(&elsewhere, WIN64).unwrap().contains("NOT in the folder"));
         assert!(exe_line(&["running exe: not read (Windows 5)".to_owned()], WIN64).is_none());
+    }
+
+    const STAGED: &str = r"C:\Program Files\Epic Games\F1Manager2024\F1Manager24\Binaries\Win64";
+    const OTHER: &str = r"C:\Users\name\Epic Games\F1Manager2024\F1Manager24\Binaries\Win64";
+
+    fn running(pids: &[u32]) -> Vec<super::super::play::Running> {
+        pids.iter()
+            .map(|&pid| super::super::play::Running {
+                pid,
+                inner: true,
+                started: None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_mixed_process_list_names_every_game_exe_and_warns_only_for_another_folder() {
+        let exe = |pid: u32| match pid {
+            10 => Some(format!(r"{STAGED}\F1Manager24.exe")),
+            11 => Some(format!(r"{OTHER}\F1Manager24.exe")),
+            12 => Some(r"C:\Epic\Overlay\EOSOverlayRenderer-Win64-Shipping.exe".to_owned()),
+            _ => None,
+        };
+        let procs = game_processes(&running(&[10, 11, 12, 13]), &exe);
+        assert_eq!(
+            procs.iter().map(|p| p.0).collect::<Vec<_>>(),
+            vec![10, 11, 13],
+            "the overlay renderer is not a game process"
+        );
+        let line = processes_line(&procs);
+        assert!(
+            line.contains("pid 10 in C:\\Program Files")
+                && line.contains("pid 11 in C:\\Users")
+                && line.contains("pid 13 (exe not read)"),
+            "{line}"
+        );
+        let notice = copy_notice(&procs, STAGED).unwrap();
+        assert!(
+            notice.contains(&format!("The game that started is in {OTHER} (pid 11)"))
+                && notice.contains("(a copy there also runs)"),
+            "{notice}"
+        );
+    }
+
+    #[test]
+    fn a_handoff_stub_in_the_staged_folder_alone_or_unread_paths_give_no_warning() {
+        let one = vec![(10, format!(r"{STAGED}\F1Manager24.exe"))];
+        assert_eq!(copy_notice(&one, STAGED), None);
+        assert_eq!(copy_notice(&[(7, String::new())], STAGED), None);
+        assert_eq!(copy_notice(&[], STAGED), None);
+        assert!(processes_line(&[]).contains("none seen"));
+        let child = vec![
+            (10, format!(r"{STAGED}\F1Manager24.exe")),
+            (11, format!(r"{OTHER}\F1Manager24.exe")),
+        ];
+        assert!(copy_notice(&child, STAGED).unwrap().contains("pid 11"));
+        let only_other = vec![(11, format!(r"{OTHER}\F1Manager24.exe"))];
+        assert!(!copy_notice(&only_other, STAGED).unwrap().contains("also runs"));
+    }
+
+    #[test]
+    fn the_steam_root_exe_above_the_staged_folder_is_the_same_install_not_another_copy() {
+        let root = r"C:\Program Files (x86)\Steam\steamapps\common\F1 Manager 2024";
+        let nested = format!(r"{root}\F1Manager24\Binaries\Win64");
+        let both = vec![
+            (9044, format!(r"{root}\F1Manager24.exe")),
+            (7924, format!(r"{nested}\F1Manager24.exe")),
+        ];
+        assert_eq!(copy_notice(&both, &nested), None);
+        let root_only = vec![(9044, format!(r"{root}\F1Manager24.exe"))];
+        assert_eq!(copy_notice(&root_only, &nested), None);
+        let with_other = vec![
+            (9044, format!(r"{root}\F1Manager24.exe")),
+            (7924, format!(r"{nested}\F1Manager24.exe")),
+            (11, format!(r"{OTHER}\F1Manager24.exe")),
+        ];
+        assert!(copy_notice(&with_other, &nested).unwrap().contains("pid 11"));
+    }
+
+    #[test]
+    fn a_pid_that_another_program_reused_is_not_the_game() {
+        assert!(names_the_game(&format!(
+            "== 60 s ==\nrunning exe: {}\n",
+            p("f1manager24.EXE")
+        )));
+        assert!(!names_the_game(
+            r"running exe: C:\Epic\EOSOverlayRenderer-Win64-Shipping.exe"
+        ));
+        assert!(names_the_game("running exe: not read (Windows error 31)"));
+        assert!(names_the_game("no evidence line"));
+    }
+
+    #[test]
+    fn the_newest_other_game_process_replaces_a_gone_one() {
+        use super::super::play::Running;
+        let at = |s: u64| Some(std::time::UNIX_EPOCH + Duration::from_secs(s));
+        let r = |pid, inner, s| Running {
+            pid,
+            inner,
+            started: at(s),
+        };
+        let list = [r(1, true, 10), r(2, true, 20), r(3, false, 30), r(4, true, 15)];
+        assert_eq!(replacement(&list, 1), Some(2));
+        assert_eq!(replacement(&list, 2), Some(4));
+        assert_eq!(replacement(&[r(1, true, 10)], 1), None);
     }
 
     #[test]

@@ -276,23 +276,24 @@ fn says_what_happened_and_how_to_fix_it() {
         launcher: Some(PathBuf::from(r"C:\Programs\SwoftyLauncher")),
         cause: None,
     };
+    assert_eq!(r.title(), "Required mod files are missing");
     assert_eq!(
         r.text(),
-        "F1 25 was not started: an antivirus most likely deleted or quarantined version.dll and \
-             swofty_core.dll. To fix it, restore them in Windows Security > Virus & threat protection > \
-             Protection history, add exclusions for the game folder (C:\\Steam\\steamapps\\common\\F1 25) \
-             and the launcher folder (C:\\Programs\\SwoftyLauncher), then press Play again."
+        "F1 25 did not start because it needs version.dll and swofty_core.dll, which could not be found. \
+         Check Windows Security > Protection history, or the history in your antivirus. If there is a matching \
+         alert, leave the file blocked and use Send logs in Swofty Launcher. Share the detection name and filename \
+         in the support Discord."
     );
     r.stage = Stage::InGame;
     r.files = vec!["version.dll".into()];
     r.removed = true;
-    assert!(r.text().starts_with(
-        "F1 25 is running without mods: version.dll was removed from the game folder. An antivirus \
-             most likely deleted or quarantined it. To fix it, close F1 25, restore it in"
-    ));
+    assert!(
+        r.text()
+            .starts_with("F1 25 is running without mods. version.dll is missing from the game folder.")
+    );
     r.removed = false;
     assert!(r.text().starts_with(
-        "F1 25 is running without mods. An antivirus most likely blocked version.dll. To fix it"
+        "F1 25 is running without mods. The Launcher could not confirm that version.dll loaded."
     ));
     assert_eq!(r.title(), "Mods did not load");
 }
@@ -310,9 +311,8 @@ fn names_what_kept_the_loader_out_when_the_session_found_it() {
     };
     let fallback = r.text();
     assert!(fallback.starts_with(
-            "F1 25 is running without mods. An antivirus most likely blocked version.dll. To fix it, close F1 25, \
-             restore it in Windows Security"
-        ));
+        "F1 25 is running without mods. The Launcher could not confirm that version.dll loaded."
+    ));
     let text = |r: &mut Report, cause: Cause| {
         r.cause = Some(Box::new(cause));
         r.text()
@@ -346,10 +346,10 @@ fn names_what_kept_the_loader_out_when_the_session_found_it() {
     );
     assert_eq!(
         text(&mut r, Cause::Defender),
-        "F1 25 is running without mods: Microsoft Defender blocked version.dll. To fix it, close F1 25, \
-             restore it in Windows Security > Virus & threat protection > Protection history, add exclusions for \
-             the game folder (E:\\SteamLibrary\\steamapps\\common\\F1 25) and the launcher folder \
-             (C:\\Programs\\SwoftyLauncher), then launch again."
+        "F1 25 is running without mods: Microsoft Defender blocked version.dll. \
+         Check Windows Security > Protection history, or the history in your antivirus. If there is a matching \
+         alert, leave the file blocked and use Send logs in Swofty Launcher. Share the detection name and filename \
+         in the support Discord."
     );
     let known = text(&mut r, Cause::KnownDll);
     assert!(
@@ -503,7 +503,7 @@ fn names_what_kept_the_loader_out_when_the_session_found_it() {
     r.removed = true;
     assert!(
         r.text()
-            .starts_with("F1 25 is running without mods: version.dll was removed")
+            .starts_with("F1 25 is running without mods. version.dll is missing from the game folder.")
     );
     r.cause = None;
     r.removed = false;

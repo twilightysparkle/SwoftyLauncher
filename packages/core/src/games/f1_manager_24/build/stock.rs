@@ -336,6 +336,7 @@ impl Stock for Paks {
 pub struct Layered<'a> {
     base: &'a dyn Stock,
     mods: Vec<Container>,
+    ignored: Vec<u64>,
     used: Mutex<Vec<String>>,
 }
 
@@ -349,11 +350,27 @@ impl<'a> Layered<'a> {
                 .iter()
                 .filter_map(|u| Container::open(u, Some(&key)).ok())
                 .collect(),
+            ignored: Vec::new(),
             used: Mutex::default(),
         }
     }
 
+    /// The same without the packages `drop` names (cooked file paths): the addons' containers never answer for
+    /// them, since Play leaves them out of those containers (a track pack's whole-asset copies of the shared track
+    /// data).
+    pub fn without(mut self, drop: &[String]) -> Self {
+        self.ignored = drop
+            .iter()
+            .filter_map(|p| iostore::package_name(p))
+            .map(|n| iostore::package_id(&n))
+            .collect();
+        self
+    }
+
     fn holding(&self, rel: &str) -> Option<&Container> {
+        if iostore::package_name(rel).is_some_and(|n| self.ignored.contains(&iostore::package_id(&n))) {
+            return None;
+        }
         self.mods.iter().rev().find(|c| c.file(rel).is_some())
     }
 

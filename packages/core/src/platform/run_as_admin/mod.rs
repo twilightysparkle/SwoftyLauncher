@@ -18,8 +18,8 @@ mod unelevated;
 mod write_access;
 
 pub use compat::{
-    AdminLayer, admin_layers, elevation_blocker, explain, has_layers, has_run_as_admin, layers,
-    session_admin_layers, starter_layers, starter_layers_in,
+    AdminLayer, admin_layers, elevation_blocker, explain, has_layers, has_run_as_admin, layers, layers_named,
+    named_in, session_admin_layers, starter_layers, starter_layers_in,
 };
 pub use ea::{
     EA_APP_EXES, ELEVATION_REQUIRED, Elevation, RunAsAdmin, STUB_ELEVATION, ea_blocker, ea_blocker_in,

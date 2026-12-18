@@ -11,6 +11,7 @@ use swofty_formats::unreal::iostore::Container;
 use swofty_formats::unreal::pak::PakReader;
 
 use super::build::paks::EXTENSIONS;
+use super::track_pack;
 use crate::games::NotReady;
 use crate::games::store::valid_id;
 use crate::manifest::MANIFEST_FILE;
@@ -63,6 +64,8 @@ impl Set {
 pub struct SetInfo {
     /// The game files it replaces or adds, from the container's directory index and the pak's index.
     pub files: Vec<String>,
+    /// The part of `files` that came from the `.pak`, not the container.
+    pub pak_files: Vec<String>,
     pub iostore: bool,
     pub container_id: Option<u64>,
     /// It has no `.pak` beside its container, which the engine mounts it through, so an empty one is made.
@@ -236,7 +239,8 @@ pub fn inspect(set: &Set) -> std::result::Result<SetInfo, String> {
                     "{what} holds Unreal packages in a plain pak, which F1 Manager 2024 loads from IoStore containers only; the game likely ignores them"
                 ));
             }
-            info.files.extend(reader.entries().iter().map(|e| e.path.clone()));
+            info.pak_files = reader.entries().iter().map(|e| e.path.clone()).collect();
+            info.files.extend(info.pak_files.iter().cloned());
         }
         None => info.stub = true,
     }
@@ -296,7 +300,22 @@ fn script_mod(others: &[String]) -> bool {
     })
 }
 
-fn collect(dir: &Path, depth: usize, files: &mut Vec<PathBuf>, others: &mut Vec<String>) {
+/// Whether the file is a readme a pack's maker wrote for the player.
+fn is_readme(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    name.starts_with("readme") && (name.ends_with(".txt") || name.ends_with(".md"))
+}
+
+fn collect(
+    dir: &Path,
+    depth: usize,
+    files: &mut Vec<PathBuf>,
+    others: &mut Vec<String>,
+    texts: &mut Vec<PathBuf>,
+) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -308,11 +327,14 @@ fn collect(dir: &Path, depth: usize, files: &mut Vec<PathBuf>, others: &mut Vec<
         }
         if path.is_dir() {
             if depth < DEPTH {
-                collect(&path, depth + 1, files, others);
+                collect(&path, depth + 1, files, others, texts);
             }
         } else if is_loose(&path) {
             files.push(path);
         } else {
+            if is_readme(&path) {
+                texts.push(path.clone());
+            }
             others.push(
                 path.file_name()
                     .map(|n| n.to_string_lossy().into_owned())
@@ -323,12 +345,13 @@ fn collect(dir: &Path, depth: usize, files: &mut Vec<PathBuf>, others: &mut Vec<
 }
 
 /// The files of the sets `source` names: a loose file brings the files of its set beside it.
-fn gather(sources: &[PathBuf]) -> (Vec<PathBuf>, Vec<String>) {
+fn gather(sources: &[PathBuf]) -> (Vec<PathBuf>, Vec<String>, Vec<PathBuf>) {
     let mut files: Vec<PathBuf> = Vec::new();
     let mut others = Vec::new();
+    let mut texts = Vec::new();
     for source in sources {
         if source.is_dir() {
-            collect(source, 0, &mut files, &mut others);
+            collect(source, 0, &mut files, &mut others, &mut texts);
             continue;
         }
         let (Some(dir), true) = (source.parent(), is_loose(source)) else {
@@ -347,7 +370,7 @@ fn gather(sources: &[PathBuf]) -> (Vec<PathBuf>, Vec<String>) {
     }
     files.sort();
     files.dedup();
-    (files, others)
+    (files, others, texts)
 }
 
 /// `!Red Bull 2027 Concept by Proto_P` as the Library names it: `Red Bull 2027 Concept by Proto`.
@@ -406,6 +429,19 @@ struct Report {
     sets: Vec<ReportSet>,
     #[serde(default)]
     warnings: Vec<String>,
+    /// Game files of the sets that Play leaves out of them: the shared data assets a track pack replaced whole.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    drop: Vec<String>,
+    /// The tracks the sets bring, with the ids they were given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tracks: Vec<ReportTrack>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ReportTrack {
+    name: String,
+    id: u32,
+    level: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -417,12 +453,21 @@ struct ReportSet {
     container: Option<String>,
 }
 
+/// What turns an imported addon into a track addon.
+struct Circuits {
+    entries: Vec<track_pack::Entry>,
+    drop: Vec<String>,
+    /// The files the pack's UI pak holds for the pictures, by their path in the pak, with the pak they are in.
+    art: Vec<(PathBuf, String, String)>,
+}
+
 fn write_addon(
     dir: &Path,
     id: &str,
     label: &str,
     sets: Vec<(Set, SetInfo)>,
     mut warnings: Vec<String>,
+    circuits: Option<Circuits>,
 ) -> Result<()> {
     let paks = dir.join("paks");
     std::fs::create_dir_all(&paks).map_err(io_err(&paks))?;
@@ -457,7 +502,7 @@ fn write_addon(
         });
     }
     let files: usize = report.iter().map(|s| s.files).sum();
-    let manifest = serde_json::json!({
+    let mut manifest = serde_json::json!({
         "schema_version": 1,
         "id": id,
         "name": display_name(label),
@@ -470,6 +515,33 @@ fn write_addon(
         "kind": ["pak"],
         "compat": { "game": "f1_manager_24" },
     });
+    let mut drop = Vec::new();
+    let mut tracks = Vec::new();
+    if let Some(circuits) = circuits {
+        track_pack::write(dir, &circuits.entries, &circuits.art)?;
+        manifest["kind"] = serde_json::json!(["track"]);
+        manifest["category"] = serde_json::json!("tracks");
+        manifest["native"] = serde_json::json!(["track.slots"]);
+        manifest["compat"] = serde_json::json!({ "game": "f1_manager_24", "std": "^1" });
+        let names: Vec<&str> = circuits.entries.iter().map(|e| e.name.as_str()).collect();
+        manifest["name"] = serde_json::json!(names.join(", "));
+        manifest["description"] = serde_json::json!(format!(
+            "Imported track pack ({}): {} set(s), {files} game file(s). Each circuit has a track id of its own, \
+             not the one its maker used; put it in a career with the DB Editor's Calendar.",
+            names.join(", "),
+            report.len()
+        ));
+        drop = circuits.drop;
+        tracks = circuits
+            .entries
+            .iter()
+            .map(|e| ReportTrack {
+                name: e.name.clone(),
+                id: e.id,
+                level: e.level.package.clone(),
+            })
+            .collect();
+    }
     let path = dir.join(MANIFEST_FILE);
     std::fs::write(
         &path,
@@ -480,6 +552,8 @@ fn write_addon(
         source: label.to_owned(),
         sets: report,
         warnings,
+        drop,
+        tracks,
     };
     crate::write_json(&dir.join(REPORT_FILE), &note)
 }
@@ -521,11 +595,218 @@ fn groups_of(sets: Vec<Set>, label: Option<&str>) -> Vec<(String, String, Vec<Se
         .collect()
 }
 
+/// The ids the tracks of this import are given.
+struct Ids {
+    store: Option<PathBuf>,
+    ledger: track_pack::Ledger,
+    used: BTreeMap<u32, String>,
+    taken: std::collections::BTreeSet<u32>,
+}
+
+impl Ids {
+    fn new(store: Option<&Path>) -> Self {
+        Self {
+            store: store.map(Path::to_path_buf),
+            ledger: store.map(track_pack::Ledger::load).unwrap_or_default(),
+            used: store.map_or_else(BTreeMap::new, |s| {
+                track_pack::used_ids(&s.join(crate::games::store::ADDONS_DIR))
+            }),
+            taken: Default::default(),
+        }
+    }
+
+    fn give(&mut self, identity: &str, addon: &str) -> Result<u32> {
+        let id = track_pack::allocate(&mut self.ledger, identity, addon, &self.used, &self.taken)?;
+        self.taken.insert(id);
+        Ok(id)
+    }
+
+    fn save(&self) -> Result<()> {
+        match &self.store {
+            Some(store) => {
+                std::fs::create_dir_all(store).map_err(io_err(store))?;
+                self.ledger.save(store)
+            }
+            None => Ok(()),
+        }
+    }
+}
+
+/// The files a set's container holds, not its pak.
+fn container_files(info: &SetInfo) -> &[String] {
+    &info.files[..info.files.len() - info.pak_files.len()]
+}
+
+/// Whether the sets hold nothing but the game's shared track data, which a track pack replaces whole and the build
+/// writes by itself: a hub, which is of no use alone.
+fn hub_only(sets: &[(Set, SetInfo)]) -> bool {
+    sets.iter().all(|(set, info)| {
+        set.utoc.is_some()
+            && !container_files(info).is_empty()
+            && container_files(info).iter().all(|f| track_pack::is_shared(f))
+    })
+}
+
+fn game_file(path: &str) -> String {
+    format!(
+        "F1Manager24/Content/{}",
+        track_pack::content_path(path).unwrap_or(path)
+    )
+}
+
+/// Makes `good`, the usable sets of one pack, a track addon when they hold a circuit's level: each circuit gets an id
+/// of its own, the sets keep their order by the numbers in their names, and what the build writes for every track or
+/// the pack needs a loader for is left out. `None` when they hold no circuit, or one that takes a stock track's place
+/// (which stays a pak addon, with a note).
+fn circuits(
+    good: &mut Vec<(Set, SetInfo)>,
+    texts: &[PathBuf],
+    ids: &mut Ids,
+    notes: &mut Vec<String>,
+) -> Result<Option<(Circuits, String)>> {
+    let all: Vec<String> = good
+        .iter()
+        .flat_map(|(_, i)| container_files(i).to_vec())
+        .collect();
+    let levels = track_pack::persistent_levels(&all);
+    if levels.is_empty() {
+        return Ok(None);
+    }
+    if let Some((level, key)) = levels
+        .iter()
+        .find_map(|l| track_pack::stock_folder(&l.folder).map(|k| (l, k)))
+    {
+        notes.push(format!(
+            "{} is the game's own {key} level: this pack takes that track's place for every career, so it is imported as \
+             it is and not as a track of its own id (it would have to be moved to a folder of its own first)",
+            level.package
+        ));
+        return Ok(None);
+    }
+    let addon = format!("{}track-{}", ID_PREFIX, track_pack::key_for(&levels[0].folder));
+    let mut drop = std::collections::BTreeSet::new();
+    let mut kept = Vec::new();
+    let mut pictures: Option<(String, BTreeMap<&'static str, String>, PathBuf)> = None;
+    for (set, mut info) in good.drain(..) {
+        if let (Some(pak), Some(found)) = (&set.pak, track_pack::minimap_files(&info.pak_files))
+            && pictures.as_ref().is_none_or(|p| found.1.len() > p.1.len())
+        {
+            pictures = Some((found.0, found.1, pak.clone()));
+        }
+        let held = container_files(&info).to_vec();
+        if set.utoc.is_none() {
+            notes.push(format!(
+                "{}.pak is a plain pak of UI files, loader text and config for the pack's own track ids: left out, its minimap pictures are kept",
+                set.stem
+            ));
+            continue;
+        }
+        if held.iter().all(|f| track_pack::is_shared(f)) {
+            notes.push(format!(
+                "{} holds only the game's shared track data, which the build writes by itself: left out",
+                set.stem
+            ));
+            continue;
+        }
+        drop.extend(
+            held.iter()
+                .filter(|f| track_pack::is_shared(f))
+                .map(|f| game_file(f)),
+        );
+        if info
+            .pak_files
+            .iter()
+            .any(|f| !f.to_ascii_lowercase().contains("/img/minimap/"))
+        {
+            notes.push(format!(
+                "{}.pak's UI scripts, config and text are left out: a track of its own id has its names and pictures from the track record",
+                set.stem
+            ));
+        }
+        info.stub = true;
+        kept.push((set, info));
+    }
+    kept.sort_by_key(|(set, _)| {
+        (
+            track_pack::priority(&set.stem).unwrap_or(0),
+            set.stem.to_ascii_lowercase(),
+        )
+    });
+    for (n, (set, _)) in kept.iter_mut().enumerate() {
+        set.stem = format!("{:03}_{}", n + 1, set.stem);
+    }
+    *good = kept;
+    let text: String = texts
+        .iter()
+        .filter_map(|t| std::fs::read(t).ok())
+        .map(|b| String::from_utf8_lossy(&b[..b.len().min(1 << 16)]).into_owned())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let facts = match levels.len() {
+        1 => track_pack::readme_facts(&text),
+        _ => track_pack::Facts::default(),
+    };
+    let single = levels.len() == 1;
+    let mut entries = Vec::new();
+    let mut art = Vec::new();
+    for level in levels {
+        let id = ids.give(&track_pack::identity(&level.package), &addon)?;
+        let name = track_pack::track_name(&level.folder);
+        let mut minimaps = BTreeMap::new();
+        if let Some((from, files, pak)) = &pictures
+            && (single || from.eq_ignore_ascii_case(&level.folder.replace(['_', ' '], "")))
+        {
+            for (field, entry) in files {
+                let dest = format!("art/minimap-{}.svg", field.replace('_', "-"));
+                minimaps.insert(*field, dest.clone());
+                art.push((pak.clone(), entry.clone(), dest));
+            }
+        }
+        entries.push(track_pack::Entry {
+            level,
+            id,
+            name,
+            facts: facts.clone(),
+            minimaps,
+        });
+    }
+    ids.save()?;
+    Ok(Some((
+        Circuits {
+            entries,
+            drop: drop.into_iter().collect(),
+            art,
+        },
+        addon,
+    )))
+}
+
 /// Makes the addon folders for the sets `sources` hold, in `scratch`: one addon for the folder or archive `label`
 /// names, else one for each set of loose files. Sets that can't be used are left out with a note; when none can,
-/// the error says why of each. A mod that is only scripts is refused as one.
+/// the error says why of each. A mod that is only scripts is refused as one. Without the data folder's game folder
+/// a circuit is given an id only against the other circuits of this import: see [`adopt_in`].
 pub fn adopt(sources: &[PathBuf], label: Option<&str>, scratch: &Path) -> Result<Vec<PathBuf>> {
-    let (files, others) = gather(sources);
+    adopt_with(None, sources, label, scratch)
+}
+
+/// [`adopt`] with the game's folder in the data folder `store`, whose installed addons and ledger of imported
+/// tracks decide the ids a circuit may have.
+pub fn adopt_in(
+    store: &Path,
+    sources: &[PathBuf],
+    label: Option<&str>,
+    scratch: &Path,
+) -> Result<Vec<PathBuf>> {
+    adopt_with(Some(store), sources, label, scratch)
+}
+
+fn adopt_with(
+    store: Option<&Path>,
+    sources: &[PathBuf],
+    label: Option<&str>,
+    scratch: &Path,
+) -> Result<Vec<PathBuf>> {
+    let (files, others, texts) = gather(sources);
     let sets = sets_in(&files);
     if sets.is_empty() {
         return match script_mod(&others) {
@@ -537,6 +818,7 @@ pub fn adopt(sources: &[PathBuf], label: Option<&str>, scratch: &Path) -> Result
         };
     }
     let groups = groups_of(sets, label);
+    let mut ids = Ids::new(store);
     let mut out: Vec<PathBuf> = Vec::new();
     let mut taken: Vec<String> = Vec::new();
     let mut refused: Vec<String> = Vec::new();
@@ -555,13 +837,26 @@ pub fn adopt(sources: &[PathBuf], label: Option<&str>, scratch: &Path) -> Result
         if good.is_empty() {
             continue;
         }
+        if hub_only(&good) {
+            refused.push(format!(
+                "{label} holds only the game's shared track data (a hub that gives a pack's tracks their ids), which can't be used alone"
+            ));
+            continue;
+        }
         if !others.is_empty() && script_mod(&others) {
             notes.push(
                 "script files that came with it (UE4SS, Lua) were left out; only the pak sets are imported"
                     .into(),
             );
         }
-        let mut id = id_for(&from);
+        let circuits = circuits(&mut good, &texts, &mut ids, &mut notes)?;
+        let (circuits, mut id) = match circuits {
+            Some((c, id)) => (Some(c), id),
+            None => (None, id_for(&from)),
+        };
+        if good.is_empty() {
+            continue;
+        }
         let base = id.clone();
         let mut n = 1;
         while taken.contains(&id) {
@@ -573,13 +868,21 @@ pub fn adopt(sources: &[PathBuf], label: Option<&str>, scratch: &Path) -> Result
         }
         taken.push(id.clone());
         let dir = scratch.join(&id);
-        write_addon(&dir, &id, &label, good, notes)?;
+        write_addon(&dir, &id, &label, good, notes, circuits)?;
         out.push(dir);
     }
     match (out.is_empty(), refused.is_empty()) {
         (true, false) => Err(Error::Other(refused.join("; "))),
         _ => Ok(out),
     }
+}
+
+/// The game files of the addon in `dir` that Play leaves out of its sets: the shared track data a track pack
+/// replaced whole, which the build writes with an entry for every track.
+pub fn dropped(dir: &Path) -> Vec<String> {
+    crate::read_json::<Report>(&dir.join(REPORT_FILE))
+        .map(|r| r.drop)
+        .unwrap_or_default()
 }
 
 /// What the import of the addon in `dir` said: the files it left out and what to look out for.
@@ -595,7 +898,13 @@ pub fn not_ready(dir: &Path) -> Vec<NotReady> {
         return Vec::new();
     }
     let mut files = Vec::new();
-    collect(&dir.join("paks"), DEPTH, &mut files, &mut Vec::new());
+    collect(
+        &dir.join("paks"),
+        DEPTH,
+        &mut files,
+        &mut Vec::new(),
+        &mut Vec::new(),
+    );
     sets_in(&files)
         .iter()
         .filter_map(|s| inspect(s).err())
@@ -607,7 +916,7 @@ pub fn not_ready(dir: &Path) -> Vec<NotReady> {
 mod tests {
     use std::io::Write;
 
-    use swofty_formats::unreal::iostore::ContainerWriter;
+    use swofty_formats::unreal::iostore::{self, ChunkId, ChunkKind, ContainerWriter};
     use swofty_formats::unreal::pak::PakWriter;
 
     use super::*;
@@ -645,7 +954,15 @@ mod tests {
     fn make_set(dir: &Path, stem: &str, paths: &[&str]) -> [PathBuf; 3] {
         let mut writer = ContainerWriter::new(stem);
         for (i, path) in paths.iter().enumerate() {
-            writer.add_file(path, vec![i as u8 + 1; 200]).unwrap();
+            let data = vec![i as u8 + 1; 200];
+            match ChunkKind::for_path(path) {
+                Some(ChunkKind::ExportBundleData) => {
+                    let name = iostore::package_name(path).unwrap();
+                    let id = ChunkId::new(iostore::package_id(&name), 0, ChunkKind::ExportBundleData);
+                    writer.add_chunk(id, Some(path), data);
+                }
+                _ => writer.add_file(path, data).unwrap(),
+            }
         }
         writer.write_set(dir, &PakWriter::new("../../../")).unwrap()
     }
@@ -1015,5 +1332,292 @@ mod tests {
         assert!(said.iter().any(|n| n.contains("Bad_P was left out")), "{said:?}");
         assert!(made[0].join("paks/Good_P.pak").is_file());
         assert!(!made[0].join("paks/Bad_P.pak").exists());
+    }
+
+    const SHARED_FILES: [&str; 4] = [
+        "F1Manager24/Content/RaceSim/RaceTrackDataAsset.uasset",
+        "F1Manager24/Content/RaceSim/AutogeneratedRaceTrackDataAsset.uasset",
+        "F1Manager24/Content/RaceSim/AI/AutogeneratedRaceSimAIDataAsset.uasset",
+        "F1Manager24/Content/Cinematics/GlobalCinematicsDataAsset.uasset",
+    ];
+
+    fn plain_pak(path: &Path, files: &[(&str, &[u8])]) {
+        let mut pak = PakWriter::new("../../../");
+        for (name, bytes) in files {
+            pak.add(*name, bytes.to_vec());
+        }
+        std::fs::write(path, pak.to_bytes().unwrap()).unwrap();
+    }
+
+    fn circuit_pack(dir: &Path, folder: &str, level: &str, number: u32) {
+        let base = format!("F1Manager24/Content/Circuits/{folder}");
+        let mut files = vec![
+            format!("{base}/{level}.umap"),
+            format!("{base}/S3D/Cells/S3D_C00.umap"),
+            format!("{base}/WeekendFlowCinematics_{folder}.uasset"),
+        ];
+        files.extend(SHARED_FILES.iter().map(|f| (*f).to_owned()));
+        let refs: Vec<&str> = files.iter().map(String::as_str).collect();
+        make_set(dir, &format!("F1M_{folder}_{number}_P"), &refs);
+        make_set(dir, &format!("TrackHub{number}_9999_P"), &SHARED_FILES);
+        let ui = "F1Manager24/Content/UIGameface";
+        plain_pak(
+            &dir.join(format!("TrackHub{number}_UI_9999_P.pak")),
+            &[
+                (
+                    &format!("{ui}/img/minimap/minimap{folder}Large.svg"),
+                    b"<svg large/>",
+                ),
+                (
+                    &format!("{ui}/img/minimap/minimap{folder}LargeDark.svg"),
+                    b"<svg dark/>",
+                ),
+                (&format!("{ui}/js/project/utils/TrackUtil.js"), b"patched"),
+                ("F1Manager24/Config/DefaultGame.ini", b"[x]"),
+            ],
+        );
+    }
+
+    fn track_records(dir: &Path) -> Vec<serde_json::Value> {
+        let doc: serde_json::Value = crate::read_json(&dir.join("registry/track.json")).unwrap();
+        doc["records"].as_array().unwrap().clone()
+    }
+
+    #[test]
+    fn a_track_pack_becomes_a_track_with_an_id_of_its_own() {
+        let d = Dir::new("circuit");
+        let src = d.sub("Sepang Mod/~Sepang30");
+        circuit_pack(&src, "Sepang", "Lvl_Imola", 99);
+        std::fs::write(d.0.join("Sepang Mod/README_EN.txt"), "Sepang: 56 laps, 5.543 km.").unwrap();
+        let store = Store::new(&d.sub("data"));
+        let a = store
+            .install(&d.0.join("Sepang Mod"))
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+        assert_eq!(a.manifest.id, "local.track-sepang");
+        assert_eq!(a.manifest.name, "Sepang");
+        let manifest: serde_json::Value = crate::read_json(&a.dir.join("swofty.json")).unwrap();
+        assert_eq!(manifest["kind"], serde_json::json!(["track"]));
+        assert_eq!(manifest["native"], serde_json::json!(["track.slots"]));
+        let records = track_records(&a.dir);
+        assert_eq!(records.len(), 1);
+        let data = &records[0]["data"];
+        let id = data["id"].as_u64().unwrap() as u32;
+        assert!(track_pack::POOL.contains(&id), "{id}");
+        assert_eq!(data["slot"], "new");
+        assert_eq!(data["level"], "/Game/Circuits/Sepang/Lvl_Imola");
+        assert_eq!(data["laps"], 56);
+        assert_eq!(data["minimap"]["large"], "art/minimap-large.svg");
+        assert_eq!(
+            std::fs::read(a.dir.join("art/minimap-large-dark.svg")).unwrap(),
+            b"<svg dark/>"
+        );
+        let mut sets: Vec<String> = std::fs::read_dir(a.dir.join("paks"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        sets.sort();
+        assert_eq!(
+            sets,
+            [
+                "001_F1M_Sepang_99_P.pak",
+                "001_F1M_Sepang_99_P.ucas",
+                "001_F1M_Sepang_99_P.utoc"
+            ],
+            "the hub and the UI pak are left out"
+        );
+        let mut dropped = dropped(&a.dir);
+        dropped.sort();
+        assert_eq!(dropped.len(), 4);
+        assert!(
+            dropped.iter().all(|f| f.starts_with("F1Manager24/Content/")),
+            "{dropped:?}"
+        );
+        let said = notes(&a.dir).join("\n");
+        assert!(
+            said.contains("TrackHub99_9999_P holds only the game's shared track data"),
+            "{said}"
+        );
+        assert!(said.contains("TrackHub99_UI_9999_P.pak is a plain pak"), "{said}");
+        assert!(not_ready(&a.dir).is_empty());
+        assert!(crate::games::f1_manager_24::tracks::not_ready(&a.dir).is_empty());
+        assert!(crate::games::f1_manager_24::tracks::own_id_tracks(&a.dir));
+        let ledger = track_pack::Ledger::load(&store.dir);
+        assert_eq!(ledger.tracks["/game/circuits/sepang/lvl_imola"], id);
+    }
+
+    #[test]
+    fn a_circuit_imported_again_keeps_its_id_and_another_gets_its_own() {
+        let d = Dir::new("again");
+        let store = Store::new(&d.sub("data"));
+        let one = d.sub("one/~Sepang30");
+        circuit_pack(&one, "Sepang", "Lvl_Imola", 99);
+        let two = d.sub("two/~Istanbul31");
+        circuit_pack(&two, "Istanbul", "Lvl_Imola", 100);
+        let id_of = |a: &crate::games::f1_manager_24::addons::Stored| {
+            track_records(&a.dir)[0]["data"]["id"].as_u64().unwrap()
+        };
+        let first = store
+            .install(&d.0.join("one"))
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+        let sepang = id_of(&first);
+        store.uninstall(&first.manifest.id).unwrap();
+        let second = store
+            .install(&d.0.join("two"))
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+        let istanbul = id_of(&second);
+        assert_ne!(sepang, istanbul, "a removed circuit's id stays its own");
+        let back = store
+            .install(&d.0.join("one"))
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+        assert_eq!(id_of(&back), sepang);
+        assert_eq!(store.on().len(), 2);
+    }
+
+    #[test]
+    fn an_id_a_track_addon_already_takes_is_never_given() {
+        let d = Dir::new("taken");
+        let store = Store::new(&d.sub("data"));
+        let published = store.addons_dir().join("pajko.f1m-hockenheim/registry");
+        std::fs::create_dir_all(&published).unwrap();
+        let line = |id: u32| {
+            format!(
+                r#"{{"records":[{{"registry":"track","key":"t","data":{{"slot":"new","id":{id},"base":"bahrain","name":"T"}}}}]}}"#
+            )
+        };
+        std::fs::write(published.join("track.json"), line(127)).unwrap();
+        let src = d.sub("src/~Sepang30");
+        circuit_pack(&src, "Sepang", "Lvl_Imola", 99);
+        let a = store
+            .install(&d.0.join("src"))
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+        assert_eq!(track_records(&a.dir)[0]["data"]["id"], 126);
+    }
+
+    #[test]
+    fn several_circuits_in_one_pack_each_take_an_id_and_the_patches_keep_their_numbered_order() {
+        let d = Dir::new("many");
+        let src = d.sub("Pack");
+        let level = "F1Manager24/Content/Circuits/Hockenheim/Lvl_Hockenheim.umap";
+        let other = "F1Manager24/Content/Circuits/Fuji/Lvl_Fuji.umap";
+        make_set(&src, "zzz_Hk_SlotProbe03_999_P", &[level, SHARED_FILES[0]]);
+        make_set(&src, "zzz_Hk_Gameplay02_1022_P", &[level]);
+        make_set(&src, "zzz_Hk_AudioFix01_1007_P", &[other]);
+        let made = adopt(&[src], Some("Pack"), &d.sub("out")).unwrap();
+        assert_eq!(made.len(), 1);
+        let records = track_records(&made[0]);
+        let ids: Vec<u64> = records
+            .iter()
+            .map(|r| r["data"]["id"].as_u64().unwrap())
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
+        let mut stems: Vec<String> = std::fs::read_dir(made[0].join("paks"))
+            .unwrap()
+            .flatten()
+            .filter_map(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .strip_suffix(".utoc")
+                    .map(str::to_owned)
+            })
+            .collect();
+        stems.sort();
+        assert_eq!(
+            stems,
+            [
+                "001_zzz_Hk_SlotProbe03_999_P",
+                "002_zzz_Hk_AudioFix01_1007_P",
+                "003_zzz_Hk_Gameplay02_1022_P"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pack_that_replaces_a_stock_level_stays_a_pak_addon_with_a_note() {
+        let d = Dir::new("miami");
+        let src = d.sub("TrackBridge");
+        make_set(
+            &src,
+            "TrackBridge_Korea_Miami_1199_P",
+            &[
+                "F1Manager24/Content/Circuits/Miami/Lvl_Miami.umap",
+                "F1Manager24/Content/TrackBridge/KoreaFresh/Meshes/M.uasset",
+            ],
+        );
+        let made = adopt(&[src], Some("TrackBridge"), &d.sub("out")).unwrap();
+        let manifest: serde_json::Value = crate::read_json(&made[0].join("swofty.json")).unwrap();
+        assert_eq!(manifest["kind"], serde_json::json!(["pak"]));
+        assert!(!made[0].join("registry").exists());
+        let said = notes(&made[0]).join("\n");
+        assert!(said.contains("is the game's own miami level"), "{said}");
+    }
+
+    #[test]
+    fn a_hub_of_shared_track_data_alone_is_refused() {
+        let d = Dir::new("hub");
+        let src = d.sub("sepang_base");
+        make_set(&src, "TrackHub30_9999_P", &SHARED_FILES);
+        let why = adopt(&[src], Some("hub"), &d.sub("out")).unwrap_err().to_string();
+        assert!(why.contains("shared track data"), "{why}");
+    }
+
+    fn on(
+        id: &str,
+        dir: &Path,
+        kind: super::super::build::addons::Kind,
+    ) -> super::super::build::addons::OnAddon {
+        super::super::build::addons::OnAddon {
+            id: id.into(),
+            name: id.into(),
+            version: "1.0.0".into(),
+            author: String::new(),
+            kinds: vec![kind],
+            entry: None,
+            option_list: Vec::new(),
+            saved: Default::default(),
+            dir: dir.to_path_buf(),
+            native: Vec::new(),
+            paks: Vec::new(),
+            career_look: None,
+        }
+    }
+
+    #[test]
+    fn what_a_track_pack_drops_is_no_conflict_with_the_pak_that_has_those_files() {
+        use super::super::build::addons::Kind;
+        let d = Dir::new("drops");
+        let store = Store::new(&d.sub("data"));
+        let src = d.sub("src/~Sepang30");
+        circuit_pack(&src, "Sepang", "Lvl_Imola", 99);
+        let a = store
+            .install(&d.0.join("src"))
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+        let other = d.sub("other");
+        let paks_dir = d.sub("other/paks");
+        make_set(&paks_dir, "More_Action_P", &SHARED_FILES);
+        let paks = super::super::build::paks::overlaps(&[
+            on("local.more", &other, Kind::Pak),
+            on(&a.manifest.id, &a.dir, Kind::Track),
+        ]);
+        assert!(paks.0.is_empty(), "{:?}", paks.0);
     }
 }

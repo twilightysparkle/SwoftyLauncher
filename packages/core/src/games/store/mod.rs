@@ -81,6 +81,17 @@ pub trait Shelved: Sized + Clone + PartialEq + std::fmt::Debug {
         Ok(Vec::new())
     }
 
+    /// [`Shelved::adopt`] with the game's folder in the data folder, `store`, for a game whose imports need what is
+    /// installed there (the ids of tracks, say).
+    fn adopt_in(
+        _store: &Path,
+        sources: &[PathBuf],
+        label: Option<&str>,
+        scratch: &Path,
+    ) -> Result<Vec<PathBuf>> {
+        Self::adopt(sources, label, scratch)
+    }
+
     /// What importing the addon in `dir` left the player to know: files it left out and what to look out for.
     fn notes(_dir: &Path) -> Vec<String> {
         Vec::new()
@@ -501,7 +512,7 @@ impl<M: Shelved> Store<M> {
             Ok(s) => s,
             Err(e) => return vec![Err(e)],
         };
-        match M::adopt(sources, label, &scratch.0) {
+        match M::adopt_in(&self.dir, sources, label, &scratch.0) {
             Ok(folders) => folders.iter().map(|dir| self.install_folder(dir, None)).collect(),
             Err(e) => vec![Err(e)],
         }

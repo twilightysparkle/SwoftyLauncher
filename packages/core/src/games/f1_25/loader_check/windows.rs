@@ -1,3 +1,4 @@
+use super::lines::layers_line;
 use super::paths::{norm, tidy};
 use super::*;
 use crate::platform::registry::{self, Ask, Data, Key};
@@ -21,6 +22,7 @@ pub fn process_modules(pid: u32) -> Probe<Vec<String>> {
         .map_err(|e| format!("could not list the game's modules (error {e})"))
 }
 
+const MANAGER_EXE: &str = "F1Manager24.exe";
 const MANAGER_OPTIONS: &str =
     r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\F1Manager24.exe";
 
@@ -48,8 +50,16 @@ pub fn manager_evidence(pid: u32) -> Vec<String> {
                 Err(e) => format!("process dynamic code policy: not read ({})", error(e)),
             });
         }
-        Err(e) => out.push(format!("running exe: process not opened ({})", error(e))),
+        Err(e) => out.push(
+            match win32::Process::open_limited(pid).and_then(|p| p.image_path()) {
+                Ok(path) => format!("running exe: {path}"),
+                Err(_) => format!("running exe: process not opened ({})", error(e)),
+            },
+        ),
     }
+    out.push(layers_line(&crate::platform::run_as_admin::layers_named(
+        MANAGER_EXE,
+    )));
     out.push(match win32::Process::open(pid).map(|p| p.mitigation()) {
         Ok(Ok(m)) => match m.names().join(", ") {
             n if n.is_empty() => "process DLL policy: none set".to_owned(),
@@ -323,6 +333,7 @@ mod win32 {
     use std::ffi::c_void;
 
     const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     const PROCESS_VM_READ: u32 = 0x0010;
     const LIST_MODULES_ALL: u32 = 0x03;
     const PROCESS_SIGNATURE_POLICY: i32 = 8;
@@ -372,6 +383,17 @@ mod win32 {
             // SAFETY: OpenProcess takes no pointers; a null handle is
             // the failure, read before any other call.
             let handle = unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid) };
+            if handle.is_null() {
+                return Err(last_error());
+            }
+            Ok(Self(handle))
+        }
+
+        /// A handle that can only read the exe path, which a game running with more rights than the launcher
+        /// still gives.
+        pub fn open_limited(pid: u32) -> Result<Self, i32> {
+            // SAFETY: OpenProcess takes no pointers; a null handle is the failure, read before any other call.
+            let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
             if handle.is_null() {
                 return Err(last_error());
             }

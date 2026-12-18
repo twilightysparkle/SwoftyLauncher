@@ -837,6 +837,32 @@ fn routes_with_a_build_of(d: &Dir, volta: Option<PathBuf>, id: &str) -> Career {
 }
 
 #[test]
+fn slot_mtime_looks_up_only_the_named_save_without_reading_its_contents() {
+    let d = Dir::new("slot-mtime");
+    let saves_dir = d.0.join("saves");
+    std::fs::create_dir_all(&saves_dir).unwrap();
+    let slot = saves_dir.join("save4.sav");
+    std::fs::write(&slot, b"not a save").unwrap();
+    let mtime = std::fs::metadata(&slot)
+        .unwrap()
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let routes = routes_with_a_build(&d, None);
+
+    let (status, body) = routes.handle("mtime", "GET", "slot=Save4", b"").unwrap();
+    assert_eq!(status, 200);
+    assert_eq!(body["mtime"].as_u64(), Some(mtime));
+    let (status, body) = routes.handle("mtime", "GET", "slot=save5", b"").unwrap();
+    assert_eq!(status, 200);
+    assert!(body["mtime"].is_null());
+    assert_eq!(routes.handle("mtime", "GET", "", b"").unwrap().0, 400);
+    assert_eq!(std::fs::read(&slot).unwrap(), b"not a save");
+}
+
+#[test]
 fn a_start_older_than_its_since_is_refused_without_touching_the_file_and_the_error_names_the_picked_save() {
     let Some(fx) = fixtures() else {
         eprintln!(
@@ -1603,6 +1629,37 @@ fn the_tutorial_release_sets_the_experienced_values_and_leaves_other_saves_alone
     assert!(!super::shift::release_tutorial(&experienced, false).unwrap());
     assert_eq!(tutorial_rows(&experienced), before);
 
+    for state in [0, 1] {
+        let not_started = tutorial_db(1, state, None);
+        assert!(
+            super::shift::release_tutorial(&not_started, true).unwrap(),
+            "state {state}"
+        );
+        assert_eq!(
+            tutorial_rows(&not_started),
+            [
+                (0, 0, None, Some(1), 0),
+                (1, 0, None, None, 43882),
+                (2, 0, None, None, 0)
+            ]
+        );
+    }
+    let off = tutorial_db(0, 1, None);
+    assert!(!super::shift::release_tutorial(&off, true).unwrap());
+    let done = tutorial_db(1, 3, None);
+    assert!(!super::shift::release_tutorial(&done, true).unwrap());
+
+    let second = tutorial_db(1, 2, Some("TM1-02"));
+    assert!(super::shift::release_tutorial(&second, true).unwrap());
+    assert_eq!(
+        tutorial_rows(&second),
+        [
+            (0, 0, None, Some(1), 0),
+            (1, 0, None, None, 43882),
+            (2, 0, None, None, 0)
+        ]
+    );
+
     let moved_on = tutorial_db(1, 2, Some("TM1-05"));
     let before = tutorial_rows(&moved_on);
     assert!(!super::shift::release_tutorial(&moved_on, true).unwrap());
@@ -1768,7 +1825,7 @@ fn a_start_after_the_career_year_moves_every_day_forward_and_leaves_the_sentinel
 }
 
 #[test]
-fn play_fixes_only_the_newest_season_save_that_is_still_at_its_first_tutorial_dialog() {
+fn play_fixes_every_season_save_that_is_still_at_its_first_tutorial_dialog() {
     let Some(fx) = fixtures() else { return };
     let Some(stuck) = Some(fx.join("stuck2020.sav")).filter(|p| p.is_file()) else {
         return;
@@ -1789,18 +1846,13 @@ fn play_fixes_only_the_newest_season_save_that_is_still_at_its_first_tutorial_di
     set(&older, 1_000_000);
     set(&newest, 2_000_000);
     let before = std::fs::read(&older).unwrap();
-    assert!(super::start::release_newest(&d.0, &d.0).is_none());
-    assert_eq!(std::fs::read(&older).unwrap(), before);
-    assert!(!super::start::release_backup(&older).exists());
-
-    set(&older, 3_000_000);
-    let said = super::start::release_newest(&d.0, &d.0).unwrap();
-    assert!(said.contains("save1"));
+    let said = super::start::release_stuck(&d.0, &d.0).unwrap();
+    assert!(said.contains("save1") && !said.contains("save2"));
     assert_eq!(
         std::fs::read(super::start::release_backup(&older)).unwrap(),
         before
     );
-    assert!(super::start::release_newest(&d.0, &d.0).is_none());
+    assert!(super::start::release_stuck(&d.0, &d.0).is_none());
     let plain = std::fs::read(&newest).unwrap();
     assert_eq!(plain, std::fs::read(fx.join("fresh.sav")).unwrap());
 }
@@ -2194,6 +2246,70 @@ fn repair_unsticks_a_save_already_on_the_first() {
     assert_eq!(on_today, 0);
 }
 
+fn recheck_with(
+    stock: &[bool],
+    prints: &[Option<(u64, u64)>],
+    game: Vec<u32>,
+) -> (crate::Result<Vec<String>>, usize) {
+    use std::cell::{Cell, RefCell};
+    let reads = RefCell::new(stock.iter().copied().collect::<std::collections::VecDeque<_>>());
+    let seen = RefCell::new(prints.iter().copied().collect::<std::collections::VecDeque<_>>());
+    let redone = Cell::new(0usize);
+    let mut reverted = || Ok(reads.borrow_mut().pop_front().unwrap_or(false));
+    let mut redo = || {
+        redone.set(redone.get() + 1);
+        Ok(())
+    };
+    let out = super::start::recheck(
+        std::time::Duration::from_millis(1),
+        std::time::Duration::from_millis(1),
+        super::start::Recheck {
+            game: &|| game.clone(),
+            reverted: &mut reverted,
+            print: &|| seen.borrow_mut().pop_front().unwrap_or(None),
+            redo: &mut redo,
+        },
+    );
+    (out, redone.get())
+}
+
+#[test]
+fn a_save_that_still_holds_the_season_is_left_alone_and_the_game_pid_is_noted() {
+    let (out, redone) = recheck_with(&[false], &[], vec![4242]);
+    let notes = out.unwrap();
+    assert_eq!(redone, 0);
+    assert!(notes[0].contains("the game is running (pid 4242)"), "{notes:?}");
+    assert!(notes.iter().any(|n| n.contains("still holds the season")));
+    let (out, _) = recheck_with(&[false], &[], vec![]);
+    assert!(out.unwrap()[0].contains("the game is not running"));
+}
+
+#[test]
+fn a_save_that_went_back_to_stock_and_stopped_changing_is_rewritten_once() {
+    let p = Some((1, 10));
+    let (out, redone) = recheck_with(&[true, false], &[p, p], vec![]);
+    let notes = out.unwrap();
+    assert_eq!(redone, 1);
+    assert!(notes.iter().any(|n| n.contains("reverted to the stock career")));
+    assert!(notes.iter().any(|n| n.contains("second write held")));
+}
+
+#[test]
+fn a_save_that_is_still_being_written_is_never_overwritten() {
+    let (out, redone) = recheck_with(&[true], &[Some((1, 10)), Some((2, 12))], vec![7]);
+    assert_eq!(redone, 0);
+    let e = out.unwrap_err().to_string();
+    assert!(e.contains("still writing it") && e.contains("pid 7"), "{e}");
+}
+
+#[test]
+fn a_save_that_reverts_twice_is_reported_after_a_single_retry() {
+    let p = Some((1, 10));
+    let (out, redone) = recheck_with(&[true, true], &[p, p], vec![]);
+    assert_eq!(redone, 1);
+    assert!(out.unwrap_err().to_string().contains("twice"));
+}
+
 #[test]
 fn deadlines_that_shift_onto_one_day_keep_a_single_row() {
     let conn = Connection::open_in_memory().unwrap();
@@ -2445,11 +2561,11 @@ fn repair_locks_the_player_on_an_engagement_start_day() {
 fn engagement_save(day: i64, deadline_day: i64) -> Connection {
     let conn = Connection::open_in_memory().unwrap();
     conn.execute_batch(&format!(
-        "CREATE TABLE Player_State (Day INTEGER);
+        "CREATE TABLE Player_State (Day INTEGER, CurrentSeason INTEGER);
          CREATE TABLE Player (TeamID INTEGER);
          CREATE TABLE Sponsorship_EngagementActivities_Locks (TeamID INTEGER PRIMARY KEY);
          CREATE TABLE Seasons_Deadlines (SeasonID INTEGER, DeadlineType INTEGER, Day INTEGER, PRIMARY KEY (SeasonID, DeadlineType, Day));
-         INSERT INTO Player_State VALUES ({day});
+         INSERT INTO Player_State VALUES ({day}, 2020);
          INSERT INTO Player VALUES (2);
          INSERT INTO Seasons_Deadlines VALUES (2020, 16, {deadline_day});"
     ))
@@ -2579,7 +2695,10 @@ fn a_failing_realign_cannot_stop_the_engagement_repair() {
     let mut skipped = Vec::new();
     assert_eq!(super::shift::repair_save_noted(&conn, &mut skipped).unwrap(), 1);
     assert_eq!(skipped.len(), 1);
-    assert!(skipped[0].contains("boom"), "{skipped:?}");
+    assert!(
+        skipped[0].starts_with("realign:") && skipped[0].contains("boom"),
+        "{skipped:?}"
+    );
     assert_eq!(
         deadline_rows(&conn),
         vec![(2020, 11, 44000), (2020, 14, 43922), (2020, 16, 43924)]
@@ -2670,4 +2789,414 @@ fn foreign_keys_outside_the_allowlist_keep_the_plain_shift() {
     let one = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!(one("SELECT Ref FROM main.Early_Child"), 2);
     assert_eq!(one("SELECT A * 10 + B FROM main.Pair_Child"), 55);
+}
+
+fn powertrain_db(broken: bool) -> Connection {
+    let c = Connection::open_in_memory().unwrap();
+    stamp(&c, &[("career", super::shift::POWERTRAIN_CAREER.into())]).unwrap();
+    c.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         CREATE TABLE Teams (TeamID INTEGER PRIMARY KEY);
+         INSERT INTO Teams VALUES (5), (10);
+         CREATE TABLE Parts_Designs (DesignID INTEGER PRIMARY KEY, PartType INTEGER NOT NULL, TeamID INTEGER NOT NULL REFERENCES Teams (TeamID));
+         CREATE TABLE Parts_Items (ItemID INTEGER PRIMARY KEY, DesignID INTEGER NOT NULL REFERENCES Parts_Designs (DesignID), AssociatedCar INTEGER, LastEquippedCar INTEGER);
+         CREATE TABLE Parts_CarLoadout (TeamID INTEGER NOT NULL REFERENCES Teams (TeamID), LoadoutID INTEGER NOT NULL, PartType INTEGER NOT NULL, DesignID INTEGER REFERENCES Parts_Designs (DesignID) ON DELETE SET NULL ON UPDATE CASCADE, ItemID INTEGER REFERENCES Parts_Items (ItemID) ON DELETE SET NULL, PRIMARY KEY (TeamID, LoadoutID, PartType));
+         INSERT INTO Parts_Designs VALUES (10, 0, 10), (11, 1, 10), (12, 2, 10), (82, 0, 10), (83, 1, 10), (84, 2, 10);",
+    )
+    .unwrap();
+    if !broken {
+        c.execute_batch("UPDATE Parts_Designs SET TeamID = 5 WHERE DesignID >= 82")
+            .unwrap();
+    }
+    for (design, first_item) in [(10, 193), (11, 201), (12, 205), (82, 433), (83, 441), (84, 445)] {
+        for car in [1, 2] {
+            c.execute(
+                "INSERT INTO Parts_Items VALUES (?1, ?2, ?3, ?3)",
+                rusqlite::params![first_item + car, design, car],
+            )
+            .unwrap();
+        }
+    }
+    for car in [1, 2] {
+        for part in 0..3 {
+            let works = [193, 201, 205][part as usize] + car;
+            let customer = [433, 441, 445][part as usize] + car;
+            let alpine = match broken {
+                true => format!("NULL, {works}"),
+                false => format!("{}, {customer}", 82 + part),
+            };
+            c.execute_batch(&format!(
+                "INSERT INTO Parts_CarLoadout VALUES (5, {car}, {part}, {alpine});
+                 INSERT INTO Parts_CarLoadout VALUES (10, {car}, {part}, {}, {});",
+                if broken { 82 + part } else { 10 + part },
+                if broken { customer } else { works },
+            ))
+            .unwrap();
+        }
+    }
+    c
+}
+
+fn loadouts(c: &Connection) -> Vec<(i64, i64, i64, Option<i64>)> {
+    c.prepare("SELECT TeamID, LoadoutID, PartType, DesignID FROM Parts_CarLoadout ORDER BY 1, 2, 3")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[test]
+fn a_career_with_the_power_units_swapped_wrong_gets_alpine_and_aston_their_units_back() {
+    let c = powertrain_db(true);
+    assert!(loadouts(&c).iter().any(|r| r.0 == 5 && r.3.is_none()));
+    assert_eq!(super::shift::repair_powertrains(&c).unwrap(), 15);
+    let after = loadouts(&c);
+    for (team, _, part, design) in &after {
+        let expect = if *team == 5 { 82 + part } else { 10 + part };
+        assert_eq!(*design, Some(expect), "{after:?}");
+    }
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_Designs WHERE DesignID >= 82 AND TeamID = 5"
+        ),
+        3
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_CarLoadout l JOIN Parts_Items i ON i.ItemID = l.ItemID WHERE i.DesignID <> l.DesignID"
+        ),
+        0
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_CarLoadout l JOIN Parts_Items i ON i.ItemID = l.ItemID JOIN Parts_Designs d ON d.DesignID = i.DesignID WHERE d.TeamID <> l.TeamID"
+        ),
+        0
+    );
+    assert_eq!(
+        c.prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .query_map([], |_| Ok(()))
+            .unwrap()
+            .count(),
+        0
+    );
+    assert_eq!(super::shift::repair_powertrains(&c).unwrap(), 0);
+}
+
+#[test]
+fn a_healthy_career_keeps_its_power_units() {
+    let c = powertrain_db(false);
+    let before = loadouts(&c);
+    assert_eq!(super::shift::repair_powertrains(&c).unwrap(), 0);
+    assert_eq!(loadouts(&c), before);
+    let bare = Connection::open_in_memory().unwrap();
+    assert_eq!(super::shift::repair_powertrains(&bare).unwrap(), 0);
+}
+
+#[test]
+fn a_failing_power_unit_repair_is_reported_and_rolled_back() {
+    let c = powertrain_db(true);
+    c.execute_batch(
+        "CREATE TRIGGER boom BEFORE UPDATE ON Parts_CarLoadout BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+    )
+    .unwrap();
+    let before = loadouts(&c);
+    let mut skipped = Vec::new();
+    assert_eq!(super::shift::repair_save_noted(&c, &mut skipped).unwrap(), 0);
+    assert_eq!(skipped.len(), 1);
+    assert!(
+        skipped[0].starts_with("powertrains:") && skipped[0].contains("boom"),
+        "{skipped:?}"
+    );
+    assert_eq!(loadouts(&c), before);
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_Designs WHERE DesignID >= 82 AND TeamID = 5"
+        ),
+        0
+    );
+}
+
+#[test]
+fn a_power_unit_repair_keeps_the_unit_already_fitted_and_never_picks_a_spare_over_it() {
+    let c = powertrain_db(true);
+    c.execute_batch(
+        "INSERT INTO Parts_Items VALUES (150, 10, 1, 1);
+         UPDATE Parts_CarLoadout SET ItemID = 194 WHERE TeamID = 10 AND LoadoutID = 1 AND PartType = 0;",
+    )
+    .unwrap();
+    assert_eq!(super::shift::repair_powertrains(&c).unwrap(), 15);
+    assert_eq!(
+        q(
+            &c,
+            "SELECT ItemID FROM Parts_CarLoadout WHERE TeamID = 10 AND LoadoutID = 1 AND PartType = 0"
+        ),
+        194
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT ItemID FROM Parts_CarLoadout WHERE TeamID = 10 AND LoadoutID = 2 AND PartType = 0"
+        ),
+        195
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_CarLoadout l JOIN Parts_Items i ON i.ItemID = l.ItemID WHERE i.DesignID <> l.DesignID"
+        ),
+        0
+    );
+}
+
+#[test]
+fn the_repair_report_names_only_the_repairs_that_ran() {
+    let c = powertrain_db(true);
+    let (mut skipped, mut done) = (Vec::new(), Vec::new());
+    super::shift::repair_save_done(&c, &mut skipped, &mut done).unwrap();
+    assert_eq!(done, vec![super::shift::POWERTRAINS], "{skipped:?}");
+    done.clear();
+    super::shift::repair_save_done(&c, &mut skipped, &mut done).unwrap();
+    assert!(done.is_empty());
+}
+
+#[test]
+fn the_power_unit_repair_only_runs_on_the_2026_season_career() {
+    for marker in [Some("swofty.f1m-seasons-2025/2025"), Some("stock"), None] {
+        let c = powertrain_db(true);
+        match marker {
+            Some(m) => stamp(&c, &[("career", m.into())]).unwrap(),
+            None => c.execute_batch("DROP TABLE Swofty_Career").unwrap(),
+        }
+        let before = loadouts(&c);
+        assert_eq!(super::shift::repair_powertrains(&c).unwrap(), 0, "{marker:?}");
+        assert_eq!(loadouts(&c), before);
+    }
+}
+
+#[test]
+fn a_loadout_with_no_matching_unit_is_left_as_it_was_and_reported() {
+    let c = powertrain_db(true);
+    c.execute_batch("DELETE FROM Parts_Items WHERE DesignID IN (10, 12) AND AssociatedCar = 2")
+        .unwrap();
+    let mut left = Vec::new();
+    super::shift::repair_powertrains_noted(&c, &mut left).unwrap();
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(left[0].contains("team 10 car 2 part 0"), "{left:?}");
+    assert!(left[0].contains("team 10 car 2 part 2"), "{left:?}");
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_CarLoadout WHERE TeamID = 10 AND LoadoutID = 2 AND DesignID >= 82"
+        ),
+        2
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT DesignID FROM Parts_CarLoadout WHERE TeamID = 10 AND LoadoutID = 2 AND PartType = 1"
+        ),
+        11
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_CarLoadout WHERE TeamID = 10 AND LoadoutID = 1 AND DesignID < 82"
+        ),
+        3
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_CarLoadout l JOIN Parts_Items i ON i.ItemID = l.ItemID WHERE i.DesignID <> l.DesignID"
+        ),
+        0
+    );
+}
+
+fn engagement_facts(conn: &Connection) -> String {
+    let mut facts = Vec::new();
+    super::shift::repair_engagement_noted(conn, &mut facts).unwrap();
+    assert_eq!(facts.len(), 1, "{facts:?}");
+    facts.remove(0)
+}
+
+#[test]
+fn the_engagement_report_says_why_no_lock_was_written_when_the_start_day_is_far_off() {
+    let first = dates::serial(2020, 4, 1);
+    let conn = engagement_save(first - 2, first);
+    let facts = engagement_facts(&conn);
+    assert!(
+        facts.contains(&format!("day {}", first - 2)) && facts.contains(&format!("type 16 on [{first}]")),
+        "{facts}"
+    );
+    assert!(
+        facts.contains(&format!("moved {first} to {}", first + 2)),
+        "{facts}"
+    );
+    assert!(facts.contains("team [2]"), "{facts}");
+    assert!(
+        facts.contains(&format!(
+            "lock not written (not a type-16 day; the next type-16 day {} is 4 days ahead)",
+            first + 2
+        )),
+        "{facts}"
+    );
+    assert_eq!(engagement_state(&conn), (first + 2, 0));
+}
+
+#[test]
+fn the_player_is_locked_up_to_three_days_before_a_type_16_day() {
+    let first = dates::serial(2020, 4, 1);
+    let third = first + 2;
+    for today in [first - 1, first, third - 1, third] {
+        let conn = engagement_save(today, if today <= first { first } else { third });
+        let facts = engagement_facts(&conn);
+        assert!(facts.contains("lock inserted"), "{today}: {facts}");
+        assert_eq!(engagement_state(&conn), (third, 1), "{today}");
+        assert!(engagement_facts(&conn).contains("lock already there"), "{today}");
+        assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 0, "{today}");
+    }
+    let conn = engagement_save(third - 1, third);
+    assert!(engagement_facts(&conn).contains("is 1 days ahead"));
+    let conn = engagement_save(first - 1, first);
+    assert!(
+        engagement_facts(&conn).contains(&format!("type-16 day {third} is 3 days ahead")),
+        "31 March"
+    );
+}
+
+#[test]
+fn the_engagement_report_says_what_it_did_on_the_start_days_and_when_there_is_nothing_to_do() {
+    let first = dates::serial(2020, 4, 1);
+    let conn = engagement_save(first, first);
+    let facts = engagement_facts(&conn);
+    assert!(
+        facts.contains(&format!("moved {first} to {}", first + 2))
+            && facts.contains(&format!(
+                "lock inserted (type-16 day {} is 2 days ahead)",
+                first + 2
+            )),
+        "{facts}"
+    );
+    let third = first + 2;
+    let conn = engagement_save(third, third);
+    assert!(engagement_facts(&conn).contains("lock inserted (type-16 today)"));
+    assert!(engagement_facts(&conn).contains("lock already there (type-16 today)"));
+    assert!(engagement_facts(&conn).contains(&format!("nothing to repair on day {third}")));
+    conn.execute_batch("DELETE FROM Seasons_Deadlines").unwrap();
+    let facts = engagement_facts(&conn);
+    assert!(
+        facts.contains("nothing to repair on day")
+            && facts.contains("(no type-16 today)")
+            && facts.contains("no type-16 day ahead"),
+        "{facts}"
+    );
+}
+
+#[test]
+fn the_save_report_carries_the_engagement_facts() {
+    let third = dates::serial(2020, 4, 3);
+    let conn = engagement_save(third, third);
+    let (mut skipped, mut done, mut facts) = (Vec::new(), Vec::new(), Vec::new());
+    super::shift::repair_save_facts(&conn, &mut skipped, &mut done, &mut facts).unwrap();
+    assert_eq!(done, vec![super::shift::ENGAGEMENT], "{skipped:?}");
+    assert!(
+        facts.iter().any(|f| f.contains("lock inserted (type-16 today)")),
+        "{facts:?}"
+    );
+}
+
+#[test]
+fn nothing_repaired_gives_no_notice_and_a_repair_gives_only_what_was_done() {
+    assert_eq!(super::start::repair_notice(&[], &[]), None);
+    let notice =
+        super::start::repair_notice(&[(super::shift::ENGAGEMENT, vec!["save3".into()])], &[]).unwrap();
+    assert!(
+        notice.starts_with("Repaired save3:") && !notice.contains("Checked") && !notice.contains("day "),
+        "{notice}"
+    );
+}
+
+#[test]
+fn a_locks_table_without_a_key_never_gets_the_player_twice() {
+    let third = dates::serial(2020, 4, 3);
+    let conn = engagement_save(third, third);
+    conn.execute_batch(
+        "DROP TABLE Sponsorship_EngagementActivities_Locks;
+         CREATE TABLE Sponsorship_EngagementActivities_Locks (TeamID INTEGER);
+         INSERT INTO Sponsorship_EngagementActivities_Locks VALUES (1), (3);",
+    )
+    .unwrap();
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 1);
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 0);
+    assert_eq!(
+        q(
+            &conn,
+            "SELECT count(*) FROM Sponsorship_EngagementActivities_Locks WHERE TeamID = 2"
+        ),
+        1
+    );
+    assert_eq!(
+        q(
+            &conn,
+            "SELECT count(*) FROM Sponsorship_EngagementActivities_Locks"
+        ),
+        3
+    );
+}
+
+#[test]
+fn a_player_row_without_a_team_is_skipped_not_fatal() {
+    let third = dates::serial(2020, 4, 3);
+    let conn = engagement_save(third, third);
+    conn.execute_batch("INSERT INTO Player VALUES (NULL)").unwrap();
+    assert_eq!(super::shift::repair_engagement(&conn).unwrap(), 1);
+    assert_eq!(engagement_state(&conn), (third, 1));
+    assert_eq!(
+        q(
+            &conn,
+            "SELECT count(*) FROM Sponsorship_EngagementActivities_Locks"
+        ),
+        1
+    );
+}
+
+#[test]
+fn a_failing_engagement_repair_is_reported_and_rolled_back_without_stopping_the_others() {
+    let first = dates::serial(2020, 4, 1);
+    let conn = engagement_save(first, first);
+    conn.execute_batch(
+        "CREATE TRIGGER boom BEFORE INSERT ON Sponsorship_EngagementActivities_Locks BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+    )
+    .unwrap();
+    let (mut skipped, mut done, mut facts) = (Vec::new(), Vec::new(), Vec::new());
+    assert_eq!(
+        super::shift::repair_save_facts(&conn, &mut skipped, &mut done, &mut facts).unwrap(),
+        0
+    );
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert!(
+        skipped[0].starts_with("engagement:") && skipped[0].contains("boom"),
+        "{skipped:?}"
+    );
+    assert!(done.is_empty() && facts.is_empty(), "{done:?} {facts:?}");
+    assert_eq!(engagement_state(&conn), (first, 0));
+}
+
+#[test]
+fn the_checked_facts_name_the_tutorial_gate_and_the_first_two_sequences() {
+    let c = tutorial_db(1, 1, None);
+    assert_eq!(
+        super::shift::tutorial_fact(&c).unwrap(),
+        "tutorial setting 1; TM1_Introduction state 1 step - unlock 0; TM2_Emails state 0 step - unlock 98537"
+    );
+    let bare = Connection::open_in_memory().unwrap();
+    assert!(super::shift::tutorial_fact(&bare).is_none());
 }

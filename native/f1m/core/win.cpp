@@ -155,7 +155,11 @@ uintptr_t day_end(void *manager, int32_t day)
 
 bool can_advance_day(void *dbm)
 {
+    uintptr_t caller = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
     bool r = g_can_advance.call<bool>(dbm);
+    if (!r)
+        r = f1m::live().on_can_advance_refused(reinterpret_cast<uintptr_t>(dbm), caller,
+                                               [dbm] { return g_can_advance.call<bool>(dbm); });
     f1m::live().on_can_advance_day(r);
     return r;
 }
@@ -209,6 +213,7 @@ uintptr_t car_da_load(void *path, void *context)
 
 uintptr_t car_setup(void *actor, void *params)
 {
+    f1m::live().on_car_setup_pre(reinterpret_cast<uintptr_t>(actor));
     auto r = g_car_setup.call<uintptr_t>(actor, params);
     f1m::live().on_car_setup(reinterpret_cast<uintptr_t>(actor));
     return r;
@@ -247,6 +252,11 @@ uintptr_t track_entry(uintptr_t mgr, uintptr_t track)
     if (r >= 0x10)
         return r;
     f1m::live().on_track_entry_miss(static_cast<uint8_t>(track));
+    if (static_cast<uint8_t>(track) != f1m::TRACK_FALLBACK_ID) {
+        auto h = g_track_entry.call<uintptr_t>(mgr, f1m::TRACK_FALLBACK_ID);
+        if (h >= f1m::TRACK_FOUND_MIN)
+            return h;
+    }
     return reinterpret_cast<uintptr_t>(f1m::guard::state().standin) + 8;
 }
 
@@ -402,8 +412,14 @@ public:
             learn_image();
             learn_image();
             return f1m::guard::add_site(at, [](uintptr_t site) { f1m::live().on_track_guard(site); });
-        case f1m::Hook::track_entry:
+        case f1m::Hook::track_entry: {
+            static const uint8_t PROLOGUE[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C,
+                                               0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57};
+            if (IsBadReadPtr(reinterpret_cast<const void *>(at), sizeof PROLOGUE) ||
+                std::memcmp(reinterpret_cast<const void *>(at), PROLOGUE, sizeof PROLOGUE) != 0)
+                return "the TrackDataMap getter does not start with the expected bytes; left disarmed";
             return inline_hook(g_track_entry, at, reinterpret_cast<void *>(&track_entry));
+        }
         case f1m::Hook::track_fallback_data:
             return inline_hook(g_track_fallback_data, at, reinterpret_cast<void *>(&track_fallback_data));
         case f1m::Hook::track_fallback_autogen:
@@ -428,11 +444,20 @@ public:
         case f1m::Hook::heap_owner:
             return f1m::guard::add_heap_site(at, SWOFTY_F1M_HEAP_OWNER,
                                              [](uintptr_t site, int kind) { f1m::live().on_heap_guard(site, kind); });
-        case f1m::Hook::car_setup:
+        case f1m::Hook::car_setup: {
+            static const uint8_t PROLOGUE[] = {0x48, 0x8B, 0xC4, 0x55, 0x48, 0x8D, 0xA8, 0xB8, 0xFE,
+                                               0xFF, 0xFF, 0x48, 0x81, 0xEC, 0x40, 0x02, 0x00, 0x00};
+            if (IsBadReadPtr(reinterpret_cast<const void *>(at), sizeof PROLOGUE) ||
+                std::memcmp(reinterpret_cast<const void *>(at), PROLOGUE, sizeof PROLOGUE) != 0)
+                return "CarActor_Setup does not start with the expected bytes; left disarmed";
             return inline_hook(g_car_setup, at, reinterpret_cast<void *>(&car_setup));
-        case f1m::Hook::car_da_load:
+        }
+        case f1m::Hook::car_da_load: {
+            if (IsBadReadPtr(reinterpret_cast<const void *>(at), 5) || *reinterpret_cast<const uint8_t *>(at) != 0xE8)
+                return "the car data asset load in CarActor_Setup is not a call as expected; left disarmed";
             g_tryload = target;
             return redirect(at, 1, 5, reinterpret_cast<void *>(&car_da_load));
+        }
         }
         return "unknown hook";
     }

@@ -1178,7 +1178,7 @@
   "a file Swofty did not put in the game folder is in the way": ["Swofty가 게임 폴더에 넣지 않은 파일이 실행을 막고 있습니다"],
   "addon files": "애드온 파일",
   "also installed {names}": "{names}도 설치됨",
-  "an antivirus removed mod files, so F1 25 was not started": "백신 프로그램이 모드 파일을 삭제하여 F1 25를 실행하지 않았습니다",
+  "required mod files are missing, so F1 25 did not start": "필수 모드 파일이 없어 F1 25를 실행하지 못했습니다",
   "and {count} more": "외 {count}개",
   "and {count} more; the launch log has them all": "외 {count}개, 전체 목록은 실행 로그에 있습니다",
   "at least {size}": "최소 {size}",

@@ -3416,7 +3416,7 @@ fn two_pak_addons_with_the_same_game_file_conflict_and_the_later_one_wins() {
 }
 
 #[test]
-fn two_pak_addons_with_one_container_id_are_warned_about() {
+fn two_pak_addons_with_one_container_id_each_get_their_own() {
     let t = Tree::new("pak-same-container");
     for (addon, path) in [
         ("local.one", "F1Manager24/Content/A/T_a.ubulk"),
@@ -3427,14 +3427,20 @@ fn two_pak_addons_with_one_container_id_are_warned_about() {
     }
     t.enable(&["local.one", "local.two"]);
     let built = run(&t, &FakeStock::pages(), None);
-    assert!(built.conflicts.iter().all(|c| c.registry != "pak"));
+    let id_of = |name: &str| {
+        let f = built.files.iter().find(|f| f.name == name).unwrap();
+        Container::open(&f.src, None).unwrap().container_id
+    };
+    let one = id_of("zzzz_swofty_001_local.one_P.utoc");
+    let two = id_of("zzzz_swofty_002_local.two_P.utoc");
+    assert_ne!(one, two);
     assert!(
         built
-            .warnings
+            .lines
             .iter()
-            .any(|w| w.contains("local.one and local.two have a container with the same id")),
+            .any(|l| l == "local.two: paks/Same_P given its own container id"),
         "{:?}",
-        built.warnings
+        built.lines
     );
 }
 

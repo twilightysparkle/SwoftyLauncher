@@ -6,6 +6,10 @@ const path = require("node:path");
 
 const TYPE = { id: "swofty.f1m-seasons-2021/2021", addon: "swofty.f1m-seasons-2021", addonName: "Seasons 2021", key: "2021", name: "2021 Season", year: 2021 };
 
+function saveSlot(slotName, modificationTime = 1, ageSeconds = 0) {
+    return { slotName, modificationTime, mtime: Math.floor(Date.now() / 1000) - ageSeconds };
+}
+
 function rig(over) {
     const o = over || {};
     const state = { pending: null, saves: {}, of: {}, events: [], puts: [], playerTeam: 3, newSave: true };
@@ -25,6 +29,10 @@ function rig(over) {
                 const slot = decodeURIComponent(route.slice("/of?slot=".length));
                 return state.of[slot] ? reply(200, state.of[slot]) : reply(404, null);
             }
+            if (route.indexOf("/mtime?slot=") === 0) {
+                const slot = decodeURIComponent(route.slice("/mtime?slot=".length));
+                return reply(200, { mtime: state.saves[slot]?.mtime ?? null });
+            }
             if (route === "/start") {
                 state.started = JSON.parse(body);
                 if (!o.startFails)
@@ -39,8 +47,12 @@ function rig(over) {
     const Engine = {
         sendEvent: (name, arg) => {
             state.events.push(arg === undefined ? name : [name, arg]);
-            if (name === "NewSave" && state.newSave)
-                state.saves.save9 = { slotName: "save9", modificationTime: 1 };
+            if (name === "NewSave" && state.newSave) {
+                if (o.onNewSave)
+                    o.onNewSave(state.saves);
+                else
+                    state.saves.save9 = saveSlot("save9");
+            }
         },
     };
     const game = { loadAll: () => Promise.resolve({ "common/core/Engine": Engine, "project/utils/FrontendNavigation": null, "project/data/FrontendScreens": null }) };
@@ -76,6 +88,75 @@ test("a season career saved at the first hub reports the slot as not yet seasone
     for (let i = 0; i < 120 && !state.events.includes("QuitGame"); i++)
         await new Promise((resolve) => setTimeout(resolve, 100));
     assert.ok(state.events.includes("QuitGame"));
+});
+
+async function tick(c, ms) {
+    for (let elapsed = 0; elapsed < ms; elapsed += 250) {
+        c.mock.timers.tick(250);
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+}
+
+test("a season career waits for a new save when an old slot reappears first", { timeout: 1000 }, async (c) => {
+    c.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 11, 17, 7, 57) });
+    const { career, state } = rig({
+        onNewSave(saves) {
+            saves.save56 = saveSlot("save56", [0, 0, 0, 0, 17, 12, 2026], 32);
+            setTimeout(() => { saves.save60 = saveSlot("save60"); }, 3500);
+        },
+    });
+    state.pending = { career: TYPE.id, team: 3, slot: null, stage: "created" };
+    const creating = career.resumeCreated();
+    await tick(c, 10000);
+    await creating;
+    assert.deepStrictEqual(await career.created(), { slot: "save60", career: TYPE.id, seasoned: false });
+    assert.strictEqual(state.pending.slot, "save60");
+});
+
+test("a first career can select a new slot without a save-list timestamp", { timeout: 1000 }, async (c) => {
+    c.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 11, 17, 7, 57) });
+    const { career, state } = rig({
+        onNewSave(saves) {
+            saves.save1 = saveSlot("save1", null);
+        },
+    });
+    state.pending = { career: TYPE.id, team: 3, slot: null, stage: "created" };
+    const creating = career.resumeCreated();
+    await tick(c, 10000);
+    await creating;
+    assert.strictEqual((await career.created()).slot, "save1");
+});
+
+test("a changed autosave can be selected when its file has just been written", { timeout: 1000 }, async (c) => {
+    c.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 11, 17, 7, 57) });
+    const { career, state } = rig({
+        onNewSave(saves) {
+            saves.autoSave = saveSlot("autoSave", 2);
+        },
+    });
+    state.saves.autoSave = saveSlot("autoSave", 1, 32);
+    state.pending = { career: TYPE.id, team: 3, slot: null, stage: "created" };
+    const creating = career.resumeCreated();
+    await tick(c, 10000);
+    await creating;
+    assert.strictEqual((await career.created()).slot, "autoSave");
+});
+
+test("a stale save alone never starts the season conversion", { timeout: 1000 }, async (c) => {
+    c.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 11, 17, 7, 57) });
+    const { career, state } = rig({
+        onNewSave(saves) {
+            saves.save56 = saveSlot("save56", null, 32);
+        },
+    });
+    state.pending = { career: TYPE.id, team: 3, slot: null, stage: "created" };
+    const creating = career.resumeCreated();
+    await tick(c, 40000);
+    await creating;
+    await assert.rejects(career.created(), /Couldn't find the saved career/);
+    assert.ok(state.events.includes("NewSave"));
+    assert.ok(!state.events.includes("QuitGame"));
+    assert.strictEqual(state.pending, null);
 });
 
 test("a stock career saved at the hub is final at once", async () => {

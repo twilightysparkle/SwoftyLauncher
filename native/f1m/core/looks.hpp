@@ -64,6 +64,16 @@ inline constexpr const char *GATE_CARS = "cars", *CAR_BASE = "CarActor", *CAR_EX
 // keeps for the restore.
 inline constexpr const char *CAR_DA_PATH = "CarDataAssetObject", *CAR_DA = "CarDataAsset", *COMPONENT_BASE = "ActorComponent";
 inline constexpr size_t SETUP_LOG_MAX = 24, SETUP_WRITES_MAX = 512;
+inline constexpr int64_t REPAIR_MIN_MS = 300;
+// Each car's mesh materials are logged once, SLOT_DELAY_MS after its setup (the car's own controller sets its livery after
+// the setup returns), for at most SLOT_LOG_MAX cars per set, SLOT_WATCH_MAX waiting, SLOT_ARRAY_MAX slots per component.
+inline constexpr int64_t SLOT_DELAY_MS = 3000;
+inline constexpr size_t SLOT_LOG_MAX = 48, SLOT_WATCH_MAX = 256, SLOT_ARRAY_MAX = 16;
+// Each car's map state is logged when its setup loads its car data asset, for at most STATE_LOG_MAX setups per set.
+inline constexpr size_t STATE_LOG_MAX = 48;
+// A car's setup gives the stock data assets of redirected writes the season paths again at once (see Looks::resync_known);
+// the first RESYNC_LOG_MAX that had to write are logged.
+inline constexpr size_t RESYNC_LOG_MAX = 24;
 } // namespace looks
 
 class Looks {
@@ -119,6 +129,10 @@ public:
     bool car_da_loaded(uintptr_t path, uintptr_t obj);
     // CarActor_Setup of `actor` returned: its components of a setup write's class get the look.
     void car_setup(uintptr_t actor);
+    void car_setup_pre(uintptr_t actor);
+    // A car's data asset load is about to be served: the first of a burst runs one follow pass at once (no hitch hold, no
+    // cadence wait) so the stock team material maps hold the season paths before the cars' controllers read them.
+    void repair_now(int64_t now_ms);
     // SWOFTY_F1M_LOOKS from the environment, a comma list: "noredirect", "norelay" and "nosetup" turn the team material
     // redirect, the car data asset relay and the setup write off for every set, whatever the set says (an A/B switch
     // for a test box; "off" is the guard's).
@@ -275,7 +289,12 @@ private:
     std::function<bool()> session_, career_;
     std::function<std::string()> pause_;
     std::function<void()> applied_cb_, trusted_cb_;
-    int64_t last_hitch_ms_ = 0, trust_since_ms_ = 0;
+    int64_t last_hitch_ms_ = 0, trust_since_ms_ = 0, repair_ms_ = 0;
+    bool in_follow_ = false;
+    struct EntryState {
+        size_t held = 0, stale = 0, gone = 0, total = 0;
+    };
+    EntryState entry_state() const;
     bool trust_pending_ = false;
     void trust();
     bool career_seen_ = false, career_logged_ = false;
@@ -290,10 +309,29 @@ private:
     alignas(16) std::array<uint8_t, looks::PATH_SIZE> relay_path_{};
     std::string relay_asset_;
     std::vector<size_t> relay_writes_;
+    uintptr_t relay_object_ = 0;
+    size_t relay_cleared_ = 0;
     size_t relay_loads_ = 0, relay_fallbacks_ = 0, relay_calls_ = 0, relay_skips_ = 0, setups_ = 0, setup_written_ = 0,
            setup_logged_ = 0;
     std::vector<SetupWrite> setup_writes_;
     std::set<std::string> setup_classes_logged_;
+    struct SlotWatch {
+        uintptr_t actor = 0;
+        int32_t index = -1, serial = 0;
+        int64_t due_ms = 0;
+    };
+    std::vector<SlotWatch> slot_watch_;
+    size_t slots_logged_ = 0, states_logged_ = 0;
+    int64_t last_follow_steady_ms_ = 0;
+    static int64_t steady_ms();
+    std::string map_state() const;
+    void resync_known(const char *at);
+    bool follow_due_ = false;
+    size_t resyncs_ = 0, resync_logged_ = 0;
+    void log_state(const char *at, uintptr_t actor);
+    void log_slots(int64_t now_ms);
+    std::string car_slots(uintptr_t actor) const;
+    std::string material_text(uintptr_t material) const;
     // The stock data assets of redirected writes the last follow pass saw, and how many map values it kept.
     std::set<uintptr_t> follow_assets_seen_;
     size_t follow_values_ = 0, follow_values_logged_ = 0;

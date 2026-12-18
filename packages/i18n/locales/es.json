@@ -1139,7 +1139,7 @@
   "Yours": "Tuyas",
   "a file Swofty did not put in the game folder is in the way": ["un archivo que Swofty no puso en la carpeta del juego está estorbando", "hay archivos que Swofty no puso en la carpeta del juego y están estorbando"],
   "also installed {names}": "también se instaló {names}",
-  "an antivirus removed mod files, so F1 25 was not started": "un antivirus eliminó archivos de mods, así que F1 25 no se inició",
+  "required mod files are missing, so F1 25 did not start": "faltan archivos necesarios del mod, así que F1 25 no se inició",
   "and {count} more": "y {count} más",
   "and {count} more; the launch log has them all": "y {count} más; el registro de inicio los contiene todos",
   "become": "pasan a ser",

@@ -85,6 +85,35 @@ pub fn layers(exe: &Path) -> Vec<AdminLayer> {
     layer_settings(exe, has_layers)
 }
 
+/// Every compatibility setting on an exe named `file`, wherever it is, per user first.
+pub fn layers_named(file: &str) -> Vec<AdminLayer> {
+    named_in(&listings(), file)
+}
+
+/// [`layers_named`] from the listings given.
+pub fn named_in(listings: &[(String, bool)], file: &str) -> Vec<AdminLayer> {
+    listings
+        .iter()
+        .flat_map(|(listing, all_users)| {
+            parse_reg_query(listing)
+                .into_iter()
+                .filter(|(stored, data)| {
+                    has_layers(data)
+                        && stored
+                            .rsplit(['\\', '/'])
+                            .next()
+                            .is_some_and(|f| f.eq_ignore_ascii_case(file))
+                })
+                .map(|(stored, layers)| AdminLayer {
+                    all_users: *all_users,
+                    name: file.to_owned(),
+                    exe: stored,
+                    layers,
+                })
+        })
+        .collect()
+}
+
 pub(super) fn layer_settings(exe: &Path, keep: fn(&str) -> bool) -> Vec<AdminLayer> {
     listings()
         .into_iter()

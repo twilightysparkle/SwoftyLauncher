@@ -204,6 +204,9 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             if (reply.json && Array.isArray(reply.json.repairs))
                 for (const line of reply.json.repairs)
                     log.core.warn("career start: the launcher's check of the season: " + line);
+            if (reply.json && Array.isArray(reply.json.notes))
+                for (const line of reply.json.notes)
+                    log.core.info("career start: launcher: " + line);
             return reply.json;
         });
     }
@@ -391,24 +394,25 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         return Object.keys(slotKeys());
     }
 
-    function stamp(value) {
-        const n = Array.isArray(value) ? Number(value[0]) : Number(value);
-        return Number.isFinite(n) ? n : 0;
-    }
-
-    function waitFreshSlot(before) {
+    function waitFreshSlot(before, since) {
         const until = Date.now() + SLOT_WAIT_MS;
-        const look = () => {
+        const look = async () => {
             const now = slotKeys();
-            const newest = (names) => names.slice().sort((a, b) => stamp(now[b]) - stamp(now[a]))[0];
-            const fresh = Object.keys(now).filter((n) => !(n in before));
-            if (fresh.length)
-                return Promise.resolve(newest(fresh));
-            const changed = Object.keys(now).filter((n) => JSON.stringify(now[n]) !== JSON.stringify(before[n]));
-            if (changed.length)
-                return Promise.resolve(newest(changed));
+            const changed = Object.entries(now)
+                .filter(([slot, value]) => !(slot in before) || JSON.stringify(value) !== JSON.stringify(before[slot]));
+            // Save-list rows can reappear during a refresh. Check the file clock
+            // that the Launcher uses to validate the season conversion.
+            const checked = await Promise.all(changed.map(async ([slot]) => {
+                const answer = await ask("/mtime?slot=" + encodeURIComponent(slot));
+                return { slot, mtime: answer?.mtime };
+            }));
+            const fresh = checked.filter(({ mtime }) => Number.isFinite(mtime) && mtime >= since)
+                .sort((a, b) => b.mtime - a.mtime);
+            const picked = fresh.find(({ slot }) => !(slot in before)) || fresh[0];
+            if (picked)
+                return picked.slot;
             if (Date.now() > until)
-                return Promise.resolve(null);
+                return null;
             return pause(250).then(look);
         };
         return look();
@@ -581,12 +585,12 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         return look();
     }
 
-    function saveFresh(M) {
+    function saveFresh(M, since) {
         const attempt = (n) => {
             const before = slotKeys();
             const began = Date.now();
             sendRaw(M, "NewSave");
-            return pause(SAVE_SETTLE_MS).then(() => waitFreshSlot(before)).then((slot) => {
+            return pause(SAVE_SETTLE_MS).then(() => waitFreshSlot(before, since)).then((slot) => {
                 log.core.info("career created: NewSave try " + n + ", " + Object.keys(before).length + " save(s) before, " + (slot ? "found " + slot : "no new save") + " after " + (Date.now() - began) + " ms");
                 if (slot || n >= SAVE_TRIES)
                     return slot;
@@ -635,6 +639,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     const DRAIN_CAP_MS = 5000;
     const QUIET_TICK_MS = 250;
     const QUIT_DELAY_MS = 400;
+    const START_SETTLE_MS = 1000;
+    const START_SETTLE_CAP_MS = 15000;
 
     function slotPrint(slot) {
         const v = data.getMany(["Save", "Saves", slot], ["modificationTime", "dataSize"]);
@@ -695,6 +701,17 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         M.Nav.onChange.add(watch);
     }
 
+    function settleBeforeStart(slot) {
+        if (!slot)
+            return Promise.resolve();
+        const idle = () => data.get(["Save"], "isBusy", false) !== true;
+        return stable(() => slotPrint(slot) + savePrint(), START_SETTLE_MS, START_SETTLE_CAP_MS, idle).then((r) => {
+            log.core.info(r.ok ? "career start: save settled after " + r.ms + " ms (" + slot + " " + slotPrint(slot) + ")" : "career start: settle capped after " + r.ms + " ms (" + slot + " " + slotPrint(slot) + " " + savePrint() + "), starting anyway");
+        }).catch((e) => {
+            log.core.warn("career start: the post-quit settle failed, starting anyway", e);
+        });
+    }
+
     function settleThenQuit(M, slot) {
         const step = (what) => { log.core.info("career quit: " + what); };
         quiet.hold("career quit");
@@ -753,7 +770,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                 if (!live)
                     log.core.warn("career created: the hub never reported the team, saving anyway");
                 return pause(HUB_SETTLE_MS);
-            }).then(() => saveFresh(M)).then((slot) => {
+            }).then(() => saveFresh(M, since)).then((slot) => {
                 if (!slot) {
                     log.core.error("career created: no new save appeared");
                     const failure = new Error("Couldn't find the saved career after " + SAVE_TRIES + " tries. Your saves are untouched, try again.");
@@ -820,7 +837,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         const flow = { slot: o.slot === undefined ? null : o.slot };
         const stages = o.born ? BORN_STEPS : STEPS;
         const steps = [
-            ["Returning to the main menu", (M) => (calls.quitToMenu ? calls.quitToMenu(type) : quitToMenu(M))],
+            ["Returning to the main menu", (M) => Promise.resolve(calls.quitToMenu ? calls.quitToMenu(type) : quitToMenu(M)).then(() => settleBeforeStart(flow.slot))],
             ["Building the " + type.year + " season", () => {
                 if (!flow.slot)
                     return Promise.reject(notApplied("the saved career could not be found; your saves are untouched, try again", "Couldn't find the saved career"));
@@ -1043,6 +1060,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     exports.beginCreate = beginCreate;
     exports.resumeCreated = resumeCreated;
     exports.settleThenQuit = settleThenQuit;
+    exports.settleBeforeStart = settleBeforeStart;
     exports.created = created;
     exports.seasonFlow = seasonFlow;
     exports.BORN = Object.freeze({ QUIT: BORN_QUIT, START: BORN_START, LOAD: BORN_LOAD, LOADED: BORN_LOADED, FAILED: BORN_FAILED });

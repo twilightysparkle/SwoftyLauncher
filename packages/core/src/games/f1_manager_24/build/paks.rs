@@ -23,6 +23,13 @@ fn name_part(id: &str) -> String {
     id.replace('_', "-")
 }
 
+/// The container ids the game's own `pakchunk<n>-Windows` containers have: a cooked set copied from one keeps it.
+fn stock_ids() -> Vec<u64> {
+    (0..16)
+        .map(|n| iostore::package_id(&format!("pakchunk{n}-Windows")))
+        .collect()
+}
+
 type Sets = BTreeMap<String, Vec<(String, PathBuf)>>;
 
 /// The container sets in `addon`'s `paks/` folder that it mounts, by name, with each file's extension and path.
@@ -65,9 +72,23 @@ pub fn containers(on: &[OnAddon]) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The game files the `pak` addons on leave out of their sets: the shared track data a track pack replaced whole.
+pub fn dropped(on: &[OnAddon]) -> Vec<String> {
+    on.iter()
+        .filter(|a| a.carries(Kind::Pak))
+        .flat_map(|a| pak_import::dropped(&a.dir))
+        .collect()
+}
+
 /// `utoc`'s container without the packages in `drop` (cooked file paths) and their bulk data, written as the set
 /// `base` into `dir` with the original companion pak. `None` when the container holds none of them.
-pub fn without(utoc: &Path, base: &str, dir: &Path, drop: &[String]) -> Result<Option<[PathBuf; 3]>> {
+pub fn without(
+    utoc: &Path,
+    base: &str,
+    dir: &Path,
+    drop: &[String],
+    new_id: bool,
+) -> Result<Option<[PathBuf; 3]>> {
     let container = Container::open(utoc, Some(&stock::key()))?;
     let dropped: Vec<u64> = drop
         .iter()
@@ -76,7 +97,7 @@ pub fn without(utoc: &Path, base: &str, dir: &Path, drop: &[String]) -> Result<O
         .collect();
     let holds =
         |path: &str| iostore::package_name(path).is_some_and(|n| dropped.contains(&iostore::package_id(&n)));
-    if !container.files().iter().any(|f| holds(&f.path)) {
+    if !new_id && !container.files().iter().any(|f| holds(&f.path)) {
         return Ok(None);
     }
     let mut writer = ContainerWriter::new(base);
@@ -113,6 +134,7 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
     let mut out = Vec::new();
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
+    let mut taken: BTreeSet<u64> = BTreeSet::new();
     for (n, addon) in on.iter().enumerate().filter(|(_, a)| a.carries(Kind::Pak)) {
         let (sets, missing) = sets_of(addon);
         lines.extend(missing);
@@ -121,19 +143,30 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
         }
         let several = sets.len() > 1;
         for (m, (stem, mut files)) in sets.into_iter().enumerate() {
+            let id = files
+                .iter()
+                .find(|(ext, _)| ext == "utoc")
+                .and_then(|(_, utoc)| Container::open(utoc, Some(&stock::key())).ok())
+                .map(|c| c.container_id);
+            let new_id = id.is_some_and(|id| !taken.insert(id) || stock_ids().contains(&id));
             let base = match several {
                 true => format!("zzzz_swofty_{:03}_{}_{:03}_P", n + 1, name_part(&addon.id), m + 1),
                 false => format!("zzzz_swofty_{:03}_{}_P", n + 1, name_part(&addon.id)),
             };
-            if !rewritten.is_empty()
+            let mut leave = rewritten.to_vec();
+            leave.extend(pak_import::dropped(&addon.dir));
+            if (!leave.is_empty() || new_id)
                 && let Some((_, utoc)) = files.iter().find(|(ext, _)| ext == "utoc")
             {
-                match without(utoc, &base, dir, rewritten) {
+                match without(utoc, &base, dir, &leave, new_id) {
                     Ok(Some(paths)) => {
-                        lines.push(format!(
-                            "{}: paks/{stem} placed without the packages the build writes",
-                            addon.id
-                        ));
+                        lines.push(match leave.is_empty() {
+                            true => format!("{}: paks/{stem} given its own container id", addon.id),
+                            false => format!(
+                                "{}: paks/{stem} placed without the packages the build writes",
+                                addon.id
+                            ),
+                        });
                         files = ["utoc", "ucas", "pak"]
                             .into_iter()
                             .map(String::from)
@@ -158,11 +191,9 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
 }
 
 /// The game files two pak addons both have, as one conflict for each pair of them: the one later in the load order
-/// wins the mount. A set whose container id another addon's set also has is a warning, since the engine mounts one
-/// container for an id.
+/// wins the mount.
 pub fn overlaps(on: &[OnAddon]) -> (Vec<Conflict>, Vec<String>) {
     let mut claims: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    let mut containers: BTreeMap<u64, Vec<usize>> = BTreeMap::new();
     for (n, addon) in on.iter().enumerate().filter(|(_, a)| a.carries(Kind::Pak)) {
         let mut mine: BTreeSet<String> = BTreeSet::new();
         for (stem, files) in sets_of(addon).0 {
@@ -180,13 +211,16 @@ pub fn overlaps(on: &[OnAddon]) -> (Vec<Conflict>, Vec<String>) {
             let Ok(info) = pak_import::inspect(&set) else {
                 continue;
             };
-            mine.extend(info.files.iter().map(|f| f.to_ascii_lowercase()));
-            if let Some(id) = info.container_id {
-                let at = containers.entry(id).or_default();
-                if !at.contains(&n) {
-                    at.push(n);
-                }
-            }
+            let left: Vec<String> = pak_import::dropped(&addon.dir)
+                .iter()
+                .filter_map(|f| iostore::package_name(f))
+                .collect();
+            mine.extend(
+                info.files
+                    .iter()
+                    .filter(|f| !iostore::package_name(f).is_some_and(|n| left.contains(&n)))
+                    .map(|f| f.to_ascii_lowercase()),
+            );
         }
         for path in mine {
             claims.entry(path).or_default().push(n);
@@ -216,13 +250,6 @@ pub fn overlaps(on: &[OnAddon]) -> (Vec<Conflict>, Vec<String>) {
             winner: second.clone(),
             by: Won::LoadOrder,
         });
-    }
-    for (id, addons) in containers.into_iter().filter(|(_, a)| a.len() > 1) {
-        let names: Vec<&str> = addons.iter().map(|n| on[*n].id.as_str()).collect();
-        warnings.push(format!(
-            "{} have a container with the same id ({id:016x}): the game may mount only one of them",
-            names.join(" and ")
-        ));
     }
     (conflicts, warnings)
 }

@@ -112,3 +112,23 @@ fn writes_what_proton_shows() {
         ]
     );
 }
+
+#[test]
+fn the_manager_layers_line_names_each_setting_and_where_it_is_set() {
+    use crate::games::f1_25::loader_check::lines::layers_line;
+    use crate::platform::run_as_admin::named_in;
+    let listing = concat!(
+        "\r\n",
+        "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers\r\n",
+        "    D:\\PC games\\steamapps\\common\\F1 Manager 2024\\F1Manager24\\Binaries\\Win64\\F1Manager24.exe    REG_SZ    ~ WIN8RTM\r\n",
+        "    C:\\Games\\Other\\other.exe    REG_SZ    ~ RUNASADMIN\r\n",
+        "    D:\\x\\f1manager24.exe    REG_SZ    ~\r\n",
+        "\r\n",
+    );
+    let found = named_in(&[(listing.to_owned(), false)], "F1Manager24.exe");
+    assert_eq!(
+        layers_line(&found),
+        "compatibility layers on F1Manager24.exe: ~ WIN8RTM (for this user, D:\\PC games\\steamapps\\common\\F1 Manager 2024\\F1Manager24\\Binaries\\Win64\\F1Manager24.exe)"
+    );
+    assert_eq!(layers_line(&[]), "compatibility layers on F1Manager24.exe: none");
+}

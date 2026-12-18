@@ -245,11 +245,14 @@ impl F1Manager24 {
             None => at(&mut out, "Sessions", "none: never started from the launcher"),
         }
         if let Some(newest) = self.sessions.first() {
+            let silent =
+                game::modules::copy_notice_in(newest).or_else(|| game::native::core_not_started_in(newest));
             let layer = match (
                 newest.join("native.log").is_file(),
                 game::native::looks_paused(newest),
             ) {
                 (_, Some(paused)) => paused,
+                (true, None) if silent.is_some() => silent.unwrap_or_default(),
                 (true, None) => "loaded (native.log)".to_owned(),
                 (false, None) => {
                     "no native.log in the newest session (see native/win64-listing.txt, modules.log)"

@@ -444,7 +444,7 @@ pub fn build(
         }
     }
     let look_lines = look_lines(&on, look.as_deref(), source.career_why());
-    let layered = stock::Layered::new(stock, &paks::containers(&on));
+    let layered = stock::Layered::new(stock, &paks::containers(&on)).without(&paks::dropped(&on));
     let stock: &dyn Stock = &layered;
     let picks = source.picks();
     let strings = source.strings();

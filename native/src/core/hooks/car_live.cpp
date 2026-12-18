@@ -616,7 +616,7 @@ car_profile::Memo::Key profile_key(bool ai)
     return k;
 }
 
-void apply_profiles(uint32_t index, bool force = false)
+void apply_profiles(car_profile::FrameProfiles &profiles, uint32_t index, bool force = false)
 {
     static const uint32_t probe = perf::probe("core", "car_live profiles");
     perf::Scope scope(probe);
@@ -629,7 +629,7 @@ void apply_profiles(uint32_t index, bool force = false)
     if (g_profiled.fresh(index, key))
         return;
     g_profiled.note(index, key);
-    auto entries = profile_entries();
+    const auto &entries = profiles.get(key.store, profile_entries);
     check_within(entries);
     bool wants = std::any_of(entries.begin(), entries.end(),
                              [](const car_profile::Entry &e) { return car_identity::needs(e.profile.cars); });
@@ -671,7 +671,7 @@ void apply_profiles(uint32_t index, bool force = false)
     }
 }
 
-void retry_waiting()
+void retry_waiting(car_profile::FrameProfiles &profiles)
 {
     if (!g_waiting)
         return;
@@ -687,7 +687,7 @@ void retry_waiting()
             continue;
         }
         if (identity_of(i, reinterpret_cast<uintptr_t>(handle)))
-            apply_profiles(i, true);
+            apply_profiles(profiles, i, true);
     }
 }
 
@@ -790,6 +790,7 @@ void frame(double, void *)
     static const uint32_t unlock_probe = perf::probe("core", "car_live unlock_tick");
     static const uint32_t apply_probe = perf::probe("core", "car_live apply_car");
     static const uint32_t flush_probe = perf::probe("core", "car_live flush");
+    car_profile::FrameProfiles profiles;
     sync_players();
     auto facts = core().current();
     bool changed = facts && facts->epoch != g_epoch;
@@ -801,7 +802,7 @@ void frame(double, void *)
         uint32_t n = 0;
         if (Ops::op_count(&n) == SWOFTY_ASSET_OK)
             for (uint32_t i = 0; i < n; i++)
-                apply_profiles(i);
+                apply_profiles(profiles, i);
         Ops::flush();
     }
     {
@@ -823,7 +824,7 @@ void frame(double, void *)
         if (Ops::op_count(&n) == SWOFTY_ASSET_OK) {
             mem::Trust trust(runtime::HEAP_TRUST_MS);
             for (uint32_t i = 0; i < n; i++) {
-                apply_profiles(i, true);
+                apply_profiles(profiles, i, true);
                 Ops::apply_car(i);
             }
         }
@@ -836,7 +837,7 @@ void frame(double, void *)
         bool rebuilt = p.what == Ops::What::built || p.what == Ops::What::reset;
         if (!hold && p.what != Ops::What::setup && (rebuilt || !(profiled & bit))) {
             profiled |= bit;
-            apply_profiles(p.index, rebuilt);
+            apply_profiles(profiles, p.index, rebuilt);
         }
         if (!hold && !(applied & bit)) {
             applied |= bit;
@@ -863,7 +864,7 @@ void frame(double, void *)
         }
     }
     if (!in_replay)
-        retry_waiting();
+        retry_waiting(profiles);
     mem::Trust trust(runtime::HEAP_TRUST_MS);
     perf::Scope scope(flush_probe);
     Ops::flush();

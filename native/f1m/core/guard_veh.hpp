@@ -150,13 +150,41 @@ inline LONG learn_fault(EXCEPTION_POINTERS *info, State &s, uintptr_t at, const 
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 
+inline LONG store_fault(EXCEPTION_POINTERS *info, State &s, uintptr_t at)
+{
+    uint8_t code[16];
+    if (!s.image || at < s.image || at >= s.image + s.image_size || !copy(code, reinterpret_cast<const void *>(at), sizeof code))
+        return EXCEPTION_CONTINUE_SEARCH;
+    SwoftyF1mGuardRegs regs;
+    std::memcpy(&regs, &info->ContextRecord->Rax, sizeof regs);
+    size_t len = swofty_f1m_learn_store_skip(&regs, code, sizeof code, info->ExceptionRecord->ExceptionInformation[1]);
+    if (!len)
+        return EXCEPTION_CONTINUE_SEARCH;
+    size_t n = s.learned_count.load(std::memory_order_acquire);
+    bool known = false;
+    for (size_t i = 0; i < n; i++)
+        known = known || s.learned_at[i] == at;
+    if (!known) {
+        if (n >= LEARN_SITES)
+            return EXCEPTION_CONTINUE_SEARCH;
+        s.learned_at[n] = at;
+        s.learned_count.store(n + 1, std::memory_order_release);
+        if (s.learned)
+            s.learned(at);
+    }
+    info->ContextRecord->Rip += len;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
 inline LONG CALLBACK fault(EXCEPTION_POINTERS *info)
 {
     const EXCEPTION_RECORD *rec = info->ExceptionRecord;
-    if (rec->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || rec->NumberParameters < 2 || rec->ExceptionInformation[0] != 0)
+    if (rec->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || rec->NumberParameters < 2 || rec->ExceptionInformation[0] > 1)
         return EXCEPTION_CONTINUE_SEARCH;
     State &s = state();
     auto at = reinterpret_cast<uintptr_t>(rec->ExceptionAddress);
+    if (rec->ExceptionInformation[0] == 1)
+        return store_fault(info, s, at);
     if (s.heap_count.load(std::memory_order_acquire) && heap_fault(info, s, at))
         return EXCEPTION_CONTINUE_EXECUTION;
     bool site = false;

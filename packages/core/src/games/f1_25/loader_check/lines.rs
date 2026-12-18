@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::GAME_EXE;
 use crate::diagnostics::quarantine::PreferSource;
 use crate::install::PROXY;
+use crate::platform::run_as_admin::AdminLayer;
 
 use super::{Findings, MAX_EVENTS, Proxy, Seen, file_name, in_folder, tidy};
 
@@ -252,4 +253,18 @@ impl Findings {
         }
         out
     }
+}
+
+/// The compatibility layers on F1Manager24.exe as one evidence line. A layer loads AcLayers.dll first, which pulls
+/// the System32 `version.dll` in before the game's own folder is searched.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn layers_line(found: &[AdminLayer]) -> String {
+    if found.is_empty() {
+        return "compatibility layers on F1Manager24.exe: none".to_owned();
+    }
+    let all: Vec<String> = found
+        .iter()
+        .map(|l| format!("{} ({}, {})", l.layers.trim(), l.scope(), l.exe))
+        .collect();
+    format!("compatibility layers on F1Manager24.exe: {}", all.join("; "))
 }

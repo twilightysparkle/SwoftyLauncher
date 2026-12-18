@@ -21,6 +21,7 @@ pub mod pak_import;
 pub mod play;
 pub mod saves;
 pub mod seasons;
+pub mod track_pack;
 pub mod tracks;
 pub mod volta;
 
@@ -217,14 +218,19 @@ impl Launch for Play {
         play::tidy(root)
     }
 
-    fn fix_stuck_career(&self, root: &Path, game_dir: &Path) -> Option<String> {
-        let folder = saves::folder_for(Some(game_dir))?;
-        let feeder = seasons::start::repair_feeder_all(root, &folder);
-        let tutorial = seasons::start::release_newest(root, &folder);
+    fn fix_stuck_career(&self, root: &Path, game_dir: &Path) -> crate::games::CareerFix {
+        let Some(folder) = saves::folder_for(Some(game_dir)) else {
+            return crate::games::CareerFix::default();
+        };
+        let (feeder, log) = seasons::start::repair_feeder_all(root, &folder);
+        let tutorial = seasons::start::release_stuck(root, &folder);
         let ours = applied::Applied::read(&addons::Store::new(root));
         let overrides = applied::database_override_note(&applied::players_paks(game_dir, ours.as_ref()));
         let parts: Vec<String> = [feeder, tutorial, overrides].into_iter().flatten().collect();
-        (!parts.is_empty()).then(|| parts.join(" "))
+        crate::games::CareerFix {
+            notice: (!parts.is_empty()).then(|| parts.join(" ")),
+            log,
+        }
     }
 
     fn careers_at_risk(&self, root: &Path) -> Vec<crate::games::CareerAtRisk> {

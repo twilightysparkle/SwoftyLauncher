@@ -276,8 +276,8 @@ pub trait Launch: Sync {
 
     /// Before Play starts the game: repairs the newest save if it is a season career stuck at its first tutorial
     /// dialog, after a backup, and says what it did.
-    fn fix_stuck_career(&self, _root: &Path, _game_dir: &Path) -> Option<String> {
-        None
+    fn fix_stuck_career(&self, _root: &Path, _game_dir: &Path) -> CareerFix {
+        CareerFix::default()
     }
 
     /// The careers with rounds in a free stock slot that an addon on now has at an id of its own.
@@ -683,6 +683,13 @@ pub struct UnloadableCareer {
     pub needs_steam: bool,
     /// Whether an installed community multiplayer mod blocks this save's native track slots.
     pub blocked_by_community_mod: bool,
+}
+
+/// What [`Launch::fix_stuck_career`] did: `notice` is for the player, `log` lines only for the launcher's log.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CareerFix {
+    pub notice: Option<String>,
+    pub log: Vec<String>,
 }
 
 /// A career save moved into the launcher's backups, which can be put back.

@@ -42,6 +42,10 @@ The ports are the creators' F1 25 tracks, brought to F1 Manager 2024 by Swofty L
 
 <!-- TODO(docs): screenshots from proof/track/07 and 14 (new career, 2026-12-13 00:01, run 20261212-115811-track), when Bahrain Reverse still took the Sochi slot; the circuit shot's Grand Prix name and laps are the same at id 43. The calendar panel in that run still said "Russian Grand Prix 2024". Retake once a shot at an id of its own exists. -->
 
+## Importing a track pack
+
+A zip, rar or folder from the community that holds a circuit's pak files (Hockenheim, Sepang, Istanbul) can be dropped on the **Library** like any [pak mod](/f1-manager-2024/addons/paks#importing-pak-mods). It becomes a custom track with an id of its own, whatever id its maker used, so it races beside the other custom tracks and works in the [DB Editor](/f1-manager-2024/guide/db-editor) **Calendar** and **Swap tracks**. See [Importing track packs](/f1-manager-2024/addons/paks#importing-track-packs).
+
 ## Ids
 
 A track's id is its own. The ids above are taken; a track addon can use 27 or 29 to 127. A career keeps its races by the id, so an addon keeps its id in every version.

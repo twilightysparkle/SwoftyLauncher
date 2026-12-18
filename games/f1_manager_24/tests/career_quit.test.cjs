@@ -212,3 +212,42 @@ test("a window opened with its own length ends after that length and says so", a
         assert.match(lines.join("\n"), /career load was never released, ending it after 15000 ms/);
     });
 });
+
+test("the start waits for a busy save to clear and a slot that changes, then logs how long it took", async () => {
+    await withClock(async (c) => {
+        const state = { mod: [1], busy: true };
+        const model = {
+            get: (ctx, prop) => (prop === "modificationTime" ? state.mod : prop === "dataSize" ? "1 MB" : prop === "isBusy" ? state.busy : prop === "savingState" ? 0 : undefined),
+            http: () => ({ waiting: 0, active: 0 }),
+        };
+        const { career, lines } = load(model);
+        let finished = false;
+        const done = career.settleBeforeStart("save3").then(() => { finished = true; });
+        await c.run(3000);
+        assert.strictEqual(finished, false, "isBusy holds it");
+        state.busy = false;
+        state.mod = [2];
+        await c.run(600);
+        assert.strictEqual(finished, false, "a changed slot restarts the quiet time");
+        await c.run(1500);
+        await done;
+        assert.match(lines.join("\n"), /career start: save settled after \d+ ms \(save3/);
+    });
+});
+
+test("the start wait is capped at 15 s and logs that it was capped", async () => {
+    await withClock(async (c) => {
+        let n = 0;
+        const model = { get: (ctx, prop) => (prop === "modificationTime" ? [++n] : prop === "isBusy" ? false : undefined), http: () => ({ waiting: 0, active: 0 }) };
+        const { career, lines } = load(model);
+        const done = career.settleBeforeStart("save3");
+        await c.run(40000);
+        await done;
+        assert.match(lines.join("\n"), /settle capped after 15\d{3} ms/);
+    });
+});
+
+test("no slot means no wait", async () => {
+    const { career } = load({ get: () => undefined, http: () => ({ waiting: 0, active: 0 }) });
+    await career.settleBeforeStart(null);
+});

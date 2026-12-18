@@ -1139,7 +1139,7 @@
   "Yours": "你的",
   "a file Swofty did not put in the game folder is in the way": ["有不是 Swofty 放入游戏文件夹的文件造成了阻碍"],
   "also installed {names}": "同时安装了 {names}",
-  "an antivirus removed mod files, so F1 25 was not started": "杀毒软件移除了模组文件，因此 F1 25 未启动",
+  "required mod files are missing, so F1 25 did not start": "缺少必需的模组文件，因此 F1 25 未能启动",
   "and {count} more": "以及另外 {count} 个",
   "and {count} more; the launch log has them all": "以及另外 {count} 个；启动日志中列出了全部",
   "become": "将成为",

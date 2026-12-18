@@ -3,6 +3,7 @@
 #include <cmath>
 #include <functional>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,23 @@ constexpr const char *OWNER = "car.profile";
 struct Entry {
     std::string id, owner;
     swofty::cars::Profile profile;
+};
+
+// Car callbacks may change the registry partway through a frame.
+class FrameProfiles {
+public:
+    template <class Read> const std::vector<Entry> &get(uint64_t current_generation, Read read)
+    {
+        if (!entries || generation != current_generation) {
+            entries = read();
+            generation = current_generation;
+        }
+        return *entries;
+    }
+
+private:
+    uint64_t generation = 0;
+    std::optional<std::vector<Entry>> entries;
 };
 
 struct Spec {

@@ -69,6 +69,15 @@ impl Shelved for Manifest {
         super::pak_import::adopt(sources, label, scratch)
     }
 
+    fn adopt_in(
+        store: &Path,
+        sources: &[std::path::PathBuf],
+        label: Option<&str>,
+        scratch: &Path,
+    ) -> Result<Vec<std::path::PathBuf>> {
+        super::pak_import::adopt_in(store, sources, label, scratch)
+    }
+
     fn notes(dir: &Path) -> Vec<String> {
         super::pak_import::notes(dir)
     }

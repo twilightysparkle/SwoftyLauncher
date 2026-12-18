@@ -279,9 +279,19 @@ impl Side {
         if self.game() == GameId::F1Manager24 && !run.started.placed.is_empty() {
             let ran = (crate::services::game::now_secs() as u64).saturating_sub(run.at) as i64;
             let copy = self.copy().map(|c| c.dir.clone());
-            if let Some(why) = copy.and_then(|dir| {
+            if let Some(why) =
+                swofty_core::games::f1_manager_24::modules::copy_notice_in(&run.started.session)
+            {
+                crate::app::app_log::note(&format!("games: {why}"));
+                self.notice = Some(why);
+            } else if let Some(why) = copy.and_then(|dir| {
                 swofty_core::games::f1_manager_24::native::not_loaded(&dir, &run.started.session, ran)
             }) {
+                crate::app::app_log::note(&format!("games: {why}"));
+                self.notice = Some(why);
+            } else if let Some(why) =
+                swofty_core::games::f1_manager_24::native::core_not_started(&run.started.session, ran)
+            {
                 crate::app::app_log::note(&format!("games: {why}"));
                 self.notice = Some(why);
             }
@@ -1136,7 +1146,11 @@ impl Shell {
                         ),
                         false => Ok(()),
                     };
-                    let fixed = launch.fix_stuck_career(&root, &copy);
+                    let fix = launch.fix_stuck_career(&root, &copy);
+                    for line in &fix.log {
+                        crate::app::app_log::note(&format!("play: {name}: {line}"));
+                    }
+                    let fixed = fix.notice;
                     if let Some(line) = &fixed {
                         crate::app::app_log::note(&format!("play: {name}: {line}"));
                     }

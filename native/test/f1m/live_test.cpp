@@ -230,8 +230,9 @@ static void database()
     expect(patterns >= 79 && pending >= 1, "the database has the RE lane's rows and the core's pending ones");
     expect(known_build("1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356") != nullptr,
            "the RE lane's build file is the known build");
-    expect(capability_defs().size() == 16, "sixteen capabilities, with career.humans, career.looks, career.guard, track.slots, "
-                                           "track.ai_base, track.guard, heap.guard, sql.guard, track.entry and track.fallback");
+    expect(capability_defs().size() == 17, "seventeen capabilities, with career.humans, career.looks, career.guard, track.slots, "
+                                           "track.ai_base, track.guard, heap.guard, sql.guard, track.entry, track.fallback and "
+                                           "career.advance_lock");
     auto t = table();
     expect(t.status("game").ok() && t.status("career.live").ok() && t.status("race.read").ok() && t.status("race.control").ok() &&
                t.status("race.puppet").ok() && t.status("career.flow").ok() && t.status("career.humans").ok(),
@@ -417,7 +418,7 @@ static void hooks()
         bool none = true;
         for (const auto &[n, s] : t.all())
             none = none && (!s.ok() || n == "track.guard" || n == "heap.guard" || n == "sql.guard" || n == "track.entry" ||
-                            n == "track.fallback");
+                            n == "track.fallback" || n == "career.advance_lock");
         expect(none && t.status("track.guard").ok() && !game_queue().available(),
                "without the engine tick nothing runs but the guard, which needs none");
     }
@@ -1475,6 +1476,73 @@ static void track_guard()
     }
 }
 
+static void advance_lock()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(standalone("career.advance_lock") && capability_def("career.advance_lock") && !file_guard("career.advance_lock"),
+           "career.advance_lock needs rows of the game and nothing of the running game, and is no file guard");
+    constexpr uintptr_t DBM = 0x7000;
+    int64_t player = 8;
+    bool deadline = true, locked = false;
+    int writes = 0, checks = 0;
+    int64_t written_team = 0;
+    bool unlocks_on_write = true;
+    Fake p;
+    p.fns[at(rows, "career.advance.player_team")] = [&](uintptr_t out, uintptr_t dbm, uintptr_t) {
+        *reinterpret_cast<int64_t *>(out) = dbm == DBM ? player : 0;
+        return uintptr_t{0};
+    };
+    p.fns[at(rows, "career.advance.deadline_today")] = [&](uintptr_t, uintptr_t type, uintptr_t) {
+        return uintptr_t{type == 0x10 && deadline ? 0xffffff01u : 0xffffff00u};
+    };
+    p.fns[at(rows, "career.advance.lock_check")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        checks++;
+        return uintptr_t{locked ? 0xffffff01u : 0xffffff00u};
+    };
+    p.fns[at(rows, "career.advance.lock_write")] = [&](uintptr_t, uintptr_t team, uintptr_t) {
+        writes++;
+        written_team = static_cast<int64_t>(team);
+        locked = unlocks_on_write;
+        return uintptr_t{0};
+    };
+    p.fns[at(rows, "game.db.get_day")] = [](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t{44000}; };
+    Live l;
+    auto t = table(arm_of({"career.advance_lock"}));
+    std::vector<std::string> lines;
+    l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    expect(t.status("career.advance_lock").ok() && p.hooks.size() == 1 && p.hooked(Hook::can_advance_day),
+           "armed alone, only CanAdvanceDay is hooked");
+    uintptr_t body = at(rows, "career.advance.day_body");
+    int again = 0;
+    auto recheck = [&] {
+        again++;
+        return locked;
+    };
+    expect(!l.on_can_advance_refused(DBM, body + 0x100, recheck) && writes == 0,
+           "a refusal that is not the day body's own call is left alone");
+    deadline = false;
+    expect(!l.on_can_advance_refused(DBM, body, recheck) && writes == 0, "a day with no sponsor period starting is left alone");
+    deadline = true;
+    locked = true;
+    expect(!l.on_can_advance_refused(DBM, body, recheck) && writes == 0, "a player team with its lock row is left alone");
+    locked = false;
+    lines.clear();
+    expect(l.on_can_advance_refused(DBM, body, recheck) && writes == 1 && written_team == 8 && again == 1 &&
+               l.advance_lock_inserts() == 1,
+           "the lock row is written for the player team through the game's writer, and the check asked again");
+    expect(lines.size() == 1 && lines[0] == "can_advance refused: engagement lock missing for player team 8, day 44000: inserted",
+           "the refusal is logged once, with the player team and the day");
+    locked = false;
+    unlocks_on_write = false;
+    lines.clear();
+    expect(!l.on_can_advance_refused(DBM, body, recheck) && writes == 2 && lines.size() == 1 && has(lines[0], "still refused"),
+           "when another term still refuses, the answer stays false and the line says so");
+    player = 0;
+    expect(!l.on_can_advance_refused(DBM, body, recheck) && writes == 2, "no player team, nothing is written");
+    (void)checks;
+}
+
 static void track_entry()
 {
     using namespace f1m;
@@ -2138,6 +2206,7 @@ int main()
     heap_guard();
     sql_guard();
     track_entry();
+    advance_lock();
     track_fallback();
     humans();
     humans_handback();

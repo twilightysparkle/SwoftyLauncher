@@ -1670,6 +1670,14 @@ void setup_hooks_serve_car_writes()
            "a path that is not a car's CarDataAssetObject loads itself");
 
     uintptr_t comp = s.w.get<uintptr_t>(car + 0x180);
+    s.w.set<uintptr_t>(car + 0x140, s.stock_mat);
+    l.car_setup_pre(car);
+    expect(s.w.get<uintptr_t>(car + 0x140) == 0 && log.count("from an earlier setup") == 1,
+           "a car that kept a car data asset from an earlier setup has it cleared, so its setup loads the season's");
+    s.w.set<uintptr_t>(car + 0x140, s.a_car);
+    l.car_setup_pre(car);
+    expect(s.w.get<uintptr_t>(car + 0x140) == s.a_car, "the season's own car data asset is left in place");
+    s.w.set<uintptr_t>(car + 0x140, 0);
     l.car_setup(car);
     expect(s.w.get<uintptr_t>(comp + 0x100) == s.a_mat, "the car's own controller gets the season material after its setup");
     expect(log.count("setup: BP_BaseCar2022_Actor_C_0 (BP_BaseCar2022_Actor_C); CarDataAsset (empty); BP_CarMaterialController "
@@ -1789,6 +1797,63 @@ void setup_leaves_redirected_materials_to_the_map()
            "the car keeps the stock data asset, whose map names the season materials");
     expect(log.count(std::string("setup: BP_BaseCar2022_Actor_C_0 (BP_BaseCar2022_Actor_C); CarDataAsset ") + CAR) == 1,
            "each car setup logs the car data asset the car got");
+}
+
+void setup_logs_the_map_state()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    std::string out, j = set_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok(), "a following set applies: " + out);
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    l.tick(1000);
+    uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+    s.w.set<uintptr_t>(car + 0x140, s.a_car);
+    l.car_setup(car);
+    expect(log.count("state at setup: BP_BaseCar2022_Actor_C_0") == 1 && log.count("DA_CarTeamMaterial 2/2") == 1,
+           "a setup logs how many season values the stock data asset's map holds");
+    m.stock_values(s.stock_mat);
+    uintptr_t other = spawn_car(s, "BP_BaseCar2022_Actor_C_1");
+    s.w.set<uintptr_t>(other + 0x140, s.a_car);
+    l.car_setup(other);
+    expect(log.count("DA_CarTeamMaterial 0/2") == 1, "a map the game rebuilt with stock values is counted as not held");
+}
+
+void setup_gives_a_rebuilt_map_the_season_paths_again()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    std::string out, j = set_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok(), "a following set applies: " + out);
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    l.tick(1000);
+    expect(m.season(s.stock_mat), "the follow pass leaves the season paths in the stock data asset");
+    m.stock_values(s.stock_mat);
+    expect(m.stock(s.stock_mat), "the game rebuilt the map with its stock paths");
+    uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+    s.w.set<uintptr_t>(car + 0x140, s.a_car);
+    l.car_setup(car);
+    expect(m.season(s.stock_mat), "a car's setup gives the rebuilt map the season paths before the next follow pass");
+    expect(log.count("resync at setup: wrote") == 1, "the resync is logged");
+    uintptr_t old = s.stock_mat;
+    s.w.free_object(old);
+    uintptr_t again = s.w.asset(s.STOCK_MAT, "DA_CarTeamMaterial", s.cls_tm);
+    m.stock_values(again);
+    uintptr_t other = spawn_car(s, "BP_BaseCar2022_Actor_C_1");
+    s.w.set<uintptr_t>(other + 0x140, s.a_car);
+    l.car_setup(other);
+    expect(m.stock(again) && log.count("1 stock data asset(s) gone") == 1,
+           "a stock data asset the game loaded again is not known yet, and the setup says so");
+    l.tick(1001);
+    expect(m.season(again), "the next tick runs the follow pass at once, not after its period, and finds it");
 }
 
 void setup_takes_materials_the_map_does_not()
@@ -2052,6 +2117,63 @@ void follow_never_writes_a_condemned_pointer()
     }
 }
 
+void car_slots_are_logged_once()
+{
+    Scene s;
+    uintptr_t mesh_comp = s.w.cls("SkeletalMeshComponent", s.w.cls("MeshComponent"));
+    uintptr_t mesh_cls = s.w.cls("SkeletalMesh");
+    uintptr_t slot_struct = s.w.alloc(0xa0);
+    s.w.set<uint32_t>(slot_struct + ue::PROP_ELEMENT_SIZE, 24);
+    s.w.prop(mesh_comp, "OverrideMaterials", s.w.field_object, 0x100, 16);
+    s.w.prop(mesh_comp, "SkeletalMesh", s.w.field_object, 0x110, 8, mesh_cls);
+    s.w.prop(mesh_cls, "Materials", s.w.field_object, 0x100, 16, slot_struct);
+    s.w.prop(s.bp_car, "Body", s.w.field_object, 0x1c0, 8, mesh_comp);
+    uintptr_t mi_cls = s.w.cls("MaterialInstanceConstant");
+    uintptr_t placeholder =
+        s.w.asset("/Game/Swofty/Seasons/2021/Cars/Shared/MI_Shared2021_Livery", "MI_Shared2021_Livery", mi_cls);
+    uintptr_t season = s.w.asset("/Game/Swofty/Seasons/2021/Cars/Ferrari/MI_Ferrari2021_Livery", "MI_Ferrari2021_Livery", mi_cls);
+    auto car_with = [&](const std::string &name, uintptr_t set) {
+        uintptr_t car = spawn_car(s, name);
+        uintptr_t comp = s.w.object(mesh_comp, "Body_" + name, 0, car);
+        uintptr_t mesh = s.w.object(mesh_cls, "SK_Shared2021_Body");
+        uintptr_t slots = s.w.alloc(48);
+        s.w.set<uintptr_t>(slots, placeholder);
+        s.w.set<uint32_t>(slots + 8, s.w.name("Team_Livery_Twill"));
+        s.w.set<uintptr_t>(mesh + 0x100, slots);
+        s.w.set<int32_t>(mesh + 0x108, 1);
+        s.w.set<uintptr_t>(comp + 0x110, mesh);
+        if (set) {
+            uintptr_t over = s.w.alloc(8);
+            s.w.set<uintptr_t>(over, set);
+            s.w.set<uintptr_t>(comp + 0x100, over);
+            s.w.set<int32_t>(comp + 0x108, 1);
+        }
+        s.w.set<uintptr_t>(car + 0x1c0, comp);
+        return car;
+    };
+    Looks l = s.make();
+    std::string out, j = set_json();
+    j.replace(1, 0, "\"follow\":true,");
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    expect(l.apply(j, &out).ok(), "a following set applies: " + out);
+    uintptr_t good = car_with("Car_Good", season), bad = car_with("Car_Bad", 0);
+    l.car_setup(good);
+    l.car_setup(bad);
+    l.tick(1000);
+    expect(log.count("slots: ") == 0, "nothing is logged before the delay: the controller sets the livery after the setup");
+    l.tick(1000 + looks::SLOT_DELAY_MS + 100);
+    expect(log.count("slots: Car_Good") == 1 && log.count("Team_Livery_Twill set MI_Ferrari2021_Livery") == 1 &&
+               log.count("MI_Ferrari2021_Livery (MaterialInstanceConstant) "
+                         "/Game/Swofty/Seasons/2021/Cars/Ferrari/MI_Ferrari2021_Livery.MI_Ferrari2021_Livery [season]") == 1,
+           "a car with the team livery logs its slot, the material and its season path");
+    expect(log.count("slots: Car_Bad") == 1 && log.count("Team_Livery_Twill mesh MI_Shared2021_Livery") == 1 &&
+               log.count("[PLACEHOLDER]") == 1,
+           "a car that kept the mesh's own material logs the placeholder");
+    l.tick(1000 + 3 * looks::SLOT_DELAY_MS);
+    expect(log.count("slots: ") == 2, "each car is logged once");
+}
+
 int main()
 {
     writes_and_restore();
@@ -2094,10 +2216,13 @@ int main()
     follow_clears_dangling_pointers();
     follow_sightings_use_a_fingerprint();
     pointer_checks_are_logged();
+    car_slots_are_logged_once();
     setup_hooks_serve_car_writes();
     setup_hooks_keep_the_old_path();
     setup_loads_a_gone_material_again();
     setup_leaves_redirected_materials_to_the_map();
+    setup_logs_the_map_state();
+    setup_gives_a_rebuilt_map_the_season_paths_again();
     setup_takes_materials_the_map_does_not();
     moved_maps_are_not_written();
     env_turns_parts_off();

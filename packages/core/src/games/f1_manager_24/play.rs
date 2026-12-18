@@ -76,11 +76,79 @@ fn held() -> bool {
         .is_some_and(|h| h > Instant::now())
 }
 
-struct Holding;
+pub const STARTING_FILE: &str = "starting";
+const STARTING_SPAN: Duration = Duration::from_secs(180);
+
+fn starting_path(root: &Path) -> PathBuf {
+    root.join(addons::GAME_DIR).join(STARTING_FILE)
+}
+
+/// Tells every launcher process on this data folder that a Play is starting the game: its tidy leaves the files as
+/// they are until the game runs and closes, or until [`STARTING_SPAN`] has passed.
+fn mark_starting(root: &Path, now: i64) {
+    let path = starting_path(root);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).ok();
+    }
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    let text = format!("{} {}", std::process::id(), now + STARTING_SPAN.as_secs() as i64);
+    if std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, &path).is_err() {
+        std::fs::remove_file(&temp).ok();
+    }
+}
+
+const LAUNCHER_EXES: &[&str] = &["swofty-launcher", "swofty-launcher.exe"];
+
+/// The pids of the Swofty Launcher windows running on this computer other than `me`, from `found`.
+pub fn other_launchers_among(found: &[u32], me: u32) -> Vec<u32> {
+    let mut others: Vec<u32> = found.iter().copied().filter(|p| *p != me).collect();
+    others.sort_unstable();
+    others.dedup();
+    others
+}
+
+/// The other Swofty Launcher processes running now, whichever build and data folder: an older build cannot read the
+/// starting marker, so only closing it protects the start.
+pub fn other_launchers() -> Vec<u32> {
+    let found: Vec<u32> = LAUNCHER_EXES
+        .iter()
+        .flat_map(|name| crate::platform::process::running_named(name))
+        .collect();
+    other_launchers_among(&found, std::process::id())
+}
+
+pub fn other_launchers_line(others: &[u32]) -> Option<String> {
+    if others.is_empty() {
+        return None;
+    }
+    let pids = others.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+    Some(format!(
+        "Another Swofty Launcher is running (pid {pids}): close every launcher window, then press Play. An open launcher \
+         can replace the files this start placed and leave the cars stock."
+    ))
+}
+
+/// Whether another launcher process started the game a moment ago and it may not be running yet.
+fn starting_elsewhere(root: &Path, now: i64) -> bool {
+    let Ok(text) = std::fs::read_to_string(starting_path(root)) else {
+        return false;
+    };
+    let mut parts = text.split_whitespace();
+    let pid = parts.next().and_then(|p| p.parse::<u32>().ok());
+    let until = parts.next().and_then(|u| u.parse::<i64>().ok());
+    pid != Some(std::process::id()) && until.is_some_and(|u| u > now)
+}
+
+struct Holding(PathBuf);
 
 impl Drop for Holding {
     fn drop(&mut self) {
         release();
+        let ours = std::fs::read_to_string(&self.0)
+            .is_ok_and(|t| t.split_whitespace().next() == Some(&std::process::id().to_string()));
+        if ours {
+            std::fs::remove_file(&self.0).ok();
+        }
     }
 }
 
@@ -502,6 +570,9 @@ fn apply_unless(
                 .join(", ")
         ));
     }
+    if busy() {
+        return Ok(None);
+    }
     lines.extend(applied::apply(&store, game_dir, dir, &wanted, &inputs)?);
     Ok(Some(lines))
 }
@@ -587,6 +658,13 @@ pub fn start_with(
     {
         note(ClientNote::Log(format!("warning: {line}")));
     }
+    if armed(root, game_dir)
+        && let Some(line) = native::layers_notice(&crate::platform::run_as_admin::layers_named(
+            super::modules::GAME_EXE,
+        ))
+    {
+        note(ClientNote::Log(format!("warning: {line}")));
+    }
     let bridge = match bridge::serve(root) {
         Some(Ok(b)) => {
             note(ClientNote::Log(format!("options bridge on 127.0.0.1:{}", b.port)));
@@ -605,6 +683,11 @@ pub fn start_with(
             None
         }
     };
+    if let Some(line) = other_launchers_line(&other_launchers()) {
+        note(ClientNote::Log(format!("warning: {line}")));
+    }
+    mark_starting(root, crate::catalog::now_secs());
+    let _holding = Holding(starting_path(root));
     let held = applying();
     for line in super::seasons::routes::settle(root) {
         note(ClientNote::Log(line));
@@ -668,7 +751,6 @@ pub fn start_with(
         placed.push(grant);
     }
     let since = SystemTime::now();
-    let _holding = Holding;
     match route {
         Route::Steam(install) => {
             host.bring_up(install, start_store, note)?;
@@ -896,7 +978,7 @@ pub fn tidy_with(
     place: super::Place,
 ) -> Vec<String> {
     let store = Store::new(root);
-    if !running().is_empty() {
+    if !running().is_empty() || starting_elsewhere(root, crate::catalog::now_secs()) {
         return Vec::new();
     }
     let mut lines = settle_room(root);
@@ -927,7 +1009,8 @@ pub fn tidy_with(
             return lines;
         }
     };
-    match apply_unless(root, copy, &dir, &|| !running().is_empty()) {
+    let busy = || !running().is_empty() || starting_elsewhere(root, crate::catalog::now_secs());
+    match apply_unless(root, copy, &dir, &busy) {
         Ok(Some(done)) => lines.extend(done),
         Ok(None) => lines.push(WAITS.to_owned()),
         Err(e) => lines.push(format!("could not apply the addons to {}: {e}", copy.display())),
@@ -970,7 +1053,7 @@ pub fn waits_with(
     place: super::Place,
 ) -> bool {
     copy.is_some_and(|copy| matches!(stale(&Store::new(root), copy, place), Ok(Some(_))))
-        && !running().is_empty()
+        && (!running().is_empty() || starting_elsewhere(root, crate::catalog::now_secs()))
 }
 
 /// While F1 Manager 2024 runs: the name of the newest career's type when its look is not the one the build mounted

@@ -219,6 +219,11 @@
       "type": "string",
       "pattern": "\\.json$"
     },
+    "level": {
+      "description": "A persistent level the addon brings in its `paks/` containers, which the track loads as its own level in place of a copy of the base track's. Its scenery, race line and cameras are all in it, so `levels`, `layout` and `cameras` are left out with it. The base track still gives the race data, database row and the AI's tables. A track from a pak the launcher imported has this; a level in no container of the addon's `paks/` leaves the track out.",
+      "type": "string",
+      "pattern": "^/Game(/[A-Za-z0-9_-]+)+$"
+    },
     "levels": {
       "description": "Scenery the addon brings as cooked levels in its `paks/` containers (an F1 Manager 2024 / UE 5.1 IoStore cook), streamed by the slot's level in place of the base track's. The base track's lighting levels stay unless `keep` says otherwise; every other base level goes, its full-screen map too. Left out, or when an added level is in no container of the addon's `paks/`, the base track's scenery stays as it is. Only the bases built as a World Composition take it: bahrain, jeddah, marina_bay, yas_marina, vegas and qatar.",
       "type": "object",

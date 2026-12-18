@@ -115,6 +115,86 @@ pub struct Started {
     pub backup: PathBuf,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub repairs: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+#[cfg(not(test))]
+const REREAD_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+#[cfg(test)]
+const REREAD_WAIT: std::time::Duration = std::time::Duration::from_millis(20);
+#[cfg(not(test))]
+const REREAD_GAP: std::time::Duration = std::time::Duration::from_millis(500);
+#[cfg(test)]
+const REREAD_GAP: std::time::Duration = std::time::Duration::from_millis(5);
+
+pub(super) struct Recheck<'a> {
+    pub game: &'a dyn Fn() -> Vec<u32>,
+    pub reverted: &'a mut dyn FnMut() -> Result<bool>,
+    pub print: &'a dyn Fn() -> Option<(u64, u64)>,
+    pub redo: &'a mut dyn FnMut() -> Result<()>,
+}
+
+fn pids(pids: &[u32]) -> String {
+    if pids.is_empty() {
+        "the game is not running".into()
+    } else {
+        format!(
+            "the game is running (pid {})",
+            pids.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")
+        )
+    }
+}
+
+pub(super) fn recheck(
+    wait: std::time::Duration,
+    gap: std::time::Duration,
+    r: Recheck,
+) -> Result<Vec<String>> {
+    let mut notes = Vec::new();
+    std::thread::sleep(wait);
+    notes.push(format!(
+        "re-read {} ms after the write: {}",
+        wait.as_millis(),
+        pids(&(r.game)())
+    ));
+    if !(r.reverted)()? {
+        notes.push("the save still holds the season".into());
+        return Ok(notes);
+    }
+    let first = (r.print)();
+    std::thread::sleep(gap);
+    if (r.print)() != first {
+        return Err(Error::Other(format!(
+            "the save went back to the stock career after it was written and something is still writing it ({}). Your save was not overwritten again; close the game, then press Play again",
+            pids(&(r.game)())
+        )));
+    }
+    notes.push(format!(
+        "the save reverted to the stock career after the write and is no longer changing ({}), writing the season once more",
+        pids(&(r.game)())
+    ));
+    (r.redo)()?;
+    std::thread::sleep(wait);
+    if (r.reverted)()? {
+        return Err(Error::Other(format!(
+            "the save went back to the stock career twice ({}). Close the game, then press Play again",
+            pids(&(r.game)())
+        )));
+    }
+    notes.push("the second write held".into());
+    Ok(notes)
+}
+
+fn print_of(path: &Path) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    let t = m
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos() as u64;
+    Some((t, m.len()))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -168,6 +248,7 @@ pub fn already(path: &Path, career_ids: &[&str]) -> Option<Started> {
         races: races_in_season(&db, RACES_IN_SEASON).ok()?,
         backup: backup_path(path),
         repairs: Vec::new(),
+        notes: Vec::new(),
     })
 }
 
@@ -257,6 +338,22 @@ pub fn start(root: &Path, path: &Path, season: &Path, volta: &[u8]) -> Result<St
         Ok(())
     };
     check().map_err(&restore)?;
+    let mut redo = || -> Result<()> {
+        let again = saves::read(path)?;
+        let (bytes, _) = rewrite_save(&again, season, volta, &dates::iso(crate::time::now_secs()))?;
+        saves::write(root, path, &bytes)?;
+        check()
+    };
+    let notes = recheck(
+        REREAD_WAIT,
+        REREAD_GAP,
+        Recheck {
+            game: &|| super::super::play::running().into_iter().map(|r| r.pid).collect(),
+            reverted: &mut || Ok(career_of(&saves::read(path)?)?.career == "stock"),
+            print: &|| print_of(path),
+            redo: &mut redo,
+        },
+    )?;
     Ok(Started {
         career: done.career,
         year: done.year,
@@ -264,6 +361,7 @@ pub fn start(root: &Path, path: &Path, season: &Path, volta: &[u8]) -> Result<St
         races: done.races,
         backup,
         repairs: done.repairs,
+        notes,
     })
 }
 
@@ -329,42 +427,56 @@ pub fn release(root: &Path, path: &Path, fresh_only: bool) -> Result<Released> {
     })
 }
 
-pub fn release_newest(root: &Path, saves_dir: &Path) -> Option<String> {
-    let newest = saves::list(saves_dir).into_iter().next()?;
-    let save = saves::read(&newest.path).ok()?;
-    if career_of(&save).ok()?.career == "stock" {
-        return None;
+pub fn release_stuck(root: &Path, saves_dir: &Path) -> Option<String> {
+    let mut freed: Vec<(String, PathBuf)> = Vec::new();
+    for save in saves::list(saves_dir) {
+        let Some(read) = saves::read(&save.path).ok() else {
+            continue;
+        };
+        if career_of(&read).ok().is_none_or(|of| of.career == "stock") {
+            continue;
+        }
+        if let Some(backup) = release(root, &save.path, true).ok().and_then(|r| r.backup) {
+            freed.push((save.name.clone(), backup));
+        }
     }
-    let released = release(root, &newest.path, true).ok()?;
-    let backup = released.backup?;
-    Some(format!(
-        "Turned off the first-time tutorial that was stuck in {}. The save before is {}.",
-        newest.name,
-        backup.display()
-    ))
+    (!freed.is_empty()).then(|| {
+        format!(
+            "Turned off the first-time tutorial that was stuck in {}. Each save before is kept next to it as .swofty-pre-release.",
+            freed.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ")
+        )
+    })
 }
 
 pub fn repair_feeder(root: &Path, path: &Path) -> Result<bool> {
-    repair_feeder_noted(root, path, &mut Vec::new())
+    repair_feeder_noted(root, path, &mut Vec::new(), &mut Vec::new(), &mut Vec::new())
 }
 
-fn repair_feeder_noted(root: &Path, path: &Path, skipped: &mut Vec<String>) -> Result<bool> {
+fn repair_feeder_noted(
+    root: &Path,
+    path: &Path,
+    skipped: &mut Vec<String>,
+    done: &mut Vec<&'static str>,
+    facts: &mut Vec<String>,
+) -> Result<bool> {
     let mut save = saves::read(path)?;
+    let before = std::fs::read(path).map_err(io_err(path))?;
     let mut changed = false;
-    let mut fixed = |bytes: &mut Vec<u8>| -> Result<()> {
+    let mut ran: Vec<&'static str> = Vec::new();
+    let mut fixed = |bytes: &mut Vec<u8>, facts: &mut Vec<String>| -> Result<()> {
         if bytes.is_empty() {
             return Ok(());
         }
         let db = Db::open(bytes)?;
-        if shift::repair_save_noted(&db.conn, skipped)? > 0 {
+        if shift::repair_save_facts(&db.conn, skipped, &mut ran, facts)? > 0 {
             *bytes = db.bytes()?;
             changed = true;
         }
         Ok(())
     };
-    fixed(&mut save.db)?;
+    fixed(&mut save.db, facts)?;
     for older in &mut save.older {
-        fixed(older)?;
+        fixed(older, &mut Vec::new())?;
     }
     if !changed {
         return Ok(false);
@@ -376,42 +488,72 @@ fn repair_feeder_noted(root: &Path, path: &Path, skipped: &mut Vec<String>) -> R
             .unwrap_or_default()
     ));
     if !backup.exists() {
-        std::fs::copy(path, &backup).map_err(io_err(&backup))?;
+        std::fs::write(&backup, &before).map_err(io_err(&backup))?;
     }
     saves::write(root, path, &save).inspect_err(|_| {
-        std::fs::copy(&backup, path).ok();
+        std::fs::write(path, &before).ok();
     })?;
+    ran.dedup();
+    for what in ran {
+        if !done.contains(&what) {
+            done.push(what);
+        }
+    }
     Ok(true)
 }
 
-pub fn repair_feeder_all(root: &Path, saves_dir: &Path) -> Option<String> {
+pub fn repair_feeder_all(root: &Path, saves_dir: &Path) -> (Option<String>, Vec<String>) {
     let mut skipped: Vec<String> = Vec::new();
-    let fixed: Vec<String> = saves::list(saves_dir)
-        .into_iter()
-        .filter(|s| {
-            saves::read(&s.path)
-                .ok()
-                .and_then(|r| career_of(&r).ok())
-                .is_some_and(|c| c.career != "stock")
-        })
-        .filter(|s| {
-            let mut notes = Vec::new();
-            let changed = repair_feeder_noted(root, &s.path, &mut notes).unwrap_or(false);
-            skipped.extend(notes.into_iter().map(|why| format!("{}: {why}", s.name)));
-            changed
-        })
-        .map(|s| s.name)
-        .collect();
-    let mut notice = match fixed.is_empty() {
-        true => String::new(),
-        false => format!(
-            "Gave last season's Formula 2 and 3 standings their positions in {}, moved the sponsor engagement start off the first of the month and gave you its engagement lock, so the scouting email on 21 April, 13 September and the Continue button on 1 April no longer hang the game.",
-            fixed.join(", ")
-        ),
+    let mut by_repair: Vec<(&'static str, Vec<String>)> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for (s, of) in saves::list(saves_dir).into_iter().filter_map(|s| {
+        let of = saves::read(&s.path).ok().and_then(|r| career_of(&r).ok())?;
+        (of.career != "stock").then_some((s, of))
+    }) {
+        let mut notes = Vec::new();
+        let mut done = Vec::new();
+        let mut facts = Vec::new();
+        let saved = repair_feeder_noted(root, &s.path, &mut notes, &mut done, &mut facts);
+        seen.push(format!("{} ({}): {}", s.name, of.career, facts.join(" | ")));
+        skipped.extend(notes.into_iter().map(|why| format!("{}: {why}", s.name)));
+        if let Err(e) = saved {
+            skipped.push(format!("{}: not saved, left as it was ({e})", s.name));
+            continue;
+        }
+        for what in done {
+            match by_repair.iter_mut().find(|(w, _)| *w == what) {
+                Some((_, names)) => names.push(s.name.clone()),
+                None => by_repair.push((what, vec![s.name.clone()])),
+            }
+        }
+    }
+    (
+        repair_notice(&by_repair, &skipped),
+        seen.into_iter().map(|line| format!("checked {line}")).collect(),
+    )
+}
+
+pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: &[String]) -> Option<String> {
+    let describe = |what: &str| match what {
+        shift::FEEDER => {
+            "gave last season's Formula 2 and 3 standings their positions, so the scouting email on 21 April and 13 September no longer hangs the game"
+        }
+        shift::ENGAGEMENT => {
+            "moved the sponsor engagement start off the first of the month and gave you its engagement lock, so the Continue button on 1 April no longer hangs the game"
+        }
+        shift::REALIGN => "lined the pre-season testing and sponsor selection up with the calendar",
+        _ => {
+            "gave the Alpine and Aston Martin cars the power units the 2026 season expects, so a missing engine, ERS or gearbox no longer blocks the game"
+        }
     };
+    let mut notice = by_repair
+        .iter()
+        .map(|(what, names)| format!("Repaired {}: {}.", names.join(", "), describe(what)))
+        .collect::<Vec<_>>()
+        .join(" ");
     if !skipped.is_empty() {
         notice.push_str(&format!(
-            " Could not line the pre-season testing and sponsor selection up with the calendar ({}).",
+            " Could not finish every repair ({}).",
             skipped.join("; ")
         ));
     }

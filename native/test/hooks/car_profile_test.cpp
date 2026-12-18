@@ -314,6 +314,19 @@ int main()
     swofty::cars::Profile p;
     expect(!cp::parse(bad, p, &why), "a record with a wrong type is refused");
 
+    cp::FrameProfiles profiles;
+    int reads = 0;
+    auto read = [&] {
+        ++reads;
+        return reads == 1 ? std::vector<cp::Entry>{} : std::vector<cp::Entry>{global};
+    };
+    expect(profiles.get(0, read).empty() && profiles.get(0, read).empty() && reads == 1,
+           "an empty registry result is reused across cars in a frame");
+    expect(profiles.get(1, read).size() == 1 && profiles.get(1, read).front().id == global.id && reads == 2,
+           "a registry change refreshes the profiles once during the same frame");
+    cp::FrameProfiles next_frame;
+    expect(next_frame.get(1, read).size() == 1 && reads == 3, "a new frame reads its own profiles");
+
     if (fails) {
         printf("car_profile_test: %d failure(s)\n", fails);
         return 1;

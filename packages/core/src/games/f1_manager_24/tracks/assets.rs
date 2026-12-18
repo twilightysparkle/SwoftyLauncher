@@ -404,12 +404,14 @@ pub fn races_ps(stock: &[u8]) -> Result<Vec<u8>> {
     Ok(zen.replace_export(0, &out)?)
 }
 
-/// `RaceTrackDataAsset` with each slot's entry holding its base's race data and the slot's own level, and the slots
+/// `RaceTrackDataAsset` with each slot's entry holding its base's race data and the slot's own level (`levels` names
+/// the package of a slot's own persistent level, else it is the clone of the base's under the slot's name), and the slots
 /// in `times` running their sessions at that time of day; a slot past the stock tracks gets an entry, added before
 /// the fallbacks.
 pub fn track_data(
     stock: &[u8],
     pairs: &[(&Slot, &Slot)],
+    levels: &[(&Slot, &str)],
     times: &[(&Slot, TimeOfDay)],
     scales: &[(&Slot, f64)],
 ) -> Result<Vec<u8>> {
@@ -428,8 +430,15 @@ pub fn track_data(
         let new = match span(&list, slot.name) {
             None if slot.is_new() => {
                 let key = name_at(&mut names, key_name(slot.name));
-                let package = name_at(&mut names, slot.package());
-                let asset = name_at(&mut names, format!("Lvl_{}", slot.folder));
+                let own = levels.iter().find(|(s, _)| **s == **slot).map(|(_, l)| *l);
+                let package = name_at(&mut names, own.map_or_else(|| slot.package(), str::to_owned));
+                let asset = name_at(
+                    &mut names,
+                    own.map_or_else(
+                        || format!("Lvl_{}", slot.folder),
+                        |l| l.rsplit('/').next().unwrap_or(l).to_owned(),
+                    ),
+                );
                 let mut value = data[bs + 8..bl].to_vec();
                 for idx in [package, asset] {
                     value.extend_from_slice(&(idx as u32).to_le_bytes());
@@ -1097,11 +1106,24 @@ mod tests {
             Slot::by_key("bahrain").unwrap(),
             Slot::by_key("silverstone").unwrap(),
         );
-        let copied = track_data(&stock, &[(paul_ricard, bahrain)], &[], &[]).unwrap();
+        let copied = track_data(&stock, &[(paul_ricard, bahrain)], &[], &[], &[]).unwrap();
         assert_eq!(night_of(&copied, "Swofty36"), "01011110000");
+        let level = "/Game/Circuits/Sepang/Lvl_Imola";
+        let own = track_data(
+            &stock,
+            &[(paul_ricard, bahrain)],
+            &[(paul_ricard, level)],
+            &[],
+            &[],
+        )
+        .unwrap();
+        let names = Package::parse(&own).unwrap().names;
+        assert!(names.iter().any(|n| n == level) && names.iter().any(|n| n == "Lvl_Imola"));
+        assert_eq!(night_of(&own, "Swofty36"), "01011110000");
         let day = track_data(
             &stock,
             &[(paul_ricard, bahrain)],
+            &[],
             &[(paul_ricard, TimeOfDay::Day)],
             &[],
         )
@@ -1117,6 +1139,7 @@ mod tests {
         let night = track_data(
             &stock,
             &[(paul_ricard, bahrain)],
+            &[],
             &[(paul_ricard, TimeOfDay::Night)],
             &[],
         )
@@ -1125,6 +1148,7 @@ mod tests {
         let lit = track_data(
             &stock,
             &[(paul_ricard, silverstone)],
+            &[],
             &[(paul_ricard, TimeOfDay::Night)],
             &[],
         )
@@ -1132,18 +1156,19 @@ mod tests {
         assert_eq!(night_of(&lit, "Swofty36"), "01011110000");
         assert_eq!(starts_of(&lit, "Swofty36"), NIGHT_STARTS);
         assert_eq!(night_of(&lit, "Silverstone"), "00000000000");
-        assert!(track_data(&stock, &[], &[(bahrain, TimeOfDay::Day)], &[]).is_err());
-        assert!(track_data(&stock, &[(bahrain, silverstone)], &[], &[]).is_err());
+        assert!(track_data(&stock, &[], &[], &[(bahrain, TimeOfDay::Day)], &[]).is_err());
+        assert!(track_data(&stock, &[(bahrain, silverstone)], &[], &[], &[]).is_err());
         let sunny = track_data(
             &stock,
             &[(paul_ricard, silverstone)],
+            &[],
             &[(paul_ricard, TimeOfDay::Day)],
             &[],
         )
         .unwrap();
         assert_eq!(
             sunny,
-            track_data(&stock, &[(paul_ricard, silverstone)], &[], &[]).unwrap()
+            track_data(&stock, &[(paul_ricard, silverstone)], &[], &[], &[]).unwrap()
         );
     }
 

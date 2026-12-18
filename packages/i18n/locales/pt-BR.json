@@ -1178,7 +1178,7 @@
   "a file Swofty did not put in the game folder is in the way": ["um arquivo que o Swofty não colocou na pasta do jogo está no caminho", "arquivos que o Swofty não colocou na pasta do jogo estão no caminho", "arquivos que o Swofty não colocou na pasta do jogo estão no caminho"],
   "addon files": "arquivos de complementos",
   "also installed {names}": "também instalado: {names}",
-  "an antivirus removed mod files, so F1 25 was not started": "um antivírus removeu arquivos de mods, então o F1 25 não foi iniciado",
+  "required mod files are missing, so F1 25 did not start": "faltam arquivos necessários do mod, então o F1 25 não foi iniciado",
   "and {count} more": "e mais {count}",
   "and {count} more; the launch log has them all": "e mais {count}; o log de inicialização lista todos",
   "at least {size}": "pelo menos {size}",

@@ -95,6 +95,17 @@ impl Detect for ByStores {
 /// folder named for the game.
 const EXE_PLACES: [&str; 3] = ["", "Binaries/Win64", "F1Manager24/Binaries/Win64"];
 
+/// The install folder for a folder the player picked: when `dir` is the game's own nested folder (its exe is in
+/// `Binaries/Win64` below it, not at its root) and the folder around it holds the launcher exe at its root, that
+/// folder around it, since an addon build reads the game's files as `<install folder>/<game folder>/...`.
+pub fn game_root(info: &GameInfo, dir: &Path) -> PathBuf {
+    let at_root = |d: &Path| info.exes.iter().any(|e| d.join(e).is_file());
+    match dir.parent() {
+        Some(parent) if !at_root(dir) && at_root(parent) => parent.to_path_buf(),
+        _ => dir.to_path_buf(),
+    }
+}
+
 /// Whether `dir` holds one of the game's exes at its root or under `Binaries/Win64`.
 pub fn holds_exe(info: &GameInfo, dir: &Path) -> bool {
     info.exes.iter().any(|e| holds_named(dir, e))
@@ -107,6 +118,8 @@ fn holds_named(dir: &Path, exe: &str) -> bool {
 /// Adds `dir` to the folders of `info`'s game the player added by hand and makes it the copy Play uses, when it holds
 /// the game's exe; the error names the file expected.
 pub fn add_folder(config: &mut Config, info: &GameInfo, dir: &Path) -> Result<(), String> {
+    let root = game_root(info, dir);
+    let dir = root.as_path();
     if !holds_exe(info, dir) {
         return Err(format!(
             "{} is not in {}",

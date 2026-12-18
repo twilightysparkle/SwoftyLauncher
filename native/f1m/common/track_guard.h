@@ -86,10 +86,12 @@ static inline int swofty_f1m_learn_modrm_ok(int op, int modrm)
     return 1;
 }
 
-/* Reads a load through a base register and a displacement (`[base+disp]`, no index, no rip-relative operand) of the
-   forms a null read of a game struct takes: movzx, movsx, mov, movsxd, cmp, test and the arithmetic forms with a memory
-   source, movss/movups/movaps. Returns the length up to and including the displacement, or 0. */
-static inline size_t swofty_f1m_learn_decode(const uint8_t *code, size_t n, int *base, int32_t *disp)
+/* Reads a load through a base register, an optional index register and a displacement (`[base+index*scale+disp]`, no
+   rip-relative operand) of the forms a null read of a game struct takes: movzx, movsx, mov, movsxd, cmp, test and the
+   arithmetic forms with a memory source, movss/movups/movaps. `index` is -1 and `scale` 1 without a SIB byte; a SIB
+   operand is read only when `allow_sib` is set. Returns the length up to and including the displacement, or 0. */
+static inline size_t swofty_f1m_learn_decode_any(const uint8_t *code, size_t n, int *base, int *index, int *scale, int32_t *disp,
+                                                 int allow_sib)
 {
     size_t i = 0;
     int rex = 0, op = 0;
@@ -136,7 +138,100 @@ static inline size_t swofty_f1m_learn_decode(const uint8_t *code, size_t n, int 
         return 0;
     int modrm = code[i++];
     int mod = modrm >> 6, rm = modrm & 7;
-    if (mod == 3 || rm == 4 || (mod == 0 && rm == 5) || !swofty_f1m_learn_modrm_ok(op, modrm))
+    int idx = -1, sc = 1, bs = 0;
+    if (mod == 3 || (mod == 0 && rm == 5) || !swofty_f1m_learn_modrm_ok(op, modrm))
+        return 0;
+    if (rm == 4) {
+        if (!allow_sib || i >= n)
+            return 0;
+        int sib = code[i++];
+        int sbase = sib & 7;
+        if (mod == 0 && sbase == 5)
+            return 0;
+        int sidx = ((sib >> 3) & 7) | ((rex & 2) << 2);
+        if (sidx != 4)
+            idx = sidx;
+        sc = 1 << (sib >> 6);
+        bs = sbase | ((rex & 1) << 3);
+    } else
+        bs = rm | ((rex & 1) << 3);
+    int32_t d = 0;
+    if (mod == 1) {
+        if (i + 1 > n)
+            return 0;
+        d = (int8_t)code[i++];
+    } else if (mod == 2) {
+        if (i + 4 > n)
+            return 0;
+        memcpy(&d, code + i, 4);
+        i += 4;
+    }
+    *base = bs;
+    *index = idx;
+    *scale = sc;
+    *disp = d;
+    return i;
+}
+
+/* The same without a SIB operand. */
+static inline size_t swofty_f1m_learn_decode(const uint8_t *code, size_t n, int *base, int32_t *disp)
+{
+    int index = 0, scale = 0;
+    return swofty_f1m_learn_decode_any(code, n, base, &index, &scale, disp, 0);
+}
+
+/* Whether the read of `fault` at `code` is a game struct read through a null or near-null pointer, and then repairs it
+   by moving the base register onto `standin`: the base is small (`< SWOFTY_F1M_LEARN_BASE_MAX`) and base + disp is the
+   address that faulted. */
+static inline int swofty_f1m_learn_repair(SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault,
+                                          uint64_t standin)
+{
+    int base = 0, index = -1, scale = 1;
+    int32_t disp = 0;
+    if (fault >= SWOFTY_F1M_LEARN_FAULT_MAX || !swofty_f1m_learn_decode_any(code, n, &base, &index, &scale, &disp, 1))
+        return 0;
+    uint64_t reach = regs->reg[base];
+    if (reach >= SWOFTY_F1M_LEARN_BASE_MAX)
+        return 0;
+    if (index >= 0) {
+        uint64_t i = regs->reg[index];
+        if (i >= SWOFTY_F1M_LEARN_BASE_MAX)
+            return 0;
+        reach += i * (uint64_t)scale;
+    }
+    if (reach + (uint64_t)(int64_t)disp != fault)
+        return 0;
+    regs->reg[base] += standin;
+    return 1;
+}
+
+/* Whether the write of `fault` at `code` is a store of a game struct field through a null or near-null pointer: movss or
+   movups to memory (0F 11) or mov to memory (88 or 89), with a base register, no index and a displacement, base +
+   displacement being the address that faulted. Returns the instruction's length, which the handler steps over (the
+   store is dropped), or 0. */
+static inline size_t swofty_f1m_learn_store_skip(const SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault)
+{
+    size_t i = 0;
+    int rex = 0;
+    if (fault >= SWOFTY_F1M_LEARN_FAULT_MAX)
+        return 0;
+    if (i < n && code[i] == 0xf3)
+        i++;
+    if (i < n && code[i] >= 0x40 && code[i] <= 0x4f)
+        rex = code[i++];
+    if (i + 2 > n)
+        return 0;
+    if (code[i] == 0x0f && code[i + 1] == 0x11)
+        i += 2;
+    else if (code[i] == 0x88 || code[i] == 0x89)
+        i += 1;
+    else
+        return 0;
+    if (i >= n)
+        return 0;
+    int modrm = code[i++];
+    int mod = modrm >> 6, rm = modrm & 7;
+    if (mod == 3 || rm == 4 || (mod == 0 && rm == 5))
         return 0;
     int32_t d = 0;
     if (mod == 1) {
@@ -149,23 +244,8 @@ static inline size_t swofty_f1m_learn_decode(const uint8_t *code, size_t n, int 
         memcpy(&d, code + i, 4);
         i += 4;
     }
-    *base = rm | ((rex & 1) << 3);
-    *disp = d;
+    uint64_t base = regs->reg[rm | ((rex & 1) << 3)];
+    if (base >= SWOFTY_F1M_LEARN_BASE_MAX || base + (uint64_t)(int64_t)d != fault)
+        return 0;
     return i;
-}
-
-/* Whether the read of `fault` at `code` is a game struct read through a null or near-null pointer, and then repairs it
-   by moving the base register onto `standin`: the base is small (`< SWOFTY_F1M_LEARN_BASE_MAX`) and base + disp is the
-   address that faulted. */
-static inline int swofty_f1m_learn_repair(SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault,
-                                          uint64_t standin)
-{
-    int base = 0;
-    int32_t disp = 0;
-    if (fault >= SWOFTY_F1M_LEARN_FAULT_MAX || !swofty_f1m_learn_decode(code, n, &base, &disp))
-        return 0;
-    if (regs->reg[base] >= SWOFTY_F1M_LEARN_BASE_MAX || regs->reg[base] + (uint64_t)(int64_t)disp != fault)
-        return 0;
-    regs->reg[base] += standin;
-    return 1;
 }

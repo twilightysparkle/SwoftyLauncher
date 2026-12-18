@@ -987,6 +987,30 @@ fn tidy_applies_when_the_addons_change_and_waits_while_the_game_runs() {
 }
 
 #[test]
+fn tidy_leaves_the_files_while_another_launcher_process_starts_the_game() {
+    let t = Tree::new("tidy-starting");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let store = addons::Store::new(&data);
+    let file = data.join(addons::GAME_DIR).join(play::STARTING_FILE);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let now = crate::catalog::now_secs();
+    let other = std::process::id() + 1;
+    std::fs::write(&file, format!("{other} {}", now + 60)).unwrap();
+    assert!(play::tidy_with(&data, &idle, Some(&game), Place::Mods).is_empty());
+    assert!(
+        applied::Applied::read(&store).is_none(),
+        "nothing was placed under a live marker"
+    );
+    std::fs::write(&file, format!("{other} {}", now - 5)).unwrap();
+    play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    assert!(
+        applied::Applied::read(&store).is_some(),
+        "an expired marker no longer holds it back"
+    );
+}
+
+#[test]
 fn the_cores_startup_intro_is_placed_with_no_addon_on_whatever_an_old_setting_says() {
     let t = Tree::new("core-alone");
     let data = t.0.join("data");
@@ -2305,12 +2329,14 @@ fn a_placed_build_arms_the_track_guard_by_itself_and_warns_on_an_exe_it_does_not
             "heap.guard",
             "sql.guard",
             "track.entry",
-            "track.fallback"
+            "track.fallback",
+            "career.advance_lock"
         ]
     );
     assert_eq!(
         arm.addons.keys().collect::<Vec<_>>(),
         [
+            "swofty.advance-lock",
             "swofty.career-guard",
             "swofty.heap-guard",
             "swofty.sql-guard",
@@ -2344,7 +2370,8 @@ fn a_placed_build_arms_the_track_guard_by_itself_and_warns_on_an_exe_it_does_not
             "heap.guard",
             "sql.guard",
             "track.entry",
-            "track.fallback"
+            "track.fallback",
+            "career.advance_lock"
         ]
     );
 
@@ -2931,6 +2958,23 @@ fn a_folder_added_by_hand_is_a_copy_when_it_holds_the_game_exe() {
 }
 
 #[test]
+fn the_games_nested_folder_is_added_as_the_install_folder_around_it() {
+    let t = Tree::new("added-nested");
+    let root = t.0.join("Epic/F1Manager2024");
+    t.file("Epic/F1Manager2024/F1Manager24.exe", b"MZ");
+    t.file(
+        "Epic/F1Manager2024/F1Manager24/Binaries/Win64/F1Manager24.exe",
+        b"MZ",
+    );
+    let mut config = Config::default();
+    crate::games::detect::add_folder(&mut config, DEF.info, &root.join("F1Manager24")).unwrap();
+    assert_eq!(config.game_copies.get("f1_manager_24"), Some(&root));
+    assert_eq!(config.game_folders["f1_manager_24"], vec![root.clone()]);
+    crate::games::detect::add_folder(&mut config, DEF.info, &root).unwrap();
+    assert_eq!(config.game_folders["f1_manager_24"].len(), 1);
+}
+
+#[test]
 fn a_folder_without_the_game_exe_is_refused_naming_the_exe() {
     let t = Tree::new("added-bad");
     let dir = t.0.join("Mine/Other");
@@ -3083,4 +3127,17 @@ fn paks_that_replace_the_database_are_named_and_others_are_not() {
     assert!(note.contains("Sector33DatabaseLite_P.pak") && note.contains("remove them"));
     assert!(!note.contains("helmets"));
     assert_eq!(applied::database_override_note(&players[1..]), None);
+}
+
+#[test]
+fn other_launcher_processes_are_found_without_this_one_and_named_in_the_notice() {
+    assert_eq!(play::other_launchers_among(&[12, 7, 12, 99], 99), vec![7, 12]);
+    assert!(play::other_launchers_among(&[5], 5).is_empty());
+    assert_eq!(play::other_launchers_line(&[]), None);
+    let line = play::other_launchers_line(&[7, 12]).unwrap();
+    assert!(
+        line.starts_with("Another Swofty Launcher is running (pid 7, 12)")
+            && line.contains("close every launcher window"),
+        "{line}"
+    );
 }

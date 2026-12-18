@@ -110,7 +110,7 @@ impl Report {
     pub fn title(&self) -> &'static str {
         match self.stage {
             Stage::BeforeLaunch if self.no_loader_folder() => "Swofty Launcher's loader folder is missing",
-            Stage::BeforeLaunch => "Your antivirus removed mod files",
+            Stage::BeforeLaunch => "Required mod files are missing",
             Stage::InGame => "Mods did not load",
         }
     }
@@ -123,66 +123,40 @@ impl Report {
                 .map(|l| format!(" ({})", l.display()))
                 .unwrap_or_default();
             return format!(
-                "F1 25 was not started: your Swofty Launcher install has no loader folder, the part that puts the \
-                 mods into the game. To fix it, reinstall Swofty Launcher with the installer from launcher.swofty.net; \
-                 your addons and settings are kept. If the folder goes missing again, your antivirus removed it: \
-                 restore it from the antivirus's quarantine and add the launcher folder{launcher} to its \
-                 exclusions."
+                "F1 25 did not start because the Swofty Launcher loader folder{launcher} is missing. \
+                 {CHECK_SECURITY} If there is no matching alert, reinstall Swofty Launcher from launcher.swofty.net. \
+                 Your addons and settings are kept."
             );
         }
         let names = names(&self.files);
         let one = self.files.len() <= 1;
-        let it = if one { "it" } else { "them" };
         let cause = self
             .cause
             .as_deref()
             .filter(|_| self.stage == Stage::InGame && !self.removed);
         let what = match (self.stage, cause) {
             (Stage::BeforeLaunch, _) => {
-                format!("F1 25 was not started: an antivirus most likely deleted or quarantined {names}.")
+                format!("F1 25 did not start because it needs {names}, which could not be found.")
             }
             (Stage::InGame, _) if self.removed => format!(
-                "F1 25 is running without mods: {names} {} removed from the game folder. An antivirus most likely deleted or quarantined {it}.",
-                if one { "was" } else { "were" }
+                "F1 25 is running without mods. {names} {} missing from the game folder.",
+                if one { "is" } else { "are" }
             ),
             (Stage::InGame, Some(c)) => format!("F1 25 is running without mods: {}.", c.what()),
             (Stage::InGame, None) => {
-                format!("F1 25 is running without mods. An antivirus most likely blocked {names}.")
+                format!("F1 25 is running without mods. The Launcher could not confirm that {names} loaded.")
             }
         };
-        let fix = cause
+        let advice = cause
             .and_then(|c| c.fix(&self.game))
-            .unwrap_or_else(|| self.fix());
-        format!("{what} {fix}")
-    }
-
-    fn fix(&self) -> String {
-        let it = if self.files.len() <= 1 { "it" } else { "them" };
-        let folders = match &self.launcher {
-            Some(l) => format!(
-                "the game folder ({}) and the launcher folder ({})",
-                self.game.display(),
-                l.display()
-            ),
-            None => format!(
-                "the game folder ({}) and the launcher folder",
-                self.game.display()
-            ),
-        };
-        format!(
-            "To fix it, {}restore {it} in Windows Security > Virus & threat protection > \
-             Protection history, add exclusions for {folders}, then {}.",
-            match self.stage {
-                Stage::BeforeLaunch => "",
-                Stage::InGame => "close F1 25, ",
-            },
-            match self.stage {
-                Stage::BeforeLaunch => "press Play again",
-                Stage::InGame => "launch again",
-            }
-        )
+            .unwrap_or_else(|| CHECK_SECURITY.to_owned());
+        format!("{what} {advice}")
     }
 }
+
+const CHECK_SECURITY: &str = "Check Windows Security > Protection history, or the history in your antivirus. \
+    If there is a matching alert, leave the file blocked and use Send logs in Swofty Launcher. \
+    Share the detection name and filename in the support Discord.";
 
 fn names(files: &[String]) -> String {
     let mut names: Vec<&str> = Vec::new();
@@ -201,7 +175,7 @@ fn names(files: &[String]) -> String {
     }
 }
 
-/// The folder the launcher is installed in, for the exclusion.
+/// The folder the launcher is installed in, for the missing-folder report.
 fn launcher_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     Some(exe.parent()?.to_path_buf())
@@ -213,13 +187,8 @@ pub(crate) fn copy_error(rel: &str, path: &Path, e: std::io::Error) -> crate::Er
     if !is_virus_error(&e) {
         return io_err(path)(e);
     }
-    let game = path
-        .ancestors()
-        .nth(rel.split(['/', '\\']).count())
-        .unwrap_or(path);
     crate::Error::Other(format!(
-        "Windows blocked {} as a threat ({e}). {}",
-        names(&[rel.to_owned()]),
-        Report::new(Stage::BeforeLaunch, vec![rel.to_owned()], game).fix()
+        "Windows blocked {} as a threat ({e}). {CHECK_SECURITY}",
+        names(&[rel.to_owned()])
     ))
 }

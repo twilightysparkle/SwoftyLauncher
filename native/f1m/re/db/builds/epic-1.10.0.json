@@ -385,7 +385,12 @@
   "car.setup.func": "not ported to this Epic build: the row came with the car setup relay of career.looks after its port",
   "car.setup.da_call": "not ported to this Epic build: the row came with the car setup relay of career.looks after its port",
   "track.fallback.trackdata": "not ported to this Epic build: the Steam exe's sim track data getters only",
-  "track.fallback.autogen": "not ported to this Epic build: the Steam exe's sim track data getters only"
+  "track.fallback.autogen": "not ported to this Epic build: the Steam exe's sim track data getters only",
+  "career.advance.player_team": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only",
+  "career.advance.deadline_today": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only",
+  "career.advance.lock_check": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only",
+  "career.advance.lock_write": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only",
+  "career.advance.day_body": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only"
  },
  "capabilities": {
   "game": true,
@@ -403,6 +408,7 @@
   "heap.guard": false,
   "sql.guard": false,
   "track.entry": false,
-  "track.fallback": false
+  "track.fallback": false,
+  "career.advance_lock": false
  }
 }

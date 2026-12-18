@@ -68,7 +68,7 @@ bool loader_applied(std::string_view capability) { return capability == "track.s
 bool standalone(std::string_view capability)
 {
     return loader_applied(capability) || capability == "track.guard" || capability == "heap.guard" || capability == "sql.guard" ||
-           capability == "track.entry" || capability == "track.fallback";
+           capability == "track.entry" || capability == "track.fallback" || capability == "career.advance_lock";
 }
 
 bool file_guard(std::string_view capability)

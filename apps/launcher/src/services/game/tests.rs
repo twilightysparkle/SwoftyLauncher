@@ -289,7 +289,7 @@ fn a_wrapper_failure_leads_with_its_innermost_cause() {
         r"the wrapper exited (exit code: 1) before the game started without output; see C:\Swofty\state\wrapper-run.log",
         "the wrapper did not start within 10 min; check the Steam launch option (swofty doctor)",
         "building profile default: reading x: missing",
-        "an antivirus removed mod files, so F1 25 was not started",
+        "required mod files are missing, so F1 25 did not start",
     ] {
         assert_eq!(cause_first(kept), kept);
     }

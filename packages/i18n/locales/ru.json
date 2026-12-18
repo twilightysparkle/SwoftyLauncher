@@ -1139,7 +1139,7 @@
   "Yours": "Ваша",
   "a file Swofty did not put in the game folder is in the way": ["мешает файл, который Swofty не добавлял в папку игры", "мешают файлы, которые Swofty не добавлял в папку игры", "мешают файлы, которые Swofty не добавлял в папку игры"],
   "also installed {names}": "также установлено: {names}",
-  "an antivirus removed mod files, so F1 25 was not started": "антивирус удалил файлы модов, поэтому F1 25 не была запущена",
+  "required mod files are missing, so F1 25 did not start": "отсутствуют необходимые файлы модов, поэтому F1 25 не запустилась",
   "and {count} more": "и ещё {count}",
   "and {count} more; the launch log has them all": "и ещё {count}; все они есть в журнале запуска",
   "become": "станут",

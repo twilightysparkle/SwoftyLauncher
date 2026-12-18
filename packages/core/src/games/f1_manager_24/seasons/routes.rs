@@ -1,4 +1,4 @@
-//! The launcher's career routes, `<bridge>/career/{start,of,pending,discard}`, which the in-game std calls while a career of
+//! The launcher's career routes, `<bridge>/career/{start,of,mtime,pending,discard,release}`, which the in-game std calls while a career of
 //! a season type is made and loaded.
 
 use std::path::{Path, PathBuf};
@@ -310,6 +310,16 @@ impl Career {
         Some(match (route, method) {
             ("start", "POST") => self.start(body),
             ("of", "GET") => self.of(query_value(query, "slot").map(Value::String).as_ref()),
+            ("mtime", "GET") => {
+                let Some(slot) = query_value(query, "slot").filter(|slot| !slot.is_empty()) else {
+                    return Some(failure(400, "a save slot is required"));
+                };
+                let mtime = self
+                    .slot(Some(&Value::String(slot)))
+                    .ok()
+                    .map(|path| mtime_of(&path));
+                (200, json!({ "mtime": mtime }))
+            }
             ("pending", "GET") => {
                 let p = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
                 match p.career {
@@ -330,7 +340,7 @@ impl Career {
             },
             ("discard", "POST") => self.discard(body),
             ("release", "POST") => self.release(body),
-            ("start" | "of" | "pending" | "discard" | "release", _) => {
+            ("start" | "of" | "mtime" | "pending" | "discard" | "release", _) => {
                 failure(405, "the career routes answer GET and POST")
             }
             _ => return None,
@@ -411,7 +421,7 @@ impl Career {
                 json!({
                     "ok": true, "career": s.career, "slot": picked.slot, "mtime": picked.mtime,
                     "picked": ask.slot.as_ref().is_none_or(Value::is_null),
-                    "year": s.year, "day": s.day, "races": s.races, "repairs": s.repairs,
+                    "year": s.year, "day": s.day, "races": s.races, "repairs": s.repairs, "notes": s.notes,
                 }),
             ),
             Err(Refused::Stale(picked)) => failure_with(

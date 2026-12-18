@@ -75,7 +75,7 @@ impl Launching {
                 .filter(|f| f.at >= launch.at)
                 .map(super::launch_alerts::launch_headline);
             self.notice = Some(match &game.blocked {
-                _ if refused => tr("an antivirus removed mod files, so F1 25 was not started").to_owned(),
+                _ if refused => tr("required mod files are missing, so F1 25 did not start").to_owned(),
                 _ if not_stock.is_some() => not_stock.unwrap_or_default(),
                 Some(b) if b.ours() => trn(
                     b.files.len(),

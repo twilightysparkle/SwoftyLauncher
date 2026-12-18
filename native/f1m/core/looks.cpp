@@ -1110,7 +1110,12 @@ Status Looks::apply_now(const swofty::json::Value &in, std::vector<Write> writes
     relay_asset_ = relay_asset;
     relay_offset_ = relay_offset;
     setup_on_ = std::find(by_setup.begin(), by_setup.end(), 1) != by_setup.end();
-    relay_loads_ = relay_fallbacks_ = relay_calls_ = relay_skips_ = setups_ = setup_written_ = setup_logged_ = 0;
+    relay_object_ = 0;
+    relay_cleared_ = 0;
+    relay_loads_ = relay_fallbacks_ = relay_calls_ = relay_skips_ = setups_ = setup_written_ = setup_logged_ = slots_logged_ =
+        states_logged_ = resyncs_ = resync_logged_ = 0;
+    follow_due_ = false;
+    slot_watch_.clear();
     setup_writes_.clear();
     setup_classes_logged_.clear();
     Census after = census(writes_, gate_cars);
@@ -1177,9 +1182,58 @@ void Looks::trust()
         trusted_cb_();
 }
 
+Looks::EntryState Looks::entry_state() const
+{
+    EntryState s;
+    for (const auto &t : targets_) {
+        if (!t.entry)
+            continue;
+        s.total++;
+        uint8_t now[looks::TARGET_MAX] = {};
+        if (!t.address || t.index < 0 || r_.object(t.index) != t.object || r_.item_serial(t.index) != t.serial ||
+            !p_.read(t.address, now, t.size)) {
+            s.gone++;
+            continue;
+        }
+        (std::memcmp(now + looks::SOFT_PTR_PATH, t.look + looks::SOFT_PTR_PATH, looks::NAMES_SIZE) == 0 ? s.held : s.stale)++;
+    }
+    return s;
+}
+
+void Looks::repair_now(int64_t now_ms)
+{
+    if (!following() || in_follow_ || (repair_ms_ && now_ms - repair_ms_ < looks::REPAIR_MIN_MS))
+        return;
+    if (career_ && !career_())
+        return;
+    repair_ms_ = now_ms;
+    const EntryState before = entry_state();
+    const int64_t since_pass = last_follow_ms_ ? now_ms - last_follow_ms_ : -1;
+    const int64_t since_hitch = last_hitch_ms_ ? now_ms - last_hitch_ms_ : -1;
+    const int64_t keep_hitch = last_hitch_ms_;
+    last_hitch_ms_ = 0;
+    last_follow_ms_ = 0;
+    follow_pass(now_ms);
+    last_hitch_ms_ = keep_hitch;
+    const EntryState after = entry_state();
+    note("setup repair: before the first car setup of a burst the season paths were held by " + std::to_string(before.held) +
+         " of " + std::to_string(before.total) + " redirected map values (" + std::to_string(before.stale) + " stock, " +
+         std::to_string(before.gone) + " gone), after one pass " + std::to_string(after.held) + " of " +
+         std::to_string(after.total) + " (" + std::to_string(after.stale) + " stock, " + std::to_string(after.gone) + " gone); " +
+         std::to_string(since_pass) + " ms since the last pass, " + std::to_string(since_hitch) +
+         " ms since a hitch (-1 none), pass " + std::to_string(last_follow_us_) + " us");
+}
+
 void Looks::follow_pass(int64_t now_ms)
 {
-    if (last_follow_ms_ && now_ms - last_follow_ms_ < follow_ms_)
+    if (in_follow_)
+        return;
+    struct Busy {
+        bool &f;
+        explicit Busy(bool &x) : f(x) { f = true; }
+        ~Busy() { f = false; }
+    } busy(in_follow_);
+    if (last_follow_ms_ && now_ms - last_follow_ms_ < follow_ms_ && !follow_due_)
         return;
     if (trust_pending_) {
         if (!trust_since_ms_)
@@ -1189,7 +1243,9 @@ void Looks::follow_pass(int64_t now_ms)
     }
     if (last_hitch_ms_ && now_ms - last_hitch_ms_ < looks::HITCH_HOLD_MS)
         return;
+    follow_due_ = false;
     last_follow_ms_ = now_ms;
+    last_follow_steady_ms_ = steady_ms();
     const auto began = std::chrono::steady_clock::now();
     if (career_) {
         if (career_()) {
@@ -1436,14 +1492,21 @@ void Looks::follow_pass(int64_t now_ms)
     follow_added_ += added.size();
     follow_unfinished_ = unfinished_n;
     follow_waiting_ = waiting_n;
+    auto live_assets = [&] {
+        std::string text;
+        for (uintptr_t a : follow_assets_seen_)
+            text += (text.empty() ? "" : ", ") + r_.object_name(a);
+        return text.empty() ? std::string("none") : text;
+    };
     size_t values = 0;
     for (const auto &t : targets_)
         values += t.entry;
     if (values < follow_values_ && follow_values_logged_++ < 8)
         note("follow: " + std::to_string(follow_values_ - values) +
              " redirected map value(s) dropped: their stock data asset is gone or built its map again; one the game loads " +
-             "again gets the season paths again");
+             "again gets the season paths again; live stock data assets now: " + live_assets());
     follow_values_ = values;
+    log_slots(now_ms);
     if (!last_follow_census_ms_ || now_ms - last_follow_census_ms_ >= looks::FOLLOW_LOG_MS) {
         last_follow_census_ms_ = now_ms;
         note("follow: census: " + std::to_string(targets_.size()) + " targets, " + std::to_string(live_looked) + " of " +
@@ -1532,8 +1595,11 @@ uintptr_t Looks::car_da_path(uintptr_t path)
               ") is not an object in its slot";
     else if (!relay_serves(r_.class_of(actor)))
         why = r_.object_name(actor) + " is a " + r_.class_name(actor) + ", which no relayed write names";
-    if (why.empty())
+    if (why.empty()) {
+        log_state("relay", actor);
+        resync_known("relay");
         return reinterpret_cast<uintptr_t>(relay_path_.data());
+    }
     if (relay_skips_++ < looks::SETUP_LOG_MAX)
         note("relay: a car data asset load at 0x" + hex(path) + " loads its own path: " + why);
     return 0;
@@ -1543,6 +1609,8 @@ bool Looks::car_da_loaded(uintptr_t path, uintptr_t obj)
 {
     bool ok = relay_on_ && obj && r_.object(r_.index_of(obj)) == obj && r_.derives_from(r_.class_of(obj), looks::CAR_DA);
     (ok ? relay_loads_ : relay_fallbacks_)++;
+    if (ok)
+        relay_object_ = obj;
     if (setup_logged_ < looks::SETUP_LOG_MAX || (!ok && relay_fallbacks_ <= looks::SETUP_LOG_MAX)) {
         setup_logged_++;
         uintptr_t actor = path - relay_offset_;
@@ -1577,6 +1645,26 @@ uintptr_t Looks::setup_object(size_t w, std::string *why)
     return got;
 }
 
+void Looks::car_setup_pre(uintptr_t actor)
+{
+    if (!applied_ || !relay_on_)
+        return;
+    uintptr_t cls = r_.class_of(actor);
+    int32_t ai = r_.index_of(actor);
+    if (!cls || ai < 0 || r_.object(ai) != actor || !relay_serves(cls))
+        return;
+    auto da = r_.find_property(cls, looks::CAR_DA);
+    uintptr_t value = 0;
+    if (!da || da->size != 8 || !p_.get(actor + da->offset, &value) || !value || value == relay_object_)
+        return;
+    uintptr_t none = 0;
+    if (!p_.write(actor + da->offset, &none, 8))
+        return;
+    if (relay_cleared_++ < looks::SETUP_LOG_MAX)
+        note("relay: " + r_.object_name(actor) + " (" + r_.class_name(actor) + ") had " + path_name(r_, value) +
+             " from an earlier setup; cleared so this setup loads " + relay_asset_);
+}
+
 void Looks::car_setup(uintptr_t actor)
 {
     if (!applied_)
@@ -1586,12 +1674,21 @@ void Looks::car_setup(uintptr_t actor)
     if (!cls || ai < 0 || r_.object(ai) != actor || !r_.derives_from(cls, looks::CAR_BASE))
         return;
     setups_++;
+    log_state("setup", actor);
+    resync_known("setup");
+    if (slot_watch_.size() < looks::SLOT_WATCH_MAX && slots_logged_ < looks::SLOT_LOG_MAX)
+        slot_watch_.push_back({actor, ai, r_.item_serial(ai), 0});
     std::string line;
     if (setup_logged_ < looks::SETUP_LOG_MAX) {
         auto da = r_.find_property(cls, looks::CAR_DA);
         uintptr_t value = 0;
         if (da && da->size == 8 && p_.get(actor + da->offset, &value))
             line += std::string("; ") + looks::CAR_DA + " " + (value ? path_name(r_, value) : std::string("(empty)"));
+        if (follow_) {
+            const EntryState s = entry_state();
+            line += "; livery maps at setup: " + std::to_string(s.held) + " season, " + std::to_string(s.stale) + " stock, " +
+                    std::to_string(s.gone) + " gone of " + std::to_string(s.total);
+        }
     }
     if (!setup_on_) {
         if (!line.empty()) {
@@ -1655,6 +1752,203 @@ void Looks::car_setup(uintptr_t actor)
         setup_logged_++;
         note("setup: " + r_.object_name(actor) + " (" + name + ")" + line);
     }
+}
+
+int64_t Looks::steady_ms()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+std::string Looks::map_state() const
+{
+    std::string text;
+    size_t gone = 0;
+    for (uintptr_t a : follow_assets_seen_) {
+        int32_t ai = r_.index_of(a);
+        if (ai < 0 || r_.object(ai) != a || dying(a, ai)) {
+            gone++;
+            continue;
+        }
+        std::string path = path_name(r_, a);
+        for (size_t w = 0; w < shapes_.size(); w++) {
+            const Shape &s = shapes_[w];
+            if (!s.redirect || !s.stock_paths.count(path))
+                continue;
+            auto values = r_.map_entries(a + s.map.offset, s.map);
+            size_t held = 0, total = 0;
+            for (const auto &e : values ? *values : std::vector<MapEntry>{}) {
+                auto it = s.entries.find(e.key);
+                if (it == s.entries.end())
+                    continue;
+                uint8_t now[looks::NAMES_SIZE] = {};
+                total++;
+                held += p_.read(e.value + looks::SOFT_PTR_PATH, now, sizeof now) &&
+                        std::memcmp(now, it->second.data(), sizeof now) == 0;
+            }
+            text += (text.empty() ? "" : ", ") + r_.object_name(a) + " " + std::to_string(held) + "/" + std::to_string(total);
+        }
+    }
+    return (text.empty() ? std::string("no stock data asset known") : text) + (gone ? ", " + std::to_string(gone) + " gone" : "");
+}
+
+void Looks::log_state(const char *at, uintptr_t actor)
+{
+    if (states_logged_ >= looks::STATE_LOG_MAX)
+        return;
+    states_logged_++;
+    int64_t since = last_follow_steady_ms_ ? steady_ms() - last_follow_steady_ms_ : -1;
+    note(std::string("state at ") + at + ": " + r_.object_name(actor) + " (" + r_.class_name(actor) +
+         "), season values held: " + map_state() + "; " + std::to_string(since) + " ms since the last follow pass");
+}
+
+void Looks::resync_known(const char *at)
+{
+    if (!applied_)
+        return;
+    std::map<uintptr_t, size_t> known;
+    for (size_t i = 0; i < targets_.size(); i++)
+        known[targets_[i].address] = i;
+    std::vector<Target> added;
+    size_t rewrote = 0, gone = 0;
+    std::vector<uintptr_t> assets(follow_assets_seen_.begin(), follow_assets_seen_.end());
+    for (uintptr_t a : assets) {
+        int32_t ai = r_.index_of(a);
+        if (ai < 0 || r_.object(ai) != a || dying(a, ai)) {
+            gone++;
+            continue;
+        }
+        for (size_t w = 0; w < shapes_.size(); w++)
+            if (shapes_[w].redirect)
+                follow_redirect(w, a, ai, known, &added, &rewrote);
+    }
+    size_t wrote = added.size();
+    for (auto &t : added)
+        targets_.push_back(std::move(t));
+    follow_added_ += wrote;
+    if (gone)
+        follow_due_ = true;
+    if ((wrote || rewrote || gone) && resync_logged_++ < looks::RESYNC_LOG_MAX)
+        note(std::string("resync at ") + at + ": wrote " + std::to_string(wrote) + " new map value(s), " +
+             std::to_string(rewrote) + " again; " + std::to_string(gone) + " stock data asset(s) gone" +
+             (gone ? ", the next follow pass looks for them" : ""));
+    resyncs_ += wrote + rewrote;
+}
+
+std::string Looks::material_text(uintptr_t material) const
+{
+    if (!material)
+        return "(empty)";
+    int32_t mi = r_.index_of(material);
+    if (mi < 0 || r_.object(mi) != material || dying(material, mi))
+        return "(dangling)";
+    std::string text = r_.object_name(material) + " (" + r_.class_name(material) + ")";
+    std::string path = path_name(r_, material);
+    uintptr_t at = material;
+    for (int depth = 0; path.empty() && depth < 4; depth++) {
+        auto parent = r_.find_property(r_.class_of(at), "Parent");
+        uintptr_t next = 0;
+        if (!parent || parent->size != 8 || !p_.get(at + parent->offset, &next) || !next)
+            break;
+        int32_t ni = r_.index_of(next);
+        if (ni < 0 || r_.object(ni) != next)
+            break;
+        at = next;
+        path = path_name(r_, at);
+        text += " <- " + (path.empty() ? r_.object_name(at) : path);
+    }
+    if (!path.empty() && at == material)
+        text += " " + path;
+    std::string kind = "stock";
+    if (path.empty())
+        kind = "unknown";
+    else if (path.find("Shared") != std::string::npos && path.rfind(looks::ASSET_ROOT, 0) == 0)
+        kind = "PLACEHOLDER";
+    else if (path.rfind(looks::ASSET_ROOT, 0) == 0)
+        kind = "season";
+    return text + " [" + kind + "]";
+}
+
+std::string Looks::car_slots(uintptr_t actor) const
+{
+    std::string out;
+    for (const auto &prop : r_.object_properties(r_.class_of(actor))) {
+        uintptr_t comp = 0;
+        if (!p_.get(actor + prop.offset, &comp) || !comp)
+            continue;
+        int32_t ci = r_.index_of(comp);
+        uintptr_t ccls = r_.class_of(comp);
+        if (ci < 0 || r_.object(ci) != comp || !ccls || !r_.derives_from(ccls, "MeshComponent"))
+            continue;
+        std::vector<uintptr_t> overrides;
+        if (auto o = r_.find_property(ccls, "OverrideMaterials"); o && o->size == 16) {
+            uintptr_t data = 0;
+            int32_t num = 0;
+            if (p_.get(comp + o->offset, &data) && p_.get(comp + o->offset + 8, &num) && data && num > 0)
+                for (int32_t k = 0; k < num && k < int32_t(looks::SLOT_ARRAY_MAX); k++) {
+                    uintptr_t m = 0;
+                    overrides.push_back(p_.get(data + 8 * k, &m) ? m : 0);
+                }
+        }
+        std::vector<std::pair<std::string, uintptr_t>> slots;
+        for (const char *mesh_prop : {"SkeletalMesh", "SkinnedAsset"}) {
+            auto mp = r_.find_property(ccls, mesh_prop);
+            uintptr_t mesh = 0;
+            if (!mp || mp->size != 8 || !p_.get(comp + mp->offset, &mesh) || !mesh)
+                continue;
+            int32_t mei = r_.index_of(mesh);
+            if (mei < 0 || r_.object(mei) != mesh)
+                continue;
+            auto ms = r_.find_property(r_.class_of(mesh), "Materials");
+            uint32_t stride = 0;
+            if (ms && ms->size == 16 && ms->inner)
+                p_.get(ms->inner + ue::PROP_ELEMENT_SIZE, &stride);
+            uintptr_t data = 0;
+            int32_t num = 0;
+            if (stride >= 16 && stride <= 256 && p_.get(mesh + ms->offset, &data) && p_.get(mesh + ms->offset + 8, &num) && data)
+                for (int32_t k = 0; k < num && k < int32_t(looks::SLOT_ARRAY_MAX); k++) {
+                    uintptr_t m = 0;
+                    uint32_t nm[2] = {};
+                    p_.get(data + uintptr_t(stride) * k, &m);
+                    p_.read(data + uintptr_t(stride) * k + 8, reinterpret_cast<uint8_t *>(nm), sizeof nm);
+                    slots.emplace_back(r_.name(nm[0], nm[1]), m);
+                }
+            break;
+        }
+        size_t count = std::max(slots.size(), overrides.size());
+        for (size_t k = 0; k < count; k++) {
+            uintptr_t m = k < overrides.size() && overrides[k] ? overrides[k] : (k < slots.size() ? slots[k].second : 0);
+            std::string slot = k < slots.size() ? slots[k].first : std::to_string(k);
+            bool over = k < overrides.size() && overrides[k];
+            out += "; " + r_.object_name(comp) + " slot " + std::to_string(k) + " " + slot + (over ? " set " : " mesh ") +
+                   material_text(m);
+        }
+        if (!count)
+            out += "; " + r_.object_name(comp) + " has no material slots that read";
+    }
+    return out;
+}
+
+void Looks::log_slots(int64_t now_ms)
+{
+    if (slot_watch_.empty())
+        return;
+    std::vector<SlotWatch> keep;
+    for (auto &w : slot_watch_) {
+        if (!w.due_ms)
+            w.due_ms = now_ms + looks::SLOT_DELAY_MS;
+        if (now_ms < w.due_ms) {
+            keep.push_back(w);
+            continue;
+        }
+        if (slots_logged_ >= looks::SLOT_LOG_MAX || r_.object(w.index) != w.actor || r_.item_serial(w.index) != w.serial ||
+            dying(w.actor, w.index))
+            continue;
+        slots_logged_++;
+        std::string line = car_slots(w.actor);
+        note("slots: " + r_.object_name(w.actor) + " (" + r_.class_name(w.actor) + ")" +
+             (line.empty() ? std::string("; no mesh component read") : line));
+    }
+    slot_watch_ = std::move(keep);
 }
 
 void Looks::put_back_setup(std::string *drift)

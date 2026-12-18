@@ -152,3 +152,25 @@ fn names_the_antivirus_and_whether_it_is_on() {
     );
     assert_eq!(antivirus_name("Norton", None), "Norton");
 }
+
+#[cfg(windows)]
+#[test]
+fn the_running_exe_and_the_layers_are_read_for_the_game_process() {
+    let me = std::env::current_exe().expect("the test exe");
+    let name = me
+        .file_name()
+        .expect("a file name")
+        .to_string_lossy()
+        .to_lowercase();
+    let lines = manager_evidence(std::process::id());
+    let exe = lines
+        .iter()
+        .find_map(|l| l.strip_prefix("running exe: "))
+        .expect("a running exe line");
+    assert!(exe.to_lowercase().ends_with(&name), "{exe}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("compatibility layers on F1Manager24.exe: "))
+    );
+}

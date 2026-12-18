@@ -22,8 +22,9 @@ An addon lists the capabilities it uses in `swofty.json`:
 | `track.ai_base` | Has the game's AI read a base track's tables for a track with an id of its own. Armed whenever `track.slots` adds a track |
 | `track.guard` | Keeps the game from closing at startup when a track on the calendar has no data. Armed by Play on every modded copy, whether or not an addon asks for it |
 | `heap.guard` | Keeps the game from closing on a damaged allocator list: a freed block whose link was overwritten with a small number (reads of `0x66` or `0x3`) is dropped instead of reused. Steam 1.11.0 only. Armed by Play on every modded copy |
-| `track.entry` | Has the game's track data lookup return an empty entry for a track it has no data for, so the race weekend card, the cinematics and the circuit pages show it with no data instead of closing the game. Steam 1.11.0 only. Armed by Play on every modded copy |
+| `track.entry` | Has the game's track data lookup return the Hungaroring's entry (an empty one if that is missing too) for a track it has no data for, so the race weekend card, the cinematics and the circuit pages show it with no data instead of closing the game. Steam 1.11.0 only. Armed by Play on every modded copy |
 | `track.fallback` | Has the race sim's own track data lookups answer the Hungaroring's entry for a track id the data has no key for, so a race on such a track runs on the Hungaroring instead of closing the game. Steam 1.11.0 only. Armed by Play on every modded copy |
+| `career.advance_lock` | Stops the silent Stop on the day a sponsor engagement period starts: when the game refuses to advance that day for want of the player team's row in `Sponsorship_EngagementActivities_Locks`, writes the row through the game's own writer and asks again. On both 1.11.0 builds. Armed by Play on every modded copy |
 | `sql.guard` | Keeps the game from closing on a day or season advance when its save-table clear has no statement to run (a null read at `+146b2c0`); the clear is skipped. Steam 1.11.0 only. Armed by Play on every modded copy |
 | [`career.looks`](/f1-manager-2024/registries/car-look) | Sets a car look on the game's objects |
 | `career.guard` | Keeps the game from crashing when an email asks for a team the career database has no row for (`GetTeamData`): the Blueprint reads an empty team. Armed by Play on every modded copy |
@@ -73,9 +74,9 @@ Three switches keep a start safe when the game crashes with the native files on.
 
 | Build | Available |
 |---|---|
-| Steam 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback` |
+| Steam 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback`, `career.advance_lock` |
 | Epic 1.10.0 | `game`, `career.looks`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard` |
-| Epic 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard` |
+| Epic 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `track.entry`, `track.fallback`, `career.advance_lock` |
 
 Steam 1.11.0 and Epic 1.11.0 have every capability, so a Multiplayer Career plays on either. `track.slots` is on both Epic builds, so a track with an id of its own works on the Epic copy as on Steam (see [`track.slots`](#track-slots)). Epic 1.10.0 has no live capabilities: update the game to 1.11.0.
 
@@ -89,7 +90,7 @@ The core only touches a game it knows by the SHA-256 of its exe. A copy of Steam
 
 The game builds a circuit page for every track on the calendar when a career loads, and reads the track's data entry without checking that it exists. A calendar track the game has no entry for (a track mod switched off while the save still races it, or an edited calendar) therefore closed the game right after the Frontier screen. `track.guard` catches that one failed read and lets the game carry on with a blank entry, so the career loads and the circuit page shows default tyre compounds. It patches nothing in the game and needs no running game, so Play arms it by itself for every copy it places files into. On an exe Swofty Std native doesn't know, the guard is not placed and Play warns.
 
-The same handler also answers a read, by any instruction of the game's own code, of a field of a missing entry that took the form null plus a small offset (a track's session times, cinematics or copy of its data, which read the miss as address 8 and then a field of it). The register it read through is pointed at the same empty entry and the read runs again. At most 64 different instructions are answered per run, each is logged once as `track.guard: the game read a missing entry's field at +<offset>`, and stores are never answered.
+The same handler also answers a read, by any instruction of the game's own code, of a field of a missing entry that took the form null plus a small offset, through a base register or a base and an index register (a track's session times, cinematics or copy of its data, which read the miss as address 8 and then a field of it). The register it read through is pointed at the same empty entry and the read runs again. At most 64 different instructions are answered per run, each is logged once as `track.guard: the game read a missing entry's field at +<offset>`, and stores are never answered.
 
 ## heap.guard
 
@@ -101,11 +102,17 @@ When a day or a season advances the game empties its save-weekend tables through
 
 ## track.entry
 
-Every reader of a track's data goes through one getter, which returns the address 8 (not null) for a track the data map has no key for; the reader then reads a field of it and ends the game (`+2121d4a` on the race weekend card, `+21f4455` in the cinematics). `track.entry` detours the getter and returns an empty stand-in entry for a miss. A track the map has is returned untouched. The first four misses are logged as `track.entry:` lines.
+Every reader of a track's data goes through one getter, which returns the address 8 (not null) for a track the data map has no key for; the reader then reads a field of it and ends the game (`+2121d4a` on the race weekend card, `+21f4455` in the cinematics). `track.entry` detours the getter and, for a miss, asks it again for the Hungaroring's key (28) and returns that entry, so the screens show a valid track; if the Hungaroring has none either, an empty stand-in is returned. A track the map has is returned untouched. The first four misses are logged as `track.entry:` lines.
+
+`track.guard` also answers a store through a missing entry: the game's inlined map lookups return null for a track with no data and some then write a field (`movss [rax+4]` at `+1f520d8`, advancing a day with a track pack whose data was missing). A write through a null or near-null base at a game instruction is dropped by stepping over it, logged like the reads. Not verified in game.
 
 ## track.fallback
 
 The race sim looks its track up twice, in the race track data and in the autogenerated estimates (lap time, pit and tyre figures), with two getters that read the sim's own track id and return the address 8 for an id the map has no key for. Between them they have 44 callers, and each reads a field of the answer. Filling the data maps covers the ids the launcher knows of; an id it does not know (a track added by a mod the launcher did not see, an edited save) still reached the getters empty and closed the game. `track.fallback` detours both getters and, for a miss, walks the same map for the Hungaroring's key (28) and answers that entry, so the race runs as the Hungaroring. A track the map has is returned untouched, and the sim's own track id is never changed. The first miss of each id is logged as `track.getter: id <n> has no data, using Hungaroring`. If the map has no Hungaroring entry either, an empty entry stands in, as for `track.entry` (logged once).
+
+## career.advance_lock
+
+On the day a sponsor engagement period starts (a type-16 deadline) the game's `CanAdvanceDay` answers false until the player team has a row in `Sponsorship_EngagementActivities_Locks`, which only the Sponsor Plan Review writes. Without it the Continue press ends in a Stop that lasts about a second and says nothing, and a new row is needed for every period, about every 39 days. `career.advance_lock` hooks `CanAdvanceDay` and acts only on a refusal that comes back to the day body's own call (the one that decides whether the day moves), on a day with a type-16 deadline, when the player team has no lock row: it calls the game's own `LockEngagementActivities` for the player team, the writer the AI teams use, and asks `CanAdvanceDay` again. Any other refusal, a team that has its row, and a day with no such deadline are answered as the game did. Each write is logged as `can_advance refused: engagement lock missing for player team <id>, day <day>: inserted` (the first four), or `inserted, still refused (another term)` when another condition still refuses. Nothing is patched; the writer is a function the game calls itself, and the player's engagement activities stay as they were, locked for the period as the AI's are.
 
 ## track.slots
 
