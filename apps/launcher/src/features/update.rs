@@ -314,14 +314,6 @@ impl Shell {
         cx.notify();
     }
 
-    fn play_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if plays_side(self.games.side().is_some()) {
-            self.play_side(window, cx);
-        } else {
-            self.play(window, cx);
-        }
-    }
-
     fn retry_addon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.updates.held = None;
         self.updates.phase = Phase::Idle;
@@ -637,11 +629,6 @@ fn side_holds_updates(state: SideState) -> bool {
         state,
         SideState::Starting | SideState::Running | SideState::Stopping
     )
-}
-
-/// Play without updating starts the game the player is on: a side game plays through its own button, not F1 25's.
-fn plays_side(side_active: bool) -> bool {
-    side_active
 }
 
 /// The play states and the addon queue an update waits for.
@@ -1069,12 +1056,6 @@ mod tests {
         assert_eq!(reason, update::DATA_IN_INSTALL);
         assert!(u.plan().is_empty());
         assert_eq!(updater::gate(&u.phase, !u.plan().is_empty(), false), Gate::Play);
-    }
-
-    #[test]
-    fn play_without_updating_follows_the_game_the_player_is_on() {
-        assert!(plays_side(true));
-        assert!(!plays_side(false));
     }
 
     #[test]
