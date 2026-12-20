@@ -151,6 +151,14 @@ static void presents_line()
                 "10.12, max 10.0 ms, 0.0% uneven (over 20% and 1 ms off the previous one), change p99 0.12 ms, 0 over 2x the "
                 "median; inside Present average 0.20 ms, max 3.00 ms; sync interval 0 (VSync off) in 100%, tearing flag in "
                 "100%; 12 from other swapchains; 1 occluded; 1 failed (last 0x887a0005)");
+    pc::Presents st;
+    for (int i = 0; i < 96; i++)
+        st.add(10.0, 0.1, 0, true, 0, i * 0.01);
+    for (int i = 0; i < 4; i++)
+        st.add(10.0, 70.0, 0, true, 0, 1 + i * 0.01);
+    CHECK(st.stalls == 4 && st.stall_avg() == 70.0);
+    CHECK(contains(pc::presents_line(1, st, 100), "max 70.00 ms, 4 over 20 ms (average 70 ms, 4.0/s); sync interval"));
+    CHECK(pc::presents_line(60, p, 6002).find("over 20 ms") == std::string::npos);
     pc::Presents q;
     for (int i = 0; i < 10; i++)
         q.add(16.7, 4, 1, false, 0, i);
@@ -245,6 +253,17 @@ static void display_lines()
     CHECK_EQ(pc::display_line(w, c), "[perf] display: the game's window is on \\\\.\\DISPLAY1 (2560x1440 at 144 Hz), covering it "
                                      "without a border (borderless or exclusive fullscreen); swapchain 2560x1440 format 24, 3 "
                                      "buffers, flip discard, windowed, tearing allowed, frame latency waitable");
+    CHECK(pc::display_line(w, c).find("driven by") == std::string::npos);
+    w.output.known = true, w.output.owner = 1, w.output.owner_name = "AMD Radeon(TM) Graphics", w.output.render = 0,
+    w.output.render_name = "AMD Radeon RX 6800";
+    CHECK(contains(pc::display_line(w, c),
+                   "; the display is driven by gpu 1 (AMD Radeon(TM) Graphics), the game's own gpu; swapchain"));
+    w.output.cross = true;
+    CHECK(
+        contains(pc::display_line(w, c),
+                 "; the display is driven by gpu 1 (AMD Radeon(TM) Graphics) but the game renders on gpu 0 (AMD Radeon RX 6800), "
+                 "so every present is copied across adapters; swapchain 2560x1440"));
+    w.output = pc::Output();
     w.covers = false;
     c.windowed = false, c.flags = 0, c.effect = 0;
     CHECK(contains(pc::display_line(w, c),

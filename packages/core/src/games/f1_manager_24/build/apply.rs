@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use super::addons::OnAddon;
-use super::container::Package;
+use super::container::{Package, Set};
 use super::records::{Dropped, Record, Resolved};
 use super::stock::Stock;
 use crate::games::f1_manager_24::volta::Named;
@@ -31,6 +31,8 @@ pub struct Out {
     /// Changes to the game database, run before the `db` records.
     pub db: Vec<Named>,
     pub packages: Vec<Package>,
+    /// Containers of their own beside the generated one, each placed with an empty companion pak.
+    pub sets: Vec<Set>,
     /// Files for the generated pak, by path under `/Game/UIGameface/`.
     pub ui: Vec<(String, Vec<u8>)>,
     /// Other files for the generated pak, by path below its mount root (`F1Manager24/Content/...`), each over the
@@ -86,5 +88,7 @@ pub fn appliers() -> Vec<Box<dyn Applier>> {
     vec![
         Box::new(crate::games::f1_manager_24::tracks::Tracks),
         Box::new(crate::games::f1_manager_24::movies::Movies),
+        Box::new(crate::games::f1_manager_24::car_data::CarData),
+        Box::new(super::wheels::Wheels),
     ]
 }

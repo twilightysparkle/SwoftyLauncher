@@ -11,10 +11,11 @@ use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use semver::Version;
+use swofty_core::online::server::design::{self, Invite};
 use swofty_core::platform::app_control::Block;
 use swofty_core::store::Store;
 use swofty_core::updates::managed;
-use swofty_core::updates::release::{self as update, Install, Release};
+use swofty_core::updates::release::{self as update, Channel, Install, Release};
 use swofty_core::updates::updater::{self, Catalog, Gate, Part, Phase, Plan, Ran, Track};
 
 use crate::features::sections::{Reporter, Shared};
@@ -31,6 +32,9 @@ pub(crate) const BUILDING: &str =
     "Swofty is still building your mods. Update when it finishes, or cancel the build.";
 pub const BUTTON_WIDTH: f32 = 204.;
 const MOVE_DOCS: &str = "https://launcher.swofty.net/guide/installation#moving-your-addons-and-saves";
+/// How often the launcher asks the server who tries the redesign, and how soon again after the ask failed.
+const TRIAL_EVERY: u64 = 600;
+const TRIAL_RETRY: u64 = 120;
 
 pub struct Updates {
     pub copy: Result<Install, String>,
@@ -47,6 +51,22 @@ pub struct Updates {
     pub held: Option<String>,
     pub followed_up: bool,
     pub blocked_logged: Option<Version>,
+    /// The line of builds the launcher follows: the one it was built for until the server says otherwise.
+    pub line: Channel,
+    pub trial: Trial,
+    /// The player asked to change lines now, so the update runs as soon as the check finds it.
+    pub switch_now: bool,
+}
+
+/// The server's last word on the redesign trial, and when to ask again.
+#[derive(Default)]
+pub struct Trial {
+    pub invite: Option<Invite>,
+    pub ask_at: u64,
+    pub asking: bool,
+    /// The session the last answer was for; signing in or out asks again.
+    pub token: Option<String>,
+    pub error: Option<String>,
 }
 
 impl Updates {
@@ -80,6 +100,43 @@ impl Updates {
             held: None,
             followed_up: false,
             blocked_logged: None,
+            line: Channel::current(),
+            trial: Trial::default(),
+            switch_now: false,
+        }
+        .following(Channel::current())
+    }
+
+    fn following(mut self, line: Channel) -> Self {
+        self.launcher.channel = Some(line);
+        self
+    }
+
+    /// Follows `line` from the next check. Waits while an update installs or restarts.
+    pub(crate) fn follow_line(&mut self, line: Channel) {
+        if line == self.line || matches!(self.phase, Phase::Installing | Phase::Restarting) {
+            return;
+        }
+        crate::app::app_log::note(&format!("update: following the {} builds", line.name()));
+        self.line = line;
+        self.launcher = Track {
+            channel: Some(line),
+            ..Track::default()
+        };
+        if self.phase != Phase::Idle {
+            self.phase = Phase::Idle;
+        }
+    }
+
+    /// The line the server's answer puts this install on; the current one while there is no answer.
+    pub(crate) fn wanted_line(&self, old_design: bool, install: Option<&str>) -> Channel {
+        if old_design {
+            return Channel::Stable;
+        }
+        match self.trial.invite.as_ref().and_then(|i| i.includes(install)) {
+            Some(true) => Channel::Design,
+            Some(false) => Channel::Stable,
+            None => self.line,
         }
     }
 
@@ -92,13 +149,15 @@ impl Updates {
     }
 
     pub(crate) fn available_launcher(&self, current: &Version) -> Option<Version> {
-        self.launcher.version().filter(|version| version > current)
+        self.launcher
+            .version()
+            .filter(|version| self.launcher.takes(Some(current), version))
     }
 
     fn launcher_offer(&self) -> Option<&Release> {
         self.copy
             .is_ok()
-            .then(|| self.launcher.offer(Some(&update::current_version())))
+            .then(|| self.launcher.offer(Some(&update::current_build())))
             .flatten()
     }
 
@@ -124,7 +183,7 @@ impl Updates {
         let target = self
             .launcher_offer()
             .and_then(Release::version)
-            .unwrap_or_else(update::current_version);
+            .map_or_else(update::current_version, |v| update::compat(&v));
         let c = self.addon.waiting(&target, self.addon_installed.as_ref())?;
         Some(trf!(
             "{addon} {version} needs Swofty Launcher {needs} and installs once that launcher is out. You have {current}.",
@@ -137,7 +196,7 @@ impl Updates {
 
     pub(crate) fn blocked_notice(&self) -> Option<(Version, String, &str)> {
         let reason = self.copy.as_ref().err()?;
-        let version = self.available_launcher(&update::current_version())?;
+        let version = self.available_launcher(&update::current_build())?;
         Some((version, self.launcher.tag.clone()?, reason.as_str()))
     }
 
@@ -151,12 +210,16 @@ impl Updates {
         log_change(Part::Addon, &self.addon.latest.error, &addon.latest.error);
         log_change(Part::Addon, &self.addon.error, &addon.error);
         log_change(Part::Launcher, &self.launcher.error, &launcher.error);
+        let launcher = match launcher.channel == self.launcher.channel {
+            true => launcher,
+            false => self.launcher.clone(),
+        };
         (self.addon, self.launcher, self.addon_installed, self.checking) =
             (addon, launcher, installed, false);
         if self.phase == Phase::Idle
             && let Some(offer) = self.launcher_offer()
             && self.expected.as_deref() == Some(offer.tag_name.as_str())
-            && let Some(text) = updater::did_not_take(self.expected.as_deref(), &update::current_version())
+            && let Some(text) = updater::did_not_take(self.expected.as_deref(), &update::current_build())
         {
             crate::app::app_log::note(&format!("update: {text}"));
             self.phase = Phase::Failed(text);
@@ -204,7 +267,7 @@ fn blocked_text(version: &Version, reason: &str) -> String {
         "Swofty Launcher {version} is available. {reason}. You have {current}.",
         version = version,
         reason = crate::ui::format::capitalised(reason),
-        current = update::current_version()
+        current = update::current_build()
     )
 }
 
@@ -251,6 +314,14 @@ impl Shell {
         cx.notify();
     }
 
+    fn play_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if plays_side(self.games.side().is_some()) {
+            self.play_side(window, cx);
+        } else {
+            self.play(window, cx);
+        }
+    }
+
     fn retry_addon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.updates.held = None;
         self.updates.phase = Phase::Idle;
@@ -276,7 +347,7 @@ impl Shell {
                     .map(|(part, v)| {
                         let from = match part {
                             Part::Addon => u.addon_installed.as_ref().map(ToString::to_string),
-                            Part::Launcher => Some(update::current_version().to_string()),
+                            Part::Launcher => Some(update::current_build().to_string()),
                         };
                         match from {
                             Some(from) => format!("{} {from} → {v}", part.name()),
@@ -285,12 +356,30 @@ impl Shell {
                     })
                     .collect();
                 let notes = plan.steps().first().map(|(_, r)| r.notes_url());
+                let line = plan
+                    .launcher
+                    .as_ref()
+                    .and_then(Release::version)
+                    .map(|v| Channel::of(&v))
+                    .filter(|line| *line != Channel::current());
+                let changes = changes.join(" and ");
+                let said = match line {
+                    Some(Channel::Design) => trf!(
+                        "You're one of the players trying the new launcher design: {changes}. The launcher restarts afterwards.",
+                        changes = changes
+                    ),
+                    Some(Channel::Stable) => trf!(
+                        "Going back to the old launcher design: {changes}. The launcher restarts afterwards.",
+                        changes = changes
+                    ),
+                    None => trf!(
+                        "Update required: {changes}. The launcher restarts afterwards.",
+                        changes = changes
+                    ),
+                };
                 Some(
                     row.child(dot(p.accent))
-                        .child(text(trf!(
-                            "Update available: {changes}. The launcher restarts afterwards.",
-                            changes = changes.join(" and ")
-                        )))
+                        .child(text(said))
                         .child(
                             link("update-now", tr("Update now"), p)
                                 .flex_shrink_0()
@@ -550,6 +639,11 @@ fn side_holds_updates(state: SideState) -> bool {
     )
 }
 
+/// Play without updating starts the game the player is on: a side game plays through its own button, not F1 25's.
+fn plays_side(side_active: bool) -> bool {
+    side_active
+}
+
 /// The play states and the addon queue an update waits for.
 fn update_held(state: &PlayState, addons_updating: bool) -> bool {
     addons_updating || holds_updates(state)
@@ -561,6 +655,8 @@ pub(crate) struct UpdatesNeeds<'a> {
     pub(crate) locked: bool,
     /// The game or a launch holds updates back.
     pub(crate) busy: bool,
+    /// The signed-in session's token, for the redesign trial's question.
+    pub(crate) token: Option<String>,
 }
 
 pub(crate) enum UpdatesChange {
@@ -583,6 +679,7 @@ impl Host<Updates> for Shell {
                 store: &self.store,
                 locked,
                 busy,
+                token: self.account.session.as_ref().map(|s| s.token.clone()),
             },
         )
     }
@@ -607,11 +704,12 @@ impl Updates {
     }
 
     pub(crate) fn tick<H: Host<Self>>(host: &mut H, manual: bool, cx: &mut Context<H>) {
+        Self::ask_trial(host, cx);
         let (u, needs) = host.split();
         let now = update::now_secs();
         let check_launcher = needs.store.config().updates.check;
         let addon_due = !manual && u.addon.probe_due(now);
-        let launcher_due = manual || (check_launcher && u.launcher.probe_due(now));
+        let launcher_due = manual || ((check_launcher || u.switch_now) && u.launcher.probe_due(now));
         if u.checking
             || matches!(u.phase, Phase::Installing | Phase::Restarting)
             || !(addon_due || launcher_due)
@@ -631,7 +729,7 @@ impl Updates {
                     let installed = managed::installed(&store);
                     let current = update::current_version();
                     if launcher_due {
-                        launcher.check(Part::Launcher, Some(&current), can_install, now);
+                        launcher.check(Part::Launcher, Some(&update::current_build()), can_install, now);
                     }
                     if addon_due {
                         addon.check(&store, installed.as_ref(), &current, now);
@@ -641,6 +739,52 @@ impl Updates {
                 .await;
             this.update(cx, |host, cx| Self::checked(host, addon, launcher, installed, cx))
                 .ok();
+        })
+        .detach();
+    }
+
+    /// Asks the server who tries the redesign, every [`TRIAL_EVERY`] and whenever the player signs in or out, and
+    /// follows the line its answer gives.
+    fn ask_trial<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
+        let (u, needs) = host.split();
+        let now = update::now_secs();
+        if u.trial.asking || needs.locked || (now < u.trial.ask_at && u.trial.token == needs.token) {
+            return;
+        }
+        u.trial.asking = true;
+        let token = needs.token.clone();
+        let root = needs.store.root.clone();
+        cx.spawn(async move |this, cx| {
+            let asked = token.clone();
+            let (answer, install) = cx
+                .background_executor()
+                .spawn(async move {
+                    let answer = design::invite(token.as_deref());
+                    let install = swofty_core::online::server::usage::install_id(&root);
+                    (answer, install)
+                })
+                .await;
+            this.update(cx, |host, cx| {
+                let (u, needs) = host.split();
+                let old_design = needs.store.config().updates.old_design;
+                u.trial.asking = false;
+                u.trial.token = asked;
+                let now = update::now_secs();
+                let error = answer.as_ref().err().cloned();
+                log_change(Part::Launcher, &u.trial.error, &error);
+                u.trial.error = error;
+                match answer {
+                    Ok(invite) => {
+                        u.trial.invite = Some(invite);
+                        u.trial.ask_at = now + TRIAL_EVERY;
+                    }
+                    Err(_) => u.trial.ask_at = now + TRIAL_RETRY,
+                }
+                let line = u.wanted_line(old_design, install.as_deref());
+                u.follow_line(line);
+                cx.notify();
+            })
+            .ok();
         })
         .detach();
     }
@@ -656,7 +800,14 @@ impl Updates {
             Self::add_missing(host, release, cx);
         }
         let (u, needs) = host.split();
-        if let Some(plan) = u.follow_up(needs.busy) {
+        let plan = match u.switch_now && !u.plan().is_empty() && u.gate(needs.busy) == Gate::Update {
+            true => {
+                u.switch_now = false;
+                Some(u.plan())
+            }
+            false => u.follow_up(needs.busy),
+        };
+        if let Some(plan) = plan {
             let task = Self::run_plan(host, plan, false, cx);
             cx.spawn(async move |this, cx| {
                 let ran = task.await;
@@ -841,10 +992,72 @@ mod tests {
     use core::prelude::v1::test;
 
     fn blocked() -> Updates {
-        let mut u = Updates::new();
+        let mut u = Updates::new().following(Channel::Stable);
+        u.line = Channel::Stable;
         u.copy = Err(update::DATA_IN_INSTALL.into());
         u.launcher.tag = Some("v999.0.0".into());
         u
+    }
+
+    #[test]
+    fn the_trial_moves_an_install_only_on_an_answer_and_never_after_going_back() {
+        let mut u = Updates::new();
+        let out = Some("ffffffffaaaaaaaaaaaaaaaaaaaaaaaa");
+        let drawn = Some("00000000aaaaaaaaaaaaaaaaaaaaaaaa");
+        assert_eq!(u.wanted_line(false, drawn), u.line);
+        let invite = |percent, invited, known| Invite {
+            percent,
+            invited,
+            known,
+        };
+        u.trial.invite = Some(invite(1., false, true));
+        assert_eq!(u.wanted_line(false, drawn), Channel::Design);
+        assert_eq!(u.wanted_line(false, out), Channel::Stable);
+        assert_eq!(u.wanted_line(true, drawn), Channel::Stable);
+        u.trial.invite = Some(invite(0., true, true));
+        assert_eq!(u.wanted_line(false, out), Channel::Design);
+        assert_eq!(u.wanted_line(true, out), Channel::Stable);
+        u.trial.invite = Some(invite(0., false, false));
+        u.line = Channel::Design;
+        assert_eq!(u.wanted_line(false, out), Channel::Design);
+    }
+
+    #[test]
+    fn following_another_line_starts_a_fresh_check_on_it_but_not_mid_install() {
+        let mut u = Updates::new();
+        assert_eq!(u.launcher.channel, Some(u.line));
+        u.launcher.tag = Some("v1.0.0".into());
+        u.launcher.probe_at = 999;
+        let other = match u.line {
+            Channel::Stable => Channel::Design,
+            Channel::Design => Channel::Stable,
+        };
+        u.follow_line(other);
+        assert_eq!((u.line, u.launcher.channel), (other, Some(other)));
+        assert!(u.launcher.tag.is_none() && u.launcher.probe_at == 0);
+        let back = match other {
+            Channel::Stable => Channel::Design,
+            Channel::Design => Channel::Stable,
+        };
+        u.phase = Phase::Installing;
+        u.follow_line(back);
+        assert_eq!(u.line, other);
+    }
+
+    #[test]
+    fn a_check_of_the_line_left_behind_does_not_replace_the_new_lines_track() {
+        let mut u = Updates::new();
+        let stale = u.launcher.clone();
+        let other = match u.line {
+            Channel::Stable => Channel::Design,
+            Channel::Design => Channel::Stable,
+        };
+        u.follow_line(other);
+        let mut checked = stale;
+        checked.tag = Some("v999.0.0".into());
+        u.took_check(u.addon.clone(), checked, None);
+        assert_eq!(u.launcher.channel, Some(other));
+        assert!(u.launcher.tag.is_none());
     }
 
     #[test]
@@ -856,6 +1069,12 @@ mod tests {
         assert_eq!(reason, update::DATA_IN_INSTALL);
         assert!(u.plan().is_empty());
         assert_eq!(updater::gate(&u.phase, !u.plan().is_empty(), false), Gate::Play);
+    }
+
+    #[test]
+    fn play_without_updating_follows_the_game_the_player_is_on() {
+        assert!(plays_side(true));
+        assert!(!plays_side(false));
     }
 
     #[test]
@@ -880,7 +1099,7 @@ mod tests {
     #[test]
     fn no_notice_when_the_launcher_is_current() {
         let mut u = blocked();
-        u.launcher.tag = Some("v0.0.1".into());
+        u.launcher.tag = Some(format!("v{}", update::current_build()));
         assert!(u.blocked_notice().is_none());
     }
 

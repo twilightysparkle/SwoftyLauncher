@@ -12,6 +12,10 @@ use super::*;
 const REAL: &str = "SWOFTY_F1M_SAVES";
 
 fn meta(db: &[u8], day: i64, first: &str) -> Value {
+    meta_of(db, day, first, "14AB3A7D80C56D21706021A9BEE6A2C5")
+}
+
+fn meta_of(db: &[u8], day: i64, first: &str, career_id: &str) -> Value {
     Value::Struct(vec![
         prop("Checksum", Value::Str(Text::new(hex(&Md5::digest(db).into())))),
         prop("Day", Value::Int64(day)),
@@ -22,26 +26,32 @@ fn meta(db: &[u8], day: i64, first: &str) -> Value {
         prop("RacesInSeason", Value::Int8(24)),
         prop("FirstName", Value::Str(Text::new(first))),
         prop("LastName", Value::Str(Text::new("Driver"))),
-        prop(
-            "CareerID",
-            Value::Str(Text::new("14AB3A7D80C56D21706021A9BEE6A2C5")),
-        ),
+        prop("CareerID", Value::Str(Text::new(career_id))),
     ])
+}
+
+/// [`career_file`] of the career `career_id`.
+pub(crate) fn career_file_of(dbs: [&[u8]; 3], career_id: &str) -> Vec<u8> {
+    described(
+        dbs,
+        meta_of(dbs[0], 45737, "Test", career_id),
+        meta_of(dbs[1], 45705, "Test", career_id),
+    )
 }
 
 /// A career save holding `dbs` (the career's database, then the two older copies), packed the way the game packs
 /// them.
 pub(crate) fn career_file(dbs: [&[u8]; 3]) -> Vec<u8> {
+    described(dbs, meta(dbs[0], 45737, "Test"), meta(dbs[1], 45705, "Test"))
+}
+
+/// A career save like [`career_file`]'s whose description and first older description are `main` and `older`.
+pub(crate) fn described(dbs: [&[u8]; 3], main: Value, older: Value) -> Vec<u8> {
     let mut out = file(
         CAREER_CLASS,
         &[
-            prop("MetaData", meta(dbs[0], 45737, "Test")),
-            prop_at(
-                "m_metadataBackup",
-                0,
-                "StructProperty",
-                meta(dbs[1], 45705, "Test"),
-            ),
+            prop("MetaData", main),
+            prop_at("m_metadataBackup", 0, "StructProperty", older),
             prop_at(
                 "m_metadataBackup",
                 1,
@@ -111,11 +121,156 @@ fn the_load_screen_description_can_change() {
     let mut save = Save::parse(&career_file([b"a", b"b", b"c"])).unwrap();
     assert!(save.set_meta("FirstName", Value::Str(Text::new("Oscar"))));
     assert!(save.set_meta("TeamID", Value::Int8(5)));
-    assert!(!save.set_meta("TeamID", Value::Int64(5)));
+    assert!(save.set_meta("TrackID", Value::Int64(7)));
+    assert!(!save.set_meta("TeamID", Value::Int64(300)));
+    assert!(!save.set_meta("TeamID", Value::Str(Text::new("5"))));
+    assert!(!save.set_meta("FirstName", Value::Int8(3)));
     let again = Save::parse(&save.to_bytes()).unwrap();
     let meta = again.meta().unwrap();
-    assert_eq!((meta.first_name.as_str(), meta.team_id), ("Oscar", 5));
+    assert_eq!(
+        (meta.first_name.as_str(), meta.team_id, meta.track_id),
+        ("Oscar", 5, 7)
+    );
+    let block = again.gvas.get(META, 0).unwrap();
+    assert_eq!(block.field("TrackID"), Some(&Value::Int8(7)));
     assert_eq!(again.db, b"a");
+}
+
+fn without(meta: Value, gone: &[&str]) -> Value {
+    let Value::Struct(props) = meta else {
+        unreachable!()
+    };
+    Value::Struct(
+        props
+            .into_iter()
+            .filter(|p| !gone.contains(&p.name.as_str()))
+            .collect(),
+    )
+}
+
+fn with_day(meta: Value, day: gvas::Property) -> Value {
+    let Value::Struct(mut props) = meta else {
+        unreachable!()
+    };
+    let at = props.iter().position(|p| p.name == "Day").unwrap();
+    props[at] = day;
+    Value::Struct(props)
+}
+
+#[test]
+fn a_description_the_game_wrote_without_a_day_gets_the_day_where_the_game_writes_it() {
+    let dbs: [&[u8]; 3] = [b"a", b"b", b"c"];
+    let fresh = described(
+        dbs,
+        without(meta(dbs[0], 0, "Test"), &["Day"]),
+        without(meta(dbs[1], 0, "Test"), &["Day"]),
+    );
+    let mut save = Save::parse(&fresh).unwrap();
+    assert_eq!(save.meta().unwrap().day, 0);
+    assert!(save.gvas.get(META, 0).unwrap().field("Day").is_none());
+    assert!(save.set_meta("Day", Value::Int64(46069)));
+    save.mirror_meta();
+    assert_eq!(
+        save.to_bytes(),
+        described(dbs, meta(dbs[0], 46069, "Test"), meta(dbs[1], 46069, "Test")),
+        "Day is added as the Int64 field the game writes, after Checksum, in both descriptions"
+    );
+    assert_eq!(Save::parse(&save.to_bytes()).unwrap().meta().unwrap().day, 46069);
+}
+
+#[test]
+fn a_description_leaves_out_a_default_field_and_never_gains_a_field_the_game_does_not_declare() {
+    let dbs: [&[u8]; 3] = [b"a", b"b", b"c"];
+    let bytes = described(
+        dbs,
+        without(
+            meta(dbs[0], 45340, "Test"),
+            &["TrackID", "CurrentRace", "LastName"],
+        ),
+        meta(dbs[1], 45340, "Test"),
+    );
+    let mut save = Save::parse(&bytes).unwrap();
+    assert!(save.set_meta("CurrentRace", Value::Int8(0)));
+    assert!(save.set_meta("LastName", Value::Str(Text::new(""))));
+    assert!(!save.set_meta("Season", Value::Int64(2026)));
+    assert!(!save.set_meta("ExternallyModified", Value::Int8(1)));
+    assert_eq!(
+        save.to_bytes(),
+        bytes,
+        "a default stays out, as the game writes it"
+    );
+    assert!(save.set_meta("CurrentRace", Value::Int8(1)));
+    assert!(save.set_meta("TrackID", Value::Int64(2)));
+    let names: Vec<String> = match &save.gvas.get(META, 0).unwrap().value {
+        Value::Struct(props) => props.iter().map(|p| p.name.clone()).collect(),
+        _ => unreachable!(),
+    };
+    assert_eq!(
+        names,
+        [
+            "Checksum",
+            "Day",
+            "Team",
+            "TeamID",
+            "TrackID",
+            "CurrentRace",
+            "RacesInSeason",
+            "FirstName",
+            "CareerID"
+        ]
+    );
+    let meta = Save::parse(&save.to_bytes()).unwrap().meta().unwrap();
+    assert_eq!((meta.track_id, meta.current_race), (2, 1));
+}
+
+#[test]
+fn a_day_of_another_integer_kind_is_read_and_written_in_its_own_kind() {
+    let dbs: [&[u8]; 3] = [b"a", b"b", b"c"];
+    let int = with_day(meta(dbs[0], 0, "Test"), prop("Day", Value::Int(45340)));
+    let mut save = Save::parse(&described(dbs, int, meta(dbs[1], 45340, "Test"))).unwrap();
+    assert_eq!(save.meta().unwrap().day, 45340);
+    assert!(save.set_meta("Day", Value::Int64(46069)));
+    let again = Save::parse(&save.to_bytes()).unwrap();
+    assert_eq!(again.meta().unwrap().day, 46069);
+    let day = again.gvas.get(META, 0).unwrap().field_property("Day").unwrap();
+    assert_eq!(
+        (day.kind.as_str(), &day.value),
+        ("IntProperty", &Value::Int(46069))
+    );
+
+    let unsigned = with_day(
+        meta(dbs[0], 0, "Test"),
+        prop_at(
+            "Day",
+            0,
+            "UInt32Property",
+            Value::Raw(45340u32.to_le_bytes().to_vec()),
+        ),
+    );
+    let mut save = Save::parse(&described(dbs, unsigned, meta(dbs[1], 45340, "Test"))).unwrap();
+    assert_eq!(save.meta().unwrap().day, 45340);
+    assert!(save.set_meta("Day", Value::Int64(46069)));
+    assert!(!save.set_meta("Day", Value::Int64(-1)));
+    let again = Save::parse(&save.to_bytes()).unwrap();
+    assert_eq!(again.meta().unwrap().day, 46069);
+    let day = again.gvas.get(META, 0).unwrap().field_property("Day").unwrap();
+    assert_eq!(day.value, Value::Raw(46069u32.to_le_bytes().to_vec()));
+
+    let float = with_day(
+        meta(dbs[0], 0, "Test"),
+        prop_at(
+            "Day",
+            0,
+            "FloatProperty",
+            Value::Raw(45340f32.to_le_bytes().to_vec()),
+        ),
+    );
+    let mut save = Save::parse(&described(dbs, float, meta(dbs[1], 45340, "Test"))).unwrap();
+    assert_eq!(save.meta().unwrap().day, 0);
+    assert!(
+        !save.set_meta("Day", Value::Int64(46069)),
+        "a Day that is not an integer is not overwritten, so the read-back check still fails"
+    );
 }
 
 #[test]
@@ -175,6 +330,45 @@ fn lists_career_saves_newest_first_and_writes_with_a_backup() {
     let fresh = dir.join("save9.sav");
     assert_eq!(write(&root, &fresh, &save).unwrap(), None);
     assert_eq!(read(&fresh).unwrap().db, b"edited");
+    std::fs::remove_dir_all(&t).ok();
+}
+
+#[test]
+fn a_repair_write_keeps_the_saves_age_so_the_newest_save_stays_the_newest() {
+    let t = temp("aged");
+    let dir = t.join("SaveGames");
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = t.join("data");
+    let old = dir.join("save3.sav");
+    let new = dir.join("autosave.sav");
+    std::fs::write(&old, career_file([b"one", b"b", b"c"])).unwrap();
+    std::fs::write(&new, career_file([b"two", b"b", b"c"])).unwrap();
+    let hour = std::time::Duration::from_secs(3600);
+    let set = |p: &Path, at: std::time::SystemTime| {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(p)
+            .unwrap()
+            .set_modified(at)
+            .unwrap()
+    };
+    let now = std::time::SystemTime::now();
+    set(&old, now - hour * 3);
+    set(&new, now - hour);
+    for path in [&new, &old] {
+        let mut save = read(path).unwrap();
+        save.db = b"repaired".to_vec();
+        write_aged(&root, path, &save).unwrap().unwrap();
+        assert_eq!(read(path).unwrap().db, b"repaired");
+    }
+    let names: Vec<String> = list(&dir).into_iter().map(|l| l.name).collect();
+    assert_eq!(names, ["autosave", "save3"]);
+    assert_eq!(backups(&root).len(), 2);
+    let mut save = read(&old).unwrap();
+    save.db = b"edited".to_vec();
+    write(&root, &old, &save).unwrap();
+    let names: Vec<String> = list(&dir).into_iter().map(|l| l.name).collect();
+    assert_eq!(names, ["save3", "autosave"]);
     std::fs::remove_dir_all(&t).ok();
 }
 
@@ -245,8 +439,16 @@ fn a_saves_career_type_comes_from_its_marker_then_the_index_then_stock_and_is_ca
     std::fs::create_dir_all(&dir).unwrap();
     let plain = sqlite(&t, "plain.db", false);
     let marked = sqlite(&t, "marked.db", true);
-    std::fs::write(dir.join("stock.sav"), career_file([&plain, &plain, &plain])).unwrap();
-    std::fs::write(dir.join("season.sav"), career_file([&marked, &plain, &plain])).unwrap();
+    std::fs::write(
+        dir.join("stock.sav"),
+        career_file_of([&plain, &plain, &plain], "AA"),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("season.sav"),
+        career_file_of([&marked, &plain, &plain], "BB"),
+    )
+    .unwrap();
     std::fs::write(dir.join("indexed.sav"), career_file([&plain, &plain, &plain])).unwrap();
 
     let by_name = |listed: Vec<Listed>| -> BTreeMap<String, Listed> {
@@ -272,7 +474,11 @@ fn a_saves_career_type_comes_from_its_marker_then_the_index_then_stock_and_is_ca
     assert!(root.join(career_type::DIR).join("marker-cache.json").is_file());
 
     std::fs::remove_file(dir.join("season.sav")).unwrap();
-    std::fs::write(dir.join("season.sav"), career_file([&plain, &plain, &plain])).unwrap();
+    std::fs::write(
+        dir.join("season.sav"),
+        career_file_of([&plain, &plain, &plain], "CC"),
+    )
+    .unwrap();
     let got = by_name(career_type::typed(&root, list(&dir)));
     assert!(got["season"].career.as_ref().unwrap().is_stock());
 
@@ -351,7 +557,7 @@ fn saves_of_a_type_whose_addon_is_off_or_missing_warn_and_an_addon_lists_its_typ
     let plain = sqlite(&t, "plain.db", false);
     let marked = sqlite(&t, "marked.db", true);
     std::fs::write(dir.join("a.sav"), career_file([&marked, &plain, &plain])).unwrap();
-    std::fs::write(dir.join("b.sav"), career_file([&plain, &plain, &plain])).unwrap();
+    std::fs::write(dir.join("b.sav"), career_file_of([&plain, &plain, &plain], "BB")).unwrap();
     let addon = root.join("games/f1_manager_24/addons/s.season");
     std::fs::create_dir_all(addon.join("registry")).unwrap();
     std::fs::write(
@@ -403,5 +609,72 @@ fn saves_of_a_type_whose_addon_is_off_or_missing_warn_and_an_addon_lists_its_typ
         (false, "s.season")
     );
     assert!(missing.of_addon.is_empty());
+    std::fs::remove_dir_all(&t).ok();
+}
+
+#[test]
+fn a_save_that_lost_its_marker_stays_stock_and_an_unreadable_one_is_noted_and_not_cached() {
+    let t = temp("career-type-kept");
+    let dir = t.join("SaveGames");
+    let root = t.join("data");
+    std::fs::create_dir_all(&dir).unwrap();
+    let plain = sqlite(&t, "plain.db", false);
+    let marked = sqlite(&t, "marked.db", true);
+    let season = career_file_of([&marked, &plain, &plain], "SEASON");
+    std::fs::write(dir.join("autosave.sav"), &season).unwrap();
+    let ids = |root: &Path| -> BTreeMap<String, (String, career_type::Origin)> {
+        career_type::typed(root, list(&dir))
+            .into_iter()
+            .map(|l| {
+                let c = l.career.unwrap();
+                (l.name, (c.id, c.from))
+            })
+            .collect()
+    };
+    assert_eq!(
+        ids(&root)["autosave"],
+        ("s.season/2021".to_owned(), career_type::Origin::Marker)
+    );
+
+    std::fs::write(
+        dir.join("autosave.sav"),
+        career_file_of([&plain, &plain, &plain], "SEASON"),
+    )
+    .unwrap();
+    assert_eq!(
+        ids(&root)["autosave"].1,
+        career_type::Origin::Stock,
+        "a save whose database has no marker is a stock career, not the season of an earlier save with its CareerID"
+    );
+    assert!(
+        !root.join(career_type::DIR).join("index.json").exists(),
+        "reading a marker doesn't write the careers index"
+    );
+
+    std::fs::write(dir.join("autosave.sav"), &season[..season.len() - 40]).unwrap();
+    assert_eq!(ids(&root)["autosave"].1, career_type::Origin::Stock);
+    let cache: BTreeMap<String, serde_json::Value> =
+        crate::read_json(&root.join(career_type::DIR).join("marker-cache.json")).unwrap();
+    assert!(
+        !cache.contains_key(&dir.join("autosave.sav").display().to_string()),
+        "an unreadable save is not cached as having no marker"
+    );
+
+    std::fs::write(dir.join("autosave.sav"), &season).unwrap();
+    assert_eq!(ids(&root)["autosave"].1, career_type::Origin::Marker);
+    std::fs::remove_dir_all(&t).ok();
+}
+
+#[test]
+fn a_save_never_seen_with_a_marker_and_unreadable_is_stock() {
+    let t = temp("career-type-unseen");
+    let dir = t.join("SaveGames");
+    std::fs::create_dir_all(&dir).unwrap();
+    let marked = sqlite(&t, "marked.db", true);
+    let plain = sqlite(&t, "plain.db", false);
+    let file = career_file_of([&marked, &plain, &plain], "SEASON");
+    std::fs::write(dir.join("autosave.sav"), &file[..file.len() - 40]).unwrap();
+    let got = career_type::typed(&t.join("data"), list(&dir));
+    assert!(got[0].career.as_ref().unwrap().is_stock());
     std::fs::remove_dir_all(&t).ok();
 }

@@ -6,7 +6,7 @@ use semver::Version;
 use super::probe::{Part, Probe, probe};
 use super::{CHECK_INTERVAL, RELEASE_RECHECK};
 use crate::updates::managed;
-use crate::updates::release::{self, Failure, Release};
+use crate::updates::release::{self, Channel, Failure, Release};
 
 #[derive(Debug, Clone, Default)]
 pub struct Track {
@@ -15,6 +15,8 @@ pub struct Track {
     pub probe_at: u64,
     pub fetch_at: u64,
     pub error: Option<String>,
+    /// The line of launcher builds this follows; `None` takes any newer release, as the managed addon's does.
+    pub channel: Option<Channel>,
 }
 
 impl Track {
@@ -27,7 +29,16 @@ impl Track {
     }
 
     pub fn newer_than(&self, installed: Option<&Version>) -> bool {
-        self.version().is_some_and(|v| managed::newer(installed, &v))
+        self.version().is_some_and(|v| self.takes(installed, &v))
+    }
+
+    /// Whether a copy on `installed` takes `release`: a newer one, or, on a line of launcher builds, what
+    /// [`Channel::takes`] allows.
+    pub fn takes(&self, installed: Option<&Version>, release: &Version) -> bool {
+        match self.channel {
+            Some(line) => line.takes(installed, release),
+            None => managed::newer(installed, release),
+        }
     }
 
     pub fn on_probe(&mut self, probe: Probe, now: u64) {
@@ -83,19 +94,30 @@ impl Track {
 
     pub fn offer(&self, installed: Option<&Version>) -> Option<&Release> {
         self.release.as_ref().filter(|r| {
-            Some(&r.tag_name) == self.tag.as_ref()
-                && r.version().is_some_and(|v| managed::newer(installed, &v))
+            Some(&r.tag_name) == self.tag.as_ref() && r.version().is_some_and(|v| self.takes(installed, &v))
         })
     }
 
     /// Asks the network about `part`: the CDN's manifest for the launcher, else a probe of the latest
     /// release and, when `fetch` allows it and one is due, the release itself.
+    /// The design line has only the CDN's manifest: GitHub's latest release is the normal line's.
     pub fn check(&mut self, part: Part, installed: Option<&Version>, fetch: bool, now: u64) {
-        if part == Part::Launcher
-            && let Ok(release) = release::fetch_manifest(release::MANIFEST_URL, release::CHECK_TIMEOUT)
-        {
-            self.on_manifest(part, release, now);
-            return;
+        if part == Part::Launcher {
+            let line = self.channel.unwrap_or_default();
+            match release::fetch_manifest(line.manifest_url(), release::CHECK_TIMEOUT) {
+                Ok(release) => {
+                    self.on_manifest(part, release, now);
+                    return;
+                }
+                Err(failure) if line == Channel::Design => {
+                    self.probe_at = now + CHECK_INTERVAL.as_secs();
+                    self.error = Some(match failure {
+                        Failure::Wait(_, text) | Failure::Failed(text) => text,
+                    });
+                    return;
+                }
+                Err(_) => {}
+            }
         }
         self.on_probe(probe(part, release::CHECK_TIMEOUT), now);
         if fetch && self.fetch_due(installed, now) {

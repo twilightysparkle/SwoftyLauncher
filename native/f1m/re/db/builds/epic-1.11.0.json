@@ -600,16 +600,38 @@
   "car.setup.da_call": {
    "match": "0x14225a459",
    "target": "0x1426b0400"
+  },
+  "heap.guard.pop_rax": {
+   "match": "0x142426afe",
+   "target": "0x142426b01"
+  },
+  "heap.guard.pop_rsi": {
+   "match": "0x1424275c7",
+   "target": "0x1424275ca"
+  },
+  "heap.guard.owner": {
+   "match": "0x142425d45",
+   "target": "0x142425d4e"
+  },
+  "heap.guard.pop_rax2": {
+   "match": "0x142426dc5",
+   "target": "0x142426dca"
+  },
+  "heap.guard.free_fast": {
+   "match": "0x1424255fd",
+   "target": "0x142425604"
+  },
+  "heap.guard.free_slow": {
+   "match": "0x142425977",
+   "target": "0x14242597e"
+  },
+  "sql.guard.step_busy": {
+   "match": "0x1414c4218",
+   "target": "0x1414c4220"
   }
  },
  "unresolvable": {
-  "heap.guard.pop_rax": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
-  "heap.guard.pop_rsi": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
-  "heap.guard.owner": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
-  "sql.guard.step_busy": "not ported to this Epic build: the Steam exe's SQL statement-step loop only",
-  "heap.guard.pop_rax2": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
-  "heap.guard.free_fast": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
-  "heap.guard.free_slow": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)"
+  "string.guard.variant_fstring": "not ported to this Epic build: the Steam exe's string variant constructor only"
  },
  "capabilities": {
   "game": true,
@@ -624,10 +646,11 @@
   "track.ai_base": true,
   "career.guard": true,
   "track.guard": true,
-  "heap.guard": false,
-  "sql.guard": false,
+  "heap.guard": true,
+  "sql.guard": true,
   "track.entry": true,
   "track.fallback": true,
-  "career.advance_lock": true
+  "career.advance_lock": true,
+  "string.guard": false
  }
 }

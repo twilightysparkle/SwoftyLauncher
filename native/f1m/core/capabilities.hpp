@@ -74,6 +74,9 @@ public:
     std::string json() const;
     // Turns a capability off on this run, when a hook it needs did not go in.
     void set_unavailable(std::string_view name, const std::string &reason);
+    // Gives every capability that is unavailable because of `row` a better reason, once something is known to be why the
+    // row never resolves. Answers the capabilities it changed.
+    std::vector<std::string> explain_row(std::string_view row, const std::string &reason);
 
     // Whether a call may run: the capability's status, then the rows the method needs on top of its capability's,
     // then (for a call from JS, `addon` set) whether that addon listed it, then for a session-scoped method whether

@@ -105,8 +105,10 @@ define(["require", "exports", "./log"], function (require, exports, log) {
             return entry;
         entry = { keys: null };
         if (tracked.size < MAX_TRACKED) {
-            tracked.set(id, entry);
-            listenChildren(parent, sort, (keys) => { entry.keys = keys; });
+            // The module can load before the native store is ready. Retry a failed subscription on the next read.
+            const listener = listenChildren(parent, sort, (keys) => { entry.keys = keys; });
+            if (listener !== null && listener !== undefined)
+                tracked.set(id, entry);
         }
         return entry;
     }
@@ -169,6 +171,8 @@ define(["require", "exports", "./log"], function (require, exports, log) {
                     helper.getAllPropertiesNow();
             }
             catch (e) {
+                // getAllPropertiesNow can fail after addPropertyListener has allocated a native listener.
+                try { if (helper) helper.clear(); } catch (cleanupError) { }
                 helper = null;
             }
         }
@@ -197,8 +201,10 @@ define(["require", "exports", "./log"], function (require, exports, log) {
     }
 
     function poll() {
-        for (const entry of Array.from(polled))
-            pollEntry(entry);
+        for (const entry of Array.from(polled)) {
+            if (polled.has(entry))
+                pollEntry(entry);
+        }
     }
 
     function safe(callback, value) {

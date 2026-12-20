@@ -73,6 +73,9 @@ fn launch_refusal(state: &PlayState) -> Option<&'static str> {
 
 impl Shell {
     pub(crate) fn move_refusal(&self) -> Option<String> {
+        if self.settings.clearing {
+            return Some(tr("Wait for cleanup to finish before moving your addons and saves").to_owned());
+        }
         if self.overlays.moving.is_some() {
             return Some(tr("Your addons and saves are already moving").to_owned());
         }

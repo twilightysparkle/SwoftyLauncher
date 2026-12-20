@@ -286,8 +286,8 @@ static void table()
 {
     using namespace f1m;
     const auto &defs = capability_defs();
-    expect(defs.size() == 17, "seventeen capabilities (std-native 1.0, track.ai_base, career.looks, career.guard, track.guard, "
-                              "heap.guard, sql.guard, track.entry, track.fallback and career.advance_lock)");
+    expect(defs.size() == 18, "eighteen capabilities (std-native 1.0, track.ai_base, career.looks, career.guard, track.guard, "
+                              "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock and string.guard)");
     auto *slots = capability_def("track.slots");
     expect(slots && !slots->needs_grant("list") && slots->rows.size() == 1 && slots->rows[0] == "track.slots.enum_params",
            "track.slots: no grant, its one row and none of the game's");
@@ -500,6 +500,22 @@ static void conflicts()
     expect(c.name == "F1M24OnlineNative" && asked == 47700 && has(c.where, "127.0.0.1:47700"),
            "its server answering on the loopback is a conflict");
 
+    expect(find_ue4ss(exe_dir).name.empty(), "a clean game has no UE4SS");
+    check::write(exe_dir / "dwmapi.dll", "x");
+    expect(find_ue4ss(exe_dir).name.empty(), "dwmapi.dll alone is not UE4SS");
+    std::filesystem::create_directories(exe_dir / "ue4ss");
+    c = find_ue4ss(exe_dir);
+    expect(c.name == "UE4SS" && c.where == "dwmapi.dll and ue4ss/", "dwmapi.dll with the ue4ss folder is UE4SS");
+    std::filesystem::remove(exe_dir / "dwmapi.dll");
+    expect(find_ue4ss(exe_dir).name.empty(), "the ue4ss folder alone is not UE4SS");
+    check::write(exe_dir / "ue4ss" / "UE4SS.dll", "x");
+    expect(find_ue4ss(exe_dir).where == "ue4ss/UE4SS.dll", "UE4SS.dll in the folder is UE4SS");
+    std::filesystem::remove_all(exe_dir / "ue4ss");
+    check::write(exe_dir / "UE4SS.dll", "x");
+    expect(find_ue4ss(exe_dir).where == "UE4SS.dll", "UE4SS.dll next to the exe is UE4SS");
+    expect(find_conflict(exe_dir, paks, never, 47624).name.empty(), "UE4SS is not the community mod");
+    std::filesystem::remove(exe_dir / "UE4SS.dll");
+
     ::unsetenv("F1MP_BRIDGE_PORT");
     expect(community_port() == 47624, "the community port defaults to 47624");
     ::setenv("F1MP_BRIDGE_PORT", "47999", 1);
@@ -681,6 +697,52 @@ static void core_start()
         expect(has(check::read(g.env.saved_dir / "Swofty" / "native.log"), "conflict: F1M24OnlineNative is installed"),
                "the log names the conflict");
         c.stop();
+        f1m::log().close();
+    }
+    {
+        Game g(STEAM);
+        check::write(g.env.native_dir / "arm.json", arm_json("[\"race.read\"]", "{\"a\": [\"race.read\"]}"));
+        auto exe_dir = g.env.exe.parent_path();
+        g.env.retry_interval_ms = 0;
+        g.env.scan = [](const std::set<std::string> *) {
+            std::vector<RowResult> rows;
+            for (size_t i = 0; i < site_row_count(); i++) {
+                RowResult r;
+                r.id = SWOFTY_F1M_SITE_ROWS[i].id;
+                r.address = 0x1000;
+                if (r.id == "ue.game_engine_tick")
+                    r.why = ROW_NO_MATCH;
+                rows.push_back(r);
+            }
+            return rows;
+        };
+        Core c;
+        c.start(g.env);
+        auto before = c.status("race.read").reason;
+        expect(before == "ue.game_engine_tick", "without UE4SS the missing tick row is the reason");
+        c.stop();
+        f1m::log().close();
+        check::write(exe_dir / "dwmapi.dll", "x");
+        std::filesystem::create_directories(exe_dir / "ue4ss");
+        Core d;
+        d.start(g.env);
+        expect(has(d.status("race.read").reason, "conflicting mod UE4SS") &&
+                   has(d.status("race.read").reason, "Move them out of the Win64 folder"),
+               "with UE4SS in and the tick row missing, every capability says UE4SS hooks it");
+        expect(has(d.status("game").reason, "UE4SS"), "game says so too");
+        expect(has(check::read(g.env.saved_dir / "Swofty" / "native.log"), "conflict: UE4SS is installed"),
+               "the log names UE4SS");
+        d.stop();
+        f1m::log().close();
+        g.env.retry_interval_ms = 20;
+        g.env.retry_limit_ms = 200;
+        Core e;
+        e.start(g.env);
+        expect(e.status("race.read").reason == "ue.game_engine_tick", "while the tick row is retried it is the reason");
+        for (int i = 0; i < 100 && !has(e.status("race.read").reason, "UE4SS"); i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        expect(has(e.status("race.read").reason, "conflicting mod UE4SS"), "when the retries give up it names UE4SS");
+        e.stop();
         f1m::log().close();
     }
     {

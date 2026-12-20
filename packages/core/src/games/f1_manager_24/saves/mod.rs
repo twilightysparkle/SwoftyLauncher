@@ -25,6 +25,36 @@ pub const BACKUPS: &str = "games/f1_manager_24/career-backups";
 const SAVE_GAMES: [&str; 3] = ["F1Manager24", "Saved", "SaveGames"];
 pub(crate) const META: &str = "MetaData";
 const OLDER_META: &str = "m_metadataBackup";
+/// The fields of the game's `CareerSaveMetaData` struct (1.11.0) in the order it declares them, with their kinds.
+/// The game writes only the fields that differ from their defaults, so a description can leave any of them out: a
+/// career saved before the game set its day has no `Day`.
+pub(crate) const META_FIELDS: &[(&str, &str)] = &[
+    ("Checksum", "StrProperty"),
+    ("ExternallyModified", "BoolProperty"),
+    ("ExternallyModified_Updated", "BoolProperty"),
+    ("Day", "Int64Property"),
+    ("Team", "StrProperty"),
+    ("TeamID", "Int8Property"),
+    ("TrackID", "Int8Property"),
+    ("CurrentRace", "Int8Property"),
+    ("RacesInSeason", "Int8Property"),
+    ("ScenarioType", "Int8Property"),
+    ("ScenarioID", "IntProperty"),
+    ("DLCID", "StrProperty"),
+    ("Category", "StrProperty"),
+    ("RaceWeekendInProgress", "BoolProperty"),
+    ("SessionInProgress", "BoolProperty"),
+    ("WeekendStage", "Int8Property"),
+    ("TimeRemaining", "FloatProperty"),
+    ("CurrentLap", "Int8Property"),
+    ("LapCount", "Int8Property"),
+    ("FirstName", "StrProperty"),
+    ("LastName", "StrProperty"),
+    ("CareerID", "StrProperty"),
+    ("RaceSimDifficulty", "StructProperty"),
+    ("TeamManagementDifficulty", "StructProperty"),
+    ("CustomTeamLogoBase64", "StrProperty"),
+];
 /// Enough of a save to hold its header and properties.
 const PEEK: u64 = 1 << 20;
 
@@ -75,7 +105,7 @@ pub struct Listed {
 impl Meta {
     pub(crate) fn of(p: &gvas::Property) -> Option<Self> {
         let text = |name: &str| p.field(name).and_then(Value::str).map(str::to_owned);
-        let int = |name: &str| p.field(name).and_then(Value::int);
+        let int = |name: &str| p.field_property(name).and_then(gvas::Property::int);
         Some(Self {
             checksum: text("Checksum")?,
             day: int("Day").unwrap_or_default(),
@@ -191,8 +221,12 @@ impl Save {
             "FirstName",
             "LastName",
         ] {
-            if let (Some(v), Some(p)) = (main.field(field).cloned(), self.gvas.get_mut(OLDER_META, 0)) {
-                p.set_field(field, v);
+            let Some(f) = main.field_property(field) else {
+                continue;
+            };
+            let v = f.int().map_or_else(|| f.value.clone(), Value::Int64);
+            if let Some(p) = self.gvas.get_mut(OLDER_META, 0) {
+                p.put_field(field, v, META_FIELDS);
             }
         }
     }
@@ -202,11 +236,12 @@ impl Save {
         self.gvas.get(META, 0).and_then(Meta::of)
     }
 
-    /// Sets a field of the career's description for the load screen, when it has that field with that kind.
+    /// Sets a field of the career's description for the load screen: in the field's own kind, or added the way the
+    /// game writes it when the description leaves it out (see `META_FIELDS`).
     pub fn set_meta(&mut self, field: &str, value: Value) -> bool {
         self.gvas
             .get_mut(META, 0)
-            .is_some_and(|p| p.set_field(field, value))
+            .is_some_and(|p| p.put_field(field, value, META_FIELDS))
     }
 }
 
@@ -324,6 +359,21 @@ pub fn write(root: &Path, path: &Path, save: &Save) -> Result<Option<PathBuf>> {
         false => None,
     };
     write_kept(path, save)?;
+    Ok(backup)
+}
+
+/// [`write`] for a repair the player did not ask for: the file keeps the modified time it had, so the save the game
+/// opens on Continue, the newest, stays the same one.
+pub fn write_aged(root: &Path, path: &Path, save: &Save) -> Result<Option<PathBuf>> {
+    let age = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let backup = write(root, path, save)?;
+    if let Some(age) = age {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .and_then(|f| f.set_modified(age))
+            .ok();
+    }
     Ok(backup)
 }
 

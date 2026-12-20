@@ -25,4 +25,12 @@ struct Conflict {
 Conflict find_conflict(const std::filesystem::path &exe_dir, const std::filesystem::path &paks_dir,
                        const std::function<bool(uint16_t)> &answers, uint16_t port);
 
+// UE4SS in exe_dir: its ue4ss folder with the dwmapi.dll proxy, or UE4SS.dll. It detours UGameEngine::Tick, which rewrites
+// the prologue the ue.game_engine_tick row matches, so the core reports it when that row does not resolve. Empty name
+// for none.
+Conflict find_ue4ss(const std::filesystem::path &exe_dir);
+
+// The reason a capability gives for UE4SS, after "conflicting mod ".
+std::string ue4ss_reason();
+
 } // namespace f1m

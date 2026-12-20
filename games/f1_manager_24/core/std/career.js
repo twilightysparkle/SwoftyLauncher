@@ -13,6 +13,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     let types = [];
     let bridge = null;
     let looks = [];
+    let mountedLook = null;
+    let lookSets = [];
     let nativeApi = null;
     let current = { type: STOCK, pending: false };
     let stringRecs = [];
@@ -24,6 +26,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         bridge = registry && registry.bridge && typeof registry.bridge.career === "string" ? registry.bridge.career.replace(/\/+$/, "") : null;
         const lr = registry && registry.records && registry.records["car.look"];
         looks = Array.isArray(lr) ? lr : [];
+        lookSets = registry && Array.isArray(registry.look_sets) ? registry.look_sets : [];
+        mountedLook = registry && typeof registry.look === "string" && registry.look ? registry.look : null;
         const sr = registry && registry.records && registry.records.string;
         stringRecs = Array.isArray(sr) ? sr : [];
         const ir = registry && registry.records && registry.records.image;
@@ -139,14 +143,20 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         });
     }
 
+    const LOOKUP_TRIES = 3;
+    const LOOKUP_RETRY_MS = 700;
+
     function resolveLoaded(slot) {
         if (!hasTypes())
             return Promise.resolve();
         const started = generation;
         const path = slot === undefined || slot === null ? "/of" : "/of?slot=" + encodeURIComponent(String(slot));
-        return ask(path).then((answer) => {
+        const attempt = (n) => ask(path).then((answer) => (answer || n >= LOOKUP_TRIES ? answer : new Promise((resolve) => setTimeout(resolve, LOOKUP_RETRY_MS)).then(() => attempt(n + 1))));
+        return attempt(1).then((answer) => {
             if (started !== generation && current.pending)
                 return;
+            if (!answer)
+                log.core.warn("career: the launcher gave no answer for " + path + " after " + LOOKUP_TRIES + " tries, so the career is taken as stock");
             const id = answer && typeof answer.career === "string" ? answer.career : "stock";
             set(find(id) ? id : "stock", false);
         });
@@ -314,6 +324,22 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     const MENU_WAIT_MS = 20000;
     const LOAD_WAIT_MS = 5000;
     const LOAD_QUIET_MS = 15000;
+    const LOOK_TITLE = "Season cars";
+
+    function scopedSets(id) {
+        return lookSets.filter((l) => l.career === id || l.addon + "/" + l.career === id).map((l) => l.addon + "/" + l.set).sort().join(",");
+    }
+
+    function lookMismatch(type) {
+        if (mountedLook === null || !lookSets.length || !type)
+            return null;
+        const mounted = scopedSets(mountedLook);
+        if (scopedSets(type.id) === mounted)
+            return null;
+        const was = mounted ? find(mountedLook) : STOCK;
+        return "This career uses the " + type.name + " cars, but the " + (was ? was.name : mountedLook) + " cars were loaded when you pressed Play. Save, close the game and press Play again to load them.";
+    }
+
     const STUCK_TITLE = "Season cars";
     const STUCK_MESSAGE = "Season cars couldn't be switched back. Restart the game to play a stock career.";
     const DIFFICULTY = { veryeasy: 0, easy: 1, medium: 2, hard: 3, veryhard: 4 };
@@ -419,11 +445,10 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     }
 
     function quitToMenu(M) {
-        if (!M.Nav || !M.Screens) {
-            sendRaw(M, "QuitGame");
-            return Promise.resolve();
-        }
-        return new Promise((resolve, reject) => {
+        const step = (what) => { log.core.info("quit to menu: " + what); };
+        if (!M.Nav || !M.Screens)
+            return dayDone(M, step).then(() => { sendRaw(M, "QuitGame"); });
+        return dayDone(M, step).then(() => new Promise((resolve, reject) => {
             quiet.hold("quit to menu");
             const timer = setTimeout(() => { M.Nav.onChange.remove(watch); quiet.release("quit to menu"); reject(new Error("the game did not return to the main menu")); }, MENU_WAIT_MS);
             const watch = (change) => {
@@ -436,6 +461,63 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             };
             M.Nav.onChange.add(watch);
             M.Engine.sendEvent("QuitGame");
+        }));
+    }
+
+    const DAY_END_QUIET_MS = 1000;
+    const DAY_END_CAP_MS = 60000;
+    const DAY_STATE_MS = 1000;
+
+    function hudAdvancing() {
+        return data.get(["MainHud"], "advancing", false) === true;
+    }
+
+    function nativeAdvancing() {
+        if (!nativeApi)
+            return Promise.resolve(false);
+        return Promise.race([
+            Promise.resolve().then(() => nativeApi.call("game", "state", null)).then(
+                (reply) => !!(reply && reply.status === "ok" && reply.result && reply.result.advancing === true), () => false),
+            new Promise((resolve) => setTimeout(() => resolve(false), DAY_STATE_MS)),
+        ]);
+    }
+
+    function advancingNow() {
+        return hudAdvancing() ? Promise.resolve(true) : nativeAdvancing();
+    }
+
+    // QuitGame while days advance tears the career down under the day the game is simulating on a pool thread, which
+    // holds the database: the AI manager's end of play reads the day off its owner thread (a null statement at
+    // +146d9d4) and the day's DayEnd pass then calls into AI objects the teardown freed (+235c3d9). Press Stop and
+    // let the day in progress end first, as the game's own Stop does.
+    function dayDone(M, step) {
+        const started = Date.now();
+        let stopped = false;
+        let clearSince = null;
+        const look = () => advancingNow().then((busy) => {
+            const now = Date.now();
+            if (!busy && !stopped)
+                return { ok: true, ms: now - started };
+            if (busy) {
+                clearSince = null;
+                if (!stopped) {
+                    stopped = true;
+                    step("days are advancing, pressing Stop and waiting for the day in progress to end (cap " + DAY_END_CAP_MS + " ms)");
+                    sendRaw(M, "AdvanceToNextEvent");
+                }
+            }
+            else if (clearSince === null)
+                clearSince = now;
+            if (clearSince !== null && now - clearSince >= DAY_END_QUIET_MS)
+                return { ok: true, ms: now - started };
+            if (now - started >= DAY_END_CAP_MS)
+                return { ok: false, ms: now - started };
+            return pause(QUIET_TICK_MS).then(look);
+        });
+        return look().then((r) => {
+            if (stopped)
+                step(r.ok ? "the day ended after " + r.ms + " ms" : "days still advance after " + r.ms + " ms, quitting anyway");
+            return r;
         });
     }
 
@@ -653,7 +735,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     }
 
     function hubPrint(slot) {
-        return JSON.stringify([savePrint(), slotPrint(slot), data.get(["Teams"], "playerTeamID", 0)]);
+        return JSON.stringify([savePrint(), slotPrint(slot), data.get(["Teams"], "playerTeamID", 0), hudAdvancing()]);
     }
 
     function stable(read, quietMs, capMs, idle) {
@@ -729,10 +811,26 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             step(r.ok ? "hub quiet after " + r.ms + " ms" : "hub never went quiet in " + r.ms + " ms, quitting anyway");
         }).catch((e) => {
             log.core.warn("career quit: the settle failed, quitting anyway", e);
+        }).then(() => quitAfterDay(M, step, QUIT_ROUNDS));
+    }
+
+    const QUIT_ROUNDS = 3;
+
+    function quitAfterDay(M, step, rounds) {
+        let capped = false;
+        return dayDone(M, step).then((r) => {
+            capped = !r.ok;
+        }, (e) => {
+            log.core.warn("career quit: the day check failed, quitting anyway", e);
         }).then(() => {
             step("sending QuitGame from a fresh timer in " + QUIT_DELAY_MS + " ms");
             return log.flush ? log.flush() : null;
         }).then(() => new Promise((resolve) => setTimeout(() => {
+            if (rounds > 1 && !capped && hudAdvancing()) {
+                step("days started advancing again before QuitGame went out");
+                resolve(quitAfterDay(M, step, rounds - 1));
+                return;
+            }
             releaseAtMenu(M, "career quit");
             try {
                 sendRaw(M, "QuitGame");
@@ -996,7 +1094,19 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                         ui.blocked(STUCK_TITLE, STUCK_MESSAGE);
                     throw new Error(STUCK_MESSAGE);
                 }
-                sendRaw(M, named === null ? "ContinueGame" : "LoadGame", named === null ? undefined : named);
+                const go = () => sendRaw(M, named === null ? "ContinueGame" : "LoadGame", named === null ? undefined : named);
+                const wrong = lookMismatch(current.type);
+                if (wrong)
+                    log.core.warn("career: " + current.type.id + " loads with the cars of " + mountedLook + ", which Play mounted");
+                if (wrong && show && ui && ui.blocked) {
+                    quiet.release("career load");
+                    ui.blocked(LOOK_TITLE, wrong, () => {
+                        quiet.hold("career load", LOAD_QUIET_MS);
+                        go();
+                    });
+                }
+                else
+                    go();
             }).catch((e) => {
                 quiet.release("career load");
                 throw e;
@@ -1070,6 +1180,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     exports.teamShort = teamShort;
     exports.teamLogo = teamLogo;
     exports.blocksStock = blocksStock;
+    exports.lookMismatch = lookMismatch;
+    exports.LOOK_TITLE = LOOK_TITLE;
     exports.STUCK_TITLE = STUCK_TITLE;
     exports.STUCK_MESSAGE = STUCK_MESSAGE;
     exports.lookup = lookup;

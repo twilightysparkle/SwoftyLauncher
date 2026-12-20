@@ -80,6 +80,7 @@ pub(crate) struct Db {
     pub(super) index: HashMap<u64, usize>,
     /// An addon to open once the player answers Save / Discard / Cancel.
     pub(super) pending_open: Option<String>,
+    pub(super) want: Want,
     pub others: Arc<HashMap<u64, Vec<(String, String)>>>,
     pub toasts: Vec<Notification>,
     pub nav: Nav,
@@ -141,6 +142,7 @@ impl Db {
             }),
             index: HashMap::new(),
             pending_open: None,
+            want: Want::default(),
             others: Arc::new(HashMap::new()),
             toasts: Vec::new(),
             nav: Nav::Raw(0),
@@ -233,6 +235,50 @@ pub(crate) enum Then {
         edits: Edits,
         report: ImportReport,
     },
+}
+
+/// An addon "Edit in DB Editor" asked for, kept until the draft is bound to it and the page is ready.
+#[derive(Default)]
+pub(super) struct Want {
+    id: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Step {
+    Wait,
+    Open(String),
+}
+
+impl Want {
+    pub(super) fn set(&mut self, id: &str) {
+        self.id = Some(id.to_owned());
+    }
+
+    pub(super) fn cancel(&mut self) {
+        self.id = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn wanted(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+
+    pub(super) fn step(&mut self, bound: Option<&str>, dirty: bool, ready: bool, idle: bool) -> Step {
+        let Some(id) = self.id.clone() else {
+            return Step::Wait;
+        };
+        if bound == Some(id.as_str()) {
+            if ready && idle {
+                self.id = None;
+            }
+            return Step::Wait;
+        }
+        if dirty {
+            self.id = None;
+            return Step::Wait;
+        }
+        Step::Open(id)
+    }
 }
 
 /// Writing the draft to its file in the background, a moment after the last change.

@@ -4,7 +4,7 @@
 //! its own paks; the stock file stays as it is. On Windows that file is the record's H.264 MP4. Under Proton an
 //! H.264 video Valve has no transcode of plays as Proton's colour-bars test pattern, while a WebM (VP9 + Opus) at
 //! the same path plays through Wine's GStreamer, so on Linux the build takes the record's `webm` instead. Records
-//! come in settled: one per key. The core's Swofty startup intro is the `startup` movie whenever no addon's
+//! come in settled: one per key. The core's Swofty startup intro is the `startup` movie when enabled and no addon's
 //! `startup` record is used, so any addon's beats it without a conflict.
 
 #[cfg(test)]
@@ -128,7 +128,7 @@ impl Applier for Movies {
                 )),
             }
         }
-        if !taken.contains(&STARTUP) {
+        if !cx.resolved.skip_core_intro && !taken.contains(&STARTUP) {
             let startup = Movie::by_key(STARTUP).expect("the catalogue has the startup movie");
             out.files.push((startup.path.to_owned(), INTRO.to_vec()));
             out.lines

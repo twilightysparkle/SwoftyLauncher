@@ -83,6 +83,8 @@ A record file is any `registry/*.json` in the addon, with a `records` list. The 
 | [`db`](/f1-manager-2024/registries/db) | A change to the game's database, for new careers | at Play |
 | [`career`](/f1-manager-2024/registries/career) | A career type, such as a season, with its own database | at Play and in game |
 | [`car.look`](/f1-manager-2024/registries/car-look) | How the cars look inside one career type | in game |
+| [`car.data`](/f1-manager-2024/registries/car-data) | A season's car data assets, made from the player's own game | at Play |
+| [`car.wheels`](/f1-manager-2024/registries/car-wheels) | A season's wheels, the game's own meshes reshaped in place | at Play |
 | [`movie`](/f1-manager-2024/registries/movie) | Replaces one of the game's videos | at Play |
 | [`string`](/f1-manager-2024/registries/string) | Replaces a game string, per language | in game |
 | [`image`](/f1-manager-2024/registries/image) | Replaces a game image | in game |

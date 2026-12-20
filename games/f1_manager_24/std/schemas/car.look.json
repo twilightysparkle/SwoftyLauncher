@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swofty.net/schemas/f1_manager_24/std/1/car.look.json",
   "title": "car.look record data",
-  "description": "How cars look inside careers of one career type: each write sets a property of the game's objects of a class to an asset of the addon, while a career of the type is active. The record key is the career type's key and when.career names the type. An addon that ships one lists native: [\"career.looks\"] in its manifest.",
+  "description": "How cars look inside careers of one career type: each write sets a property of the game's objects of a class to an asset of the addon, or points soft references inside one game object at assets of the addon, while a career of the type is active. The record key is the career type's key and when.career names the type. An addon that ships one lists native: [\"career.looks\"] in its manifest.",
   "type": "object",
   "required": [
     "writes"
@@ -12,40 +12,14 @@
       "type": "array",
       "minItems": 1,
       "items": {
-        "type": "object",
-        "required": [
-          "class",
-          "property",
-          "asset"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "class": {
-            "type": "string",
-            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-            "description": "the class of the objects to write, such as CarActor"
+        "oneOf": [
+          {
+            "$ref": "#/$defs/class_write"
           },
-          "property": {
-            "type": "string",
-            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-            "description": "the property to set, such as CarDataAssetObject"
-          },
-          "asset": {
-            "type": "string",
-            "pattern": "^/Game/Swofty/Seasons/[^\\s]+$",
-            "description": "the asset to set it to, a /Game/ path under /Game/Swofty/Seasons/"
-          },
-          "exact": {
-            "type": "boolean",
-            "default": false,
-            "description": "true writes only objects of exactly this class, not its subclasses"
-          },
-          "class_asset": {
-            "type": "string",
-            "pattern": "^/Game/[^\\s]+$",
-            "description": "a /Game/ path of the class's own asset, when the class is found by it"
+          {
+            "$ref": "#/$defs/soft_paths_write"
           }
-        }
+        ]
       }
     },
     "when": {
@@ -122,6 +96,69 @@
     }
   },
   "additionalProperties": false,
+  "$defs": {
+    "class_write": {
+      "type": "object",
+      "required": [
+        "class",
+        "property",
+        "asset"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "the class of the objects to write, such as CarActor"
+        },
+        "property": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "the property to set, such as CarDataAssetObject"
+        },
+        "asset": {
+          "type": "string",
+          "pattern": "^/Game/Swofty/Seasons/[^\\s]+$",
+          "description": "the asset to set it to, a /Game/ path under /Game/Swofty/Seasons/"
+        },
+        "exact": {
+          "type": "boolean",
+          "default": false,
+          "description": "true writes only objects of exactly this class, not its subclasses"
+        },
+        "class_asset": {
+          "type": "string",
+          "pattern": "^/Game/[^\\s]+$",
+          "description": "a /Game/ path of the class's own asset, when the class is found by it"
+        }
+      }
+    },
+    "soft_paths_write": {
+      "type": "object",
+      "description": "Points soft references inside one game object at the addon's assets: every soft object reference in the object (in its structs, arrays and map values) whose path is a key of soft_paths gets that key's value, put back when the career unloads.",
+      "required": [
+        "object",
+        "soft_paths"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "object": {
+          "type": "string",
+          "pattern": "^/Game/[A-Za-z0-9_/.-]+\\.[A-Za-z0-9_]+$",
+          "description": "the object path of the game object to write into, such as /Game/Characters/ModularCharacters/ModularCharactersData/Pitcrew.Pitcrew"
+        },
+        "soft_paths": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "each stock object path (a key, under /Game/) and the addon asset it is replaced with (under /Game/Swofty/Seasons/); at most 256",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^/Game/Swofty/Seasons/[A-Za-z0-9_/.-]+\\.[A-Za-z0-9_]+$"
+          }
+        }
+      }
+    }
+  },
   "examples": [
     {
       "when": {
@@ -133,6 +170,19 @@
           "property": "CarDataAssetObject",
           "asset": "/Game/Swofty/Seasons/2021/Cars/DA_CarDataAsset.DA_CarDataAsset",
           "exact": false
+        }
+      ]
+    },
+    {
+      "when": {
+        "career": "2022"
+      },
+      "writes": [
+        {
+          "object": "/Game/Characters/ModularCharacters/ModularCharactersData/Pitcrew.Pitcrew",
+          "soft_paths": {
+            "/Game/Characters/Staff/PitCrew/Team/Ferrari/Materials/MI_Pitcrew_Torso_Ferrari.MI_Pitcrew_Torso_Ferrari": "/Game/Swofty/Seasons/2022/Crew/MI_Crew2022_Ferrari_Torso.MI_Crew2022_Ferrari_Torso"
+          }
         }
       ]
     }

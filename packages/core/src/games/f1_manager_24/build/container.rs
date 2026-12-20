@@ -21,14 +21,38 @@ pub struct Package {
     pub store: Option<StoreEntry>,
 }
 
+/// A container of its own beside the generated one, such as a season's car data assets: its name without extension,
+/// the packages it holds and the bulk data files (`.ubulk`) that go with them, by path below the mount root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Set {
+    pub name: String,
+    pub packages: Vec<Package>,
+    pub files: Vec<(String, Vec<u8>)>,
+}
+
 /// Writes `packages` and the companion `pak` into `dir` as the generated set; gives the files written.
 pub fn write(dir: &Path, packages: &[Package], pak: &PakWriter) -> Result<Vec<PathBuf>> {
-    let mut writer = ContainerWriter::new(GENERATED);
+    write_named(dir, GENERATED, packages, &[], pak)
+}
+
+/// Writes `packages`, their bulk data `files` and the companion `pak` into `dir` as the set `name`; gives the files
+/// written.
+pub fn write_named(
+    dir: &Path,
+    name: &str,
+    packages: &[Package],
+    files: &[(String, Vec<u8>)],
+    pak: &PakWriter,
+) -> Result<Vec<PathBuf>> {
+    let mut writer = ContainerWriter::new(name);
     for p in packages {
         match &p.store {
             Some(store) => writer.add_package(&p.path, p.data.clone(), store.clone())?,
             None => writer.add_standalone_package(&p.path, p.data.clone())?,
         };
+    }
+    for (path, data) in files {
+        writer.add_file(path, data.clone())?;
     }
     let [utoc, ucas, pak] = writer.write_set(dir, pak)?;
     Ok(vec![pak, utoc, ucas])

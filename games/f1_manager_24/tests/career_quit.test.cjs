@@ -251,3 +251,96 @@ test("no slot means no wait", async () => {
     const { career } = load({ get: () => undefined, http: () => ({ waiting: 0, active: 0 }) });
     await career.settleBeforeStart(null);
 });
+
+function dayModel(state) {
+    return {
+        get: (ctx, prop) => (ctx && ctx[0] === "MainHud" && prop === "advancing" ? state.adv : prop === "isBusy" ? false : prop === "playerTeamID" ? 5 : undefined),
+        http: () => ({ waiting: 0, active: 0 }),
+    };
+}
+
+async function runUntil(c, cond, limit) {
+    for (let t = 0; t < limit && !cond(); t += 100)
+        await c.run(100);
+}
+
+test("QuitGame is not sent while days advance: Stop goes out once and QuitGame follows a second after the day ends", async () => {
+    await withClock(async (c) => {
+        const state = { adv: true };
+        const { career, M, lines, events } = load(dayModel(state));
+        const done = career.settleThenQuit(M, "save9");
+        await c.run(8000);
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent"], "Stop, and no QuitGame while the day runs");
+        await c.run(20000);
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent"], "Stop is pressed once");
+        state.adv = false;
+        await c.run(900);
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent"], "the day must stay ended for a second");
+        await c.run(1000);
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent", "QuitGame"]);
+        await done;
+        const text = lines.join("\n");
+        assert.match(text, /days are advancing, pressing Stop and waiting for the day in progress to end/);
+        assert.match(text, /the day ended after \d+ ms/);
+        assert.ok(text.indexOf("the day ended") < text.indexOf("sending QuitGame"));
+    });
+});
+
+test("days that never stop are capped at 60 s, logged, and QuitGame still goes out", async () => {
+    await withClock(async (c) => {
+        const state = { adv: true };
+        const { career, M, lines, events } = load(dayModel(state));
+        const done = career.settleThenQuit(M, "save9");
+        await c.run(64000);
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent"]);
+        await c.run(10000);
+        await done;
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent", "QuitGame"]);
+        assert.match(lines.join("\n"), /days still advance after 60\d{3} ms, quitting anyway/);
+    });
+});
+
+test("the native state's advancing counts when the hub model says nothing", async () => {
+    await withClock(async (c) => {
+        const state = { adv: undefined };
+        const nat = { adv: true, calls: 0 };
+        const { career, M, events } = load(dayModel(state));
+        career.setNative({ ready: Promise.resolve(true), call: (cap, method) => { nat.calls++; return Promise.resolve(cap === "game" && method === "state" ? { status: "ok", result: { advancing: nat.adv } } : { status: "refused" }); } });
+        const done = career.settleThenQuit(M, "save9");
+        await c.run(15000);
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent"]);
+        assert.ok(nat.calls > 0);
+        nat.adv = false;
+        await c.run(3000);
+        await done;
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent", "QuitGame"]);
+    });
+});
+
+test("days that start in the last moment before QuitGame are waited for too", async () => {
+    await withClock(async (c) => {
+        const state = { adv: false };
+        const { career, M, lines, events } = load(dayModel(state));
+        const done = career.settleThenQuit(M, "save9");
+        await runUntil(c, () => lines.some((l) => /sending QuitGame/.test(l)), 30000);
+        state.adv = true;
+        await c.run(5000);
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent"]);
+        assert.match(lines.join("\n"), /days started advancing again before QuitGame went out/);
+        state.adv = false;
+        await c.run(3000);
+        await done;
+        assert.deepStrictEqual(events, ["AdvanceToNextEvent", "QuitGame"]);
+    });
+});
+
+test("a native side that never answers does not hold QuitGame up", async () => {
+    await withClock(async (c) => {
+        const { career, M, events } = load(dayModel({ adv: false }));
+        career.setNative({ ready: Promise.resolve(true), call: () => new Promise(() => {}) });
+        const done = career.settleThenQuit(M, "save9");
+        await c.run(12000);
+        await done;
+        assert.deepStrictEqual(events, ["QuitGame"]);
+    });
+});

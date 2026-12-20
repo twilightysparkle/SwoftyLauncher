@@ -1,4 +1,5 @@
 pub mod archive_entry;
+pub mod cleanup;
 pub mod link;
 
 use std::collections::BTreeMap;

@@ -148,7 +148,7 @@ static std::vector<Ran> split_frame(BackPlace &p, unsigned now, const SplitFrame
     auto submit_hud = [&] {
         if (!s.hud_seen)
             return;
-        if (p.target_left(now, true))
+        if (p.target_left(now, true, false))
             ran.push_back(RAN_BEFORE_HUD);
         p.moved(false);
     };
@@ -239,7 +239,7 @@ struct ReadSim {
             if (late)
                 read();
             if (!hud_seen || hud_seen(f)) {
-                if (p.target_left(now, true))
+                if (p.target_left(now, true, false))
                     ran(AT_BEFORE_HUD);
                 p.moved(false);
             }
@@ -367,18 +367,19 @@ int main()
         BackPlace p;
         p.drawn(56);
         CHECK(p.picture_submitted(56, true, true) == END_DEFER);
-        CHECK(!p.target_left(56, false) && p.waits(56));
-        CHECK(p.target_left(56, true) && !p.waits(56) && !p.target_left(56, true) && !p.presented(56));
+        CHECK(!p.target_left(56, false, false) && p.waits(56));
+        CHECK(!p.target_left(56, true, true) && p.waits(56));
+        CHECK(p.target_left(56, true, false) && !p.waits(56) && !p.target_left(56, true, false) && !p.presented(56));
         p.drawn(59);
         CHECK(p.picture_submitted(59, true, true) == END_DEFER);
         p.moved(false);
-        CHECK(!p.target_left(59, true) && p.presented(59));
+        CHECK(!p.target_left(59, true, false) && p.presented(59));
         p.drawn(62);
         p.place(62);
-        CHECK(p.picture_submitted(62, true, true) == END_NONE && !p.target_left(62, true));
+        CHECK(p.picture_submitted(62, true, true) == END_NONE && !p.target_left(62, true, false));
         BackPlace closed;
         closed.drawn(65);
-        CHECK(closed.picture_submitted(65, false, true) == END_BETWEEN && !closed.target_left(65, true));
+        CHECK(closed.picture_submitted(65, false, true) == END_BETWEEN && !closed.target_left(65, true, false));
     }
     {
         // After a pause the passes stay on. 1.9.52 held the HUD's read for 30 frames, so the picture went 30 frames
@@ -990,7 +991,7 @@ int main()
         q.drawn(80);
         CHECK(q.picture_submitted(80, true, true) == END_DEFER);
         q.moved(true);
-        CHECK(q.target_left(80, true) && !q.waits(80) && !q.presented(80));
+        CHECK(q.target_left(80, true, false) && !q.waits(80) && !q.presented(80));
     }
 
     if (failed)

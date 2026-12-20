@@ -18,3 +18,6 @@
   SELECT CurrentSeason,17,0,(SELECT COALESCE(MAX(x.Position),0) FROM Races_DriverStandings x WHERE x.SeasonID=p.CurrentSeason AND x.RaceFormula=1)+1,0,0,1 FROM Player_State p;
  INSERT OR IGNORE INTO Races_TeamPerformance (SeasonID,TeamID,TrackID,Straights,SlowCorners,MediumCorners,FastCorners)
   SELECT SeasonID,32,TrackID,Straights,SlowCorners,MediumCorners,FastCorners FROM Races_TeamPerformance WHERE TeamID=7;
+ CREATE TABLE IF NOT EXISTS Custom_S33_TriggerState(TriggerName TEXT PRIMARY KEY,Fired INTEGER NOT NULL DEFAULT 0);
+ INSERT OR REPLACE INTO Custom_S33_TriggerState (TriggerName,Fired) VALUES ('SW_CADILLAC_GRID2',1);
+ INSERT OR REPLACE INTO Custom_S33_TriggerState (TriggerName,Fired) VALUES ('SW_CADILLAC_GRID',1);

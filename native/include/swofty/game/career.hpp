@@ -1544,6 +1544,7 @@ using Career_Post_UpgradeFittedRatio_t = void(void *upgrades, void *inst, uint8_
 inline constexpr fn<"Career_Post_UpgradeFittedRatio", Career_Post_UpgradeFittedRatio_t> Career_Post_UpgradeFittedRatio{}; // L2 experimental
 inline constexpr address<"Career_PressOutcome_BuildRewardLines"> Career_PressOutcome_BuildRewardLines{}; // L2 experimental
 inline constexpr address<"Career_PrimarySponsorGoalPanel_Build"> Career_PrimarySponsorGoalPanel_Build{}; // L2 experimental
+inline constexpr address<"Career_Process_PendingDriverMoves"> Career_Process_PendingDriverMoves{}; // L2 experimental
 using Career_Purchase_Upgrade_Sim_t = void(void *self);
 inline constexpr fn<"Career_Purchase_Upgrade_Sim", Career_Purchase_Upgrade_Sim_t> Career_Purchase_Upgrade_Sim{}; // L2 experimental
 using Career_Purchase_UpgradesForSimulatedTeams_t = void(int64_t *self);

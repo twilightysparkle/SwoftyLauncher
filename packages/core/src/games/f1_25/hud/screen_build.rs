@@ -1975,7 +1975,7 @@ mod tests {
         let alone = board_of(CAP_SLOTS, &[0], &own, 0);
         assert!(editor_over("standings", alone, &recs, &[0], &own).is_none());
         let both = board_of(CAP_SLOTS, &[0], &own, foreign);
-        assert_eq!(both.editor(), 3 * (CAP_SLOTS + own[0] + foreign) + 816);
+        assert_eq!(both.editor(), CAP_SLOTS + own[0] + foreign + walk::EDITOR_REST);
         assert!(!both.over());
         let over = editor_over("standings", both, &recs, &[0], &own).expect("the editor tree is over");
         assert_eq!(over.off, ["ours.tower"]);
@@ -2017,7 +2017,7 @@ mod tests {
         let once = board_of(HALO, &[0], &own, 1);
         assert!(editor_over("standings", once, &recs, &[0], &own).is_none());
         let board = board_of(HALO, &[0], &own, tower);
-        assert_eq!(board.editor(), 3 * (2 * HALO + 1 + own[0]) + 816);
+        assert_eq!(board.editor(), 2 * HALO + 1 + own[0] + walk::EDITOR_REST);
         assert!(!board.over());
         let over = editor_over("standings", board, &recs, &[0], &own).expect("HUD customisation is over");
         assert_eq!(over.off, ["pablo.tv-timing-tower"]);

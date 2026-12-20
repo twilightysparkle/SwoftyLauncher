@@ -106,4 +106,24 @@ Conflict find_conflict(const std::filesystem::path &exe_dir, const std::filesyst
     return {};
 }
 
+std::string ue4ss_reason()
+{
+    return "UE4SS (dwmapi.dll and the ue4ss folder in Win64) hooks the game's engine tick; multiplayer can't run live with "
+           "it installed. Move them out of the Win64 folder";
+}
+
+Conflict find_ue4ss(const std::filesystem::path &exe_dir)
+{
+    std::error_code ec;
+    bool folder = std::filesystem::is_directory(exe_dir / "ue4ss", ec);
+    bool proxy = std::filesystem::is_regular_file(exe_dir / "dwmapi.dll", ec);
+    if (std::filesystem::is_regular_file(exe_dir / "UE4SS.dll", ec))
+        return {"UE4SS", "UE4SS.dll"};
+    if (folder && std::filesystem::is_regular_file(exe_dir / "ue4ss" / "UE4SS.dll", ec))
+        return {"UE4SS", "ue4ss/UE4SS.dll"};
+    if (folder && proxy)
+        return {"UE4SS", "dwmapi.dll and ue4ss/"};
+    return {};
+}
+
 } // namespace f1m

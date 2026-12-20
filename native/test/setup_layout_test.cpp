@@ -72,8 +72,10 @@ int main()
     bad = l;
     bad.sections[1].rows[0].steps = 0;
     expect(!c::check_layout(bad).ok, "zero steps are refused");
-    bad.sections[1].rows[0].steps = 101;
-    expect(!c::check_layout(bad).ok, "more than 100 steps are refused");
+    bad.sections[1].rows[0].steps = 160;
+    expect(c::check_layout(bad).ok, "160 steps are fine");
+    bad.sections[1].rows[0].steps = 161;
+    expect(!c::check_layout(bad).ok, "more than 160 steps are refused");
     bad = l;
     bad.sections[0].title.clear();
     expect(!c::check_layout(bad).ok, "a section needs a title");

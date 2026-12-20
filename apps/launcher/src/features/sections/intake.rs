@@ -198,6 +198,14 @@ pub(super) fn import_all(
     (done, failed, unclaimed)
 }
 
+struct ClearsProgress(Shared);
+
+impl Drop for ClearsProgress {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
 impl Shell {
     pub(crate) fn drop_paths(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         self.overlays.dropping = false;
@@ -224,6 +232,7 @@ impl Shell {
             let (mut done, failed, unclaimed, fresh, left_out) = cx
                 .background_executor()
                 .spawn(async move {
+                    let clears = ClearsProgress(reporter.0.clone());
                     let before = installed(&store);
                     let (done, failed, unclaimed) =
                         import_all(&store, &registry, &profile, install.as_ref(), &paths, &reporter);
@@ -234,9 +243,7 @@ impl Shell {
                         .filter_map(|id| addons.get(id))
                         .flat_map(|m| swofty_core::tracks::left_out_lines(&store, m))
                         .collect();
-                    if let Ok(mut p) = reporter.0.lock() {
-                        *p = None;
-                    }
+                    drop(clears);
                     (done, failed, unclaimed, fresh, left_out)
                 })
                 .await;

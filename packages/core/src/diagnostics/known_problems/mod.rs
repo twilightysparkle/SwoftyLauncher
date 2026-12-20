@@ -9,6 +9,7 @@
 mod broken_addons;
 mod career;
 mod crash_record;
+mod dll_blocked;
 mod evidence;
 mod game_version;
 mod graphics;
@@ -16,6 +17,7 @@ mod hang;
 mod hooks;
 mod logos;
 mod memory;
+mod missing_files;
 mod overlay_rival;
 mod package_ids;
 mod render_slots;
@@ -55,6 +57,7 @@ use career::{
     third_car_line_crash, weekends_track_crash, weekends_track_record_bad_index,
 };
 use crash_record::{Fatal, fatal, loaded_modules, wine};
+pub use dll_blocked::dll_blocked;
 pub use evidence::Evidence;
 pub(crate) use evidence::read_perf;
 use evidence::{evidence, evidence_with};
@@ -78,7 +81,8 @@ use withdrawn::{noted, withdrawn_crash};
 
 /// The markers in a loader log that the notices computed after a run match on, for the lines Send Logs keeps from
 /// a part of a long log it leaves out: the tyre check, the team logo cache, the profile save writes and load, the
-/// stuck weekend line, the game's fatal exception line and the hang watchdog's register. Left out, because they are
+/// stuck weekend line, the game's fatal exception line, the hang watchdog's register and the game's missing
+/// asset and unsupported device lines. Left out, because they are
 /// matched by their order or their count in the whole log, not by one line: the weekend and session-load flow lines
 /// (a session load clears a stuck weekend), the module, hardware and overlay lines (read from the start, which is
 /// always kept), the pitlane, addon init timing and thread-stamp checks, and the indented lines of a crash record.
@@ -92,6 +96,8 @@ pub fn log_needles() -> &'static [&'static str] {
         weekend::NEVER_RAN,
         crash_record::FATAL_LINE,
         hang::WATCHDOG_MS,
+        missing_files::UNSUPPORTED_DEVICE,
+        missing_files::NOT_FOUND_SUPPRESSED,
     ]
 }
 
@@ -174,6 +180,12 @@ pub fn overlay_hidden(session: &SessionRecord, game: Option<&Path>, store: &Stor
     hidden_overlay(&e, &painters)
 }
 
+/// Why `session` ran without a DLL Swofty placed, when its log says Windows blocked loading it.
+pub fn blocked(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Option<Diagnosis> {
+    let addons = store.addons().unwrap_or_default();
+    dll_blocked(&evidence_with(session, game, store, &addons))
+}
+
 /// The cause of a crash, from the first rule that recognises it. A crash no
 /// rule recognises names the withdrawn addons that are on, or, on an F1 25
 /// older than [`LATEST_GAME_VERSION`], is put down to the old build. Any other
@@ -219,6 +231,7 @@ type Rule = fn(&Crash) -> Option<Diagnosis>;
 const RULES: &[Rule] = &[
     |c| low_disk(&c.evidence.loader).map(|(drive, free, need)| low_disk_space(&drive, free, need)),
     |c| (c.evidence.code == Some(APP_CONTROL)).then(app_control),
+    |c| dll_blocked(c.evidence),
     |c| quit_fault(c.evidence).then(|| stuck_weekend(c.evidence).unwrap_or_else(quit_fault_diagnosis)),
     hooks::crash_in_hook,
     startup::storage_startup,

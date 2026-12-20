@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Builds Swofty Std native for F1 Manager 2024 with zig: the loader (version.dll, the forwarding proxy) and the core
-# (swofty_std.dll, with F1 25's safetyhook for its hooks). Objects go to native/build/f1m; the files the launcher places go to native/dist-f1m, laid out as in
-# the game's Binaries\Win64 folder: version.dll and swofty/native/swofty_std.dll.
+# Builds Swofty Std native for F1 Manager 2024 with zig: the loader (version.dll, the forwarding proxy, and carrier/
+# KeplerAPI.dll, its stand-in for the game's own DLL) and the core (swofty_std.dll, with F1 25's safetyhook for its
+# hooks). Objects go to native/build/f1m; the files the launcher places go to native/dist-f1m, laid out as in the
+# game's Binaries\Win64 folder: version.dll and swofty/native/swofty_std.dll, and carrier/KeplerAPI.dll for a copy where
+# Windows never loads version.dll from there.
 set -euo pipefail
 SELF=$(readlink -f "$0")
 cd "$(dirname "$SELF")/.."
@@ -18,7 +20,7 @@ SDK=../packages/sdk/include
 TARGET=x86_64-windows-gnu
 mkdir -p "$OUT/obj" "$OUT/gen"
 rm -rf "$DIST"
-mkdir -p "$DIST/swofty/native"
+mkdir -p "$DIST/swofty/native" "$DIST/carrier"
 
 python3 f1m/tools/sites.py f1m/re/db "$OUT/gen/sites.h" "$OUT/gen/loader_rows.h"
 if ! cmp -s "$OUT/gen/sites.h" f1m/core/sites.h || ! cmp -s "$OUT/gen/loader_rows.h" f1m/common/loader_rows.h; then
@@ -36,6 +38,8 @@ fi
 
 "${PIN[@]}" zig cc -target "$TARGET" -O2 -Wall -Wextra -Werror -D__USE_MINGW_ANSI_STDIO=1 -s -shared -Isrc/loader -Iinclude \
     -If1m/common -o "$OUT/version.dll" f1m/loader/version.c f1m/loader/version.def
+"${PIN[@]}" zig cc -target "$TARGET" -O2 -Wall -Wextra -Werror -D__USE_MINGW_ANSI_STDIO=1 -s -shared -Isrc/loader -Iinclude \
+    -If1m/common -o "$OUT/KeplerAPI.dll" f1m/loader/keplerapi.c f1m/loader/keplerapi.def
 CXXFLAGS=(-target "$TARGET" -std=c++23 -O2 -Wall -Wextra -Werror -Wno-nullability-completeness -fms-extensions
     -I"$SDK" -If1m/common -If1m/core -Isrc/loader -Iinclude -isystem third_party/safetyhook)
 OBJS=()
@@ -51,8 +55,9 @@ OBJS+=("$OUT/obj/safetyhook.o" "$OUT/obj/zydis.o")
 "${PIN[@]}" zig c++ -target "$TARGET" -shared -s -o "$OUT/swofty_std.dll" "${OBJS[@]}" -lws2_32
 
 cp "$OUT/version.dll" "$DIST/version.dll"
+cp "$OUT/KeplerAPI.dll" "$DIST/carrier/KeplerAPI.dll"
 cp "$OUT/swofty_std.dll" "$DIST/swofty/native/swofty_std.dll"
-for f in "$DIST/version.dll" "$DIST/swofty/native/swofty_std.dll"; do
+for f in "$DIST/version.dll" "$DIST/carrier/KeplerAPI.dll" "$DIST/swofty/native/swofty_std.dll"; do
     echo "== $f"
     if command -v objdump >/dev/null; then
         objdump -p "$f" | grep -E 'DLL Name' || true

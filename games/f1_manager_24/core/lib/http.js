@@ -15,7 +15,7 @@ define(["require", "exports"], function (require, exports) {
 
     const TIMEOUT_MS = 5000;
     const QUEUE_CAP = 8;
-    const LOOPBACK = /^(https?|wss?):\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i;
+    const LOOPBACK = /^(https?|wss?):\/\/(127\.0\.0\.1|localhost)(:\d+)?(?:[/?#]|$)/i;
     const waiting = [];
     let active = null;
     let own = false;
@@ -155,6 +155,7 @@ define(["require", "exports"], function (require, exports) {
         proto.open = function (method, url, async) {
             this.__swoftyLoop = !own && async !== false && isLoopback(String(url));
             this.__swoftyCancelled = false;
+            this.__swoftyRequest = {};
             return open.apply(this, arguments);
         };
         proto.abort = function () {
@@ -165,29 +166,34 @@ define(["require", "exports"], function (require, exports) {
             if (!this.__swoftyLoop)
                 return send.apply(this, arguments);
             const xhr = this;
+            const request = xhr.__swoftyRequest;
             xhr.__swoftyCancelled = false;
             const limit = xhr.timeout > 0 ? xhr.timeout : TIMEOUT_MS;
             exclusive(() => new Promise((resolve, reject) => {
-                if (xhr.__swoftyCancelled)
+                if (xhr.__swoftyCancelled || xhr.__swoftyRequest !== request)
                     return resolve();
                 let guard = 0;
-                xhr.addEventListener("loadend", () => {
+                const finish = () => {
                     clearTimeout(guard);
+                    xhr.removeEventListener("loadend", finish);
                     resolve();
-                });
+                };
+                xhr.addEventListener("loadend", finish);
                 guard = setTimeout(() => {
                     stats.timedOut++;
                     try {
-                        abort.call(xhr);
+                        if (xhr.__swoftyRequest === request)
+                            abort.call(xhr);
                     }
                     catch (e) { }
-                    resolve();
+                    finish();
                 }, xhr.timeout > 0 ? limit + 500 : limit);
                 try {
                     send.call(xhr, body);
                 }
                 catch (e) {
                     clearTimeout(guard);
+                    xhr.removeEventListener("loadend", finish);
                     reject(e);
                 }
             }), null, limit, true).catch(() => { });

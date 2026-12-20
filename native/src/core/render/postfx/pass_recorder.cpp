@@ -286,7 +286,8 @@ bool PassRecorder::record(const Where &w, int k)
     ID3D12GraphicsCommandList *l = w.list;
     ULONGLONG now = GetTickCount64();
     pipeline.capture.arm(now, pipeline.ran_total);
-    if (pipeline.frame.prev_serial != v.serial) {
+    if (pipeline.frame.persistent_view_serial != v.serial) {
+        pipeline.frame.persistent_view_serial = v.serial;
         pipeline.frame.prev_valid = false;
         for (auto &t : pipeline.config.textures)
             t.clear |= t.persistent;

@@ -97,6 +97,13 @@ pub trait Shelved: Sized + Clone + PartialEq + std::fmt::Debug {
         Vec::new()
     }
 
+    /// Held while an addon's folder is replaced or removed, for a game whose builds read the addon folders for
+    /// minutes: Windows refuses to rename a folder while a file in it is open, so the change waits for the build
+    /// instead of failing against it.
+    fn changing_addons() -> Option<Box<dyn std::any::Any>> {
+        None
+    }
+
     /// The conflicts between the addons that the last build of the game's folder in the data folder, `dir`, found.
     fn conflicts(_dir: &Path) -> Vec<Conflict> {
         Vec::new()
@@ -355,22 +362,6 @@ impl<M> Store<M> {
         self.save_enabled(ids)
     }
 
-    /// Deletes the addon and takes it off in every profile; its data folder is kept.
-    pub fn uninstall(&self, id: &str) -> Result<()> {
-        if !valid_id(id) {
-            return Err(Error::Other(format!("{id:?} is not an addon id")));
-        }
-        let dir = self.addons_dir().join(id);
-        if !dir.is_dir() {
-            return Err(Error::Other(format!("no addon named {id} is installed")));
-        }
-        folders::remove(&dir)?;
-        let mut ids = self.enabled();
-        ids.retain(|i| i != id);
-        self.save_enabled(ids)?;
-        self.forget_in_profiles(id)
-    }
-
     /// An installed addon whose id is `id` in another case.
     fn case_twin(&self, id: &str) -> Option<String> {
         std::fs::read_dir(self.addons_dir())
@@ -444,6 +435,23 @@ impl<M: Shelved> Store<M> {
             .filter(|a| a.manifest.missing(&a.dir).is_empty())
             .cloned()
             .collect()
+    }
+
+    /// Deletes the addon and takes it off in every profile; its data folder is kept.
+    pub fn uninstall(&self, id: &str) -> Result<()> {
+        if !valid_id(id) {
+            return Err(Error::Other(format!("{id:?} is not an addon id")));
+        }
+        let dir = self.addons_dir().join(id);
+        if !dir.is_dir() {
+            return Err(Error::Other(format!("no addon named {id} is installed")));
+        }
+        let _quiet = M::changing_addons();
+        folders::remove(&dir)?;
+        let mut ids = self.enabled();
+        ids.retain(|i| i != id);
+        self.save_enabled(ids)?;
+        self.forget_in_profiles(id)
     }
 
     pub fn listing(&self) -> Listing {
@@ -553,9 +561,11 @@ impl<M: Shelved> Store<M> {
                 m.id()
             )));
         }
+        let quiet = M::changing_addons();
         folders::swap_in(&staging, &dest).inspect_err(|_| {
             std::fs::remove_dir_all(&staging).ok();
         })?;
+        drop(quiet);
         let enabled = !self.vanilla_active();
         if enabled {
             self.set_enabled(m.id(), true)?;

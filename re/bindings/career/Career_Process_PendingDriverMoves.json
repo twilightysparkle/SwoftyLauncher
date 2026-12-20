@@ -55,7 +55,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/140db18e0.c",
    "notes": "V9094 DRIVERMOVES strings (Processing m_pendingDriverMoves, forced purchase search) confirm pending-driver-move processing; also does the player forced-signing search."
+  },
+  {
+   "date": "2026-12-21",
+   "verifier": "Swofty",
+   "kind": "func",
+   "item": "Career_Process_PendingDriverMoves",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/140db18e0.c;xref:0x1456924b8",
+   "notes": "gh:Swofty Entry takes the DriverContractsMyTeamComponent (param_1, entity at +0x278). Before the pending moves it copies the entity's entrants (0x88 stride, team kind +0x58, team id +0x5a) as the before-moves snapshot, then releases every entrant (Career_Set_EntrantData_Thunk, team 0x3fff0000). After the moves it looks the team of each snapshot entrant up in a per-team map of the post-move lineup and aborts with key not found (Ne_Crt_FatalTrapC at 0x140db659a) when a team that had entrants before has none after."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "Swofty",
+   "date": "2026-12-21",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140db2460",
+    "target": "0x140db2460"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "cdded28d4ece32df26c6854d086e01d3bfd5324b575c1a944f95a0777af3d341"
+  }
+ ]
 }

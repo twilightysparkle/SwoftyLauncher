@@ -26,6 +26,10 @@
       "type": "string",
       "maxLength": 120
     },
+    "custom_team": {
+      "type": "boolean",
+      "description": "true when the picker also offers this career for Create a Team: the season is applied to every team but the player's own, which keeps team 32, and a set of the addon's with when custom_team off is left out of it"
+    },
     "description": {
       "type": "string",
       "maxLength": 600

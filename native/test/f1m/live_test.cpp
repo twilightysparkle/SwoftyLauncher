@@ -230,9 +230,9 @@ static void database()
     expect(patterns >= 79 && pending >= 1, "the database has the RE lane's rows and the core's pending ones");
     expect(known_build("1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356") != nullptr,
            "the RE lane's build file is the known build");
-    expect(capability_defs().size() == 17, "seventeen capabilities, with career.humans, career.looks, career.guard, track.slots, "
+    expect(capability_defs().size() == 18, "eighteen capabilities, with career.humans, career.looks, career.guard, track.slots, "
                                            "track.ai_base, track.guard, heap.guard, sql.guard, track.entry, track.fallback and "
-                                           "career.advance_lock");
+                                           "career.advance_lock and string.guard");
     auto t = table();
     expect(t.status("game").ok() && t.status("career.live").ok() && t.status("race.read").ok() && t.status("race.control").ok() &&
                t.status("race.puppet").ok() && t.status("career.flow").ok() && t.status("career.humans").ok(),
@@ -418,7 +418,7 @@ static void hooks()
         bool none = true;
         for (const auto &[n, s] : t.all())
             none = none && (!s.ok() || n == "track.guard" || n == "heap.guard" || n == "sql.guard" || n == "track.entry" ||
-                            n == "track.fallback" || n == "career.advance_lock");
+                            n == "track.fallback" || n == "career.advance_lock" || n == "string.guard");
         expect(none && t.status("track.guard").ok() && !game_queue().available(),
                "without the engine tick nothing runs but the guard, which needs none");
     }
@@ -942,8 +942,11 @@ static void career()
     auto t = table();
     l.start(&p, rows, t, nullptr, [](const std::string &) {});
     Answer a;
-    expect(l.career_import(image, SWOFTY_F1M_IMPORT_RELOAD, a.done()).reason == "career.import_reload",
-           "reload waits on career.import_reload");
+    expect(l.career_import(image, SWOFTY_F1M_IMPORT_RELOAD, a.done()).ok(), "a reload import is queued");
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::busy, "a reload with no save handler found is busy");
+    a = {};
+    expect(l.career_import(image, 7, a.done()).code == Code::refused, "an unknown import mode is refused");
     expect(l.career_export(a.done()).ok(), "an export is queued");
     expect(l.career_export(a.done()).code == Code::busy, "a second career call while one waits is busy");
     l.on_engine_tick();
@@ -1297,6 +1300,55 @@ static void game_state()
     l.load_slot("mp-base", a.done());
     game_queue().drain();
     expect(a.called && a.status.code == Code::busy && has(a.status.reason, "advancing"), "never a load while days advance");
+    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{0});
+
+    std::vector<std::string> order;
+    p.fns[at(all, "career.import_step1")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        order.push_back("release");
+        return uintptr_t(0);
+    };
+    p.fns[at(all, "career.import_step2")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        order.push_back("load");
+        return uintptr_t(1);
+    };
+    p.fns[at(all, "career.import_step3")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        order.push_back("rebuild");
+        return uintptr_t(0);
+    };
+    p.fns[at(all, "career.slots.save")] = [&](uintptr_t h, uintptr_t opt, uintptr_t) {
+        order.push_back("save " + fstring(opt));
+        w.put(h + career::HANDLER_SAVE_STATE, uint8_t{2});
+        return uintptr_t(0);
+    };
+    p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        order.push_back("start");
+        return uintptr_t(0);
+    };
+    std::string db_image = "SQLite format 3";
+    db_image.push_back('\0');
+    db_image += "rest of the image";
+    a = {};
+    expect(l.career_import(db_image, SWOFTY_F1M_IMPORT_RELOAD, a.done()).ok(), "a reload import goes through the game queue");
+    game_queue().drain();
+    game_queue().drain();
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    game_queue().drain();
+    expect(!a.called && order == std::vector<std::string>{"release", "load", "rebuild", "save swofty_mp-reload", "start"},
+           "a reload imports, saves the std slot the image made and then starts its load");
+    uintptr_t world3 = w.obj(0x200, 0, "World_2");
+    p.allow(reinterpret_cast<void *>(world3), 0x200);
+    w.put(world3 + state::WORLD_GAME_MODE, mgmt);
+    w.put(viewport + state::VIEWPORT_WORLD, world3);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(a.called && a.status.ok() && has(a.result, "\"slot\":\"swofty_mp-reload\""),
+           "the reload answers once the career is back");
+    Answer adv;
+    Status after = l.flow_advance_to(45341, adv.done());
+    expect(after.code != Code::refused, "after a load the flow counts days from the loaded career, not the last day that ended");
+    game_queue().drain();
     game_queue().set_available(false, "engine.tick");
 }
 
@@ -1562,6 +1614,28 @@ static void track_entry()
         l.on_track_entry_miss(29);
     expect(l.track_entry_misses() == 6 && lines.size() == 4 && has(lines[0], "track 29"),
            "every miss is counted, the first four logged");
+}
+
+static void string_guard()
+{
+    using namespace f1m;
+    auto rows = all_rows();
+    expect(standalone("string.guard") && !file_guard("string.guard") && capability_def("string.guard") &&
+               capability_def("string.guard")->rows == std::vector<std::string>{"string.guard.variant_fstring"},
+           "string.guard needs its constructor row and nothing of the running game, and is no file guard");
+    Fake p;
+    Live l;
+    auto t = table(arm_of({"string.guard"}));
+    std::vector<std::string> lines;
+    l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
+    expect(t.status("string.guard").ok() && p.hooks.size() == 1 && p.hooked(Hook::string_guard),
+           "armed alone, only the constructor is hooked");
+    lines.clear();
+    for (int i = 0; i < 6; i++)
+        l.on_string_guard(-1313891584);
+    expect(l.string_guard_repairs() == 6 && lines.size() == 4 && has(lines[0], "-1313891584") &&
+               has(lines[3], "not logged again"),
+           "every repair is counted, the first four logged");
 }
 
 static void track_fallback()
@@ -2206,6 +2280,7 @@ int main()
     heap_guard();
     sql_guard();
     track_entry();
+    string_guard();
     advance_lock();
     track_fallback();
     humans();

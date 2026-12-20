@@ -702,3 +702,68 @@ fn notices_an_update_that_did_not_take() {
     let text = did_not_take(Some("v1.0.9"), &v("1.0.8")).unwrap();
     assert!(text.contains("1.0.9") && text.contains("1.0.8"), "{text}");
 }
+
+#[test]
+fn a_line_takes_newer_builds_of_its_own_and_never_the_other_lines() {
+    use release::Channel::{Design, Stable};
+    assert!(Stable.takes(Some(&v("1.12.55")), &v("1.12.56")));
+    assert!(!Stable.takes(Some(&v("1.12.55")), &v("1.12.55")));
+    assert!(!Stable.takes(Some(&v("1.12.55")), &v("1.12.56-design.1")));
+    assert!(Design.takes(Some(&v("1.12.55-design.1")), &v("1.12.55-design.2")));
+    assert!(Design.takes(Some(&v("1.12.55-design.2")), &v("1.12.56-design.1")));
+    assert!(!Design.takes(Some(&v("1.12.55-design.2")), &v("1.12.55-design.2")));
+    assert!(!Design.takes(Some(&v("1.12.55-design.1")), &v("1.12.56")));
+}
+
+#[test]
+fn moving_onto_the_design_never_goes_back_to_older_fixes_and_going_back_takes_any_release() {
+    use release::Channel::{Design, Stable};
+    assert!(Design.takes(Some(&v("1.12.55")), &v("1.12.55-design.1")));
+    assert!(Design.takes(Some(&v("1.12.55")), &v("1.12.56-design.1")));
+    assert!(!Design.takes(Some(&v("1.12.56")), &v("1.12.55-design.3")));
+    assert!(Stable.takes(Some(&v("1.12.55-design.1")), &v("1.12.55")));
+    assert!(Stable.takes(Some(&v("1.12.56-design.1")), &v("1.12.55")));
+    assert_eq!(release::Channel::of(&v("1.12.55-design.1")), Design);
+    assert_eq!(release::Channel::of(&v("1.12.55-beta.1")), Stable);
+    assert_eq!(release::Channel::of(&v("1.12.55")), Stable);
+}
+
+#[test]
+fn a_track_on_a_line_offers_the_switch_and_a_plain_track_only_newer_releases() {
+    let mut design = Track {
+        channel: Some(release::Channel::Design),
+        ..Track::default()
+    };
+    design.on_manifest(Part::Launcher, launcher_release("v1.12.55-design.1"), 100);
+    assert_eq!(
+        design.offer(Some(&v("1.12.55"))).map(|r| r.tag_name.as_str()),
+        Some("v1.12.55-design.1")
+    );
+    assert!(design.offer(Some(&v("1.12.55-design.1"))).is_none());
+    assert!(design.offer(Some(&v("1.12.56"))).is_none());
+
+    let mut back = Track {
+        channel: Some(release::Channel::Stable),
+        ..Track::default()
+    };
+    back.on_manifest(Part::Launcher, launcher_release("v1.12.55"), 100);
+    assert_eq!(
+        back.offer(Some(&v("1.12.55-design.1")))
+            .map(|r| r.tag_name.as_str()),
+        Some("v1.12.55")
+    );
+    assert!(back.offer(Some(&v("1.12.55"))).is_none());
+
+    let mut plain = Track::default();
+    plain.on_manifest(Part::Launcher, launcher_release("v1.12.55"), 100);
+    assert!(plain.offer(Some(&v("1.12.55-design.1"))).is_some());
+    assert!(plain.offer(Some(&v("1.12.55"))).is_none());
+    assert!(plain.offer(Some(&v("1.12.54"))).is_some());
+}
+
+#[test]
+fn a_switch_that_did_not_take_is_noticed() {
+    let text = did_not_take(Some("v1.12.55-design.1"), &v("1.12.55")).unwrap();
+    assert!(text.contains("1.12.55-design.1"), "{text}");
+    assert!(did_not_take(Some("v1.12.55-design.1"), &v("1.12.55-design.1")).is_none());
+}

@@ -206,6 +206,9 @@ impl Store {
         crate::game_folder::busy::refuse_change(&self.root, &id, &m.name)?;
         let dest = self.addons_dir().join(&id);
         let fresh = !dest.exists();
+        if matches!(from, InstallFrom::Helper(helper) if helper == id) {
+            return Err(Error::Other(format!("{id} can't install itself")));
+        }
         self.helpers.forget(&id);
         std::fs::create_dir_all(self.addons_dir()).map_err(io_err(self.addons_dir()))?;
         let _lock = swap_lock_for(&dest, &m.name)?;
@@ -241,7 +244,11 @@ impl Store {
         }
         // Another helper can hold files in this addon. Keep all helpers stopped
         // through replacement, including any restarted while staging the update.
-        let _pause = (!fresh).then(|| self.helpers.pause());
+        let caller = match from {
+            InstallFrom::Helper(helper) => Some(helper),
+            _ => None,
+        };
+        let _pause = (!fresh).then(|| self.helpers.pause_besides(caller));
         swap_in_held(
             &staging,
             &dest,

@@ -10,7 +10,7 @@ use serde_json::Value;
 use swofty_addon::game::{F1_MANAGER_24, GameId};
 
 pub use super::build::addons::{Kind, PakSet};
-use crate::games::f1_manager_24::build::addons::CAREER;
+use crate::games::f1_manager_24::build::addons::{CAREER, CUSTOM_TEAM};
 use crate::games::store::{inside, valid_id};
 use crate::manifest::{AddonManifest, Category, MANIFEST_FILE, Requirement};
 use crate::{Error, Result};
@@ -186,6 +186,15 @@ impl Manifest {
                     }
                     continue;
                 }
+                if id == CUSTOM_TEAM {
+                    if value != "on" && value != "off" {
+                        return refuse(format!(
+                            "{} is for custom_team = {value:?}, which is not on or off",
+                            p.set
+                        ));
+                    }
+                    continue;
+                }
                 let Some(option) = self.options.iter().find(|o| &o.id == id) else {
                     return refuse(format!(
                         "{} is for the option {id:?}, which the addon doesn't have",
@@ -212,7 +221,7 @@ impl Manifest {
         let ids: Vec<&String> = self
             .paks
             .iter()
-            .flat_map(|p| p.when.keys().filter(|k| *k != CAREER))
+            .flat_map(|p| p.when.keys().filter(|k| *k != CAREER && *k != CUSTOM_TEAM))
             .fold(Vec::new(), |mut all, id| {
                 if !all.contains(&id) {
                     all.push(id);
@@ -450,6 +459,21 @@ mod tests {
             ]))
             .contains("is listed twice")
         );
+    }
+
+    #[test]
+    fn a_set_may_be_scoped_to_custom_team_on_or_off_and_nothing_else() {
+        let ok = more_action(serde_json::json!([
+            { "set": "Base" },
+            { "set": "Look", "when": { "career": "2026", "custom_team": "off" } }
+        ]));
+        ok.check().unwrap();
+        assert!(ok.unmounted().is_empty());
+        let refused = more_action(serde_json::json!([{ "set": "A", "when": { "custom_team": "maybe" } }]))
+            .check()
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("not on or off"), "{refused}");
     }
 
     #[test]

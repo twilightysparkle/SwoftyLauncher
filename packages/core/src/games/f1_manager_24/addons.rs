@@ -20,11 +20,25 @@ pub type Stored = store::Stored<Manifest>;
 /// The F1 Manager 2024 folder of the data folder.
 pub type Store = store::Store<Manifest>;
 
+const STARTUP_INTRO: &str = "startup_intro";
+
+pub(super) fn startup_intro(store: &Store) -> bool {
+    let path = store.addon_data_dir(swofty_addon::CORE_ID).join(OPTIONS_FILE);
+    crate::read_json::<Value>(&path)
+        .ok()
+        .and_then(|options| options.get(STARTUP_INTRO)?.as_bool())
+        .unwrap_or(true)
+}
+
 impl Shelved for Manifest {
     const GAME: &'static GameInfo = &F1_MANAGER_24;
 
     fn load(dir: &Path) -> Result<Self> {
         Manifest::load(dir)
+    }
+
+    fn changing_addons() -> Option<Box<dyn std::any::Any>> {
+        Some(Box::new(super::play::applying()))
     }
 
     fn id(&self) -> &str {
@@ -88,6 +102,28 @@ impl Shelved for Manifest {
 
     fn native(&self) -> Vec<String> {
         self.native.clone()
+    }
+
+    fn core_options(root: &Path) -> Vec<CoreOption> {
+        let option = serde_json::json!({
+            "id": STARTUP_INTRO,
+            "type": "toggle",
+            "label": "Swofty startup intro",
+            "description": "Replace the game's title sequence with the Swofty intro. Startup movies from addons take priority.",
+            "default": true,
+        });
+        let value = Value::Bool(startup_intro(&Store::new(root)));
+        vec![CoreOption::from_manifest(&option, Some(&value)).expect("valid startup intro toggle")]
+    }
+
+    fn set_core_option(root: &Path, id: &str, value: Value) -> Result<()> {
+        let Some(option) = Self::core_options(root).into_iter().find(|o| o.id == id) else {
+            return Err(crate::Error::Other(format!(
+                "this game's core has no option {id}"
+            )));
+        };
+        option.check(&value)?;
+        set_option(&Store::new(root), swofty_addon::CORE_ID, id, value)
     }
 
     fn core_problems(root: &Path) -> Vec<String> {
@@ -230,6 +266,7 @@ pub fn inputs(store: &Store, game_dir: &Path, dir: &Path, launcher: &str) -> Str
     };
     let mut parts = vec![
         format!("launcher {launcher}"),
+        format!("startup_intro {}", startup_intro(store)),
         format!("copy {}", game_dir.display()),
         format!("picks {}", changed(&store.picks_path())),
         format!("into {}", dir.display()),

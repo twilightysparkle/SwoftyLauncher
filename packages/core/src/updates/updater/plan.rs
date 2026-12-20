@@ -80,7 +80,7 @@ pub fn plan(
     Plan {
         launcher: launcher.cloned(),
         addon: match launcher.and_then(Release::version) {
-            Some(next) => pick(&next),
+            Some(next) => pick(&crate::updates::release::compat(&next)),
             None => fallback.clone(),
         },
         fallback,

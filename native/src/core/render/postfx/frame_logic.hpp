@@ -210,11 +210,11 @@ struct BackPlace {
         return true;
     }
 
-    // A list submitted after the picture's ends with the back buffer out of render target: true when the passes
-    // run between, right before it. Asked before moved().
-    bool target_left(unsigned now, bool direct)
+    // A HUD-only list can run the waiting passes before it takes the backbuffer out of render-target state.
+    // A list that closes the scene step with this target bound may replace the picture before handing it off.
+    bool target_left(unsigned now, bool direct, bool draws_scene)
     {
-        if (!direct || !target || !waits(now))
+        if (!direct || !target || draws_scene || !waits(now))
             return false;
         place(now);
         return true;

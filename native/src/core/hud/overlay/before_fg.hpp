@@ -35,6 +35,7 @@ public:
     void keep(IDXGISwapChain3 *sc, const hud::drawlist::Frame &frame, const DXGI_SWAP_CHAIN_DESC &desc, UINT color_space,
               ULONGLONG now);
     void drop();
+    bool covers(ULONGLONG now) const;
     void set_active(bool on) { active.store(on); }
     void on_setname(ID3D12Object *o, LPCWSTR name);
     bool on_barrier(ID3D12GraphicsCommandList *list, UINT n, const D3D12_RESOURCE_BARRIER *barriers);
@@ -48,6 +49,7 @@ private:
     std::vector<ID3D12Resource *> back_buffers;
     std::vector<std::pair<ID3D12GraphicsCommandList *, Presenting>> presenting;
     std::atomic<bool> active{false}, pending_ready{false};
+    std::atomic<ULONGLONG> built_at{0};
     std::atomic<size_t> back_count{0}, presenting_count{0};
     bool told_queue = false, told_shape = false, told_device = false;
 };

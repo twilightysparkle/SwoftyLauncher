@@ -381,6 +381,7 @@
   "heap.guard.pop_rax2": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
   "heap.guard.free_fast": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
   "heap.guard.free_slow": "allocator sites not ported to this Epic build yet (found on Steam 1.11.0 only)",
+  "string.guard.variant_fstring": "not ported to this Epic build: the Steam exe's string variant constructor only",
   "track.entry.getter": "not ported to this Epic build: the Steam exe's TrackDataMap getter only",
   "car.setup.func": "not ported to this Epic build: the row came with the car setup relay of career.looks after its port",
   "car.setup.da_call": "not ported to this Epic build: the row came with the car setup relay of career.looks after its port",
@@ -409,6 +410,7 @@
   "sql.guard": false,
   "track.entry": false,
   "track.fallback": false,
-  "career.advance_lock": false
+  "career.advance_lock": false,
+  "string.guard": false
  }
 }

@@ -274,6 +274,11 @@ impl Career {
         calendar::locked(&self.db)
     }
 
+    /// Why no round can be added to the current season, or nothing when one can ([`rounds::full`]).
+    pub fn rounds_full(&self) -> Result<Option<String>> {
+        rounds::full(&self.db.conn)
+    }
+
     /// The tracks that can go on the current season's calendar, by name.
     pub fn addable_tracks(&self) -> Result<Vec<(i64, String)>> {
         calendar::addable(&self.db)
@@ -332,7 +337,8 @@ impl Career {
         self.write(|w| {
             w.label("Calendar: round taken off");
             rounds::removable(&w.db().conn, race)?;
-            w.delete("Races", race)
+            w.delete("Races", race)?;
+            rounds::close_gap(&w.db().conn, race)
         })
         .map(|(_, made)| made)
     }

@@ -254,7 +254,8 @@ impl Crashes {
                     .spawn(async move {
                         let facts = CrashFacts::read(&session, fresh);
                         if !crashed {
-                            let stall = known_problems::stall(&session, game_dir.as_deref(), &store)
+                            let stall = known_problems::blocked(&session, game_dir.as_deref(), &store)
+                                .or_else(|| known_problems::stall(&session, game_dir.as_deref(), &store))
                                 .or_else(|| known_problems::stuck(&session, game_dir.as_deref(), &store))
                                 .or_else(|| known_problems::tyres(&session, game_dir.as_deref(), &store))
                                 .or_else(|| known_problems::logos(&session, game_dir.as_deref(), &store))

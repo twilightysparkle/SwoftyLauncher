@@ -107,10 +107,39 @@ impl Gvas {
 }
 
 impl Property {
+    /// A new property of `kind` holding `value`, with no property GUID: a string, or an integer that fits the
+    /// integer kind. None for a kind whose tag holds type data.
+    pub fn new(name: &str, kind: &str, value: Value) -> Option<Self> {
+        let value = match (kind, value) {
+            ("StrProperty", Value::Str(t)) => Value::Str(t),
+            ("ByteProperty", _) => return None,
+            (_, v) => self::value(kind, None, &int_bytes(kind, v.int()?)?),
+        };
+        Some(Self {
+            name: name.into(),
+            kind: kind.into(),
+            index: 0,
+            tag: vec![0],
+            value,
+        })
+    }
+
     pub fn field(&self, name: &str) -> Option<&Value> {
+        self.field_property(name).map(|p| &p.value)
+    }
+
+    pub fn field_property(&self, name: &str) -> Option<&Property> {
         match &self.value {
-            Value::Struct(props) => props.iter().find(|p| p.name == name).map(|p| &p.value),
+            Value::Struct(props) => props.iter().find(|p| p.name == name),
             _ => None,
+        }
+    }
+
+    /// The value of an integer property of any integer kind.
+    pub fn int(&self) -> Option<i64> {
+        match &self.value {
+            Value::Raw(raw) => int_of(&self.kind, raw),
+            v => v.int(),
         }
     }
 
@@ -127,6 +156,88 @@ impl Property {
             _ => false,
         }
     }
+
+    /// Puts `value` in the struct field `name`. A field the struct has keeps its kind: an integer of another
+    /// integer kind is written in the field's kind when it fits. Unreal leaves out every field that holds its
+    /// default, so a field the struct leaves out is added as the kind `fields` declares for it, after the fields
+    /// `fields` declares before it, unless `value` is that default. `fields` lists the struct's fields in the order
+    /// it declares them; a name it doesn't list is never added.
+    pub fn put_field(&mut self, name: &str, value: Value, fields: &[(&str, &str)]) -> bool {
+        let Value::Struct(props) = &mut self.value else {
+            return false;
+        };
+        if let Some(p) = props.iter_mut().find(|p| p.name == name) {
+            return p.put(value);
+        }
+        let Some(declared) = fields.iter().position(|(n, _)| *n == name) else {
+            return false;
+        };
+        let Some(added) = Property::new(name, fields[declared].1, value) else {
+            return false;
+        };
+        if added.is_default() {
+            return true;
+        }
+        let before = &fields[..declared];
+        let at = props
+            .iter()
+            .rposition(|p| before.iter().any(|(n, _)| *n == p.name))
+            .map_or(0, |i| i + 1);
+        props.insert(at, added);
+        true
+    }
+
+    fn put(&mut self, to: Value) -> bool {
+        if std::mem::discriminant(&self.value) == std::mem::discriminant(&to) {
+            self.value = to;
+            return true;
+        }
+        let bytes = self.int().and(to.int()).and_then(|v| int_bytes(&self.kind, v));
+        match bytes {
+            Some(bytes) => {
+                self.value = value(&self.kind, None, &bytes);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        match &self.value {
+            Value::Str(t) => t.text.is_empty(),
+            _ => self.int() == Some(0),
+        }
+    }
+}
+
+/// The value of an integer property of `kind` from its bytes.
+fn int_of(kind: &str, raw: &[u8]) -> Option<i64> {
+    Some(match kind {
+        "Int8Property" => i8::from_le_bytes(raw.try_into().ok()?).into(),
+        "ByteProperty" => u8::from_le_bytes(raw.try_into().ok()?).into(),
+        "Int16Property" => i16::from_le_bytes(raw.try_into().ok()?).into(),
+        "UInt16Property" => u16::from_le_bytes(raw.try_into().ok()?).into(),
+        "IntProperty" => i32::from_le_bytes(raw.try_into().ok()?).into(),
+        "UInt32Property" => u32::from_le_bytes(raw.try_into().ok()?).into(),
+        "Int64Property" => i64::from_le_bytes(raw.try_into().ok()?),
+        "UInt64Property" => i64::try_from(u64::from_le_bytes(raw.try_into().ok()?)).ok()?,
+        _ => return None,
+    })
+}
+
+/// The bytes of `v` as an integer property of `kind`, when it fits.
+fn int_bytes(kind: &str, v: i64) -> Option<Vec<u8>> {
+    Some(match kind {
+        "Int8Property" => i8::try_from(v).ok()?.to_le_bytes().to_vec(),
+        "ByteProperty" => u8::try_from(v).ok()?.to_le_bytes().to_vec(),
+        "Int16Property" => i16::try_from(v).ok()?.to_le_bytes().to_vec(),
+        "UInt16Property" => u16::try_from(v).ok()?.to_le_bytes().to_vec(),
+        "IntProperty" => i32::try_from(v).ok()?.to_le_bytes().to_vec(),
+        "UInt32Property" => u32::try_from(v).ok()?.to_le_bytes().to_vec(),
+        "Int64Property" => v.to_le_bytes().to_vec(),
+        "UInt64Property" => u64::try_from(v).ok()?.to_le_bytes().to_vec(),
+        _ => return None,
+    })
 }
 
 impl Value {

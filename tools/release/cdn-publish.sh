@@ -56,7 +56,36 @@ for f in "${files[@]}"; do
 done
 
 cd - >/dev/null
-if [ -n "$installers" ] && [ -d "$installers" ]; then
+
+current=$(curl -fsSL --retry 3 "$cdn/launcher/latest.json" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true)
+older=false
+if [ -n "$current" ] && [ "$current" != "$version" ] && [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n1)" = "$current" ]; then
+  older=true
+fi
+
+case "$version" in
+  *-design.*)
+    design=$(curl -fsSL --retry 3 "$cdn/launcher/design/latest.json" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true)
+    if [ -n "$design" ] && [ "$design" != "$version" ] && [ "$(printf '%s\n%s\n' "$design" "$version" | sort -V | tail -n1)" = "$design" ]; then
+      echo "launcher/design/latest.json stays at $design, $tag is older"
+      exit 0
+    fi
+    manifest=$(mktemp)
+    jq -n --arg version "$version" --arg tag "$tag" --arg published "$published" --arg notes "$notes" \
+      --argjson assets "$assets" \
+      '{schema: 1, version: $version, tag: $tag, published_at: $published, notes_url: $notes, assets: $assets}' >"$manifest"
+    put "$manifest" "launcher/design/latest.json" "public, max-age=60" "application/json"
+    echo "wrote launcher/design/latest.json for $tag"
+    cat "$manifest"
+    exit 0
+    ;;
+  *-*)
+    echo "$tag is a pre-release; launcher/latest.json and the installers are left as they are"
+    exit 0
+    ;;
+esac
+
+if [ "$older" = false ] && [ -n "$installers" ] && [ -d "$installers" ]; then
   for f in "$installers"/SwoftyLauncherInstaller*; do
     [ -f "$f" ] || continue
     put "$f" "launcher/latest/$(basename "$f")" "public, max-age=300"
@@ -64,12 +93,10 @@ if [ -n "$installers" ] && [ -d "$installers" ]; then
   done
 fi
 
-case "$version" in
-  *-*)
-    echo "$tag is a pre-release; launcher/latest.json is left as it is"
-    exit 0
-    ;;
-esac
+if [ "$older" = true ]; then
+  echo "launcher/latest.json stays at $current, $tag is older"
+  exit 0
+fi
 
 manifest=$(mktemp)
 jq -n --arg version "$version" --arg tag "$tag" --arg published "$published" --arg notes "$notes" \

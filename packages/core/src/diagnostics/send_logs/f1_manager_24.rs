@@ -296,6 +296,10 @@ impl F1Manager24 {
                 "Player's paks",
                 &listed(&applied::players_paks(&dir, ours.as_ref())),
             );
+            let (rivals, _) = game::build::hook::rivals(&dir);
+            if !rivals.is_empty() {
+                at(&mut out, "Over Std's files", &over_std_files(&rivals));
+            }
         }
         self.store_lines(&mut out);
         let logs = self.ue_logs();
@@ -534,6 +538,23 @@ fn kept_in(a: &applied::Applied) -> String {
     } else {
         dir.display().to_string()
     }
+}
+
+/// The player's paks that hold files Swofty Std needs, each with its mount order and those files, the one that wins
+/// first, and the order of the launcher's loader to set them against.
+pub(super) fn over_std_files(rivals: &[game::build::hook::Rival]) -> String {
+    use game::build::{hook, mount};
+    let loader = format!("{}.pak", hook::LOADER);
+    format!(
+        "{}; Swofty Std's loader {loader} is mount order {} in Saved/Paks, older launchers put it in zzzz_swofty_P.pak at {}",
+        rivals
+            .iter()
+            .map(|r| format!("{} has {}", r.named(), r.files.join(", ")))
+            .collect::<Vec<_>>()
+            .join("; "),
+        mount::order(mount::Folder::Saved, &loader),
+        mount::order(mount::Folder::Saved, "zzzz_swofty_P.pak"),
+    )
 }
 
 fn listed(items: &[String]) -> String {

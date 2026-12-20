@@ -7,6 +7,7 @@
 pub mod careers;
 pub mod data;
 pub mod deps;
+pub mod entitlements;
 pub mod index;
 pub mod lock;
 pub mod manifest;

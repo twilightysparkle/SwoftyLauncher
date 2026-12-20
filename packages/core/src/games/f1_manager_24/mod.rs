@@ -8,6 +8,7 @@ pub mod bridge;
 pub mod build;
 pub mod build_support;
 mod build_table;
+pub mod car_data;
 pub mod career;
 pub mod conflicts;
 pub mod elements;

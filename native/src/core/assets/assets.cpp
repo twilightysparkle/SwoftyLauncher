@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/assets/asset_template_logic.hpp"
+#include "core/assets/fs_snapshot.hpp"
 #include "core/runtime/json.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/runtime/pages.hpp"
@@ -193,7 +194,7 @@ std::wstring module_dir(HMODULE m)
     return dir.substr(0, dir.find_last_of(L"\\/") + 1);
 }
 
-bool file_size(const std::string &rel, uint64_t *size)
+bool live_file_size(const std::string &rel, uint64_t *size)
 {
     std::wstring p = game_root + wide(rel);
     std::replace(p.begin(), p.end(), L'/', L'\\');
@@ -202,6 +203,79 @@ bool file_size(const std::string &rel, uint64_t *size)
         return false;
     *size = (uint64_t(d.nFileSizeHigh) << 32) | d.nFileSizeLow;
     return true;
+}
+
+const char SNAPSHOT_ROOT[] = "2025_asset_groups/";
+constexpr DWORD SNAPSHOT_WAIT_MS = 30000;
+struct SnapshotState {
+    runtime::fs_snapshot::Snapshot snapshot;
+    runtime::fs_snapshot::Sizes sizes;
+    SnapshotState() : sizes(snapshot, live_file_size) {}
+};
+
+SnapshotState &snapshot_state()
+{
+    static SnapshotState state;
+    return state;
+}
+HANDLE snapshot_done;
+DWORD snapshot_ms;
+
+bool list_dir(const std::string &rel, std::vector<runtime::fs_snapshot::DirEntry> &out)
+{
+    std::wstring dir = game_root + wide(rel);
+    std::replace(dir.begin(), dir.end(), L'/', L'\\');
+    WIN32_FIND_DATAW fd;
+    HANDLE h =
+        FindFirstFileExW((dir + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    do {
+        std::wstring n = fd.cFileName;
+        if (n == L"." || n == L"..")
+            continue;
+        out.push_back({narrow(n), (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0,
+                       (uint64_t(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return true;
+}
+
+DWORD WINAPI snapshot_thread(LPVOID)
+{
+    DWORD t0 = GetTickCount();
+    snapshot_state().snapshot.scan(SNAPSHOT_ROOT, list_dir);
+    snapshot_ms = GetTickCount() - t0;
+    SetEvent(snapshot_done);
+    return 0;
+}
+
+void snapshot_start()
+{
+    snapshot_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE t = snapshot_done ? CreateThread(nullptr, 0, snapshot_thread, nullptr, 0, nullptr) : nullptr;
+    if (t)
+        CloseHandle(t);
+}
+
+void snapshot_await()
+{
+    if (!snapshot_done || snapshot_state().snapshot.ready())
+        return;
+    DWORD t0 = GetTickCount();
+    bool done = WaitForSingleObject(snapshot_done, SNAPSHOT_WAIT_MS) == WAIT_OBJECT_0;
+    if (done)
+        swofty::log("[assets] fs snapshot: %zu file(s) under %s listed in %lu ms with %zu directory call(s) on a worker "
+                    "thread; the manifest parse waited %lu ms for it",
+                    snapshot_state().snapshot.files(), SNAPSHOT_ROOT, (unsigned long)snapshot_ms,
+                    snapshot_state().snapshot.lists(), (unsigned long)(GetTickCount() - t0));
+    else
+        swofty::log("[assets] fs snapshot: not ready after %lu ms; the parse asks the file system directly", SNAPSHOT_WAIT_MS);
+}
+
+bool file_size(const std::string &rel, uint64_t *size, bool live_on_miss = true)
+{
+    return snapshot_state().sizes.size(rel, size, live_on_miss);
 }
 
 bool file_size_routed(const std::string &rel, uint64_t *size)
@@ -542,7 +616,7 @@ void probe_sizes(const Manifest &mf, Probe &p)
         tried++;
         std::string name = norm(mf.decode(ns->value));
         uint64_t size = 0;
-        if (name.empty() || !file_size(name, &size))
+        if (name.empty() || !file_size(name, &size, false))
             continue;
         checked++;
         uint64_t hi = ns->value >> 32;
@@ -600,7 +674,7 @@ Probe probe(const Manifest &mf)
             break;
         }
     uint64_t size = 0;
-    bool on_disk = !ename.empty() && file_size(ename, &size);
+    bool on_disk = !ename.empty() && file_size(ename, &size, false);
     swofty::log("[assets] probe: its first ERP 0x%016llx is '%s' (name value 0x%016llx, %u ERP(s) in the group, flags "
                 "0x%08x, on disk %s %llu bytes); ERP hash scheme: %s",
                 (unsigned long long)eh, ename.c_str(), (unsigned long long)(ns ? ns->value : 0), count,
@@ -670,7 +744,10 @@ void add_auto(const Manifest &mf, std::vector<Entry> &entries)
         std::wstring dir = game_root + wide(rel);
         std::replace(dir.begin(), dir.end(), L'/', L'\\');
         std::vector<std::string> files;
-        scan_dir(dir, rel, files, 0);
+        if (snapshot_state().snapshot.ready())
+            files = snapshot_state().snapshot.under(rel, ".erp", 8);
+        else
+            scan_dir(dir, rel, files, 0);
         size_t added = 0;
         for (auto &f : files) {
             std::string body = f.substr(strlen("2025_"));
@@ -1058,6 +1135,7 @@ void apply(uint8_t *m, const char *when, const runtime::Overlay *ov)
     std::lock_guard<std::mutex> g(patch_lock);
     if (patched == m)
         return;
+    snapshot_await();
     Manifest mf(m);
     std::string why;
     if (!mf.sane(why)) {
@@ -1327,6 +1405,9 @@ void apply(uint8_t *m, const char *when, const runtime::Overlay *ov)
             skipped++;
             swofty::log("[assets] skipped %s (from %s): %s", p.e->group.c_str(), p.e->source.c_str(), p.why.c_str());
         }
+    swofty::log("[assets] fs snapshot: %zu size(s) answered from the listing, %zu live file system call(s) on the manifest "
+                "parse",
+                snapshot_state().sizes.from_snapshot(), snapshot_state().sizes.live_calls());
     swofty::log("[assets] registered %zu group(s), skipped %zu; manifest now %llu group(s), %u ERP reference(s), %llu "
                 "name(s)",
                 done, skipped, (unsigned long long)mf.groups.count(), mf.array_count(M_ERPS),
@@ -1480,6 +1561,7 @@ void setup()
                      runtime::enabled("erp", nullptr);
     if (!groups && !resources)
         return;
+    snapshot_start();
     swofty::log("[assets] %s: %zu declared group(s), %zu auto prefix(es); game root %s",
                 groups ? config_source.c_str() : "no asset_groups (resources only)", declared.size(), auto_prefixes.size(),
                 narrow(game_root).c_str());

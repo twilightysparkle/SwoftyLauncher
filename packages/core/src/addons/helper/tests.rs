@@ -251,6 +251,121 @@ while read -r l; do echo '{"id":1,"result":{"subtitle":"s","body":{"blocks":[]}}
     std::fs::remove_dir_all(&root).ok();
 }
 
+struct InstallsBy(Store, &'static str);
+
+impl swofty_addon::launcher::AddonStore for InstallsBy {
+    fn list(&self) -> Result<Vec<swofty_addon::launcher::AddonInfo>> {
+        Ok(Vec::new())
+    }
+
+    fn install(&self, path: &std::path::Path) -> Result<swofty_addon::launcher::AddonInfo> {
+        let m = self
+            .0
+            .install_addon_by(path, self.1)
+            .map_err(|e| swofty_addon::Error::Other(e.to_string()))?;
+        Ok(swofty_addon::launcher::AddonInfo {
+            id: m.id,
+            name: m.name,
+            version: m.version.to_string(),
+            author: m.author,
+            dir: PathBuf::new(),
+            enabled: false,
+            position: None,
+        })
+    }
+
+    fn set_enabled(&self, _: &str, _: bool) -> Result<()> {
+        Ok(())
+    }
+
+    fn remove(&self, _: &str) -> Result<()> {
+        Ok(())
+    }
+
+    fn move_addon(&self, _: &str, _: isize) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_helper_updating_an_installed_addon_during_its_import_does_not_stop_itself() {
+    let root = tmp("update-by-helper");
+    let store = Store::new(root.join("data"));
+    let template = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates/addon");
+    store.install_addon(&template).unwrap();
+    let dir = store.addons_dir().join("t.helper");
+    addon(
+        &dir,
+        &format!(
+            r#"answer() {{ read -r l; echo "$l" >> received; echo "$1"; }}
+answer '{{"id":0,"result":{{"api":1}}}}'
+read -r l
+echo '{{"id":70,"method":"install_addon","params":{{"path":"{}"}}}}'
+answer '{{"id":1,"result":["installed"]}}'
+read -r l
+"#,
+            template.display()
+        ),
+    );
+    let h = store
+        .helpers()
+        .get(&AddonManifest::load(&dir).unwrap(), &dir)
+        .unwrap();
+    let other = store.addons_dir().join("t.other");
+    let other_manifest = MANIFEST.replace("t.helper", "t.other");
+    std::fs::create_dir_all(other.join("bin")).unwrap();
+    std::fs::write(other.join("swofty.json"), other_manifest).unwrap();
+    std::fs::write(
+        other.join("bin/helper"),
+        concat!(
+            "#!/bin/sh\nread -r l; echo '{\"id\":0,\"result\":{\"api\":1}}'\n",
+            "while read -r l; do echo '{\"id\":1,\"result\":{\"subtitle\":\"s\",\"body\":{\"blocks\":[]}}}'; done\n"
+        ),
+    )
+    .unwrap();
+    let bystander = store
+        .helpers()
+        .get(&AddonManifest::load(&other).unwrap(), &other)
+        .unwrap();
+    let state = Memory::default();
+    let (data, cache) = (root.join("state"), root.join("cache"));
+    std::fs::create_dir_all(&cache).unwrap();
+    let p = profile("default");
+    bystander
+        .view(&Cx::new("t.other", &p, &data, &cache, None, &state), "items")
+        .unwrap();
+    assert!(bystander.running());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let worker = h.clone();
+    let installs = InstallsBy(store.clone(), "t.helper");
+    let (state_dir, cache_dir) = (data.clone(), cache.clone());
+    std::thread::spawn(move || {
+        let (state, p) = (Memory::default(), profile("default"));
+        let cx = Cx::new("t.helper", &p, &state_dir, &cache_dir, None, &state).with_addons(&installs);
+        let seen = Seen::default();
+        let out = worker.import(&cx, &[PathBuf::from("a.exmod")], &seen);
+        tx.send(out.map_err(|e| e.to_string())).ok();
+    });
+    let out = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the import never returned: the install stopped the helper that asked for it");
+    assert_eq!(out.unwrap(), ["installed"]);
+    assert!(h.running());
+    assert!(!bystander.running());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_helper_cannot_install_over_its_own_addon() {
+    let root = tmp("install-self");
+    let store = Store::new(root.join("data"));
+    let template = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates/addon");
+    let id = store.install_addon(&template).unwrap().id;
+    let e = store.install_addon_by(&template, &id).unwrap_err();
+    assert!(e.to_string().contains("can't install itself"), "{e}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
 #[test]
 fn removing_an_addon_stops_its_helper_before_deleting_it() {
     let root = tmp("remove");

@@ -15,6 +15,7 @@ inline bool removal_after_draw(uint64_t now_ms, uint64_t last_draw_ms)
 constexpr unsigned STATE_PRESENT = 0, STATE_RENDER_TARGET = 0x4;
 constexpr unsigned BARRIER_FLAG_BEGIN_ONLY = 0x1;
 constexpr uint64_t PENDING_MAX_AGE_MS = 250;
+constexpr uint64_t PENDING_REUSE_MS = 40;
 
 inline bool presents_back_buffer(unsigned before, unsigned after, unsigned flags)
 {
@@ -26,6 +27,11 @@ inline unsigned state_after_draw(unsigned left_in) { return left_in; }
 inline bool pending_fresh(uint64_t now_ms, uint64_t built_ms)
 {
     return now_ms >= built_ms && now_ms - built_ms <= PENDING_MAX_AGE_MS;
+}
+
+inline bool pending_covers(bool waiting, uint64_t now_ms, uint64_t built_ms)
+{
+    return waiting && now_ms >= built_ms && now_ms - built_ms < PENDING_REUSE_MS;
 }
 
 inline bool target_fits(unsigned frame_w, unsigned frame_h, uint64_t res_w, unsigned res_h)

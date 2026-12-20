@@ -14,6 +14,11 @@
 [ai] team curves: the player's vehicle is not in the entrants system's vehicle table (a saved Grand Prix from before its addon moved the vehicle ids); the AI builds with the first team's curves
 [ai] team curves guard: not hooked: %s%s
 
+[log ai/ai_behaviour_cell_guard.cpp]
+[ai] behaviour cell: a car's AI object has no cell record for its behaviour test block; the block takes its zero path for it
+[ai] behaviour cell guard off: needs %s, which this build does not resolve
+[ai] behaviour cell guard off: %s is not followed by the expected je
+
 [log ai/ai_ers_guard.cpp]
 [ai] ers corner: car record +0x%llx has no corner marker between the next corner's start and end lines on this track's AI line; its ERS decision skips that corner's bonus
 [ai] ers corner guard off: needs %s and %s, which this build does not resolve
@@ -239,6 +244,13 @@
 [log engine/param_studio_slots_guard.cpp]
 [vfx] parameter studio: car id %u at table position %llu has no vehicle slot (the game keeps %u); its lights and flames are not queued%s
 
+[log engine/phys_list_guard.cpp]
+[physics] %s
+[physics] list guard: the hook failed: %s
+[physics] list guard off (SWOFTY_PHYS_LIST_GUARD=%s)
+[physics] list guard off: %s is not found on this build
+[physics] list guard armed: a contact with one body on both ends merges as a one-body contact, and a physics body list with a cycle is cut where it closes instead of hanging the step
+
 [log engine/phys_nonfinite_guard.cpp]
 %s
 %s
@@ -251,6 +263,12 @@
 [gfx] placed record counter: signature not found; high-water marks and guard off
 [gfx] placed record counter: hook failed: %s
 [gfx] placed record counter on (high-water marks per upload heap); guard %s
+
+[log engine/ui_walk_guard.cpp]
+[ui] walk guard: a UI tree's walk filled its stack of 256 entries, which ends the game; it stops walking that tree instead (stop %llu). A tree of more than 65536 slots does this: turn off the add-ons that add boards to the standings, such as TV Timing Tower or Project Halo
+[ui] walk guard off: needs %s, which this build does not resolve
+[ui] walk guard off: the walk's exit is not readable
+[ui] walk guard off: %s is not preceded by the walk's exit
 
 [log engine/watchdog_grace.cpp]
 [core] boot watchdog grace declined: the game's shutdown flag is set (rdi low byte 0x%02x), the frame tick was silent %u ms
@@ -366,6 +384,9 @@
 %s
 %s
 
+[log session/camera_target_key_guard.cpp]
+[camera] a camera event handler (%c) found a target table entry with no key, as happens right after a session ends; the entry is read as having no entity instead of faulting%s
+
 [log session/estimate_laptime_guard.cpp]
 [session] a virtual session lap estimate has no tyre object for vehicle %u, so it returns the lap time unchanged%s
 
@@ -379,6 +400,20 @@
 [tyres] qualifying tyre hooks off: this build resolves none of %s, %s, %s
 [tyres] qualifying tyre hooks: set usable %s, session tag check %s, set choice %s
 [tyres] %s%s
+
+[log session/compound_notice_guard.cpp]
+[hud] tyre notice: the viewed car's tyre list has no entry for its compound; the tyre and compound notice is skipped for it
+[hud] tyre notice guard off: needs %s, which this build does not resolve
+[hud] tyre notice guard off: %s is not followed by the builder's epilogue
+
+[log session/results_points_guard.cpp]
+[session] results points: the results table has no points record for this session (nothing was scored in it, as with a sprint set to no points); its rows show no points instead of faulting
+[session] results points guard off: needs %s, which this build does not resolve
+
+[log session/race_end_probe.cpp]
+[race-end] vehicle %u is given status %u (reason %u) from status %u, time %.3f s, progress %.2f, called from %s
+[race-end] the sort at the flag, %zu car(s) noted (status 3 = finished; finish flag = took the chequered flag; total = race time plus penalty when the sort counts it):
+[race-end]   vehicle %u status %u finish flag %u progress %.3f race time %.3f s penalty %.3f s total %.3f s (sort mode %u)
 
 [log session/race_retirement_guard.cpp]
 [race] retirement: car %u retired, but %s; its retirement message names no driver
@@ -422,9 +457,11 @@
 
 [log tracks/gp_weekend_track_guard.cpp]
 [gp] %s
+[gp] %s
 [gp] weekend track guard: %s is not found on this build
 [gp] weekend track guard: %s: the hook failed: %s
 %s
+[gp] weekend track guard armed at the tyre allocation's abort: a track with a record and no resource for the session ends the tyre preset instead of the game
 [gp] weekend track guard off: vt_Career_Weekend does not resolve on this build
 [gp] weekend track guard off: neither site is found on this build
 [gp] weekend track guard armed%s: a Grand Prix, Driver Career or My Team weekend whose track has no track data record races melbourne instead of %s

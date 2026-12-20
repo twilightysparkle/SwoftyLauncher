@@ -25,7 +25,8 @@ ROOTS = ["audio.audio_bundle_settings.audio_bundle_settings_N", "car_setup.prese
          "showroom.teams_history.team_history_N", "leaderboards.leaderboard_descriptor_N",
          "game_setup.session_standings.session_standing_preset_N", "game_setup.seasons.season_N",
          "game_setup.branding.game_setup_branding_N",
-         "track_data.track_layers.TrackLayer_N", "game_modes.ModeChampionship_N", "championships.Championship_N"]
+         "track_data.track_layers.TrackLayer_N", "game_modes.ModeChampionship_N", "championships.Championship_N",
+         "career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup_N"]
 CATALOG = HERE.parents[4] / "tools" / "gamedb" / "catalog" / "keys.tsv.gz"
 CATALOGUED = ["facilities.facilities.Facilities_N.team_developments.TeamDevelopment_N",
               "driver_market.driver_market.DataGroup_N.team_driver_rating_range_requirements."
@@ -40,7 +41,7 @@ CATALOGUED = ["facilities.facilities.Facilities_N.team_developments.TeamDevelopm
 
 # Rows whose tables sit in a field group (game_modes.ModeChampionship_N.championships.ChampionshipReference_N), which
 # the launcher's row_keys.txt.gz leaves out: linked as `+group.word` from the key catalogue.
-GROUPED = ["game_modes.ModeChampionship_N"]
+GROUPED = ["game_modes.ModeChampionship_N", "career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup_N"]
 
 
 def catalog_tables():

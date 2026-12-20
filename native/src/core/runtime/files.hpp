@@ -24,6 +24,8 @@ uint32_t write_refusal(const std::wstring &dir);
 std::string read_file(const std::wstring &path, size_t limit = size_t(512) << 20);
 bool write_file(const std::wstring &path, const std::string &data);
 bool file_size(const std::wstring &path, uint64_t *size);
+// The last write time of the file, as the FILETIME ticks (100 ns since 1601).
+bool file_mtime(const std::wstring &path, uint64_t *ticks);
 std::wstring wide(const std::string &s);
 std::string narrow(const std::wstring &w);
 std::wstring under_swofty(const std::string &rel);

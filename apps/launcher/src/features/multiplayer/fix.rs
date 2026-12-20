@@ -556,8 +556,32 @@ pub(crate) fn run(
     job.current()?;
     matching::write_room_profile(store, &host.addons, &host.options, own_profile)
         .map_err(|e| e.to_string())?;
+    let mut lines = replace_lines(&plan);
+    job.current()?;
+    lines.extend(seed_room_saves(store, own_profile, &game));
     let local = read_local(store, ROOM_PROFILE, dir)?;
-    Ok((local, replace_lines(&plan)))
+    Ok((local, lines))
+}
+
+/// Fills the room profile's saves store once from the player's own profile's, so a room starts with the
+/// controller and wheel setup the player plays with instead of the game copy's own save, which a profile on
+/// launcher saves never writes. A store with files is never touched.
+fn seed_room_saves(store: &Store, own_profile: &str, game: &swofty_core::install::Game) -> Option<String> {
+    use swofty_core::saves::launcher::{Seeded, seed_from_stores};
+    if own_profile == ROOM_PROFILE || !store.profile(own_profile).is_ok_and(|p| p.launcher_saves) {
+        return None;
+    }
+    let copy = swofty_core::install::Source::detect(&game.dir);
+    let now = swofty_core::catalog::now_secs();
+    match seed_from_stores(&store.root, ROOM_PROFILE, &[own_profile], copy, now) {
+        Ok((Some(from), Seeded::Copied { files, .. })) => Some(trf!(
+            "The room's saves start from {profile}'s ({files} files)",
+            profile = from,
+            files = files
+        )),
+        Ok(_) => None,
+        Err(e) => Some(trf!("The room's saves couldn't be filled: {error}", error = e)),
+    }
 }
 
 /// Where a career profile's saves come from the first time it is played: the store this player last played a

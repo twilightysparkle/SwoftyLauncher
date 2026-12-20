@@ -233,6 +233,8 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
                 input.hook_window(desc.OutputWindow);
         }
         before_fg.set_active(true);
+        if (before_fg.covers(now))
+            return;
         bool addons = !subs.empty() && !settings().killed("paint");
         if (addons || cover || menu || barred || osd) {
             hud::drawlist::Frame &frame = build_frame(addons ? subs : std::vector<hud::drawlist::Paintsub>(),

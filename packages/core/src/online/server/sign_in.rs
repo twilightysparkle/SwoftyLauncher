@@ -178,16 +178,28 @@ pub fn load(data_dir: &Path) -> Option<Session> {
     serde_json::from_str(&text).ok()
 }
 
-fn save(data_dir: &Path, session: &Session) -> std::io::Result<()> {
-    let path = session_path(data_dir);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(path, serde_json::to_vec_pretty(session).unwrap_or_default())
+// Serialize only the local check and write. A server reply may arrive after
+// sign-out or after a different account has signed in.
+static SESSION_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn save(data_dir: &Path, session: &Session) -> crate::Result<()> {
+    let _guard = SESSION_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    crate::write_json_shared(&session_path(data_dir), session)
 }
 
-fn forget(data_dir: &Path) {
-    let _ = std::fs::remove_file(session_path(data_dir));
+fn update_current(data_dir: &Path, session: &Session) {
+    let _guard = SESSION_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    if load(data_dir).is_some_and(|saved| saved.token == session.token) {
+        let _ = crate::write_json_shared(&session_path(data_dir), session);
+    }
+}
+
+/// Clear the matching local sign-in before scheduling the server logout.
+pub fn forget_local(data_dir: &Path, session: &Session) {
+    let _guard = SESSION_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    if load(data_dir).is_some_and(|saved| saved.token == session.token) {
+        let _ = std::fs::remove_file(session_path(data_dir));
+    }
 }
 
 fn query_pairs(request_line: &str) -> Vec<(String, String)> {
@@ -373,7 +385,7 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
     match response.status().as_u16() {
         200 => {}
         401 => {
-            forget(data_dir);
+            forget_local(data_dir, session);
             return Refreshed::Gone;
         }
         403 => {
@@ -386,7 +398,7 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
                 .and_then(|d| serde_json::from_value::<Ban>(d).ok());
             return match ban {
                 Some(ban) => {
-                    forget(data_dir);
+                    forget_local(data_dir, session);
                     Refreshed::Banned(ban)
                 }
                 None => Refreshed::Session(session.clone()),
@@ -433,7 +445,7 @@ fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
             _ => body.multiplayer_allowed_games,
         },
     };
-    let _ = save(data_dir, &fresh);
+    update_current(data_dir, &fresh);
     Refreshed::Session(fresh)
 }
 
@@ -646,13 +658,13 @@ fn set_avatar_at(
         avatar,
         ..session.clone()
     };
-    let _ = save(data_dir, &fresh);
+    update_current(data_dir, &fresh);
     Ok(fresh)
 }
 
 /// End the session on the server and locally.
 pub fn sign_out(data_dir: &Path, session: &Session) {
-    forget(data_dir);
+    forget_local(data_dir, session);
     end_on_server(session);
 }
 
@@ -833,6 +845,30 @@ mod tests {
     }
 
     #[test]
+    fn late_account_replies_cannot_restore_or_replace_a_sign_in() {
+        let dir = std::env::temp_dir().join(format!("swofty-late-account-{}", std::process::id()));
+        let old = email_session();
+        save(&dir, &old).unwrap();
+        forget_local(&dir, &old);
+        assert!(load(&dir).is_none());
+
+        refresh_at(&serve("200 OK", &me(false, None)), &dir, &old).unwrap();
+        set_avatar_at(&serve("200 OK", r#"{"avatar":null}"#), &dir, &old, None).unwrap();
+        assert!(load(&dir).is_none());
+
+        let new = Session {
+            token: "new".into(),
+            ..old.clone()
+        };
+        save(&dir, &new).unwrap();
+        refresh_at(&serve("200 OK", &me(false, None)), &dir, &old).unwrap();
+        assert_eq!(load(&dir).unwrap().token, new.token);
+        assert!(refresh_at(&serve("401 Unauthorized", ""), &dir, &old).is_none());
+        assert_eq!(load(&dir).unwrap().token, new.token);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn only_a_401_ends_the_session_and_an_unknown_role_keeps_the_last_answer() {
         let dir = std::env::temp_dir().join(format!("swofty-mpauth-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
@@ -968,6 +1004,7 @@ mod tests {
         let saved_before: Session =
             serde_json::from_str(r#"{"token":"t","name":"xsoul","allowed":true}"#).unwrap();
         assert_eq!(saved_before.allowed_in("f1_manager_24"), None);
+        save(&dir, &saved_before).unwrap();
 
         let with = |extra: &str| {
             format!(
@@ -1131,6 +1168,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("swofty-email-me-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         let session = email_session();
+        save(&dir, &session).unwrap();
 
         let link = "https://api.f1.swofty.net/v1/avatars/fedcba9876543210fedcba98.png";
         let body = format!(
@@ -1178,6 +1216,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("swofty-email-avatar-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         let session = email_session();
+        save(&dir, &session).unwrap();
 
         let link = "https://api.f1.swofty.net/v1/avatars/aaaaaaaaaaaaaaaaaaaaaaaa.png";
         let set = set_avatar_at(

@@ -3,6 +3,7 @@
 #include "core/career/resume_press_logic.hpp"
 
 #include <cstdio>
+#include <vector>
 
 namespace rl = career::resume_list;
 
@@ -209,8 +210,24 @@ static void zero_rows()
     expect(!rl::select(none, e, sel), "no listed slots selects nothing");
 }
 
+static void tile_wizard()
+{
+    std::vector<std::string> states = {"", "f1_career_2025", "f1_career_sw_progressive", "f1_career_sw_progressive"};
+    auto group_at = [&](size_t w) { return w < states.size() ? states[w] : std::string(); };
+    std::vector<size_t> words = {7, 0, 3, 2, 1};
+    expect(rl::wizard_word_with_group(words, "f1_career_sw_progressive", group_at) == 2,
+           "no running wizard state: the tile's state is the first word carrying the tile's group");
+    expect(rl::wizard_word_with_group(words, "f1_career_2026", group_at) == -1, "no word carries the group: no state");
+    expect(rl::wizard_word_with_group(words, "", group_at) == -1, "an empty group finds no state");
+    expect(rl::wizard_word_with_group(std::vector<size_t>{}, "f1_career_2025", group_at) == -1, "no words find no state");
+    std::string stale = group_at(3), row = "f1_career_2025";
+    expect(rl::group_needs_write(row, stale), "a stale Progressive group on the found state is rewritten to the row's group");
+    expect(!rl::group_needs_write(row, row), "the row's own group is left alone");
+}
+
 int main()
 {
+    tile_wizard();
     groups();
     cards();
     empty_screen();

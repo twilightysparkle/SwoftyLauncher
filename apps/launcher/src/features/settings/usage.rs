@@ -72,6 +72,68 @@ pub fn low_space_warning(room: data_usage::Room) -> Option<String> {
 }
 
 impl Shell {
+    pub(crate) fn confirm_clear_build_cache(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shell = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let shell = shell.clone();
+            alert.title(tr("Clear the build cache?"))
+                .description(tr("Your installed addons, profiles, saves and backups stay. The next Play will take longer while generated files are rebuilt."))
+                .ok_text(tr("Clear cache")).show_cancel(true)
+                .on_ok(move |_, window, cx| {
+                    shell.update(cx, |s, cx| s.clear_build_cache(window, cx)).ok();
+                    true
+                })
+        });
+    }
+
+    fn clear_build_cache(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.clearing
+            || self.game_busy()
+            || self.game.build.is_some()
+            || self.launching.restoring
+            || self.launching.play_pending.is_active()
+            || self.addons.conflicts.checking
+            || self.data_move_locked()
+            || self.download_pending() > 0
+            || self.standalone_tools_busy()
+        {
+            window.notify(Notification::error(tr("Close the game and wait for builds and other operations to finish before clearing the cache")), cx);
+            return;
+        }
+        self.settings.clearing = true;
+        let store = self.store.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let _helpers = store.helpers().pause();
+                    swofty_core::cache::cleanup::clear(&store.root)
+                })
+                .await;
+            this.update_in(cx, |s, window, cx| {
+                s.settings.clearing = false;
+                match result {
+                    Ok(bytes) => window.notify(
+                        Notification::success(trf!(
+                            "Cleared the build cache and freed {size}",
+                            size = size(bytes)
+                        )),
+                        cx,
+                    ),
+                    Err(e) => {
+                        crate::app::app_log::action("clear build cache").failed(&e);
+                        window.notify(Notification::error(e.to_string()), cx);
+                    }
+                }
+                super::Settings::measure(s, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// Shows the launcher in `code` from now on, and remembers it.
     pub(crate) fn set_language(&mut self, code: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         let mut config = self.store.config();

@@ -315,7 +315,7 @@ impl Prompted for Launching {
 
 impl Host<Launching> for Shell {
     fn split(&mut self) -> (&mut Launching, PlayNeeds<'_>) {
-        let locked = self.data_move_locked();
+        let locked = self.data_move_locked() || self.settings.clearing;
         let mode = self.launch_mode();
         (
             &mut self.launching,

@@ -13,6 +13,7 @@
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -56,7 +57,16 @@
 // session settings pattern matches once on Steam 1.0.141 (0x1407b7dd6) and 1.0.145 (0x1407b7e16) and on the EA 1.0.141
 // (0x1407b6ee6) and 1.0.145 (0x1407b6f26) dumps.
 //
-// SWOFTY_GP_WEEKEND_TRACK_GUARD=0 turns both off.
+// The same function aborts a third way: the track has a record, but the track data's layer lookup (0x142e63390 on Steam
+// 1.0.145) finds no resource for the session's filter, and it calls the abort the other two checks share. Reports 10157
+// and 10158 (2026-12-20, one room, F1 1990 Adelaide chosen in an f1-2026 room): the host aborted at the start of the race
+// (F1_25.exe+0xbcc860 on Steam 1.0.145, 0xbcb1d0 on EA 1.0.145; rax = 0 from the lookup, rdx = the record), and the
+// guest, which had taken the host's role when the host's connection timed out, ran the same launch step and aborted at
+// the same site. The guard acts only when the lookup returned 0 (rax 0, rdx = r12 = a record); the index, null-record
+// and shift-range aborts of the other checks go on as before. It ends the function at its epilogue (the bytes in front
+// of the abort call) instead, so the weekend keeps the tyre preset it had.
+//
+// SWOFTY_GP_WEEKEND_TRACK_GUARD=0 turns all three off.
 
 namespace {
 
@@ -81,6 +91,16 @@ const runtime::Sig S_SESSION_TRACK_READ{
     7,
     0};
 
+const runtime::Sig S_PRESET_ABORT{
+    "site_Game_TyreAllocationComponent_PresetChoice_Abort",
+    "48 81 C4 A8 00 00 00 5B 5D 5F 5E 41 5C 41 5D 41 5E 41 5F C3 31 C0 EB A2 E8 ?? ?? ?? ?? E8 ?? ?? "
+    "?? ?? E8 ?? ?? ?? ?? CC",
+    0xbcbdb0,
+    runtime::Sig::addr,
+    0,
+    29,
+    0};
+
 constexpr uintptr_t COMPONENT_CAREER = 0x278;
 constexpr uintptr_t CAREER_TRACK_DATA = 0xf58;
 constexpr uintptr_t TRACK_DATA_ITEMS_BEGIN = 0x28;
@@ -93,7 +113,9 @@ constexpr const char *NAME = "[gp] weekend track guard";
 constexpr const char *ENV = "SWOFTY_GP_WEEKEND_TRACK_GUARD";
 
 uintptr_t weekend_vtable = 0;
-safetyhook::MidHook h_track, h_session;
+safetyhook::MidHook h_track, h_session, h_abort;
+uintptr_t abort_exit = 0;
+std::atomic<uint64_t> aborts{0};
 guards::FirstKeys<std::pair<uintptr_t, int>, size_t(wt::LOG_CAP)> seen;
 
 bool item_vector(uintptr_t data, uintptr_t &begin, size_t &count)
@@ -162,13 +184,26 @@ void track_read(safetyhook::Context &c) { guard(c.r9, career_track_data(c.r14), 
 
 void session_track_read(safetyhook::Context &c) { guard(c.rdi, c.rdx, wt::Site::session_settings); }
 
-bool arm(const runtime::Sig &sig, safetyhook::MidHook &into, safetyhook::MidHookFn fn)
+void preset_abort(safetyhook::Context &c)
+{
+    if (c.rax != 0 || !c.r12 || c.rdx != c.r12 || !mem::object_like(uintptr_t(c.r12)))
+        return;
+    uint64_t n = ++aborts;
+    if (n <= uint64_t(wt::LOG_CAP) || n % 600 == 0)
+        swofty::log("[gp] %s", wt::abort_line(n).c_str());
+    c.rip = abort_exit;
+}
+
+bool arm(const runtime::Sig &sig, safetyhook::MidHook &into, safetyhook::MidHookFn fn, uintptr_t *exit_to = nullptr,
+         uintptr_t before = 0)
 {
     uintptr_t at = runtime::find(sig, "gp", "gp");
     if (!at) {
         swofty::log("[gp] weekend track guard: %s is not found on this build", sig.what);
         return false;
     }
+    if (exit_to)
+        *exit_to = at - before;
     runtime::loader::Installed r = runtime::loader::install(into, at, sig.what, fn);
     if (!r)
         swofty::log("[gp] weekend track guard: %s: the hook failed: %s", sig.what, r.error.c_str());
@@ -182,6 +217,9 @@ void setup()
         swofty::log("%s", guards::lines::off(NAME, ENV, v).c_str());
         return;
     }
+    if (arm(S_PRESET_ABORT, h_abort, preset_abort, &abort_exit, wt::ABORT_EXIT_BEFORE))
+        swofty::log("[gp] weekend track guard armed at the tyre allocation's abort: a track with a record and no resource "
+                    "for the session ends the tyre preset instead of the game");
     weekend_vtable = swofty::api ? swofty::api->resolve("vt_Career_Weekend") : 0;
     if (!weekend_vtable) {
         swofty::log("[gp] weekend track guard off: vt_Career_Weekend does not resolve on this build");

@@ -360,7 +360,7 @@ in `swofty.json`, and the launcher shows the list on the addon page as a permiss
 ```
 
 The capabilities are `game` (state and events, for any addon that lists one besides `track.slots`),
-`career.live`, `career.humans`, `career.flow`, `career.looks` (a season career's car look: class defaults of the car data and material assets, put back at unload), `race.read`, `race.control`, `race.puppet` and `track.slots`. An addon
+`career.live`, `career.humans`, `career.flow`, `career.looks` (a season career's car look: class defaults of the car data and material assets, and soft paths inside game objects such as the pit crew kits, put back at unload), `race.read`, `race.control`, `race.puppet` and `track.slots`. An addon
 reaches only the ones it lists; `career.live`, `career.humans`, `race.control` and `race.puppet` also need the session
 the launcher grants when it starts the game for a multiplayer room. Each one can be unavailable on a player's game
 (another game build, a site the core didn't find, no Swofty Std native at all), so read the status before relying on
@@ -441,6 +441,9 @@ std lib feature instead.
 | `std.game.data.get/getMany/children/watch/watchChildren` | The DataStore by path |
 | `std.game.hide(selector, { screen, mode })`, `std.game.cssText(css)` | A raw hide rule or stylesheet |
 | `std.game.elements()`, `std.game.registry()` | Which stock elements are replaced or hidden and by whom; a copy of the resolved registry |
+
+The game's DataStore becomes ready a little after the screen loads: until then a read returns its fallback and
+`children` an empty list, and the std lib subscribes again on a later read.
 
 ## Internals
 

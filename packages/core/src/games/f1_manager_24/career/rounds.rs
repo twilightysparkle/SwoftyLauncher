@@ -1,7 +1,10 @@
-//! Rounds added to a career's season. A round is a `Races` row: adding one never changes another, so every stock round
-//! keeps its id, its day and its results. A new round takes the next `RaceID` (the game's own tables key results,
-//! sponsor bonuses and the weekend save by that id, so nothing is renumbered), whatever its day; the game reads a
-//! season's order from `Day`. See `notes/rounds.md`.
+//! Rounds added to or taken off a career's season. The game turns a `RaceID` into a position in its season as
+//! `RaceID - (the RaceID of the season's first race by Day)`, so a season's ids must be contiguous and rise with
+//! `Day`: an id past the end gives an oversized index, one below the first race a negative one (a crash). A round
+//! added on a day before later rounds takes the id of the first of them and every race from that id up (the later
+//! rounds, and any later season, which are all unstarted) moves up by one, with every table that holds a `RaceID`;
+//! removing a round closes the gap the same way. Rounds that have started or been run never move. See
+//! `notes/rounds.md`.
 //!
 //! Also here: the migration of rounds that a track addon of the old kind (one that took a stock track's slot, Sochi 16
 //! or Paul Ricard 8, which the stock game never races) left in a career.
@@ -122,6 +125,17 @@ pub fn count(conn: &Connection) -> Result<i64> {
     .map_err(sql)
 }
 
+/// Why the current season can't take another round, or nothing: it has [`MAX_ROUNDS`].
+pub fn full(conn: &Connection) -> Result<Option<String>> {
+    let Now { season, .. } = now(conn)?;
+    let rounds = count(conn)?;
+    Ok((rounds >= MAX_ROUNDS).then(|| {
+        format!(
+            "the {season} calendar has {rounds} rounds, the most it takes: take one off or put the track in a round's place"
+        )
+    }))
+}
+
 /// Puts a round at `track` on `day` of the current season, with the weather of the game's template for the track,
 /// and gives its `RaceID`. The track needs a `Races_Tracks` row and a `Races_Templates` row (a custom track's slot
 /// has both once [`crate::games::f1_manager_24::tracks::prepare_save`] has run), and may already be on the calendar.
@@ -135,18 +149,18 @@ pub fn add_round(conn: &Connection, track: i64, day: i64) -> Result<RaceId> {
         .map_err(sql)?
         .ok_or_else(|| Error::Other(format!("there is no track {track}")))?;
     let name = names::spaced(&names::pretty(&name));
-    let rounds = count(conn)?;
-    if rounds >= MAX_ROUNDS {
-        return Err(Error::Other(format!(
-            "the {season} calendar has {rounds} rounds, the most it takes: take one off first"
-        )));
+    if let Some(why) = full(conn)? {
+        return Err(Error::Other(why));
     }
     if let Some(why) = clash(conn, day)? {
         return Err(Error::Other(why));
     }
+    let race = id_for(conn, season, day)?;
+    let race = clear_of_history(conn, season, day, race)?;
     let template = template_of(conn, track)?
         .ok_or_else(|| Error::Other(format!("the game has no race weekend for {name}")))?;
     let mut columns = vec![
+        "RaceID".to_owned(),
         "SeasonID".to_owned(),
         "Day".to_owned(),
         "TrackID".to_owned(),
@@ -154,6 +168,7 @@ pub fn add_round(conn: &Connection, track: i64, day: i64) -> Result<RaceId> {
         "WeekendType".to_owned(),
     ];
     let mut values = vec![
+        rusqlite::types::Value::Integer(race),
         rusqlite::types::Value::Integer(season),
         rusqlite::types::Value::Integer(day),
         rusqlite::types::Value::Integer(track),
@@ -165,16 +180,234 @@ pub fn add_round(conn: &Connection, track: i64, day: i64) -> Result<RaceId> {
         values.push(cell.sql());
     }
     let marks: Vec<String> = (1..=values.len()).map(|i| format!("?{i}")).collect();
-    conn.execute(
-        &format!(
-            "INSERT INTO Races ({}) VALUES ({})",
-            columns.join(", "),
-            marks.join(", ")
-        ),
-        rusqlite::params_from_iter(values),
+    shifting(conn, |conn| {
+        shift(conn, race, 1)?;
+        conn.execute(
+            &format!(
+                "INSERT INTO Races ({}) VALUES ({})",
+                columns.join(", "),
+                marks.join(", ")
+            ),
+            rusqlite::params_from_iter(values),
+        )
+        .map_err(sql)?;
+        sync_sequence(conn)?;
+        Ok(race)
+    })
+}
+
+/// The `RaceID` a round on `day` of `season` takes: the one after the last round of the season before that day, or the
+/// season's first id when it goes before them all.
+fn id_for(conn: &Connection, season: i64, day: i64) -> Result<RaceId> {
+    let before: Option<RaceId> = conn
+        .query_row(
+            "SELECT max(RaceID) FROM Races WHERE SeasonID = ?1 AND Day < ?2",
+            params![season, day],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    if let Some(before) = before {
+        return Ok(before + 1);
+    }
+    conn.query_row(
+        "SELECT min(RaceID) FROM Races WHERE SeasonID = ?1",
+        [season],
+        |r| r.get::<_, Option<RaceId>>(0),
     )
-    .map_err(sql)?;
-    Ok(conn.last_insert_rowid())
+    .map_err(sql)?
+    .ok_or_else(|| Error::Other(format!("{season} has no rounds")))
+}
+
+/// `race`, unless an earlier season's race sits at that id or above (a save whose history was numbered after its
+/// current season, which the game's own saves never are): the season's ids can't be made contiguous without moving
+/// history, so a round after all of the season's rounds takes the next id past everything, and any other is refused.
+fn clear_of_history(conn: &Connection, season: i64, day: i64, race: RaceId) -> Result<RaceId> {
+    let in_the_way: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM Races WHERE SeasonID < ?1 AND RaceID >= ?2)",
+            params![season, race],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    if !in_the_way {
+        return Ok(race);
+    }
+    let last: i64 = conn
+        .query_row("SELECT max(Day) FROM Races WHERE SeasonID = ?1", [season], |r| {
+            r.get(0)
+        })
+        .map_err(sql)?;
+    if day <= last {
+        return Err(Error::Other(format!(
+            "an earlier season's races have the ids after the {season} rounds, so a round before the last one can't take its place"
+        )));
+    }
+    conn.query_row("SELECT max(RaceID) + 1 FROM Races", [], |r| r.get(0))
+        .map_err(sql)
+}
+
+/// Past any id a calendar holds: the ids being moved wait here while their final ids clear.
+const PARKED: i64 = 1_000_000_000;
+
+/// The rows a race has that its weekend leaves behind, apart from the sponsor bonuses (made with the weekend but
+/// harmless to move with their race): any of them means the round has started.
+const MOVES_WITH: &str = "Sponsorship_RaceBonuses";
+
+/// Runs `body` in a savepoint with the foreign keys checked at its end, so a failure leaves the save as it was.
+fn shifting<T>(conn: &Connection, body: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+    conn.execute_batch("SAVEPOINT round_ids; PRAGMA defer_foreign_keys = ON")
+        .map_err(sql)?;
+    match body(conn) {
+        Ok(out) => {
+            conn.execute_batch("RELEASE round_ids").map_err(sql)?;
+            Ok(out)
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK TO round_ids; RELEASE round_ids");
+            Err(e)
+        }
+    }
+}
+
+/// Makes the table sequence of `Races` follow its highest id, as the game's own saves keep it.
+fn sync_sequence(conn: &Connection) -> Result<()> {
+    let sequence: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    if sequence {
+        conn.execute(
+            "UPDATE sqlite_sequence SET seq = (SELECT COALESCE(max(RaceID), 0) FROM Races) WHERE name = 'Races'",
+            [],
+        )
+        .map_err(sql)?;
+    }
+    Ok(())
+}
+
+/// Every column that holds a `RaceID` as `(quoted table, quoted column, follows by itself)`: the foreign keys to
+/// `Races`, every column named `RaceID`, and the editor's list of rounds it added. A key follows a change of the
+/// race's id by itself when it is `ON UPDATE CASCADE` and the connection enforces foreign keys.
+fn race_columns(conn: &Connection) -> Result<Vec<(String, String, bool)>> {
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'Races' AND name NOT LIKE 'sqlite_%'")
+        .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+        .map_err(sql)?;
+    let enforced: bool = conn
+        .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+        .map_err(sql)?;
+    let mut out: Vec<(String, String, bool)> = Vec::new();
+    for table in tables {
+        let keys: Vec<(String, bool)> = conn
+            .prepare(
+                "SELECT \"from\", upper(on_update) = 'CASCADE' FROM pragma_foreign_key_list(?1) \
+                 WHERE \"table\" = 'Races' COLLATE NOCASE",
+            )
+            .and_then(|mut s| s.query_map([&table], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+            .map_err(sql)?;
+        let named: Vec<String> = conn
+            .prepare("SELECT name FROM pragma_table_info(?1) WHERE lower(name) = 'raceid'")
+            .and_then(|mut s| s.query_map([&table], |r| r.get(0))?.collect())
+            .map_err(sql)?;
+        for (column, cascade) in keys {
+            out.push((table.clone(), column, cascade && enforced));
+        }
+        for column in named {
+            if !out
+                .iter()
+                .any(|(t, c, _)| *t == table && c.eq_ignore_ascii_case(&column))
+            {
+                out.push((table.clone(), column, false));
+            }
+        }
+    }
+    let mut out: Vec<(String, String, bool)> = out
+        .into_iter()
+        .map(|(t, c, f)| (quoted(&t), quoted(&c), f))
+        .collect();
+    if added_rounds(conn)? {
+        out.push(("temp.\"added_rounds\"".to_owned(), "\"RaceID\"".to_owned(), false));
+    }
+    Ok(out)
+}
+
+fn added_rounds(conn: &Connection) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_temp_master WHERE name = 'added_rounds')",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(sql)
+}
+
+fn quoted(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+/// Moves every race of the current season or a later one with id `from` or more by `by` places, with the rows of every table that holds its id. Only
+/// unstarted rounds move; a started one in the way refuses the whole move. The ids go to [`PARKED`] first so no id
+/// meets another on its way.
+fn shift(conn: &Connection, from: RaceId, by: i64) -> Result<()> {
+    let movers: Vec<RaceId> = conn
+        .prepare(
+            "SELECT RaceID FROM Races WHERE RaceID >= ?1 \
+             AND SeasonID >= (SELECT CurrentSeason FROM Player_State) ORDER BY RaceID",
+        )
+        .and_then(|mut s| s.query_map([from], |r| r.get(0))?.collect())
+        .map_err(sql)?;
+    if movers.is_empty() {
+        return Ok(());
+    }
+    for race in &movers {
+        let state: i64 = conn
+            .query_row("SELECT State FROM Races WHERE RaceID = ?1", [race], |r| r.get(0))
+            .map_err(sql)?;
+        let held = rows_for(conn, *race)?
+            .into_iter()
+            .find(|t| !t.eq_ignore_ascii_case(MOVES_WITH));
+        if state != 0 || held.is_some() {
+            return Err(Error::Other(format!(
+                "round {race} has started or been run, so the rounds before it can't be renumbered"
+            )));
+        }
+    }
+    let columns = race_columns(conn)?;
+    conn.execute_batch("DROP TABLE IF EXISTS temp.moving_rounds; CREATE TEMP TABLE moving_rounds (RaceID INTEGER PRIMARY KEY)")
+        .map_err(sql)?;
+    for race in &movers {
+        conn.execute("INSERT INTO temp.moving_rounds VALUES (?1)", [race])
+            .map_err(sql)?;
+    }
+    let moved = (|| -> Result<()> {
+        let steps = [
+            (PARKED, "SELECT RaceID FROM temp.moving_rounds"),
+            (by - PARKED, "SELECT RaceID + 1000000000 FROM temp.moving_rounds"),
+        ];
+        for (add, picked) in steps {
+            conn.execute(
+                &format!("UPDATE Races SET RaceID = RaceID + ?1 WHERE RaceID IN ({picked})"),
+                [add],
+            )
+            .map_err(sql)?;
+            for (table, column, cascade) in &columns {
+                if *cascade {
+                    continue;
+                }
+                conn.execute(
+                    &format!("UPDATE {table} SET {column} = {column} + ?1 WHERE {column} IN ({picked})"),
+                    [add],
+                )
+                .map_err(sql)?;
+            }
+        }
+        Ok(())
+    })();
+    conn.execute_batch("DROP TABLE temp.moving_rounds").map_err(sql)?;
+    moved?;
+    Ok(())
 }
 
 /// The tables with a row for the race `race`, by name: the results, the sponsor bonuses, the weekend save.
@@ -236,12 +469,26 @@ pub fn removable(conn: &Connection, race: RaceId) -> Result<()> {
     Ok(())
 }
 
-/// Takes the round `race` off the current season when [`removable`]. The other rounds keep their ids.
+/// Takes the round `race` off the current season when [`removable`], and closes the gap: every race of a higher id
+/// (the later rounds, and any later season) moves down by one, so the ids stay contiguous.
 pub fn remove_added_round(conn: &Connection, race: RaceId) -> Result<()> {
     removable(conn, race)?;
-    conn.execute("DELETE FROM Races WHERE RaceID = ?1", [race])
-        .map_err(sql)?;
-    Ok(())
+    shifting(conn, |conn| {
+        conn.execute("DELETE FROM Races WHERE RaceID = ?1", [race])
+            .map_err(sql)?;
+        close_gap(conn, race)
+    })
+}
+
+/// Closes the gap the removed round `race` left: every race of a higher id moves down by one. For a caller that
+/// deletes the `Races` row itself (the editor, which logs the delete).
+pub(super) fn close_gap(conn: &Connection, race: RaceId) -> Result<()> {
+    if added_rounds(conn)? {
+        conn.execute("DELETE FROM temp.added_rounds WHERE RaceID = ?1", [race])
+            .map_err(sql)?;
+    }
+    shift(conn, race + 1, -1)?;
+    sync_sequence(conn)
 }
 
 /// The first id past the game's own tracks that stock careers race: ids up to it have the game's own templates, which
@@ -583,38 +830,165 @@ mod tests {
         .unwrap()
     }
 
-    #[test]
-    fn a_round_goes_on_a_free_sunday_with_the_next_id_and_leaves_the_others_alone() {
-        let c = sample();
-        let before: Vec<(i64, i64, i64)> = c
-            .prepare("SELECT RaceID, Day, TrackID FROM Races ORDER BY RaceID")
+    fn calendar(c: &Connection, season: i64) -> Vec<(i64, i64)> {
+        c.prepare("SELECT RaceID, Day FROM Races WHERE SeasonID = ?1 ORDER BY RaceID")
             .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .query_map([season], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap()
             .collect::<std::result::Result<_, _>>()
+            .unwrap()
+    }
+
+    fn in_order(c: &Connection, season: i64) {
+        let rows = calendar(c, season);
+        for (i, (id, _)) in rows.iter().enumerate() {
+            assert_eq!(*id, rows[0].0 + i as i64, "contiguous: {rows:?}");
+        }
+        assert!(
+            rows.windows(2).all(|w| w[0].1 < w[1].1),
+            "rising with the day: {rows:?}"
+        );
+    }
+
+    fn id_of(c: &Connection, day: i64) -> i64 {
+        c.query_row("SELECT RaceID FROM Races WHERE Day = ?1", [day], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_round_added_mid_season_takes_its_place_and_the_later_rounds_move_up() {
+        let c = sample();
+        c.execute("INSERT INTO Sponsorship_RaceBonuses VALUES (7, 3)", [])
             .unwrap();
-        let day = 45717 + 7;
+        let started = calendar(&c, 2025)[0];
+        let day = 45717 + 21;
         let id = add_round(&c, 14, day).unwrap();
-        assert_eq!(id, 5);
-        assert_eq!(at(&c, day), Some((5, 14)));
+        assert_eq!(id, 3);
+        assert_eq!(at(&c, day), Some((3, 14)));
+        in_order(&c, 2025);
+        assert_eq!(calendar(&c, 2025).len(), 5);
+        assert_eq!(calendar(&c, 2025)[0], started);
+        assert_eq!(id_of(&c, 45717 + 14), 2);
+        assert_eq!(id_of(&c, 45717 + 28), 4);
+        let bonus: i64 = c
+            .query_row(
+                "SELECT RaceID FROM Sponsorship_RaceBonuses WHERE DriverID = 7",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(bonus, 4, "the rows of a moved round follow it");
+        let results: i64 = c
+            .query_row("SELECT RaceID FROM Races_Results", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(results, 1);
+        let sequence: i64 = c
+            .query_row("SELECT seq FROM sqlite_sequence WHERE name = 'Races'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(sequence, 5);
         let weekend: i64 = c
-            .query_row("SELECT WeekendType FROM Races WHERE RaceID = 5", [], |r| r.get(0))
+            .query_row("SELECT WeekendType FROM Races WHERE RaceID = 3", [], |r| r.get(0))
             .unwrap();
         assert_eq!(weekend, 1);
         let sky: i64 = c
-            .query_row("SELECT WeatherStateRace FROM Races WHERE RaceID = 5", [], |r| {
+            .query_row("SELECT WeatherStateRace FROM Races WHERE RaceID = 3", [], |r| {
                 r.get(0)
             })
             .unwrap();
         assert_eq!(sky, 8);
-        let after: Vec<(i64, i64, i64)> = c
-            .prepare("SELECT RaceID, Day, TrackID FROM Races WHERE RaceID < 5 ORDER BY RaceID")
-            .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-            .unwrap()
-            .collect::<std::result::Result<_, _>>()
+        let broken: i64 = c
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(before, after);
+        assert_eq!(broken, 0);
+    }
+
+    #[test]
+    fn the_editors_list_of_added_rounds_follows_the_ids() {
+        let c = sample();
+        c.execute_batch(
+            "PRAGMA foreign_keys = OFF; CREATE TEMP TABLE added_rounds (RaceID INTEGER PRIMARY KEY)",
+        )
+        .unwrap();
+        let first = add_round(&c, 14, 45717 + 35).unwrap();
+        c.execute("INSERT INTO temp.added_rounds VALUES (?1)", [first])
+            .unwrap();
+        add_round(&c, 14, 45717 + 21).unwrap();
+        let listed: i64 = c
+            .query_row("SELECT RaceID FROM temp.added_rounds", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(listed, id_of(&c, 45717 + 35));
+        in_order(&c, 2025);
+        remove_added_round(&c, id_of(&c, 45717 + 21)).unwrap();
+        let listed: i64 = c
+            .query_row("SELECT RaceID FROM temp.added_rounds", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(listed, id_of(&c, 45717 + 35));
+        in_order(&c, 2025);
+    }
+
+    #[test]
+    fn a_round_added_at_the_end_takes_the_next_id() {
+        let c = sample();
+        let id = add_round(&c, 14, 45717 + 63).unwrap();
+        assert_eq!(id, 5);
+        in_order(&c, 2025);
+    }
+
+    #[test]
+    fn a_round_before_the_first_one_takes_the_first_id() {
+        let c = sample();
+        c.execute("UPDATE Races SET State = 0 WHERE RaceID = 1", [])
+            .unwrap();
+        c.execute("DELETE FROM Races_Results", []).unwrap();
+        let id = add_round(&c, 14, 45717 - 7).unwrap();
+        assert_eq!(id, 1);
+        assert_eq!(id_of(&c, 45717), 2);
+        in_order(&c, 2025);
+    }
+
+    #[test]
+    fn the_next_season_moves_up_with_the_current_one() {
+        let c = sample();
+        for (i, day) in [46100, 46114].iter().enumerate() {
+            c.execute(
+                "INSERT INTO Races VALUES (?1, 2026, ?2, 2, 0, 0, 20, 1, 0, 20, 1, 0, 20, 1, 0)",
+                params![5 + i as i64, day],
+            )
+            .unwrap();
+        }
+        c.execute("INSERT INTO Sponsorship_RaceBonuses VALUES (9, 5)", [])
+            .unwrap();
+        add_round(&c, 14, 45717 + 21).unwrap();
+        in_order(&c, 2025);
+        assert_eq!(calendar(&c, 2026), vec![(6, 46100), (7, 46114)]);
+        let bonus: i64 = c
+            .query_row(
+                "SELECT RaceID FROM Sponsorship_RaceBonuses WHERE DriverID = 9",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(bonus, 6);
+    }
+
+    #[test]
+    fn a_later_round_that_has_started_refuses_the_renumbering() {
+        let c = sample();
+        c.execute("INSERT INTO Races_Results VALUES (2025, 3, 1)", [])
+            .unwrap();
+        let before = calendar(&c, 2025);
+        let why = add_round(&c, 14, 45717 + 7).unwrap_err().to_string();
+        assert!(why.contains("round 2") || why.contains("round 3"), "{why}");
+        assert!(why.contains("started or been run"), "{why}");
+        assert_eq!(calendar(&c, 2025), before);
+        c.execute("DELETE FROM Races_Results WHERE RaceID = 3", [])
+            .unwrap();
+        c.execute("UPDATE Races SET State = 1 WHERE RaceID = 4", [])
+            .unwrap();
+        assert!(add_round(&c, 14, 45717 + 7).is_err());
+        assert_eq!(calendar(&c, 2025), before);
     }
 
     #[test]
@@ -622,7 +996,8 @@ mod tests {
         let c = sample();
         let id = add_round(&c, 14, 45717 + 7).unwrap();
         let again = add_round(&c, 14, 45717 + 63).unwrap();
-        assert_eq!((id, again), (5, 6));
+        assert_eq!((id, again), (2, 6));
+        in_order(&c, 2025);
     }
 
     #[test]
@@ -686,6 +1061,33 @@ mod tests {
     }
 
     #[test]
+    fn a_round_taken_off_mid_season_closes_the_gap() {
+        let c = sample();
+        c.execute("INSERT INTO Sponsorship_RaceBonuses VALUES (7, 4)", [])
+            .unwrap();
+        c.execute(
+            "INSERT INTO Races VALUES (5, 2026, 46100, 2, 0, 0, 20, 1, 0, 20, 1, 0, 20, 1, 0)",
+            [],
+        )
+        .unwrap();
+        remove_added_round(&c, 2).unwrap();
+        assert_eq!(
+            calendar(&c, 2025).iter().map(|r| r.0).collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        in_order(&c, 2025);
+        assert_eq!(calendar(&c, 2026), vec![(4, 46100)]);
+        let bonus: i64 = c
+            .query_row(
+                "SELECT RaceID FROM Sponsorship_RaceBonuses WHERE DriverID = 7",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(bonus, 3);
+    }
+
+    #[test]
     fn a_round_that_hasnt_run_comes_off_and_one_with_rows_doesnt() {
         let c = sample();
         let id = add_round(&c, 14, 45717 + 7).unwrap();
@@ -700,6 +1102,8 @@ mod tests {
         c.execute("DELETE FROM Sponsorship_RaceBonuses", []).unwrap();
         remove_added_round(&c, id).unwrap();
         assert_eq!(count(&c).unwrap(), 4);
+        in_order(&c, 2025);
+        assert_eq!(id_of(&c, 45717 + 14), 2);
         assert!(
             remove_added_round(&c, 1)
                 .unwrap_err()
@@ -707,7 +1111,11 @@ mod tests {
                 .contains("started or been run")
         );
         let next = add_round(&c, 14, 45717 + 7).unwrap();
-        assert_eq!(next, 6, "the id of a removed round is never given again");
+        assert_eq!(
+            next, 2,
+            "the gap a removed round left is closed, so the next one takes the place again"
+        );
+        in_order(&c, 2025);
     }
 
     fn with_slot_rounds(c: &Connection) {

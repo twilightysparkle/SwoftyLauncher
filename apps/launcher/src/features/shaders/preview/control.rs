@@ -24,8 +24,9 @@ pub(super) fn show(slot: &mut Option<Arc<RenderImage>>, next: Option<Arc<RenderI
 }
 
 pub(super) fn clock(frame: usize, fps: f32) -> String {
-    let secs = frame as f32 / fps.max(1.);
-    format!("{}:{:04.1}", (secs / 60.) as u32, secs % 60.)
+    // Round once before splitting minutes so 59.98 seconds carries into 1:00.0.
+    let tenths = (frame as f64 * 10. / f64::from(fps.max(1.))).round() as u64;
+    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
 }
 
 impl ShadersView {
@@ -458,5 +459,20 @@ impl ShadersView {
             self.preview.split = ((f32::from(x) - f32::from(b.origin.x)) / width).clamp(0.02, 0.98);
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clock;
+
+    #[test]
+    fn preview_clock_carries_rounded_seconds_into_minutes() {
+        assert_eq!(clock(0, 0.), "0:00.0");
+        assert_eq!(clock(3596, 60.), "0:59.9");
+        assert_eq!(clock(3599, 60.), "1:00.0");
+        assert_eq!(clock(3600, 60.), "1:00.0");
+        assert_eq!(clock(2999, 25.), "2:00.0");
+        assert_eq!(clock(1800, 29.97), "1:00.1");
     }
 }

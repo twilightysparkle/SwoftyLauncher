@@ -2785,14 +2785,43 @@ mod career_sets {
         );
         assert_eq!(kind_blocked(CareerKind::F12026, &lacking), None);
 
-        let dir = std::env::temp_dir().join(format!("swofty-owns-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("swofty-owns-{}", std::process::id()));
+        let (data, dir) = (root.join("data"), root.join("game"));
         std::fs::create_dir_all(dir.join("swofty")).unwrap();
-        assert_eq!(Owns::read(&dir), Owns::Unknown);
-        std::fs::write(dir.join("swofty/entitlements.json"), r#"{"f1_2026": false}"#).unwrap();
-        assert_eq!(Owns::read(&dir), Owns::No);
-        std::fs::write(dir.join("swofty/entitlements.json"), r#"{"f1_2026": true}"#).unwrap();
-        assert_eq!(Owns::read(&dir), Owns::Yes);
-        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&data).unwrap();
+        let game_file = dir.join("swofty/entitlements.json");
+        let data_file = data.join("entitlements.json");
+        let say = |file: &std::path::Path, text: &str, secs_ago: u64| {
+            std::fs::write(file, text).unwrap();
+            let at = std::time::SystemTime::now() - std::time::Duration::from_secs(secs_ago);
+            std::fs::File::options()
+                .write(true)
+                .open(file)
+                .unwrap()
+                .set_times(std::fs::FileTimes::new().set_modified(at))
+                .unwrap();
+        };
+        assert_eq!(Owns::read(&data, &dir), Owns::Unknown);
+        say(&game_file, r#"{"f1_2026": false}"#, 10);
+        assert_eq!(Owns::read(&data, &dir), Owns::No);
+        say(&game_file, r#"{"f1_2026": true}"#, 10);
+        assert_eq!(Owns::read(&data, &dir), Owns::Yes);
+        std::fs::remove_file(&game_file).unwrap();
+        say(&data_file, r#"{"f1_2026": true}"#, 10);
+        assert_eq!(
+            Owns::read(&data, &dir),
+            Owns::Yes,
+            "a game folder the game can't write has only the data copy"
+        );
+        say(&game_file, r#"{"f1_2026": false}"#, 100);
+        assert_eq!(
+            Owns::read(&data, &dir),
+            Owns::Yes,
+            "a stale game folder file never hides a newer data one"
+        );
+        say(&game_file, r#"{"f1_2026": false}"#, 1);
+        assert_eq!(Owns::read(&data, &dir), Owns::No, "a newer game folder file wins");
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

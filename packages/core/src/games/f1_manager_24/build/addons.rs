@@ -9,6 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::super::addons::{Store, startup_intro};
 use super::records::{CAREER_LOOKS, Dropped};
 use crate::Result;
 
@@ -84,15 +85,22 @@ pub struct OnAddon {
     pub paks: Vec<PakSet>,
     /// The career type id of the newest save, set at Play when a set is scoped to a career ([`CAREER`]).
     pub career_look: Option<String>,
+    /// The newest career is one made with Create a Team, set at Play with `career_look`.
+    pub custom_team: bool,
 }
 
 /// The `when` key of a set that is mounted for the look of one career type, not for an option.
 pub const CAREER: &str = "career";
 
+/// The `when` key of a set that is mounted only for a career made with Create a Team (`on`) or never for one (`off`).
+pub const CUSTOM_TEAM: &str = "custom_team";
+
 impl OnAddon {
     /// Some set of this addon is mounted only for one career type's look.
     pub fn career_scoped(&self) -> bool {
-        self.paks.iter().any(|p| p.when.contains_key(CAREER))
+        self.paks
+            .iter()
+            .any(|p| p.when.contains_key(CAREER) || p.when.contains_key(CUSTOM_TEAM))
     }
 
     /// The sets scoped to a career type that this addon mounts, and those it leaves out.
@@ -138,6 +146,7 @@ impl OnAddon {
                     .filter(|p| {
                         p.when.iter().all(|(id, want)| match id.as_str() {
                             CAREER => self.looks_like(want),
+                            CUSTOM_TEAM => (want == "on") == self.custom_team,
                             _ => self.option(id).as_deref() == Some(want),
                         })
                     })
@@ -159,6 +168,10 @@ impl OnAddon {
 
 /// Where a build finds the addons on.
 pub trait Source {
+    fn startup_intro(&self) -> bool {
+        true
+    }
+
     /// The addons on, installed and whole, in load order; and each one left out.
     fn on(&self) -> (Vec<OnAddon>, Vec<Dropped>);
 
@@ -175,6 +188,11 @@ pub trait Source {
     /// Why [`Source::career_look`] says what it does, for the log.
     fn career_why(&self) -> Option<String> {
         None
+    }
+
+    /// Whether the newest career save was made with Create a Team.
+    fn career_custom_team(&self) -> bool {
+        false
     }
 
     /// Runtime records the launcher adds itself: the DB Editor's texts for careers' mail.
@@ -233,6 +251,10 @@ impl<'a> Bridged<'a> {
 }
 
 impl Source for Bridged<'_> {
+    fn startup_intro(&self) -> bool {
+        self.source.startup_intro()
+    }
+
     fn on(&self) -> (Vec<OnAddon>, Vec<Dropped>) {
         let (mut on, dropped) = self.source.on();
         let mut held = Vec::new();
@@ -262,6 +284,10 @@ impl Source for Bridged<'_> {
 
     fn career_why(&self) -> Option<String> {
         self.source.career_why()
+    }
+
+    fn career_custom_team(&self) -> bool {
+        self.source.career_custom_team()
     }
 
     fn bridge(&self) -> Option<String> {
@@ -407,6 +433,7 @@ impl Folder {
             native: m.native,
             paks: m.paks,
             career_look: None,
+            custom_team: false,
         })
     }
 
@@ -426,6 +453,10 @@ impl Folder {
 }
 
 impl Source for Folder {
+    fn startup_intro(&self) -> bool {
+        startup_intro(&Store::at(self.dir.clone()))
+    }
+
     fn on(&self) -> (Vec<OnAddon>, Vec<Dropped>) {
         let mut on = Vec::new();
         let mut left = Vec::new();
@@ -466,6 +497,10 @@ impl Source for Folder {
 
     fn career_why(&self) -> Option<String> {
         self.look().map(|l| l.why)
+    }
+
+    fn career_custom_team(&self) -> bool {
+        self.look().is_some_and(|l| l.custom_team)
     }
 
     fn strings(&self) -> Vec<super::records::Record> {

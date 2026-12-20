@@ -69,6 +69,8 @@ export default {
             { text: "db", link: "/f1-manager-2024/registries/db", icon: "file" },
             { text: "career", link: "/f1-manager-2024/registries/career", icon: "file" },
             { text: "car.look", link: "/f1-manager-2024/registries/car-look", icon: "file" },
+            { text: "car.data", link: "/f1-manager-2024/registries/car-data", icon: "file" },
+            { text: "car.wheels", link: "/f1-manager-2024/registries/car-wheels", icon: "file" },
             { text: "movie", link: "/f1-manager-2024/registries/movie", icon: "file" },
             { text: "string", link: "/f1-manager-2024/registries/string", icon: "file" },
             { text: "image", link: "/f1-manager-2024/registries/image", icon: "file" },

@@ -285,7 +285,7 @@ static void unavailable_without_core()
           round.ai_grip_scale == 0.87f && round.when.size() == 2 && !round.fuel_modes);
     CHECK(std::string(cars::profiles.name()) == "car.profile" && !cars::profiles.schema().empty());
     CHECK(std::string(cars::setup_layouts.name()) == "setup.layout" &&
-          cars::setup_layouts.schema().find("\"x-version\":\"1.1\"") != std::string::npos &&
+          cars::setup_layouts.schema().find("\"x-version\":\"1.2\"") != std::string::npos &&
           cars::setup_layouts.schema().find("\"sections\"") != std::string::npos);
     cars::SetupLayout layout_round;
     cars::SetupLayoutRow lean_row;

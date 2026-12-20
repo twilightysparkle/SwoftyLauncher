@@ -269,7 +269,10 @@ impl<'a> ProfileOrder<'a> {
             .collect();
         let ids: Vec<String> = slots.iter().map(|&i| current[i].clone()).collect();
         let before = requirements(&ids, installed, learned, pinned);
-        let permutation = topological(&ids, &before, pinned)?;
+        let permutation = match pack_blocks(&ids, &before, pinned, place)? {
+            Some(blocks) => blocks,
+            None => topological(&ids, &before, pinned)?,
+        };
         let mut candidate = current.clone();
         for (slot, &o) in slots.iter().zip(&permutation) {
             candidate[*slot] = ids[o].clone();
@@ -524,6 +527,61 @@ fn requirements(
         }
     }
     before
+}
+
+fn pack_blocks(
+    ids: &[String],
+    before: &[BTreeSet<usize>],
+    pinned: &dyn Fn(&str) -> bool,
+    place: &dyn Fn(&str) -> Option<Key>,
+) -> std::result::Result<Option<Vec<usize>>, FixError> {
+    let mut units: Vec<Vec<usize>> = Vec::new();
+    let mut by_pack: BTreeMap<Key, usize> = BTreeMap::new();
+    let mut unit_of = vec![0; ids.len()];
+    for (i, id) in ids.iter().enumerate() {
+        let unit = match place(id).filter(Key::is_pack) {
+            Some(k) => *by_pack.entry(k).or_insert_with(|| {
+                units.push(Vec::new());
+                units.len() - 1
+            }),
+            None => {
+                units.push(Vec::new());
+                units.len() - 1
+            }
+        };
+        units[unit].push(i);
+        unit_of[i] = unit;
+    }
+    if by_pack.is_empty() {
+        return Ok(None);
+    }
+    let mut across: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); units.len()];
+    for (i, deps) in before.iter().enumerate() {
+        across[unit_of[i]].extend(deps.iter().map(|&d| unit_of[d]).filter(|&u| u != unit_of[i]));
+    }
+    let labels: Vec<String> = units.iter().map(|m| ids[m[0]].clone()).collect();
+    let held: BTreeSet<&str> = units
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.len() == 1 && pinned(&ids[m[0]]))
+        .map(|(u, _)| labels[u].as_str())
+        .collect();
+    match topological(&labels, &across, &|id| held.contains(id)) {
+        Ok(order) => Ok(Some(order.into_iter().flat_map(|u| units[u].clone()).collect())),
+        Err(FixError::Cycle(stuck)) => {
+            let stuck: BTreeSet<usize> = (0..units.len()).filter(|&u| stuck.contains(&labels[u])).collect();
+            let members = (0..ids.len())
+                .filter(|&i| {
+                    stuck.contains(&unit_of[i])
+                        && before[i]
+                            .iter()
+                            .any(|&d| stuck.contains(&unit_of[d]) && unit_of[d] != unit_of[i])
+                })
+                .map(|i| ids[i].clone())
+                .collect();
+            Err(FixError::Cycle(members))
+        }
+    }
 }
 
 fn topological(
@@ -896,6 +954,119 @@ mod tests {
         apply(&mut p, &plan);
         assert_eq!(ids(&p), [CORE_ID, "r.a", "x.loose", "e.a", "e.last"]);
         assert!(ProfileOrder::new(&p, &all, &is_pinned).problems().is_empty());
+    }
+
+    fn pack_place(id: &str) -> Option<Key> {
+        match id.split('.').next() {
+            Some("s") => Some(Key::Pack("seasons".into())),
+            Some("u") => Some(Key::Pack("utility".into())),
+            Some("a") => Some(Key::Pack("realistic".into())),
+            _ => None,
+        }
+    }
+
+    fn pack_world() -> BTreeMap<String, AddonManifest> {
+        BTreeMap::from([
+            m(CORE_ID, ""),
+            m("s.2008", ""),
+            m("s.2008-real", r#","requires":[{"id":"s.2008"}]"#),
+            m("s.progressive", r#","requires":[{"id":"u.my-team-existing"}]"#),
+            m("u.career-editor", ""),
+            m("u.my-team-existing", ""),
+            m("u.driver-manager", ""),
+            m("a.barriers", ""),
+            m("x.loose", ""),
+            m("x.needs-pack", r#","requires":[{"id":"s.progressive"}]"#),
+            m("x.dep", ""),
+            m("s.needs-loose", r#","requires":[{"id":"x.dep"}]"#),
+            m("u.needs-season", r#","requires":[{"id":"s.2008"}]"#),
+        ])
+    }
+
+    fn fixed(all: &BTreeMap<String, AddonManifest>, on: &[&str]) -> (FixState, Vec<String>) {
+        let mut p = profile(on);
+        let d = ProfileOrder::new(&p, all, &is_pinned).diagnose(None, &[], &|_| false, &pack_place);
+        if let FixState::Ready(plan, _) = &d.fix {
+            apply(&mut p, plan);
+            let left: Vec<_> = ProfileOrder::new(&p, all, &is_pinned)
+                .problems()
+                .into_iter()
+                .filter(|x| x.kind == Kind::Below)
+                .collect();
+            assert!(left.is_empty(), "{left:?}");
+        }
+        (d.fix, ids(&p).into_iter().map(str::to_owned).collect())
+    }
+
+    #[test]
+    fn fix_moves_a_whole_pack_above_the_pack_that_needs_it() {
+        let all = pack_world();
+        let on = [
+            "s.2008",
+            "s.2008-real",
+            "s.progressive",
+            "u.career-editor",
+            "u.my-team-existing",
+            "u.driver-manager",
+            "a.barriers",
+        ];
+        let (fix, order) = fixed(&all, &on);
+        let FixState::Ready(plan, 1) = fix else {
+            panic!("{fix:?}");
+        };
+        assert!(plan.ejected.is_empty());
+        assert_eq!(
+            order[1..],
+            [
+                "u.career-editor",
+                "u.my-team-existing",
+                "u.driver-manager",
+                "s.2008",
+                "s.2008-real",
+                "s.progressive",
+                "a.barriers",
+            ]
+        );
+    }
+
+    #[test]
+    fn fix_moves_a_pack_below_a_loose_addon_it_needs() {
+        let all = pack_world();
+        let (fix, order) = fixed(&all, &["s.2008", "s.needs-loose", "x.loose", "x.dep"]);
+        assert!(matches!(fix, FixState::Ready(..)), "{fix:?}");
+        assert_eq!(order[1..], ["x.loose", "x.dep", "s.2008", "s.needs-loose"]);
+    }
+
+    #[test]
+    fn fix_moves_a_loose_addon_below_the_pack_it_needs() {
+        let all = pack_world();
+        let (fix, order) = fixed(
+            &all,
+            &[
+                "x.needs-pack",
+                "s.2008",
+                "u.career-editor",
+                "u.my-team-existing",
+                "s.progressive",
+            ],
+        );
+        assert!(matches!(fix, FixState::Ready(..)), "{fix:?}");
+        let at = |id: &str| order.iter().position(|x| x == id).unwrap();
+        assert!(at("u.my-team-existing") < at("s.progressive"));
+        assert!(at("s.progressive") < at("x.needs-pack"));
+        assert_eq!(at("s.2008") + 1, at("s.progressive"));
+    }
+
+    #[test]
+    fn fix_names_a_cycle_between_packs() {
+        let all = pack_world();
+        let on = ["s.2008", "s.progressive", "u.my-team-existing", "u.needs-season"];
+        let (fix, order) = fixed(&all, &on);
+        let FixState::Blocked(e) = fix else {
+            panic!("{fix:?}");
+        };
+        assert_eq!(e.members(), ["s.progressive", "u.needs-season"]);
+        assert_eq!(order[1..], on);
     }
 
     #[test]

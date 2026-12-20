@@ -31,3 +31,17 @@ A career remembers its type. **Load Career** and **Continue** open it with its s
 To make a season, see the [`career` registry](/f1-manager-2024/registries/career), [`colour`](/f1-manager-2024/registries/colour) and [`car.look`](/f1-manager-2024/registries/car-look).
 
 <!-- TODO(docs): from games/f1_manager_24/core/lib/picker.js and the Library/DB Editor career type strings (8276a419d). The published SWOFTY 2020 to 2023 season addons are not named: they are not in the Addon Browser yet. Add them with their listings once they are. -->
+
+## Create a Team
+
+A `career` record with `"custom_team": true` is also offered when the player starts a Create a Team career: the picker also opens from Create a Team, and the season then goes to every team except the one the player makes.
+
+The launcher takes a career for a Create a Team career when its player is on team 32 with the custom team switch on. The player's team keeps its team 32 rows, its livery and logo, its staff contracts, its headquarters, its car loadout and its board, and the season is applied to the other teams. The custom team is the eleventh team on the grid.
+
+The 2026 season gives team 32 to Cadillac. A Create a Team career has no Cadillac: the season's rows for team 32 are dropped, and the two Cadillac drivers are left free to sign. Moving Cadillac to another id was not chosen, because the game keys the custom team, its car and its create-a-team screens on 32, and a season that moved Cadillac would break every other career of that season.
+
+A driver the season puts on another team who is under contract with the custom team stays with the custom team, and the seat they leave goes to the best free driver of the last season's standings. The launcher says so in the shift's notes.
+
+The custom team's car is the stock My Team car. A set of paks that replaces the My Team car with a season's own team car (the 2026 Cadillac) lists `"custom_team": "off"` beside its `career` in `paks`, and the same set is then left out of a Create a Team career. A set that is for a Create a Team career only lists `"custom_team": "on"`. The key takes only `on` or `off`.
+
+The season's own line-up takes every race seat on the ten teams. A driver the Create a Team screens moved into a seat the season gives to another driver becomes a free agent.

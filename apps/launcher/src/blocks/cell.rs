@@ -107,7 +107,7 @@ impl Shell {
             self.blocks
                 .image_data
                 .borrow_mut()
-                .get(&data.png)
+                .get_for_table(&data.png, p.background.l > 0.5)
                 .map(|image| (data, image))
         });
         if let Some((data, image)) = memory_image {

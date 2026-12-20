@@ -54,7 +54,7 @@ ffmpeg -i in.mov -c:v libvpx-vp9 -pix_fmt yuv420p -crf 4 -b:v 0 -row-mt 1 -c:a l
 
 ## The Swofty startup intro
 
-Swofty Std plays a 6 second Swofty logo intro as the `startup` movie every time the game starts. It has no setting, like F1 25's. An addon's `startup` record takes its place, without a conflict. **Play** places Swofty Std's pak for the intro with every addon off too.
+By default, Swofty Core replaces the title sequence with a six-second Swofty logo intro. To restore the game's title sequence, open **Library → Addons → Swofty Core** and turn off **Swofty startup intro**. An addon's `startup` record takes priority with either setting.
 
 The video and its generator are vmknolle's work. The generator writes the F1 Manager 2024 files with `--format f1m f1m-webm`:
 
@@ -85,4 +85,4 @@ yourname.my-intro: registry/movies.json: movie startup is left out: movies/intro
 yourname.my-intro: registry/movies.json: movie startup is left out: it has no webm, and under Proton an H.264 MP4 plays as a colour-bars test pattern
 ```
 
-<!-- TODO(docs): from the intro lane's movie schema (games/f1_manager_24/std/schemas/movie.json) and movies.rs (1cd0edcac; webm 0fb4a76c7, on by default everywhere 705d853bf, no sound a93c464d5, make_intro f1m-webm 2d74a729d), the no-addon placing (5a404e24b), make_intro.py --format f1m (8abd0afb8) and notes/intro.md. Proven on Linux in the intro lane's run 20261212-142818-intro (Proton Experimental: the WebM intro plays in full, the main menu follows, the Opus track is not played, the front-end music is) and 142826 (intro off: the stock title plays); not run on Windows. The setting was taken out on the library lane (2026-12-13, swofty: the intro always plays, like F1 25's); an old `startup_intro` in addon-data/swofty.core/options.json is ignored. The build lines are from the code: replace them with a box build's. -->
+<!-- TODO(docs): from the intro lane's movie schema (games/f1_manager_24/std/schemas/movie.json) and movies.rs (1cd0edcac; webm 0fb4a76c7, on by default everywhere 705d853bf, no sound a93c464d5, make_intro f1m-webm 2d74a729d), the no-addon placing (5a404e24b), make_intro.py --format f1m (8abd0afb8) and notes/intro.md. Proven on Linux in the intro lane's run 20261212-142818-intro (Proton Experimental: the WebM intro plays in full, the main menu follows, the Opus track is not played, the front-end music is) and 142826 (intro off: the stock title plays); not run on Windows. The build lines are from the code: replace them with a box build's. -->

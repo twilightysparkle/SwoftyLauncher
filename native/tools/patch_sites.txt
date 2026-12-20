@@ -160,6 +160,10 @@ core/frontend/view_state.cpp: h_camera_setting = install(S_CAMERA, [](safetyhook
 core/frontend/view_state.cpp: auto hook = install(S_VIEWPORT_CAMERA, [](safetyhook::Context &ctx) { view_state.viewport_camera(ctx); }); => mid sig S_VIEWPORT_CAMERA
 core/frontend/view_state.cpp: h_pause = install(S_PAUSE, [](safetyhook::Context &ctx) { view_state.pause(ctx); }); => mid sig S_PAUSE
 core/guards/ai/ai_curves_guard.cpp: const guards::MidHookSpec spec{ => mid sig S_READ
+core/guards/ai/ai_behaviour_cell_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_LOAD
+core/guards/engine/ui_walk_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ABORT
+core/guards/session/results_points_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_STORE
+core/guards/session/compound_notice_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_MODE
 core/guards/ai/ai_ers_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_READ
 core/guards/career/activity_resume_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot, at, s.what, skip); => via
 core/guards/career/activity_resume_guard.cpp: if (arm(h_first, S_FIRST, first) && arm(h_second, S_SECOND, second)) => mid sig S_FIRST S_SECOND
@@ -174,6 +178,10 @@ core/guards/career/sequencer_records_guard.cpp: if (arm("events sequencer player
 core/guards/career/sequencer_records_guard.cpp: if (arm("recognition record guard", SITE_RECOGNITION, SITE_RECOGNITION_EXIT, recognition_record, h_recognition, => mid binding SITE_RECOGNITION
 core/guards/career/standings_drop.cpp: bool install() override => none
 core/guards/career/standings_drop.cpp: auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(recompute), reinterpret_cast<void *>(&recompute_hook)); => inline sig S_RECOMPUTE
+core/guards/engine/phys_list_guard.cpp: n += armed(runtime::loader::install(h_merge, at[0], S_MERGE.what, merge)); => mid sig S_MERGE
+core/guards/engine/phys_list_guard.cpp: n += armed(runtime::loader::install(h_fold_a, at[1], S_FOLD_A.what, fold_a)); => mid sig S_FOLD_A
+core/guards/engine/phys_list_guard.cpp: n += armed(runtime::loader::install(h_fold_b, at[2], S_FOLD_B.what, fold_b)); => mid sig S_FOLD_B
+core/guards/engine/phys_list_guard.cpp: n += armed(runtime::loader::install(h_world, at[3], S_WORLD.what, world)); => mid sig S_WORLD
 core/guards/career/driver_head_miss_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_lookup, at, S_HEAD_LOOKUP.what, head_lookup); => mid sig S_HEAD_LOOKUP
 core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed f = runtime::loader::install(h_first_key, first, S_FIRST_KEY.what, first_lookup); => mid sig S_FIRST_KEY
 core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_compare, compare_at, S_COMPARE.what, compare); => mid sig S_COMPARE
@@ -199,6 +207,7 @@ core/guards/session/teammate_pairs_guard.cpp: const guards::MidHookSpec spec{ =>
 core/guards/tracks/gp_weekend_track_guard.cpp: runtime::loader::Installed r = runtime::loader::install(into, at, sig.what, fn); => via
 core/guards/tracks/gp_weekend_track_guard.cpp: bool tyres = arm(S_PRESET_TRACK_READ, h_track, track_read); => mid sig S_PRESET_TRACK_READ
 core/guards/tracks/gp_weekend_track_guard.cpp: bool session = arm(S_SESSION_TRACK_READ, h_session, session_track_read); => mid sig S_SESSION_TRACK_READ
+core/guards/tracks/gp_weekend_track_guard.cpp: if (arm(S_PRESET_ABORT, h_abort, preset_abort, &abort_exit, wt::ABORT_EXIT_BEFORE)) => mid sig S_PRESET_ABORT
 core/hud/osd_editor.cpp: auto a = safetyhook::InlineHook::create(reinterpret_cast<void *>(activated), reinterpret_cast<void *>(&activated_hook)); => inline sig S_ACTIVATED
 core/hud/osd_editor.cpp: auto c = safetyhook::InlineHook::create(reinterpret_cast<void *>(command), reinterpret_cast<void *>(&command_hook)); => inline sig S_COMMAND
 core/hud/osd_editor.cpp: auto ap = safetyhook::InlineHook::create(reinterpret_cast<void *>(apply), reinterpret_cast<void *>(&apply_hook)); => inline sig S_APPLY

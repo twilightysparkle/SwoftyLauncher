@@ -1595,6 +1595,7 @@ mod tests {
             native: Vec::new(),
             paks: Vec::new(),
             career_look: None,
+            custom_team: false,
         }
     }
 

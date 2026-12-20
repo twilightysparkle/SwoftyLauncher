@@ -5,8 +5,10 @@ mounted at `/Game/UIGameface/swofty/` (the game folder's `F1Manager24/Content/UI
 written against the std lib, documented in [`../std/README.md`](../std/README.md); this file is about the loader.
 
 Every Gameface view (`Frontend.html`, `RaceWeekend.html`, `TeamManagement.html`, ...) is its own page that first loads
-`js/config/RequireConfig.js`. The pak replaces that file with `hook/RequireConfig.js`, which maps `swofty` to
-`../swofty` and lists `swofty/core` in RequireJS's `deps`, so the core loads in every view. The core reads
+`js/config/RequireConfig.js`. The launcher's loader pak replaces that file with `hook/RequireConfig.js`, which maps
+`swofty` to `../swofty`, holds the view's app back and loads `swofty/core` first, so the core loads in every view.
+When a player's UI mod ships its own `RequireConfig.js`, the build puts that file in front of ours, and ours keeps its
+paths, settings, `deps` and `callback`. The core reads
 `swofty/registry.json`, applies the runtime registries, installs the SWOFTY menu and starts each addon's entry module
 with its `std` object.
 
@@ -15,14 +17,15 @@ Version **0.3.1**, running std **1.2.0**.
 ## Files
 
 Everything in this folder except `*.md` and `hook/` is packed, at the same relative path, under
-`UIGameface/swofty/`. `hook/RequireConfig.js` is packed at `UIGameface/js/config/RequireConfig.js`: it is our own
-file, written entirely (the stock one is only `var require = { baseUrl: 'js/', paths: {} };`), so the build never
-needs to read or patch a stock file.
+`UIGameface/swofty/`. `hook/RequireConfig.js` is packed at `UIGameface/js/config/RequireConfig.js`, alone in the
+loader pak `zzzz_swofty_loader_9999_P.pak`, whose chunk version puts it above any pak a player puts in the game folder.
+It is our own file, written entirely (the stock one is only `var require = { baseUrl: 'js/', paths: {} };`), so the
+build never needs to read or patch a stock file.
 
 | Path | What it is |
 |---|---|
 | `core.json` | `{ "core": "0.3.1", "std": "1.2.0" }`, which the build writes into the registry; keep it equal to `VERSION` and `STD_VERSION` in `core.js` |
-| `hook/RequireConfig.js` | The RequireJS config every view loads first: `baseUrl`, `paths.swofty`, `deps: ['swofty/core']` |
+| `hook/RequireConfig.js` | The RequireJS config every view loads first: `baseUrl`, `paths.swofty`, `skipDataMain` and a `callback` that loads `swofty/core`, over the config a UI mod's file in front of it set |
 | `core.js` | `swofty/core`: boot, the registry, the records, addon loading, the `std` object |
 | `std.js` | `swofty/std`: `VERSION`, `ready` and `forAddon(id)` for addon modules other than the entry module |
 | `std/race.js` | `std.race` and the race events, from the DataStore (`notes/DATASTORE.md` has the paths) |

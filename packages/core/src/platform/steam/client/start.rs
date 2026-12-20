@@ -68,8 +68,27 @@ impl Starter {
                 _ => DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
             });
         }
-        c.spawn()
+        c.spawn().map_err(|e| match self {
+            Self::Exe(exe) if cfg!(windows) => elevation_guidance(exe, e),
+            _ => e,
+        })
     }
+}
+
+/// Windows refuses to start a steam.exe set to run as administrator from an unelevated process (error 740);
+/// that error becomes the steps that fix it, and any other error passes through.
+pub fn elevation_guidance(exe: &Path, e: std::io::Error) -> std::io::Error {
+    if !crate::platform::run_as_admin::needs_elevation(&e) {
+        return e;
+    }
+    let folder = exe.parent().unwrap_or(exe);
+    std::io::Error::other(format!(
+        "Windows will not start steam.exe in {} because it is set to run as administrator and Swofty Launcher \
+         runs unelevated (error 740). Close Steam, right-click steam.exe, open Properties > Compatibility and \
+         untick \"Run this program as an administrator\", also under \"Change settings for all users\", then \
+         start Steam normally and press Play again, or run Swofty Launcher as administrator",
+        folder.display()
+    ))
 }
 
 impl std::fmt::Display for Starter {

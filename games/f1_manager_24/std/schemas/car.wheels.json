@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swofty.net/schemas/f1_manager_24/std/1/car.wheels.json",
+  "title": "car.wheels record data",
+  "description": "A season's wheels, made on the player's PC from the game's own: the build reshapes the game's own wheel meshes in place (the same vertices and UVs, so the tyre keeps its compound colours, wear and wet textures), copies the four wheel blueprints that use them and points the season's car data asset at the copies, all under /Game/Swofty/Seasons/<year>/Cars/Wheels/ in the season's car.data container, so an addon never ships a wheel. The record is the radial remap: the stock rim radius becomes the new rim radius, the sidewall up to the band is stretched over the new sidewall, and the tyre moves in by the difference of the tread radii. Defaults are the 13-inch wheel of 2008 to 2021 (stock 18-inch rim 24.70 cm to 18.85 cm, tyre 36.11 cm to 33.60 cm). The season needs a car.data record of the same year; its rigs and bodies must sit the car as low as the smaller tyre does (the hub joints go down by the difference of the tread radii). The build refuses the season when a stock wheel mesh or blueprint is not the one the table was written for. One record per year: when two want the same year, the player's pick wins, else the higher priority, else the later addon.",
+  "type": "object",
+  "x-target": "year",
+  "required": [
+    "year"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "year": {
+      "type": "integer",
+      "minimum": 2000,
+      "maximum": 2100,
+      "description": "The season's year, as in /Game/Swofty/Seasons/<year>/"
+    },
+    "rim": {
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "default": {
+        "from": 24.7,
+        "to": 18.85
+      },
+      "description": "The rim's radius in the game's wheel mesh and the radius it gets, in centimetres",
+      "properties": {
+        "from": {
+          "type": "number",
+          "minimum": 0.01
+        },
+        "to": {
+          "type": "number",
+          "minimum": 0.01
+        }
+      }
+    },
+    "tread": {
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "default": {
+        "from": 36.11,
+        "to": 33.6
+      },
+      "description": "The tyre's radius in the game's wheel mesh and the radius it gets, in centimetres. The build checks the game's tyre against `from` and refuses a mesh that is not that big",
+      "properties": {
+        "from": {
+          "type": "number",
+          "minimum": 0.01
+        },
+        "to": {
+          "type": "number",
+          "minimum": 0.01
+        }
+      }
+    },
+    "band": {
+      "type": "number",
+      "minimum": 0.01,
+      "default": 27.0,
+      "description": "The radius, in centimetres, up to which the game's sidewall is stretched over the new sidewall; the tyre beyond it only moves in"
+    }
+  }
+}

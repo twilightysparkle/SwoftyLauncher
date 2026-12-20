@@ -106,7 +106,7 @@ With two drivers in **Compare**, **Swap seats** swaps their race seats: each tak
 
 In a person's panel, the copy button adds a copy of them, without a team. The bin takes a person away: only someone with no contract and no record in the game, such as one you made and haven't seated.
 
-With a person without a team and one with a seat in **Compare**, **Take the seat** gives the first the second's seat: the contract, the car, a race number for an F1 driver who has none, the super licence F1 asks for and the race engineer. The other is then without a team. A driver who takes a race seat gets a line in the season's standings.
+With a person without a team and one with a seat in **Compare**, **Take the seat** gives the first the second's seat: the contract, the car, a race number for an F1 driver who has none, the super licence F1 asks for and the race engineer. A retired person comes out of retirement. The other is then without a team. The **Team** field only changes a contract someone already has, so this is how a person without a team or a retired one gets a seat. A driver who takes a race seat gets a line in the season's standings.
 
 ![Side by side: New Driver and Sergio Pérez, with Take the seat](/screenshots/f1-manager-2024/db-editor-compare.png)
 

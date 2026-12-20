@@ -54,6 +54,15 @@ inline constexpr uint32_t MAP_SIZE = 0x50, MAP_MAX = 1024, MAP_HASH_TAIL = 8;
 // TSoftObjectPtr: FWeakObjectPtr (index, serial), TagAtLastTest, then its FSoftObjectPath (package and asset FNames, the
 // sub path FString: data, num, max).
 inline constexpr uint32_t SOFT_PTR_SIZE = 48, SOFT_PTR_NAMES = 16, SOFT_PTR_SUBPATH_NUM = 40;
+// FSoftObjectPath on its own: the names, then the sub path FString, whose num is 24 bytes after the names.
+inline constexpr uint32_t SOFT_PATH_SIZE = 32, SOFT_PATH_SUBPATH_NUM = 24;
+// UStruct::MinAlignment, after PropertiesSize. TArray: its data, then ArrayNum and ArrayMax.
+inline constexpr uintptr_t STRUCT_MIN_ALIGNMENT = 0x5c, TARRAY_DATA = 0x0, TARRAY_NUM = 0x8, TARRAY_MAX = 0xc;
+// soft_refs: how deep it follows structs, arrays and maps, how many values and references it takes in one walk, how
+// many elements an array may have.
+inline constexpr int WALK_DEPTH = 16;
+inline constexpr size_t WALK_VALUES = 1u << 18, WALK_REFS = 1u << 14;
+inline constexpr int32_t WALK_ARRAY_MAX = 1 << 16;
 } // namespace ue
 
 // A TMap<1-byte enum or byte, TSoftObjectPtr> property: where it is in its object, the element stride, where the value
@@ -66,6 +75,12 @@ struct SoftMap {
 struct MapEntry {
     uint8_t key = 0;
     uintptr_t value = 0;
+};
+
+// A soft object reference soft_refs found: where it starts (a TSoftObjectPtr's weak pointer, or an FSoftObjectPath) and
+// where its package and asset FNames are (16 bytes after the start of a TSoftObjectPtr, at the start of a path).
+struct SoftRef {
+    uintptr_t at = 0, names = 0;
 };
 
 struct Property {
@@ -134,9 +149,23 @@ public:
     uintptr_t find_function(std::string_view owner, std::string_view name) const;
     // The comparison index of a name already in the pool, for calls that take an FName.
     std::optional<uint32_t> find_name(std::string_view text) const;
+    // Every soft object reference in the value of `structure` (a class or a struct) at `at`: TSoftObjectPtr and
+    // TSoftClassPtr properties and FSoftObjectPath structs, in its properties and its parents', in struct members, array
+    // elements and map values, WALK_DEPTH levels deep at most. Never a map key or a set element (their hash covers them),
+    // so writing a reference it found leaves every container whole. A map's element stride is the engine's map layout
+    // computed from the key's size, the value's offset, size and alignment (a struct's MinAlignment), and the value's
+    // offset has to agree with it. false when a property, struct, array or map does not read or does not have the layout
+    // the walk knows, or a WALK_* limit is reached; `out` then holds what was found before.
+    bool soft_refs(uintptr_t structure, uintptr_t at, std::vector<SoftRef> *out) const;
 
 private:
     std::string field_type(uintptr_t field) const;
+    struct Walk;
+    struct Slot;
+    const Slot *describe(Walk &w, uintptr_t field, int depth) const;
+    const std::vector<const Slot *> *struct_slots(Walk &w, uintptr_t structure, int depth) const;
+    bool walk(Walk &w, const Slot &s, uintptr_t at, int depth) const;
+    uint32_t alignment(uintptr_t structure) const;
 
     Platform &p_;
     uintptr_t objects_, names_;

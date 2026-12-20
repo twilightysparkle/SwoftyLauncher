@@ -86,6 +86,55 @@ void engine_tests()
           "keys the game holds stay shared");
 }
 
+static void renown_group_clone_tests()
+{
+    const std::string table = "career.my_team_renown_and_form";
+    const std::string group = table + ".MyTeamRenownAndFormDataGroup_1";
+    const std::string children = ".initial_renown_and_form";
+    const std::string child_count = children + "._InitialTeamRenownAndForm_instancecount_";
+    Db db;
+    db.put(table + "._MyTeamRenownAndFormDataGroup_instancecount_", 0, "2");
+    db.put(group + "._metadata_", 2, "f1_career_2026");
+    db.put(group + child_count, 0, "11");
+    for (int i = 0; i < 11; ++i) {
+        const auto row = group + children + ".InitialTeamRenownAndForm_" + std::to_string(i);
+        const auto team = i == 10 ? "gm_cadillac_26" : "team_" + std::to_string(i);
+        db.put(row + "._metadata_", 2, team);
+        db.put(row + ".team", 2, team);
+        db.put(row + ".renown_points", 1, "100");
+        db.put(row + ".form_points", 1, "25");
+    }
+    rows::Engine engine(db.base());
+    engine.attribute("mod.teams", "database");
+    auto why = engine.apply(op(R"({
+        "op":"add-row",
+        "table":"career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup_1.initial_renown_and_form",
+        "from":"career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup_1.initial_renown_and_form.InitialTeamRenownAndForm_10",
+        "set":{"_metadata_":"Konnersport","team":"konnersport_26"}
+    })"));
+    check(why.empty(), "an addon adds a twelfth initial renown row (" + why + ")");
+
+    engine.add_fields(op(R"({
+        "career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup": [
+            "_metadata_", "initial_renown_and_form._InitialTeamRenownAndForm_instancecount_"
+        ]
+    })"));
+    engine.attribute("mod.career", "database");
+    why = engine.apply(op(R"({
+        "op":"add-row",
+        "table":"career.my_team_renown_and_form",
+        "from":"career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup[_metadata_=f1_career_2026]",
+        "set":{"_metadata_":"f1_career_sw_progressive"}
+    })"));
+    const auto copied = table + ".MyTeamRenownAndFormDataGroup_2";
+    const auto extra_row = copied + children + ".InitialTeamRenownAndForm_11";
+    check(why.empty() && written(engine, copied + child_count) == "12" &&
+              written(engine, extra_row + "._metadata_") == "Konnersport" &&
+              written(engine, extra_row + ".team") == "konnersport_26" &&
+              written(engine, extra_row + ".renown_points") == "100" && written(engine, extra_row + ".form_points") == "25",
+          "a cloned renown group keeps the extra row and its fields (" + why + ")");
+}
+
 // A small database with the stock rows a package copies.
 void room_hole_tests()
 {
@@ -706,6 +755,7 @@ int main(int argc, char **argv)
     seat_entrant_tests();
     slot_tests();
     engine_tests();
+    renown_group_clone_tests();
     selector_index_tests();
     room_hole_tests();
     livery_tests();

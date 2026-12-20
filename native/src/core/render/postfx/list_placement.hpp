@@ -29,6 +29,7 @@ public:
         D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON, hudless_state = D3D12_RESOURCE_STATE_COMMON,
                               depth_state = D3D12_RESOURCE_STATE_COMMON;
         ID3D12Resource *first_hudless = nullptr;
+        ID3D12Resource *bound_back = nullptr, *scene_back = nullptr;
         bool hudless_closes_first = false, hudless_state_whole = false, multiple_hudless = false;
         std::vector<D3D12_RESOURCE_BARRIER> seen;
         std::string order;
@@ -88,6 +89,7 @@ private:
     Mark &mark_of(ID3D12GraphicsCommandList *list);
     void unmark(ID3D12GraphicsCommandList *list);
     Mark *absorb(ID3D12GraphicsCommandList *list, Mark *m);
+    ID3D12Resource *bound_back(ID3D12GraphicsCommandList *list, const Mark *mark);
     bool mark_aside(ID3D12GraphicsCommandList *list, UINT n, const D3D12_RESOURCE_BARRIER *barriers, bool depth);
 
     Pipeline &pipeline;

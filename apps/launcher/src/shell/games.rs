@@ -1540,11 +1540,23 @@ impl Shell {
             .iter()
             .find(|a| a.manifest.id == id)
             .map_or_else(|| id.to_owned(), |a| a.manifest.name.clone());
-        match side.shelf.uninstall(&root, id) {
-            Ok(()) => window.notify(Notification::info(trf!("Removed {name}.", name = name)), cx),
-            Err(e) => window.notify(Notification::error(e.to_string()), cx),
-        }
-        self.reload_side(cx);
+        let shelf = side.shelf;
+        let id = id.to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let removed = cx
+                .background_executor()
+                .spawn(async move { shelf.uninstall(&root, &id) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                match removed {
+                    Ok(()) => window.notify(Notification::info(trf!("Removed {name}.", name = name)), cx),
+                    Err(e) => window.notify(Notification::error(e.to_string()), cx),
+                }
+                this.reload_side(cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Installs the files and folders dropped or picked into the side game's store, off the UI thread.

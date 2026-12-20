@@ -21,6 +21,6 @@ fi
 mkdir -p "$OUT"
 set -e
 "${PIN[@]}" zig c++ -target x86_64-windows-gnu -std=c++23 -O2 -Wall -Wextra -Wno-nullability-completeness -fms-extensions \
-    -I../f1m/common -I../f1m/core -o "$OUT/guard_wine_test.exe" f1m/guard_wine_test.cpp
+    -I../f1m/common -I../f1m/core -o "$OUT/guard_wine_test.exe" f1m/guard_wine_test.cpp ../f1m/core/crash.cpp ../f1m/core/crash_win.cpp
 set +e
 "${PIN[@]}" "${RUN[@]}" "$OUT/guard_wine_test.exe"

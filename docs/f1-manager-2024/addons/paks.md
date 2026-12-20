@@ -28,20 +28,20 @@ yourname.livery-pack/
 }
 ```
 
-With the addon third in the Library, **Play** places:
+With the addon the first pak addon in the Library, **Play** places:
 
 ```text
 Saved/Paks/
 ├── zzzz_swofty_P.pak                            the generated set
-├── zzzz_swofty_3_yourname.livery-pack_1_P.pak   paks/LiveryPack_P.*
-├── zzzz_swofty_3_yourname.livery-pack_1_P.utoc
-├── zzzz_swofty_3_yourname.livery-pack_1_P.ucas
-└── zzzz_swofty_3_yourname.livery-pack_2_P.pak   paks/LiveryPackFonts_P.pak
+├── zzzz_swofty_yourname.livery-pack_1_P.pak     paks/LiveryPack_P.*
+├── zzzz_swofty_yourname.livery-pack_1_P.utoc
+├── zzzz_swofty_yourname.livery-pack_1_P.ucas
+└── zzzz_swofty_yourname.livery-pack_2_P.pak     paks/LiveryPackFonts_P.pak
 ```
 
 - A set is the `.pak`, `.utoc` and `.ucas` files with one name in `paks/`, not in a subfolder.
-- The name is `zzzz_swofty_<place>_<id>_P`, with the set's number after the id when the addon has more than one. A `_` in the id becomes `-`.
-- The game mounts paks later in the alphabet over earlier ones: an addon lower in the Library wins over one above it.
+- The name is `zzzz_swofty_<id>_<rank>_P`. The rank counts up by one for each set along the Library, an addon's sets in the order of their names. A `_` in the id becomes `-`.
+- The game works the mount order out from the number between the last two `_` of the name, so the rank is that number on purpose: a later set mounts over an earlier one, the generated set is under all of them and the loader pak is above. An addon lower in the Library wins over one above it, whether either has one set or several.
 
 The game's base files are encrypted and compressed. A mod pak loads unencrypted and uncompressed: cook it with the game's Unreal version, 5.1.1, and pack it without encryption.
 

@@ -1,7 +1,7 @@
 use gpui_kit::*;
 use swofty_i18n::trf;
 
-use super::value::{curve_text, list_items, parse_curve, sep_of, stored_y};
+use super::value::{commit_items, curve_text, list_items, list_reshaped, parse_curve, sep_of, stored_y};
 use crate::shell::Shell;
 
 impl Shell {
@@ -41,14 +41,14 @@ impl Shell {
                 .map(|(now, _)| now)
         };
         if tail.starts_with('i') {
-            let mut items = list_items(&current);
-            for (i, item) in items.iter_mut().enumerate() {
-                if let Some(v) = edited(&format!("{base}/i{i}")) {
-                    *item = v;
-                }
-            }
-            let next = items.join(sep_of(&current));
+            let edits: Vec<(usize, String)> = (0..list_items(&current).len())
+                .filter_map(|i| edited(&format!("{base}/i{i}")).map(|v| (i, v)))
+                .collect();
+            let next = commit_items(&current, &edits);
             if next != current {
+                if list_reshaped(&current, &next) {
+                    self.db.slots.forget(key);
+                }
                 self.db_set(key, &next, cx);
             }
             return;
@@ -105,6 +105,10 @@ impl Shell {
         let current = self.db.current(key);
         let mut items = list_items(&current);
         f(&mut items);
-        self.db_set(key, &items.join(sep_of(&current)), cx);
+        let next = items.join(sep_of(&current));
+        if list_reshaped(&current, &next) {
+            self.db.slots.forget(key);
+        }
+        self.db_set(key, &next, cx);
     }
 }

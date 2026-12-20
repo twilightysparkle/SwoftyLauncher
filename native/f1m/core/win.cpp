@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <atomic>
 #include <cstring>
 #include <ctime>
 #include <optional>
@@ -14,6 +15,8 @@
 #include <safetyhook.hpp>
 
 #include "../common/boot.h"
+#include "../common/reentry.h"
+#include "../common/string_guard.h"
 #include "conflicts.hpp"
 #include "core.hpp"
 #include "crash.hpp"
@@ -77,14 +80,50 @@ bool guarded_try_lock(LPCRITICAL_SECTION cs)
     return guarded([&] { got = TryEnterCriticalSection(cs) != 0; }) && got;
 }
 
+void reentry_report(const char *hook, int limit)
+{
+    static std::atomic<uint32_t> reported{0};
+    if (reported.fetch_add(1) >= 8)
+        return;
+    f1m::log().line("hook %s: entered %d deep on one thread; a hook chain loops back into this detour, or the game "
+                    "function calls itself. The call is cut here and answers empty",
+                    hook, limit);
+}
+
+bool cut(const f1m::Reentry &in, const char *hook) { return f1m::reentry_cut(in, hook, reentry_report); }
+
 safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_pop, g_registrar, g_advance, g_day_end,
-    g_can_advance, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data, g_track_fallback_autogen, g_car_setup;
+    g_can_advance, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data, g_track_fallback_autogen, g_car_setup,
+    g_string_guard;
 std::vector<safetyhook::Allocation> g_relays;
 uintptr_t g_controller_leaf = 0, g_team_filter = 0, g_team_build = 0, g_team_copy = 0, g_tryload = 0;
 
+struct EngineTickTag;
+struct RaceTickTag;
+struct SimStepTag;
+struct CarUpdateTag;
+struct PushTag;
+struct PopTag;
+struct RegistrarTag;
+struct AdvanceTag;
+struct StageTag;
+struct DayEndTag;
+struct CanAdvanceTag;
+struct CarSetupTag;
+struct AiSetupTag;
+struct TrackEntryTag;
+struct FallbackDataTag;
+struct FallbackAutogenTag;
+struct StringGuardTag;
+
 uintptr_t engine_tick(void *engine, float delta, bool idle)
 {
+    f1m::Reentry in(f1m::ReentryDepth<EngineTickTag>::value);
+    if (cut(in, "UGameEngine::Tick"))
+        return 0;
     auto r = g_engine_tick.call<uintptr_t>(engine, delta, idle);
+    if (!in.outermost())
+        return r;
     f1m::crash::note_tick();
     f1m::live().on_engine_tick(delta);
     return r;
@@ -92,6 +131,9 @@ uintptr_t engine_tick(void *engine, float delta, bool idle)
 
 uintptr_t race_tick(void *sim, float delta)
 {
+    f1m::Reentry in(f1m::ReentryDepth<RaceTickTag>::value);
+    if (cut(in, "race tick"))
+        return 0;
     auto r = g_race_tick.call<uintptr_t>(sim, delta);
     f1m::live().on_race_tick(reinterpret_cast<uintptr_t>(sim));
     return r;
@@ -99,6 +141,9 @@ uintptr_t race_tick(void *sim, float delta)
 
 uintptr_t sim_step(void *sim)
 {
+    f1m::Reentry in(f1m::ReentryDepth<SimStepTag>::value);
+    if (cut(in, "sim step"))
+        return 0;
     if (!f1m::live().on_sim_step(reinterpret_cast<uintptr_t>(sim)))
         return 0;
     return g_sim_step.call<uintptr_t>(sim);
@@ -106,6 +151,9 @@ uintptr_t sim_step(void *sim)
 
 uintptr_t car_update(void *actor)
 {
+    f1m::Reentry in(f1m::ReentryDepth<CarUpdateTag>::value);
+    if (cut(in, "car update"))
+        return 0;
     if (!f1m::live().on_car_update(reinterpret_cast<uintptr_t>(actor)))
         return 0;
     return g_car_update.call<uintptr_t>(actor);
@@ -113,6 +161,9 @@ uintptr_t car_update(void *actor)
 
 uintptr_t time_scale_push(void *sim, uint8_t layer, bool on, float scale)
 {
+    f1m::Reentry in(f1m::ReentryDepth<PushTag>::value);
+    if (cut(in, "time scale push"))
+        return 0;
     if (!f1m::live().on_time_scale_push(layer, on, scale))
         return 0;
     return g_push.call<uintptr_t>(sim, layer, on, scale);
@@ -120,6 +171,9 @@ uintptr_t time_scale_push(void *sim, uint8_t layer, bool on, float scale)
 
 uintptr_t time_scale_pop(void *sim, uint8_t layer)
 {
+    f1m::Reentry in(f1m::ReentryDepth<PopTag>::value);
+    if (cut(in, "time scale pop"))
+        return 0;
     if (!f1m::live().on_time_scale_pop(layer))
         return 0;
     return g_pop.call<uintptr_t>(sim, layer);
@@ -127,6 +181,9 @@ uintptr_t time_scale_pop(void *sim, uint8_t layer)
 
 uintptr_t registrar(void *handlers, void *view)
 {
+    f1m::Reentry in(f1m::ReentryDepth<RegistrarTag>::value);
+    if (cut(in, "handler registrar"))
+        return 0;
     auto r = g_registrar.call<uintptr_t>(handlers, view);
     f1m::live().on_registrar(reinterpret_cast<uintptr_t>(handlers));
     return r;
@@ -134,6 +191,9 @@ uintptr_t registrar(void *handlers, void *view)
 
 uintptr_t advance_pressed(void *view, uintptr_t a, uintptr_t b, uintptr_t c)
 {
+    f1m::Reentry in(f1m::ReentryDepth<AdvanceTag>::value);
+    if (cut(in, "advance pressed"))
+        return 0;
     if (!f1m::live().on_advance_pressed(reinterpret_cast<uintptr_t>(view)))
         return 0;
     return g_advance.call<uintptr_t>(view, a, b, c);
@@ -141,6 +201,9 @@ uintptr_t advance_pressed(void *view, uintptr_t a, uintptr_t b, uintptr_t c)
 
 uintptr_t stage_proceed(void *weekend, uintptr_t b, uintptr_t c, uintptr_t d)
 {
+    f1m::Reentry in(f1m::ReentryDepth<StageTag>::value);
+    if (cut(in, "stage proceed"))
+        return 0;
     if (!f1m::live().on_stage_proceed(reinterpret_cast<uintptr_t>(weekend)))
         return 0;
     return g_stage.call<uintptr_t>(weekend, b, c, d);
@@ -148,6 +211,9 @@ uintptr_t stage_proceed(void *weekend, uintptr_t b, uintptr_t c, uintptr_t d)
 
 uintptr_t day_end(void *manager, int32_t day)
 {
+    f1m::Reentry in(f1m::ReentryDepth<DayEndTag>::value);
+    if (cut(in, "day end"))
+        return 0;
     auto r = g_day_end.call<uintptr_t>(manager, day);
     f1m::live().on_day_end(day, reinterpret_cast<uintptr_t>(manager));
     return r;
@@ -155,6 +221,9 @@ uintptr_t day_end(void *manager, int32_t day)
 
 bool can_advance_day(void *dbm)
 {
+    f1m::Reentry in(f1m::ReentryDepth<CanAdvanceTag>::value);
+    if (cut(in, "CanAdvanceDay"))
+        return false;
     uintptr_t caller = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
     bool r = g_can_advance.call<bool>(dbm);
     if (!r)
@@ -213,6 +282,9 @@ uintptr_t car_da_load(void *path, void *context)
 
 uintptr_t car_setup(void *actor, void *params)
 {
+    f1m::Reentry in(f1m::ReentryDepth<CarSetupTag>::value);
+    if (cut(in, "CarActor_Setup"))
+        return 0;
     f1m::live().on_car_setup_pre(reinterpret_cast<uintptr_t>(actor));
     auto r = g_car_setup.call<uintptr_t>(actor, params);
     f1m::live().on_car_setup(reinterpret_cast<uintptr_t>(actor));
@@ -234,6 +306,9 @@ constexpr uintptr_t SIM_STATE_TRACK_ID = 0x5d5df;
 uintptr_t ai_setup(uintptr_t a0, uintptr_t a1, uintptr_t a2, uintptr_t state, uintptr_t a4, uintptr_t a5, uintptr_t a6,
                    uintptr_t a7, uintptr_t a8, uintptr_t a9, uintptr_t a10, uintptr_t a11, uintptr_t a12, uintptr_t a13)
 {
+    f1m::Reentry in(f1m::ReentryDepth<AiSetupTag>::value);
+    if (cut(in, "RaceAIStrategist::Setup"))
+        return 0;
     uint8_t real = 0, base = 0;
     uintptr_t at = state + SIM_STATE_TRACK_ID;
     if (guarded_copy(&real, reinterpret_cast<const void *>(at), 1))
@@ -248,6 +323,9 @@ uintptr_t ai_setup(uintptr_t a0, uintptr_t a1, uintptr_t a2, uintptr_t state, ui
 
 uintptr_t track_entry(uintptr_t mgr, uintptr_t track)
 {
+    f1m::Reentry in(f1m::ReentryDepth<TrackEntryTag>::value);
+    if (cut(in, "track entry"))
+        return reinterpret_cast<uintptr_t>(f1m::guard::state().standin) + 8;
     auto r = g_track_entry.call<uintptr_t>(mgr, track);
     if (r >= 0x10)
         return r;
@@ -260,8 +338,31 @@ uintptr_t track_entry(uintptr_t mgr, uintptr_t track)
     return reinterpret_cast<uintptr_t>(f1m::guard::state().standin) + 8;
 }
 
+int string_readable(uint64_t at, size_t n) { return !IsBadReadPtr(reinterpret_cast<const void *>(at), n); }
+
+uintptr_t string_guard(uintptr_t variant, uintptr_t source)
+{
+    f1m::Reentry in(f1m::ReentryDepth<StringGuardTag>::value);
+    if (cut(in, "string variant"))
+        return variant;
+    int32_t num = 0;
+    uint64_t data = 0;
+    if (!IsBadReadPtr(reinterpret_cast<const void *>(source), 0x10)) {
+        std::memcpy(&data, reinterpret_cast<const void *>(source), sizeof data);
+        std::memcpy(&num, reinterpret_cast<const void *>(source + 8), sizeof num);
+        if (swofty_f1m_string_ok(num, data, string_readable))
+            return g_string_guard.call<uintptr_t>(variant, source);
+    }
+    f1m::live().on_string_guard(num);
+    swofty_f1m_string_empty(reinterpret_cast<uint8_t *>(variant));
+    return variant;
+}
+
 uintptr_t track_fallback_data(uintptr_t sim)
 {
+    f1m::Reentry in(f1m::ReentryDepth<FallbackDataTag>::value);
+    if (cut(in, "track data getter"))
+        return reinterpret_cast<uintptr_t>(f1m::guard::state().standin) + 8;
     auto r = g_track_fallback_data.call<uintptr_t>(sim);
     if (r >= f1m::TRACK_FOUND_MIN)
         return r;
@@ -271,6 +372,9 @@ uintptr_t track_fallback_data(uintptr_t sim)
 
 uintptr_t track_fallback_autogen(uintptr_t sim)
 {
+    f1m::Reentry in(f1m::ReentryDepth<FallbackAutogenTag>::value);
+    if (cut(in, "autogen track data getter"))
+        return reinterpret_cast<uintptr_t>(f1m::guard::state().standin) + 8;
     auto r = g_track_fallback_autogen.call<uintptr_t>(sim);
     if (r >= f1m::TRACK_FOUND_MIN)
         return r;
@@ -325,9 +429,15 @@ void learn_image()
     auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
     auto *nt = reinterpret_cast<const IMAGE_NT_HEADERS64 *>(base + dos->e_lfanew);
-    f1m::guard::learn(base, nt->OptionalHeader.SizeOfImage, [](uintptr_t at) {
-        f1m::live().on_track_learn(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
-    });
+    f1m::guard::on_answered([] { f1m::crash::retract_fault_flag(); });
+    f1m::crash::set_blame_exempt(
+        [](uint64_t rip, uint64_t target) { return f1m::guard::is_site(static_cast<uintptr_t>(rip), target); });
+    f1m::guard::learn(
+        base, nt->OptionalHeader.SizeOfImage,
+        [](uintptr_t at) { f1m::live().on_track_learn(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))); },
+        [](uintptr_t at, bool gave_up) {
+            f1m::live().on_track_loop(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), gave_up);
+        });
 }
 
 class WinPlatform final : public f1m::Platform {
@@ -419,6 +529,15 @@ public:
                 std::memcmp(reinterpret_cast<const void *>(at), PROLOGUE, sizeof PROLOGUE) != 0)
                 return "the TrackDataMap getter does not start with the expected bytes; left disarmed";
             return inline_hook(g_track_entry, at, reinterpret_cast<void *>(&track_entry));
+        }
+        case f1m::Hook::string_guard: {
+            static const uint8_t PROLOGUE[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89,
+                                               0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x33, 0xC0, 0xC7, 0x01,
+                                               0x04, 0x00, 0x00, 0x00, 0x48, 0x89, 0x41, 0x08, 0x48, 0x8B, 0xF9};
+            if (IsBadReadPtr(reinterpret_cast<const void *>(at), sizeof PROLOGUE) ||
+                std::memcmp(reinterpret_cast<const void *>(at), PROLOGUE, sizeof PROLOGUE) != 0)
+                return "the string variant constructor does not start with the expected bytes; left disarmed";
+            return inline_hook(g_string_guard, at, reinterpret_cast<void *>(&string_guard));
         }
         case f1m::Hook::track_fallback_data:
             return inline_hook(g_track_fallback_data, at, reinterpret_cast<void *>(&track_fallback_data));

@@ -414,3 +414,124 @@ fn warns_when_a_db_editor_addon_picks_a_driver_driver_manager_does_not_add() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+struct DriverRows(AddonManifest, String);
+
+impl Addon for DriverRows {
+    fn manifest(&self) -> &AddonManifest {
+        &self.0
+    }
+
+    fn build(&self, cx: &BuildCx) -> swofty_addon::Result<AssetBatch> {
+        let reply: swofty_addon::helper::Built = serde_json::from_str(&format!(
+            r#"{{ "ops": [{{ "op": "db.add-row", "table": "entrants.drivers",
+                            "from": "entrants.drivers.driver[_metadata_=base_driver]",
+                            "set": {} }}],
+                  "fields": {{ "entrants.drivers.driver": ["_metadata_", "stat_id"] }} }}"#,
+            self.1
+        ))
+        .expect("valid reply");
+        let origin = Origin {
+            addon: cx.cx.addon.into(),
+            item: None,
+        };
+        Ok(AssetBatch {
+            ops: reply
+                .ops
+                .into_iter()
+                .map(|op| Op {
+                    op,
+                    origin: origin.clone(),
+                })
+                .collect(),
+            fields: reply.fields,
+            ..AssetBatch::default()
+        })
+    }
+}
+
+fn driver_ids_after_two_builds(clash: bool, second_set: &str) -> (String, String) {
+    use swofty_formats::gvdb::Record;
+    if loader_dir().is_some() {
+        return (String::new(), String::new());
+    }
+    let root = std::env::temp_dir().join(format!("swofty-build-driver-ids-{}-{clash}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let dir = root.join("game");
+    std::fs::create_dir_all(dir.join("game_package/gamedatabases")).unwrap();
+    std::fs::write(dir.join(crate::GAME_EXE), "exe").unwrap();
+    let mut records = vec![Record::new("entrants.drivers._driver_instancecount_", 0, "3")];
+    for (i, label) in ["base_driver", "other_a", "other_b"].iter().enumerate() {
+        let row = format!("entrants.drivers.driver_{i}");
+        records.push(Record::new(&format!("{row}._metadata_"), 4, *label));
+        records.push(Record::new(&format!("{row}.stat_id"), 0, (100 + i).to_string()));
+    }
+    std::fs::write(dir.join(GVDB), Gvdb::new(records).to_bytes()).unwrap();
+    let game = Game {
+        identity: Identity::detect(&dir, Some(1)).unwrap(),
+        dir,
+        user_reg: None,
+    };
+    let addon = |id: &str, version: &str, set: &str| {
+        let manifest = AddonManifest::parse(&format!(
+            r#"{{ "schema_version": 1, "id": "{id}", "name": "{id}", "version": "{version}", "author": "t",
+                  "compat": {{ "game": "f1_25" }} }}"#
+        ))
+        .unwrap();
+        Builtin {
+            addon: Arc::new(DriverRows(manifest, set.to_owned())),
+            locked: false,
+            default_on: true,
+        }
+    };
+    let run = |version: &str, set: &str| {
+        let mut builtins = Vec::new();
+        if clash {
+            builtins.push(addon(
+                "t.seasons",
+                "1.0.0",
+                r#"{ "_metadata_": "season_driver", "stat_id": "208" }"#,
+            ));
+        }
+        builtins.push(addon("t.drivers", version, set));
+        let store = Store::new(root.join("data")).with_builtins(builtins);
+        let built = build(&store, "default", &game).unwrap();
+        let path = built
+            .plan
+            .data
+            .get(GVDB)
+            .cloned()
+            .unwrap_or_else(|| game.dir.join(GVDB));
+        let db = Gvdb::parse(&std::fs::read(path).unwrap()).unwrap();
+        let rows = db.get_text("entrants.drivers._driver_instancecount_").unwrap();
+        let n: usize = rows.parse().unwrap();
+        (0..n)
+            .find(|i| {
+                db.get_text(&format!("entrants.drivers.driver_{i}._metadata_"))
+                    .as_deref()
+                    == Some("dm_208")
+            })
+            .and_then(|i| db.get_text(&format!("entrants.drivers.driver_{i}.stat_id")))
+            .unwrap_or_default()
+    };
+    let first = run("0.1.4", r#"{ "_metadata_": "dm_208", "stat_id": "208" }"#);
+    let second = run("0.1.5", second_set);
+    std::fs::remove_dir_all(&root).ok();
+    (first, second)
+}
+
+#[test]
+fn a_pinned_driver_id_stays_across_an_addon_update() {
+    assert_eq!(
+        driver_ids_after_two_builds(false, r#"{ "_metadata_": "dm_208", "stat_id": "208" }"#),
+        ("208".to_owned(), "208".to_owned())
+    );
+}
+
+#[test]
+fn a_driver_that_moved_off_a_clash_keeps_its_moved_id_across_an_addon_update() {
+    let (first, second) =
+        driver_ids_after_two_builds(true, r#"{ "_metadata_": "dm_208", "stat_id": "208" }"#);
+    assert_ne!(first, "208");
+    assert_eq!(first, second);
+}

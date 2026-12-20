@@ -18,6 +18,26 @@
 #   failed [strategy] teammate pairs guard: the hook failed: %s
 #   armed [strategy] teammate pairs guard armed: a team with more than two cars pairs its first two for strategy instead of throwing
 
+[hook compound_notice]
+off [hud] tyre notice guard off (SWOFTY_COMPOUND_NOTICE_GUARD=%s)
+failed [hud] tyre notice guard: the hook failed: %s
+armed [hud] tyre notice guard armed: a tyre and compound notice whose tyre list has no entry for the car's compound is skipped instead of faulting
+
+[hook results_points]
+off [session] results points guard off (SWOFTY_RESULTS_POINTS_GUARD=%s)
+failed [session] results points guard: the hook failed: %s
+armed [session] results points guard armed: a session whose results table has no points record shows no points instead of faulting
+
+[hook ui_walk]
+off [ui] walk guard off (SWOFTY_UI_WALK_GUARD=%s)
+failed [ui] walk guard: the hook failed: %s
+armed [ui] walk guard armed: a UI tree walk that fills its stack stops walking that tree instead of ending the game
+
+[hook ai_behaviour_cell]
+off [ai] behaviour cell guard off (SWOFTY_AI_BEHAVIOUR_CELL_GUARD=%s)
+failed [ai] behaviour cell guard: the hook failed: %s
+armed [ai] behaviour cell guard armed: a car whose AI object has no cell record for its behaviour test block takes the block's zero path instead of faulting
+
 [hook ai_ers]
 off [ai] ers corner guard off (SWOFTY_AI_ERS_GUARD=%s)
 failed [ai] ers corner guard: the hook failed: %s
@@ -57,6 +77,12 @@ off [phys] non-finite log off (SWOFTY_PHYS_NONFINITE_LOG=%s)
 unresolved [phys] non-finite log off: needs Ne_PhysUpdateStage_FinishStepNotifyBodies, which this build does not resolve
 armed [phys] non-finite log armed: each physics body that holds a value that is not finite after a step is logged once
 not_installed [phys] non-finite log did not install (see the [core] lines)
+
+[race_end_probe]
+off [race-end] probe off (SWOFTY_RACE_END_PROBE=%s)
+unresolved [race-end] probe off: needs Sess_Result_ChangeVehicleStatus and Sess_Classification_CompareEntries, which this build does not resolve
+armed [race-end] probe armed: a car's finish is logged with its callers, and the sort at the flag with each car's status, progress, race time and penalty
+not_installed [race-end] probe did not install (see the [core] lines)
 
 [ai_marker_cap]
 off [ai] marker cap guard off (SWOFTY_AI_MARKER_CAP_GUARD=%s)
@@ -124,5 +150,11 @@ not_installed [tow] slipstream pass did not install (see the [core] lines)
 [season_track]
 off [season] missing track guard off (SWOFTY_SEASON_TRACK_GUARD=%s)
 unresolved [season] missing track guard off: needs site_Game_SeasonDocument_MissingTrack, which this build does not resolve
-armed [season] missing track guard armed: a championship event whose track this game does not have unpacks with an empty track record instead of faulting
+armed [season] missing track guard armed: a championship event whose track this game does not have unpacks with an empty track record and track byte 0 instead of faulting
 not_installed [season] missing track guard did not install (see the [core] lines)
+
+[camera_target_key]
+off [camera] target key guard off (SWOFTY_CAMERA_TARGET_KEY_GUARD=%s)
+unresolved [camera] target key guard off: needs site_Game_CameraTargetKeyReadA, site_Game_CameraTargetKeyReadB, site_Game_CameraTargetKeyReadC and site_Game_CameraTargetKeyReadD, which this build does not resolve
+armed [camera] target key guard armed: a camera target table entry with no key is read as having no entity instead of faulting after a session ends
+not_installed [camera] target key guard did not install (see the [core] lines)

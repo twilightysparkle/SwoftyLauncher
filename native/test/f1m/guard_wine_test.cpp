@@ -5,7 +5,9 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <string>
 
+#include "crash.hpp"
 #include "guard_veh.hpp"
 
 extern "C" {
@@ -18,6 +20,8 @@ uint32_t heap_pop_rsi(uint64_t *list);
 uint32_t heap_owner(uint64_t ptr);
 uint32_t sql_load(uint64_t *holder);
 uint32_t learn_load(uint64_t base);
+uint32_t learn_grow(uint64_t entry);
+uint32_t learn_bits(uint64_t entry);
 uint32_t heap_free_fast(uint64_t a, uint64_t ptr);
 uint32_t heap_free_slow(uint64_t a, uint64_t ptr);
 void heap_free_fast_site(void);
@@ -144,6 +148,20 @@ __asm__(".text\n"
         "  movzbl -1(%rdi), %eax\n"
         "  pop %rdi\n"
         "  ret\n"
+        ".globl learn_grow\n"
+        "learn_grow:\n"
+        "  movslq 0x30(%rcx), %rax\n"
+        "  lea 1(%rax), %edx\n"
+        "  mov %edx, 0x30(%rcx)\n"
+        "  movl $0x23f8aa40, 0x28(%rcx)\n"
+        "  ret\n"
+        ".globl learn_bits\n"
+        "learn_bits:\n"
+        "  push %rsi\n"
+        "  mov %rcx, %rsi\n"
+        "  mov 0x28(%rsi), %eax\n"
+        "  pop %rsi\n"
+        "  ret\n"
         ".globl sql_load\n"
         "sql_load:\n"
         "  push %rdi\n"
@@ -180,6 +198,21 @@ static void check(bool ok, const char *what)
     std::printf("%s: %s\n", ok ? "ok  " : "FAIL", what);
     if (!ok)
         fails++;
+}
+
+static int answered = 0;
+
+static uint64_t flag_bytes(const std::wstring &path)
+{
+    HANDLE h =
+        CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES | FILE_READ_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return ~0ull;
+    LARGE_INTEGER size = {};
+    GetFileSizeEx(h, &size);
+    CloseHandle(h);
+    return static_cast<uint64_t>(size.QuadPart);
 }
 
 static DWORD faults_at(uint64_t base, uint32_t *out)
@@ -261,6 +294,7 @@ int main()
     check(heap_pop_rax(list) == 2 && list[1] == 0, "a damaged list's count is reset with its head");
     int learned = 0;
     static int *lc;
+    f1m::guard::on_answered([] { ++answered; });
     lc = &learned;
     f1m::guard::state().standin[0x28] = 0x5c;
     check(faults_at(0x29, &got) == EXCEPTION_ACCESS_VIOLATION, "before learning is on, a null+0x29 read is the game's own crash");
@@ -270,12 +304,25 @@ int main()
             reinterpret_cast<const IMAGE_NT_HEADERS64 *>(base + reinterpret_cast<const IMAGE_DOS_HEADER *>(base)->e_lfanew);
         f1m::guard::learn(base, nt->OptionalHeader.SizeOfImage, [](uintptr_t) { ++*lc; });
     }
-    got = 0;
-    check(faults_at(0x29, &got) == 0 && got == 0x5c && learned == 1,
-          "with learning on, a near-null read by the program's own code reads the stand-in and is reported once");
-    got = 0;
-    check(faults_at(0x29, &got) == 0 && got == 0x5c && learned == 1, "the same instruction is not reported again");
+    got = 0xff;
+    check(faults_at(0x29, &got) == 0 && got == 0 && learned == 1,
+          "with learning on, a near-null read by the program's own code reads an empty entry of its own and is reported "
+          "once");
+    got = 0xff;
+    check(faults_at(0x29, &got) == 0 && got == 0 && learned == 1, "the same instruction is not reported again");
+    check(answered >= 2, "every fault the handler answers tells the crash context to take its flag byte back");
+    check(!f1m::guard::is_site(0, 0x29) && !f1m::guard::is_site(reinterpret_cast<uintptr_t>(&guarded_site), 0x1000) &&
+              f1m::guard::is_site(reinterpret_cast<uintptr_t>(&guarded_site), 0x110),
+          "a guarded site is one in the first page, and no other address is");
     check(faults_at(0x7ff600000000ull, &got) == EXCEPTION_ACCESS_VIOLATION, "a real address is the game's own crash");
+    check(learn_grow(0) == 0 && learned == 2,
+          "an Add to the array of an entry the game did not find (the pit stop loader, +11a1cf88) grows an entry of its own");
+    check(learn_grow(0) == 1 && learned == 2, "that instruction keeps its entry and what it wrote to it");
+    check(learn_bits(0) == 0 && learned == 3,
+          "another instruction's missing entry (the part design effects map, +1f0b30b) is still empty, so its map has no "
+          "bits to walk");
+    check(f1m::guard::state().standin[0x28] == 0x5c && f1m::guard::state().standin[0x30] == 0,
+          "the circuit info stand-in is not written through either");
     int sql_caught = 0;
     static int *sc;
     sc = &sql_caught;
@@ -288,6 +335,28 @@ int main()
     got = 0;
     check(faults(guarded_load, &got) == 0 && got == 0x5a && sql_caught == 1 && caught_count == 3,
           "each site reports to its own callback");
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    std::wstring dir = std::wstring(tmp) + L"swofty-guard-wine-" + std::to_wstring(GetCurrentProcessId());
+    CreateDirectoryW(dir.c_str(), nullptr);
+    std::wstring flag = dir + L"\\looks-fault.flag";
+    check(f1m::crash::install((dir + L"\\crash-context.log").c_str(), nullptr), "the crash context installs ahead of the guard");
+    f1m::guard::on_answered([] { f1m::crash::retract_fault_flag(); });
+    f1m::crash::arm_fault_flag(flag.c_str());
+    check(flag_bytes(flag) == 0, "the fault flag starts empty");
+    got = 0xff;
+    check(faults_at(0x29, &got) == 0 && got == 0 && flag_bytes(flag) == 0,
+          "a fault the guard answers leaves the fault flag empty");
+    check(faults_at(0x2000ull, &got) == EXCEPTION_ACCESS_VIOLATION && flag_bytes(flag) == 1,
+          "a fault nothing answers writes the fault flag");
+    f1m::crash::arm_fault_flag(flag.c_str());
+    f1m::crash::set_blame_exempt([](uint64_t, uint64_t target) { return target >= 0x1000; });
+    check(faults_at(0x2000ull, &got) == EXCEPTION_ACCESS_VIOLATION && flag_bytes(flag) == 0,
+          "a fault the blame filter exempts is left off the fault flag");
+    f1m::crash::set_blame_exempt([](uint64_t, uint64_t) { return false; });
+    check(faults_at(0x2000ull, &got) == EXCEPTION_ACCESS_VIOLATION && flag_bytes(flag) == 1,
+          "and one it does not exempt is written");
+    f1m::crash::disarm_fault_flag(flag.c_str());
     std::printf("f1m track guard (wine): %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

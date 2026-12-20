@@ -165,7 +165,7 @@ When `hello.params.capabilities` contains `"view.cell.image_data"`, a helper can
 ```
 
 - `png` is standard base64 of a static PNG, with no data-URI prefix. The encoded string must be at most 65,536 bytes; the decoded picture must be at most 256 by 256 pixels. Animated PNGs are unsupported.
-- `width`, `height`, `fit` and `transparent` behave like the file-backed cell image settings. Alpha is preserved; `transparent` removes the background behind the picture.
+- `width`, `height`, `fit` and `transparent` behave like the file-backed cell image settings. Alpha is preserved. `transparent` removes the background behind the picture. In light mode the launcher tints white PNG marks on transparent backgrounds dark for contrast.
 - Set the table's `row_height` to leave room for taller pictures; for example, `row_height: 64` accommodates a 48 px image. Cell text is displayed beside a valid picture too: use empty `text` for an image-only cell.
 - A valid `image_data` takes precedence over `image`. Invalid or oversized data falls back to `image`, if provided, and then to the cell's text. Existing image path restrictions still apply.
 - Decoded images and failed inputs share a bounded in-memory cache of 64 entries, reused across view refreshes. Supply the same bytes for an unchanged picture.
@@ -207,7 +207,7 @@ This field accepts pixels supplied by the helper. It does not resolve game textu
 
 - The row is highlighted, and the panel shows the row's `title` (default: the text of its first cell that isn't a switch), its `subtitle` and its blocks, under a close button.
 - Clicking the row again or the close button closes it. Clicking another row shows that row instead.
-- The panel is 380 pixels wide. When the table beside it would leave a column without a fixed `width` less than 96 pixels, the panel opens under its row instead, across the table.
+- The panel is 380 pixels wide. Rows beyond the first viewport of the table open their details directly below the selected row so the panel stays in view. When the table beside it would leave a column without a fixed `width` less than 96 pixels, the panel opens under its row instead, across the table.
 - The panel takes any [blocks](./blocks). Their events reach your plugin as they do anywhere else on the page.
 - It stays open while the view refreshes, so a form in it keeps working. It is hidden while its row isn't shown, such as during a search.
 - Clicking an editable cell, a switch or a colour in a row edits it and doesn't open the panel.

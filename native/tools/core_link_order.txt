@@ -253,6 +253,7 @@ src/core/guards/garage/pit_garage_state.cpp
 src/core/guards/career/myteam_partrates_guard.cpp
 src/core/guards/career/team_move_sort_guard.cpp
 src/core/guards/career/driver_head_miss_guard.cpp
+src/core/guards/engine/phys_list_guard.cpp
 src/core/guards/career/resume_gate_guard.cpp
 src/core/guards/cars/tyre_curve_guard.cpp
 src/core/guards/engine/anim_clip_time_guard.cpp
@@ -286,3 +287,9 @@ src/core/guards/cars/tow_pass.cpp
 src/core/capacity/plans_vehicle_system.cpp
 src/core/hooks/pit_hold.cpp
 src/core/guards/tracks/season_track_guard.cpp
+src/core/guards/session/race_end_probe.cpp
+src/core/guards/session/camera_target_key_guard.cpp
+src/core/guards/ai/ai_behaviour_cell_guard.cpp
+src/core/guards/engine/ui_walk_guard.cpp
+src/core/guards/session/results_points_guard.cpp
+src/core/guards/session/compound_notice_guard.cpp

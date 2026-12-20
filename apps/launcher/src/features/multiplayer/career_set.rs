@@ -39,10 +39,11 @@ pub(crate) enum Owns {
 }
 
 impl Owns {
-    /// From `<game>/swofty/entitlements.json`, which the game writes as it starts.
-    pub(crate) fn read(dir: &Path) -> Self {
-        let said = std::fs::read_to_string(dir.join("swofty").join("entitlements.json"))
-            .ok()
+    /// From `entitlements.json`, which the game writes as it starts: in `<game>/swofty/`, or in the data folder when
+    /// the game folder refuses it. The newer file counts.
+    pub(crate) fn read(data: &Path, dir: &Path) -> Self {
+        let said = swofty_core::stdlib::entitlements::found(Some(data), Some(dir))
+            .and_then(|file| std::fs::read_to_string(file).ok())
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
             .and_then(|v| v.get("f1_2026")?.as_bool());
         match said {
@@ -486,7 +487,7 @@ pub(crate) fn read_offer(store: &Store, dir: &Path, token: &str) -> Result<Offer
         needed.insert(c.id.clone(), c.clone());
     }
     Ok(Offered {
-        owns: Owns::read(dir),
+        owns: Owns::read(&store.root, dir),
         seasons,
         needed,
         extras,

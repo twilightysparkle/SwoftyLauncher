@@ -2,7 +2,12 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <map>
+#include <string>
+#include <vector>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace ent = runtime::entitlements;
 
@@ -87,6 +92,62 @@ int main()
     CHECK(ent::json(ent::OWNED) == "{\"f1_2026\": true}\n");
     CHECK(ent::json(ent::NOT_OWNED) == "{\"f1_2026\": false}\n");
     CHECK(std::string(ent::word(ent::NOT_OWNED)) == "not owned");
+
+    {
+        const std::string body = ent::json(ent::OWNED);
+        std::vector<std::wstring> tried;
+        auto refuse_game = [&](const std::wstring &root) {
+            tried.push_back(root);
+            return root != L"game\\";
+        };
+        CHECK(ent::write_answer(body, L"game\\", L"state\\", refuse_game) == ent::Where::STATE);
+        CHECK(tried.size() == 2 && tried[0] == L"game\\" && tried[1] == L"state\\");
+        tried.clear();
+        CHECK(ent::write_answer(body, L"game\\", L"state\\", [&](const std::wstring &r) {
+                  tried.push_back(r);
+                  return true;
+              }) == ent::Where::GAME);
+        CHECK(tried.size() == 1);
+        CHECK(ent::write_answer(body, L"game\\", L"", [](const std::wstring &) { return false; }) == ent::Where::NONE);
+        CHECK(ent::write_answer(body, L"", L"state\\", [](const std::wstring &) { return true; }) == ent::Where::STATE);
+        CHECK(ent::write_answer("", L"game\\", L"state\\", [](const std::wstring &) { return true; }) == ent::Where::NONE);
+        CHECK(std::string(ent::where_word(ent::Where::STATE)) == "the state folder");
+
+        CHECK(!ent::prefer_second(false, 0, false, 0));
+        CHECK(!ent::prefer_second(true, 5, false, 0));
+        CHECK(ent::prefer_second(false, 0, true, 5));
+        CHECK(ent::prefer_second(true, 5, true, 6));
+        CHECK(!ent::prefer_second(true, 6, true, 5));
+        CHECK(!ent::prefer_second(true, 5, true, 5));
+    }
+
+    {
+        char tmpl[] = "/tmp/ent-readonly-XXXXXX";
+        const char *root = mkdtemp(tmpl);
+        CHECK(root);
+        std::string ro = std::string(root) + "/game", rw = std::string(root) + "/state";
+        CHECK(mkdir(ro.c_str(), 0755) == 0 && mkdir(rw.c_str(), 0755) == 0);
+        CHECK(chmod(ro.c_str(), 0555) == 0);
+        auto put = [](const std::string &dir, const std::string &body) {
+            std::ofstream f(dir + "/entitlements.json", std::ios::binary);
+            f << body;
+            return bool(f);
+        };
+        auto write = [&](const std::wstring &key) { return put(key == L"game" ? ro : rw, ent::json(ent::OWNED)); };
+        if (geteuid() != 0) {
+            CHECK(ent::write_answer(ent::json(ent::OWNED), L"game", L"state", write) == ent::Where::STATE);
+            std::ifstream got(rw + "/entitlements.json");
+            std::string text((std::istreambuf_iterator<char>(got)), std::istreambuf_iterator<char>());
+            CHECK(text == "{\"f1_2026\": true}\n");
+            std::ifstream none(ro + "/entitlements.json");
+            CHECK(!none);
+        }
+        chmod(ro.c_str(), 0755);
+        std::remove((rw + "/entitlements.json").c_str());
+        rmdir(rw.c_str());
+        rmdir(ro.c_str());
+        rmdir(root);
+    }
 
     std::puts("entitlements_test: ok");
     return 0;

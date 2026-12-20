@@ -2,6 +2,7 @@ mod broken_addons;
 mod bundles;
 mod career;
 mod crash_record;
+mod dll_blocked;
 mod game_version;
 mod graphics;
 mod hang;

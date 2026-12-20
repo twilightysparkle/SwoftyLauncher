@@ -11,9 +11,10 @@ use super::registry::replaced_operations;
 use super::run::Run;
 use super::{Built, GVDB, Pipeline, original, source_dir};
 use crate::activation::place::{
-    AiTeam, LayerWorld, PlaceInput, SLOTS, ai_alias_lines, missing_worlds, place, room_for, slot_asset_group,
-    slot_file, track_group,
+    ASSET_ROOT, AiTeam, LayerWorld, PlaceInput, SLOTS, ai_alias_lines, ai_scaled_lines, missing_worlds,
+    place, room_for, slot_asset_group, slot_file, track_group,
 };
+use crate::activation::season_ai::{Reference, STOCK_TEAMS, SeasonAi};
 use crate::activation::ui::{Kept, MapUi, build_ui, plan_lists};
 use crate::addons::builtin::loader_dir;
 use crate::addons::settings::OnAddons;
@@ -396,6 +397,62 @@ impl Tracks {
     }
 }
 
+/// The tracks each AI team of an addon's own folder ships data for that the game has its own 2025 data for: the
+/// pairs the season's pace on an added track is scaled from.
+fn season_references(planner: &Planner, run: &Run, ai_teams: &[AiTeam]) -> Vec<SeasonAi> {
+    let root = format!("{ASSET_ROOT}/environment_package/tracks/");
+    let mut shipped: BTreeMap<(String, String), BTreeMap<String, PathBuf>> = BTreeMap::new();
+    for (origin, source, target) in planner.file_puts() {
+        let Some(rest) = target.strip_prefix(&root) else {
+            continue;
+        };
+        let parts: Vec<&str> = rest.split('/').collect();
+        let [track, "ai", package, team, file] = parts.as_slice() else {
+            continue;
+        };
+        if *file != format!("{team}.erp") {
+            continue;
+        }
+        let Ok(path) = source.resolve(&source_dir(run.store, &origin.addon, source.root)) else {
+            continue;
+        };
+        shipped
+            .entry(((*package).to_owned(), (*team).to_owned()))
+            .or_default()
+            .insert((*track).to_owned(), path);
+    }
+    ai_teams
+        .iter()
+        .filter(|t| t.package != t.from_package)
+        .filter_map(|t| {
+            let tracks = shipped.get(&(t.package.clone(), t.team.clone()))?;
+            let refs: Vec<Reference> = tracks
+                .iter()
+                .filter_map(|(track, season)| {
+                    let stock: Vec<(String, PathBuf)> = STOCK_TEAMS
+                        .iter()
+                        .map(|f| {
+                            let rel = format!("{root}{track}/ai/{}/{f}/{f}.erp", t.from_package);
+                            ((*f).to_owned(), run.original(&rel))
+                        })
+                        .filter(|(_, p)| p.is_file())
+                        .collect();
+                    (!stock.is_empty()).then(|| Reference {
+                        track: track.clone(),
+                        season: season.clone(),
+                        stock,
+                    })
+                })
+                .collect();
+            (!refs.is_empty()).then(|| SeasonAi {
+                package: t.package.clone(),
+                team: t.team.clone(),
+                refs,
+            })
+        })
+        .collect()
+}
+
 impl Pipeline<'_, '_> {
     /// Places each kept track's archive, world files and the AI data the added AI teams borrow in the plan,
     /// and registers its asset groups.
@@ -411,6 +468,7 @@ impl Pipeline<'_, '_> {
         let (store, game) = (run.store, run.game);
         let packer = &run.eager_packer();
         let core = loader_dir().is_some();
+        let season_ai = season_references(planner, &run, ai_teams);
         let mut height_tiles = None;
         for ((dir, pkg, origin), slot) in tracks.kept.iter().zip(&tracks.slots) {
             height_tiles = height_tiles.max(track_height_tiles(dir, pkg, core, built)?);
@@ -437,6 +495,7 @@ impl Pipeline<'_, '_> {
                     cars,
                     worlds: &track_worlds,
                     ai_teams: &track_ai,
+                    season_ai: &season_ai,
                 },
                 &store.root.join("cache/maps").join(&pkg.track_code),
                 packer,
@@ -488,6 +547,25 @@ impl Pipeline<'_, '_> {
             }
             for line in ai_alias_lines(&placement.ai_aliases) {
                 built.lines.push(format!("{}: {line}", pkg.track_code));
+            }
+            for line in ai_scaled_lines(&placement.ai_scaled) {
+                built.lines.push(format!("{}: {line}", pkg.track_code));
+            }
+            for team in placement
+                .ai_aliases
+                .keys()
+                .filter(|t| !placement.ai_scaled.contains_key(*t))
+                .filter(|t| {
+                    season_ai
+                        .iter()
+                        .any(|s| format!("{}/{}", s.package, s.team) == **t)
+                })
+            {
+                built.warnings.push(format!(
+                    "{}: AI data for {team} keeps the 2025 pace: no track the season ships AI data for has the same downforce level \
+                     and a 2025 original to compare with",
+                    pkg.track_code
+                ));
             }
             if !placement.repaired.is_empty() {
                 built.lines.push(format!(

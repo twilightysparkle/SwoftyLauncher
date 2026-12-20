@@ -169,19 +169,26 @@ record on the screen once, and each host holds the cap and its own record's root
 board      = (1 + records on the screen) x cap slots + every record's root and editor copy
              + other addons' copies of the board's scenes
 race tree  = board + about 17,500 slots of the rest of the race HUD
-HUD editor = 3 x board + 816
+HUD editor = board + about 48,500 slots of the rest of the HUD
 ```
 
 Another addon's copy of the standings table and its masks counts with the nodes it holds beyond the
 game's own, and with the cap again for every further instance of the cap in it. Project Halo 0.3.0
 puts its 6,571-slot tower in the cap and instances the cap twice in its table (the stock reference
 and its own `tt_host`), so beside TV Timing Tower 0.26.1's 9,518-slot host the board is 22,660 slots
-and the HUD editor tree about 68,796. The game closed opening HUD customisation with that pair on
-and a tree of 66,895 slots, when the estimate counted the tower once (about 49,083) and gave no
-warning.
+and the HUD editor tree about 71,160. The game closed opening HUD customisation with that pair on
+and a tree of 66,895 slots, when the estimate counted the tower once and gave no warning.
+
+HUD customisation lays out the rest of the HUD in the same tree as the board and holds the board
+once. Beside the board, the trees of the aborts seen there held 44,235 to 48,001 slots, more with
+more of other addons' HUD elements and HUD slots, and the estimate takes the most, rounded up. F1
+Broadcast Overlay, SWOFTY 2011 and F1 1990 on the standings beside Broadcast Eras (whose table
+instances its 7,012-slot tower as the cap twice) make a 19,051-slot board; the game closed opening
+HUD customisation with trees of 66,877 and 67,052 slots, when the estimate of three boards and 816
+slots said about 57,969 and gave no warning.
 
 SWOFTY 2010, SWOFTY 2011 and TV Timing Tower on the standings make a 14,125-slot board, a race tree
-of about 31,625 slots and a HUD editor tree of about 43,191. A board past the limit stops the build
+of about 31,625 slots and a HUD editor tree of about 62,625. A board past the limit stops the build
 before the game starts, naming every addon with a record on the screen and the ones whose removal
 alone brings the tree inside the limit. Three addons with two 9,510-slot towers each make a
 57,116-slot board and a race tree of about 74,616:
@@ -194,12 +201,12 @@ A standings board whose HUD editor tree passes the limit while the race tree fit
 the race HUD is unchanged. The build gives a warning that names every addon with a record on the
 standings and the ones whose removal alone brings the HUD editor tree inside the limit. When other
 addons' copies of the board's scenes add to it, the addons whose archive changes put the standings
-table or its cap there are named too, and listed to turn off when the tree fits without them. Three
-9,510-slot towers make a 28,562-slot board, a race tree of about 46,062 slots and a HUD editor tree
-of about 86,502:
+table or its cap there are named too, and listed to turn off when the tree fits without them. The
+Broadcast Eras profile above makes a race tree of about 36,551 slots and a HUD editor tree of about
+67,551:
 
 ```text
-Tower A, Tower B and Tower C together make the Track Position list too big for HUD customisation (OSD Customization in the pause menu): about 86502 of the 65536 slots one screen can hold, and the game closes when it opens. Races show the list as before. Turn Tower A, Tower B or Tower C off in this profile before you open HUD customisation (it holds the board 3 times, 4 host scenes of 28562 walk slots each time)
+F1 Broadcast Overlay, SWOFTY 2011, F1 1990 and Broadcast Eras together make the Track Position list too big for HUD customisation (OSD Customization in the pause menu): about 67551 of the 65536 slots one screen can hold, and the game closes when it opens. Races show the list as before. Turn SWOFTY 2011, F1 1990 or Broadcast Eras off in this profile before you open HUD customisation (it holds the board, 4 host scenes of 19051 walk slots in all, beside about 48500 slots of the rest of the HUD)
 ```
 
 The warning is in the build log and in the profile's conflict report (`hud_editor` in

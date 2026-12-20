@@ -88,6 +88,7 @@ public:
     // on any thread, inside the exception handler.
     void on_track_guard(uintptr_t site);
     void on_track_learn(uintptr_t rva);
+    void on_track_loop(uintptr_t rva, bool gave_up);
     uint32_t track_learned() const { return learned_.load(); }
     void on_track_entry_miss(uint8_t track);
     uint32_t track_entry_misses() const { return entry_misses_.load(); }
@@ -96,6 +97,10 @@ public:
     uintptr_t on_track_getter_miss(TrackGetter getter, uintptr_t sim, uintptr_t miss);
     const TrackFallback &track_fallback() const { return fallback_; }
     void on_sql_guard(uintptr_t site);
+    // string.guard: the string variant constructor got a source of `num` characters it cannot copy and an empty variant
+    // was built instead. May run on any thread.
+    void on_string_guard(int32_t num);
+    uint32_t string_guard_repairs() const { return string_repairs_.load(); }
     uint32_t sql_guard_repairs() const { return sql_repairs_.load(); }
     void on_heap_guard(uintptr_t site, int kind);
     uint32_t heap_guard_repairs() const { return heap_repairs_.load(); }
@@ -213,6 +218,7 @@ private:
     std::atomic<uint32_t> guard_repairs_{0};
     std::atomic<uint32_t> heap_repairs_{0};
     std::atomic<uint32_t> sql_repairs_{0};
+    std::atomic<uint32_t> string_repairs_{0};
     std::atomic<uint32_t> learned_{0};
     std::atomic<uint32_t> entry_misses_{0};
     std::atomic<uint32_t> lock_inserts_{0};
@@ -278,6 +284,7 @@ private:
     std::optional<SlotJob> slot_job_;
     int64_t last_slot_poll_ms_ = 0;
     Status start_slot(bool load, std::string_view name, Done done);
+    void reload_imported(Done done);
     void poll_slot();
     void finish_slot(const Status &s);
 };

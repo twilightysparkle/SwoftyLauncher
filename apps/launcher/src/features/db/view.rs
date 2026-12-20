@@ -58,6 +58,7 @@ impl Shell {
         if let Some(id) = self.db.pending_open.take() {
             self.db_leave(Then::Open(id), window, cx);
         }
+        self.db_follow_want(cx);
         self.db_apply_reveal(cx);
         self.sync_fields(window, cx);
     }

@@ -64,6 +64,7 @@ bool servable(std::string_view name)
 
 // On an exe that is not a known file a row also needs this many bytes after its site inside the section.
 constexpr uintptr_t TWIN_WINDOW = 32;
+constexpr const char *TICK_ROW = "ue.game_engine_tick";
 
 int Core::start(const Env &env)
 {
@@ -255,6 +256,8 @@ int Core::start(const Env &env)
     else
         log().line("game thread queue: unavailable: %s", game_queue().post(nullptr).reason.c_str());
 
+    if (retry_ids.count(TICK_ROW) && !(env.retry_interval_ms > 0 && env.retry_limit_ms > 0))
+        blame_ue4ss();
     if (!retry_ids.empty() && env.retry_interval_ms > 0 && env.retry_limit_ms > 0) {
         {
             std::lock_guard<std::mutex> lock(retry_m_);
@@ -306,6 +309,19 @@ std::string Core::twin_why(const RowResult &r) const
             return {};
     }
     return "the bytes after its site run past the section";
+}
+
+void Core::blame_ue4ss()
+{
+    auto found = find_ue4ss(env_.exe.parent_path());
+    if (found.name.empty())
+        return;
+    std::string reason = "conflicting mod " + ue4ss_reason();
+    auto changed = table_.explain_row(TICK_ROW, reason);
+    log().line("conflict: %s is installed (%s); it detours UGameEngine::Tick, so %s never matches", found.name.c_str(),
+               found.where.c_str(), TICK_ROW);
+    for (const auto &name : changed)
+        log().line("capability %s: %s", name.c_str(), text(table_.status(name)).c_str());
 }
 
 void Core::retry_rows()
@@ -370,6 +386,8 @@ void Core::retry_rows()
     }
     for (const auto &id : pending)
         log().line("row %s still unresolved after %g s", id.c_str(), env_.retry_limit_ms / 1000.0);
+    if (pending.count(TICK_ROW))
+        blame_ue4ss();
 }
 
 std::filesystem::path Core::log_path() const { return log().path(); }

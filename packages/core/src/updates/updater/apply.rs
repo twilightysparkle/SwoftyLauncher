@@ -122,7 +122,7 @@ pub fn run(
             count,
         };
         match attempt(&mut ran, &mut install, Part::Launcher, release, current, step) {
-            Some(version) => next = version,
+            Some(version) => next = release::compat(&version),
             None => addon = plan.fallback.as_ref(),
         }
         index += 1;
@@ -164,7 +164,7 @@ pub fn install(
 
 pub fn did_not_take(expected: Option<&str>, current: &Version) -> Option<String> {
     let wanted = release::parse_version(expected?)?;
-    (wanted > *current).then(|| {
+    (wanted != *current).then(|| {
         format!("Swofty Launcher {wanted} was installed, but the restarted launcher is still {current}")
     })
 }

@@ -123,8 +123,8 @@ pub fn settle_with(career: &Career) -> Vec<String> {
     if played {
         std::fs::remove_file(&file).ok();
         return vec![format!(
-            "the game closed before {} was applied to {}, but that save changed after the start, so it was left as it is",
-            plan.career, plan.slot
+            "warning: the {} start did not finish: the game closed before it was applied to {}, and that career was played on, so {} is a normal F1 Manager 2024 career with stock cars. Start the season again from New Career.",
+            plan.career, plan.slot, plan.slot
         )];
     }
     let result = career.start_picked(&plan.career, Some(&slot), Some(plan.since));
@@ -135,11 +135,11 @@ pub fn settle_with(career: &Career) -> Vec<String> {
             plan.career, picked.slot, started.year
         ),
         Err(Refused::Stale(p)) => format!(
-            "the game closed before {} was applied to {}, which is older than that start, so it was left as it is",
+            "warning: the {} start did not finish: the game closed before it was applied to {}, which is older than that start, so it was left as a normal F1 Manager 2024 career",
             plan.career, p.slot
         ),
         Err(Refused::Failed(_, e)) => format!(
-            "the game closed before {} was applied to {} and the launcher could not apply it: {e}",
+            "warning: the {} start did not finish: the game closed before it was applied to {} and the launcher could not apply it: {e}",
             plan.career, plan.slot
         ),
     }]
@@ -365,7 +365,12 @@ impl Career {
                 }
                 (200, out)
             }
-            Err(e) => failure(404, e),
+            Err(e) => {
+                crate::diagnostics::phases::note(format!(
+                    "career type: the game asked what a save is and it can't be read: {e}"
+                ));
+                failure(404, e)
+            }
         }
     }
 

@@ -37,6 +37,37 @@
    "native/src/core/hooks/game_points.cpp"
   ]
  },
- "verify": [],
- "proofs": []
+ "verify": [
+  {
+   "date": "2026-12-21",
+   "verifier": "Swofty-Developments",
+   "kind": "func",
+   "item": "Game_CarSetup_SessionFuelLoad",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140b77fe0-0x140b781dc;xref:0x140b77c0d,0x140b77d71",
+   "notes": "gh:Swofty-Developments Steam 1.0.145: ApplySessionFuel calls it per session and per car; clamps the load between the fuel_load slider min and max cells (0x14605c648, 0x14605c4f8), the same function as KB 0x140b78000"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-21",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140b77fe0",
+    "target": "0x140b77fe0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "3c0c6e3f0dd8811779fa81893ba6c7c93d92507425ac2c47be4df9110e2148b3"
+  }
+ ]
 }

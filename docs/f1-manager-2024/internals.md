@@ -9,15 +9,16 @@ Addon makers don't need this page: records and `load(std)` are the whole interfa
 
 <!-- TODO(docs): from the uicore lane's core (51356a712, 1730cfa83; the app gate b44bfb4c5, not proven in game yet); the registry is schema 2 from the build lane's build/registry.rs (SCHEMA = 2) and the track lane's tracks/mod.rs (names, pictures). Check it against a registry.json from a box build. -->
 
-F1 Manager 2024's interface is [Coherent Gameface](https://coherent-labs.com/products/coherent-gameface/): HTML, CSS and JavaScript in the game's `UIGameface/` folder. **Play** builds a pak with Swofty Std, the addons' interface files and a registry, and puts it in the game's [`Saved/Paks` folder](/f1-manager-2024/guide/playing#the-files-stay). The pak's own `RequireConfig.js` makes every view of the game load Swofty Core, as `swofty/core`.
+F1 Manager 2024's interface is [Coherent Gameface](https://coherent-labs.com/products/coherent-gameface/): HTML, CSS and JavaScript in the game's `UIGameface/` folder. **Play** builds a pak with Swofty Std, the addons' interface files and a registry, and a small loader pak, and puts them in the game's [`Saved/Paks` folder](/f1-manager-2024/guide/playing#the-files-stay). The loader pak's `RequireConfig.js` makes every view of the game load Swofty Core, as `swofty/core`.
 
 ```text
-Play ── builds ──▶ $DATA/games/f1_manager_24/build/zzzz_swofty_P.pak
-    │                 ├─ UIGameface/js/config/RequireConfig.js     the core's own, over the game's
+Play ── builds ──▶ $DATA/games/f1_manager_24/build/zzzz_swofty_loader_9999_P.pak
+    │                 └─ UIGameface/js/config/RequireConfig.js     the core's own, over the game's and any UI mod's
+    ├─ builds ──▶ $DATA/games/f1_manager_24/build/zzzz_swofty_P.pak
     │                 ├─ UIGameface/swofty/core.js, std.js, std/, lib/, css/, img/
     │                 ├─ UIGameface/swofty/registry.json
     │                 └─ UIGameface/swofty/addons/<id>/…           each UI addon's own files
-    └─ places it in Saved/Paks
+    └─ places them in Saved/Paks
 
 game ─▶ every view: Frontend.html, TeamManagement.html, RaceWeekend.html, …
            ├─ js/common/lib/cohtml.js
@@ -67,6 +68,30 @@ INFO core: track answers arrived after the first render: redrew 41 components
 
 The app's first render has the records in place. Stock components keep some values from that render, such as the hub's status bar with the next race's flag and city, and those show the records' values too.
 
+### The loader pak and UI mods
+
+Of two paks with the same file, the game uses the one it mounts with the higher order. F1Manager24.exe works the order out from the folder and the name (`FPakPlatformFile::GetPakOrderFromPakFilePath` and `Mount`): 3 for a pak under the game's `Content/Paks/` (4 when its name starts `F1Manager24-`), 1 for one in `Saved/Paks/`, and a name ending `_P.pak` adds 100 times its chunk version, the number between its last two `_` plus one (1 when there is none). Of two with the same order, the greater path wins.
+
+```text
+Content/Paks/SwapDrivers_UI_P.pak                103
+Saved/Paks/zzzz_swofty_P.pak                     101    the generated pak
+Saved/Paks/zzzz_swofty_a.b_1_P.pak               201    a pak addon's first set
+Saved/Paks/zzzz_swofty_c.d_2_P.pak               301    the next set in the Library
+Saved/Paks/zzzz_swofty_loader_9999_P.pak     1000001    the loader pak
+```
+
+Pak addons' sets are named `zzzz_swofty_<id>_<rank>_P` so that the number the game reads is the set's place in the Library: later sets mount above earlier ones, all above the generated pak, all below the loader.
+
+A UI mod in the game folder that ships its own `RequireConfig.js` (UI mods that add modules of their own do) would beat the generated pak, and the core would never start. So the loader goes in a pak of its own, `zzzz_swofty_loader_9999_P.pak`, above any pak short of chunk version 9999. When a player's pak, or a pak addon's set, has a `RequireConfig.js` the game would use without ours, the build puts that file in front of the core's, and the core's takes its `paths`, settings, `deps` and `callback` over: the mod's modules load with the view's app, after the core.
+
+```text
+loader: zzzz_swofty_loader_9999_P.pak (mount order 1000001) holds the core's js/config/RequireConfig.js
+loader: behind the js/config/RequireConfig.js of SwapDrivers_UI_P.pak (mount order 103), which the game would use without it; the core keeps its settings
+warning: paks/Pages_P.pak (mount order 103) replaces the game's Frontend.html, which load Swofty Core in every view; if SWOFTY doesn't show in game, take it out of the Paks folder
+```
+
+Send Logs names those paks in the summary's `Over Std's files` line.
+
 Nothing of the game's is read, patched or shipped. The build checks the size of the game's file in its pak and warns when it isn't the 98 bytes it replaces:
 
 ```text
@@ -95,7 +120,7 @@ The launcher ships Swofty Std and Swofty Core in `cores/f1_manager_24/` in its [
 
 ```text
 cores/f1_manager_24/
-├── hook/RequireConfig.js      goes in as UIGameface/js/config/RequireConfig.js
+├── hook/RequireConfig.js      goes in as UIGameface/js/config/RequireConfig.js, in the loader pak
 ├── core.js                    swofty/core: boot, the registry, the records, the addons, the std object
 ├── core.json                  the versions, { "core": "0.2.0", "std": "1.0.0" }
 ├── std.js                     swofty/std: VERSION, ready, and forAddon(id), one addon's std object

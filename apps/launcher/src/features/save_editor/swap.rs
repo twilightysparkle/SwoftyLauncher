@@ -77,7 +77,7 @@ pub(crate) struct Swap {
     /// Whether the round also comes back every season, and the free weeks it could take.
     every: bool,
     weeks: Vec<i64>,
-    /// Why no round can be added now: the season has started.
+    /// Why no round can be added now: the season has the most rounds it takes.
     locked: Option<String>,
     /// Whether the raw table shows in place of the season.
     pub(crate) table: bool,
@@ -111,7 +111,7 @@ impl Swap {
         if track.is_none() || round.is_some_and(|r| Some(r.track) == self.track || r.fixed.is_some()) {
             self.track = None;
         }
-        self.locked = career.calendar_locked().ok().flatten();
+        self.locked = career.rounds_full().ok().flatten();
         self.read_free(career);
     }
 

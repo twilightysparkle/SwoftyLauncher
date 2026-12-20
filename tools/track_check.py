@@ -150,18 +150,30 @@ class Tile:
         v0 = tb[:, 1] | ((tb[:, 0] & 3) << 8)
         self.T = np.stack([v0, v0 + tb[:, 2], v0 + tb[:, 3]], 1)
         self.mat = (tb[:, 0] >> 2) & 7
+        self.bmin = struct.unpack_from('<3f', d, 4)
+        self.bmax = struct.unpack_from('<3f', d, 16)
+        self.nodes = []                       # (leaf, value): child index of an inner node, record offset of a leaf
         refs = set()
         for i in range((toff - noff) // 2):
             a, b = d[noff + 2 * i], d[noff + 2 * i + 1]
-            if a & 0x80 and not (a == 0xff and b == 0xff):
-                refs.add((((a << 8) | b) & 0x7fff) * 4)
+            val = ((a << 8) | b) & 0x7fff
+            if a & 0x80:
+                self.nodes.append((True, None if a == 0xff and b == 0xff else val * 4))
+                if not (a == 0xff and b == 0xff):
+                    refs.add(val * 4)
+            else:
+                self.nodes.append((False, val))
         self.leaves = []                      # (h0, tri count, ground count, triangle ids)
+        self.records = {}                     # record offset -> (h0, h1, ground count, triangle ids, aux bytes)
         if self.version == 131076:
             for off in sorted(refs):
                 p = roff + off
-                h0 = struct.unpack_from('<H', d, p)[0]
+                h0, h1 = struct.unpack_from('<HH', d, p)
                 n1, n2 = d[p + 4], d[p + 5]
-                self.leaves.append((h0, n1, n2, struct.unpack_from('<' + 'H' * n1, d, p + 6)))
+                ids = struct.unpack_from('<' + 'H' * n1, d, p + 6)
+                q = (p + 6 + 2 * n1 + 3) & ~3
+                self.leaves.append((h0, n1, n2, ids))
+                self.records[off] = (h0, h1, n2, ids, d[q:q + 4 * n1])
 
     def problems(self):
         out = []
@@ -180,6 +192,117 @@ class Tile:
     def referenced(self):
         ids = sorted({i for lf in self.leaves for i in lf[3] if i < self.ntri})
         return self.V[self.T[ids]] if ids else np.zeros((0, 3, 3))
+
+
+# ------------------------------------------------------------------ VCQTC leaf records (word, class order, aux)
+# The game's writer (Ne_MoverCollision_BuildMoverShapes 0x1440caa60) and reader (Ne_VcqtcTile_QueryLeaf 0x1441042b0) agree
+# on one formula; it reproduces every leaf record of the 29 stock tracks byte for byte (1 528 957 leaf words, 19 664 122 aux
+# entries). Leaf record = u16 H0 | u16 H1 | u8 count | u8 ground count | u16 ids (0xFFFF to 4-byte alignment) | 4 aux bytes per id.
+#   word w = tall << 26 | ((tA - tN) & 0x7FF) << 15 | (0x4001 + tA) & 0x7FFF   (H0 = low half, H1 = high half)
+#   tA = trunc(f32(50 * highest y of the leaf's triangles)), tN = the same without tall walls (= tA when all are tall walls)
+#   ids: ground, then wall, then tall wall. Ground: normal y >= 0.25 or height <= 0.335 m; tall wall: |normal y| < 0.05 and
+#   height > 4 m; wall: the rest.
+#   aux = the triangle's XZ box in the leaf rect: trunc((1/half) * (v - centre) * [-127, -127, 127, 127] + 1000) - 1001 in f32,
+#   clamped to -128..126, stored [min x, min z, max x, max z]. The leaf rect halves the tile box per level in f32 (child bit 0
+#   = upper x half, bit 1 = lower z half).
+# The reader skips a leaf when the query point is above (H0 & 0x7FFF - 0x4000) / 50 m: a word too low lets a car fall through
+# the leaf, an aux box too small hides the triangle in part of the leaf.
+LEAF_K = np.array([-127, -127, 127, 127], np.float32)
+
+
+def tri_classes(P):
+    """0 ground, 1 wall, 2 tall wall for triangles P[n, 3, 3] (f32 positions, stored vertex order)."""
+    P = P.astype(np.float64)
+    n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    ln = np.linalg.norm(n, axis=1)
+    ny = n[:, 1] / np.where(ln > 0, ln, 1.0)
+    h = P[:, :, 1].max(1) - P[:, :, 1].min(1)
+    ground = (ny >= 0.25) | (h <= 0.335)
+    tall = ~ground & (np.abs(ny) < 0.05) & (h > 4)
+    return np.where(ground, 0, np.where(tall, 2, 1))
+
+
+def leaf_word(ymax, cls):
+    """(H0, H1) of one leaf from the triangles' highest y (f32) and classes."""
+    a = float(ymax.max())
+    rest = ymax[cls != 2]
+    n = float(rest.max()) if len(rest) else a
+    ta, tn = int(np.float32(50 * a)), int(np.float32(50 * n))
+    w = int((cls == 2).sum()) << 26 | ((ta - tn) & 0x7ff) << 15 | (0x4001 + ta) & 0x7fff
+    return w & 0xffff, w >> 16 & 0xffff
+
+
+def node_rects(tl):
+    """{node: (min xz, max xz)} in f32, the root is the tile box."""
+    f = np.float32
+    out = {0: (np.array([tl.bmin[0], tl.bmin[2]], f), np.array([tl.bmax[0], tl.bmax[2]], f))}
+    stack = [0]
+    while stack:
+        i = stack.pop()
+        leaf, val = tl.nodes[i]
+        if leaf:
+            continue
+        mn, mx = out[i]
+        for s in range(4):
+            if val + s >= len(tl.nodes):
+                break
+            a, b = mn.copy(), mx.copy()
+            h = f((b[0] - a[0]) * f(0.5))
+            if s & 1:
+                a[0] = f(a[0] + h)
+            else:
+                b[0] = f(b[0] - h)
+            h = f((b[1] - a[1]) * f(0.5))
+            if s & 2:
+                b[1] = f(b[1] - h)
+            else:
+                a[1] = f(a[1] + h)
+            out[val + s] = (a, b)
+            stack.append(val + s)
+    return out
+
+
+def aux_boxes(P, mn, mx):
+    """Aux bytes [n, 4] of triangles P[n, 3, 3] in the leaf rect mn/mx (f32 [x, z]), as the game writes them."""
+    f = np.float32
+    mn4 = np.array([mn[0], mn[1], mn[0], mn[1]], f)
+    mx4 = np.array([mx[0], mx[1], mx[0], mx[1]], f)
+    half = ((mx4 - mn4) * f(0.5)).astype(f)
+    c = (mn4 + half).astype(f)
+    with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+        r = (f(1.0) / half).astype(f)
+        hi, lo = P.max(1), P.min(1)
+        v = np.stack([hi[:, 0], hi[:, 2], lo[:, 0], lo[:, 2]], 1).astype(f)
+        x = ((r * (v - c)).astype(f) * LEAF_K).astype(f) + f(1000.0)
+        x = np.nan_to_num(x.astype(f), nan=1000.0, posinf=2000.0, neginf=0.0)
+    i = np.clip(np.trunc(x).astype(np.int64) - 1001, -128, 126) & 255
+    return i[:, [2, 3, 0, 1]].astype(np.uint8)
+
+
+def leaf_findings(tl):
+    """Leaves of a tile whose record differs from the game formula: [(node, what)]."""
+    if tl.version != 131076 or not tl.records:
+        return []
+    P = tl.V[tl.T].astype(np.float32)
+    cls = tri_classes(P)
+    ymax = P[:, :, 1].max(1)
+    rects = node_rects(tl)
+    out = []
+    for node, (leaf, off) in enumerate(tl.nodes):
+        if not leaf or off is None or node not in rects or off not in tl.records:
+            continue
+        h0, h1, ground, ids, aux = tl.records[off]
+        ids = np.array(ids, np.int64)
+        if not len(ids) or ids.max() >= len(P):
+            continue
+        k = cls[ids]
+        if (np.diff(k) < 0).any() or ground != int((k == 0).sum()):
+            out.append((node, 'class order'))
+        if (h0, h1) != leaf_word(ymax[ids], k):
+            out.append((node, 'word'))
+        if aux != aux_boxes(P[ids], *rects[node]).tobytes():
+            out.append((node, 'aux'))
+    return out
 
 
 # ------------------------------------------------------------------ TrackSpace / TSQuadTree
@@ -436,7 +559,7 @@ def check_collision(t, ref):
     report('KT', 'PASS' if len(names) <= MAX_TILES else 'WARN', 'advisory', f'tile count <= {MAX_TILES}',
            f'{len(names)} tiles (stock max seen: Silverstone 1042; {MAX_TILES} is a modder estimate, not measured)')
 
-    broken, big, b15, parsed = [], [], [], {}
+    broken, big, b15, parsed, leafbad = [], [], [], {}, []
     for n, _pre, _no, d in ents:
         if n == 'qtsign.vcqtc':
             continue
@@ -454,6 +577,8 @@ def check_collision(t, ref):
         if tl.ntri > MAX_TILE_TRIS or tl.nvert > MAX_TILE_VERTS:
             big.append(f'{n} {tl.ntri}t/{tl.nvert}v')
         b15 += [n for h0, n1, n2, _ in tl.leaves if n1 == n2 and h0 & 0x8000]
+        if not pr:
+            leafbad += [(n, node, what) for node, what in leaf_findings(tl)]
     report('KP', 'FAIL' if broken else 'PASS', 'stock', 'every tile parses, indices inside their lists',
            f'{len(broken)} broken tiles: {broken[:3]}' if broken else f'{len(parsed)} tiles parse')
     what = 'changed tiles' if ref else 'tiles'
@@ -461,6 +586,10 @@ def check_collision(t, ref):
            f'{len(big)} {what} over: {big[:3]}' if big else f'all {what} within')
     report('K7', 'FAIL' if b15 else 'PASS', 'stock', 'leaf header bit 15 only on wall leaves',
            f'{len(b15)} ground-only leaves with H0 bit 15: {b15[:3]}' if b15 else 'none')
+    kinds = sorted({w for _, _, w in leafbad})
+    report('K8', 'FAIL' if leafbad else 'PASS', 'stock', 'leaf records follow the game formula (word, class order, aux box)',
+           f'{len(leafbad)} leaves in {len({n for n, _, _ in leafbad})} {what} differ ({", ".join(kinds)}): '
+           f'{[f"{n} node {i} {w}" for n, i, w in leafbad[:3]]}' if leafbad else f'all leaves of the {what} match')
     t._cache['parsed_tiles'] = parsed
 
 

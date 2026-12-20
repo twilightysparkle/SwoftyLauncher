@@ -501,8 +501,7 @@ fn no_addons(game: Option<&str>, p: Palette, cx: &mut Context<Shell>) -> AnyElem
         .child(
             Button::new("empty-discover")
                 .primary()
-                .tap_sm()
-                .mt(px(6.))
+                .flex_shrink_0()
                 .icon(IconName::Compass)
                 .label(tr("Open Discover"))
                 .on_click(cx.listener(|this, _, _, cx| this.open_page(Page::Browser, cx))),

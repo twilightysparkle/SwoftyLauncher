@@ -32,6 +32,7 @@ pub struct Look {
     pub name: String,
     pub basis: Basis,
     pub why: String,
+    pub custom_team: bool,
 }
 
 impl Look {
@@ -68,6 +69,7 @@ pub fn decide(kept: Option<&Kept>, now: i64, newest: Option<&Newest>) -> Look {
             name: career_type::STOCK_NAME.to_owned(),
             basis: Basis::NoSaves,
             why: "no career saves".to_owned(),
+            custom_team: false,
         };
     };
     if let Some(kept) = kept
@@ -82,6 +84,7 @@ pub fn decide(kept: Option<&Kept>, now: i64, newest: Option<&Newest>) -> Look {
                 "pending season start {what}; its save {} is still a stock career",
                 newest.save
             ),
+            custom_team: false,
         };
     }
     Look {
@@ -89,6 +92,7 @@ pub fn decide(kept: Option<&Kept>, now: i64, newest: Option<&Newest>) -> Look {
         name: newest.career.name.clone(),
         basis: Basis::Newest,
         why: format!("newest save {} is career {}", newest.save, newest.career.id),
+        custom_team: newest.career.custom_team,
     }
 }
 
@@ -134,6 +138,7 @@ mod tests {
             version: None,
             created: None,
             from: Origin::Marker,
+            custom_team: false,
         }
     }
 

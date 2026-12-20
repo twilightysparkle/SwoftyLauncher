@@ -82,9 +82,24 @@ void ListPlacement::on_render_targets(ID3D12GraphicsCommandList *list, UINT n, c
 {
     if (!n || !rtvs)
         return;
-    if (ID3D12Resource *res = back_views.bound(rtvs[0].ptr))
-        if (Side *s = side_marks.find(list, true))
-            s->bound.store(res, std::memory_order_relaxed);
+    ID3D12Resource *res = back_views.bound(rtvs[0].ptr);
+    if (!res)
+        return;
+    if (Side *s = side_marks.find(list, true)) {
+        s->bound.store(res, std::memory_order_relaxed);
+    } else {
+        // A command list still needs its backbuffer binding when the side table runs out of keys.
+        std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+        marks[list].bound_back = res;
+    }
+}
+
+ID3D12Resource *ListPlacement::bound_back(ID3D12GraphicsCommandList *list, const Mark *mark)
+{
+    if (Side *s = side_marks.find(list, false))
+        if (ID3D12Resource *res = s->bound.load(std::memory_order_relaxed))
+            return res;
+    return mark ? mark->bound_back : nullptr;
 }
 
 // Takes a list's side marks into its Mark m. A depth barrier makes the Mark when the list has none, as
@@ -177,8 +192,15 @@ bool ListPlacement::on_barrier(ID3D12GraphicsCommandList *list, UINT n, const D3
         pipeline.burst.record(list, n, barriers, pipeline.gpu, pipeline.watched, pipeline.frame_count);
     // If a list bound the back buffer for rendering before its first tracked back buffer transition,
     // it can already have drawn the HUD. Leave that read to the scene-ready placement paths instead.
-    Side *side = leaving && (!m || !m->target) ? side_marks.find(list, false) : nullptr;
-    const bool late_hud_read = side && side->bound.load(std::memory_order_relaxed) == leaving;
+    ID3D12Resource *bound = (hudless || leaving) ? bound_back(list, m) : nullptr;
+    const bool late_hud_read = leaving && (!m || !m->target) && bound == leaving;
+    // A list that closes the scene step with the backbuffer bound may still be drawing the scene.
+    // Remember this at recording time. Its last transition alone cannot identify a HUD-only list.
+    if (hudless && !moves_back && bound && (!m || !m->target || m->target == bound)) {
+        if (!m)
+            m = &mark_of(list);
+        m->scene_back = bound;
+    }
     // The game records a frame's lists in parallel, so the core cannot tell at one place whether another
     // place of the same frame runs the passes too. On track the game reads the finished picture once
     // per frame for its HUD, as the first back buffer barrier of the HUD's list (or the first one that
@@ -198,8 +220,6 @@ bool ListPlacement::on_barrier(ID3D12GraphicsCommandList *list, UINT n, const D3
             w.depth = m->depth;
             w.depth_state = m->depth_state;
         } else if (!moves_back && (!m || !m->target)) {
-            Side *sm = side_marks.find(list, false);
-            ID3D12Resource *bound = sm ? sm->bound.load(std::memory_order_relaxed) : nullptr;
             if (bound && back_use(bound).place.split_step(pipeline.frame_count)) {
                 BackUse &u = back_use(bound);
                 w.back = bound;
@@ -210,13 +230,13 @@ bool ListPlacement::on_barrier(ID3D12GraphicsCommandList *list, UINT n, const D3
             }
         }
         if (w.back) {
-            back_use(w.back).place.place(pipeline.frame_count);
             if (!pipeline.gpu.device && !pipeline.recorder.init(w.back)) {
                 pipeline.broken = true;
                 return false;
             }
             int k = pipeline.recorder.pick_slot();
             if (k >= 0 && pipeline.recorder.record(w, k)) {
+                back_use(w.back).place.place(pipeline.frame_count);
                 if (!m)
                     m = &mark_of(list);
                 m->slot = k;
@@ -376,11 +396,12 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
                 log_diag(reinterpret_cast<ID3D12GraphicsCommandList *>(lists[i]), m);
                 diag_done = true;
             }
-            // A list that ends with the back buffer out of render target while the passes still wait for the
-            // step's closing list draws the HUD and hands the frame to Present: they run right before it.
+            // A HUD-only list can use the pending picture before it leaves render-target state.
+            // A list that was still drawing that picture can overwrite passes inserted before it.
             if (m.target && m.state != D3D12_RESOURCE_STATE_RENDER_TARGET && split == n && !pipeline.killed_now() &&
                 !pipeline.config.passes.empty() &&
-                back_use(m.target).place.target_left(pipeline.frame_count, gl->GetType() == D3D12_COMMAND_LIST_TYPE_DIRECT)) {
+                back_use(m.target).place.target_left(pipeline.frame_count, gl->GetType() == D3D12_COMMAND_LIST_TYPE_DIRECT,
+                                                     m.scene_back == m.target)) {
                 split = i;
                 before = true;
                 res = m.target;

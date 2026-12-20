@@ -57,6 +57,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
     let noticeRoot = null;
     let overlay = null;
     let dropPlay = false;
+    let catMode = false;
     let flowTeam = null;
     let cameFromPicker = false;
     let installed = false;
@@ -89,9 +90,42 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
     }
 
 
+    function reveal(strip, item) {
+        if (!strip || !item)
+            return;
+        const left = item.offsetLeft;
+        const right = left + item.offsetWidth;
+        if (left < strip.scrollLeft)
+            strip.scrollLeft = Math.max(0, left - 16);
+        else if (right > strip.scrollLeft + strip.clientWidth)
+            strip.scrollLeft = right - strip.clientWidth + 16;
+    }
+
+    function wheel(strip, e) {
+        if (!strip || !e)
+            return;
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (d)
+            strip.scrollLeft += d;
+    }
+
+    function listed(cat) {
+        const all = career.list();
+        return (cat === undefined ? catMode : cat) ? all.filter((t) => t.stock || t.custom_team === true) : all;
+    }
+
+    function goCreateATeam() {
+        dropPlay = false;
+        m.Nav.set(m.Screens.ScreenID.CreateASeason);
+    }
+
     function proceedStock() {
         flowTeam = null;
         career.set("stock", false);
+        if (catMode) {
+            goCreateATeam();
+            return;
+        }
         goStock();
     }
 
@@ -104,6 +138,11 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
 
     function proceedType(type) {
         career.set(type.id, true);
+        if (catMode) {
+            flowTeam = null;
+            goCreateATeam();
+            return;
+        }
         if (Array.isArray(type.teams) && type.teams.length) {
             teamPick = 0;
             m.Nav.set(TEAMS_ID);
@@ -127,10 +166,13 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
         class _Picker extends preact.Component {
             constructor(props) {
                 super(props);
-                this.state = { index: Math.min(selected, career.list().length - 1) };
+                this.state = { index: Math.min(selected, listed().length - 1) };
                 this.continueKey = Symbol("SwoftyPicker:Continue");
                 this.backKey = Symbol("SwoftyPicker:Back");
                 this.cards = [];
+                this.strip = null;
+                this.setStrip = (el) => { this.strip = el; };
+                this.onWheel = (e) => wheel(this.strip, e);
                 this.onBack = () => m.Nav.set(m.Screens.ScreenID.MainMenu);
                 this.onContinue = () => this.choose(this.state.index);
                 this.onFocused = (e) => {
@@ -143,12 +185,22 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
             componentWillMount() {
                 m.Input.onInputMethodChanged.add(this.onInput);
             }
+            componentDidMount() {
+                this.follow();
+            }
+            componentDidUpdate() {
+                this.follow();
+            }
+            follow() {
+                if (this.strip)
+                    reveal(this.strip, this.strip.children[this.state.index]);
+            }
             componentWillUnmount() {
                 m.Input.onInputMethodChanged.remove(this.onInput);
             }
             onInput = () => this.forceUpdate();
             choose(index) {
-                const type = career.list()[index];
+                const type = listed()[index];
                 if (!type)
                     return;
                 selected = index;
@@ -164,23 +216,23 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 return !!(back && back.handleInput(e));
             }
             render(props, state) {
-                const types = career.list();
+                const types = listed();
                 const type = types[Math.min(state.index, types.length - 1)];
                 const background = type.art && type.art.background ? url(type.art.background) : null;
                 return h(m.FDiv.FDiv, { rootClassName: "SwoftyPicker_root", focusModulePriority: Priority.CareerSettings },
                     h(m.StandardBackground.StandardBackground, { modifiers: "frontEnd noteamGradient", disableBackgroundAnims: true }),
                     h("div", { key: type.id, className: classNames("SwoftyPicker_artBackground", { show: !!background }), style: background ? { backgroundImage: "url(" + background + ")" } : undefined }),
                     h(m.Header.TeamManagementHeader, {
-                        breadcrumbs: [{ label: m.Localisation.translate("[NEW_CAREER]"), descr: text("Choose the season your career starts in") }],
+                        breadcrumbs: [{ label: m.Localisation.translate("[NEW_CAREER]"), descr: text(catMode ? "Choose the season for your own team to join" : "Choose the season your career starts in") }],
                         onBack: this.onBack, alwaysShowBackButton: true, manualFocusKey: this.backKey, outcome: "MainMenu",
                     }),
                     h(m.ContinueButtonHeader.ContinueButtonHeader, null,
                         h(m.ContinueButton.ContinueButton, {
-                            label: "[CONTINUE]", subLabel: text(type.stock ? "Start the stock career" : (Array.isArray(type.teams) && type.teams.length ? "Choose your team" : "Choose your team in the game")),
+                            label: "[CONTINUE]", subLabel: text(type.stock ? (catMode ? "Create a team in the stock game" : "Start the stock career") : (catMode ? "Create your team in this season" : Array.isArray(type.teams) && type.teams.length ? "Choose your team" : "Choose your team in the game")),
                             alwaysShowInputIcon: true, manualFocusKey: this.continueKey, onSelect: this.onContinue, focusable: false,
                         })),
                     h("div", { className: "SwoftyPicker_content" },
-                        h("div", { className: "SwoftyPicker_cards" }, types.map((t, i) => this.card(t, i, state.index))),
+                        h("div", { className: "SwoftyPicker_cards", ref: this.setStrip, onWheel: this.onWheel }, types.map((t, i) => this.card(t, i, state.index))),
                         this.info(type)));
             }
             card(t, i, current) {
@@ -236,6 +288,9 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 super(props);
                 this.state = { index: Math.min(teamPick, Math.max(0, this.teams().length - 1)) };
                 this.continueKey = Symbol("SwoftyTeams:Continue");
+                this.strip = null;
+                this.setStrip = (el) => { this.strip = el; };
+                this.onWheel = (e) => wheel(this.strip, e);
                 this.backKey = Symbol("SwoftyTeams:Back");
                 this.onBack = () => {
                     career.set("stock", false);
@@ -247,6 +302,16 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                     if (type && team)
                         proceedTeam(type, team);
                 };
+            }
+            componentDidMount() {
+                this.follow();
+            }
+            componentDidUpdate() {
+                this.follow();
+            }
+            follow() {
+                if (this.strip)
+                    reveal(this.strip, this.strip.children[this.state.index]);
             }
             teams() {
                 const t = career.current();
@@ -277,7 +342,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                     h(m.StandardBackground.StandardBackground, { modifiers: "LGradient noteamGradient" }),
                     h("div", { className: "TeamSelectMenu_content" },
                         h("div", { className: "TeamSelectMenu_infoContent" }, team ? this.panel(type, team) : null),
-                        h("div", { className: "TeamSelectMenu_teams SwoftyTeams_row" }, teams.map((t, i) => h(TeamToggle, {
+                        h("div", { className: "TeamSelectMenu_teams SwoftyTeams_row", ref: this.setStrip, onWheel: this.onWheel }, teams.map((t, i) => h(TeamToggle, {
                             key: t.team + ":" + i, team: t, toggled: i === state.index, defaultFocus: i === state.index,
                             onToggle: () => this.toggle(i), onSelect: () => this.toggle(i), onFocusChanged: (e) => { if (e && e.focused) this.toggle(i); },
                         })))),
@@ -349,7 +414,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 if (!state.o)
                     return null;
                 if (state.o.popup && m.Dialog && m.Dialog.ModalHorizontalDialogBox && m.DialogTypes)
-                    return h(StockPopup, { state: state.o, onClose: closeOverlay });
+                    return h(StockPopup, { state: state.o, onClose: state.o.after ? continueOverlay : closeOverlay });
                 return h(Building, { state: state.o, onClose: closeOverlay });
             }
         }
@@ -441,6 +506,13 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
         host.setState({ o: state ? Object.assign({}, host.state.o || {}, state) : null });
     }
 
+    function continueOverlay() {
+        const then = host && host.state.o && host.state.o.after;
+        setOverlay(null);
+        if (then)
+            then();
+    }
+
     function closeOverlay() {
         setOverlay(null);
         career.reset();
@@ -486,6 +558,10 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 dropPlay = true;
                 return set.call(Nav, PICKER_ID, props);
             }
+            if (id === ID.CreateASeason && Nav.get() === ID.MainMenu && !catMode && !career.isFlowing() && career.hasTypes() && listed(true).length > 1) {
+                catMode = true;
+                return set.call(Nav, PICKER_ID, props);
+            }
             if (id === ID.MainMenu && Nav.get() === ID.NewGame && cameFromPicker && !career.isFlowing()) {
                 cameFromPicker = false;
                 return set.call(Nav, PICKER_ID, props);
@@ -502,6 +578,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
         Nav.set.__swofty = true;
         Nav.onChange.add((change) => {
             if (change.screenID === ID.MainMenu && !career.isFlowing()) {
+                catMode = false;
                 flowTeam = null;
                 cameFromPicker = false;
                 career.reset();
@@ -520,8 +597,8 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
         catch (e) { }
     }
 
-    function blocked(title, message) {
-        setOverlay({ title: text(title), error: text(message), year: 0, popup: true });
+    function blocked(title, message, then) {
+        setOverlay({ title: text(title), error: text(message), year: 0, popup: true, after: then || null });
     }
 
     function hookEngine() {
@@ -542,7 +619,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 if (name === "NewCareer" && career.isPending() && !career.isFlowing() && !career.isBypassing()) {
                     const self = this;
                     const args = Array.prototype.slice.call(arguments);
-                    career.beginCreate(career.current(), flowTeam).then(() => {
+                    const go = () => career.beginCreate(career.current(), flowTeam).then(() => {
                         if (flowTeam !== null)
                             send.call(self, "ChangeTeam", flowTeam);
                         return send.apply(self, args);
@@ -550,6 +627,11 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                         log.core.error("the new career was not started: " + (e && e.message));
                         blocked("New Career", String((e && e.message) || e));
                     });
+                    const wrong = career.lookMismatch(career.current());
+                    if (wrong)
+                        blocked(career.LOOK_TITLE, wrong, go);
+                    else
+                        go();
                     return undefined;
                 }
                 if (name === "NewCareer" && !career.isPending() && career.blocksStock()) {
@@ -789,6 +871,8 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
 
     exports.install = install;
     exports.setCalls = setCalls;
+    exports.reveal = reveal;
+    exports.wheel = wheel;
     exports.PICKER_ID = PICKER_ID;
     exports.TEAMS_ID = TEAMS_ID;
     exports.state = () => ({ selected, teamPick, flowing: career.isFlowing(), flowTeam });

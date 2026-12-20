@@ -48,6 +48,17 @@ pub fn found(data: &Path, game: Option<&Path>, name: &str) -> Option<PathBuf> {
     old.is_file().then_some(old)
 }
 
+/// What Send Logs bundles from the core, by its name in the bundle: the reports in `SENT` and the entitlements.
+pub fn sent(data: &Path, game: Option<&Path>) -> Vec<(String, PathBuf)> {
+    let reports = SENT
+        .iter()
+        .filter_map(|name| Some((format!("game/registry/{name}"), found(data, game, name)?)));
+    let entitlements = super::entitlements::sent(data, game)
+        .into_iter()
+        .map(|(name, file)| (name.to_owned(), file));
+    reports.chain(entitlements).collect()
+}
+
 fn read_report(data: &Path, game: Option<&Path>, name: &str) -> Option<String> {
     std::fs::read_to_string(found(data, game, name)?).ok()
 }

@@ -32,8 +32,10 @@ void publish(int state)
 {
     swofty::log("[entitlements] %s: %s", ent::F1_2026, ent::word(state));
     std::string body = ent::json(state);
-    if (!body.empty() && !runtime::write_file(runtime::swofty_root() + L"entitlements.json", body))
-        swofty::log("[entitlements] swofty\\entitlements.json not written");
+    ent::Where at = ent::write_answer(body, runtime::swofty_root(), runtime::state_root(),
+                                      [&](const std::wstring &root) { return runtime::write_file(root + ent::FILE, body); });
+    if (!body.empty())
+        swofty::log("[entitlements] entitlements.json written to %s", ent::where_word(at));
 }
 
 }

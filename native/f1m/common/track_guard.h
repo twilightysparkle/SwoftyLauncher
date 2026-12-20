@@ -10,7 +10,7 @@
    register of the load at a zeroed stand-in entry (a default-constructed FRaceTrackData) and lets the load run again.
    Plain C that also compiles as C++, with no Windows calls, so the unit test runs on the host. */
 
-#define SWOFTY_F1M_GUARD_STANDIN_BYTES 0x400
+#define SWOFTY_F1M_GUARD_STANDIN_BYTES 0x2000
 #define SWOFTY_F1M_GUARD_DISP_MAX 0x1d0
 #define SWOFTY_F1M_GUARD_REGS 16
 
@@ -76,8 +76,9 @@ static inline int swofty_f1m_guard_repair(SwoftyF1mGuardRegs *regs, const uint8_
     return 1;
 }
 
-#define SWOFTY_F1M_LEARN_BASE_MAX 0x100
-#define SWOFTY_F1M_LEARN_FAULT_MAX 0x300
+#define SWOFTY_F1M_LEARN_BASE_MAX 0x1000
+#define SWOFTY_F1M_LEARN_INDEX_MAX 0x400
+#define SWOFTY_F1M_LEARN_FAULT_MAX 0x1000
 
 static inline int swofty_f1m_learn_modrm_ok(int op, int modrm)
 {
@@ -180,43 +181,93 @@ static inline size_t swofty_f1m_learn_decode(const uint8_t *code, size_t n, int 
     return swofty_f1m_learn_decode_any(code, n, base, &index, &scale, disp, 0);
 }
 
-/* Whether the read of `fault` at `code` is a game struct read through a null or near-null pointer, and then repairs it
-   by moving the base register onto `standin`: the base is small (`< SWOFTY_F1M_LEARN_BASE_MAX`) and base + disp is the
-   address that faulted. */
-static inline int swofty_f1m_learn_repair(SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault,
-                                          uint64_t standin)
+/* Whether the read of `fault` at `code` is a game struct read through a null or near-null pointer: the base is small
+   (`< SWOFTY_F1M_LEARN_BASE_MAX`) and base + index * scale + disp is the address that faulted. Returns the base
+   register, or -1. */
+static inline int swofty_f1m_learn_match(const SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault)
 {
     int base = 0, index = -1, scale = 1;
     int32_t disp = 0;
     if (fault >= SWOFTY_F1M_LEARN_FAULT_MAX || !swofty_f1m_learn_decode_any(code, n, &base, &index, &scale, &disp, 1))
-        return 0;
+        return -1;
     uint64_t reach = regs->reg[base];
     if (reach >= SWOFTY_F1M_LEARN_BASE_MAX)
-        return 0;
+        return -1;
     if (index >= 0) {
         uint64_t i = regs->reg[index];
-        if (i >= SWOFTY_F1M_LEARN_BASE_MAX)
-            return 0;
+        if (i >= SWOFTY_F1M_LEARN_INDEX_MAX)
+            return -1;
         reach += i * (uint64_t)scale;
     }
     if (reach + (uint64_t)(int64_t)disp != fault)
+        return -1;
+    return base;
+}
+
+/* The same, and then repairs it by moving the base register onto `standin`. The handler gives every instruction it
+   answers a stand-in of its own: the game writes through some of them (an Add to the array of an entry it did not
+   find), and an entry shared between instructions would carry those writes to another reader, which then walks them
+   as a map of its own and reads past the stand-in. */
+static inline int swofty_f1m_learn_repair(SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault,
+                                          uint64_t standin)
+{
+    int base = swofty_f1m_learn_match(regs, code, n, fault);
+    if (base < 0)
         return 0;
     regs->reg[base] += standin;
     return 1;
 }
 
+#define SWOFTY_F1M_LOOP_FILL 256
+#define SWOFTY_F1M_LOOP_GIVE_UP 512
+#define SWOFTY_F1M_LOOP_WINDOW_MS 500
+#define SWOFTY_F1M_LOOP_NONE 0
+#define SWOFTY_F1M_LOOP_FILL_ONES 1
+#define SWOFTY_F1M_LOOP_ABANDON 2
+
+/* What a learned instruction's last fault looked like. A chain walk that ends on an entry of -1 never ends on a zeroed
+   stand-in: its next index reads 0, so it walks the stand-in again and faults again with the very registers it just had. */
+typedef struct {
+    SwoftyF1mGuardRegs regs;
+    uint64_t tid;
+    uint64_t since;
+    uint32_t same;
+} SwoftyF1mLearnLoop;
+
+/* Notes one more fault of a learned instruction on thread `tid` at `now_ms`, with the registers the game had when it
+   faulted. A fault with the registers of the one before it, again and again within the window, is a loop that the
+   stand-in feeds: at SWOFTY_F1M_LOOP_FILL of them the stand-in should become all ones (an end-of-chain index, a
+   not-found key) and at SWOFTY_F1M_LOOP_GIVE_UP the fault should be left to the game. */
+static inline int swofty_f1m_learn_loop(SwoftyF1mLearnLoop *l, uint64_t tid, uint64_t now_ms, const SwoftyF1mGuardRegs *regs)
+{
+    if (l->same && l->tid == tid && now_ms - l->since <= SWOFTY_F1M_LOOP_WINDOW_MS && memcmp(&l->regs, regs, sizeof *regs) == 0) {
+        l->same++;
+    } else {
+        l->regs = *regs;
+        l->tid = tid;
+        l->since = now_ms;
+        l->same = 1;
+    }
+    if (l->same >= SWOFTY_F1M_LOOP_GIVE_UP)
+        return SWOFTY_F1M_LOOP_ABANDON;
+    if (l->same == SWOFTY_F1M_LOOP_FILL)
+        return SWOFTY_F1M_LOOP_FILL_ONES;
+    return SWOFTY_F1M_LOOP_NONE;
+}
+
 /* Whether the write of `fault` at `code` is a store of a game struct field through a null or near-null pointer: movss or
-   movups to memory (0F 11) or mov to memory (88 or 89), with a base register, no index and a displacement, base +
+   movups to memory (0F 11), mov to memory (88 or 89) or mov of an immediate to memory (C6 or C7, a 66 prefix making the
+   immediate 16 bits wide), with a base register, no index and a displacement, base +
    displacement being the address that faulted. Returns the instruction's length, which the handler steps over (the
    store is dropped), or 0. */
 static inline size_t swofty_f1m_learn_store_skip(const SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault)
 {
     size_t i = 0;
-    int rex = 0;
+    int rex = 0, imm = 0, opsize = 0;
     if (fault >= SWOFTY_F1M_LEARN_FAULT_MAX)
         return 0;
-    if (i < n && code[i] == 0xf3)
-        i++;
+    if (i < n && (code[i] == 0xf3 || code[i] == 0x66))
+        opsize = code[i++] == 0x66;
     if (i < n && code[i] >= 0x40 && code[i] <= 0x4f)
         rex = code[i++];
     if (i + 2 > n)
@@ -225,13 +276,18 @@ static inline size_t swofty_f1m_learn_store_skip(const SwoftyF1mGuardRegs *regs,
         i += 2;
     else if (code[i] == 0x88 || code[i] == 0x89)
         i += 1;
-    else
+    else if (code[i] == 0xc6 || code[i] == 0xc7) {
+        imm = code[i] == 0xc6 ? 1 : (opsize ? 2 : 4);
+        i += 1;
+    } else
         return 0;
     if (i >= n)
         return 0;
     int modrm = code[i++];
     int mod = modrm >> 6, rm = modrm & 7;
     if (mod == 3 || rm == 4 || (mod == 0 && rm == 5))
+        return 0;
+    if (imm && ((modrm >> 3) & 7) != 0)
         return 0;
     int32_t d = 0;
     if (mod == 1) {
@@ -244,6 +300,9 @@ static inline size_t swofty_f1m_learn_store_skip(const SwoftyF1mGuardRegs *regs,
         memcpy(&d, code + i, 4);
         i += 4;
     }
+    if (i + (size_t)imm > n)
+        return 0;
+    i += (size_t)imm;
     uint64_t base = regs->reg[rm | ((rex & 1) << 3)];
     if (base >= SWOFTY_F1M_LEARN_BASE_MAX || base + (uint64_t)(int64_t)d != fault)
         return 0;

@@ -36,6 +36,10 @@
 // table, so check that index against the live model count before the engine uses it. The compound change leaves
 // the table alone when its cached class is current. Repair only that table, and keep the game's normal rebuild for
 // a new class. When no model can be chosen, run the compound change's final wear update through the guarded path.
+// The change first applies the car's pending set (+0x9c70, an option and a set index) as the fitted set, then does
+// that lookup with the new fitted option, so the pending option is checked and repaired the same way as the fitted
+// one before the game runs: a car whose class has no slot for its pending option (Vector Karts, pending option 0 on a
+// table holding only option 4) otherwise indexes a model far past the car's models and faults in the heap.
 //
 // SWOFTY_TYRE_SLOT_GUARD=0 turns it off.
 
@@ -61,6 +65,7 @@ constexpr size_t TC_COUNT = 0x9c48;
 constexpr size_t TC_CACHED_CLASS = 0x9c50;
 constexpr size_t TC_SLOT_CACHE = 0x9c58;
 constexpr size_t TC_FITTED = 0x9c98;
+constexpr size_t TC_PENDING_OPTION = 0x9c70;
 constexpr size_t TC_CLASS = 0x9bc0;
 constexpr size_t TC_MODELS = 0x30;
 constexpr size_t TC_MODEL_COUNT = 0x98d0;
@@ -134,13 +139,16 @@ bool valid_model(uintptr_t tc, uintptr_t visual)
 
 enum class Refit { ready, no_slot, no_model };
 
-Refit repair(uintptr_t tc, const char *where, bool check_model = false)
+bool fitted_option(uintptr_t tc, uint32_t &option)
+{
+    uintptr_t fitted = 0;
+    return mem::read(tc + TC_FITTED, fitted) && fitted && mem::read(fitted + FITTED_OPTION, option);
+}
+
+Refit repair_option(uintptr_t tc, uint32_t option, const char *where, bool check_model)
 {
     uint64_t count = 0;
-    uintptr_t fitted = 0;
-    uint32_t option = 0;
-    if (!mem::object_like(tc) || !mem::read(tc + TC_COUNT, count) || !mem::read(tc + TC_FITTED, fitted) || !fitted ||
-        !mem::read(fitted + FITTED_OPTION, option))
+    if (!mem::object_like(tc) || !mem::read(tc + TC_COUNT, count))
         return check_model ? Refit::no_slot : Refit::ready;
     ts::Slot slots[ts::CAPACITY] = {};
     uint64_t n = count <= ts::CAPACITY ? count : 0;
@@ -179,6 +187,24 @@ Refit repair(uintptr_t tc, const char *where, bool check_model = false)
     return Refit::ready;
 }
 
+Refit repair(uintptr_t tc, const char *where, bool check_model = false)
+{
+    uint32_t option = 0;
+    if (!mem::object_like(tc) || !fitted_option(tc, option))
+        return check_model ? Refit::no_slot : Refit::ready;
+    return repair_option(tc, option, where, check_model);
+}
+
+Refit repair_pit_change(uintptr_t tc)
+{
+    const auto fitted = repair(tc, "pit compound change", true);
+    uint32_t current = 0, pending = ts::NO_OPTION;
+    if (fitted != Refit::ready || !fitted_option(tc, current) || !mem::read(tc + TC_PENDING_OPTION, pending) ||
+        !ts::pending_set_applies(current, pending))
+        return fitted;
+    return repair_option(tc, pending, "pit compound change, pending set", true);
+}
+
 void vis_lookup(SwoftyContext *c)
 {
     if (repair(c->r14, "set visibility") != Refit::ready)
@@ -204,7 +230,7 @@ uint64_t pit_change(void *component, char pit_stop)
     const auto tc = reinterpret_cast<uintptr_t>(component);
     if (pit_stop || !current_class_table(tc))
         return original_change(component, pit_stop);
-    const auto refit = repair(tc, "pit compound change", true);
+    const auto refit = repair_pit_change(tc);
     if (refit == Refit::ready)
         return original_change(component, pit_stop);
     if (refit == Refit::no_model && runtime::core_mixins_active(MIXIN))

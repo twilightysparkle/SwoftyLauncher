@@ -47,10 +47,17 @@ impl Helpers {
     /// Stops every helper program and keeps them from starting until the
     /// returned guard drops: a helper holds folders the restore must remove.
     pub fn pause(&self) -> Pause {
+        self.pause_besides(None)
+    }
+
+    /// [`Self::pause`] except the helper of addon `caller`: it is in the middle of
+    /// a call that asked for this pause, so it holds no folder the restore removes,
+    /// and stopping it would wait on the call that is waiting on this.
+    pub fn pause_besides(&self, caller: Option<&str>) -> Pause {
         self.paused.fetch_add(1, Ordering::SeqCst);
         let pause = Pause(self.paused.clone());
         let all: Vec<_> = self.all.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        for h in all {
+        for h in all.iter().filter(|h| Some(h.manifest.id.as_str()) != caller) {
             h.stop();
         }
         pause

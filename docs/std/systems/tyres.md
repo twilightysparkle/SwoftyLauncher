@@ -93,7 +93,7 @@ struct Event {
     Ref<tracks::Track> track;                  // the event's track
     Ref<Class> tyre_class;                     // the class both selectors return for this event
     Ref<Allocation> allocation;                // the sets per session
-    Ref<Allocation> mandatory;                 // mandatory_tyre_presets; empty: none
+    Ref<Allocation> mandatory;                 // mandatory_tyre_presets; a 0 preset turns the rule off, see below
     int required_pitstops = 0;                 // MandatoryPitstopsOverride
 };
 inline Registry<Event> per_event{"tyre.event", { .applies = Applies::session }};
@@ -441,6 +441,32 @@ tyres::rules.layer(tyres::rules["swofty.f1-1990/f1_1990"], [](tyres::Rules &r) {
 `carry_over_unused` and `refill_when_empty` have no data switch in the game. The core does them with its own handlers on `session.tyres.session_start` and `session.tyres.choose_set`.
 
 A career freezes each season's tyre rules (`tyre.rules`) when that season starts. A fix to a year's rules reaches a running career at its next season.
+
+### No mandatory compounds at one track
+
+A track's data row names its mandatory preset in `TyreData_0.mandatory_tyres`, a row of `tyres.mandatory_tyre_presets`. To race a track without the two-compound rule and the mandatory stop, point it at a preset whose counts are `0` in every session. Don't leave the field empty: an F1 data set with an empty `mandatory_tyres` crashed when the event started.
+
+```json
+{ "schema_version": 1,
+  "fields": { "tyres.mandatory_tyre_presets.TyresPerSessionPreset": ["_metadata_", "stat_id", "Practice1", "Practice2", "Practice3",
+      "Qualifying1", "Qualifying2", "Qualifying3", "Race", "Race2", "Race3", "SprintShootout1", "SprintShootout2", "SprintShootout3"] },
+  "ops": [ { "op": "add-row", "table": "tyres.mandatory_tyre_presets",
+             "from": "tyres.mandatory_tyre_presets.TyresPerSessionPreset[_metadata_=TyresPerSessionPreset]",
+             "set": { "_metadata_": "no_mandatory", "Practice1": "0,0,0,0,0", "Practice2": "0,0,0,0,0", "Practice3": "0,0,0,0,0",
+                      "Qualifying1": "0,0,0,0,0", "Qualifying2": "0,0,0,0,0", "Qualifying3": "0,0,0,0,0",
+                      "Race": "0,0,0,0,0", "Race2": "0,0,0,0,0", "Race3": "0,0,0,0,0",
+                      "SprintShootout1": "0,0,0,0,0", "SprintShootout2": "0,0,0,0,0", "SprintShootout3": "0,0,0,0,0" } } ] }
+```
+
+Then set `TyreData_0.mandatory_tyres` to `no_mandatory` in every data set the track races in (the stock F1 sets name `TyresPerSessionPreset` or `TyresPerSessionSprintPreset`). A Grand Prix box can do the same for all its races with `rules.mandatory_tyre_change: false` ([Rules per box](/std/content#rules-per-box)).
+
+How the game applies it:
+
+- **The sets carry the rule.** When the weekend's sets are handed out (`setupRaceWeekendTyreSet`, `0x142e8cd70`), a set gets the mandatory bit (bit 2 of its flag byte at `+9`) when the mandatory preset's count for its option and session is not 0.
+- **A car without a mandatory set is exempt.** The compound listener (`0x1435c8e60`) checks once per race whether any of the car's sets has the bit. If none has it, the car gets no reminder (rule events `0x27` and `0x29` at total laps minus 2) and no post-race penalty (`0x28` missing second compound, `0x2a` missing stop).
+- **An empty field crashes.** The allocation reads the preset without a null check, so the event start reads address `0x8` (`ACCESS_VIOLATION`). This is read from the code; the crash was seen in game, but an A/B test of only this field was not run.
+
+Tested in game on an addon track: 22 cars finished a 5-lap race, 7 of them without a stop, with no tyre regulation penalty. The listener is read in full (`Sess_TyreCompoundListener_UpdateVehicleRecord`, L2 in #2135). The allocation branch in the protected code section (`.data1`) is not readable, so that it marks the sets the same way is inferred.
 
 ## Events
 

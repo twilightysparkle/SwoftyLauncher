@@ -131,7 +131,7 @@ pub fn editor_text(name: &dyn Fn(&str) -> String, e: &walk::EditorOver) -> Strin
         false => or_list(&off),
     };
     format!(
-        "{} {} {} too big for HUD customisation (OSD Customization in the pause menu): about {} of the {} slots one screen can hold, and the game closes when it opens. Races show the list as before. Turn {what} off in this profile before you open HUD customisation (it holds the board {} times, {} host scenes of {} walk slots each time)",
+        "{} {} {} too big for HUD customisation (OSD Customization in the pause menu): about {} of the {} slots one screen can hold, and the game closes when it opens. Races show the list as before. Turn {what} off in this profile before you open HUD customisation (it holds the board, {} host scenes of {} walk slots in all, beside about {} slots of the rest of the HUD)",
         and_list(&ours),
         match ours.len() > 1 {
             true => "together make",
@@ -140,9 +140,9 @@ pub fn editor_text(name: &dyn Fn(&str) -> String, e: &walk::EditorOver) -> Strin
         screens::board_of("standings"),
         e.board.editor(),
         walk::SLOT_LIMIT,
-        walk::EDITOR_BOARDS,
         e.board.instances(),
-        e.board.slots()
+        e.board.slots(),
+        walk::EDITOR_REST
     )
 }
 
@@ -808,12 +808,12 @@ mod tests {
         let five = editor(vec![S10, S11, TOWER], vec![S10, S11, TOWER], 29_000, 5);
         assert_eq!(
             editor_text(&name, &five),
-            "SWOFTY 2010, SWOFTY 2011 and TV Timing Tower together make the Track Position list too big for HUD customisation (OSD Customization in the pause menu): about 87840 of the 65536 slots one screen can hold, and the game closes when it opens. Races show the list as before. Turn SWOFTY 2010, SWOFTY 2011 or TV Timing Tower off in this profile before you open HUD customisation (it holds the board 3 times, 6 host scenes of 29008 walk slots each time)"
+            "SWOFTY 2010, SWOFTY 2011 and TV Timing Tower together make the Track Position list too big for HUD customisation (OSD Customization in the pause menu): about 77508 of the 65536 slots one screen can hold, and the game closes when it opens. Races show the list as before. Turn SWOFTY 2010, SWOFTY 2011 or TV Timing Tower off in this profile before you open HUD customisation (it holds the board, 6 host scenes of 29008 walk slots in all, beside about 48500 slots of the rest of the HUD)"
         );
         let one = editor(vec![TOWER], vec![TOWER], 21_900, 1);
         assert!(
             editor_text(&name, &one).starts_with(
-                "TV Timing Tower makes the Track Position list too big for HUD customisation (OSD Customization in the pause menu): about 66540 of"
+                "TV Timing Tower makes the Track Position list too big for HUD customisation (OSD Customization in the pause menu): about 70408 of"
             ),
             "{}",
             editor_text(&name, &one)

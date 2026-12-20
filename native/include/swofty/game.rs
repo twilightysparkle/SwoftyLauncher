@@ -4921,6 +4921,7 @@ pub type Game_Build_PassiveObjectiveKeyName_t =
     unsafe extern "C" fn(out: *mut c_void, index: c_int) -> *mut c_void;
 pub type Game_CameraHelicopter_Reset_t = unsafe extern "C" fn(self_: *mut c_void);
 pub type Game_CarSetupVm_Destroy_t = unsafe extern "C" fn(self_: *mut c_void, flags: c_uint) -> *mut c_void;
+pub type Game_CarSetup_SessionFuelLoad_t = unsafe extern "C" fn(setup: *mut c_void) -> f32;
 pub type Game_CareerActivities_AddActivity_t =
     unsafe extern "C" fn(calendar: *mut c_void, activity: *const c_void, day: u32);
 pub type Game_CareerActivities_RemoveActivity_t =
@@ -8773,6 +8774,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Career_Process_PendingDriverMoves: Binding = Binding {
+        id: "Career_Process_PendingDriverMoves",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Career_Purchase_Upgrade_Sim: Binding = Binding {
         id: "Career_Purchase_Upgrade_Sim",
         kind: "func",
@@ -10380,6 +10386,11 @@ pub mod bindings {
     };
     pub const Game_CarSetupVm_OnDeactivate_Thunk: Binding = Binding {
         id: "Game_CarSetupVm_OnDeactivate_Thunk",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CarSetup_SessionFuelLoad: Binding = Binding {
+        id: "Game_CarSetup_SessionFuelLoad",
         kind: "func",
         status: Status::Experimental,
     };
@@ -25401,6 +25412,26 @@ pub mod bindings {
     pub const site_Game_Breakable_RopeJointCreate_B: Binding = Binding {
         id: "site_Game_Breakable_RopeJointCreate_B",
         kind: "call",
+        status: Status::Experimental,
+    };
+    pub const site_Game_CameraTargetKeyReadA: Binding = Binding {
+        id: "site_Game_CameraTargetKeyReadA",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_CameraTargetKeyReadB: Binding = Binding {
+        id: "site_Game_CameraTargetKeyReadB",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_CameraTargetKeyReadC: Binding = Binding {
+        id: "site_Game_CameraTargetKeyReadC",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_CameraTargetKeyReadD: Binding = Binding {
+        id: "site_Game_CameraTargetKeyReadD",
+        kind: "site",
         status: Status::Experimental,
     };
     pub const site_Game_CareerContinue_DriverSlotTitle: Binding = Binding {

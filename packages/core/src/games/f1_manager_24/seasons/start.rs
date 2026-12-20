@@ -205,14 +205,27 @@ pub struct Of {
 
 pub fn career_of(save: &Save) -> Result<Of> {
     let db = Db::open(&save.db)?;
-    let marker = |key: &str| -> Option<String> {
-        db.conn
-            .query_row(
-                &format!("SELECT Value FROM {MARKER} WHERE Key = ?1"),
-                [key],
-                |r| r.get(0),
-            )
-            .ok()
+    let has: i64 = db
+        .conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [MARKER],
+            |r| r.get(0),
+        )
+        .map_err(|e| Error::Other(format!("the save's database: {e}")))?;
+    let marker = |key: &str| -> Result<Option<String>> {
+        if has == 0 {
+            return Ok(None);
+        }
+        match db.conn.query_row(
+            &format!("SELECT Value FROM {MARKER} WHERE Key = ?1"),
+            [key],
+            |r| r.get::<_, Option<String>>(0),
+        ) {
+            Ok(v) => Ok(v),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(Error::Other(format!("the save's career marker: {e}"))),
+        }
     };
     let season: i64 = db
         .conn
@@ -222,9 +235,9 @@ pub fn career_of(save: &Save) -> Result<Of> {
         .ok()
         .flatten()
         .unwrap_or_default();
-    Ok(match marker("career") {
+    Ok(match marker("career")? {
         Some(career) => Of {
-            year: marker("year").and_then(|y| y.parse().ok()).unwrap_or(season),
+            year: marker("year")?.and_then(|y| y.parse().ok()).unwrap_or(season),
             career,
         },
         None => Of {
@@ -411,7 +424,7 @@ pub fn release(root: &Path, path: &Path, fresh_only: bool) -> Result<Released> {
         std::fs::copy(&backup, path).ok();
         e
     };
-    saves::write(root, path, &save).map_err(&restore)?;
+    saves::write_aged(root, path, &save).map_err(&restore)?;
     let check = || -> Result<()> {
         let back = saves::read(path)?;
         let db = Db::open(&back.db)?;
@@ -490,7 +503,7 @@ fn repair_feeder_noted(
     if !backup.exists() {
         std::fs::write(&backup, &before).map_err(io_err(&backup))?;
     }
-    saves::write(root, path, &save).inspect_err(|_| {
+    saves::write_aged(root, path, &save).inspect_err(|_| {
         std::fs::write(path, &before).ok();
     })?;
     ran.dedup();
@@ -544,6 +557,12 @@ pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: 
         shift::REALIGN => "lined the pre-season testing and sponsor selection up with the calendar",
         shift::CADILLAC => {
             "put Bottas and Perez back in the two Cadillac seats and took the other driver out of them and out of the standings"
+        }
+        shift::CADILLAC_GAPS => {
+            "filled in the Cadillac pit crew standings, team colours and chassis design effects the game reads during a race, so the car is no longer black with no track map dot"
+        }
+        shift::FEEDER_DUPLICATES => {
+            "gave the Formula 2 and 3 seats that the season rollover filled with one driver again and again their own drivers, so the game no longer crashes when the next day or the first Formula 3 weekend starts. If the game rolls into 2027 during a session, close it and press Play again to repair the save"
         }
         _ => {
             "gave the Alpine and Aston Martin cars the power units the 2026 season expects, so a missing engine, ERS or gearbox no longer blocks the game"

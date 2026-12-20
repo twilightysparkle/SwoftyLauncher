@@ -3,7 +3,8 @@
 // answers Conv_StringToName and LoadAsset_Blocking. Covers the writes of a look set (soft paths, object pointers,
 // class defaults and archetypes of a class and its subclasses, a class loaded on demand), the refusals (a path outside
 // /Game/Swofty/Seasons, a live car), the failures that leave everything stock, and the restore that puts back exactly
-// the stock bytes.
+// the stock bytes. The soft paths writes walk a pit crew item list laid out as the game's (structs, arrays, map values) and
+// put each stock material path they name back at the restore and the career unload.
 #include <algorithm>
 #include <cstring>
 #include <deque>
@@ -1011,6 +1012,46 @@ void follow_set()
     expect(s.soft(live_car) != CAR, "no pass after the restore");
 }
 
+void follow_set_sliced()
+{
+    GateScene g;
+    Scene &s = g.s;
+    Looks l = s.make();
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    std::string out;
+    uintptr_t filler = s.w.cls("FillerActor");
+    for (int i = 0; i < 3000; i++)
+        s.w.object(filler, "Filler");
+    l.tune_follow_slice(1, 512);
+    uintptr_t live_car = s.w.object(s.bp_car, "BP_BaseCar2022_Actor_C_1");
+    s.w.set<uint32_t>(live_car + 0x100, s.w.name("/Game/Cars/DA_CarDataAsset"));
+    s.w.set<uint32_t>(live_car + 0x108, s.w.name("DA_CarDataAsset"));
+    std::string j = gated_json();
+    j.replace(1, 0, "\"follow\":true,\"live_hard\":true,");
+    Status st = l.apply(j, &out);
+    expect(st.ok() && l.following(), "a following set applies over a large object array: " + text(st) + " " + out);
+    int64_t t = 1000;
+    int ticks = 0;
+    for (; ticks < 400 && s.soft(live_car) != CAR; ticks++)
+        l.tick(t += 30);
+    expect(s.soft(live_car) == CAR && ticks < 400,
+           "a live car gets the look through sliced passes after " + std::to_string(ticks) + " ticks");
+    uintptr_t later = s.w.object(s.bp_car, "BP_BaseCar2022_Actor_C_2");
+    s.w.set<uint32_t>(later + 0x100, s.w.name("/Game/Cars/DA_CarDataAsset"));
+    s.w.set<uint32_t>(later + 0x108, s.w.name("DA_CarDataAsset"));
+    int64_t began = t;
+    for (ticks = 0; ticks < 400 && s.soft(later) != CAR; ticks++)
+        l.tick(t += 30);
+    expect(s.soft(later) == CAR, "a car spawned later still gets the look");
+    expect(t - began < 4000, "within a few seconds: " + std::to_string(t - began) + " ms");
+    bool sliced = false;
+    for (const auto &x : log.lines)
+        sliced = sliced || (has(x, "follow: census") && has(x, " slice(s) of "));
+    expect(sliced, "the census line reports the sweep cost and its slices");
+    expect(l.restore(&out).ok() && s.soft(live_car) != CAR, "restore still puts the stock value back");
+}
+
 void follow_waits_for_finished_objects()
 {
     GateScene g;
@@ -1850,10 +1891,85 @@ void setup_gives_a_rebuilt_map_the_season_paths_again()
     uintptr_t other = spawn_car(s, "BP_BaseCar2022_Actor_C_1");
     s.w.set<uintptr_t>(other + 0x140, s.a_car);
     l.car_setup(other);
-    expect(m.stock(again) && log.count("1 stock data asset(s) gone") == 1,
-           "a stock data asset the game loaded again is not known yet, and the setup says so");
+    expect(m.season(again) && log.count("1 stock data asset(s) gone, 1 loaded again by path") == 1,
+           "a stock data asset the game loaded again is found by its path and given the season paths before the car reads it");
     l.tick(1001);
-    expect(m.season(again), "the next tick runs the follow pass at once, not after its period, and finds it");
+    expect(m.season(again), "and the next follow pass leaves it that way");
+}
+
+void setup_reloads_an_unloaded_stock_asset_nobody_has_loaded()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    std::string out, j = set_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok(), "a following set applies: " + out);
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    l.tick(1000);
+    expect(m.season(s.stock_mat), "the follow pass leaves the season paths in the stock data asset");
+    s.w.free_object(s.stock_mat);
+    s.w.assets.erase(s.STOCK_MAT);
+    expect(!s.w.assets.count(s.STOCK_MAT), "the stock data asset is unloaded and no object of its path is alive");
+    uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+    s.w.set<uintptr_t>(car + 0x140, s.a_car);
+    l.car_setup_pre(car);
+    l.car_setup(car);
+    expect(log.count("not loadable") == 1, "a stock asset that TryLoad cannot load is counted, and the follow pass looks for it");
+    uintptr_t again = s.w.asset(s.STOCK_MAT, "DA_CarTeamMaterial", s.cls_tm);
+    m.stock_values(again);
+    uintptr_t other = spawn_car(s, "BP_BaseCar2022_Actor_C_1");
+    s.w.set<uintptr_t>(other + 0x140, s.a_car);
+    l.car_setup_pre(other);
+    l.car_setup(other);
+    expect(m.season(again), "the map the game built again names the season materials when the car's setup runs");
+    Status st = l.restore(&out);
+    expect(st.ok() && m.stock(again), "restore puts the reloaded asset's stock paths back: " + out);
+}
+
+void relay_reloads_an_unloaded_stock_asset()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    std::string out, j = set_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok(), "a following set applies: " + out);
+    l.tick(1000);
+    s.w.free_object(s.stock_mat);
+    uintptr_t again = s.w.asset(s.STOCK_MAT, "DA_CarTeamMaterial", s.cls_tm);
+    m.stock_values(again);
+    uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+    s.w.set<uintptr_t>(car + 0x140, s.a_car);
+    expect(l.car_da_path(car + 0x100) != 0, "the relay serves the car");
+    expect(m.season(again), "a stock data asset freed and loaded again before the car's setup has the season paths at setup");
+}
+
+void env_dropstock_gives_the_maps_their_stock_paths_back()
+{
+    MapScene m;
+    Scene &s = m.s;
+    Looks l = s.make();
+    l.set_setup_hooks(true, true, TRYLOAD);
+    l.set_env("dropstock");
+    std::string out, j = set_json();
+    j.replace(1, 0, "\"follow\":true,");
+    expect(l.apply(j, &out).ok() && has(out, "\"env\":\"dropstock\""), "a following set applies with dropstock: " + out);
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    l.tick(1000);
+    expect(m.season(s.stock_mat), "the follow pass leaves the season paths in the stock data asset");
+    uintptr_t car = spawn_car(s, "BP_BaseCar2022_Actor_C_0");
+    s.w.set<uintptr_t>(car + 0x140, s.a_car);
+    l.car_setup_pre(car);
+    expect(m.stock(s.stock_mat) && log.count("dropstock: 3 redirected map value(s)") == 1,
+           "before the setup the redirected map has its stock paths and the stock assets are forgotten");
+    l.car_setup(car);
+    expect(m.season(s.stock_mat) && log.count("0 stock data asset(s) gone, 2 loaded again by path") == 1,
+           "the car's setup loads the stock asset by its path and the map names the season materials again");
 }
 
 void setup_takes_materials_the_map_does_not()
@@ -2174,6 +2290,387 @@ void car_slots_are_logged_once()
     expect(log.count("slots: ") == 2, "each car is logged once");
 }
 
+const std::string CREW_DA = "/Game/Characters/ModularCharacters/ModularCharactersData/Pitcrew.Pitcrew";
+const std::string CREW = "/Game/Characters/Staff/PitCrew/Team/";
+const std::string TORSO_F = CREW + "Ferrari/Materials/MI_Pitcrew_Torso_Ferrari.MI_Pitcrew_Torso_Ferrari";
+const std::string TORSO_R = CREW + "RedBull/Materials/MI_Pitcrew_Torso_Redbull.MI_Pitcrew_Torso_Redbull";
+const std::string LOGO_R = CREW + "RedBull/Materials/MI_Pitcrew_Logo_Redbull.MI_Pitcrew_Logo_Redbull";
+const std::string HELMET_F = CREW + "Ferrari/Materials/MI_Pitcrew_Helmet_Ferrari.MI_Pitcrew_Helmet_Ferrari";
+const std::string MISSING = CREW + "Ferrari/Materials/MI_Pitcrew_Gone.MI_Pitcrew_Gone";
+const std::string MESH = "/Game/Characters/Staff/PitCrew/Meshes/SK_PitCrew_Torso.SK_PitCrew_Torso";
+const std::string SEASON = "/Game/Swofty/Seasons/2022/Crew/";
+const std::string S_TORSO_F = SEASON + "MI_Crew2022_Ferrari_Torso.MI_Crew2022_Ferrari_Torso";
+const std::string S_TORSO_R = SEASON + "MI_Crew2022_RedBull_Torso.MI_Crew2022_RedBull_Torso";
+const std::string S_HELMET_F = SEASON + "MI_Crew2022_Ferrari_Helmet.MI_Crew2022_Ferrari_Helmet";
+const std::string S_GONE = SEASON + "MI_Crew2022_Ferrari_Gone.MI_Crew2022_Ferrari_Gone";
+
+// The pit crew's item list data asset as the game lays it out (ObjectDump, Steam 1.11.0): partsList is a TMap<part,
+// FModularItemList>, each list a TArray<FModularItem>, each item a soft mesh, a TArray<FAlternateMaterial> and a
+// TMap<team, FAlternateMaterial> whose materialSlots hold the soft materials, beside a byte map and an enum array that
+// hold no soft reference. One FSoftObjectPath property sits on the data asset itself.
+struct CrewScene {
+    Scene s;
+    World &w;
+    uintptr_t cls_da = 0, st_slot = 0, st_alt = 0, st_item = 0, st_list = 0, fc_array = 0, fc_name = 0, fc_byte = 0, fc_bool = 0,
+              by_team_value = 0, da = 0;
+    struct Refs {
+        uintptr_t torso_f_map = 0, torso_f_list = 0, torso_r = 0, logo_r = 0, helmet_f = 0, mesh = 0, fallback = 0,
+                  body_parts = 0, teams = 0;
+    } refs;
+
+    CrewScene() : w(s.w)
+    {
+        uintptr_t script_struct = w.cls("ScriptStruct");
+        fc_array = field_class("ArrayProperty");
+        fc_name = field_class("NameProperty");
+        fc_byte = field_class("ByteProperty");
+        fc_bool = field_class("BoolProperty");
+        st_slot = structure(script_struct, "AlternateMaterialSlot", 0x38);
+        w.prop(st_slot, "SlotName", fc_name, 0, 8);
+        w.prop(st_slot, "Material", w.field_soft, 8, 48);
+        st_alt = structure(script_struct, "AlternateMaterial", 0x20);
+        w.prop(st_alt, "materialName", w.field_str, 0, 16);
+        w.prop(st_alt, "materialSlots", fc_array, 0x10, 16, field(w.field_struct, 0, 0x38, st_slot));
+        st_item = structure(script_struct, "ModularItem", 0x108);
+        w.prop(st_item, "ItemName", w.field_str, 0, 16);
+        w.prop(st_item, "Item", w.field_soft, 0x10, 48);
+        w.prop(st_item, "isMale", fc_bool, 0x40, 1);
+        w.prop(st_item, "alternateMaterials", fc_array, 0x48, 16, field(w.field_struct, 0, 0x20, st_alt));
+        by_team_value = field(w.field_struct, 8, 0x20, st_alt);
+        map_prop(st_item, "alternateMaterialsByTeam", 0x58, field(w.field_enum, 0, 1), by_team_value);
+        map_prop(st_item, "appropriateBodyParts", 0xa8, field(w.field_enum, 0, 1), field(fc_byte, 1, 1));
+        w.prop(st_item, "appropriateTeams", fc_array, 0xf8, 16, field(w.field_enum, 0, 1));
+        st_list = structure(script_struct, "ModularItemList", 0x10);
+        w.prop(st_list, "Items", fc_array, 0, 16, field(w.field_struct, 0, 0x108, st_item));
+        cls_da = w.cls("ModularCharacterItemListDataAsset", w.cls("PrimaryDataAsset"));
+        w.prop(cls_da, "CharacterType", w.field_enum, 0x30, 1);
+        map_prop(cls_da, "partsList", 0x38, field(w.field_enum, 0, 1), field(w.field_struct, 8, 0x10, st_list));
+        w.prop(cls_da, "Fallback", w.field_struct, 0x90, 32, s.soft_struct);
+        da = w.asset(CREW_DA, "Pitcrew", cls_da);
+        refs = fill(da);
+    }
+    uintptr_t field_class(const std::string &name)
+    {
+        uintptr_t f = w.alloc(0x20);
+        w.set<uint32_t>(f, w.name(name));
+        return f;
+    }
+    uintptr_t structure(uintptr_t script_struct, const std::string &name, int32_t size)
+    {
+        uintptr_t st = w.object(script_struct, name);
+        w.set<int32_t>(st + ue::STRUCT_PROPS_SIZE, size);
+        w.set<int32_t>(st + ue::STRUCT_MIN_ALIGNMENT, 8);
+        return st;
+    }
+    uintptr_t field(uintptr_t fclass, uint32_t offset, uint32_t size, uintptr_t inner = 0)
+    {
+        uintptr_t f = w.alloc(0xa0);
+        w.set<uintptr_t>(f + ue::FIELD_CLASS, fclass);
+        w.set<uint32_t>(f + ue::FIELD_NAME, w.name("Inner"));
+        w.set<uint32_t>(f + ue::PROP_ELEMENT_SIZE, size);
+        w.set<uint32_t>(f + ue::PROP_OFFSET, offset);
+        w.set<uintptr_t>(f + ue::PROP_INNER, inner);
+        return f;
+    }
+    void map_prop(uintptr_t owner, const std::string &name, uint32_t offset, uintptr_t key, uintptr_t value)
+    {
+        uintptr_t f = w.prop(owner, name, w.field_map, offset, ue::MAP_SIZE, key);
+        w.set<uintptr_t>(f + ue::PROP_MAP_VALUE, value);
+    }
+    uintptr_t array(uintptr_t at, int32_t n, uint32_t stride)
+    {
+        uintptr_t data = n ? w.alloc(static_cast<size_t>(n) * stride) : 0;
+        w.set<uintptr_t>(at + ue::TARRAY_DATA, data);
+        w.set<int32_t>(at + ue::TARRAY_NUM, n);
+        w.set<int32_t>(at + ue::TARRAY_MAX, n);
+        return data;
+    }
+    std::vector<uintptr_t> map(uintptr_t at, const std::vector<uint8_t> &keys, uint32_t stride)
+    {
+        auto n = static_cast<uint32_t>(keys.size());
+        uintptr_t data = n ? w.alloc(static_cast<size_t>(n) * stride) : 0;
+        uint32_t bits = 0;
+        std::vector<uintptr_t> out;
+        for (uint32_t i = 0; i < n; i++) {
+            w.set<uint8_t>(data + i * stride, keys[i]);
+            bits |= 1u << i;
+            out.push_back(data + i * stride);
+        }
+        w.set<uintptr_t>(at + ue::MAP_DATA, data);
+        w.set<int32_t>(at + ue::MAP_NUM, static_cast<int32_t>(n));
+        w.set<int32_t>(at + ue::MAP_NUM + 4, static_cast<int32_t>(n));
+        w.set<uint32_t>(at + ue::MAP_BITS_INLINE, bits);
+        w.set<int32_t>(at + ue::MAP_BITS_NUM, static_cast<int32_t>(n));
+        return out;
+    }
+    void names(uintptr_t at, const std::string &path)
+    {
+        w.set<uint32_t>(at, w.name(path.substr(0, path.find('.'))));
+        w.set<uint32_t>(at + 8, w.name(path.substr(path.find('.') + 1)));
+    }
+    std::vector<uintptr_t> alt(uintptr_t at, const std::vector<std::string> &materials)
+    {
+        uintptr_t slots = array(at + 0x10, static_cast<int32_t>(materials.size()), 0x38);
+        std::vector<uintptr_t> out;
+        for (size_t i = 0; i < materials.size(); i++) {
+            w.set<uint32_t>(slots + i * 0x38, w.name("Slot" + std::to_string(i)));
+            names(slots + i * 0x38 + 8 + 16, materials[i]);
+            out.push_back(slots + i * 0x38 + 8);
+        }
+        return out;
+    }
+    Refs fill(uintptr_t at)
+    {
+        Refs r;
+        names(at + 0x90, TORSO_F);
+        r.fallback = at + 0x90;
+        auto parts = map(at + 0x38, {1, 2}, 0x20);
+        uintptr_t torso = array(parts[0] + 8, 2, 0x108), helmet = array(parts[1] + 8, 1, 0x108);
+        for (uintptr_t item : {torso, torso + 0x108, helmet})
+            names(item + 0x10 + 16, MESH);
+        r.mesh = torso + 0x10;
+        r.torso_f_list = alt(array(torso + 0x48, 1, 0x20), {TORSO_F})[0];
+        auto teams = map(torso + 0x58, {1, 3}, 0x30);
+        r.torso_f_map = alt(teams[0] + 8, {TORSO_F})[0];
+        auto red = alt(teams[1] + 8, {TORSO_R, LOGO_R});
+        r.torso_r = red[0];
+        r.logo_r = red[1];
+        auto body = map(torso + 0xa8, {1, 2}, 12);
+        w.set<uint8_t>(body[0] + 1, 1);
+        w.set<uint8_t>(body[1] + 1, 0);
+        r.body_parts = body[0];
+        r.teams = array(torso + 0xf8, 2, 1);
+        w.set<uint8_t>(r.teams, 1);
+        w.set<uint8_t>(r.teams + 1, 3);
+        r.helmet_f = alt(map(helmet + 0x58, {1}, 0x30)[0] + 8, {HELMET_F})[0];
+        w.set<uint64_t>(r.torso_f_map, 0x0000000700001234ull);
+        w.set<uint32_t>(r.torso_f_map + 8, 0x55);
+        return r;
+    }
+    std::string text(uintptr_t at, uint32_t names_at = 16)
+    {
+        return w.text_of(w.get<uint32_t>(at + names_at)) + "." + w.text_of(w.get<uint32_t>(at + names_at + 8));
+    }
+    bool season(const Refs &r)
+    {
+        return text(r.torso_f_map) == S_TORSO_F && text(r.torso_f_list) == S_TORSO_F && text(r.torso_r) == S_TORSO_R &&
+               text(r.helmet_f) == S_HELMET_F && text(r.fallback, 0) == S_TORSO_F && text(r.logo_r) == LOGO_R &&
+               text(r.mesh) == MESH;
+    }
+    bool stock(const Refs &r)
+    {
+        return text(r.torso_f_map) == TORSO_F && text(r.torso_f_list) == TORSO_F && text(r.torso_r) == TORSO_R &&
+               text(r.helmet_f) == HELMET_F && text(r.fallback, 0) == TORSO_F && text(r.logo_r) == LOGO_R && text(r.mesh) == MESH;
+    }
+};
+
+std::string crew_write(const std::string &object = CREW_DA)
+{
+    return "{\"object\":\"" + object + "\",\"soft_paths\":{\"" + TORSO_F + "\":\"" + S_TORSO_F + "\",\"" + TORSO_R + "\":\"" +
+           S_TORSO_R + "\",\"" + HELMET_F + "\":\"" + S_HELMET_F + "\",\"" + MISSING + "\":\"" + S_GONE + "\"}}";
+}
+
+std::string crew_json(const std::string &writes = crew_write())
+{
+    return "{\"follow\":true,\"set\":\"2022\",\"writes\":[" + writes + "]}";
+}
+
+std::string car_write()
+{
+    return std::string("{\"class\":\"CarActor\",\"property\":\"CarDataAssetObject\",\"asset\":\"") + CAR + "\"}";
+}
+
+void soft_refs_walk_structs_arrays_and_map_values()
+{
+    CrewScene c;
+    Reflection r(c.w, c.w.array_addr(), c.w.pool_addr());
+    std::vector<SoftRef> refs;
+    expect(r.soft_refs(c.cls_da, c.da, &refs) && refs.size() == 9,
+           "the walk finds the 9 soft references of the item list (3 meshes, 5 materials, 1 path): " +
+               std::to_string(refs.size()));
+    auto at = [&](uintptr_t a, uintptr_t names) {
+        return std::any_of(refs.begin(), refs.end(), [&](const SoftRef &x) { return x.at == a && x.names == names; });
+    };
+    expect(at(c.refs.torso_f_map, c.refs.torso_f_map + 16) && at(c.refs.torso_f_list, c.refs.torso_f_list + 16) &&
+               at(c.refs.logo_r, c.refs.logo_r + 16) && at(c.refs.fallback, c.refs.fallback),
+           "a map value's, an array element's and a path's references, the names 16 bytes in for a soft pointer only");
+    expect(std::none_of(refs.begin(), refs.end(),
+                        [&](const SoftRef &x) { return x.at >= c.refs.body_parts && x.at < c.refs.body_parts + 24; }),
+           "a map whose values hold no soft reference is not walked");
+    c.w.set<uint32_t>(c.by_team_value + ue::PROP_OFFSET, 16);
+    refs.clear();
+    expect(!Reflection(c.w, c.w.array_addr(), c.w.pool_addr()).soft_refs(c.cls_da, c.da, &refs),
+           "a map whose value offset is not the engine's layout for its key and value does not walk");
+    c.w.set<uint32_t>(c.by_team_value + ue::PROP_OFFSET, 8);
+    c.w.set<int32_t>(c.st_alt + ue::STRUCT_MIN_ALIGNMENT, 3);
+    expect(!Reflection(c.w, c.w.array_addr(), c.w.pool_addr()).soft_refs(c.cls_da, c.da, &refs),
+           "a struct whose MinAlignment is not a power of two does not walk");
+}
+
+void soft_paths_are_found_replaced_and_restored()
+{
+    CrewScene c;
+    Looks l = c.s.make();
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    std::string out;
+    uint8_t body[24];
+    std::memcpy(body, reinterpret_cast<const void *>(c.refs.body_parts), sizeof body);
+    Status st = l.apply(crew_json(), &out);
+    expect(st.ok() && l.applied() && has(out, "\"soft_paths\":5"),
+           "a soft paths write applies to 5 references: " + text(st) + out);
+    expect(c.season(c.refs), "the map value's, the array element's and the path's stock materials name the season ones; the "
+                             "logo and the mesh, which the write does not name, stay");
+    expect(c.w.get<uint64_t>(c.refs.torso_f_map) == 0 && c.w.get<uint32_t>(c.refs.torso_f_map + 8) == 0,
+           "a written soft pointer's weak pointer and tag are cleared, so the game resolves the season path");
+    expect(std::memcmp(body, reinterpret_cast<const void *>(c.refs.body_parts), sizeof body) == 0,
+           "a map that holds no soft reference is not touched");
+    expect(log.count("5 reference(s) to 3 of 4 stock paths get the season paths; not referenced: " + MISSING) == 1,
+           "the apply logs what it found and the stock path it did not");
+    expect(has(out, "\"object\":\"" + CREW_DA + "\"") && has(out, "3 of 4 stock paths"), "the stock log names it: " + out);
+    std::string status = l.status_json();
+    expect(has(status, "\"object\":\"" + CREW_DA + "\",\"targets\":5,\"stock\":false"), "status reads it back: " + status);
+    c.w.set<uint64_t>(c.refs.torso_f_map, 0x0000000900004321ull);
+    st = l.restore(&out);
+    expect(st.ok() && !l.applied() && c.stock(c.refs) && has(out, "\"stock\":true") && !has(out, "held another value"),
+           "restore puts every stock path back; a weak pointer the game filled is no drift: " + out);
+    expect(c.w.get<uint64_t>(c.refs.torso_f_map) == 0x0000000700001234ull && c.w.get<uint32_t>(c.refs.torso_f_map + 8) == 0x55,
+           "and the stock weak pointer and tag come back byte for byte");
+}
+
+void soft_paths_go_with_the_car_look_and_the_career()
+{
+    CrewScene c;
+    bool career = false;
+    std::string out;
+    Looks l = c.s.make();
+    l.on_career([&] { return career; });
+    Status st = l.apply(crew_json(crew_write() + "," + car_write()), &out);
+    expect(st.ok() && c.season(c.refs) && c.s.soft(c.s.cdo_car) == CAR,
+           "a set with a car write and a soft paths write writes both: " + text(st) + out);
+    l.tick(1000);
+    career = true;
+    l.tick(1100);
+    l.tick(1200);
+    expect(l.following() && c.season(c.refs), "a follow pass in the career leaves the season paths on");
+    career = false;
+    for (int64_t at = 1300; at <= 1300 + looks::CAREER_GONE_MS + 100; at += 100)
+        l.tick(at);
+    expect(!l.following() && !l.applied() && c.stock(c.refs) && c.s.stock(),
+           "the career unloaded: the crew's stock paths are back with the car's");
+}
+
+void soft_paths_refusals()
+{
+    CrewScene c;
+    Looks l = c.s.make();
+    std::string out;
+    auto one = [&](const std::string &object, const std::string &pairs) {
+        return crew_json("{\"object\":\"" + object + "\",\"soft_paths\":" + pairs + "}");
+    };
+    std::string pair = "{\"" + TORSO_F + "\":\"" + S_TORSO_F + "\"}";
+    expect(l.apply(one("/Script/RaceGame.Default__X", pair), &out).code == Code::refused, "an object outside /Game/ is refused");
+    expect(l.apply(one(CREW_DA, "{}"), &out).code == Code::refused, "no soft paths is refused");
+    expect(l.apply(one(CREW_DA, "[\"" + TORSO_F + "\"]"), &out).code == Code::refused,
+           "soft paths that are not an object are refused");
+    expect(l.apply(one(CREW_DA, "{\"" + TORSO_F + "\":\"/Game/Other/MI_X.MI_X\"}"), &out).code == Code::refused,
+           "a season path outside /Game/Swofty/Seasons/ is refused");
+    expect(l.apply(one(CREW_DA, "{\"/Game/../MI_X.MI_X\":\"" + S_TORSO_F + "\"}"), &out).code == Code::refused,
+           "a stock path with .. is refused");
+    expect(l.apply(one(CREW_DA, "{\"" + TORSO_F + "\":\"" + SEASON + "MI_X\"}"), &out).code == Code::refused,
+           "a season path with no asset name is refused");
+    expect(l.apply(crew_json("{\"object\":\"" + CREW_DA + "\",\"class\":\"CarActor\",\"soft_paths\":" + pair + "}"), &out).code ==
+               Code::refused,
+           "a write with an object and a class is refused");
+    std::string many = "{";
+    for (size_t i = 0; i <= looks::MAX_SOFT_PATHS; i++)
+        many += (i ? "," : "") + std::string("\"/Game/A/MI_") + std::to_string(i) + ".MI_" + std::to_string(i) + "\":\"" +
+                S_TORSO_F + "\"";
+    expect(l.apply(one(CREW_DA, many + "}"), &out).code == Code::refused, "more than MAX_SOFT_PATHS paths are refused");
+    expect(c.stock(c.refs) && !l.applied() && c.w.calls == 0, "refusals touch nothing and call nothing in the game");
+    Status st = l.apply(crew_json(crew_write() + "," + car_write()).replace(1, 0, "\"targets\":[\"" + CREW_DA + "\"],"), &out);
+    expect(st.ok() && c.season(c.refs) && c.s.soft(c.s.cdo_car) != CAR, "targets names a soft paths write by its object: " + out);
+}
+
+void soft_paths_left_out_leave_the_rest()
+{
+    {
+        CrewScene c;
+        Looks l = c.s.make();
+        Logged log;
+        l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+        std::string out;
+        Status st = l.apply(
+            crew_json(crew_write("/Game/Characters/ModularCharacters/ModularCharactersData/Gone.Gone") + "," + car_write()),
+            &out);
+        expect(st.ok() && c.s.soft(c.s.cdo_car) == CAR && c.stock(c.refs) && has(out, "\"soft_paths\":0") &&
+                   log.count("Gone.Gone is left out: the game did not load") == 1,
+               "an object that does not load is left out with a note, the car write applies: " + out);
+    }
+    {
+        CrewScene c;
+        Looks l = c.s.make();
+        Logged log;
+        l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+        std::string out;
+        Status st = l.apply(
+            crew_json("{\"object\":\"" + CREW_DA + "\",\"soft_paths\":{\"" + MISSING + "\":\"" + S_GONE + "\"}}," + car_write()),
+            &out);
+        expect(st.ok() && c.s.soft(c.s.cdo_car) == CAR && c.stock(c.refs) &&
+                   log.count("is left out: none of its 1 stock paths is referenced in it") == 1,
+               "stock paths the object never references leave the write out (a game update): " + out);
+    }
+    {
+        CrewScene c;
+        c.w.set<uint32_t>(c.by_team_value + ue::PROP_OFFSET, 16);
+        Looks l = c.s.make();
+        Logged log;
+        l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+        std::string out;
+        Status st = l.apply(crew_json(crew_write() + "," + car_write()), &out);
+        expect(st.ok() && c.s.soft(c.s.cdo_car) == CAR && c.stock(c.refs) && log.count("does not read as the walk knows it") == 1,
+               "a layout the walk does not know writes nothing into the object, the car write applies: " + out);
+    }
+}
+
+void soft_paths_follow_a_reloaded_object()
+{
+    CrewScene c;
+    Looks l = c.s.make();
+    Logged log;
+    l.on_log([&](const std::string &x) { log.lines.push_back(x); });
+    std::string out;
+    expect(l.apply(crew_json(), &out).ok() && c.season(c.refs), "a following soft paths set applies: " + out);
+    l.tick(1000);
+    expect(log.count("is a copy not seen before") == 0 && c.season(c.refs), "the object it walked is not walked again");
+    c.w.free_object(c.da);
+    uintptr_t again = c.w.asset(CREW_DA, "Pitcrew", c.cls_da);
+    CrewScene::Refs fresh = c.fill(again);
+    expect(c.stock(fresh), "the game loaded the item list again, stock");
+    l.tick(1100);
+    expect(c.season(fresh) && log.count("is a copy not seen before: 5 of its 5 stock soft path(s) get the season paths") == 1,
+           "the copy gets the season paths on the next pass");
+    expect(log.count("5 soft paths)") == 1, "the pass logs the soft paths it wrote");
+    l.tick(1200);
+    expect(log.count("is a copy not seen before") == 1, "and is walked once");
+    Status st = l.restore(&out);
+    expect(st.ok() && c.stock(fresh) && !l.applied(), "restore puts the copy's stock paths back: " + out);
+}
+
+void soft_paths_restore_leaves_other_values()
+{
+    CrewScene c;
+    Looks l = c.s.make();
+    std::string out;
+    l.apply(crew_json(), &out);
+    c.names(c.refs.torso_r + 16, "/Game/Other/MI_X.MI_X");
+    Status st = l.restore(&out);
+    expect(st.ok() && !l.applied() && c.text(c.refs.torso_r) == "/Game/Other/MI_X.MI_X" &&
+               c.text(c.refs.torso_f_map) == TORSO_F && c.text(c.refs.helmet_f) == HELMET_F &&
+               has(out, "1 soft path(s) held another value and are left as they are"),
+           "a reference something else changed is left as it is, the rest is stock: " + out);
+}
+
 int main()
 {
     writes_and_restore();
@@ -2198,6 +2695,7 @@ int main()
     failed_apply_at_zero_is_failed();
     gate_only_cutscene_cars();
     follow_set();
+    follow_set_sliced();
     follow_waits_for_finished_objects();
     follow_restores_with_the_career();
     follow_leaves_live_hard_pointers();
@@ -2223,6 +2721,9 @@ int main()
     setup_leaves_redirected_materials_to_the_map();
     setup_logs_the_map_state();
     setup_gives_a_rebuilt_map_the_season_paths_again();
+    setup_reloads_an_unloaded_stock_asset_nobody_has_loaded();
+    relay_reloads_an_unloaded_stock_asset();
+    env_dropstock_gives_the_maps_their_stock_paths_back();
     setup_takes_materials_the_map_does_not();
     moved_maps_are_not_written();
     env_turns_parts_off();
@@ -2230,5 +2731,12 @@ int main()
     class_loaded_on_demand();
     drift_and_gone();
     capability_gate();
+    soft_refs_walk_structs_arrays_and_map_values();
+    soft_paths_are_found_replaced_and_restored();
+    soft_paths_go_with_the_car_look_and_the_career();
+    soft_paths_refusals();
+    soft_paths_left_out_leave_the_rest();
+    soft_paths_follow_a_reloaded_object();
+    soft_paths_restore_leaves_other_values();
     return check::done("f1m looks");
 }

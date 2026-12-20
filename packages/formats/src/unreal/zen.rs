@@ -61,6 +61,7 @@ pub struct Package<'a> {
     data_at: Vec<usize>,
     name_map: usize,
     hashes: usize,
+    import_map: usize,
     export_map: usize,
     commands: Vec<(u32, u32)>,
     bundles: Vec<Bundle>,
@@ -262,6 +263,7 @@ impl<'a> Package<'a> {
             data_at: data_at.into_iter().map(|at| at as usize).collect(),
             name_map,
             hashes: hashes_at,
+            import_map: imports_at,
             export_map: exports_at,
             commands,
             bundles,
@@ -383,6 +385,13 @@ impl<'a> Package<'a> {
     /// changes with it, so other packages find the asset under its new name. Objects named after the asset with
     /// more to their names (`Lvl_Bahrain_C`) keep them.
     pub fn rename(&self, name: &str) -> Result<Vec<u8>> {
+        self.renamed(name, &[])
+    }
+
+    /// [`Package::rename`] that also changes the names `also` lists, each exact name to its new one, such as the
+    /// class `BP_Wheel_C` of a blueprint copy that [`Package::rename`] keeps. The public export hash of every export
+    /// whose path changes follows.
+    pub fn renamed(&self, name: &str, also: &[(&str, &str)]) -> Result<Vec<u8>> {
         let short = |n: &str| n.rsplit('/').next().unwrap_or(n).to_owned();
         let (old_name, old_short, new_short) = (self.name.clone(), short(&self.name), short(name));
         let names: Vec<String> = self
@@ -391,7 +400,10 @@ impl<'a> Package<'a> {
             .map(|n| match n {
                 n if *n == old_name => name.to_owned(),
                 n if *n == old_short => new_short.clone(),
-                n => n.clone(),
+                n => also
+                    .iter()
+                    .find(|(from, _)| *from == n)
+                    .map_or_else(|| n.clone(), |(_, to)| (*to).to_owned()),
             })
             .collect();
         let mut hashes = Vec::new();
@@ -408,6 +420,29 @@ impl<'a> Package<'a> {
             hashes.push((i, name_id(&new)));
         }
         self.rewrite_names(&names, &hashes)
+    }
+
+    /// The imported public export hashes, as the import map indexes them: the hash of each object another package
+    /// is asked for by, made from its path inside that package.
+    pub fn imported_hashes(&self) -> Result<Vec<u64>> {
+        let mut r = Reader::new(self.data, self.hashes);
+        (0..(self.import_map - self.hashes) / 8)
+            .map(|_| r.u64())
+            .collect()
+    }
+
+    /// The package with every imported public export hash that `changes` lists (old, new) replaced. Its size and
+    /// layout stay as they are, so it asks the same imported packages for the objects under their new names; the
+    /// store entry's imported package ids are the caller's.
+    pub fn with_imported_hashes(&self, changes: &[(u64, u64)]) -> Vec<u8> {
+        let mut out = self.data.to_vec();
+        for at in (self.hashes..self.import_map).step_by(8) {
+            let old = u64::from_le_bytes(out[at..at + 8].try_into().expect("8 bytes"));
+            if let Some(&(_, new)) = changes.iter().find(|&&(from, _)| from == old) {
+                out[at..at + 8].copy_from_slice(&new.to_le_bytes());
+            }
+        }
+        out
     }
 
     /// The package with the name map `names` in place of its own. `names` keeps the meaning of every index the
@@ -592,6 +627,17 @@ pub(crate) mod tests {
         bundles: &[&[(u32, u32)]],
         imports: &[u64],
     ) -> Vec<u8> {
+        package_with_hashes(name, exports, bundles, &[], imports)
+    }
+
+    /// [`package_with`] that also holds the imported public export hashes `hashes`.
+    pub(crate) fn package_with_hashes(
+        name: &str,
+        exports: &[Vec<u8>],
+        bundles: &[&[(u32, u32)]],
+        hashes: &[u64],
+        imports: &[u64],
+    ) -> Vec<u8> {
         let mut names: Vec<String> = (0..exports.len()).map(|i| format!("Export{i}")).collect();
         names.push(name.to_owned());
         let mut name_map = Vec::new();
@@ -608,7 +654,8 @@ pub(crate) mod tests {
             name_map.extend_from_slice(n.as_bytes());
         }
 
-        let imports_at = SUMMARY_SIZE + name_map.len();
+        let hashes_at = SUMMARY_SIZE + name_map.len();
+        let imports_at = hashes_at + 8 * hashes.len();
         let exports_at = imports_at + 8 * imports.len();
         let entries_at = exports_at + EXPORT_SIZE * exports.len();
         let commands: Vec<(u32, u32)> = bundles.iter().flat_map(|b| b.iter().copied()).collect();
@@ -626,10 +673,13 @@ pub(crate) mod tests {
         ] {
             put_u32(&mut out, v);
         }
-        for v in [imports_at, imports_at, exports_at, entries_at, graph_at] {
+        for v in [hashes_at, imports_at, exports_at, entries_at, graph_at] {
             put_u32(&mut out, v as u32);
         }
         out.extend_from_slice(&name_map);
+        for &h in hashes {
+            put_u64(&mut out, h);
+        }
         for &i in imports {
             put_u64(&mut out, i);
         }
@@ -913,6 +963,83 @@ pub(crate) mod tests {
                 .unwrap()
                 .standalone_store_entry()
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn renames_extra_names_and_the_public_export_hashes_that_follow() {
+        let exports = [export_bytes(0, 30), export_bytes(1, 5)];
+        let data = package_with(
+            "/Game/Maps/BP_Old",
+            &exports,
+            &[&[(0, 0), (1, 0)], &[(0, 1), (1, 1)]],
+            &[SCRIPT_IMPORT],
+        );
+        let p = Package::parse(&data).unwrap();
+        let mut names = p.names.clone();
+        names[0] = "BP_Old_C".into();
+        let mut data = p.with_names(&names).unwrap();
+        let map = Package::parse(&data).unwrap().export_map;
+        set_export(&mut data, map, 0, PUBLIC_EXPORT_HASH, name_id("BP_Old_C"));
+        set_export(&mut data, map, 1, 24, 0);
+        set_export(&mut data, map, 1, PUBLIC_EXPORT_HASH, name_id("BP_Old_C/Export1"));
+
+        let p = Package::parse(&data).unwrap();
+        let kept_bytes = p.rename("/Game/Elsewhere/BP_New").unwrap();
+        let kept = Package::parse(&kept_bytes).unwrap();
+        assert_eq!(kept.exports()[0].name, "BP_Old_C");
+        assert_eq!(kept.exports()[0].public_export_hash, name_id("BP_Old_C"));
+
+        let out = p
+            .renamed("/Game/Elsewhere/BP_New", &[("BP_Old_C", "BP_New_C")])
+            .unwrap();
+        let q = Package::parse(&out).unwrap();
+        assert_eq!(q.name, "/Game/Elsewhere/BP_New");
+        assert_eq!(q.exports()[0].name, "BP_New_C");
+        assert_eq!(q.exports()[0].public_export_hash, name_id("BP_New_C"));
+        assert_eq!(q.exports()[1].public_export_hash, name_id("BP_New_C/Export1"));
+        assert_eq!(q.export_data(0).unwrap(), export_bytes(0, 30));
+        assert_eq!(q.export_data(1).unwrap(), export_bytes(1, 5));
+        assert_eq!(p.renamed("/Game/Maps/BP_Old", &[]).unwrap(), data);
+    }
+
+    #[test]
+    fn changes_imported_public_export_hashes_in_place() {
+        let exports = [export_bytes(0, 12), export_bytes(1, 7)];
+        let hashes = [0x11, 0x22, 0x33, 0x44];
+        let data = package_with_hashes(
+            "/Game/Things/Thing",
+            &exports,
+            &[&[(0, 0), (1, 0)], &[(0, 1), (1, 1)]],
+            &hashes,
+            &[SCRIPT_IMPORT, 0x2000_0000_0000_0001],
+        );
+        let p = Package::parse(&data).unwrap();
+        assert_eq!(p.imported_hashes().unwrap(), hashes);
+        assert_eq!(p.imports, [SCRIPT_IMPORT, 0x2000_0000_0000_0001]);
+
+        let out = p.with_imported_hashes(&[(0x22, 0x222), (0x44, 0x444), (0x99, 0x999)]);
+        assert_eq!(out.len(), data.len());
+        let q = Package::parse(&out).unwrap();
+        assert_eq!(q.imported_hashes().unwrap(), [0x11, 0x222, 0x33, 0x444]);
+        assert_eq!(q.imports, p.imports);
+        assert_eq!(q.names, p.names);
+        for (i, n) in [12, 7].into_iter().enumerate() {
+            assert_eq!(q.export_data(i).unwrap(), export_bytes(i, n));
+        }
+        assert_eq!(p.with_imported_hashes(&[]), data);
+        let none = package_with(
+            "/Game/Things/Other",
+            &exports,
+            &[&[(0, 0), (1, 0)], &[(0, 1), (1, 1)]],
+            &[SCRIPT_IMPORT],
+        );
+        assert!(
+            Package::parse(&none)
+                .unwrap()
+                .imported_hashes()
+                .unwrap()
+                .is_empty()
         );
     }
 }

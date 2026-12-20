@@ -11,6 +11,12 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/session/compound_notice_guard.cpp
+  src/core/guards/session/results_points_guard.cpp
+  src/core/guards/engine/ui_walk_guard.cpp
+  src/core/guards/ai/ai_behaviour_cell_guard.cpp
+  src/core/guards/session/camera_target_key_guard.cpp
+  src/core/guards/session/race_end_probe.cpp
   src/core/guards/tracks/season_track_guard.cpp
   src/core/hooks/pit_hold.cpp
   src/core/guards/cars/tow_pass.cpp
@@ -33,6 +39,7 @@ init
   src/core/guards/engine/anim_clip_time_guard.cpp
   src/core/guards/cars/tyre_curve_guard.cpp
   src/core/guards/career/resume_gate_guard.cpp
+  src/core/guards/engine/phys_list_guard.cpp
   src/core/guards/career/driver_head_miss_guard.cpp
   src/core/guards/career/team_move_sort_guard.cpp
   src/core/guards/career/myteam_partrates_guard.cpp
@@ -413,6 +420,7 @@ exit
   src/core/guards/career/myteam_partrates_guard.cpp
   src/core/guards/career/team_move_sort_guard.cpp
   src/core/guards/career/driver_head_miss_guard.cpp
+  src/core/guards/engine/phys_list_guard.cpp
   src/core/guards/career/resume_gate_guard.cpp
   src/core/guards/cars/tyre_curve_guard.cpp
   src/core/guards/engine/anim_clip_time_guard.cpp
@@ -435,7 +443,18 @@ exit
   src/core/guards/cars/tow_pass.cpp
   src/core/hooks/pit_hold.cpp
   src/core/guards/tracks/season_track_guard.cpp
+  src/core/guards/session/race_end_probe.cpp
+  src/core/guards/session/camera_target_key_guard.cpp
+  src/core/guards/ai/ai_behaviour_cell_guard.cpp
+  src/core/guards/engine/ui_walk_guard.cpp
+  src/core/guards/session/results_points_guard.cpp
+  src/core/guards/session/compound_notice_guard.cpp
 mixins
+  src/core/guards/session/compound_notice_guard.cpp  SWOFTY_MID_HOOK_GUARD(compound_notice)
+  src/core/guards/session/results_points_guard.cpp  SWOFTY_MID_HOOK_GUARD(results_points)
+  src/core/guards/engine/ui_walk_guard.cpp  SWOFTY_MID_HOOK_GUARD(ui_walk)
+  src/core/guards/ai/ai_behaviour_cell_guard.cpp  SWOFTY_MID_HOOK_GUARD(ai_behaviour_cell)
+  src/core/guards/engine/phys_list_guard.cpp  SWOFTY_HOOK_GUARD(phys_list)
   src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss)
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort)
   src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates)
@@ -464,6 +483,11 @@ mixins
   src/core/frontend/home_tiles.cpp  SWOFTY_WRAP(FeHome_Handle_Command)
   src/core/frontend/home_tiles.cpp  SWOFTY_ON_LOAD
 on-load
+  src/core/guards/session/compound_notice_guard.cpp  SWOFTY_MID_HOOK_GUARD(compound_notice), arms compound_notice
+  src/core/guards/session/results_points_guard.cpp  SWOFTY_MID_HOOK_GUARD(results_points), arms results_points
+  src/core/guards/engine/ui_walk_guard.cpp  SWOFTY_MID_HOOK_GUARD(ui_walk), arms ui_walk
+  src/core/guards/ai/ai_behaviour_cell_guard.cpp  SWOFTY_MID_HOOK_GUARD(ai_behaviour_cell), arms ai_behaviour_cell
+  src/core/guards/engine/phys_list_guard.cpp  SWOFTY_HOOK_GUARD(phys_list), arms phys_list
   src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss), arms driver_head_miss
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort), arms team_move_sort
   src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates), arms myteam_partrates
@@ -493,6 +517,11 @@ bindings
   src/core/assets/entitlements.cpp
   src/core/frontend/home_tiles.cpp
 explicit
+  compound_notice  src/core/guards/session/compound_notice_guard.cpp  SWOFTY_MID_HOOK_GUARD(compound_notice), arms compound_notice
+  results_points  src/core/guards/session/results_points_guard.cpp  SWOFTY_MID_HOOK_GUARD(results_points), arms results_points
+  ui_walk  src/core/guards/engine/ui_walk_guard.cpp  SWOFTY_MID_HOOK_GUARD(ui_walk), arms ui_walk
+  ai_behaviour_cell  src/core/guards/ai/ai_behaviour_cell_guard.cpp  SWOFTY_MID_HOOK_GUARD(ai_behaviour_cell), arms ai_behaviour_cell
+  phys_list  src/core/guards/engine/phys_list_guard.cpp  SWOFTY_HOOK_GUARD(phys_list), arms phys_list
   driver_head_miss  src/core/guards/career/driver_head_miss_guard.cpp  SWOFTY_HOOK_GUARD(driver_head_miss), arms driver_head_miss
   team_move_sort  src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort), arms team_move_sort
   myteam_partrates  src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates), arms myteam_partrates

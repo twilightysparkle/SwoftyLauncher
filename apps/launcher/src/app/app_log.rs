@@ -210,7 +210,7 @@ pub(crate) fn start() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let started = format!(
         "started {}{}",
-        env!("CARGO_PKG_VERSION"),
+        swofty_core::updates::release::current_build(),
         if args.is_empty() {
             String::new()
         } else {

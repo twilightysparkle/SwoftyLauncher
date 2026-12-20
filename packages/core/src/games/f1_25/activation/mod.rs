@@ -8,6 +8,7 @@ pub mod handling;
 pub mod instances;
 pub mod limits;
 pub mod place;
+pub mod season_ai;
 pub mod trackinfo;
 pub mod ui;
 pub mod wheel_check;

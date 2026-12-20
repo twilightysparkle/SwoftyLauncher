@@ -11115,6 +11115,18 @@
   "site_Game_AcclimPenalty_Return": {
    "match": "0x29a29e0"
   },
+  "site_Game_CameraTargetKeyReadA": {
+   "match": "0x4550d4d"
+  },
+  "site_Game_CameraTargetKeyReadB": {
+   "match": "0x4551c29"
+  },
+  "site_Game_CameraTargetKeyReadC": {
+   "match": "0x4552259"
+  },
+  "site_Game_CameraTargetKeyReadD": {
+   "match": "0x455309d"
+  },
   "site_Game_CareerContinue_DriverSlotTitle": {
    "match": "0x1a10f64"
   },

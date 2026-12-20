@@ -46,6 +46,8 @@ define(["require", "exports", "./http"], function (require, exports, http) {
         catch (e) { }
         if (sink) {
             pending.push(stamp(new Date(line.time)) + " " + level.toUpperCase() + " " + tag + ": " + message);
+            if (pending.length > LIMIT)
+                pending.splice(0, pending.length - LIMIT);
             if (!flushTimer)
                 flushTimer = setTimeout(flush, FLUSH_MS);
         }
@@ -61,7 +63,7 @@ define(["require", "exports", "./http"], function (require, exports, http) {
         flushTimer = 0;
         if (!sink || !pending.length || flushing)
             return;
-        const sent = pending;
+        const sent = pending.slice(-LIMIT);
         pending = [];
         flushing = true;
         const done = (err) => {
@@ -90,13 +92,16 @@ define(["require", "exports", "./http"], function (require, exports, http) {
                     setTimeout(again, 50);
                     return;
                 }
-                const sent = pending;
+                const sent = pending.slice(-LIMIT);
                 pending = [];
                 flushing = true;
                 http.request("POST", sink, sent.join("\n") + "\n").then(() => null, (err) => err).then((err) => {
                     flushing = false;
-                    if (err && err.dropped)
+                    if (err && err.dropped) {
                         pending = sent.concat(pending);
+                        setTimeout(again, 50);
+                        return;
+                    }
                     again();
                 });
             };

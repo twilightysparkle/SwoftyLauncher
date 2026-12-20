@@ -70,5 +70,32 @@ class StockTrack(unittest.TestCase):
         self.assertEqual(run(t)['K40'], 'FAIL')
 
 
+    def broken_leaf(self, edit):
+        """A copy of the track with one leaf record of the first tile changed by edit(record bytes, record offset)."""
+        t = self.fresh()
+        ents, start = t.tiles()
+        i = next(k for k, e in enumerate(ents) if e[0] != 'qtsign.vcqtc')
+        name, pre, no, d = ents[i]
+        tl = tc.Tile(name, d)
+        off = min(tl.records)
+        roff = tc.struct.unpack_from('<I', d, 0x40)[0]
+        d = bytearray(d)
+        edit(d, roff + off)
+        t._cache['tiles'] = (ents[:i] + [(name, pre, no, bytes(d))] + ents[i + 1:], start)
+        return t
+
+    def test_leaf_word_too_low(self):
+        def lower(d, p):                 # top of the leaf 2 m lower: a car falls through above it
+            h0 = tc.struct.unpack_from('<H', d, p)[0]
+            tc.struct.pack_into('<H', d, p, (h0 & 0x8000) | ((h0 & 0x7fff) - 100) & 0x7fff)
+        self.assertEqual(run(self.broken_leaf(lower))['K8'], 'FAIL')
+
+    def test_leaf_aux_box_too_small(self):
+        def shrink(d, p):                # first triangle's box collapsed to a point
+            n = d[p + 4]
+            q = (p + 6 + 2 * n + 3) & ~3
+            d[q:q + 4] = bytes(4)
+        self.assertEqual(run(self.broken_leaf(shrink))['K8'], 'FAIL')
+
 if __name__ == '__main__':
     unittest.main()

@@ -153,9 +153,13 @@ fn trade(db: &Db, job: i64, (a, sa): (i64, &Seat), (b, sb): (i64, &Seat)) -> Res
 }
 
 /// The edits that give the seat of `from` to `to`, who has none: the contract, the car, a driver number for an F1
-/// driver who has none, the super licence F1 asks for, and the race engineer's pairing.
+/// driver who has none, the super licence F1 asks for, the race engineer's pairing, and `to` out of retirement.
 fn take(db: &Db, job: i64, from: i64, to: i64, s: &Seat) -> Result<(String, Vec<Edit>)> {
     let mut out = vec![set("Staff_Contracts", s.contract, "StaffID", Cell::Int(to))];
+    if db.has_column("Staff_GameData", "Retired") && db.cell("Staff_GameData", to, "Retired")? == Cell::Int(1)
+    {
+        out.push(set("Staff_GameData", to, "Retired", Cell::Int(0)));
+    }
     let number = car_number(s.formula);
     if job == DRIVER && db.has_column("Staff_DriverData", number) {
         let car = db.cell("Staff_DriverData", from, number)?;

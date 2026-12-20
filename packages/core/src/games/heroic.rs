@@ -1,5 +1,11 @@
 //! Epic copies installed through Heroic Games Launcher (Legendary) on Linux: finding them, the URI that starts one
 //! and the per-game environment override that has Wine load the native loader.
+//!
+//! A game's Heroic settings are `GamesConfig/<app name>.json` in Heroic's config folder (`~/.config/heroic`, or
+//! `~/.var/app/com.heroicgameslauncher.hgl/config/heroic` for its Flatpak): `{ "<app name>": { …,
+//! "enviromentOptions": [{ "key", "value" }] }, "version": "v0", "explicit": true }`, Heroic's own spelling, as its
+//! `src/backend/game_config.ts` reads and writes them. A game without settings of its own falls back to
+//! `defaultSettings` in Heroic's `config.json`. Heroic reads a game's settings once and keeps them until it closes.
 
 use std::path::{Path, PathBuf};
 
@@ -9,6 +15,8 @@ use crate::game_folder::copies::same_dir;
 
 pub const FLATPAK_ID: &str = "com.heroicgameslauncher.hgl";
 pub const ENV_KEY: &str = "WINEDLLOVERRIDES";
+/// The name Heroic runs under.
+pub const PROCESS: &str = "heroic";
 
 /// A game Legendary installed: its Epic app name, folder, and the Heroic config folder that manages it, when
 /// Heroic does (a Legendary of its own has none).
@@ -127,54 +135,103 @@ pub fn app_in(files: &[PathBuf], exe: &str, game_dir: &Path) -> Option<HeroicApp
     apps(files, exe).into_iter().find(|a| same_dir(&a.dir, game_dir))
 }
 
-/// The environment entries of a Heroic settings document for `app`, as `(key, value)`.
-fn entries<'a>(doc: &'a Value, app: &str) -> Vec<(&'a str, &'a str)> {
-    doc.get(app)
-        .and_then(|a| a.get("enviromentOptions"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|e| Some((e.get("key")?.as_str()?, e.get("value")?.as_str()?)))
-        .collect()
+/// Heroic's own settings file, whose `defaultSettings` a game without settings of its own falls back to.
+fn global_path(app: &HeroicApp) -> Option<PathBuf> {
+    Some(app.config_root.as_ref()?.join("config.json"))
+}
+
+/// The value of the entry named `key` among Heroic environment entries, without the quotes Heroic takes off. The
+/// name matches exactly, as Wine reads its variables.
+fn env_value(list: &[Value], key: &str) -> Option<String> {
+    list.iter()
+        .find(|e| e.get("key").and_then(Value::as_str) == Some(key))
+        .map(|e| {
+            e.get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .trim_matches('"')
+                .to_owned()
+        })
 }
 
 /// `doc`, a Heroic settings document for `app` (null when the game has none), with the `WINEDLLOVERRIDES`
-/// environment entry having Wine load the game folder's `version.dll` first, as [`crate::session::with_version_override`]
-/// makes it; `None` when it already does.
-pub fn with_override(doc: &Value, app: &str) -> Option<Value> {
-    let current = entries(doc, app)
-        .into_iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case(ENV_KEY))
-        .map(|(_, v)| v.trim_matches('"').to_owned());
-    let value = crate::session::with_version_override(current.as_deref())?;
+/// environment entry having Wine load the game folder's `version.dll` first, as
+/// [`crate::session::with_version_override`] makes it, and that entry's value; `None` when it already does. A game
+/// without environment entries of its own takes Heroic's defaults (`global`, Heroic's `config.json`), as Heroic
+/// does, so they stay. Every other setting stays as it is.
+pub fn with_override(doc: &Value, app: &str, global: &Value) -> crate::Result<Option<(Value, String)>> {
+    let odd = |what: &str| {
+        crate::Error::Other(format!(
+            "Heroic's settings for {app} have {what}, which Heroic never writes, so the launcher leaves them \
+             alone"
+        ))
+    };
     let mut doc = match doc {
+        Value::Null => json!({ "version": "v0", "explicit": true }),
         Value::Object(_) => doc.clone(),
-        _ => json!({ "version": "v0", "explicit": false }),
+        _ => return Err(odd("no settings object")),
     };
     let settings = doc
-        .as_object_mut()?
-        .entry(app.to_owned())
-        .or_insert_with(|| json!({}));
+        .as_object_mut()
+        .and_then(|d| {
+            d.entry(app.to_owned())
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+        })
+        .ok_or_else(|| odd(&format!("`{app}` as something other than an object")))?;
+    let defaults = || {
+        global
+            .get("defaultSettings")
+            .and_then(|d| d.get("enviromentOptions"))
+            .filter(|l| l.is_array())
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+    };
     let list = settings
-        .as_object_mut()?
         .entry("enviromentOptions")
-        .or_insert_with(|| json!([]))
-        .as_array_mut()?;
-    match list.iter_mut().find(|e| {
-        e.get("key")
-            .and_then(Value::as_str)
-            .is_some_and(|k| k.eq_ignore_ascii_case(ENV_KEY))
-    }) {
-        Some(e) => e["value"] = Value::String(value),
-        None => list.push(json!({ "key": ENV_KEY, "value": value })),
+        .or_insert_with(defaults)
+        .as_array_mut()
+        .ok_or_else(|| odd("`enviromentOptions` as something other than a list"))?;
+    let Some(value) = crate::session::with_version_override(env_value(list, ENV_KEY).as_deref()) else {
+        return Ok(None);
+    };
+    let entry = Value::String(value.clone());
+    match list
+        .iter_mut()
+        .find(|e| e.get("key").and_then(Value::as_str) == Some(ENV_KEY))
+    {
+        Some(e) => e["value"] = entry,
+        None => list.push(json!({ "key": ENV_KEY, "value": entry })),
     }
-    Some(doc)
+    Ok(Some((doc, value)))
 }
 
-/// Whether the game's Heroic settings already have Wine load the native loader.
+/// A Heroic JSON file: null when there is none, an error when it can't be read or isn't JSON.
+fn load(path: &Path) -> crate::Result<Value> {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
+            crate::Error::Other(format!(
+                "{} isn't JSON the launcher can read ({e}), so it leaves the file alone",
+                path.display()
+            ))
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Null),
+        Err(e) => Err(crate::io_err(path)(e)),
+    }
+}
+
+/// Whether Heroic starts the game with Wine loading the native loader: the game's settings, or Heroic's defaults
+/// for a game without environment entries of its own, have the override.
 pub fn has_override(app: &HeroicApp) -> bool {
-    let doc = read(app).unwrap_or(Value::Null);
-    with_override(&doc, &app.app_name).is_none()
+    let Some(path) = app.config_path() else {
+        return false;
+    };
+    let global = global_path(app)
+        .and_then(|p| load(&p).ok())
+        .unwrap_or(Value::Null);
+    load(&path)
+        .and_then(|doc| with_override(&doc, &app.app_name, &global))
+        .is_ok_and(|next| next.is_none())
 }
 
 /// The prefix explicitly selected for this game in Heroic's per-game settings.
@@ -189,23 +246,31 @@ fn read(app: &HeroicApp) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(app.config_path()?).ok()?).ok()
 }
 
-/// Sets the override in the game's Heroic settings file, written whole beside the old one so a cut write leaves
-/// the old file; gives whether it changed anything.
-pub fn set_override(app: &HeroicApp) -> crate::Result<bool> {
+/// Sets the override ([`with_override`]) in the game's Heroic settings file, `GamesConfig/<app name>.json`, keeping
+/// every other setting. The file is written whole beside the old one and moved over it, so a cut write leaves the
+/// old file; a linked file is written where the link points, and a file that isn't JSON is left alone. Gives the
+/// value set, none when the settings already have it.
+pub fn set_override(app: &HeroicApp) -> crate::Result<Option<String>> {
     let Some(path) = app.config_path() else {
         return Err(crate::Error::Other(
             "this copy isn't managed by Heroic, so there are no Heroic settings to change".into(),
         ));
     };
-    let doc = read(app).unwrap_or(Value::Null);
-    let Some(next) = with_override(&doc, &app.app_name) else {
-        return Ok(false);
+    let path = std::fs::canonicalize(&path).unwrap_or(path);
+    let global = global_path(app)
+        .and_then(|p| load(&p).ok())
+        .unwrap_or(Value::Null);
+    let Some((next, value)) = with_override(&load(&path)?, &app.app_name, &global)? else {
+        return Ok(None);
     };
-    let text = serde_json::to_vec_pretty(&next).map_err(|e| crate::Error::Other(e.to_string()))?;
-    let tmp = path.with_extension("json.swofty");
-    std::fs::write(&tmp, text).map_err(crate::io_err(&tmp))?;
-    std::fs::rename(&tmp, &path).map_err(crate::io_err(&path))?;
-    Ok(true)
+    crate::write_json_shared(&path, &next)?;
+    Ok(Some(value))
+}
+
+/// Whether Heroic runs on this computer, in its Flatpak or not. Heroic keeps the settings it read for a game until
+/// it closes, so a change to the file reaches the game at Heroic's next start.
+pub fn open() -> bool {
+    cfg!(target_os = "linux") && !crate::platform::process::running_named(PROCESS).is_empty()
 }
 
 #[cfg(test)]
@@ -286,42 +351,192 @@ mod tests {
         std::fs::remove_dir_all(&t).ok();
     }
 
+    fn set(doc: &Value, global: &Value) -> Option<(Value, String)> {
+        with_override(doc, "app", global).unwrap()
+    }
+
     #[test]
     fn the_override_is_added_merged_and_left_alone_when_set() {
-        let none = with_override(&Value::Null, "app").unwrap();
+        let (none, value) = set(&Value::Null, &Value::Null).unwrap();
+        assert_eq!(value, "version=n,b");
         assert_eq!(
             none["app"]["enviromentOptions"],
             json!([{ "key": "WINEDLLOVERRIDES", "value": "version=n,b" }])
         );
         assert_eq!(none["version"], "v0");
-        let other = json!({ "app": { "wineVersion": {"name": "x"}, "enviromentOptions": [
-            { "key": "FOO", "value": "1" },
-            { "key": "winedlloverrides", "value": "\"dxgi=n\"" },
-        ] }, "version": "v0", "explicit": true });
-        let merged = with_override(&other, "app").unwrap();
+        let other = json!({
+            "app": {
+                "wineVersion": { "name": "x" },
+                "launcherArgs": "-skip",
+                "enviromentOptions": [
+                    { "key": "FOO", "value": "1" },
+                    { "key": "WINEDLLOVERRIDES", "value": "\"dxgi=n\"" },
+                ],
+            },
+            "version": "v0",
+            "explicit": true,
+        });
+        let (merged, value) = set(&other, &Value::Null).unwrap();
+        assert_eq!(value, "dxgi=n;version=n,b");
         assert_eq!(
-            merged["app"]["enviromentOptions"][1]["value"],
-            "dxgi=n;version=n,b"
+            merged["app"]["enviromentOptions"],
+            json!([
+                { "key": "FOO", "value": "1" },
+                { "key": "WINEDLLOVERRIDES", "value": "dxgi=n;version=n,b" },
+            ])
         );
-        assert_eq!(merged["app"]["enviromentOptions"][0]["value"], "1");
-        assert_eq!(merged["app"]["wineVersion"]["name"], "x");
-        assert_eq!(merged["explicit"], true);
-        assert!(with_override(&merged, "app").is_none());
+        let mut rest = merged.clone();
+        rest["app"]["enviromentOptions"] = other["app"]["enviromentOptions"].clone();
+        assert_eq!(rest, other, "every other setting stays");
+        assert!(set(&merged, &Value::Null).is_none());
+        for done in ["version=n", "dxgi=n;version=n,b", "\"Version.dll=b\""] {
+            let doc =
+                json!({ "app": { "enviromentOptions": [{ "key": "WINEDLLOVERRIDES", "value": done }] } });
+            assert!(set(&doc, &Value::Null).is_none(), "{done}");
+        }
+    }
+
+    #[test]
+    fn only_the_exact_variable_name_counts_as_wine_reads_it() {
+        let doc = json!({
+            "app": { "enviromentOptions": [{ "key": "winedlloverrides", "value": "version=n,b" }] },
+        });
+        let (next, _) = set(&doc, &Value::Null).unwrap();
+        assert_eq!(
+            next["app"]["enviromentOptions"],
+            json!([
+                { "key": "winedlloverrides", "value": "version=n,b" },
+                { "key": "WINEDLLOVERRIDES", "value": "version=n,b" },
+            ])
+        );
+    }
+
+    #[test]
+    fn a_game_without_entries_of_its_own_keeps_heroics_default_entries() {
+        let global = json!({ "defaultSettings": { "enviromentOptions": [
+            { "key": "DXVK_ASYNC", "value": "1" },
+            { "key": "WINEDLLOVERRIDES", "value": "dxgi=n" },
+        ] } });
+        let doc = json!({ "app": { "winePrefix": "/p" }, "version": "v0", "explicit": true });
+        let (next, value) = set(&doc, &global).unwrap();
+        assert_eq!(value, "dxgi=n;version=n,b");
+        assert_eq!(
+            next["app"]["enviromentOptions"],
+            json!([
+                { "key": "DXVK_ASYNC", "value": "1" },
+                { "key": "WINEDLLOVERRIDES", "value": "dxgi=n;version=n,b" },
+            ])
+        );
+        assert_eq!(next["app"]["winePrefix"], "/p");
+        let global = json!({ "defaultSettings": { "enviromentOptions": [
+            { "key": "WINEDLLOVERRIDES", "value": "version=n,b" },
+        ] } });
+        assert!(set(&doc, &global).is_none(), "Heroic's defaults already have it");
+        let own = json!({ "app": { "enviromentOptions": [] } });
+        let (next, _) = set(&own, &global).unwrap();
+        assert_eq!(
+            next["app"]["enviromentOptions"],
+            json!([{ "key": "WINEDLLOVERRIDES", "value": "version=n,b" }]),
+            "a list of the game's own, even empty, is what Heroic uses"
+        );
+    }
+
+    #[test]
+    fn settings_in_a_shape_heroic_never_writes_are_refused() {
+        for doc in [
+            json!([1]),
+            json!({ "app": "x" }),
+            json!({ "app": { "enviromentOptions": {} } }),
+        ] {
+            assert!(with_override(&doc, "app", &Value::Null).is_err(), "{doc}");
+        }
+    }
+
+    fn heroic_app(t: &Path) -> HeroicApp {
+        HeroicApp {
+            app_name: "03c9".into(),
+            dir: t.to_path_buf(),
+            config_root: Some(t.to_path_buf()),
+        }
     }
 
     #[test]
     fn set_override_writes_the_settings_file_once() {
         let t = tmp("set");
-        std::fs::create_dir_all(t.join("GamesConfig")).unwrap();
-        let app = HeroicApp {
-            app_name: "03c9".into(),
-            dir: t.clone(),
-            config_root: Some(t.clone()),
-        };
+        let app = heroic_app(&t);
         assert!(!has_override(&app));
-        assert!(set_override(&app).unwrap());
+        assert_eq!(set_override(&app).unwrap().as_deref(), Some("version=n,b"));
         assert!(has_override(&app));
-        assert!(!set_override(&app).unwrap());
+        let written = std::fs::read(app.config_path().unwrap()).unwrap();
+        assert_eq!(set_override(&app).unwrap(), None);
+        assert_eq!(std::fs::read(app.config_path().unwrap()).unwrap(), written);
+        let names: Vec<_> = std::fs::read_dir(t.join("GamesConfig"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(names, ["03c9.json"], "no temporary file stays");
+        std::fs::remove_dir_all(&t).ok();
+    }
+
+    #[test]
+    fn set_override_keeps_the_other_settings_and_heroics_defaults() {
+        let t = tmp("keep");
+        let app = heroic_app(&t);
+        std::fs::write(
+            t.join("config.json"),
+            json!({ "defaultSettings": { "enviromentOptions": [{ "key": "FOO", "value": "1" }] } })
+                .to_string(),
+        )
+        .unwrap();
+        let before = json!({
+            "03c9": { "winePrefix": "/home/p/Games/Heroic/Prefixes/F1M", "wineVersion": { "type": "proton" } },
+            "version": "v0",
+            "explicit": true,
+        });
+        let path = app.config_path().unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_vec_pretty(&before).unwrap()).unwrap();
+        assert_eq!(set_override(&app).unwrap().as_deref(), Some("version=n,b"));
+        let after: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let mut expected = before;
+        expected["03c9"]["enviromentOptions"] = json!([
+            { "key": "FOO", "value": "1" },
+            { "key": "WINEDLLOVERRIDES", "value": "version=n,b" },
+        ]);
+        assert_eq!(after, expected);
+        std::fs::remove_dir_all(&t).ok();
+    }
+
+    #[test]
+    fn set_override_leaves_a_file_it_cannot_read_alone() {
+        let t = tmp("torn");
+        let app = heroic_app(&t);
+        let path = app.config_path().unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"{\"03c9\": {").unwrap();
+        assert!(set_override(&app).is_err());
+        assert!(!has_override(&app));
+        assert_eq!(std::fs::read(&path).unwrap(), b"{\"03c9\": {");
+        std::fs::remove_dir_all(&t).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn set_override_writes_through_a_linked_settings_file() {
+        let t = tmp("link");
+        let app = heroic_app(&t);
+        let real = t.join("dotfiles/03c9.json");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::write(&real, json!({ "03c9": { "launcherArgs": "-x" } }).to_string()).unwrap();
+        let path = app.config_path().unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&real, &path).unwrap();
+        assert!(set_override(&app).unwrap().is_some());
+        assert!(std::fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+        let after: Value = serde_json::from_slice(&std::fs::read(&real).unwrap()).unwrap();
+        assert_eq!(after["03c9"]["launcherArgs"], "-x");
+        assert_eq!(after["03c9"]["enviromentOptions"][0]["value"], "version=n,b");
         std::fs::remove_dir_all(&t).ok();
     }
 }

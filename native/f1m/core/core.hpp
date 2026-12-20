@@ -115,6 +115,7 @@ private:
     std::vector<RowResult> scan_rows(const std::set<std::string> *only);
     std::string twin_why(const RowResult &r) const;
     void retry_rows();
+    void blame_ue4ss();
 
     Env env_;
     const SwoftyF1mKnownBuild *scan_build_ = nullptr;

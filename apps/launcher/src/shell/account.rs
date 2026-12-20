@@ -132,14 +132,16 @@ impl Account {
             }
             None => {
                 self.session = None;
+                self.clear_avatar(data);
                 false
             }
         }
     }
 
-    pub(crate) fn take_ban(&mut self, ban: Ban) {
-        self.session = None;
-        self.ban = Some(ban);
+    fn clear_avatar(&mut self, data: &Path) {
+        self.avatar = None;
+        self.avatar_link = None;
+        crate::services::avatar::forget(data);
     }
 }
 
@@ -263,21 +265,19 @@ impl Account {
 
     pub(crate) fn sign_out<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
         let (account, needs) = host.split();
-        if account.session.is_some() && account.locked_while(needs.game_busy) {
+        if account.busy || (account.session.is_some() && account.locked_while(needs.game_busy)) {
             cx.notify();
             return;
         }
         let Some(session) = account.session.take() else {
             return;
         };
-        let dir = needs.data.to_path_buf();
-        account.avatar = None;
-        account.avatar_link = None;
-        crate::services::avatar::forget(needs.data);
+        sign_in::forget_local(needs.data, &session);
+        account.clear_avatar(needs.data);
         host.changed(AccountChange::Left, cx);
         let name = session.name.clone();
         cx.background_executor()
-            .spawn(async move { sign_in::sign_out(&dir, &session) })
+            .spawn(async move { sign_in::end_on_server(&session) })
             .detach();
         host.split()
             .0
@@ -296,9 +296,8 @@ impl Account {
             Refreshed::Session(session) => Self::apply_refresh(host, Some(session), was_allowed, cx),
             Refreshed::Gone => Self::apply_refresh(host, None, was_allowed, cx),
             Refreshed::Banned(ban) => {
-                host.split().0.take_ban(ban);
-                host.changed(AccountChange::Left, cx);
-                cx.notify();
+                host.split().0.ban = Some(ban);
+                Self::apply_refresh(host, None, was_allowed, cx);
             }
         }
     }
@@ -312,8 +311,10 @@ impl Account {
         let (account, needs) = host.split();
         if account.take_refresh(refreshed, was_allowed, needs.data) {
             Self::sync_avatar(host, cx);
+            host.changed(AccountChange::Session, cx);
+        } else {
+            host.changed(AccountChange::Left, cx);
         }
-        host.changed(AccountChange::Session, cx);
         cx.notify();
     }
 
@@ -551,8 +552,14 @@ mod account_tests {
 
     #[test]
     fn a_gone_session_signs_the_account_out() {
-        let mut account = Account::default();
-        assert!(!account.take_refresh(None, true, std::path::Path::new("unused")));
+        let data = std::env::temp_dir().join(format!("swofty-expired-{}", std::process::id()));
+        let mut account = Account {
+            session: Some(serde_json::from_str(r#"{"token":"t","name":"Ana","allowed":true}"#).unwrap()),
+            avatar_link: Some("old".into()),
+            ..Account::default()
+        };
+        assert!(!account.take_refresh(None, true, &data));
+        assert!(account.avatar_link.is_none());
         assert!(account.session.is_none());
         assert!(account.toasts.is_empty());
     }

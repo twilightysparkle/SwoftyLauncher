@@ -73,6 +73,7 @@ enum class CoreSetId : uint8_t {
     voice,
     vehicle_override,
     phys_nonfinite,
+    race_end_probe,
     ai_marker_cap,
     collision_pool,
     trackinfo_tiles,
@@ -91,6 +92,7 @@ enum class CoreSetId : uint8_t {
     tow_pass,
     pit_hold,
     season_track,
+    camera_target_key,
     count,
 };
 
@@ -157,6 +159,7 @@ constexpr std::array<std::string_view, CORE_SET_COUNT> CORE_SET_NAMES = {
     "voice",
     "vehicle_override",
     "phys_nonfinite",
+    "race_end_probe",
     "ai_marker_cap",
     "collision_pool",
     "trackinfo_tiles",
@@ -175,6 +178,7 @@ constexpr std::array<std::string_view, CORE_SET_COUNT> CORE_SET_NAMES = {
     "tow_pass",
     "pit_hold",
     "season_track",
+    "camera_target_key",
 };
 
 constexpr std::string_view core_set_name(CoreSetId id) { return CORE_SET_NAMES[size_t(id)]; }
@@ -241,6 +245,7 @@ constexpr std::array<CoreSetId, CORE_SET_COUNT - 1> COMMIT_ORDER = {
     CoreSetId::voice,
     CoreSetId::vehicle_override,
     CoreSetId::phys_nonfinite,
+    CoreSetId::race_end_probe,
     CoreSetId::ai_marker_cap,
     CoreSetId::collision_pool,
     CoreSetId::trackinfo_tiles,
@@ -258,6 +263,7 @@ constexpr std::array<CoreSetId, CORE_SET_COUNT - 1> COMMIT_ORDER = {
     CoreSetId::tow_pass,
     CoreSetId::pit_hold,
     CoreSetId::season_track,
+    CoreSetId::camera_target_key,
 };
 
 constexpr bool settles(CoreSetId id) { return id != CoreSetId::garage_placement; }

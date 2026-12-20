@@ -194,6 +194,8 @@ pub struct Career {
     pub key: String,
     pub name: String,
     pub year: i64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub custom_team: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tagline: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -303,6 +305,11 @@ pub fn list(on: &[OnAddon], resolved: &Resolved, tree: &mut Tree, warnings: &mut
             key: r.key.clone(),
             name: text("name").unwrap_or_default(),
             year: r.data.get("year").and_then(Value::as_i64).unwrap_or_default(),
+            custom_team: r
+                .data
+                .get("custom_team")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             tagline: text("tagline"),
             description: text("description"),
             art: card.map(|card| Art { card, background }),

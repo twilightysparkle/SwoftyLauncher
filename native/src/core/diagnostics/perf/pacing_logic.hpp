@@ -158,11 +158,14 @@ inline Summary summary(const Pace &p)
     return s;
 }
 
+constexpr double PRESENT_STALL_MS = 20;
+
 struct Presents {
     Pace pace;
     uint64_t count = 0, other = 0, tearing = 0, failed = 0, occluded = 0;
     uint64_t sync[5] = {};
-    double inside_sum = 0, inside_max = 0;
+    double inside_sum = 0, inside_max = 0, stall_sum = 0;
+    uint64_t stalls = 0;
     uint32_t failed_hr = 0;
 
     void add(double interval_ms, double inside_ms, unsigned sync_interval, bool tear, uint32_t hr, double at)
@@ -173,6 +176,8 @@ struct Presents {
         inside_sum += inside_ms;
         if (inside_ms > inside_max)
             inside_max = inside_ms;
+        if (inside_ms > PRESENT_STALL_MS)
+            stalls++, stall_sum += inside_ms;
         sync[std::min(sync_interval, 4u)]++;
         tearing += tear;
         if (hr == DXGI_OCCLUDED)
@@ -201,6 +206,7 @@ struct Presents {
     }
 
     double inside_avg() const { return count ? inside_sum / double(count) : 0; }
+    double stall_avg() const { return stalls ? stall_sum / double(stalls) : 0; }
 };
 
 inline std::string num(const char *f, double v)
@@ -282,6 +288,9 @@ inline std::string presents_text(double secs, const Presents &p, uint64_t game_f
         out += ", " + num("%.2f", double(p.count) / double(game_frames)) + " per game frame";
     out += "); intervals " + times_text(s) + ", " + uneven_text(s) + ", " + count(s.over_2x) + " over 2x the median";
     out += "; inside Present average " + num("%.2f", p.inside_avg()) + " ms, max " + num("%.2f", p.inside_max) + " ms";
+    if (p.stalls)
+        out += ", " + count(p.stalls) + " over 20 ms (average " + num("%.0f", p.stall_avg()) + " ms, " +
+               num("%.1f", secs > 0 ? double(p.stalls) / secs : 0) + "/s)";
     out += "; sync interval " + sync_text(p.sync_mode()) + " in " +
            num("%.0f", 100.0 * double(p.sync[std::max(0, p.sync_mode())]) / double(p.count)) + "%, tearing flag in " +
            num("%.0f", 100.0 * double(p.tearing) / double(p.count)) + "%";
@@ -685,10 +694,28 @@ struct Chain {
     uint32_t w = 0, h = 0, format = 0, buffers = 0, effect = 0, flags = 0;
 };
 
+struct Output {
+    bool known = false, cross = false;
+    unsigned owner = 0, render = 0;
+    std::string owner_name, render_name;
+};
+
 struct Window {
     bool known = false, covers = false, caption = false;
     Mode on;
+    Output output;
 };
+
+inline std::string output_text(const Output &o)
+{
+    if (!o.known)
+        return std::string();
+    std::string out = "; the display is driven by gpu " + std::to_string(o.owner) + " (" + o.owner_name + ")";
+    if (o.cross)
+        return out + " but the game renders on gpu " + std::to_string(o.render) + " (" + o.render_name +
+               "), so every present is copied across adapters";
+    return out + ", the game's own gpu";
+}
 
 inline std::string effect_text(uint32_t e)
 {
@@ -716,6 +743,7 @@ inline std::string display_line(const Window &w, const Chain &c)
                          : "smaller than the display (windowed)");
     else
         out += "the game's window is unknown";
+    out += output_text(w.output);
     if (!c.known)
         return out + "; swapchain unknown";
     out += "; swapchain " + std::to_string(c.w) + "x" + std::to_string(c.h) + " format " + std::to_string(c.format) + ", " +

@@ -33,7 +33,9 @@
     "how": "static"
    }
   ],
-  "used_by": []
+  "used_by": [
+   "native/src/core/guards/session/race_end_probe.cpp"
+  ]
  },
  "verify": [
   {

@@ -1256,6 +1256,9 @@ static void test_fg_barriers()
           "output mode follows the typed format and the recorded colour space");
     CHECK(pending_fresh(1000, 1000) && pending_fresh(1250, 1000) && !pending_fresh(1251, 1000) && !pending_fresh(900, 1000),
           "a pending frame is used for a quarter of a second");
+    CHECK(pending_covers(true, 1000, 1000) && pending_covers(true, 1039, 1000) && !pending_covers(true, 1040, 1000) &&
+              !pending_covers(false, 1000, 1000) && !pending_covers(true, 900, 1000),
+          "a frame still waiting for the game's present barrier stands in for the next present's, for a game frame at most");
     CHECK(target_fits(1920, 1080, 1920, 1080) && !target_fits(1920, 1080, 1280, 720) && !target_fits(0, 0, 0, 0),
           "the frame is drawn only into a buffer of its own size");
 }

@@ -49,6 +49,8 @@ pub struct CareerType {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created: Option<String>,
     pub from: Origin,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub custom_team: bool,
 }
 
 impl CareerType {
@@ -61,6 +63,7 @@ impl CareerType {
             version: None,
             created: None,
             from: Origin::Stock,
+            custom_team: false,
         }
     }
 
@@ -79,6 +82,9 @@ impl CareerType {
             year: rows.get("year").and_then(|y| y.parse().ok()),
             version: rows.get("version").cloned(),
             created: rows.get("created").cloned(),
+            custom_team: rows
+                .get(crate::games::f1_manager_24::seasons::custom_team::MARKER_KEY)
+                .is_some_and(|v| v == "1"),
             addon,
             id,
             from: Origin::Marker,
@@ -99,6 +105,25 @@ pub struct Indexed {
     pub year: Option<i64>,
     pub version: String,
     pub created: String,
+}
+
+impl Indexed {
+    fn career_type(&self) -> CareerType {
+        CareerType {
+            id: self.career.clone(),
+            addon: Some(self.addon.clone()),
+            name: self.name.clone().unwrap_or_else(|| {
+                self.career
+                    .split_once('/')
+                    .map_or(self.career.clone(), |(_, k)| k.to_owned())
+            }),
+            year: self.year,
+            version: Some(self.version.clone()),
+            created: Some(self.created.clone()),
+            from: Origin::Index,
+            custom_team: false,
+        }
+    }
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -183,24 +208,53 @@ pub fn newest_career(root: &Path, saves: &Path) -> Option<CareerType> {
     Some(typed.career.unwrap_or_else(CareerType::stock))
 }
 
-/// `listed` with each save's career type: its marker, else the index entry of its CareerID, else stock.
+/// What reading one save's marker found.
+enum Read {
+    Marker(BTreeMap<String, String>),
+    Unmarked,
+    Unreadable(String),
+}
+
+fn read_marker(path: &Path) -> Read {
+    match super::read(path) {
+        Err(e) => Read::Unreadable(e.to_string()),
+        Ok(s) => match marker_of(&s.db) {
+            Ok(Some(m)) => Read::Marker(m),
+            Ok(None) => Read::Unmarked,
+            Err(e) => Read::Unreadable(format!("{}: {e}", path.display())),
+        },
+    }
+}
+
+/// `listed` with each save's career type: its marker, else the index entry of its CareerID, else stock. A save
+/// that can't be read is noted in the Play log and is never cached as having no marker.
 pub fn typed(root: &Path, listed: Vec<Listed>) -> Vec<Listed> {
     let cache_path = root.join(DIR).join(CACHE);
     let mut cache: BTreeMap<String, Cached> = crate::read_json(&cache_path).unwrap_or_default();
     let index = read_index(root);
     let mut changed = false;
     let mut seen = Vec::new();
-    let out = listed
-        .into_iter()
-        .map(|mut l| {
-            let key = l.path.display().to_string();
-            seen.push(key.clone());
-            let marker = match (cache.get(&key), modified(&l.path)) {
-                (Some(c), Some((size, at))) if c.size == size && c.modified == at => c.marker.clone(),
-                (_, Some((size, at))) => {
-                    let marker = super::read(&l.path)
-                        .ok()
-                        .and_then(|s| marker_of(&s.db).ok().flatten());
+    let mut out = Vec::new();
+    for mut l in listed {
+        let key = l.path.display().to_string();
+        seen.push(key.clone());
+        let marker = match (cache.get(&key), modified(&l.path)) {
+            (Some(c), Some((size, at))) if c.size == size && c.modified == at => c.marker.clone(),
+            (_, Some((size, at))) => match read_marker(&l.path) {
+                Read::Unreadable(why) => {
+                    cache.remove(&key);
+                    changed = true;
+                    crate::diagnostics::phases::note(format!(
+                        "career type: save {} can't be read ({why}); typed from the careers index, else stock",
+                        l.name
+                    ));
+                    None
+                }
+                read => {
+                    let marker = match read {
+                        Read::Marker(m) => Some(m),
+                        _ => None,
+                    };
                     cache.insert(
                         key,
                         Cached {
@@ -212,34 +266,23 @@ pub fn typed(root: &Path, listed: Vec<Listed>) -> Vec<Listed> {
                     changed = true;
                     marker
                 }
-                _ => None,
-            };
-            l.career = Some(
-                marker
-                    .as_ref()
-                    .and_then(CareerType::of_marker)
-                    .or_else(|| {
-                        let id = &l.meta.as_ref()?.career_id;
-                        let e = index.careers.get(id)?;
-                        Some(CareerType {
-                            id: e.career.clone(),
-                            addon: Some(e.addon.clone()),
-                            name: e.name.clone().unwrap_or_else(|| {
-                                e.career
-                                    .split_once('/')
-                                    .map_or(e.career.clone(), |(_, k)| k.to_owned())
-                            }),
-                            year: e.year,
-                            version: Some(e.version.clone()),
-                            created: Some(e.created.clone()),
-                            from: Origin::Index,
-                        })
-                    })
-                    .unwrap_or_else(CareerType::stock),
-            );
-            l
-        })
-        .collect();
+            },
+            _ => None,
+        };
+        let id = l
+            .meta
+            .as_ref()
+            .map(|m| m.career_id.clone())
+            .filter(|c| !c.is_empty());
+        l.career = Some(
+            marker
+                .as_ref()
+                .and_then(CareerType::of_marker)
+                .or_else(|| index.careers.get(id.as_deref()?).map(Indexed::career_type))
+                .unwrap_or_else(CareerType::stock),
+        );
+        out.push(l);
+    }
     let before = cache.len();
     cache.retain(|k, _| seen.contains(k));
     if (changed || cache.len() != before)

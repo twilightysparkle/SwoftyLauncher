@@ -42,6 +42,12 @@ void BeforeFrameGen::drop()
     pending_ready.store(false);
 }
 
+bool BeforeFrameGen::covers(ULONGLONG now) const
+{
+    return hud::arm_policy::pending_covers(pending_ready.load(std::memory_order_relaxed), now,
+                                           built_at.load(std::memory_order_relaxed));
+}
+
 void BeforeFrameGen::keep(IDXGISwapChain3 *sc, const hud::drawlist::Frame &frame, const DXGI_SWAP_CHAIN_DESC &desc,
                           UINT color_space, ULONGLONG now)
 {
@@ -57,6 +63,7 @@ void BeforeFrameGen::keep(IDXGISwapChain3 *sc, const hud::drawlist::Frame &frame
     pending.width = desc.BufferDesc.Width;
     pending.height = desc.BufferDesc.Height;
     pending.built = now;
+    built_at.store(now, std::memory_order_relaxed);
     pending_ready.store(true);
 }
 

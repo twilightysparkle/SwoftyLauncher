@@ -28,6 +28,10 @@ struct Plan {
     int donor = -1;
 };
 
+constexpr uint32_t NO_OPTION = 0xffffffffu;
+
+inline bool pending_set_applies(uint32_t fitted, uint32_t pending) { return pending != NO_OPTION && pending != fitted; }
+
 inline uint32_t fallback(uint32_t option) { return option >= 3 ? 4u : 1u; }
 
 inline bool usable(const Slot &s) { return s.physical && s.visual; }

@@ -515,12 +515,14 @@ pace::Mode mode_of(const wchar_t *device)
     return m;
 }
 
-pace::Window window_of(HWND hwnd)
+pace::Window window_of(HWND hwnd, HMONITOR *monitor)
 {
     pace::Window w;
     if (!hwnd || !IsWindow(hwnd))
         return w;
     HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    if (monitor)
+        *monitor = mon;
     MONITORINFOEXW mi{};
     mi.cbSize = sizeof mi;
     RECT r{};
@@ -533,6 +535,64 @@ pace::Window window_of(HWND hwnd)
                r.bottom >= mi.rcMonitor.bottom;
     w.caption = (GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
     return w;
+}
+
+pace::Output find_output(HMONITOR mon, const LUID &render)
+{
+    pace::Output out;
+    if (!mon || under_wine())
+        return out;
+    auto create = proc<HRESULT(WINAPI *)(REFIID, void **)>(L"dxgi.dll", "CreateDXGIFactory1");
+    IDXGIFactory1 *f = nullptr;
+    if (!create || FAILED(create(__uuidof(IDXGIFactory1), reinterpret_cast<void **>(&f))) || !f)
+        return out;
+    std::string render_name;
+    unsigned render_index = 0;
+    bool render_found = false;
+    IDXGIAdapter1 *a = nullptr;
+    for (UINT i = 0; i < 8 && f->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; i++) {
+        DXGI_ADAPTER_DESC1 d{};
+        bool have = a && SUCCEEDED(a->GetDesc1(&d));
+        if (have && same(d.AdapterLuid, render))
+            render_found = true, render_index = i, render_name = pace::clean(narrow(d.Description, 64), 64);
+        IDXGIOutput *o = nullptr;
+        for (UINT j = 0; have && !out.known && a->EnumOutputs(j, &o) != DXGI_ERROR_NOT_FOUND; j++) {
+            DXGI_OUTPUT_DESC od{};
+            if (o && SUCCEEDED(o->GetDesc(&od)) && od.Monitor == mon) {
+                out.known = true;
+                out.owner = i;
+                out.owner_name = pace::clean(narrow(d.Description, 64), 64);
+                out.cross = !same(d.AdapterLuid, render);
+            }
+            if (o)
+                o->Release();
+            o = nullptr;
+        }
+        if (a)
+            a->Release();
+        a = nullptr;
+    }
+    f->Release();
+    if (!render_found)
+        out.known = false;
+    out.render = render_index;
+    out.render_name = render_name;
+    return out;
+}
+
+pace::Output output_of(HMONITOR mon, const LUID &render, bool render_known)
+{
+    static HMONITOR last_mon = nullptr;
+    static LUID last_luid{};
+    static bool last_known = false, have_last = false;
+    static pace::Output last;
+    if (!render_known)
+        return pace::Output();
+    if (have_last && last_mon == mon && last_known == render_known && same(last_luid, render))
+        return last;
+    last = find_output(mon, render);
+    last_mon = mon, last_luid = render, last_known = render_known, have_last = true;
+    return last;
 }
 
 double primary_hz()
@@ -767,7 +827,9 @@ Minute minute(double secs)
         std::lock_guard<std::mutex> g(chain_lock);
         c = chain_seen;
     }
-    pace::Window w = window_of(c.hwnd);
+    HMONITOR mon = nullptr;
+    pace::Window w = window_of(c.hwnd, &mon);
+    w.output = output_of(mon, c.luid, c.luid_known);
     m.refresh = w.known && w.on.hz > 1 ? double(w.on.hz) : primary_hz();
     std::string text = pace::display_line(w, c.chain);
     if (text != display_logged)

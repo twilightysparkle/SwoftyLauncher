@@ -113,3 +113,43 @@ pub(crate) fn list_items(v: &str) -> Vec<String> {
         .map(str::to_owned)
         .collect()
 }
+
+pub(super) fn commit_items(current: &str, edits: &[(usize, String)]) -> String {
+    let mut parts: Vec<Vec<String>> = list_items(current).into_iter().map(|i| vec![i]).collect();
+    for (i, text) in edits {
+        if let Some(part) = parts.get_mut(*i) {
+            *part = list_items(text);
+        }
+    }
+    parts.concat().join(sep_of(current))
+}
+
+pub(super) fn list_reshaped(before: &str, after: &str) -> bool {
+    list_items(before).len() != list_items(after).len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{commit_items, list_reshaped, sep_of};
+
+    #[test]
+    fn an_item_with_spaced_commas_becomes_separate_items() {
+        assert_eq!(commit_items("gp", &[(0, "a, b".into())]), "a,b");
+        assert_eq!(commit_items("x,y", &[(0, "gp, career".into())]), "gp,career,y");
+    }
+
+    #[test]
+    fn the_list_separator_is_kept() {
+        assert_eq!(sep_of("a, b"), ", ");
+        assert_eq!(sep_of("a,b"), ",");
+        assert_eq!(commit_items("a, b", &[(1, "c,d".into())]), "a, c, d");
+    }
+
+    #[test]
+    fn inputs_resync_only_when_the_item_count_changes() {
+        let next = commit_items("gp", &[(0, "gp, career".into())]);
+        assert_eq!(next, "gp,career");
+        assert!(list_reshaped("gp", &next));
+        assert!(!list_reshaped("gp,career", "x,y"));
+    }
+}

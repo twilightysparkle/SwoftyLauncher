@@ -27,7 +27,7 @@ namespace swofty_core::apply::content {
 
 inline constexpr int LAYOUT_TABS = 8;
 inline constexpr int LAYOUT_TAB_ROWS = 10;
-inline constexpr int LAYOUT_STEPS_MAX = 100;
+inline constexpr int LAYOUT_STEPS_MAX = 160;
 
 struct LayoutRow {
     int slider = -1;
@@ -89,14 +89,14 @@ inline LayoutVerdict check_layout(const Layout &l)
             if (r.min && r.max && *r.min == *r.max)
                 return {false, "a row's min and max must differ"};
             if (r.steps && (*r.steps < 1 || *r.steps > LAYOUT_STEPS_MAX))
-                return {false, "a row's steps are 1 to 100"};
+                return {false, "a row's steps are 1 to 160"};
             if (r.decimals && (*r.decimals < 0 || *r.decimals > 3))
                 return {false, "a row's decimals are 0 to 3"};
             if (!r.format.empty() && r.format.find("{v}") == std::string::npos)
                 return {false, "a row's format needs {v}"};
             if (!r.labels.empty()) {
                 if (r.labels.size() < 2 || int(r.labels.size()) > LAYOUT_STEPS_MAX + 1)
-                    return {false, "a row's labels are 2 to 101"};
+                    return {false, "a row's labels are 2 to 161"};
                 for (const auto &t : r.labels)
                     if (t.empty())
                         return {false, "a label is empty"};

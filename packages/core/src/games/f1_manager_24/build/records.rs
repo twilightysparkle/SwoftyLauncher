@@ -32,13 +32,21 @@ const BUILT_IN: &[(&str, &str)] = &[
         "movie",
         include_str!("../../../../../../games/f1_manager_24/std/schemas/movie.json"),
     ),
+    (
+        "car.data",
+        include_str!("../../../../../../games/f1_manager_24/std/schemas/car.data.json"),
+    ),
+    (
+        "car.wheels",
+        include_str!("../../../../../../games/f1_manager_24/std/schemas/car.wheels.json"),
+    ),
 ];
 
 /// The Swofty Std native capability the `car.look` records need.
 pub const CAREER_LOOKS: &str = "career.looks";
 
 /// Registries the runtime never reads, so `swofty/registry.json` leaves them out.
-pub const BUILD_ONLY: &[&str] = &["db", "movie", "career"];
+pub const BUILD_ONLY: &[&str] = &["db", "movie", "career", "car.data", "car.wheels"];
 
 /// Registries whose records only change how the game looks, so one left out is only a warning and the game shows
 /// its own.
@@ -244,6 +252,8 @@ impl Schemas {
 /// The records a build uses.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Resolved {
+    /// Leave the stock title sequence in place unless an addon supplies a startup movie.
+    pub skip_core_intro: bool,
     /// The records that won, by registry, in load order.
     pub records: BTreeMap<String, Vec<Record>>,
     pub conflicts: Vec<Conflict>,

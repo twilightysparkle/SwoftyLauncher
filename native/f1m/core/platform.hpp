@@ -65,6 +65,9 @@ enum class Hook {
     // miss returns the Hungaroring's entry (Live::on_track_getter_miss).
     track_fallback_data,
     track_fallback_autogen,
+    // string.guard.variant_fstring: the string variant constructor (variant, FString*), detoured so a source string that
+    // cannot be copied gives an empty variant (Live::on_string_guard).
+    string_guard,
     heap_pop_rax,
     heap_pop_rsi,
     heap_owner,

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::addons::Store;
 use super::native;
-use crate::game_folder::baseline::{sha256_file, sha256_opt};
+use crate::game_folder::baseline::{Hashes, sha256_opt};
 use crate::{Error, Result, io_err};
 
 /// The folder of the copy the files go in when Play keeps them in the game folder ([`super::Place::Mods`]).
@@ -30,6 +30,8 @@ pub const APPLIED_FILE: &str = "applied.json";
 pub const APPLYING_FILE: &str = "applying.json";
 /// The ending of a file being written, before it is renamed to its own name.
 pub const PART: &str = ".swofty-part";
+/// The digests of the files an apply read, kept with their sizes and times so the next apply reads only what changed.
+const HASHES_FILE: &str = "hashes.json";
 /// How the name of every pak file Play places in the folder starts ([`super::build`]).
 const PAK_PREFIX: &str = "zzzz_swofty_";
 
@@ -215,12 +217,19 @@ fn is_launchers(name: &str, path: &Path) -> bool {
     is_launchers_pak(name) || native::is_launchers(name, path)
 }
 
-/// Whether the file `name` at `path`, holding bytes the record `before` doesn't hold for it, was left by a lost
-/// record (a new data folder or a reinstall): the record doesn't name it at all and it is the launcher's own
-/// ([`is_launchers`]), so Play replaces it like any copy it placed. One the record names was changed since, and is
-/// the player's.
+/// Whether the native file `name` at `path` is the launcher's own whatever the record says ([`native::is_launchers`]):
+/// a file in the core's folder, or a loader with the loader's words. A copy of one the record holds another digest
+/// for is a stale copy of the launcher's, not another mod's.
+fn launchers_native(name: &str, path: &Path) -> bool {
+    native::is_native(name) && native::is_launchers(name, path)
+}
+
+/// Whether the file `name` at `path`, holding bytes the record `before` doesn't hold for it, is the launcher's own, so
+/// Play replaces it like any copy it placed: a native file of the launcher's ([`launchers_native`]) always, and a pak
+/// when a lost record (a new data folder or a reinstall) left it, which is when the record doesn't name it at all
+/// ([`is_launchers`]). A pak the record names was changed since, and is the player's.
 fn left_by_lost_record(before: Option<&Applied>, name: &str, path: &Path) -> bool {
-    !before.is_some_and(|b| b.knows(name)) && is_launchers(name, path)
+    launchers_native(name, path) || (!before.is_some_and(|b| b.knows(name)) && is_launchers(name, path))
 }
 
 /// The paks with the launcher's own names in `mods` that the record `before` doesn't name and `wanted` doesn't
@@ -356,12 +365,13 @@ pub fn apply(
         lines.extend(take_out(store, &before)?.0);
         before = Applied::default();
     }
+    let mut hashes = Hashes::open(store.dir.join(HASHES_FILE));
     let mut keep = Vec::new();
     let mut put = Vec::new();
     for w in wanted {
-        let sha = sha256_file(&w.src)?;
+        let sha = hashes.sha256(&w.src)?;
         let path = target(game_dir, mods, &w.name);
-        let on_disk = sha256_opt(&path)?;
+        let on_disk = hashes.sha256_opt(&path)?;
         match on_disk {
             Some(d) if before.holds(&w.name, &d) && d == sha => keep.push(File {
                 name: w.name.clone(),
@@ -390,9 +400,13 @@ pub fn apply(
             continue;
         }
         let path = target(game_dir, mods, &f.name);
-        match sha256_opt(&path)? {
+        match hashes.sha256_opt(&path)? {
             Some(d) if d == f.sha256 => take.push(f.clone()),
             Some(d) if before.holds(&f.name, &d) => take.push(File {
+                name: f.name.clone(),
+                sha256: d,
+            }),
+            Some(d) if launchers_native(&f.name, &path) => take.push(File {
                 name: f.name.clone(),
                 sha256: d,
             }),
@@ -407,6 +421,7 @@ pub fn apply(
         }
     }
     take.extend(strays(mods, wanted, &before)?);
+    hashes.save();
     let placed: Vec<&File> = keep.iter().chain(put.iter().map(|(_, f)| f)).collect();
     let files = wanted
         .iter()
@@ -437,6 +452,7 @@ pub fn apply(
         let replaced = path.exists();
         std::fs::copy(&w.src, &part).map_err(io_err(&part))?;
         std::fs::rename(&part, &path).map_err(io_err(&path))?;
+        hashes.wrote(&path, &f.sha256);
         lines.push(format!(
             "{} {} ({})",
             if replaced { "replaced" } else { "placed" },
@@ -455,6 +471,7 @@ pub fn apply(
     }
     after.write(store)?;
     std::fs::remove_file(applying_path(store)).ok();
+    hashes.save();
     Ok(lines)
 }
 
@@ -483,7 +500,7 @@ fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)
         let path = applied.target(&f.name);
         std::fs::remove_file(part_of(&path)).ok();
         match sha256_opt(&path)? {
-            Some(d) if applied.holds(&f.name, &d) => {
+            Some(d) if applied.holds(&f.name, &d) || launchers_native(&f.name, &path) => {
                 std::fs::remove_file(&path).map_err(io_err(&path))?;
                 prune(&applied.game_dir, &f.name);
                 lines.push(format!("took {} out", path.display()));

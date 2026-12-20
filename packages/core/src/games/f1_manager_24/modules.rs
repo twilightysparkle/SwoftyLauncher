@@ -19,6 +19,7 @@ pub const FILE: &str = "modules.log";
 /// What [`report`] says of a `version.dll` Windows loaded from its own folder instead of the game's.
 pub const SYSTEM_PROXY: &str = "(the system's)";
 const MAX_OTHERS: usize = 40;
+const MAX_BEFORE: usize = 60;
 
 fn name(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
@@ -53,6 +54,36 @@ pub fn report(paths: &[String], win64: &str, windows: Option<&str>) -> String {
         };
         out.push_str(&format!("version.dll: {v} ({from})\n"));
     }
+    let ours = |p: &&String| under(p, win64);
+    let theirs = paths
+        .iter()
+        .position(|p| name(p).eq_ignore_ascii_case(LOADER) && !ours(&p));
+    if let Some(at) = theirs {
+        let before: Vec<&str> = paths[..at]
+            .iter()
+            .skip(1)
+            .map(|p| name(p))
+            .take(MAX_BEFORE)
+            .collect();
+        out.push_str(&format!(
+            "loaded before the system version.dll ({at} modules, the game's exe first): {}\n",
+            before.join(", ")
+        ));
+    }
+    let from_game: Vec<&str> = paths
+        .iter()
+        .filter(ours)
+        .map(|p| name(p))
+        .filter(|n| !n.eq_ignore_ascii_case("F1Manager24.exe"))
+        .collect();
+    out.push_str(&format!(
+        "from the game's Win64 folder: {}\n",
+        if from_game.is_empty() {
+            "nothing but the exe".to_owned()
+        } else {
+            from_game.join(", ")
+        }
+    ));
     match paths.iter().find(|p| name(p).eq_ignore_ascii_case(CORE)) {
         Some(core) => out.push_str(&format!("{CORE}: mapped, {core}\n")),
         None => out.push_str(&format!("{CORE}: not mapped\n")),
@@ -430,6 +461,38 @@ mod tests {
         assert_eq!(replacement(&list, 1), Some(2));
         assert_eq!(replacement(&list, 2), Some(4));
         assert_eq!(replacement(&[r(1, true, 10)], 1), None);
+    }
+
+    #[test]
+    fn what_loaded_before_a_system_proxy_and_from_the_game_folder_is_listed() {
+        let paths = vec![
+            p("F1Manager24.exe"),
+            r"C:\Windows\System32\ntdll.dll".to_owned(),
+            r"C:\Program Files\Overlay\hook64.dll".to_owned(),
+            r"C:\Windows\System32\version.dll".to_owned(),
+            p("KeplerAPI.dll"),
+            p("tbb.dll"),
+        ];
+        let text = report(&paths, WIN64, Some(r"C:\Windows"));
+        assert!(
+            text.contains("loaded before the system version.dll (3 modules, the game's exe first): ntdll.dll, hook64.dll\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("from the game's Win64 folder: KeplerAPI.dll, tbb.dll\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_games_own_proxy_lists_nothing_before_it() {
+        let paths = vec![p("F1Manager24.exe"), p("version.dll")];
+        let text = report(&paths, WIN64, Some(r"C:\Windows"));
+        assert!(!text.contains("loaded before"), "{text}");
+        assert!(
+            text.contains("from the game's Win64 folder: version.dll\n"),
+            "{text}"
+        );
     }
 
     #[test]

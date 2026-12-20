@@ -9,6 +9,7 @@ namespace runtime::entitlements {
 enum State : int { UNKNOWN = 0, OWNED = 1, NOT_OWNED = 2 };
 
 constexpr const char *F1_2026 = "f1_2026";
+constexpr const wchar_t *FILE = L"entitlements.json";
 constexpr uint64_t CTX_ENTITIES = 0x228;
 constexpr uint64_t CTX_UNLOCKS = 0x238;
 constexpr uint64_t ENTITIES_LISTS_BEGIN = 0x560;
@@ -86,5 +87,34 @@ inline std::string json(int state)
 }
 
 inline const char *word(int state) { return state == OWNED ? "owned" : state == NOT_OWNED ? "not owned" : "unknown"; }
+
+enum class Where { NONE, GAME, STATE };
+
+// swofty\entitlements.json in the game folder is the file the launcher and the rest of the core read. A game folder
+// the game can't write (an EA app copy under Program Files) refuses it, so the answer goes to the state folder (the
+// launcher's data folder, state_root) instead. Both readers take the newer of the two files (prefer_second).
+template <class Write>
+Where write_answer(const std::string &body, const std::wstring &game, const std::wstring &state, Write &&write)
+{
+    if (body.empty())
+        return Where::NONE;
+    if (!game.empty() && write(game))
+        return Where::GAME;
+    if (!state.empty() && write(state))
+        return Where::STATE;
+    return Where::NONE;
+}
+
+inline const char *where_word(Where w)
+{
+    return w == Where::GAME ? "the game folder" : w == Where::STATE ? "the state folder" : "nowhere";
+}
+
+// Which file to read when the game folder's (a) and the state folder's (b) may both exist: the one written last, and
+// the game folder's on a tie. A stale game folder file never hides a newer state folder one.
+inline bool prefer_second(bool has_a, uint64_t a_time, bool has_b, uint64_t b_time)
+{
+    return has_b && (!has_a || b_time > a_time);
+}
 
 }

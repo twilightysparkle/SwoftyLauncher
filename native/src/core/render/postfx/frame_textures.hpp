@@ -30,6 +30,7 @@ struct PictureTextures {
     ID3D12DescriptorHeap *heap = nullptr, *cpu = nullptr;
     UINT stride = 0;
     bool prev_valid = false;
+    uint32_t persistent_view_serial = 0; // View whose persistent textures have been reset.
     uint32_t prev_serial = 0;
     unsigned prev_frame = 0;
 };

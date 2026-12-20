@@ -10,30 +10,64 @@ const ENCODED_LIMIT: usize = 64 * 1024;
 const SIDE_LIMIT: u32 = 256;
 const CACHE_LIMIT: usize = 64;
 
+// Ignore transparent padding. Only monochrome light marks need a contrasting tint.
+fn white_mark(rgba: &[u8]) -> bool {
+    let mut visible = false;
+    let mut clear = false;
+    for pixel in rgba.chunks_exact(4) {
+        if pixel[3] < 16 {
+            clear = true;
+        } else {
+            visible = true;
+            let (r, g, b) = (pixel[0], pixel[1], pixel[2]);
+            let min = r.min(g).min(b);
+            if min < 220 || r.max(g).max(b) - min > 8 {
+                return false;
+            }
+        }
+    }
+    visible && clear
+}
+
 #[derive(Default)]
 pub(super) struct Images {
-    entries: VecDeque<(String, Option<Arc<RenderImage>>)>,
+    entries: VecDeque<(String, bool, Option<Arc<RenderImage>>)>,
     retired: Vec<Arc<RenderImage>>,
 }
 
 impl Images {
     pub(super) fn get(&mut self, data: &str) -> Option<Arc<RenderImage>> {
+        self.get_for_table(data, false)
+    }
+
+    pub(super) fn get_for_table(&mut self, data: &str, light: bool) -> Option<Arc<RenderImage>> {
         if data.len() > ENCODED_LIMIT {
             return None;
         }
-        if let Some(at) = self.entries.iter().position(|(key, _)| key == data) {
+        if let Some(at) = self
+            .entries
+            .iter()
+            .position(|(key, mode, _)| key == data && *mode == light)
+        {
             let entry = self.entries.remove(at)?;
-            let image = entry.1.clone();
+            let image = entry.2.clone();
             self.entries.push_back(entry);
             return image;
         }
-        let image = decode(data).and_then(|(w, h, rgba)| crate::ui::memory_image::rgba(w, h, &rgba, false));
+        let image = decode(data).and_then(|(w, h, mut rgba)| {
+            if light && white_mark(&rgba) {
+                for pixel in rgba.chunks_exact_mut(4) {
+                    pixel[..3].copy_from_slice(&[42, 48, 68]);
+                }
+            }
+            crate::ui::memory_image::rgba(w, h, &rgba, false)
+        });
         if self.entries.len() == CACHE_LIMIT
-            && let Some((_, Some(image))) = self.entries.pop_front()
+            && let Some((_, _, Some(image))) = self.entries.pop_front()
         {
             self.retired.push(image);
         }
-        self.entries.push_back((data.into(), image.clone()));
+        self.entries.push_back((data.into(), light, image.clone()));
         image
     }
 
@@ -43,7 +77,7 @@ impl Images {
 
     pub(super) fn clear(&mut self) -> Vec<Arc<RenderImage>> {
         let mut out = self.retired();
-        out.extend(self.entries.drain(..).filter_map(|(_, image)| image));
+        out.extend(self.entries.drain(..).filter_map(|(_, _, image)| image));
         out
     }
 }
@@ -110,6 +144,19 @@ mod tests {
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header().unwrap().write_image_data(pixels).unwrap();
         base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    #[test]
+    fn light_tables_tint_white_marks_without_changing_alpha_or_chart_images() {
+        let mut cache = Images::default();
+        let logo = png(2, 1, &[255, 255, 255, 180, 0, 0, 0, 0]);
+        let light = cache.get_for_table(&logo, true).unwrap();
+        assert_eq!(&light.as_bytes(0).unwrap()[..4], &[68, 48, 42, 180]);
+        let original = cache.get(&logo).unwrap();
+        assert_eq!(&original.as_bytes(0).unwrap()[..4], &[255, 255, 255, 180]);
+        assert!(!white_mark(&[255, 0, 0, 255, 0, 0, 0, 0]));
+        assert!(!white_mark(&[255, 226, 227, 255, 0, 0, 0, 0]));
+        assert!(!white_mark(&[255; 8]));
     }
 
     #[test]

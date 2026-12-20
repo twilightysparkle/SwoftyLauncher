@@ -137,6 +137,18 @@ static void learn()
     expect(!swofty_f1m_learn_repair(&r, neg, sizeof neg, 0x1000, STANDIN), "a fault past the stand-in is not answered");
     r.reg[0] = 0x8;
     expect(swofty_f1m_learn_repair(&r, cmp, sizeof cmp, 0xb, STANDIN) && r.reg[0] == STANDIN + 8, "a base of 8 and offset 3 is");
+    const uint8_t mid_race_load[] = {0x48, 0x8b, 0x39};
+    for (int i = 0; i < SWOFTY_F1M_GUARD_REGS; i++)
+        r.reg[i] = 0x7ff600000000 + static_cast<uint64_t>(i) * 0x1000;
+    r.reg[1] = 0x106;
+    expect(swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, 0x106, STANDIN) && r.reg[1] == STANDIN + 0x106,
+           "mov rdi,[rcx] through a mid-race array element base of 0x106 (the Steam 1.11.0 +268002a crash) is answered");
+    r.reg[1] = SWOFTY_F1M_LEARN_BASE_MAX;
+    expect(!swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, SWOFTY_F1M_LEARN_BASE_MAX, STANDIN),
+           "a base at the first page's end is refused");
+    r.reg[1] = 0x106;
+    expect(!swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, 0x108, STANDIN),
+           "a fault that is not the base is refused");
     int index = -1, scale = 0;
     const uint8_t cinematics[] = {0x44, 0x38, 0x64, 0x01, 0x32, 0x74, 0x0e};
     expect(swofty_f1m_learn_decode_any(cinematics, sizeof cinematics, &base, &index, &scale, &disp, 1) == 5 && base == 1 &&
@@ -178,9 +190,146 @@ static void learn()
     const uint8_t mov[] = {0x4c, 0x89, 0x41, 0x08};
     r.reg[1] = 0;
     expect(swofty_f1m_learn_store_skip(&r, mov, sizeof mov, 8) == 4, "mov [rcx+8],r8 through a null rcx is skipped");
+    const uint8_t imm32[] = {0xc7, 0x40, 0x04, 0x00, 0x00, 0x00, 0x00, 0xe9, 0xc8, 0x01, 0x00, 0x00};
+    r.reg[0] = 0;
+    expect(swofty_f1m_learn_store_skip(&r, imm32, sizeof imm32, 4) == 7,
+           "mov dword [rax+4],0 through a null rax is skipped whole");
+    const uint8_t imm8[] = {0xc6, 0x40, 0x04, 0x01, 0x90};
+    expect(swofty_f1m_learn_store_skip(&r, imm8, sizeof imm8, 4) == 4, "mov byte [rax+4],1 through a null rax is skipped whole");
+    const uint8_t imm16[] = {0x66, 0xc7, 0x40, 0x04, 0x01, 0x00, 0x90};
+    expect(swofty_f1m_learn_store_skip(&r, imm16, sizeof imm16, 4) == 6, "mov word [rax+4],1 has a 16-bit immediate");
+    const uint8_t imm_rex[] = {0x48, 0xc7, 0x41, 0x08, 0xff, 0xff, 0xff, 0xff};
+    r.reg[1] = 0;
+    expect(swofty_f1m_learn_store_skip(&r, imm_rex, sizeof imm_rex, 8) == 8,
+           "mov qword [rcx+8],-1 through a null rcx is skipped");
+    const uint8_t imm_cut[] = {0xc7, 0x40, 0x04, 0x00};
+    expect(swofty_f1m_learn_store_skip(&r, imm_cut, sizeof imm_cut, 4) == 0, "a cut-off immediate stays");
+    const uint8_t imm_ext[] = {0xc7, 0xc0, 0x00, 0x00, 0x00, 0x00};
+    expect(swofty_f1m_learn_store_skip(&r, imm_ext, sizeof imm_ext, 0) == 0, "a register destination stays");
     const uint8_t load[] = {0xf3, 0x0f, 0x10, 0x40, 0x04};
     r.reg[0] = 0;
     expect(swofty_f1m_learn_store_skip(&r, load, sizeof load, 4) == 0, "a load is not a store");
+    const uint8_t indexed[] = {0xf3, 0x0f, 0x10, 0x44, 0xc8, 0x04, 0x90};
+    for (int i = 0; i < SWOFTY_F1M_GUARD_REGS; i++)
+        r.reg[i] = 0x7ff600000000 + static_cast<uint64_t>(i) * 0x1000;
+    r.reg[0] = 0;
+    r.reg[1] = 0x18c;
+    expect(
+        swofty_f1m_learn_repair(&r, indexed, sizeof indexed, 0xc64, STANDIN) && r.reg[0] == STANDIN && r.reg[1] == 0x18c,
+        "movss xmm0,[rax+rcx*8+4] through an empty array's null base and index 0x18c (the Epic end-of-race fault) is answered");
+    r.reg[0] = 0;
+    r.reg[1] = 0x7ff600001000;
+    expect(!swofty_f1m_learn_repair(&r, indexed, sizeof indexed, 0xc64, STANDIN) && r.reg[0] == 0,
+           "a real index register is still refused");
+    r.reg[1] = SWOFTY_F1M_LEARN_INDEX_MAX;
+    expect(!swofty_f1m_learn_repair(&r, indexed, sizeof indexed, 0x2004, STANDIN), "an index past the limit is refused");
+    r.reg[1] = 0x18c;
+    expect(!swofty_f1m_learn_repair(&r, indexed, sizeof indexed, 0xc68, STANDIN),
+           "a fault that is not base + index * 8 + 4 is refused");
+    expect(SWOFTY_F1M_GUARD_STANDIN_BYTES >= SWOFTY_F1M_LEARN_FAULT_MAX + 0x10,
+           "the stand-in covers every offset the learn guard accepts");
+    const uint8_t map_bits[] = {0x44, 0x8b, 0x56, 0x28, 0x48, 0x8d, 0x7e, 0x10};
+    for (int i = 0; i < SWOFTY_F1M_GUARD_REGS; i++)
+        r.reg[i] = 0x7ff600000000 + static_cast<uint64_t>(i) * 0x1000;
+    r.reg[6] = 0;
+    auto before = r;
+    expect(swofty_f1m_learn_match(&r, map_bits, sizeof map_bits, 0x28) == 6 && std::memcmp(&r, &before, sizeof r) == 0,
+           "mov r10d,[rsi+0x28] through a null rsi (the part design effects map, +1f0b30b) matches rsi and changes nothing");
+    expect(swofty_f1m_learn_match(&r, map_bits, sizeof map_bits, 0x30) == -1, "a fault that is not base + displacement does not");
+    const uint8_t effects_sum[] = {0xf3, 0x0f, 0x58, 0x7c, 0xc8, 0x04, 0x8b, 0x44};
+    r.reg[0] = 0;
+    r.reg[1] = 0x1a;
+    expect(swofty_f1m_learn_match(&r, effects_sum, sizeof effects_sum, 0xd4) == 0,
+           "addss xmm7,[rax+rcx*8+4] (+1f0b4ae) through a null base decodes and matches rax");
+    r.reg[1] = 0x202;
+    expect(swofty_f1m_learn_match(&r, effects_sum, sizeof effects_sum, 0x1014) == -1,
+           "its race-end read of 0x1014, a walk of a stand-in another instruction had written, is not answered");
+    expect(swofty_f1m_learn_repair(&r, map_bits, sizeof map_bits, 0x28, STANDIN + 0x2000) && r.reg[6] == STANDIN + 0x2000,
+           "the repair moves the base onto the stand-in it is given");
+    const uint8_t stmt_step[] = {0x48, 0x8b, 0x09, 0x48, 0x85, 0xc9, 0x75, 0x07};
+    for (int i = 0; i < SWOFTY_F1M_GUARD_REGS; i++)
+        r.reg[i] = 0x7ff600000000 + static_cast<uint64_t>(i) * 0x1000;
+    r.reg[1] = 0;
+    expect(swofty_f1m_learn_repair(&r, stmt_step, sizeof stmt_step, 0, STANDIN) && r.reg[1] == STANDIN,
+           "mov rcx,[rcx] in Stmt_Step (+146d9d4) on the null statement GetDay gets off the database's thread is answered");
+    const uint8_t stmt_column[] = {0x48, 0x83, 0x39, 0x00, 0x48, 0x8b, 0xd8};
+    r.reg[1] = 0;
+    expect(swofty_f1m_learn_repair(&r, stmt_column, sizeof stmt_column, 0, STANDIN + 0x2000) && r.reg[1] == STANDIN + 0x2000,
+           "cmp qword [rcx],0 in its column read (+146b72f) is answered with an entry of its own");
+}
+
+static uint32_t chain_next(const uint8_t *standin, uint64_t entry)
+{
+    uint32_t next;
+    std::memcpy(&next, standin + (entry - reinterpret_cast<uint64_t>(standin)) + 8, 4);
+    return next;
+}
+
+static void loop()
+{
+    const uint8_t chain_cmp[] = {0x4d, 0x39, 0x18};
+    static uint8_t standin[SWOFTY_F1M_GUARD_STANDIN_BYTES];
+    std::memset(standin, 0, sizeof standin);
+    SwoftyF1mGuardRegs r;
+    for (int i = 0; i < SWOFTY_F1M_GUARD_REGS; i++)
+        r.reg[i] = 0x7ff600000000 + static_cast<uint64_t>(i) * 0x1000;
+    const uint64_t elements = 0x66;
+    SwoftyF1mLearnLoop l = {};
+    uint64_t now = 1000;
+    int fills = 0, abandoned = 0;
+    bool answered = true;
+    uint64_t first_fill = 0;
+    uint64_t index = 2;
+    for (int fault = 1; fault <= 4000 && !abandoned; fault++) {
+        r.reg[8] = elements + (index << 4);
+        r.reg[2] = index;
+        SwoftyF1mGuardRegs before = r;
+        int verdict = swofty_f1m_learn_loop(&l, 7, now, &before);
+        if (verdict == SWOFTY_F1M_LOOP_ABANDON) {
+            abandoned = 1;
+            break;
+        }
+        if (verdict == SWOFTY_F1M_LOOP_FILL_ONES) {
+            std::memset(standin, 0xff, sizeof standin);
+            fills++;
+            first_fill = static_cast<uint64_t>(fault);
+        }
+        answered =
+            answered && swofty_f1m_learn_repair(&r, chain_cmp, sizeof chain_cmp, r.reg[8], reinterpret_cast<uint64_t>(standin));
+        uint32_t next = chain_next(standin, r.reg[8]);
+        if (next == 0xffffffffu)
+            break;
+        index = next;
+    }
+    expect(answered, "cmp [r8],r11 through the chain's small element address is answered every time");
+    expect(fills == 1 && !abandoned, "a zeroed stand-in that never ends the chain walk is filled with ones once");
+    expect(first_fill == SWOFTY_F1M_LOOP_FILL + 1, "the chain walk is given the all-ones entry after the loop is certain");
+
+    SwoftyF1mLearnLoop k = {};
+    SwoftyF1mGuardRegs a = regs_with(8, 0x66);
+    int last = SWOFTY_F1M_LOOP_NONE;
+    for (int i = 0; i < SWOFTY_F1M_LOOP_GIVE_UP; i++)
+        last = swofty_f1m_learn_loop(&k, 7, 5, &a);
+    expect(last == SWOFTY_F1M_LOOP_ABANDON, "an all-ones entry that does not end it either is left to the game");
+
+    SwoftyF1mLearnLoop m = {};
+    SwoftyF1mGuardRegs b = regs_with(8, 0x66), c = regs_with(8, 0x86);
+    bool quiet = true;
+    for (int i = 0; i < 2000; i++)
+        quiet = quiet && swofty_f1m_learn_loop(&m, 7, 5, i & 1 ? &b : &c) == SWOFTY_F1M_LOOP_NONE;
+    expect(quiet, "faults that change the registers are not a loop");
+
+    SwoftyF1mLearnLoop slow = {};
+    quiet = true;
+    for (int i = 0; i < 2000; i++)
+        quiet = quiet && swofty_f1m_learn_loop(&slow, 7, 1000 + static_cast<uint64_t>(i) * 100, &a) == SWOFTY_F1M_LOOP_NONE;
+    expect(quiet, "the same registers, spread over seconds (a frame's own fault), are not a loop");
+
+    SwoftyF1mLearnLoop other = {};
+    quiet = true;
+    for (int i = 0; i < 2000; i++)
+        quiet = quiet && swofty_f1m_learn_loop(&other, static_cast<uint64_t>(i & 1), 5, &a) == SWOFTY_F1M_LOOP_NONE;
+    expect(quiet, "two threads taking turns are not a loop");
 }
 
 int main()
@@ -188,5 +337,6 @@ int main()
     decode();
     repair();
     learn();
+    loop();
     return check::done("f1m track guard");
 }

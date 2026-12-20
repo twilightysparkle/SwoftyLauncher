@@ -31,12 +31,7 @@ impl Data {
         let dir = std::env::temp_dir().join(format!("swofty-f1m-movies-{tag}-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
-        let data = Self(dir);
-        data.file(
-            "addon-data/swofty.core/options.json",
-            br#"{"startup_intro":false}"#,
-        );
-        data
+        Self(dir)
     }
 
     fn file(&self, rel: &str, bytes: &[u8]) {
@@ -80,6 +75,7 @@ impl Data {
             stamp: "stock 1".into(),
             build: None,
             culture: None,
+            ..Game::default()
         };
         let mut built = build::build(
             &build::build_dir(&self.0),
@@ -144,7 +140,7 @@ fn startup() -> &'static str {
 }
 
 #[test]
-fn the_core_puts_its_intro_at_the_startup_path_whatever_an_old_setting_says() {
+fn the_core_puts_its_intro_at_the_startup_path_by_default() {
     let d = Data::new("core");
     d.addon("a.ui", json!([]), json!([]));
     d.enable(&["a.ui"]);
@@ -228,6 +224,14 @@ fn an_addons_startup_record_beats_the_cores_intro_without_a_conflict() {
     let p = pak(&built);
     assert_eq!(movies_in(&p), [startup()]);
     assert_eq!(p[startup()], mine());
+    addons::set_option(
+        &Store::new(&d.0),
+        swofty_addon::CORE_ID,
+        "startup_intro",
+        false.into(),
+    )
+    .unwrap();
+    assert_eq!(pak(&d.build())[startup()], mine());
     assert!(
         !built.lines.iter().any(|l| l.contains("Swofty startup intro")),
         "{:?}",
@@ -349,19 +353,19 @@ fn bad_movie_records_are_left_out_with_a_warning_naming_them() {
 }
 
 #[test]
-fn an_old_intro_setting_changes_nothing_play_applies() {
+fn changing_the_intro_invalidates_placement_and_the_cached_pak() {
     let d = Data::new("inputs");
     d.addon("a.ui", json!([]), json!([]));
     d.enable(&["a.ui"]);
     let store = Store::new(&d.0);
     let game = Path::new("/games/F1 Manager 2024");
     let before = addons::inputs(&store, game, &d.0.join("paks"), "1.0.0");
-    std::thread::sleep(std::time::Duration::from_millis(20));
-    d.file(
-        "addon-data/swofty.core/options.json",
-        br#"{"startup_intro":true}"#,
-    );
-    assert_eq!(before, addons::inputs(&store, game, &d.0.join("paks"), "1.0.0"));
+    assert_eq!(pak(&d.build())[startup()], INTRO);
+    addons::set_option(&store, swofty_addon::CORE_ID, "startup_intro", false.into()).unwrap();
+    assert_ne!(before, addons::inputs(&store, game, &d.0.join("paks"), "1.0.0"));
+    assert!(!pak(&d.build()).contains_key(startup()));
+    addons::set_option(&store, swofty_addon::CORE_ID, "startup_intro", true.into()).unwrap();
+    assert_eq!(pak(&d.build())[startup()], INTRO);
 }
 
 #[test]

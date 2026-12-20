@@ -24,6 +24,14 @@ inline constexpr size_t PEEK_BYTES = 32;
 void arm_fault_flag(const wchar_t *path);
 void disarm_fault_flag(const wchar_t *path);
 
+// Asks, for a fault about to count against the car looks, whether the instruction at `rip` reading `target` is one the
+// track guard already answers; such a fault is a missing track entry, not a look, and is left off the flag.
+using BlameExempt = bool (*)(uint64_t rip, uint64_t target);
+void set_blame_exempt(BlameExempt exempt);
+
+// Takes back the flag byte the calling thread's last fault wrote, for a fault a guard then answered and the game ran on.
+void retract_fault_flag();
+
 struct Place {
     uint64_t address = 0;
     uint64_t base = 0;

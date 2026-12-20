@@ -1,6 +1,7 @@
 #include "core/apply/content/appliers.hpp"
 
 #include "core/apply/applier.hpp"
+#include "core/assets/entitlements_logic.hpp"
 #include "core/apply/database.hpp"
 #include "core/apply/files_api.hpp"
 #include "core/apply/ids.hpp"
@@ -223,7 +224,15 @@ rows::Base base_of(Database &d)
 std::set<std::string> owned_content()
 {
     std::set<std::string> out;
-    Value v = swofty::json::parse(runtime::read_file(runtime::swofty_root() + L"entitlements.json", size_t(1) << 16));
+    std::wstring path = runtime::swofty_root() + runtime::entitlements::FILE;
+    if (!runtime::state_root().empty()) {
+        std::wstring kept = runtime::state_root() + runtime::entitlements::FILE;
+        uint64_t game_at = 0, kept_at = 0;
+        bool has_game = runtime::file_mtime(path, &game_at), has_kept = runtime::file_mtime(kept, &kept_at);
+        if (runtime::entitlements::prefer_second(has_game, game_at, has_kept, kept_at))
+            path = kept;
+    }
+    Value v = swofty::json::parse(runtime::read_file(path, size_t(1) << 16));
     if (auto o = v.if_object())
         for (auto &[name, owned] : *o)
             if (owned.is_bool() && owned.as_bool())

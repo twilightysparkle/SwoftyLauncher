@@ -238,11 +238,17 @@ fn is_on(v: &bool) -> bool {
 pub struct UpdateConfig {
     #[serde(default = "yes")]
     pub check: bool,
+    /// The player went back from the redesign to the normal launcher, so updates never move them onto it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub old_design: bool,
 }
 
 impl Default for UpdateConfig {
     fn default() -> Self {
-        Self { check: true }
+        Self {
+            check: true,
+            old_design: false,
+        }
     }
 }
 

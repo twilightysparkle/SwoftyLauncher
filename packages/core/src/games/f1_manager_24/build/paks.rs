@@ -1,6 +1,7 @@
 //! The prebuilt containers of `pak` addons, placed as they are under names that keep the load order:
-//! `zzzz_swofty_<nnn>_<id>_P.*`, with the set's place in the addon, both numbers zero-padded to three digits so the names keep their order, after the id when it has more than one. An addon
-//! whose manifest lists `paks` mounts only the listed sets whose option values hold ([`OnAddon::mounted_sets`]).
+//! `zzzz_swofty_<id>_<rank>_P.*`. The rank is the chunk version the game reads between the last two `_`
+//! ([`super::mount`]): it counts up one for each set along the load order, an addon's sets by name, so the mount
+//! order of the sets is their place in the load order whatever the addons hold. An addon whose manifest lists `paks` mounts only the listed sets whose option values hold ([`OnAddon::mounted_sets`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -21,6 +22,14 @@ pub const EXTENSIONS: &[&str] = &["pak", "utoc", "ucas"];
 /// The id as a file name part: `_` would read as a chunk version before `_P` and move the set up the mount order.
 fn name_part(id: &str) -> String {
     id.replace('_', "-")
+}
+
+/// The highest rank a set gets: the loader's own chunk version ([`super::hook::LOADER`], 9999) stays above it.
+const MAX_RANK: usize = 9_998;
+
+/// The name of the set at `rank` (from 1) of the addon `id`, without its extension.
+pub fn set_name(id: &str, rank: usize) -> String {
+    format!("zzzz_swofty_{}_{rank}_P", name_part(id))
 }
 
 /// The container ids the game's own `pakchunk<n>-Windows` containers have: a cooked set copied from one keeps it.
@@ -135,24 +144,25 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
     let mut taken: BTreeSet<u64> = BTreeSet::new();
-    for (n, addon) in on.iter().enumerate().filter(|(_, a)| a.carries(Kind::Pak)) {
+    let mut rank = 0;
+    for addon in on.iter().filter(|a| a.carries(Kind::Pak)) {
         let (sets, missing) = sets_of(addon);
         lines.extend(missing);
-        if sets.is_empty() {
-            continue;
-        }
-        let several = sets.len() > 1;
-        for (m, (stem, mut files)) in sets.into_iter().enumerate() {
+        for (stem, mut files) in sets {
+            if rank >= MAX_RANK {
+                warnings.push(format!(
+                    "{}: paks/{stem} is left out: too many pak sets",
+                    addon.id
+                ));
+                continue;
+            }
             let id = files
                 .iter()
                 .find(|(ext, _)| ext == "utoc")
                 .and_then(|(_, utoc)| Container::open(utoc, Some(&stock::key())).ok())
                 .map(|c| c.container_id);
             let new_id = id.is_some_and(|id| !taken.insert(id) || stock_ids().contains(&id));
-            let base = match several {
-                true => format!("zzzz_swofty_{:03}_{}_{:03}_P", n + 1, name_part(&addon.id), m + 1),
-                false => format!("zzzz_swofty_{:03}_{}_P", n + 1, name_part(&addon.id)),
-            };
+            let base = set_name(&addon.id, rank + 1);
             let mut leave = rewritten.to_vec();
             leave.extend(pak_import::dropped(&addon.dir));
             if (!leave.is_empty() || new_id)
@@ -180,6 +190,7 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
                     }
                 }
             }
+            rank += 1;
             lines.push(format!("{}: paks/{stem} as {base}", addon.id));
             out.extend(files.into_iter().map(|(ext, src)| Placed {
                 name: format!("{base}.{ext}"),

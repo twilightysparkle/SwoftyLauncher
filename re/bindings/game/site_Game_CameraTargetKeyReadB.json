@@ -1,0 +1,95 @@
+{
+ "schema": 1,
+ "name": "site_Game_CameraTargetKeyReadB",
+ "table": "globals",
+ "author": "Swofty",
+ "row": {
+  "addr": "0x14454f3bd",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:re/decomp/steam26566308/144551bd0.c;xref:0x144551c29,0x144551c2d",
+  "notes": "In the camera event handler B (0x144551bd0): the loop over the camera manager's target table (g_camera_manager+0x38, 16-byte {vehicle, key} entries from +0x28 to +0x30) loads the entry's key and reads key->+8 (the entity) with no null check, and a null key faults reading 0x8 (crash F1-XEGUEH, the table was all null keys right after a session ended). Reg holds the key just loaded. The rip-relative global is _DAT_146cc5ab0 on Steam 26566308. Core's camera target key guard points a null key at a zeroed block here, so the loop takes its own entity-is-null path.; rbx = key"
+ },
+ "signature": {
+  "id": "game.camera_target_key_read_b",
+  "section": ".xtls",
+  "pattern": "48 8B 58 08 4C 8B 5B 08 4D 8D 93 88 00 00 00",
+  "match": "0x14454f3b9",
+  "anchor": "0x4",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14454f3bd",
+  "kind": "mid",
+  "expect": "4C 8B 5B 08 4D 8D 93 88 00 00 00",
+  "names": [
+   "site_Game_CameraTargetKeyReadB"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-20",
+    "by": "Swofty",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x144551c29",
+  "made_on_target": "0x144551c2d",
+  "twin": "made on steam-26566308; the target 0x144551c2d is KB 0x14454f3bd: Game_CameraCollection_FindByUid (0x453b860) and Game_CollisionBasedShakeCameraModifier_OnEnable (0x455aec0) on either side both sit 0x2870 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2026-12-20",
+   "verifier": "crash-sites-verify",
+   "kind": "global",
+   "item": "site_Game_CameraTargetKeyReadB",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x144551bd0-0x144551cf0 (re/tools/disx.py);xref:0x144551c29,0x144551c2d",
+   "notes": "gh:crash-sites-verify Re-read the loop on Steam 26566308: 0x144551c29 loads the entry key from [entry+8] into rbx and the next instruction reads [rbx+8] with no test of rbx; the loop increment (add 0x10, cmp end) is the only back edge and no branch lands on the deref or the lea after it, so a register rewrite before the deref is safe."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty",
+   "date": "2026-12-20",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144551c29",
+    "target": "0x144551c2d"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b8417b7f15339354394c2e6590550dd9019d331ccae8756f20340a912c740e20"
+  },
+  {
+   "by": "crash-sites-verify",
+   "date": "2026-12-20",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144551c29",
+    "target": "0x144551c2d"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b8417b7f15339354394c2e6590550dd9019d331ccae8756f20340a912c740e20"
+  }
+ ]
+}

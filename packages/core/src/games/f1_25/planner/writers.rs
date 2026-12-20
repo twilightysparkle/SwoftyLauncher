@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 pub use crate::asset::Kind;
-use crate::asset::{AssetOp, FileKind, Op, OpFile, Origin};
+use crate::asset::{AssetOp, FileKind, FileOp, Op, OpFile, Origin};
 use crate::ops::{DbOps, ErpOp};
 use crate::profile::conflicts::Changes;
 
@@ -283,6 +283,14 @@ impl<'a> Planner<'a> {
         for target in inside {
             self.write(target, origin, true);
         }
+    }
+
+    /// The `file.put` ops planned so far, each with its origin, source and target.
+    pub fn file_puts(&self) -> impl Iterator<Item = (&Origin, &crate::asset::Source, &str)> {
+        self.files.iter().filter_map(|op| match &op.op {
+            AssetOp::File(FileOp::Put { source, target }) => Some((&op.origin, source, target.as_str())),
+            _ => None,
+        })
     }
 
     /// The origin that writes any of `targets` last in load order.

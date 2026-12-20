@@ -3,6 +3,14 @@
 The loader (`version.dll`) and the core (`swofty_std.dll`), built by `build.sh`. Like F1 25's, they are multi-version:
 each analysed exe build is a known build with its own bindings, and nothing is read of an exe that is not one.
 
+The loader is two proxies of one body (`loader/loader_core.h`): `version.dll` (the system's, forwarded through stubs) and
+`carrier/KeplerAPI.dll` (`loader/keplerapi.c`), a stand-in for the game's own `KeplerAPI.dll` whose exports are all
+forwarders to the game's DLL renamed `KeplerAPI_real.dll` (`loader/keplerapi.def`, from `tools/kepler_def.py` and the
+Steam 1.11.0 DLL, sha256 `80ab0fc8...bf4cc`). It is for a copy where Windows loads its own `version.dll` and never the one
+beside the exe (Exploit Protection's "prefer System32", a KnownDLLs entry, another program's module that got there first):
+Windows has no `KeplerAPI.dll` to prefer. With both in the folder, the first loaded takes the mutex
+`Local\SwoftyF1mLoader-<pid>` and the other only forwards. The launcher does not place it yet.
+
 - **Versions.** A version is a distribution (Steam or Epic) and a game version, one file in `re/db/builds/`:
   `steam-1.11.0.json`, `epic-1.10.0.json`. `signatures.json` holds the rows (pattern, section, how the match resolves)
   as analysed on the KB build, Steam 1.11.0, whose file has no entries beyond its identity and `layout`. The core and

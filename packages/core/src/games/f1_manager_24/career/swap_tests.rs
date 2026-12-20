@@ -429,3 +429,71 @@ fn a_round_and_a_choice_name_their_country_for_a_search() {
         "United Kingdom"
     );
 }
+
+fn cat_like(name: &str) -> Career {
+    let path = save_with(name, "UPDATE Races SET State = 0 WHERE RaceID = 1");
+    Career::open(&path).unwrap()
+}
+
+#[test]
+fn a_round_goes_on_a_calendar_whose_races_already_have_rows() {
+    let mut career = cat_like("round-rows");
+    let rows = |career: &Career| -> i64 {
+        career
+            .db
+            .conn
+            .query_row("SELECT count(*) FROM Races_Results", [], |r| r.get(0))
+            .unwrap()
+    };
+    let before = rows(&career);
+    assert!(before > 0);
+    assert!(
+        career
+            .calendar_locked()
+            .unwrap()
+            .unwrap()
+            .contains("Races_Results already has rows")
+    );
+    assert_eq!(career.rounds_full().unwrap(), None);
+    assert!(career.free_days().unwrap().contains(&45773));
+
+    let (race, made) = career.add_round(6, 45773, &[]).unwrap();
+    assert_eq!(made[0].label, "Calendar: round added on 2025-04-26");
+    assert_eq!(race, 5);
+    assert_eq!(rows(&career), before);
+    assert_eq!(
+        career
+            .db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM Races_Results WHERE RaceID = ?1",
+                [race],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        0
+    );
+    assert_eq!(races(&career).len(), 4);
+    assert!(career.calendar_locked().unwrap().is_some());
+
+    career.undo().unwrap();
+    assert_eq!(races(&career).len(), 3);
+}
+
+#[test]
+fn a_full_calendar_says_how_to_change_a_round_instead() {
+    let mut career = cat_like("round-full");
+    career
+        .db
+        .conn
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40) \
+             INSERT INTO Races SELECT 100 + i, 2025, 45900 + 7 * i, 2, 0, 0, 20, 1, 0, 20, 1, 0, 20, 1, 0 FROM n",
+        )
+        .unwrap();
+    let why = career.rounds_full().unwrap().unwrap();
+    assert!(why.contains("the most it takes"), "{why}");
+    assert!(why.contains("put the track in a round's place"), "{why}");
+    let err = career.add_round(6, 45773, &[]).unwrap_err().to_string();
+    assert_eq!(err, why);
+}

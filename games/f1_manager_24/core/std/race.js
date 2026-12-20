@@ -69,7 +69,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
     let sender = null;
     let teamImage = null;
     let textOf = (raw) => ({ value: typeof raw === "string" && raw !== "" ? raw : null, ok: true });
-    const session = {
+    const initialSession = {
         stage: null,
         stageName: null,
         label: null,
@@ -106,6 +106,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
         wetness: null,
         playerTeamId: null,
     };
+    const session = Object.assign({}, initialSession);
     let cars = [];
     let carsFrom = null;
     let player = [];
@@ -224,7 +225,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
             colourHex: colourHex(tid),
             className: "team" + tid,
             formula: num(v.formula),
-            driverIds: [num(v.driver1ID), num(v.driver2ID)].filter((x) => x !== null),
+            driverIds: Object.freeze([num(v.driver1ID), num(v.driver2ID)].filter((x) => x !== null)),
             logo: logos.medium || null,
             logoSmall: logos.small || null,
             logoLarge: logos.large || null,
@@ -327,24 +328,33 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
 
     const stints = new Map();
 
-    function tyreAge(car, prev) {
+    function tyreAge(car) {
         if (car.carId === null || car.lap === null)
             return null;
-        if (!prev) {
-            if (!stints.has(car.carId))
-                stints.set(car.carId, car.stops === 0 && (session.kind === "race" || session.kind === "sprint") ? 0 : null);
+        let stint = stints.get(car.carId);
+        if (!stint) {
+            const fromGrid = car.stops === 0 && (session.kind === "race" || session.kind === "sprint");
+            stint = { start: fromGrid ? 0 : null, stops: null, tyre: null };
+            stints.set(car.carId, stint);
         }
-        else if (car.stops !== prev.stops || car.tyre !== prev.tyre) {
-            stints.set(car.carId, car.lap);
-        }
-        const start = stints.get(car.carId);
-        return start === null || start === undefined ? null : Math.max(0, car.lap - start);
+        if ((car.stops !== null && stint.stops !== null && car.stops !== stint.stops) ||
+            (car.tyre !== null && stint.tyre !== null && car.tyre !== stint.tyre))
+            stint.start = car.lap;
+        if (car.stops !== null)
+            stint.stops = car.stops;
+        if (car.tyre !== null)
+            stint.tyre = car.tyre;
+        return stint.start === null ? null : Math.max(0, car.lap - stint.start);
     }
 
     function rescore(list, res) {
         let changed = false;
         const out = list.map((car) => {
             const s = scored(car, res);
+            if (s.points === null)
+                s.points = car.points;
+            if (s.raceTime === null)
+                s.raceTime = car.raceTime;
             if (s.points === car.points && s.raceTime === car.raceTime)
                 return car;
             changed = true;
@@ -362,11 +372,10 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
                 out.push(car);
         }
         out.sort((a, b) => (a.position === null ? 999 : a.position) - (b.position === null ? 999 : b.position));
-        const before = new Map(cars.map((c) => [c.carId, c]));
         const res = results();
         for (let i = 0; i < out.length; ++i) {
             const car = out[i];
-            car.tyreAge = tyreAge(car, before.get(car.carId));
+            car.tyreAge = tyreAge(car);
             Object.assign(car, scored(car, res));
             const ahead = out[i - 1];
             if (ahead && car.gap !== null && ahead.gap !== null && !car.lapsBehind && !ahead.lapsBehind)
@@ -419,7 +428,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
 
     function setFlag(type, sector, emit) {
         const flag = Number(type) || 0;
-        if (flag === session.flag.type)
+        if (flag === session.flag.type && sector === session.flag.sector)
             return;
         const previous = session.flag;
         session.flag = flagOf(flag, sector);
@@ -456,6 +465,8 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
         }
         if (session.inWeekend)
             readTrack();
+        else
+            Object.assign(session, initialSession);
         emit("stage", { stage, name: session.stageName, kind: session.kind, previous, previousName });
         if (previousKind)
             emit("session:end", { stage: previous, name: previousName, kind: previousKind });
@@ -468,6 +479,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
     }
 
     function compare(before, after, emit) {
+        const onTrack = (car) => car && !car.inPit && !car.inGarage && !car.finished && car.status === "running";
         const old = new Map();
         for (const car of before)
             old.set(car.carId, car);
@@ -484,8 +496,12 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
             if (car.status === "dnf" && prev.status !== "dnf")
                 emit("retirement", { carId: car.carId, driverId: car.driverId, lap: car.lap });
             if (session.kind === "race" || session.kind === "sprint") {
-                if (car.position !== null && prev.position !== null && car.position < prev.position && !car.inPit) {
-                    const passed = after.filter((o) => o !== car && o.position !== null && o.position > car.position && old.get(o.carId) && old.get(o.carId).position !== null && old.get(o.carId).position < prev.position && !o.inPit && o.status === "running");
+                if (car.position !== null && prev.position !== null && car.position < prev.position && onTrack(car) && onTrack(prev)) {
+                    const passed = after.filter((o) => {
+                        const prior = old.get(o.carId);
+                        return onTrack(o) && onTrack(prior) && o.position !== null && o.position > car.position &&
+                            prior.position !== null && prior.position < prev.position;
+                    });
                     for (const o of passed)
                         emit("overtake", { carId: car.carId, driverId: car.driverId, position: car.position, passedCarId: o.carId, passedDriverId: o.driverId });
                 }
@@ -497,6 +513,8 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
         const stage = data.get(["Weekend"], "currentStage", null);
         if (stage !== session.stage)
             onStage(stage, emit);
+        else if (session.inWeekend && session.trackId === null)
+            readTrack();
         if (!session.inWeekend)
             return;
         const sim = data.getMany(["RaceSim"], SIM_PROPS);
@@ -553,11 +571,10 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
     }
 
     function follow(carId) {
-        if (!sender || typeof carId !== "number")
+        if (!sender || !Number.isInteger(carId) || carId < 0)
             return false;
         try {
-            sender("SetCameraTarget", carId);
-            return true;
+            return sender("SetCameraTarget", carId) !== false;
         }
         catch (e) {
             return false;

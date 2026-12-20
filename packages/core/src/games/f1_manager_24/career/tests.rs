@@ -502,6 +502,11 @@ fn a_new_person_is_a_free_agent_who_takes_a_seat_and_can_go_again() {
         "Lewis Hamilton: a line in the standings"
     );
 
+    career
+        .db()
+        .conn
+        .execute("UPDATE Staff_GameData SET Retired = 1 WHERE StaffID = 5", [])
+        .unwrap();
     career.swap_seats(5, 1).unwrap();
     assert_eq!(
         cell(&career.view("drivers").unwrap(), 5, "number").value,
@@ -513,6 +518,10 @@ fn a_new_person_is_a_free_agent_who_takes_a_seat_and_can_go_again() {
             .cell("Staff_DriverData", 5, "HasSuperLicense")
             .unwrap(),
         Cell::Int(1)
+    );
+    assert_eq!(
+        career.db().cell("Staff_GameData", 5, "Retired").unwrap(),
+        Cell::Int(0)
     );
     let err = career.swap_seats(3, 1).unwrap_err().to_string();
     assert!(err.contains("neither"), "{err}");
@@ -1524,6 +1533,29 @@ fn a_session_of_saves_keeps_one_backup_and_can_go_back_to_it() {
 fn md5_of(bytes: &[u8]) -> [u8; 16] {
     use md5::{Digest, Md5};
     Md5::digest(bytes).into()
+}
+
+#[test]
+fn describing_a_save_the_game_wrote_without_a_day_gives_it_the_database_day() {
+    let db = fixture_db();
+    let mut save = Save::parse(&career_file([&db, b"older", b"oldest"])).unwrap();
+    for name in ["MetaData", "m_metadataBackup"] {
+        if let Some(Value::Struct(props)) = save.gvas.get_mut(name, 0).map(|p| &mut p.value) {
+            props.retain(|p| p.name != "Day");
+        }
+    }
+    assert_eq!(save.meta().unwrap().day, 0);
+    let career = Db::open(&db).unwrap();
+    career
+        .conn
+        .execute_batch("UPDATE Player_State SET Day = 46069")
+        .unwrap();
+    describe(&career, &mut save).unwrap();
+    save.mirror_meta();
+    let back = Save::parse(&save.to_bytes()).unwrap();
+    assert_eq!(back.meta().unwrap().day, 46069);
+    let older = back.gvas.get("m_metadataBackup", 0).unwrap();
+    assert_eq!(older.field("Day"), Some(&Value::Int64(46069)));
 }
 
 #[test]

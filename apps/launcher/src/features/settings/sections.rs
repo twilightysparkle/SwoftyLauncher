@@ -438,9 +438,18 @@ impl Shell {
 
     fn storage_cleanup(&self, cx: &mut Context<Self>) -> Option<Group> {
         let cache = self.settings.cache;
-        if !cache.apart && cache.bytes == 0 {
-            return None;
-        }
+        let bytes = self
+            .settings
+            .usage
+            .as_ref()
+            .and_then(|u| u.parts.iter().find(|p| p.name == "Cache"))
+            .map_or(0, |p| p.bytes);
+        let generated = SettingRow::new(tr("Build cache"))
+            .description(trf!("Generated mod files ({size}). Your addons, saves and backups stay. The next Play rebuilds these files. Restore the game folder first if mods are still applied.", size = size(bytes)))
+            .control(Button::new("settings-clear-build-cache").outline().icon(IconName::Eraser)
+                .label(tr("Clear cache"))
+                .disabled(bytes == 0 || self.settings.clearing || self.game_busy() || self.game.build.is_some() || self.launching.restoring || self.addons.conflicts.checking || self.data_move_locked())
+                .on_click(cx.listener(|this, _, window, cx| this.confirm_clear_build_cache(window, cx))));
         let clear = Button::new("settings-clear-cache")
             .outline()
             .icon(IconName::Eraser)
@@ -448,7 +457,7 @@ impl Shell {
             .disabled(cache.bytes == 0 || self.settings.clearing)
             .on_click(cx.listener(|this, _, window, cx| this.settings_clear_cache(window, cx)));
         Some(
-            Group::new(tr("Cleanup")).row(
+            Group::new(tr("Cleanup")).row(generated).maybe((cache.apart || cache.bytes > 0).then(||
                 SettingRow::new(tr("Game drive copy"))
                     .description(trf!(
                         "Play keeps a copy of your {what} on F1 25's drive and links the game's files to it, which keeps Play fast ({size}). Press Play to rebuild it after clearing.",
@@ -456,7 +465,7 @@ impl Shell {
                         size = size(cache.bytes)
                     ))
                     .control(clear),
-            ),
+            )),
         )
     }
 
@@ -507,7 +516,7 @@ impl Shell {
 
     pub(super) fn settings_about(&self, cx: &mut Context<Self>) -> Vec<Group> {
         let u = &self.updates;
-        let current = update::current_version();
+        let current = update::current_build();
         let available = u.available_launcher(&current);
         let plan = u.plan();
         let gate = self.update_gate(&self.play_state());

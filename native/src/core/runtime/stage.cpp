@@ -360,6 +360,15 @@ bool file_size(const std::wstring &path, uint64_t *size)
     return true;
 }
 
+bool file_mtime(const std::wstring &path, uint64_t *ticks)
+{
+    WIN32_FILE_ATTRIBUTE_DATA d{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d) || (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        return false;
+    *ticks = (uint64_t(d.ftLastWriteTime.dwHighDateTime) << 32) | d.ftLastWriteTime.dwLowDateTime;
+    return true;
+}
+
 std::wstring wide(const std::string &s)
 {
     std::wstring w(s.size(), L'\0');

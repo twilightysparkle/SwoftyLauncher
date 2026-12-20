@@ -434,6 +434,9 @@ player.med_speed.rear_suspension
 player.med_speed.rear_suspension_height
 player.med_speed.rear_toe
 player.med_speed.rear_wing
+@career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup_N
+_metadata_
++initial_renown_and_form.InitialTeamRenownAndForm
 @career.my_team_renown_and_form.MyTeamRenownAndFormDataGroup_N.initial_renown_and_form.InitialTeamRenownAndForm_N
 _metadata_
 form_points
@@ -465,14 +468,14 @@ team
 +ComCareerOnlineUpgradesController
 +ComCareerPressInterview
 +ComCareerPressInterviewLocation
-+ComCareerRewardsLocation
++ComCaree)keys",
+    R"keys(rRewardsLocation
 +ComCareerSetup
 +ComCareerTime
 +ComCareerTrophy
 +ComCareerWeekendSetup
 +ComChampionshipGameProgress
-+ComCha)keys",
-    R"keys(mpionshipQualifyingTyre
++ComChampionshipQualifyingTyre
 +ComChampionshipStatsController
 +ComCheckpoints
 +ComContractsAndCounteroffers
@@ -768,12 +771,12 @@ _metadata_
 save_data.allow_reset
 save_data.backup
 save_data.group
-save_data.name
+s)keys",
+    R"keys(ave_data.name
 @championships.Championship_N.ComCareerPressInterviewLocation_N
 _metadata_
 save_data.allow_reset
-save_data.bac)keys",
-    R"keys(kup
+save_data.backup
 save_data.group
 save_data.name
 @championships.Championship_N.ComCareerPressInterview_N
@@ -1127,14 +1130,14 @@ save_data.group
 save_data.name
 @championships.Championship_N.ComResourcePoints_N
 _metadata_
-data_group
+data_gr)keys",
+    R"keys(oup
 operating_mode
 resource_points_reward_effect_message
 save_data.allow_reset
 save_data.backup
 save_data.group
-save_data.na)keys",
-    R"keys(me
+save_data.name
 @championships.Championship_N.ComRnDHeads_N
 _metadata_
 save_data.allow_reset
@@ -1473,10 +1476,10 @@ ai_driver_config.alongside.trailbrake_speed_reduction_scalar
 ai_driver_config.alongside.yield_overtake_rate
 ai_driver_config.blocking.avoidance_decrease_rate
 ai_driver_config.blocking.blocking_offset_from_car_behind
-ai_driver_config.blocking.blocking_speed_differential
+ai_driver_config.blocking.blocking_sp)keys",
+    R"keys(eed_differential
 ai_driver_config.blocking.blocking_threat_time_modifier
-ai_driver_config.blocking.blocking_variable_offset_)keys",
-    R"keys(fraction
+ai_driver_config.blocking.blocking_variable_offset_fraction
 ai_driver_config.blocking.end_blocking_time_to_corner_vs_offset
 ai_driver_config.blocking.fraction_of_follow_speed
 ai_driver_config.blocking.fraction_of_follow_speed_at_race_start
@@ -1687,10 +1690,10 @@ ai_vehicle_config.blocking.safe_blocking_distance_at_race_start
 ai_vehicle_config.buffer_space_settings.follow_buffer_max_distance
 ai_vehicle_config.buffer_space_settings.follow_buffer_min_distance
 ai_vehicle_config.buffer_space_settings.follow_buffer_speed_percentage
-ai_vehicle_config.buffer_space_settings.track_edge_buffer
+ai_vehicle_config.buff)keys",
+    R"keys(er_space_settings.track_edge_buffer
 ai_vehicle_config.buffer_space_settings.vehicle_buffer
-ai_vehicle_config.celebration.lea)keys",
-    R"keys(d_time_needed
+ai_vehicle_config.celebration.lead_time_needed
 ai_vehicle_config.celebration.speed_limit
 ai_vehicle_config.celebration.speed_limit_fade_out_time
 ai_vehicle_config.damage_settings.aero_brake_distance_increase_factor
@@ -1813,11 +1816,11 @@ ai_vehicle_config.pedal_controller.lift_and_coast_thottle
 ai_vehicle_config.pedal_controller.max_throttle_when_cruising
 ai_vehicle_config.pedal_controller.spin_out_ramp_up_time
 ai_vehicle_config.pedal_controller.track_speed_error_brake_scalar
-ai_vehicle_config.physics_settings.turning_circle_speed_scalar
+ai_vehicle_config.physics_settings.turn)keys",
+    R"keys(ing_circle_speed_scalar
 ai_vehicle_config.race_start.first_gear_short_shift_scalar
 ai_vehicle_config.race_start.max_rpm
-ai_v)keys",
-    R"keys(ehicle_config.race_start.min_rpm
+ai_vehicle_config.race_start.min_rpm
 ai_vehicle_config.race_start.poor_traction_max_speed
 ai_vehicle_config.race_start.race_start_time
 ai_vehicle_config.race_start.random_to_traction_scalar_mod
@@ -1948,9 +1951,9 @@ ai_vehicle_package_config.driver_parameter_maps.follow_speed_factor.low_difficul
 ai_vehicle_package_config.driver_parameter_maps.slide_confidence.characteristic
 ai_vehicle_package_config.driver_parameter_maps.slide_confidence.high_difficulty_high_characteristic_mapping
 ai_vehicle_package_config.driver_parameter_maps.slide_confidence.high_difficulty_low_characteristic_mapping
-ai_vehicle_package_config.driver_parameter_maps.slide_confidence.low_difficulty_high_characteristic_mapping
-ai_vehicle_package_config.driver_parameter_maps.slide_confidence.low_difficulty_low_characte)keys",
-    R"keys(ristic_mapping
+ai_vehicle_package_config.driver_parameter_maps.slide_confidence.low_difficu)keys",
+    R"keys(lty_high_characteristic_mapping
+ai_vehicle_package_config.driver_parameter_maps.slide_confidence.low_difficulty_low_characteristic_mapping
 ai_vehicle_package_config.driver_parameter_maps.throttle_confidence.characteristic
 ai_vehicle_package_config.driver_parameter_maps.throttle_confidence.high_difficulty_high_characteristic_mapping
 ai_vehicle_package_config.driver_parameter_maps.throttle_confidence.high_difficulty_low_characteristic_mapping
@@ -2173,11 +2176,11 @@ _ComStoryModeDepartmentEventsTrigger_instancecount_
 _ComStoryModeDepartmentEvents_instancecount_
 _ComStoryModeDriverSelectHistory_instancecount_
 _ComStoryModeEmail_instancecount_
-_ComStoryModeEventModifiers_instancecount_
+_ComStoryModeEv)keys",
+    R"keys(entModifiers_instancecount_
 _ComStoryModeHistory_instancecount_
 _ComStoryModeNews_instancecount_
-_ComStoryModeObjectives_ins)keys",
-    R"keys(tancecount_
+_ComStoryModeObjectives_instancecount_
 _ComStoryModeRatingHistory_instancecount_
 _ComStoryModeSafetyCar_instancecount_
 _ComStoryModeSnapshot_instancecount_
@@ -2507,13 +2510,13 @@ save_data.name
 @game_modes.ModeChampionship_N.ComGameValueConditions_N
 _metadata_
 save_data.allow_reset
-save_data.backup
+save_data.bac)keys",
+    R"keys(kup
 save_data.group
 save_data.name
 should_reset_on_championship_start
 @game_modes.ModeChampionship_N.ComGridSetup_N
-_metadat)keys",
-    R"keys(a_
+_metadata_
 grid_penalty_attribute
 id
 prestige_multiplier
@@ -2858,13 +2861,13 @@ save_data.group
 save_data.name
 @game_modes.ModeChampionship_N.ComWeekendResultsHistory_N
 _metadata_
-save_data.allow_reset
+sav)keys",
+    R"keys(e_data.allow_reset
 save_data.backup
 save_data.group
 save_data.name
 @game_modes.ModeChampionship_N.ComWeekendSetup_N
-_metadat)keys",
-    R"keys(a_
+_metadata_
 save_data.allow_reset
 save_data.backup
 save_data.group

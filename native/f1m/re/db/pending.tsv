@@ -1,5 +1,4 @@
 id	notes
-career.import_reload	career.import mode "reload": the image into the live career, then save_slot and load_slot of a std slot so the game rebuilds what it only builds on load; after career.slots' box proof.
 race.puppet.writes	Where a puppet frame is written: the sim's own per-car state that FCarData and the UI are refreshed from (standing, pit phase, tyres, damage, lap history, poses).
 race.read.debug	Box-only debug read (race.read debug_read): the mapping runs lift it on a box-only branch and never in a shipped build.
 race.incidents	Gate: race.puppet.incidents sets the IncidentResponseTable rows' responses to None through re's static chain (session+0x5d610 -> +0x428 -> +0x30/+0x90 -> UDataTable RowMap); the UE 5.1 TMap/TSparseArray layout and the row offsets need re's runtime read-back (rt/plan.py r-refl-K) before this line leaves pending.tsv.

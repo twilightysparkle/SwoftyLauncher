@@ -12,6 +12,7 @@ use super::ailine::{self, Spacing};
 use super::grid;
 use super::instances;
 use super::limits;
+use super::season_ai::{self, SeasonAi};
 use crate::content::track_package::TrackPackage;
 use crate::{Error, Result, io_err};
 
@@ -28,7 +29,7 @@ pub const SLOTS: &[&str] = &[
     "invitational_image_18",
 ];
 const EAID: &str = "eaid://";
-const PLACEMENT_VERSION: u32 = 3;
+const PLACEMENT_VERSION: u32 = 4;
 const GRID_WORLD: &str = "f1_26_myteam";
 
 pub const WORLD_FALLBACKS: &[(&str, &[&str])] = &[
@@ -360,6 +361,23 @@ pub fn ai_alias_lines(aliases: &BTreeMap<String, String>) -> Vec<String> {
         .collect()
 }
 
+/// The build log's lines for a placement's `ai_scaled`: one per AI folder, naming the reference track.
+pub fn ai_scaled_lines(scaled: &BTreeMap<String, String>) -> Vec<String> {
+    let mut by: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (team, track) in scaled {
+        if let Some((package, _)) = team.split_once('/') {
+            *by.entry((package, track)).or_default() += 1;
+        }
+    }
+    by.into_iter()
+        .map(|((package, track), n)| {
+            format!(
+                "AI data for {n} team(s) of {package} takes the season's own pace, scaled from its {track} data"
+            )
+        })
+        .collect()
+}
+
 fn ai_folders(db: &Gvdb) -> BTreeSet<String> {
     (0..db
         .instance_count(VEHICLE_PACKAGES, "vehicle_package")
@@ -445,6 +463,7 @@ pub struct PlaceInput<'a> {
     pub cars: u32,
     pub worlds: &'a [LayerWorld],
     pub ai_teams: &'a [AiTeam],
+    pub season_ai: &'a [SeasonAi],
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -456,6 +475,9 @@ pub struct Placement {
     pub added: BTreeMap<String, PathBuf>,
     pub aliases: BTreeMap<String, String>,
     pub ai_aliases: BTreeMap<String, String>,
+    /// The season teams whose stand-in AI data was given the season's own pace, each with the reference
+    /// track it was scaled from.
+    pub ai_scaled: BTreeMap<String, String>,
     pub mips: usize,
     pub grid: Option<grid::Extension>,
     pub repaired: Vec<String>,
@@ -647,6 +669,18 @@ fn stamp(input: &PlaceInput) -> Result<String> {
             ),
         );
     }
+    for s in input.season_ai {
+        for r in &s.refs {
+            let at = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok()));
+            sha2::Digest::update(
+                &mut h,
+                format!("|season:{}/{}@{}:{:?}", s.package, s.team, r.track, at(&r.season)),
+            );
+            for (team, path) in &r.stock {
+                sha2::Digest::update(&mut h, format!("|{team}:{:?}", at(path)));
+            }
+        }
+    }
     Ok(crate::game_folder::baseline::hex(&sha2::Digest::finalize(h))[..16].to_owned())
 }
 
@@ -752,9 +786,21 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             ));
             continue;
         };
+        let mut standins = Vec::new();
         for r in res {
-            owned.push(ai_stand_in(&file, r, code, team, from, packer)?);
+            standins.push(ai_stand_in(&file, r, code, team, from, packer)?);
         }
+        if let Some(season) = input
+            .season_ai
+            .iter()
+            .find(|s| s.package == team.package && s.team == team.team)
+            && let Some(track) = season_ai::apply(&mut standins, season, from, packer)?
+        {
+            placement
+                .ai_scaled
+                .insert(format!("{}/{}", team.package, team.team), track);
+        }
+        owned.extend(standins);
         placement.ai_aliases.insert(
             format!("{}/{}", team.package, team.team),
             format!("{}/{from}", team.from_package),
@@ -936,6 +982,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             added: _,
             aliases,
             ai_aliases,
+            ai_scaled,
             mips,
             grid,
             repaired,
@@ -949,6 +996,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             groups: groups.clone(),
             aliases: aliases.clone(),
             ai_aliases: ai_aliases.clone(),
+            ai_scaled: ai_scaled.clone(),
             mips: *mips,
             grid: grid.clone(),
             repaired: repaired.clone(),
@@ -977,6 +1025,8 @@ struct Kept {
     groups: Vec<String>,
     aliases: BTreeMap<String, String>,
     ai_aliases: BTreeMap<String, String>,
+    #[serde(default)]
+    ai_scaled: BTreeMap<String, String>,
     mips: usize,
     grid: Option<grid::Extension>,
     repaired: Vec<String>,
@@ -1046,6 +1096,7 @@ fn kept(
         added: BTreeMap::new(),
         aliases: keep.aliases,
         ai_aliases: keep.ai_aliases,
+        ai_scaled: keep.ai_scaled,
         mips: keep.mips,
         grid: keep.grid,
         repaired: keep.repaired,
@@ -1257,6 +1308,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let edited = line("a longer racing line");
         std::fs::write(dir.join(&pkg.erp), archive(edited.to_bytes())).unwrap();
@@ -1327,6 +1379,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         assert_eq!(placement.spaced, ["pit"]);
@@ -1397,6 +1450,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let want = "its world places the tree model st_spruce_a_01 4500 times;";
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -1479,6 +1533,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let Err(e) = place(&input, &dir.join("cache"), &Packer::default()) else {
             panic!("the track should be refused");
@@ -1520,6 +1575,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         assert_eq!(placement.lap_metres, Some(1950.0));
@@ -1553,6 +1609,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         assert_eq!(placement.lap_metres, Some(1950.0));
@@ -1593,6 +1650,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let before = opened();
         let first = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -1645,6 +1703,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let before = opened();
         let first = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -1717,6 +1776,7 @@ mod tests {
             cars: 22,
             worlds: &[],
             ai_teams: &[],
+            season_ai: &[],
         };
         let packer = Packer::cached(dir.join("zstd"));
         let spline_of = |placement: &Placement| {
@@ -1839,6 +1899,7 @@ mod tests {
             cars: 0,
             worlds: &worlds,
             ai_teams: &[],
+            season_ai: &[],
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         let placed = ErpFile::open(&placement.dir.join(&placement.archive)).unwrap();
@@ -1936,6 +1997,7 @@ mod tests {
             cars: 0,
             worlds: &[],
             ai_teams,
+            season_ai: &[],
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         let placed = ErpFile::open(&placement.dir.join(&placement.archive)).unwrap();
@@ -1964,6 +2026,7 @@ mod tests {
             cars: 0,
             worlds: &[],
             ai_teams: &teams,
+            season_ai: &[],
         };
         let before = opened();
         let read = place(&input, &dir.join("cache"), &Packer::default()).unwrap();

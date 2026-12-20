@@ -230,7 +230,7 @@ impl Event {
             kind,
             game: game.id(),
             install: install.to_owned(),
-            version: crate::updates::release::current_version().to_string(),
+            version: crate::updates::release::current_build().to_string(),
             os: os(),
             platform,
             session: None,

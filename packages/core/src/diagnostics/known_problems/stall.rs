@@ -3,6 +3,7 @@ use crate::store::Store;
 
 use super::Diagnosis;
 use super::evidence::{Evidence, evidence};
+use super::missing_files::missing_files;
 use super::slow_init::slow_addon_init;
 use super::withdrawn::{noted, withdrawn_stall};
 use super::wording::name;
@@ -142,7 +143,8 @@ pub fn stalled(e: &Evidence) -> Option<Diagnosis> {
         Some((addon, secs)) => known_stall(&addon, secs),
         None => withdrawn_stall(e)
             .or_else(|| stalled_save(e))
-            .or_else(|| slow_addon_init(e))?,
+            .or_else(|| slow_addon_init(e))
+            .or_else(|| missing_files(e))?,
     };
     Some(noted(d, e))
 }

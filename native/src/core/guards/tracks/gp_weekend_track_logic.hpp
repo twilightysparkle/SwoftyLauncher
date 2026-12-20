@@ -10,6 +10,7 @@ namespace runtime::gp_weekend_track {
 constexpr const char *STOCK = "melbourne";
 constexpr std::size_t MAX_ITEMS = 0x100;
 constexpr int LOG_CAP = 16;
+constexpr std::size_t ABORT_EXIT_BEFORE = 29;
 
 struct Item {
     bool present = false;
@@ -71,6 +72,13 @@ inline std::string line(const Decision &d, int track, std::size_t items, const s
                " a track the game has";
     return head + "; no track data record to put in its place, so the game " +
            (site == Site::tyre_allocation ? "aborts in its tyre allocation" : "faults in its session settings");
+}
+
+inline std::string abort_line(unsigned long long stop)
+{
+    return "the tyre allocation found no resource for this session in the track data of the weekend's track, which ends the "
+           "game; it keeps the weekend's tyre preset instead (stop " +
+           std::to_string(stop) + ")";
 }
 
 inline bool switch_off(std::string_view value) { return value == "0" || value == "off" || value == "false" || value == "no"; }

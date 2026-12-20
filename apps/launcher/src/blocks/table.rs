@@ -13,6 +13,21 @@ use super::*;
 use crate::shell::Shell;
 use crate::ui::theme::Palette;
 
+// A side panel starts at row zero, so it can be entirely off screen for a later selection.
+fn detail_fits_beside(width: f32, needed: f32, row: usize, row_h: f32, viewport: f32) -> bool {
+    width >= needed + DETAIL_W + GAP && viewport > 0. && (row + 1) as f32 * row_h <= viewport
+}
+
+fn row_range(n: usize, height: Pixels, from: f32, view_h: f32) -> std::ops::Range<usize> {
+    const OVERSCAN: usize = 8;
+    let row_h = f32::from(height);
+    let first = ((from / row_h).floor().max(0.) as usize)
+        .saturating_sub(OVERSCAN)
+        .min(n);
+    let last = (((from + view_h) / row_h).ceil().max(0.) as usize + OVERSCAN).min(n);
+    first..last.max(first)
+}
+
 pub(super) fn column_drag_width(start_width: f32, start_x: f32, current_x: f32) -> f32 {
     (start_width + (current_x - start_x)).max(COLUMN_MIN_W)
 }
@@ -108,10 +123,11 @@ impl Shell {
         let selected = self.blocks.table_rows.get(&table_key).and_then(|id| {
             order
                 .iter()
-                .map(|&i| (i, &t.rows[i]))
-                .find(|(i, r)| r.id(*i) == *id && !r.detail().is_empty())
+                .enumerate()
+                .map(|(pos, &i)| (pos, i, &t.rows[i]))
+                .find(|(_, i, r)| r.id(*i) == *id && !r.detail().is_empty())
         });
-        let selected_id = selected.map(|(i, r)| r.id(i));
+        let selected_id = selected.map(|(_, i, r)| r.id(i));
         let specs: Vec<_> = t.columns.iter().map(|c| c.spec()).collect();
         let defaults: Vec<Option<f32>> = specs.iter().map(|c| c.width).collect();
         let custom: Vec<Option<f32>> = t
@@ -133,7 +149,17 @@ impl Shell {
                 .map(|(c, d)| c.or(*d).unwrap_or(DETAIL_COLUMN_MIN))
                 .sum::<f32>()
             + 12. * specs.len().saturating_sub(1) as f32;
-        let beside = selected.is_some() && at.width - DETAIL_W - GAP >= needed;
+        let beside = selected.is_some_and(|(row, _, _)| {
+            let Some((scroll, _)) = self
+                .blocks
+                .section_scrolls
+                .get(&format!("{}/{}", at.addon, at.section))
+            else {
+                return at.width >= needed + DETAIL_W + GAP;
+            };
+            let viewport = f32::from(scroll.bounds().size.height) / crate::ui::scale::current();
+            detail_fits_beside(at.width, needed, row, row_h, viewport)
+        });
         let table_w = if beside {
             at.width - DETAIL_W - GAP
         } else {
@@ -371,7 +397,7 @@ impl Shell {
             .children(empty);
         let detail = selected
             .filter(|_| beside)
-            .map(|(_, r)| self.row_detail(at, &table_key, r, Some(DETAIL_W), p, cx));
+            .map(|(_, _, r)| self.row_detail(at, &table_key, r, Some(DETAIL_W), p, cx));
         let table = match detail {
             Some(detail) => h_flex()
                 .items_start()
@@ -472,7 +498,6 @@ impl Shell {
         row_h: f32,
         varied: bool,
     ) -> std::ops::Range<usize> {
-        const OVERSCAN: usize = 8;
         if varied || n <= LONG_TABLE {
             return 0..n;
         }
@@ -492,11 +517,8 @@ impl Shell {
         }
         // The view's top, from the rows' top.
         let from = -f32::from(scroll.offset().y) - top;
-        let first = ((from / row_h).floor().max(0.) as usize)
-            .saturating_sub(OVERSCAN)
-            .min(n);
-        let last = (((from + view_h) / row_h).ceil().max(0.) as usize + OVERSCAN).min(n);
-        first..last.max(first)
+        // Scroll bounds and offsets are already in pixels, just like the rendered row height.
+        row_range(n, px(row_h), from, view_h)
     }
 
     /// An empty element over a table's rows that notes where they start in the page's scrolled
@@ -606,7 +628,25 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::{COLUMN_MIN_W, column_drag_width, resolve_column_widths};
+    use super::{COLUMN_MIN_W, column_drag_width, detail_fits_beside, resolve_column_widths};
+
+    #[test]
+    fn later_rows_open_inline_even_on_wide_screens() {
+        assert!(detail_fits_beside(1100., 600., 2, 30., 550.));
+        assert!(!detail_fits_beside(1100., 600., 20, 30., 550.));
+        assert!(!detail_fits_beside(800., 600., 2, 30., 550.));
+    }
+
+    #[test]
+    fn visible_rows_use_the_rendered_height_at_each_scale() {
+        // Logical row 96 at the top, twenty rows visible and eight extra on each side.
+        for scale in [0.8, 1., 1.25, 1.5] {
+            let h = 30. * scale;
+            assert_eq!(super::row_range(200, gpui_kit::px(h), 96. * h, 20. * h), 88..124);
+        }
+        assert_eq!(super::row_range(200, gpui_kit::px(37.5), 3600., 720.), 88..124);
+        assert_eq!(super::row_range(100, gpui_kit::px(37.5), 3600., 720.), 88..100);
+    }
 
     #[test]
     fn dragging_a_column_clamps_at_the_minimum_width() {

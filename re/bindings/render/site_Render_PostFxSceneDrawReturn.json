@@ -1,0 +1,84 @@
+{
+ "schema": 1,
+ "name": "site_Render_PostFxSceneDrawReturn",
+ "table": "globals",
+ "author": "WillsB3",
+ "row": {
+  "addr": "0x143ecf7de",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "render",
+  "evidence": "decomp:own disasm 0x143ed1c70-0x143ed1dd4;xref:0x143ed1da9,0x143bdffd7",
+  "notes": "Return address immediately after the scene-to-backbuffer and HUD-less UAV fullscreen draw. Match it on the D3D12 DrawInstanced stack. This instruction is observed and never patched."
+ },
+ "signature": {
+  "id": "render.post_fx_scene_draw_return",
+  "section": ".xtls",
+  "pattern": "0F B6 56 7C 48 89 F9 E8 ?? ?? ?? ?? 8B 96 80 00 00 00 44 8B 86 84 00 00 00 48 89 F9 E8 ?? ?? ?? ?? 48 8B 86 98 00 00 00",
+  "match": "0x143ecf7bd",
+  "anchor": "0x21",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x143ecf7de",
+  "kind": "mid",
+  "names": [
+   "site_Render_PostFxSceneDrawReturn"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-16",
+    "by": "WillsB3",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "expect": "48 8B 86 98 00 00 00",
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x143ed1d8d",
+  "made_on_target": "0x143ed1dae",
+  "twin": "made on steam-26566308; the target 0x143ed1dae is KB 0x143ecf7de: Ne_Vector_GrowEmplace_Elem384 (0x3ecf690) and Ne_PoolList_Resize_B (0x3ed46c0) on either side both sit 0x25d0 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "WillsB3",
+   "date": "2026-12-16",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143ed1d8d",
+    "target": "0x143ed1dae"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "63fba7c6dbfef7b86e6f5ed823e1fda5a0157da6ae2b1735cb8e61f915bb7d16"
+  },
+  {
+   "by": "WillsB3",
+   "date": "2026-12-16",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143ecf7bd",
+    "target": "0x143ecf7de"
+   },
+   "sigcheck": "passed",
+   "digest": "adf8675ebe64a3d48936e9389344207a715fd5be78709a2d6bb25ea9a6883c3e"
+  }
+ ]
+}

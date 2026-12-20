@@ -68,7 +68,8 @@ bool loader_applied(std::string_view capability) { return capability == "track.s
 bool standalone(std::string_view capability)
 {
     return loader_applied(capability) || capability == "track.guard" || capability == "heap.guard" || capability == "sql.guard" ||
-           capability == "track.entry" || capability == "track.fallback" || capability == "career.advance_lock";
+           capability == "track.entry" || capability == "track.fallback" || capability == "career.advance_lock" ||
+           capability == "string.guard";
 }
 
 bool file_guard(std::string_view capability)
@@ -208,6 +209,18 @@ void CapabilityTable::set_unavailable(std::string_view name, const std::string &
     for (auto &[n, s] : statuses_)
         if (n == name && s.ok())
             s = Status::unavailable(reason);
+}
+
+std::vector<std::string> CapabilityTable::explain_row(std::string_view row, const std::string &reason)
+{
+    std::lock_guard<std::mutex> lock(m_);
+    std::vector<std::string> changed;
+    for (auto &[n, s] : statuses_)
+        if (!s.ok() && s.reason == row) {
+            s = Status::unavailable(reason);
+            changed.push_back(n);
+        }
+    return changed;
 }
 
 std::string CapabilityTable::json() const

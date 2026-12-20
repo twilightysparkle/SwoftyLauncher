@@ -1,6 +1,7 @@
 mod download;
 mod fetch;
 mod install;
+mod line;
 mod unpack;
 
 #[cfg(test)]
@@ -8,7 +9,7 @@ mod tests;
 
 use std::time::Duration;
 
-use semver::Version;
+use semver::{Prerelease, Version};
 use serde::Deserialize;
 
 use crate::{Error, Result};
@@ -28,6 +29,8 @@ pub const LATEST_URL: &str =
 pub const RELEASES_URL: &str = "https://github.com/Swofty-Developments/SwoftyLauncher/releases";
 pub const CDN_HOST: &str = "https://cdn.swofty.net";
 pub const MANIFEST_URL: &str = "https://cdn.swofty.net/launcher/latest.json";
+/// The manifest of the redesign's builds, which [`Channel::Design`] follows.
+pub const DESIGN_MANIFEST_URL: &str = "https://cdn.swofty.net/launcher/design/latest.json";
 pub const MANIFEST_SCHEMA: u32 = 1;
 pub const SUMS_FILE: &str = "SHA256SUMS";
 pub const PRETEND_ENV: &str = "SWOFTY_UPDATE_PRETEND_VERSION";
@@ -44,11 +47,95 @@ pub fn parse_version(tag: &str) -> Option<Version> {
     Version::parse(tag.trim().trim_start_matches('v')).ok()
 }
 
+pub use line::DESIGN_BUILD;
+
+/// The launcher version addons, rooms and the server check against: the normal release a redesign build is
+/// built on.
 pub fn current_version() -> Version {
-    std::env::var(PRETEND_ENV)
-        .ok()
-        .and_then(|v| parse_version(&v))
-        .unwrap_or_else(|| Version::parse(env!("CARGO_PKG_VERSION")).expect("the package version is semver"))
+    compat(&current_build())
+}
+
+/// This build of the launcher, as its release is tagged: 1.12.55, or 1.12.55-design.1 for a redesign build.
+pub fn current_build() -> Version {
+    if let Some(v) = std::env::var(PRETEND_ENV).ok().and_then(|v| parse_version(&v)) {
+        return v;
+    }
+    let mut v = Version::parse(env!("CARGO_PKG_VERSION")).expect("the package version is semver");
+    if let Some(n) = DESIGN_BUILD {
+        v.pre = Prerelease::new(&format!("design.{n}")).expect("design.<n> is a pre-release");
+    }
+    v
+}
+
+/// The launcher version a build counts as for compatibility: a redesign build counts as the release it is
+/// built on.
+pub fn compat(v: &Version) -> Version {
+    let mut v = v.clone();
+    if Channel::of(&v) == Channel::Design {
+        v.pre = Prerelease::EMPTY;
+    }
+    v
+}
+
+/// The line of builds a launcher follows: the releases everyone gets, or the redesign some players try. A design
+/// build's version carries a `design` pre-release, such as 1.12.55-design.1, so a build knows its own line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Channel {
+    #[default]
+    Stable,
+    Design,
+}
+
+impl Channel {
+    pub fn of(version: &Version) -> Self {
+        if version.pre.as_str().starts_with("design") {
+            Self::Design
+        } else {
+            Self::Stable
+        }
+    }
+
+    /// The line this copy of the launcher was built for.
+    pub fn current() -> Self {
+        Self::of(&current_build())
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Stable => "normal",
+            Self::Design => "redesign",
+        }
+    }
+
+    pub fn manifest_url(self) -> &'static str {
+        match self {
+            Self::Stable => MANIFEST_URL,
+            Self::Design => DESIGN_MANIFEST_URL,
+        }
+    }
+
+    /// Whether a launcher on `installed`, following this line, takes `release`. On its own line it takes only a
+    /// newer release. Moving onto the design it takes a build no older than the release it runs, so a player is
+    /// never put back on older fixes; moving back to the normal releases it takes whichever is out. A release of
+    /// the other line is never taken.
+    pub fn takes(self, installed: Option<&Version>, release: &Version) -> bool {
+        if Self::of(release) != self {
+            return false;
+        }
+        let Some(installed) = installed else {
+            return true;
+        };
+        if Self::of(installed) == self {
+            return release > installed;
+        }
+        match self {
+            Self::Design => {
+                Version::new(release.major, release.minor, release.patch)
+                    >= Version::new(installed.major, installed.minor, installed.patch)
+            }
+            Self::Stable => release != installed,
+        }
+    }
 }
 
 pub fn notes_url(tag: &str) -> String {

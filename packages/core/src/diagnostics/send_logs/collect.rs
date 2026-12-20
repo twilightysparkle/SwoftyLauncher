@@ -471,10 +471,8 @@ impl Bundle {
                 }
             }
         }
-        for name in crate::stdlib::reports::SENT {
-            if let Some(file) = crate::stdlib::reports::found(&store.root, report.game.dir.as_deref(), name) {
-                c.file(format!("game/registry/{name}"), &file, None);
-            }
+        for (name, file) in crate::stdlib::reports::sent(&store.root, report.game.dir.as_deref()) {
+            c.file(name, &file, None);
         }
         let careers = crate::stdlib::careers::data_path(&store.root);
         let careers = if careers.is_file() {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Checks that Swofty Std native for F1 Manager 2024 is complete: the loader (version.dll) and the core
-(swofty/native/swofty_std.dll), each an x86-64 PE DLL that exports what the sources say it does.
+"""Checks that Swofty Std native for F1 Manager 2024 is complete: the loader (version.dll), its stand-in for the game's
+KeplerAPI.dll (carrier/KeplerAPI.dll) and the core (swofty/native/swofty_std.dll), each an x86-64 PE DLL that exports
+what the sources say it does.
 
     check_dist.py DIR               native/f1m/build.sh's native/dist-f1m (version.dll, swofty/native/swofty_std.dll)
     check_dist.py --bundle DIR      a release folder: the same files in native/f1_manager_24/, beside bin/
@@ -11,6 +12,7 @@ packages/core/src/games/f1_manager_24/native.rs), on Linux and Windows alike.
 
 The exports it expects come from this checkout:
 - the loader: every name native/f1m/loader/version.def exports (the system version.dll's, forwarded);
+- the stand-in: every name native/f1m/loader/keplerapi.def exports (the game's KeplerAPI.dll's, each a forwarder);
 - the core: every SWOFTY_F1M_EXPORT function native/f1m/core/*.cpp defines, every SwoftyF1mCore* export the SDK
   header (packages/sdk/include/swofty_f1m_api.h) declares for plugins, and every name the loader looks up in the core
   with GetProcAddress.
@@ -31,13 +33,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 BUNDLED = "native/f1_manager_24"
 LOADER = "version.dll"
+CARRIER = "carrier/KeplerAPI.dll"
 CORE = "swofty/native/swofty_std.dll"
 AMD64 = 0x8664
 DLL = 0x2000
 
 
-def loader_exports(root: Path) -> set[str]:
-    text = (root / "native/f1m/loader/version.def").read_text()
+def loader_exports(root: Path, name: str = "version.def") -> set[str]:
+    text = (root / "native/f1m/loader" / name).read_text()
     body = text.split("EXPORTS", 1)[1]
     return {m.group(1) for m in re.finditer(r"^\s*(\w+)\s*=", body, re.M)}
 
@@ -48,7 +51,7 @@ def core_exports(root: Path) -> set[str]:
         names |= set(re.findall(r"^SWOFTY_F1M_EXPORT\b[^;{(]*?\b(\w+)\s*\(", src.read_text(), re.M))
     header = (root / "packages/sdk/include/swofty_f1m_api.h").read_text()
     names |= set(re.findall(r"^SWOFTY_F1M_EXPORT\b[^;{(]*?\b(SwoftyF1mCore\w+)\s*\(", header, re.M))
-    loader = (root / "native/f1m/loader/version.c").read_text()
+    loader = (root / "native/f1m/loader/loader_core.h").read_text()
     names |= set(re.findall(r'GetProcAddress\(\s*core\s*,\s*"(\w+)"\s*\)', loader))
     return names
 
@@ -178,10 +181,12 @@ def main() -> int:
         read, prefix, where_text = from_dir(args.dist), "", str(args.dist)
 
     want_loader, want_core = loader_exports(args.root), core_exports(args.root)
-    if not want_loader or not want_core:
+    want_carrier = loader_exports(args.root, "keplerapi.def")
+    if not want_loader or not want_core or not want_carrier:
         print(f"check_dist: no exports found in the sources under {args.root}", file=sys.stderr)
         return 2
     problems = check(f"{prefix}{LOADER}", read(prefix + LOADER), LOADER, want_loader)
+    problems += check(f"{prefix}{CARRIER}", read(prefix + CARRIER), "KeplerAPI.dll", want_carrier)
     problems += check(f"{prefix}{CORE}", read(prefix + CORE), CORE.rsplit("/", 1)[1], want_core)
     for p in problems:
         print(f"check_dist: {p}", file=sys.stderr)

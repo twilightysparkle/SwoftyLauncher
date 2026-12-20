@@ -672,7 +672,7 @@ case Ownership::unknown:   /* the game has no answer yet: ask again later */ bre
 - **`not_owned`** is reported once the check has returned false for about a minute in a row. Until then the answer stays `unknown`.
 - **`owned` is final** for the session. `not_owned` is rechecked every ten seconds or so and becomes `owned` if the content is installed later.
 - **The core logs the answer once** as `[entitlements] f1_2026: owned` or `not owned`.
-- **`swofty/entitlements.json`** is written in the game folder when the answer is known: `{"f1_2026": true}` or `{"f1_2026": false}`.
+- **`swofty/entitlements.json`** is written in the game folder when the answer is known: `{"f1_2026": true}` or `{"f1_2026": false}`. A game folder the core can't write to (an EA app copy under Program Files) gets the file in the launcher's data folder (the state folder) instead, and readers take the newer of the two.
 
 ## Readiness and limits
 

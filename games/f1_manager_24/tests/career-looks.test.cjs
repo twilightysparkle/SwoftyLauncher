@@ -49,3 +49,69 @@ test("the stock career gets no look set", async () => {
     assert.strictEqual(await t.career.applyLooks(t.career.find("stock")), false);
     assert.strictEqual(t.calls.length, 0);
 });
+
+const TYPES = ["2020", "2022", "2025", "2026"].map((y) => ({ id: "s/" + y, addon: "s", key: y, name: y + " season", year: Number(y) }));
+
+function loadMounted(mounted, scoped) {
+    const t = load();
+    const sets = scoped.map((y) => ({ addon: "s", set: "cars" + y, career: y }));
+    t.career.setup({ look: mounted, look_sets: sets, bridge: { career: "http://127.0.0.1:1/career" }, careers: TYPES, records: { "car.look": [] } }, { emit() {} });
+    return t.career;
+}
+
+function warns(mounted, scoped, career) {
+    const c = loadMounted(mounted, scoped);
+    return c.lookMismatch(c.find(career));
+}
+
+test("2025 mounted and a 2022 career warns, naming both", () => {
+    const text = warns("s/2025", ["2025", "2026"], "s/2022");
+    assert.ok(text.includes("2022 season cars") && text.includes("2025 season cars were loaded when you pressed Play"), text);
+    assert.ok(text.includes("press Play again"), text);
+});
+
+test("2025 mounted and a stock career warns", () => {
+    assert.ok(warns("s/2025", ["2025", "2026"], "stock").includes("F1 Manager 2024 cars"));
+});
+
+test("nothing scoped mounted and a 2020 career with 2022 newest does not warn", () => {
+    assert.strictEqual(warns("s/2022", ["2025", "2026"], "s/2020"), null);
+});
+
+test("2026 mounted and a 2025 career warns", () => {
+    assert.ok(warns("s/2026", ["2025", "2026"], "s/2025").includes("2025 season cars, but the 2026 season cars"));
+});
+
+test("nothing scoped mounted and a 2025 career warns, saying stock cars were loaded", () => {
+    assert.ok(warns("s/2022", ["2025", "2026"], "s/2025").includes("the F1 Manager 2024 cars were loaded"));
+    assert.ok(warns("stock", ["2025", "2026"], "s/2025").includes("the F1 Manager 2024 cars were loaded"));
+});
+
+test("the look Play mounted, no scoped sets, or no look at all raises nothing", () => {
+    assert.strictEqual(warns("s/2025", ["2025", "2026"], "s/2025"), null);
+    assert.strictEqual(warns("stock", ["2025", "2026"], "stock"), null);
+    assert.strictEqual(warns("s/2025", [], "s/2022"), null);
+    assert.strictEqual(warns(undefined, ["2025"], "s/2022"), null);
+});
+
+test("the load waits on the dialog for as long as the player stays on it, then sends the event and holds the polls again", async () => {
+    const sent = [];
+    const log = { core: { info() {}, warn() {}, error() {}, debug() {} }, flush: () => Promise.resolve() };
+    const quiet = define(QUIET, { "./log": log });
+    const http = { stats: () => ({}), failure: (r) => new Error("HTTP " + r.status), request: () => Promise.resolve({ status: 200, json: { career: "s/2022", year: 2022 } }) };
+    const game = { loadAll: () => Promise.resolve({ "common/core/Engine": { sendEvent: (...a) => sent.push(a) }, "project/utils/FrontendNavigation": {}, "project/data/FrontendScreens": {} }) };
+    const career = define(CAREER, { "../lib/log": log, "../lib/quiet": quiet, "../lib/http": http, "../lib/game": game, "../lib/data": { get: () => undefined, getMany: () => ({}), children: () => [] } });
+    career.setup({ look: "s/2025", look_sets: [{ addon: "s", set: "c25", career: "2025" }], bridge: { career: "http://127.0.0.1:1/career" }, careers: TYPES, records: { "car.look": [] } }, { emit() {} });
+    let after = null;
+    let shown = null;
+    career.registerUi({ blocked: (title, message, then) => { shown = { title, message }; after = then; } });
+    await career.load("save2");
+    assert.ok(shown && shown.message.includes("2022 season cars"), "the dialog names the career");
+    assert.strictEqual(sent.length, 0, "nothing is sent before OK");
+    assert.strictEqual(quiet.held(), false, "no poll hold runs out while the dialog is open");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.strictEqual(sent.length, 0);
+    after();
+    assert.deepStrictEqual(sent, [["LoadGame", "save2"]]);
+    assert.strictEqual(quiet.held(), true, "the load holds the polls again from OK");
+});

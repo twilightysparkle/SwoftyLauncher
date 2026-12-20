@@ -5,7 +5,7 @@ use swofty_core::dbedit::package::{Imported, PackageInfo};
 use super::draft::DraftBook;
 use super::import::imported_text;
 use super::save::{overrides_text, parts_text, saved_new_text};
-use super::state::Autosave;
+use super::state::{Autosave, Step, Want};
 
 fn changed() -> Autosave {
     let mut autosave = Autosave::default();
@@ -181,4 +181,48 @@ fn the_driver_manager_popup_names_the_profile_and_each_drivers_values() {
     assert_eq!(parts_text(&[Part::Head]), "Head");
     assert_eq!(parts_text(&[Part::Helmet]), "Helmet");
     assert_eq!(parts_text(&[Part::Head, Part::Helmet]), "Head and helmet");
+}
+
+fn want_open(id: &str) -> Want {
+    let mut want = Want::default();
+    want.set(id);
+    want
+}
+
+#[test]
+fn an_addon_opened_before_the_catalog_loads_stays_bound_when_it_finishes() {
+    let mut want = want_open("swofty-db-a");
+    assert_eq!(want.step(Some("swofty-db-a"), false, false, false), Step::Wait);
+    assert_eq!(want.wanted(), Some("swofty-db-a"));
+    assert_eq!(want.step(Some("swofty-db-a"), false, true, true), Step::Wait);
+    assert_eq!(want.wanted(), None);
+}
+
+#[test]
+fn an_addon_is_opened_again_when_the_draft_is_replaced_before_the_page_is_ready() {
+    let mut want = want_open("swofty-db-a");
+    assert_eq!(
+        want.step(None, false, false, true),
+        Step::Open("swofty-db-a".into())
+    );
+    assert_eq!(want.wanted(), Some("swofty-db-a"));
+    assert_eq!(want.step(Some("swofty-db-a"), false, true, false), Step::Wait);
+    assert_eq!(want.wanted(), Some("swofty-db-a"));
+}
+
+#[test]
+fn a_finished_open_is_not_repeated_and_a_cancel_drops_it() {
+    let mut want = want_open("swofty-db-a");
+    want.step(Some("swofty-db-a"), false, true, true);
+    assert_eq!(want.step(None, false, true, true), Step::Wait);
+    let mut want = want_open("swofty-db-a");
+    want.cancel();
+    assert_eq!(want.step(None, false, true, true), Step::Wait);
+}
+
+#[test]
+fn unsaved_changes_are_never_replaced_by_a_pending_open() {
+    let mut want = want_open("swofty-db-a");
+    assert_eq!(want.step(None, true, true, true), Step::Wait);
+    assert_eq!(want.wanted(), None);
 }

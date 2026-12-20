@@ -14,6 +14,7 @@
 #include "core/career/ops/tables.hpp"
 #include "core/hooks/game_points.hpp"
 #include "core/hooks/hooks.hpp"
+#include "core/hooks/setup_layout_hooks.hpp"
 #include "core/registry/table.hpp"
 #include "core/runtime/hook_errors.hpp"
 
@@ -428,7 +429,13 @@ void declare_game_points(Table &t)
     p.observe_add = runtime::hub_calendar_added;
     p.add_activity = probe_add_activity;
     p.contract_sign = probe_contract_sign;
-    p.fuel_track = [](void *setup, uint32_t &type) { return fuel_track(setup, type); };
+    p.fuel_track = [](void *setup, uint32_t &type) {
+        // The session start loads each car's fuel through the fuel_load slider cells (Game_CarSetup_ApplySessionFuel calls
+        // this function first), before any car is tuned: enter the scope's setup layout now, so its fuel row's range and
+        // steps clamp the load instead of the game's 5 to 110 kg.
+        setup_layout_hooks::refresh();
+        return fuel_track(setup, type);
+    };
     Points::declare(t, game_ops(), std::move(p));
     logo_table = &t;
     logo_link = new LogoLink(game_ops());

@@ -748,3 +748,28 @@ mod fake_steam {
         assert!(started.elapsed() >= Duration::from_millis(1500));
     }
 }
+
+#[test]
+fn elevation_error_740_on_steam_exe_becomes_the_guidance() {
+    let exe = PathBuf::from("C:/Program Files (x86)/Steam/steam.exe");
+    let e = elevation_guidance(&exe, std::io::Error::from_raw_os_error(740));
+    let text = e.to_string();
+    assert!(text.contains("steam.exe"), "{text}");
+    assert!(text.contains(r"Program Files (x86)"), "{text}");
+    assert!(text.contains("Close Steam"), "{text}");
+    assert!(text.contains("Properties > Compatibility"), "{text}");
+    assert!(text.contains("Change settings for all users"), "{text}");
+    assert!(text.contains("press Play again"), "{text}");
+    assert!(text.contains("run Swofty Launcher as administrator"), "{text}");
+}
+
+#[test]
+fn other_steam_start_errors_pass_through() {
+    let exe = PathBuf::from("steam.exe");
+    for code in [2, 5, 193, 1223, 7400] {
+        let e = elevation_guidance(&exe, std::io::Error::from_raw_os_error(code));
+        assert_eq!(e.raw_os_error(), Some(code));
+    }
+    let e = elevation_guidance(&exe, std::io::Error::other("740"));
+    assert_eq!(e.to_string(), "740");
+}

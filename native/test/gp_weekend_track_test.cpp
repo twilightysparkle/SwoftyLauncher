@@ -118,6 +118,10 @@ int main()
            "an unrepairable session settings read says so");
     expect(std::string(wt::reader(wt::Site::session_settings)) == "the session settings", "the session site is named");
 
+    std::string stop = wt::abort_line(3);
+    expect(has(stop, "keeps the weekend's tyre preset") && has(stop, "(stop 3)"), "the abort line counts its stops");
+    expect(wt::ABORT_EXIT_BEFORE == 29, "the exit sits the pattern's anchor in front of the abort call");
+
     expect(wt::switch_off("0") && wt::switch_off("off") && !wt::switch_off("1") && !wt::switch_off(""),
            "the switch turns off on 0/off only");
 

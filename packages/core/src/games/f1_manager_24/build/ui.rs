@@ -55,6 +55,8 @@ pub struct Tree {
     pub files: BTreeMap<String, UiFile>,
     pub conflicts: Vec<Conflict>,
     pub warnings: Vec<String>,
+    /// The core's loader, which goes over the game's `RequireConfig.js` in a pak of its own ([`super::hook::LOADER`]).
+    pub loader: Option<PathBuf>,
 }
 
 /// Every file under `dir`, as `/`-separated paths below it, skipping hidden files and folders.
@@ -93,7 +95,8 @@ fn ships(rel: &str) -> bool {
 }
 
 impl Tree {
-    /// The core's files from `core_dir`, under `swofty/`, and its loader over the game's `RequireConfig.js`.
+    /// The core's files from `core_dir`, under `swofty/`, and its loader, which goes over the game's
+    /// `RequireConfig.js`.
     pub fn core(&mut self, core_dir: &Path) {
         for (rel, src) in files_under(core_dir).into_iter().filter(|(r, _)| ships(r)) {
             self.files.insert(
@@ -106,15 +109,7 @@ impl Tree {
         }
         let hook = crate::games::core_dir::under(core_dir, super::hook::SOURCE);
         match hook.is_file() {
-            true => {
-                self.files.insert(
-                    super::hook::TARGET.to_owned(),
-                    UiFile {
-                        owner: Owner::Core,
-                        src: Src::Path(hook),
-                    },
-                );
-            }
+            true => self.loader = Some(hook),
             false => self.warnings.push(format!(
                 "the core has no {}, so the game won't load it",
                 super::hook::SOURCE
@@ -129,7 +124,7 @@ impl Tree {
         for addon in on.iter().filter(|a| a.carries(Kind::Ui)) {
             let own = format!("{CORE}/addons/{}/", addon.id);
             for (rel, src) in files_under(&addon.dir.join("ui")) {
-                if rel == super::hook::TARGET && self.files.contains_key(&rel) {
+                if rel == super::hook::TARGET && self.loader.is_some() {
                     self.warnings.push(format!(
                         "{}: ui/{rel} is left out: the core loads through that file",
                         addon.id

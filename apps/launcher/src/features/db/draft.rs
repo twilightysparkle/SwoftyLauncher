@@ -8,6 +8,7 @@ use swofty_core::dbedit::package::{self, PackageInfo};
 use swofty_i18n::{tr, trf};
 
 use super::import::report_text;
+use super::state::Step;
 use super::{Db, Load, Nav, Slots, Then, guarded, lock, short, text};
 use crate::shell::host::Host;
 use crate::shell::{Page, Shell};
@@ -337,20 +338,40 @@ impl Shell {
     /// Opens the DB Editor addon `id` as the draft. Unsaved changes in the
     /// draft ask Save / Discard / Cancel first.
     pub(crate) fn db_edit_addon(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.db.draft_read {
+            self.db_read_draft();
+        }
         self.open_page(Page::Database, cx);
         if self.db.book.draft.addon.as_deref() == Some(id) {
             self.db_retry(cx);
         } else if self.db.book.draft.is_dirty() {
             self.db.pending_open = Some(id.to_owned());
         } else {
+            self.db.want.set(id);
             self.db_then(Then::Open(id.to_owned()), cx);
         }
         cx.notify();
     }
 
+    pub(crate) fn db_follow_want(&mut self, cx: &mut Context<Self>) {
+        let book = &self.db.book;
+        let step = self.db.want.step(
+            book.draft.addon.as_deref(),
+            book.draft.is_dirty(),
+            self.db.catalog().is_some(),
+            self.db.autosave.idle(),
+        );
+        if let Step::Open(id) = step {
+            self.db_then(Then::Open(id), cx);
+        }
+    }
+
     pub(crate) fn db_then(&mut self, then: Then, cx: &mut Context<Self>) {
         let store = self.store.clone();
         let mut toast = None;
+        if !matches!(then, Then::Open(_)) {
+            self.db.want.cancel();
+        }
         match then {
             Then::Open(id) => {
                 let draft = &mut self.db.book.draft;

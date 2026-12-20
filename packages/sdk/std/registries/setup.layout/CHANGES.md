@@ -1,3 +1,4 @@
 1.0: first version (launcher 1.10.30), experimental: the car setup screen of one scope, with its own tab slots, rows, names, units, ranges and, for the four brake sliders, step counts.
 1.0 (launcher 1.10.31, still experimental): rows gain format, decimals, group, labels and range_text (their own value and range text); steps is accepted on any slider.
 1.1 (launcher 1.10.87, still experimental): adds the optional mode (replace, the default, or append: every tab keeps the game's rows and a section adds its rows after them); a section's title is optional, and in append mode one without a title keeps the game's.
+1.2 (launcher 1.12.59, still experimental): a row's steps go up to 160 (were 100), so the fuel load row can run 5 to 165 kg in 1 kg steps. An add-on that uses more than 100 steps declares 1.2.

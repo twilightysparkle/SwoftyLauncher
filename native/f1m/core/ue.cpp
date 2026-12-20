@@ -1,5 +1,8 @@
 #include "ue.hpp"
 
+#include <algorithm>
+#include <map>
+
 namespace f1m {
 
 std::string Reflection::name(uint32_t index, uint32_t number) const
@@ -305,6 +308,180 @@ std::optional<std::vector<MapEntry>> Reflection::map_entries(uintptr_t at, const
         out.push_back(e);
     }
     return out;
+}
+
+struct Reflection::Slot {
+    enum class Kind : uint8_t { skip, bad, soft, path, structure, array, map } kind = Kind::skip;
+    uint32_t offset = 0, size = 0, stride = 0, value = 0;
+    uintptr_t structure = 0;
+    const Slot *elem = nullptr;
+};
+
+struct Reflection::Walk {
+    std::map<uintptr_t, Slot> fields;
+    std::map<uintptr_t, std::vector<const Slot *>> structs;
+    size_t values = 0;
+    std::vector<SoftRef> *out = nullptr;
+};
+
+uint32_t Reflection::alignment(uintptr_t structure) const
+{
+    int32_t a = 0;
+    return structure && p_.get(structure + ue::STRUCT_MIN_ALIGNMENT, &a) && a > 0 && a <= 64 && (a & (a - 1)) == 0
+               ? static_cast<uint32_t>(a)
+               : 0;
+}
+
+const Reflection::Slot *Reflection::describe(Walk &w, uintptr_t field, int depth) const
+{
+    using Kind = Slot::Kind;
+    if (auto it = w.fields.find(field); it != w.fields.end())
+        return &it->second;
+    Slot s;
+    std::string type = field_type(field);
+    if (depth > ue::WALK_DEPTH || type.empty() || !p_.get(field + ue::PROP_OFFSET, &s.offset) ||
+        !p_.get(field + ue::PROP_ELEMENT_SIZE, &s.size)) {
+        s.kind = Kind::bad;
+    } else if (type == "SoftObjectProperty" || type == "SoftClassProperty") {
+        s.kind = s.size == ue::SOFT_PTR_SIZE ? Kind::soft : Kind::bad;
+    } else if (type == "StructProperty") {
+        uintptr_t st = 0;
+        const std::vector<const Slot *> *inner = nullptr;
+        if (!p_.get(field + ue::PROP_INNER, &st) || !st) {
+            s.kind = Kind::bad;
+        } else if (object_name(st) == "SoftObjectPath") {
+            s.kind = s.size == ue::SOFT_PATH_SIZE ? Kind::path : Kind::bad;
+        } else if (!(inner = struct_slots(w, st, depth + 1))) {
+            s.kind = Kind::bad;
+        } else if (!inner->empty()) {
+            s.kind = Kind::structure;
+            s.structure = st;
+        }
+    } else if (type == "ArrayProperty") {
+        uintptr_t inner = 0;
+        const Slot *e = p_.get(field + ue::PROP_INNER, &inner) && inner ? describe(w, inner, depth + 1) : nullptr;
+        if (!e || e->kind == Kind::bad || (e->kind != Kind::skip && !e->size)) {
+            s.kind = Kind::bad;
+        } else if (e->kind != Kind::skip) {
+            s.kind = Kind::array;
+            s.elem = e;
+            s.stride = e->size;
+        }
+    } else if (type == "MapProperty") {
+        uintptr_t key = 0, value = 0;
+        const Slot *v = s.size == ue::MAP_SIZE && p_.get(field + ue::PROP_INNER, &key) && key &&
+                                p_.get(field + ue::PROP_MAP_VALUE, &value) && value
+                            ? describe(w, value, depth + 1)
+                            : nullptr;
+        if (!v || v->kind == Kind::bad) {
+            s.kind = Kind::bad;
+        } else if (v->kind != Kind::skip) {
+            auto up = [](uint32_t n, uint32_t a) { return (n + a - 1) / a * a; };
+            uint32_t key_size = 0, key_offset = 1, va = v->kind == Kind::structure ? alignment(v->structure) : 8, ka = 1;
+            uintptr_t key_struct = 0;
+            if (field_type(key) == "StructProperty")
+                ka = p_.get(key + ue::PROP_INNER, &key_struct) ? alignment(key_struct) : 0;
+            if (!va || !ka || !p_.get(key + ue::PROP_ELEMENT_SIZE, &key_size) || !p_.get(key + ue::PROP_OFFSET, &key_offset) ||
+                key_offset != 0 || !key_size || v->offset != up(key_size, va)) {
+                s.kind = Kind::bad;
+            } else {
+                uint32_t a = std::max(va, ka);
+                s.kind = Kind::map;
+                s.elem = v;
+                s.value = v->offset;
+                s.stride = up(up(v->offset + v->size, a) + 8, std::max(a, 4u));
+            }
+        }
+    }
+    return &w.fields.emplace(field, s).first->second;
+}
+
+const std::vector<const Reflection::Slot *> *Reflection::struct_slots(Walk &w, uintptr_t structure, int depth) const
+{
+    if (auto it = w.structs.find(structure); it != w.structs.end())
+        return &it->second;
+    if (depth > ue::WALK_DEPTH)
+        return nullptr;
+    w.structs.emplace(structure, std::vector<const Slot *>{});
+    std::vector<const Slot *> slots;
+    bool ok = true;
+    uintptr_t s = structure;
+    for (int chain = 0; ok && s && chain < ue::MAX_CHAIN; chain++, s = super_of(s)) {
+        uintptr_t field = 0;
+        ok = p_.get(s + ue::STRUCT_CHILD_PROPS, &field);
+        for (int n = 0; ok && field && n < ue::MAX_PROPS; n++) {
+            const Slot *slot = describe(w, field, depth);
+            ok = slot->kind != Slot::Kind::bad && p_.get(field + ue::FIELD_NEXT, &field);
+            if (ok && slot->kind != Slot::Kind::skip)
+                slots.push_back(slot);
+        }
+    }
+    if (!ok) {
+        w.structs.erase(structure);
+        return nullptr;
+    }
+    auto &out = w.structs[structure];
+    out = std::move(slots);
+    return &out;
+}
+
+bool Reflection::walk(Walk &w, const Slot &s, uintptr_t at, int depth) const
+{
+    using Kind = Slot::Kind;
+    if (++w.values > ue::WALK_VALUES || depth > ue::WALK_DEPTH)
+        return false;
+    switch (s.kind) {
+    case Kind::soft:
+    case Kind::path:
+        if (w.out->size() >= ue::WALK_REFS)
+            return false;
+        w.out->push_back(SoftRef{at, at + (s.kind == Kind::soft ? ue::SOFT_PTR_NAMES : 0)});
+        return true;
+    case Kind::structure: {
+        auto it = w.structs.find(s.structure);
+        if (it == w.structs.end())
+            return false;
+        for (const Slot *x : it->second)
+            if (!walk(w, *x, at + x->offset, depth + 1))
+                return false;
+        return true;
+    }
+    case Kind::array: {
+        uintptr_t data = 0;
+        int32_t num = 0, max = 0;
+        if (!p_.get(at + ue::TARRAY_DATA, &data) || !p_.get(at + ue::TARRAY_NUM, &num) || !p_.get(at + ue::TARRAY_MAX, &max) ||
+            num < 0 || num > max || num > ue::WALK_ARRAY_MAX || (num && !data))
+            return false;
+        for (int32_t i = 0; i < num; i++)
+            if (!walk(w, *s.elem, data + static_cast<uintptr_t>(i) * s.stride, depth + 1))
+                return false;
+        return true;
+    }
+    case Kind::map: {
+        auto entries = map_entries(at, SoftMap{{}, 0, s.stride, s.value});
+        if (!entries)
+            return false;
+        for (const auto &e : *entries)
+            if (!walk(w, *s.elem, e.value, depth + 1))
+                return false;
+        return true;
+    }
+    default:
+        return true;
+    }
+}
+
+bool Reflection::soft_refs(uintptr_t structure, uintptr_t at, std::vector<SoftRef> *out) const
+{
+    Walk w;
+    w.out = out;
+    const auto *slots = struct_slots(w, structure, 0);
+    if (!slots)
+        return false;
+    for (const Slot *s : *slots)
+        if (!walk(w, *s, at + s->offset, 1))
+            return false;
+    return true;
 }
 
 std::vector<uintptr_t> Reflection::find_classes(std::string_view name) const
