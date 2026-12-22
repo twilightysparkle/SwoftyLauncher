@@ -24064,6 +24064,16 @@ pub mod bindings {
         kind: "data",
         status: Status::Stable,
     };
+    pub const g_Render_CommandContextTlsIndex: Binding = Binding {
+        id: "g_Render_CommandContextTlsIndex",
+        kind: "data",
+        status: Status::Experimental,
+    };
+    pub const g_Render_GfxDevice: Binding = Binding {
+        id: "g_Render_GfxDevice",
+        kind: "data",
+        status: Status::Experimental,
+    };
     pub const g_Sess_InfringementTypeNames: Binding = Binding {
         id: "g_Sess_InfringementTypeNames",
         kind: "data",

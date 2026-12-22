@@ -63,7 +63,7 @@ In the Library, an addon whose content levels use has a **Level content** badge,
 **Play in game** is on every card and on the level's page.
 
 - When Overcooked 2 is running with Swofty Core, the launcher sends the level to the game, and the game starts it from the main menu.
-- When the game isn't running, the launcher starts it with Swofty Core and the level, and the game goes straight into it. This works like **Play**: the play bar shows the game running, and **Stop** closes it.
+- When the game isn't running, the launcher starts it with Swofty Core and the level, and the game goes straight into it. This works like **Play**: the top bar shows the game running, and **Stop** closes it.
 
 A level from the server downloads first, to `levels/downloaded/<id>/`, then plays. A level you already downloaded plays without the server, unless the server has a newer version. **Get level**, on the page of a level you haven't downloaded, downloads it without playing it; it doesn't install the level's addons.
 

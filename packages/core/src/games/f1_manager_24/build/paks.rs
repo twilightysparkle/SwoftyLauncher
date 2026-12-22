@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use swofty_formats::unreal::iostore::{self, ChunkKind, Container, ContainerWriter};
 use swofty_formats::unreal::pak::PakWriter;
@@ -98,7 +99,7 @@ pub fn without(
     drop: &[String],
     new_id: bool,
 ) -> Result<Option<[PathBuf; 3]>> {
-    let container = Container::open(utoc, Some(&stock::key()))?;
+    let container = Arc::new(Container::open(utoc, Some(&stock::key()))?);
     let dropped: Vec<u64> = drop
         .iter()
         .filter_map(|p| iostore::package_name(p))
@@ -111,21 +112,20 @@ pub fn without(
     }
     let mut writer = ContainerWriter::new(base);
     for file in container.files().iter().filter(|f| !holds(&f.path)) {
-        let data = container.read_chunk(&file.chunk)?;
+        let (source, chunk) = (Arc::clone(&container), file.chunk);
+        let data = move || source.read_chunk(&chunk);
         match file.chunk.kind() {
             Some(ChunkKind::ExportBundleData) => {
                 let store = container.store_entry(file.chunk.id())?.ok_or_else(|| {
                     crate::Error::Other(format!("{} has no store entry in {}", file.path, utoc.display()))
                 })?;
-                writer.add_package(&file.path, data, store)?;
+                writer.add_package_later(&file.path, data, store)?;
             }
-            _ => writer.add_file(&file.path, data)?,
+            _ => writer.add_file_later(&file.path, data)?,
         }
     }
-    let (toc, cas) = writer.to_bytes()?;
     let paths = ["utoc", "ucas", "pak"].map(|ext| dir.join(format!("{base}.{ext}")));
-    std::fs::write(&paths[0], toc).map_err(io_err(&paths[0]))?;
-    std::fs::write(&paths[1], cas).map_err(io_err(&paths[1]))?;
+    writer.write_files(&paths[0], &paths[1])?;
     let pak = utoc.with_extension("pak");
     let bytes = match std::fs::read(&pak) {
         Ok(bytes) => bytes,

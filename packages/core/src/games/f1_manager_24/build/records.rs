@@ -45,6 +45,9 @@ const BUILT_IN: &[(&str, &str)] = &[
 /// The Swofty Std native capability the `car.look` records need.
 pub const CAREER_LOOKS: &str = "career.looks";
 
+/// The Swofty Std native capability the `race.rules` records need.
+pub const RACE_RULES: &str = "race.rules";
+
 /// Registries the runtime never reads, so `swofty/registry.json` leaves them out.
 pub const BUILD_ONLY: &[&str] = &["db", "movie", "career", "car.data", "car.wheels"];
 
@@ -586,6 +589,18 @@ pub fn resolve(on: &[OnAddon], schemas: &Schemas, picks: &Picks) -> Resolved {
         if ships && !addon.native.iter().any(|n| n == CAREER_LOOKS) {
             notes.warnings.push(format!(
                 "{}: it has car.look records and doesn't list native: [\"{CAREER_LOOKS}\"], so the looks won't apply",
+                addon.id
+            ));
+        }
+    }
+
+    for addon in on {
+        let ships = kept
+            .iter()
+            .any(|r| r.registry == "race.rules" && r.addon == addon.id);
+        if ships && !addon.native.iter().any(|n| n == RACE_RULES) {
+            notes.warnings.push(format!(
+                "{}: it has race.rules records and doesn't list native: [\"{RACE_RULES}\"], so the rules won't apply",
                 addon.id
             ));
         }

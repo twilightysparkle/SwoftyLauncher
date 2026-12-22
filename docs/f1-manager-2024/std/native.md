@@ -28,11 +28,14 @@ An addon lists the capabilities it uses in `swofty.json`:
 | `string.guard` | Keeps the game from closing when its string variant constructor is handed a dangling string (a negative length, seen at the end of a race weekend): an empty string is built instead. Steam 1.11.0 only. Armed by Play on every modded copy |
 | `sql.guard` | Keeps the game from closing on a day or season advance when its save-table clear has no statement to run (a null read at `+146b2c0`); the clear is skipped. Steam 1.11.0 only. Armed by Play on every modded copy |
 | [`career.looks`](/f1-manager-2024/registries/car-look) | Sets a car look on the game's objects |
+| [`race.rules`](/f1-manager-2024/registries/race-rules) | Switches DRS and ERS off for every car while a career of a season runs, and puts them back after |
 | `career.guard` | Keeps the game from crashing when an email asks for a team the career database has no row for (`GetTeamData`): the Blueprint reads an empty team. Armed by Play on every modded copy |
 
 A name this launcher doesn't know is left out: `yourname.tracks asks for the native capability "race.read", which this launcher doesn't know; it is left out`.
 
 <!-- TODO(docs): STD-native.md (std 1.1, accepted 2026-12-12) has seven more capabilities in the core's list (packages/core/src/games/f1_manager_24/native.rs CAPABILITIES): game, career.live, career.humans, career.flow, race.read, race.control, race.puppet, and std.native in the JS std. None has run in the game yet and std.native isn't in feat: one section each once proven. -->
+
+`race.control` `no_pause_layers` takes a list of the modal screens that stop pausing the race while set, by name or by the game's pause layer id: `pit_options` (8), `strategy` (7 and 19), `notifications` (3) and `car_modals` (17 and 18). A number from 0 to 255 is taken as it is; any other name is refused with its name in the reason.
 
 ## At Play
 
@@ -67,6 +70,7 @@ native: Heroic's settings for F1 Manager 2024 already have WINEDLLOVERRIDES with
 ```
 - **Another mod's `version.dll`.** The launcher never replaces it: `warning: native capabilities are off: … in the game's exe folder belongs to another mod, and the launcher never replaces another mod's files`.
 - **The community multiplayer mod.** While it is installed, every capability is unavailable.
+- **UE4SS mods.** UE4SS's Lua mods can change the same cars `career.looks` sets up. When a dll loads UE4SS (`dwmapi.dll` or `xinput1_3.dll` beside the exe) with mods of your own on, and an addon on makes its season's wheels (a `car.wheels` record, the SWOFTY seasons 2008 to 2021), the F1 Manager 2024 page and Play warn, naming the mods known to change tyres first: `UE4SS mods are on (2021tyres, 2021Q2). Mods that change cars or tyres can hide the wheels of the SWOFTY season cars. If the cars have no wheels, turn those mods off: set them to 0 in …\ue4ss\Mods\mods.txt`. UE4SS's own mods, such as BPModLoaderMod and ConsoleEnablerMod, don't count. Nothing is moved.
 
 Swofty Std native writes `native.log` in the launcher's session folder for a start from Play, and in `Saved/Swofty/` otherwise. [Send Logs](/f1-manager-2024/guide/playing#send-logs) takes them.
 
@@ -80,11 +84,11 @@ Three switches keep a start safe when the game crashes with the native files on.
 
 | Build | Available |
 |---|---|
-| Steam 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback`, `career.advance_lock`, `string.guard` |
+| Steam 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `race.rules`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback`, `career.advance_lock`, `string.guard` |
 | Epic 1.10.0 | `game`, `career.looks`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard` |
-| Epic 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback`, `career.advance_lock` |
+| Epic 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `race.rules`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback`, `career.advance_lock` |
 
-Steam 1.11.0 and Epic 1.11.0 have every capability, so a Multiplayer Career plays on either. `track.slots` is on both Epic builds, so a track with an id of its own works on the Epic copy as on Steam (see [`track.slots`](#track-slots)). Epic 1.10.0 has no live capabilities: update the game to 1.11.0.
+Steam 1.11.0 and Epic 1.11.0 have every capability a room needs, so a Multiplayer Career plays on either. `race.puppet` is not complete on any build: `puppet.apply` and `incidents` don't work yet and answer `unavailable`, so a guest can't watch the host's race. `track.slots` is on both Epic builds, so a track with an id of its own works on the Epic copy as on Steam (see [`track.slots`](#track-slots)). Epic 1.10.0 has no live capabilities: update the game to 1.11.0.
 
 <!-- TODO(docs): from the core's games/f1_manager_24/native.rs (arm, arm_of, with_override, is_native; 35270b5b4), play.rs (needs_override, setup, heroic_override, the foreign version.dll line), games/heroic.rs (with_override, set_override; Heroic's src/backend/game_config.ts for the settings file and its in-memory copy), the launcher's addons/row.rs (Native game access, 00c6b27b9) and send_logs/f1_manager_24.rs (c19efb534). The Linux prompt reuses F1 25's text ("so Steam's overlay and invites work"). Packaging from mp's f1m/native-release (9969a4af7, 0def3c49f, check_dist.py in 18088c7ad): CI builds native/f1m, checks both DLLs and their exports, and packs them in native/f1_manager_24/ of the Linux and Windows archives; the self-updater copies every file of the release. Lookup order from native.rs find_dist_for: SWOFTY_F1M_NATIVE_DIR, BUNDLED, CHECKOUT. -->
 
@@ -97,6 +101,8 @@ The core only touches a game it knows by the SHA-256 of its exe. A copy of Steam
 The game builds a circuit page for every track on the calendar when a career loads, and reads the track's data entry without checking that it exists. A calendar track the game has no entry for (a track mod switched off while the save still races it, or an edited calendar) therefore closed the game right after the Frontier screen. `track.guard` catches that one failed read and lets the game carry on with a blank entry, so the career loads and the circuit page shows default tyre compounds. It patches nothing in the game and needs no running game, so Play arms it by itself for every copy it places files into. On an exe Swofty Std native doesn't know, the guard is not placed and Play warns.
 
 The same handler also answers a read, by any instruction of the game's own code, of a field of a missing entry that took the form null plus a small offset, through a base register or a base and an index register (a track's session times, cinematics or copy of its data, which read the miss as address 8 and then a field of it). The register it read through is pointed at an empty entry of that instruction's own and the read runs again. Each instruction has its own because the game writes through some of them: the pit stop results loaded at a race's end add a team's results to the array of an entry it did not find, and with one shared entry the next reader (the part design ratings, which sum each design stat's building and staff effects maps) walked those writes as a map and read past the entry, ending the game at `+1f0b4ae` reading `0x1004` or `0x1014`. At most 64 different instructions are answered per run, and each is logged once as `track.guard: the game read a missing entry's field at +<offset>`. Despite the name, the entry is not always a track's: any row or map entry the game did not find is answered the same way.
+
+Some answers feed a loop instead of ending one: a map lookup that walks a chain of elements and reads each through a small address (a cleared or freed map, element array at `0x66`) faults again with the very registers it just had, whatever entry stands in. After 256 faults in a row at one instruction with the same registers inside half a second, the guard stops answering it and leaves the fault to the game, which ends at that instruction with the real access violation, so the crash report and `crash-context.log` name the site. An earlier build then switched to an all-ones entry, which let the game run on with a made-up map entry and end seconds later in the garbage collector (`RemoveFromOuterMap NumRemoved = 0` on a Niagara curve). The last line in `native.log` is `track.guard: fatal at +<offset>: the game faulted here 256 times in a row with the same registers, reading 0x<address> (code <bytes>); no stand-in entry ends it, so the fault is left to the game and it ends here`, followed for a `cmp [base], reg` chain walk by `; the walk compares a map element against key <reg>=0x<value>`.
 
 ## heap.guard
 

@@ -25,6 +25,7 @@ constexpr int64_t TICK_FRESH_MS = 2000;
 constexpr uintptr_t VIEW_EVENT_MANAGER = 0x38;
 // How often the engine tick reads game.state for its events.
 constexpr int64_t STATE_POLL_MS = 500;
+constexpr int64_t PRUNE_RETRY_MS = 1000;
 // How long a save or a load may take before its call answers failed.
 // race.pose at most 30 times a second.
 constexpr int64_t POSE_INTERVAL_MS = 33;
@@ -343,9 +344,13 @@ void Live::on_engine_tick(float delta)
         release_gate_now("the hold ran past its limit (watchdog)", false);
     if (state_on_)
         poll_state();
+    if (prune_pending_)
+        prune_ai_list();
     poll_slot();
     if (looks_ && (looks_->pending() || looks_->following()) && !advancing(event_manager()))
         looks_->tick(now_ms());
+    if (rules_)
+        rules_->tick(now_ms());
     bool on;
     {
         std::lock_guard<std::mutex> lock(m_);
@@ -635,15 +640,29 @@ void Live::on_track_learn(uintptr_t rva)
          " (a row or map entry it did not find); an empty entry of this instruction's own stood in");
 }
 
-void Live::on_track_loop(uintptr_t rva, bool gave_up)
+void Live::on_track_loop(uintptr_t rva, const uint8_t *code, const SwoftyF1mGuardRegs &regs, uint64_t fault)
 {
     if (!log_)
         return;
-    char at[32];
-    std::snprintf(at, sizeof at, "%llx", static_cast<unsigned long long>(rva));
-    log_("track.guard: the game faulted at +" + std::string(at) + " hundreds of times in a row with the same registers, " +
-         (gave_up ? "an all-ones entry did not end it either; the fault is left to the game"
-                  : "an empty entry did not end it; an all-ones entry (no next index, no key) stands in"));
+    auto hex = [](unsigned long long v) {
+        char b[24];
+        std::snprintf(b, sizeof b, "%llx", v);
+        return std::string(b);
+    };
+    std::string bytes;
+    for (size_t i = 0; i < 8; i++) {
+        char b[4];
+        std::snprintf(b, sizeof b, "%02x", code[i]);
+        bytes += (i ? " " : "") + std::string(b);
+    }
+    std::string text = "track.guard: fatal at +" + hex(rva) + ": the game faulted here " + std::to_string(SWOFTY_F1M_LOOP_LIMIT) +
+                       " times in a row with the same registers, reading 0x" + hex(fault) + " (code " + bytes +
+                       "); no stand-in entry ends it, so the fault is left to the game and it ends here";
+    int key = swofty_f1m_learn_key(code, 8);
+    if (key >= 0 && key < 16)
+        text += "; the walk compares a map element against key " + std::string(crash::REGISTER_NAMES[key]) + "=0x" +
+                hex(regs.reg[key]);
+    log_(text);
 }
 
 void Live::on_track_entry_miss(uint8_t track)
@@ -718,6 +737,38 @@ uint8_t Live::on_ai_setup_track(uint8_t id)
                   : "track.ai_base: track " + std::to_string(id) +
                         " has no base in arm.json; the AI strategist reads past its tables");
     return base;
+}
+
+void Live::prune_ai_list()
+{
+    int64_t now = now_ms();
+    if (now - last_prune_ms_ < PRUNE_RETRY_MS || !p_)
+        return;
+    std::set<int64_t> humans;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (!state_.career_loaded)
+            return;
+        humans = humans_;
+    }
+    last_prune_ms_ = now;
+    uintptr_t manager = Reflection(*p_, row("ue.guobjectarray"), row("ue.name_pool")).find_by_class("AITeamsManager");
+    if (!manager || humans::actions(*p_, manager).empty())
+        return;
+    humans::Pruned r = humans::prune_teams(*p_, manager, humans);
+    if (!r.read) {
+        if (log_)
+            log_("career.humans: the AI team list does not read as team ids; the human teams stay on it");
+        return;
+    }
+    prune_pending_ = false;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        humans_applied_.insert(r.removed.begin(), r.removed.end());
+    }
+    if (log_ && !r.removed.empty())
+        log_("career.humans: took " + std::to_string(r.removed.size()) +
+             " human team(s) off the AI team list built before they were known");
 }
 
 bool Live::on_ai_team_filter(int64_t team)
@@ -1138,7 +1189,8 @@ Status Live::set_human_teams(std::string_view json, std::string *result)
         loaded = list_built_;
         list_built_ = false;
     }
-    *result = std::string("{\"applies\":\"") + (loaded ? "next_load" : "career_load") + "\"}";
+    prune_pending_ = true;
+    *result = std::string("{\"applies\":\"") + (loaded ? "now" : "career_load") + "\"}";
     return Status::good();
 }
 
@@ -1388,6 +1440,67 @@ Looks *Live::looks()
     return looks_.get();
 }
 
+RaceRules *Live::rules()
+{
+    if (!rules_ && p_ && resolved("ue.guobjectarray") && resolved("ue.name_pool")) {
+        rules_ = std::make_unique<RaceRules>(*p_, Reflection(*p_, row("ue.guobjectarray"), row("ue.name_pool")));
+        rules_->on_log([this](const std::string &line) {
+            if (log_)
+                log_(line);
+        });
+    }
+    return rules_.get();
+}
+
+Status Live::rules_set(std::string json, Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, json = std::move(json), done = std::move(done)] {
+        RaceRules *r = rules();
+        std::string result;
+        Status st = r ? r->set(json, &result) : Status::unavailable("ue.guobjectarray");
+        done(st, std::move(result));
+    });
+}
+
+Status Live::rules_restore(Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, done = std::move(done)] {
+        RaceRules *r = rules();
+        std::string result;
+        Status st = r ? r->restore(&result) : Status::good();
+        if (log_)
+            log_("race.rules restore: " + text(st) + (result.empty() ? "" : " " + result));
+        done(st, std::move(result));
+    });
+}
+
+Status Live::rules_probe(std::string json, Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, json = std::move(json), done = std::move(done)] {
+        RaceRules *r = rules();
+        std::string result;
+        Status st = r ? r->probe(json, &result) : Status::unavailable("ue.guobjectarray");
+        done(st, std::move(result));
+    });
+}
+
+Status Live::rules_status(Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, done = std::move(done)] {
+        RaceRules *r = rules();
+        done(r ? Status::good() : Status::unavailable("ue.guobjectarray"),
+             r ? r->status_json() : std::string("{\"drs_off\":false,\"ers_off\":false}"));
+    });
+}
+
 Status Live::looks_apply(std::string json, Done done)
 {
     if (!p_)
@@ -1569,19 +1682,19 @@ Status Live::career_import(std::string bytes, int mode, Done done)
         return Status::unavailable("hooks");
     if (mode == SWOFTY_F1M_IMPORT_RELOAD && !state_on_)
         return Status::unavailable("hooks");
+    if (!resolved("ue.fmemory_malloc") || !resolved("ue.fmemory_free"))
+        return Status::unavailable("ue.fmemory_malloc");
     if (career_busy_.exchange(true))
         return Status::busy("another career call is running");
     const bool reload = mode == SWOFTY_F1M_IMPORT_RELOAD;
     Status s = game_queue().post([this, reload, bytes = std::move(bytes), done = std::move(done)]() mutable {
-        CareerSites sites{row("career.export"), row("career.import_step1"), row("career.import_step2"),
-                          row("career.import_restore"), row("career.import_step3")};
-        std::string note;
+        CareerSites sites{row("career.export"),         row("career.import_step1"), row("career.import_step2"),
+                          row("career.import_restore"), row("career.import_step3"), row("ue.fmemory_malloc"),
+                          row("ue.fmemory_free")};
         uintptr_t handler = reload ? read_state(*p_, state_rows_, false).save_handler : save_handler();
         Status st = advancing(event_manager()) ? Status::busy("days are advancing")
-                                               : import_career(*p_, sites, handler, bytes.data(), bytes.size(), &note);
+                                               : import_career(*p_, sites, handler, bytes.data(), bytes.size());
         career_busy_ = false;
-        if (!note.empty() && log_)
-            log_("career.live import: " + note);
         if (!st.ok() || !reload) {
             done(st, {});
             return;

@@ -195,8 +195,8 @@ impl Shell {
         match game {
             GameId::F1_25 => self
                 .rooms
-                .room_state()
-                .and_then(|state| state.room.as_ref())
+                .shown_room()
+                .filter(|_| self.rooms.in_room())
                 .map(|r| r.code.clone()),
             GameId::F1Manager24 => self.manager.view.room.as_ref().map(|r| r.code.clone()),
             _ => None,
@@ -373,7 +373,7 @@ impl Shell {
             .into_any_element()
     }
 
-    fn invite_panel(
+    pub(super) fn invite_panel(
         &self,
         code: &str,
         in_room: &[&str],

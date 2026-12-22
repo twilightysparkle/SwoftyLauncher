@@ -10,6 +10,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_i18n::tr;
 
+use std::time::Duration;
+
 use crate::features::multiplayer::PlayWord;
 use crate::shell::{PlayState, Shell};
 use crate::ui::theme::Palette;
@@ -17,7 +19,33 @@ use swofty_core::install::Source;
 use swofty_core::session::LaunchMode;
 use swofty_core::updates::updater::Gate;
 
+pub(super) fn stage(state: &PlayState) -> &'static str {
+    match state {
+        PlayState::Detecting => "detecting",
+        PlayState::NotInstalled => "missing",
+        PlayState::Ready => "ready",
+        PlayState::Launching => "launching",
+        PlayState::Restoring => "restoring",
+        PlayState::Running => "running",
+        PlayState::Elsewhere(_) => "elsewhere",
+        PlayState::Checking => "checking",
+        PlayState::Preparing => "launching",
+        PlayState::Crashed(_) => "ready",
+        PlayState::Building => "building",
+    }
+}
+
+const NOTICE_SECONDS: u64 = 600;
+
 impl Shell {
+    fn play_needs_noticing(&self, cx: &mut Context<Self>) -> bool {
+        if cx.reduce_motion() || self.launching.played {
+            return false;
+        }
+        let config = self.store.config();
+        crate::features::design_trial::on_design(&config) && config.updates.design_seconds < NOTICE_SECONDS
+    }
+
     pub(super) fn play_caret(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let shell = cx.entity().downgrade();
         let vr = self.launch_mode().is_vr();
@@ -32,7 +60,7 @@ impl Shell {
             .h(px(52.))
             .w(px(34.))
             .rounded_l(px(0.))
-            .rounded_r(px(9.))
+            .rounded_r(px(10.))
             .primary()
             .child(Icon::new(IconName::ChevronDown).size(px(16.)))
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
@@ -215,10 +243,10 @@ impl Shell {
         let button = div()
             .id("play")
             .h(px(52.))
-            .w(px(170.))
+            .w(px(super::PLAY_WIDTH))
             .flex_shrink_0()
-            .when(ready, |d| d.rounded_l(px(9.)))
-            .when(!ready, |d| d.rounded(px(9.)))
+            .when(ready, |d| d.rounded_l(px(10.)))
+            .when(!ready, |d| d.rounded(px(10.)))
             .when(invited, |d| d.shadow(super::invited_ring(p)))
             .bg(bg)
             .text_color(fg)
@@ -226,7 +254,6 @@ impl Shell {
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .when(!ready, |d| d.border_1().border_color(p.border))
             .when(ready, |d| d.hover(move |s| s.bg(p.accent_hover)))
             .when(missing, |d| d.hover(move |s| s.bg(p.selected)))
             .when(enabled, |d| d.cursor_pointer())
@@ -238,7 +265,7 @@ impl Shell {
             })
             .child(
                 div()
-                    .text_size(px(15.))
+                    .text_size(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(label),
             )
@@ -257,10 +284,32 @@ impl Shell {
                     }
                 }))
             });
+        let pulse = ready && self.play_needs_noticing(cx);
         h_flex()
+            .relative()
             .flex_shrink_0()
             .child(button)
             .when(ready, |d| d.child(self.play_caret(cx)))
+            .when(pulse, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(-4.))
+                        .top(px(-4.))
+                        .right(px(-4.))
+                        .bottom(px(-4.))
+                        .rounded(px(14.))
+                        .border_2()
+                        .border_color(p.accent)
+                        .with_animation(
+                            "play-attention",
+                            Animation::new(Duration::from_millis(1800))
+                                .repeat()
+                                .with_easing(pulsating_between(0.1, 0.75)),
+                            |el, t| el.opacity(t),
+                        ),
+                )
+            })
             .into_any_element()
     }
 }

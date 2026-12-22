@@ -548,6 +548,46 @@ pub fn restore(store: &Store, inputs: &str) -> Result<Vec<String>> {
     Ok(lines)
 }
 
+pub fn sweep(game_dir: &Path) -> Vec<String> {
+    let saved = super::saved_dir(game_dir).map(|d| d.join(super::SAVED_PAKS));
+    sweep_in(game_dir, saved.as_deref())
+}
+
+pub fn sweep_in(game_dir: &Path, saved_paks: Option<&Path>) -> Vec<String> {
+    let mut lines = Vec::new();
+    for dir in std::iter::once(mods_dir(game_dir)).chain(saved_paks.map(Path::to_path_buf)) {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let base = name.strip_suffix(PART).unwrap_or(&name);
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_file())
+                && is_launchers_pak(base)
+                && std::fs::remove_file(&path).is_ok()
+            {
+                lines.push(format!("took {} out", path.display()));
+            }
+        }
+        if std::fs::remove_dir(&dir).is_ok() {
+            lines.push(format!("removed the empty {}", dir.display()));
+        }
+    }
+    let loader_name = native::win64_name(native::LOADER);
+    let loader = target(game_dir, &mods_dir(game_dir), &loader_name);
+    if is_launchers(&loader_name, &loader) && std::fs::remove_file(&loader).is_ok() {
+        lines.push(format!("took {} out", loader.display()));
+    }
+    let native_dir = native::native_dir(game_dir);
+    if native_dir.is_dir() && std::fs::remove_dir_all(&native_dir).is_ok() {
+        lines.push(format!("took {} out", native_dir.display()));
+    }
+    if let Some(parent) = native_dir.parent()
+        && std::fs::remove_dir(parent).is_ok()
+    {
+        lines.push(format!("removed the empty {}", parent.display()));
+    }
+    lines
+}
+
 /// Whether `name` is one of the game's own pak files: `global.*` or `pakchunk*-Windows.*`.
 pub(crate) fn stock_pak(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();

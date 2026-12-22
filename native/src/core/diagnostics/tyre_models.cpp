@@ -1,6 +1,7 @@
 #include "core/runtime/loader/core_sets.hpp"
 #include "core/runtime/loader/mixin_gate.hpp"
 #include "core/runtime/runtime.hpp"
+#include "core/runtime/tyre_component.hpp"
 
 #include <windows.h>
 
@@ -45,7 +46,6 @@ constexpr size_t COMP_PROVIDER = 0x270, COMP_CAREER = 0x278, COMP_CAR_LIST = 0x2
 constexpr size_t PROVIDER_SESSION_SLOT = 0xa8 / 8, SESSION_ID = 0x08;
 constexpr size_t CAREER_ENTRANTS = 0x2e0, ENTRANT_SIZE = 0x88, ENTRANT_MAX = 256;
 constexpr size_t ENTRANT_FLAGS = 0x4b, ENTRANT_TEAM = 0x5a, ENTRANT_VEHICLE = 0x82;
-constexpr size_t CARS_BEGIN = 0x28, CARS_END = 0x30, CAR_ENTITY = 0x10;
 constexpr size_t TC_PROBE = 0x9c68, TC_CLASS = 0x9bc0, TC_SLOTS = 0x9bd0, TC_COUNT = 0x9c48, TC_FITTED = 0x9c98;
 constexpr size_t TC_MODEL_COUNT = 0x98d0, TC_MODELS = 0x30, MODEL_ENTRY_STRIDE = 0xde0;
 constexpr size_t SLOT_STRIDE = 0x18, SLOT_ROW = 0x10, CLASS_VISUAL_MAP = 0x1d8;
@@ -159,33 +159,6 @@ int64_t now_ms()
 
 bool read_ptr(uintptr_t at, uintptr_t &out) { return mem::read(at, out) && out; }
 
-uintptr_t tyre_component_of(uintptr_t car_list, uint8_t v)
-{
-    uintptr_t begin = 0, end = 0, slot = 0, obj = 0;
-    if (!car_list || !mem::read(car_list + CARS_BEGIN, begin) || !mem::read(car_list + CARS_END, end) || !begin || end <= begin ||
-        (end - begin) / sizeof(uintptr_t) <= v || !read_ptr(begin + v * sizeof(uintptr_t), slot) ||
-        !read_ptr(slot + CAR_ENTITY, obj))
-        return 0;
-    auto type = reinterpret_cast<const uint8_t *>(swofty::api->resolve("k_Sess_TyreComponentType"));
-    auto base = reinterpret_cast<const uint8_t *>(swofty::api->resolve("k_Ne_TypeRoot"));
-    auto chain_end = reinterpret_cast<const uint8_t *>(swofty::api->resolve("k_Ne_TypeChainEnd"));
-    auto find = reinterpret_cast<void *(*)(void *, const void *)>(swofty::api->resolve("Ne_Entity_FindComponent"));
-    if (!type || !base || !chain_end || !find)
-        return 0;
-    bool is_component = type == base || type == chain_end;
-    for (const uint8_t *n = type + 8; !is_component && n && mem::readable(n + 0x10, 8);) {
-        if (!mem::read(n + 0x10, n))
-            break;
-        is_component = n == base + 8;
-        if (n == chain_end + 8)
-            break;
-    }
-    if (is_component)
-        obj = uintptr_t(find(reinterpret_cast<void *>(obj), type));
-    uint64_t probe = 0;
-    return obj && mem::read(obj + TC_PROBE, probe) ? obj : 0;
-}
-
 uint32_t fitted_entry(uintptr_t tc)
 {
     uint64_t count = 0;
@@ -271,7 +244,7 @@ tmod::Car check_car(uintptr_t car_list, uintptr_t row)
     mem::read(row + ENTRANT_FLAGS, flags);
     mem::read(row + ENTRANT_TEAM, car.team);
     car.human = flags & 0x10;
-    uintptr_t tc = tyre_component_of(car_list, car.vehicle);
+    uintptr_t tc = runtime::tyre_component::of(car_list, car.vehicle);
     uint64_t entries = 0;
     if (!tc || !mem::read(tc + TC_MODEL_COUNT, entries))
         return car;
@@ -321,7 +294,7 @@ void log_update_counts(const char *when, uintptr_t car_list)
     }
     swofty::log("[tyres] list fix (%s): bound %u, %u extra update(s) so far", when, learned.load(), list_extra_total.load());
     for (uint8_t v = 22; v < 26; v++) {
-        uintptr_t entry = 0, comp = tyre_component_of(car_list, v), parent = 0;
+        uintptr_t entry = 0, comp = runtime::tyre_component::of(car_list, v), parent = 0;
         bool in = begin && v < (end - begin) / sizeof(uintptr_t) && mem::read(begin + v * sizeof(uintptr_t), entry);
         if (entry)
             mem::read(entry + TC_CAR, parent);

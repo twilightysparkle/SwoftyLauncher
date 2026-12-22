@@ -1,21 +1,21 @@
 ---
 title: Playing with the launcher
-description: Pick F1 Manager 2024 in the bottom-left of the launcher, install and turn on addons in the Library, and press Play. Play puts the addons in the game's Saved/Paks folder, where they stay until Remove addon files takes them out. The game folder is never changed, except for Swofty Std native's files while an addon that needs them is on.
+description: Pick F1 Manager 2024 in the game switcher in the top bar, install and turn on addons in the Library, and press Play. Play puts the addons in the game's Saved/Paks folder, where they stay until Remove addon files takes them out. The game folder is never changed, except for Swofty Std native's files while an addon that needs them is on.
 ---
 
 # Playing with the launcher
 
 ## Picking the game
 
-The **Game** picker is in the bottom-left of the launcher. Select it and pick **F1 Manager 2024**. Each game shows **Found**, **Found · 2 copies** or **Not found**.
+The game switcher is in the top bar, at the left of **Play**. Select it and pick the **F1 Manager 2024** card. Each card says **Found on this computer** or **Not found**.
 
 With F1 Manager 2024 picked, the launcher has these tabs: **Home** with the news, **Library** with your F1 Manager 2024 addons, **DB Editor** for career saves (see [DB Editor](/f1-manager-2024/guide/db-editor)), **Discover** with the F1 Manager 2024 Addon Browser, and **Donate**.
 
-Next to **Play**, the play bar shows the copy of F1 Manager 2024 it plays: **STEAM** or **EPIC**, and its folder. With more than one copy, select it and pick **Play this copy** on another.
+The game panel, which the switcher opens, shows the copy of F1 Manager 2024 **Play** starts under **Copy to launch**: **STEAM** or **EPIC**, and its folder. With more than one copy, select it and pick **Play this copy** on another.
 
 ## Library
 
-**Library** is F1 25's Library, for F1 Manager 2024's addons: [profiles](/using/profiles) on the left, folders, search, sort and filter, ticking several addons for bulk actions, and each addon's panel beside the list or under its row in a narrow window. The addons load in the order of the list. **Swofty Core**, the core that loads them, is first, under **Built In**, as F1 25's SwoftyMod is: always on, with its version, and **Open folder** for its folder in its panel's ⋯ menu. **Remove addon files** is in Settings: see [Remove addon files](#remove-addon-files). When the next build can't be made, a callout above the list and the Swofty Core's panel say why, under `Play won't start the game until this is fixed`. Select **Swofty Core** and turn off **Swofty startup intro** to restore the [original title sequence](/f1-manager-2024/registries/movie#the-swofty-startup-intro). While the game runs, `Applies when the game closes` says the changes you make wait for it to close.
+**Library** is F1 25's Library, for F1 Manager 2024's addons: [profiles](/using/profiles) in the picker at the left of the **Library** bar, folders, search, the **Category**, **Type**, **Source** and **Sort** menus, filters, ticking several addons for bulk actions, and each addon's panel beside the list or under its row in a narrow window. The addons load in the order of the list. **Swofty Core**, the core that loads them, is first, under **Built In**, as F1 25's SwoftyMod is: always on, with its version, and **Open folder** for its folder in its panel's ⋯ menu. **Remove addon files** is in Settings: see [Remove addon files](#remove-addon-files). When the next build can't be made, a callout above the list and the Swofty Core's panel say why, under `Play won't start the game until this is fixed`. Select **Swofty Core** and turn off **Swofty startup intro** to restore the [original title sequence](/f1-manager-2024/registries/movie#the-swofty-startup-intro). While the game runs, `Applies when the game closes` says the changes you make wait for it to close.
 
 With no addon installed, the list says `No addons yet` and `Find addons for F1 Manager 2024 in Discover, drop an addon's zip or folder on the launcher, or choose one with Install addon. They come on and load with the Swofty Core when you press Play.`, with **Open Discover**.
 
@@ -27,6 +27,7 @@ With no addon installed, the list says `No addons yet` and `Find addons for F1 M
 - **Uninstall**, in an addon's menu: removes the addon's folder and takes it out of every profile. Its data folder, `addon-data/<id>/`, stays.
 
 ![The Library with Swofty Core under Built In and Hello Weekend selected: its Settings tab with Corner, Show the flag and Main menu button](/screenshots/f1-manager-2024/library-settings.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 <!-- TODO(docs): shot from the preview lane's shots sandbox on 8a0ac8e66 (proof/preview/docs/library-hello-weekend-settings.png), cropped below the top bar (its locked Multiplayer tab) and above the footer and the bottom bar. -->
 
@@ -73,7 +74,7 @@ Published for F1 Manager 2024:
 2. The files go in the game's own `Saved/Paks` folder, outside the game folder. The game loads paks from there over its own. Only files that changed are written.
 3. A copy Steam installed starts through Steam: `steam -applaunch 2591280`. On Linux, Steam runs it under Proton, and Play asks for `-dx12`: the game runs on D3D12 through vkd3d-proton. A Steam launch option of your own that picks how the game draws, such as `-dx11` or `-vulkan`, stays, and Play adds nothing. A copy the Epic Games Launcher installed (Windows) or Heroic installed (Linux, found through Legendary's `installed.json`) starts through that store: Play opens the store's launch link, `com.epicgames.launcher://apps/…?action=launch&silent=true` for Epic or `heroic://launch?appName=…&runner=legendary` for Heroic, with `-dx12` on Linux. With [Swofty Std native](/f1-manager-2024/std/native) on, Play first adds `version=n,b` to `WINEDLLOVERRIDES` in Heroic's settings for the game, as the Steam launch option does for a Steam copy; when Heroic is open for that change, quit it and press Play again. The store sometimes starts the game a second time when its first start ended before the sign-in reached it. The launcher follows the game across that restart, for up to 30 seconds, as one session. On Windows, a copy no store reports starts `F1Manager24.exe` itself.
 
-With a Steam copy, Play starts Steam when it's closed, unless **Start Steam automatically** is off. The play bar shows **Waiting for Steam to start F1 Manager 2024…** until the game is up (**Waiting for the Epic Games Launcher…** or **Waiting for Heroic…** on those copies). A first start can take minutes: Steam's install script, Proton setting up its prefix, the game's activation and its shader compiles. Play waits 300 seconds, and up to 900 while Steam is still starting the game:
+With a Steam copy, Play starts Steam when it's closed, unless **Start Steam automatically** is off. The game panel shows **Waiting for Steam to start F1 Manager 2024…** until the game is up (**Waiting for the Epic Games Launcher…** or **Waiting for Heroic…** on those copies). A first start can take minutes: Steam's install script, Proton setting up its prefix, the game's activation and its shader compiles. Play waits 300 seconds, and up to 900 while Steam is still starting the game:
 
 ```text
 Steam is still starting F1 Manager 2024 after 300 s; waiting for it up to 900 s
@@ -85,7 +86,7 @@ Then it gives up with `F1 Manager 2024 didn't start within 900 s; if it starts l
 play: F1 Manager 2024 started after Play gave up, pid 41234, session …/games/f1_manager_24/sessions/20261213-011500; following it
 ```
 
-While the game runs, the play bar shows **Running · 2 addons on · pid 41234**, or **Running · No addons on · pid 41234**. The process it follows is the game's own `F1Manager24/Binaries/Win64/F1Manager24.exe`, which the `F1Manager24.exe` in the game folder starts.
+While the game runs, the game panel shows **Running · 2 addons on · pid 41234**, or **Running · No addons on · pid 41234**. The process it follows is the game's own `F1Manager24/Binaries/Win64/F1Manager24.exe`, which the `F1Manager24.exe` in the game folder starts.
 
 While the game runs, the launcher also holds the addons' option values for it, so a change in the **SWOFTY** menu reaches every screen and is saved. The log's first line is `options bridge on 127.0.0.1:47990`. See [Changing an option](/f1-manager-2024/registries/option#changing-an-option).
 
@@ -286,10 +287,11 @@ f1_manager_24/
 ├── applying.json          when a Play or restore stopped halfway
 ├── sessions/<stamp>/      the launcher's newest sessions
 ├── logs/                  the game's two newest Unreal logs, when it wrote any
+├── ue4ss/                 UE4SS's mods.txt and UE4SS.log, when UE4SS is installed
 └── crash/<report>/        the newest crash report, with its minidump when it is under 2 MB
 ```
 
-`summary.txt` gets an **F1 Manager 2024** section: the copy Play uses, the newest session, the files the launcher keeps for the game, the addons on, and the newest crash report's time and error message.
+`summary.txt` gets an **F1 Manager 2024** section: the copy Play uses, the newest session, the files the launcher keeps for the game, the addons on, UE4SS and the mods it turns on when it is installed, and the newest crash report's time and error message.
 
 The game as sold writes no log. A crash leaves a report in `%LOCALAPPDATA%\F1Manager24\Saved\Crashes` on Windows and in `steamapps/compatdata/2591280/pfx/drive_c/users/steamuser/AppData/Local/F1Manager24/Saved/Crashes` in the Steam library on Linux.
 

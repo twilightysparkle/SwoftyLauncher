@@ -225,6 +225,9 @@ void era_session_trace(const char *state, int to);
 void era_session_unloaded(const char *state, int to);
 // Puts the career season's box rules back into the career's setup mode (boxes/picker/career_rules.cpp).
 void era_career_unloaded();
+// Before the game builds a career's standings (standings_drop.cpp hooks Career_Rebuild_ChampionshipStandings and
+// Career_Rebuild_SeasonStandings): the career season's rules, points included, go into the career's setup mode first.
+void era_career_standings_rebuild(const char *what, bool season_changed = false);
 // Career saves (career_saves.cpp): the career index and per-career addon data.
 void career_saves_start();
 // The loaded career becomes saves::current() before the first career.loaded handler runs (career.cpp's run_load); the
@@ -276,6 +279,7 @@ int career_apply_data_ratings(const std::string &data_group, int year);
 // Dropped scores (standings_drop.cpp): while the loaded career is filed under data_group, the drivers' championship counts
 // each driver's best N results; 0 counts every result.
 int standings_drop_set(const std::string &data_group, uint32_t best);
+void standings_rules_setup();
 // The addon that registered the career content of data_group (and its save container name), or empty.
 std::string career_content_owner(const std::string &data_group, std::string *save_name = nullptr);
 struct MyTeamContent {

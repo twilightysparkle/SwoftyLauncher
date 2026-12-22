@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -18,7 +19,23 @@ const NONE: u32 = u32::MAX;
 struct Chunk {
     id: ChunkId,
     path: Option<String>,
-    data: Vec<u8>,
+    data: Data,
+}
+
+type Load = Box<dyn Fn() -> Result<Vec<u8>> + Send + Sync>;
+
+enum Data {
+    Held(Vec<u8>),
+    Later(Load),
+}
+
+impl Data {
+    fn load(&self) -> Result<Cow<'_, [u8]>> {
+        Ok(match self {
+            Self::Held(data) => Cow::Borrowed(data),
+            Self::Later(load) => Cow::Owned(load()?),
+        })
+    }
 }
 
 /// Writes an uncompressed, unencrypted IoStore container: its `.utoc` (with a directory index and no perfect hash
@@ -50,13 +67,28 @@ impl ContainerWriter {
     /// Adds a cooked package (`.uasset` or `.umap` zen bytes) at `path`, such as
     /// `F1Manager24/Content/Database/Volta.uasset`, with its store entry. Returns the package id.
     pub fn add_package(&mut self, path: &str, data: Vec<u8>, store: StoreEntry) -> Result<u64> {
+        self.package(path, Data::Held(data), store)
+    }
+
+    /// [`ContainerWriter::add_package`] with bytes that `load` reads only as the container is written, so they
+    /// are held one chunk at a time.
+    pub fn add_package_later(
+        &mut self,
+        path: &str,
+        load: impl Fn() -> Result<Vec<u8>> + Send + Sync + 'static,
+        store: StoreEntry,
+    ) -> Result<u64> {
+        self.package(path, Data::Later(Box::new(load)), store)
+    }
+
+    fn package(&mut self, path: &str, data: Data, store: StoreEntry) -> Result<u64> {
         if ChunkKind::for_path(path) != Some(ChunkKind::ExportBundleData) {
             return Err(Error::Format(format!("{path} is not a .uasset or .umap package")));
         }
         let name = package_name(path)
             .ok_or_else(|| Error::Format(format!("{path} is not under a Content folder")))?;
         let id = package_id(&name);
-        self.add_chunk(ChunkId::new(id, 0, ChunkKind::ExportBundleData), Some(path), data);
+        self.chunk(ChunkId::new(id, 0, ChunkKind::ExportBundleData), Some(path), data);
         self.packages.retain(|(p, _)| *p != id);
         self.packages.push((id, store));
         Ok(id)
@@ -71,6 +103,19 @@ impl ContainerWriter {
 
     /// Adds a package's bulk data file (`.ubulk`, `.m.ubulk` or `.uptnl`) at `path`.
     pub fn add_file(&mut self, path: &str, data: Vec<u8>) -> Result<()> {
+        self.file(path, Data::Held(data))
+    }
+
+    /// [`ContainerWriter::add_file`] with bytes that `load` reads only as the container is written.
+    pub fn add_file_later(
+        &mut self,
+        path: &str,
+        load: impl Fn() -> Result<Vec<u8>> + Send + Sync + 'static,
+    ) -> Result<()> {
+        self.file(path, Data::Later(Box::new(load)))
+    }
+
+    fn file(&mut self, path: &str, data: Data) -> Result<()> {
         let kind = match ChunkKind::for_path(path) {
             Some(ChunkKind::ExportBundleData) | None => {
                 return Err(Error::Format(format!(
@@ -81,13 +126,17 @@ impl ContainerWriter {
         };
         let name = package_name(path)
             .ok_or_else(|| Error::Format(format!("{path} is not under a Content folder")))?;
-        self.add_chunk(ChunkId::new(package_id(&name), 0, kind), Some(path), data);
+        self.chunk(ChunkId::new(package_id(&name), 0, kind), Some(path), data);
         Ok(())
     }
 
     /// Adds a chunk, listed in the directory index at `path` when one is given. A chunk with the same id replaces
     /// the earlier one.
     pub fn add_chunk(&mut self, id: ChunkId, path: Option<&str>, data: Vec<u8>) {
+        self.chunk(id, path, Data::Held(data));
+    }
+
+    fn chunk(&mut self, id: ChunkId, path: Option<&str>, data: Data) {
         let path = path.map(|p| relative(p).replace('\\', "/"));
         self.chunks.retain(|c| c.id != id);
         self.chunks.push(Chunk { id, path, data });
@@ -100,10 +149,13 @@ impl ContainerWriter {
     pub fn write(&self, utoc: &mut impl Write, ucas: &mut impl Write) -> Result<()> {
         let header = self.header_chunk()?;
         let chunks: Vec<&Chunk> = self.chunks.iter().chain([&header]).collect();
-        utoc.write_all(&self.toc(&chunks)?)?;
+        let mut stored = Vec::with_capacity(chunks.len());
         for c in &chunks {
-            ucas.write_all(&c.data)?;
+            let data = c.data.load()?;
+            ucas.write_all(&data)?;
+            stored.push((data.len() as u64, chunk_hash(&data)));
         }
+        utoc.write_all(&self.toc(&chunks, &stored)?)?;
         Ok(())
     }
 
@@ -117,19 +169,26 @@ impl ContainerWriter {
     /// through, into `dir`. The pak carries the loose (non-package) files; it may be empty.
     pub fn write_set(&self, dir: &Path, pak: &PakWriter) -> Result<[PathBuf; 3]> {
         let paths = ["utoc", "ucas", "pak"].map(|ext| dir.join(format!("{}.{ext}", self.name)));
+        self.write_files(&paths[0], &paths[1])?;
+        std::fs::write(&paths[2], pak.to_bytes()?).map_err(io_at(&paths[2]))?;
+        Ok(paths)
+    }
+
+    /// [`ContainerWriter::write`] into the files `utoc` and `ucas`.
+    pub fn write_files(&self, utoc: &Path, ucas: &Path) -> Result<()> {
+        let paths = [utoc, ucas];
         let create = |p: &Path| File::create(p).map(BufWriter::new).map_err(io_at(p));
-        let (mut utoc, mut ucas) = (create(&paths[0])?, create(&paths[1])?);
+        let (mut utoc, mut ucas) = (create(paths[0])?, create(paths[1])?);
         self.write(&mut utoc, &mut ucas).map_err(|e| match e {
             Error::Io(source) => Error::IoAt {
-                path: paths[1].clone(),
+                path: paths[1].to_path_buf(),
                 source,
             },
             e => e,
         })?;
-        utoc.flush().map_err(io_at(&paths[0]))?;
-        ucas.flush().map_err(io_at(&paths[1]))?;
-        std::fs::write(&paths[2], pak.to_bytes()?).map_err(io_at(&paths[2]))?;
-        Ok(paths)
+        utoc.flush().map_err(io_at(paths[0]))?;
+        ucas.flush().map_err(io_at(paths[1]))?;
+        Ok(())
     }
 
     fn header_chunk(&self) -> Result<Chunk> {
@@ -141,24 +200,25 @@ impl ContainerWriter {
         Ok(Chunk {
             id: ChunkId::new(self.container_id(), 0, ChunkKind::ContainerHeader),
             path: None,
-            data: header.to_bytes()?,
+            data: Data::Held(header.to_bytes()?),
         })
     }
 
     /// The TOC for `chunks` stored back to back in the .ucas, each starting a new block of the virtual stream.
-    fn toc(&self, chunks: &[&Chunk]) -> Result<Vec<u8>> {
+    fn toc(&self, chunks: &[&Chunk], stored: &[(u64, [u8; 32])]) -> Result<Vec<u8>> {
         let bs = BLOCK_SIZE as u64;
         let mut cas_at = 0u64;
         let mut spans = Vec::with_capacity(chunks.len());
         let mut blocks = Vec::new();
         let mut virtual_at = 0u64;
-        for c in chunks {
-            spans.push((virtual_at, c.data.len() as u64));
-            for part in c.data.chunks(BLOCK_SIZE as usize) {
-                blocks.push((cas_at, part.len() as u32));
-                cas_at += part.len() as u64;
+        for &(len, _) in stored {
+            spans.push((virtual_at, len));
+            for at in (0..len).step_by(BLOCK_SIZE as usize) {
+                let part = (len - at).min(bs);
+                blocks.push((cas_at, part as u32));
+                cas_at += part;
             }
-            virtual_at += (c.data.len() as u64).div_ceil(bs) * bs;
+            virtual_at += len.div_ceil(bs) * bs;
         }
         if virtual_at >= 1 << 40 || cas_at >= 1 << 40 {
             return Err(Error::Format(
@@ -206,8 +266,8 @@ impl ContainerWriter {
             put_u8(&mut toc, 0);
         }
         toc.extend_from_slice(&directory);
-        for c in chunks {
-            toc.extend_from_slice(&chunk_hash(&c.data));
+        for (_, hash) in stored {
+            toc.extend_from_slice(hash);
             put_u8(&mut toc, 0);
         }
         Ok(toc)

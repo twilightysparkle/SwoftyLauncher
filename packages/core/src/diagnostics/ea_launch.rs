@@ -20,7 +20,8 @@ pub const EVENTS_KEPT: usize = 40;
 pub const EVENTS_READ: usize = 400;
 pub const LOG_FILES: usize = 4;
 pub const LOG_TAIL: u64 = 256 << 10;
-const EVENT_MARKERS: [&str; 7] = [
+const EVENT_MARKERS: [&str; 8] = [
+    "swofty-launcher.exe",
     "f1_25.exe",
     "f1manager24.exe",
     "overcooked2.exe",
@@ -264,18 +265,71 @@ pub fn is_relevant(event: &str) -> bool {
 
 pub fn relevant_events(text: &str, keep: usize) -> Vec<&str> {
     let all: Vec<&str> = events(text).into_iter().filter(|e| is_relevant(e)).collect();
-    all[all.len().saturating_sub(keep)..].to_vec()
+    all.into_iter().take(keep).collect()
+}
+
+/// The fields of a Windows event that name the computer or the account.
+const PRIVATE_FIELDS: [&str; 3] = ["User:", "User Name:", "Computer:"];
+
+/// `text` with the folder name after every `Users` in a path replaced.
+fn scrub_profiles(text: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (found, word) in lower.match_indices("users") {
+        let start = found + word.len() + 1;
+        let separated = |i: usize| matches!(lower.as_bytes().get(i), Some(b'\\' | b'/'));
+        if found < at || found == 0 || !separated(found - 1) || !separated(start - 1) {
+            continue;
+        }
+        let end = text[start..]
+            .find(['\\', '/', '"', '\r', '\n'])
+            .map_or(text.len(), |n| start + n);
+        out.push_str(&text[at..start]);
+        out.push_str("[user]");
+        at = end;
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
+/// Windows event text without user folder names, account fields and computer names.
+pub fn scrub_events(text: &str) -> String {
+    let computers: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix("Computer:"))
+        .map(str::trim)
+        .filter(|c| c.len() > 3)
+        .collect();
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\r', '\n']);
+        let indent = body.len() - body.trim_start().len();
+        match PRIVATE_FIELDS.iter().find(|f| body[indent..].starts_with(**f)) {
+            Some(field) => {
+                out.push_str(&body[..indent]);
+                out.push_str(field);
+                out.push_str(" [redacted]");
+                out.push_str(&line[body.len()..]);
+            }
+            None => out.push_str(line),
+        }
+    }
+    for computer in computers {
+        out = out.replace(computer, "[computer]");
+    }
+    scrub_profiles(&out)
 }
 
 pub fn events_report(text: &str) -> String {
     let kept = relevant_events(text, EVENTS_KEPT);
     if kept.is_empty() {
-        return "no Application log entries naming F1_25.exe, F1Manager24.exe, Overcooked2.exe, EAAntiCheat or the EA app \
+        return "no Application log entries naming the launcher, F1_25.exe, F1Manager24.exe, Overcooked2.exe, EAAntiCheat or the EA app \
                 in the last 24 hours\n"
             .to_owned();
     }
     let mut out = format!(
-        "{} Application log entries from the last 24 hours that name F1_25.exe, F1Manager24.exe, Overcooked2.exe, \
+        "{} Application log entries from the last 24 hours that name the launcher, F1_25.exe, F1Manager24.exe, Overcooked2.exe, \
          EAAntiCheat or the EA app, newest first\n\n",
         kept.len()
     );
@@ -283,7 +337,7 @@ pub fn events_report(text: &str) -> String {
         out.push_str(e);
         out.push_str("\n\n");
     }
-    out
+    scrub_events(&out)
 }
 
 #[cfg(windows)]
@@ -582,15 +636,46 @@ Description:\nFaulting application name: F1Manager24.exe, version: 0.0.0.0\nExce
     }
 
     #[test]
-    fn caps_the_events_kept_to_the_last() {
+    fn keeps_the_newest_events_when_there_are_too_many() {
         let kept = relevant_events(SAMPLE, 1);
         assert_eq!(kept.len(), 1);
-        assert!(kept[0].contains("EADesktop.exe"));
+        assert!(kept[0].contains("F1_25.exe"));
+    }
+
+    const LAUNCHER_CRASH: &str = "\
+Event[0]:
+  Log Name: Application
+  Source: Application Error
+  Date: 2026-12-21T16:22:05.0000000Z
+  Event ID: 1000
+  Level: Error
+  User: S-1-5-21-1111111111-222222222-333333333-1001
+  User Name: DESKTOP-ABC1234\\Jane Doe
+  Computer: DESKTOP-ABC1234
+  Description:
+Faulting application name: swofty-launcher.exe, version: 1.13.3.0
+Exception code: 0xc0000409
+Faulting application path: C:\\Users\\Jane Doe\\AppData\\Local\\Swofty\\swofty-launcher.exe
+Faulting module path: \\\\?\\c:\\users\\JANEDO~1\\AppData\\Local\\Temp\\x.dll
+Attached files: \\\\DESKTOP-ABC1234\\share D:/Users/Jane Doe
+";
+
+    #[test]
+    fn the_report_names_no_user_account_or_computer() {
+        let report = events_report(LAUNCHER_CRASH);
+        for private in ["Jane", "JANEDO", "DESKTOP-ABC1234", "S-1-5-21"] {
+            assert!(!report.contains(private), "{private}: {report}");
+        }
+        assert!(report.contains(r"C:\Users\[user]\AppData\Local\Swofty\swofty-launcher.exe"));
+        assert!(report.contains("Exception code: 0xc0000409"));
     }
 
     #[test]
     fn reports_when_nothing_matches() {
         assert!(events_report("Event[0]:\n Source: Chrome\n").starts_with("no Application log entries"));
+        let hang =
+            "Event[0]:\n  Source: Application Hang\n  Description:\nThe program swofty-launcher.exe stopped";
+        assert!(is_relevant(hang));
         assert!(events_report(SAMPLE).starts_with("2 Application log entries"));
     }
 

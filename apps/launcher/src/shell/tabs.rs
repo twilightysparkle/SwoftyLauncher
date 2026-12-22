@@ -32,6 +32,7 @@ impl Tab {
         Tab::Friends,
     ];
 
+    #[cfg(test)]
     pub const WITH_TOOLS: [Tab; 9] = [
         Tab::Home,
         Tab::Library,
@@ -62,14 +63,14 @@ impl Tab {
 
     pub fn icon(self) -> IconName {
         match self {
-            Self::Home => IconName::Newspaper,
+            Self::Home => IconName::House,
             Self::Library => IconName::Puzzle,
-            Self::Discover => IconName::PackageSearch,
+            Self::Discover => IconName::Compass,
             Self::Tools => IconName::Wrench,
             Self::Levels => IconName::ChefHat,
             Self::SaveEditor => IconName::Database,
-            Self::Store => IconName::Heart,
-            Self::TimeTrial => IconName::Trophy,
+            Self::Store => IconName::Store,
+            Self::TimeTrial => IconName::Timer,
             Self::Multiplayer => IconName::Flag,
             Self::Coop => IconName::Handshake,
             Self::Friends => IconName::Users,
@@ -92,6 +93,7 @@ impl Tab {
     }
 
     /// Whether the tab is in the bar's right-hand group: Time Trial, Multiplayer, Co-op and Friends.
+    #[cfg(test)]
     pub fn online(self) -> bool {
         self == Self::TimeTrial || self.needs_session()
     }
@@ -128,6 +130,7 @@ impl Tab {
 }
 
 /// Where the right-hand group starts in `tabs`, the place of the rule between the two groups.
+#[cfg(test)]
 pub fn group_split(tabs: &[Tab]) -> Option<usize> {
     tabs.iter().position(|t| t.online()).filter(|at| *at > 0)
 }
@@ -163,6 +166,7 @@ impl Page {
             | Self::Shaders
             | Self::Downloads
             | Self::Importer
+            | Self::LibraryTools
             | Self::Careers
             | Self::Database
             | Self::Section(_) => Some(Tab::Library),

@@ -36,7 +36,7 @@ impl GameState {
         match self {
             Self::NotRunning => "F1 25 isn't running",
             Self::MainMenu => "F1 25 is on the main menu",
-            Self::LanLobby => "F1 25 is in a LAN lobby",
+            Self::LanLobby => "F1 25 is in a lobby",
             Self::Busy => "F1 25 is busy",
         }
     }
@@ -270,7 +270,7 @@ pub(crate) fn join_steps(room: &RoomSummary, fit: &Fit, running: bool) -> Vec<Jo
             detail: if running {
                 tr("F1 25 is open, so it restarts for the room.")
             } else {
-                tr("F1 25 opens straight into the room's LAN lobby.")
+                tr("F1 25 opens straight into the room's lobby.")
             }
             .to_owned(),
         },
@@ -378,8 +378,8 @@ pub(crate) fn step_title(id: &str, host: bool) -> String {
         ("build", _) => tr("Build the game"),
         ("game", _) => tr("Start F1 25"),
         ("network", _) => tr("Connect to the players"),
-        ("lobby", true) => tr("Open the LAN lobby"),
-        ("lobby", false) => tr("Join the host's LAN lobby"),
+        ("lobby", true) => tr("Open the lobby"),
+        ("lobby", false) => tr("Join the host's lobby"),
         ("race", _) => tr("Race"),
         (other, _) => return crate::ui::format::capitalised(&other.replace('_', " ")),
     };
@@ -844,4 +844,12 @@ pub(super) fn starting(start: &Start) -> String {
         Start::Create(_) => "create".into(),
         Start::Join(code) => code.clone(),
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum RoomFilter {
+    #[default]
+    All,
+    WithFriends,
+    Ready,
 }

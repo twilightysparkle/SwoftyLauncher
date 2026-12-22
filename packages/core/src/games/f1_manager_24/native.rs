@@ -21,12 +21,13 @@ use super::build::{Built, Placed};
 use crate::{Error, Result, io_err};
 
 /// The capabilities of std-native 1.0, in the order the core lists them.
-pub const CAPABILITIES: [&str; 18] = [
+pub const CAPABILITIES: [&str; 19] = [
     "game",
     "career.live",
     "career.humans",
     "career.flow",
     "career.looks",
+    "race.rules",
     "race.read",
     "race.control",
     "race.puppet",
@@ -341,6 +342,7 @@ pub struct Arm {
 }
 
 const CAREER_LOOKS: &str = "career.looks";
+const RACE_RULES: &str = "race.rules";
 
 /// The id the core's own career script calls the bridge with (games/f1_manager_24/core/core.js); with `career.looks`
 /// armed it is listed too, or the bridge refuses the looks the core applies for a car addon's records.
@@ -369,6 +371,12 @@ pub fn arm_of(asks: &[(String, Vec<String>)], exe_sha256: &str) -> Option<Arm> {
         addons
             .entry(CORE_CAREER_ADDON.to_owned())
             .or_insert_with(|| vec![CAREER_LOOKS.to_owned()]);
+    }
+    if addons.values().any(|l| l.iter().any(|n| n == RACE_RULES)) {
+        let core = addons.entry(CORE_CAREER_ADDON.to_owned()).or_default();
+        if !core.iter().any(|n| n == RACE_RULES) {
+            core.push(RACE_RULES.to_owned());
+        }
     }
     let capabilities: Vec<String> = CAPABILITIES
         .iter()

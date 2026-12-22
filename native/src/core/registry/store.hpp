@@ -199,6 +199,9 @@ public:
     // snapshot and no career layers), and a registry's declaration.
     void set_snapshot_source(SnapshotSource fn);
     Record get_live(const std::string &registry, const std::string &id, const Context &ctx);
+    // Whether get_live could give id every field of `fields` (an object), without computing the record: false only when
+    // its base value differs in one that no variant edit or active layer of it touches.
+    bool may_hold(const std::string &registry, const std::string &id, const Context &ctx, const Value &fields);
     std::optional<Def> def(const std::string &registry) const;
 
     struct Impl;

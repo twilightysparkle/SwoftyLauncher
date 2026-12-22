@@ -20,7 +20,7 @@ links:
   - { icon: github, text: Source Code, link: https://github.com/Swofty-Developments/SwoftyLauncher }
   - { icon: tag, text: Releases, link: https://github.com/Swofty-Developments/SwoftyLauncher/releases }
 
-intro: Pick <em>F1 Manager 2024</em> in the bottom-left of the launcher and it becomes an F1 Manager 2024 launcher, with its own <em>Library</em>, <em>DB Editor</em> and <em>Addon Browser</em>. <em>Play</em> builds your addons into the game and starts it, with a <em>SWOFTY</em> button on its main menu.
+intro: Pick <em>F1 Manager 2024</em> in the game switcher in the top bar and it becomes an F1 Manager 2024 launcher, with its own <em>Library</em>, <em>DB Editor</em> and <em>Addon Browser</em>. <em>Play</em> builds your addons into the game and starts it, with a <em>SWOFTY</em> button on its main menu.
 
 platforms:
   - { icon: windows, text: Windows, the Steam and Epic Games Store builds }
@@ -61,7 +61,7 @@ developers:
     - { icon: layers, text: Registries, link: /f1-manager-2024/registries/track, style: outline }
 
 cta:
-  text: Read the <em>installation guide</em> to set up Swofty Launcher, then pick <em>F1 Manager 2024</em> in the bottom-left.
+  text: Read the <em>installation guide</em> to set up Swofty Launcher, then pick <em>F1 Manager 2024</em> in the game switcher in the top bar.
   actions:
     - { icon: download, text: Installation guide, link: /guide/installation }
     - { icon: book, text: Docs, link: /f1-manager-2024/guide/ }

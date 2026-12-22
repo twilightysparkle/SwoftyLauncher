@@ -15,8 +15,9 @@ use swofty_i18n::{tr, trf};
 use super::Place;
 use crate::shell::{Page, Shell};
 use crate::ui::facet::FILTERS_W;
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{EmptyState, PageHeader, ProgressBar, label};
 
@@ -375,7 +376,11 @@ impl Shell {
                     .child("·")
                     .child(crate::ui::format::size(l.size)),
             )
-            .into_any_element()
+            .enter_nth(
+                SharedString::from(format!("career-save-enter-{i}")),
+                i,
+                Enter::RISE,
+            )
     }
 
     /// A save's career type under its date, as plain text; the shared career card goes here once it is in feat.
@@ -633,10 +638,10 @@ impl Shell {
             )
             .child(
                 v_flex()
-                    .id("career-nav")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .scroll_y("career-nav")
+                    .pr(px(10.))
                     .gap(px(16.))
                     .children(groups)
                     .child(self.career_nav_inbox(&place, p, cx))
@@ -668,7 +673,13 @@ impl Shell {
             .body(trouble)
             .into_any_element();
         }
-        match open.place.clone() {
+        let key = match &open.place {
+            Place::Section(s) => format!("career-view-section-{s}"),
+            Place::Inbox => "career-view-inbox".to_owned(),
+            Place::Tables => "career-view-tables".to_owned(),
+            Place::Table(_) => "career-view-table".to_owned(),
+        };
+        let view = match open.place.clone() {
             Place::Section(_) if open.people() && open.layout == super::Layout::Cards => {
                 self.career_people(p, cx)
             }
@@ -677,6 +688,10 @@ impl Shell {
             Place::Inbox => self.career_inbox(p, cx),
             Place::Tables => self.career_tables(p, cx),
             Place::Table(_) => self.career_table(p, cx),
-        }
+        };
+        div()
+            .size_full()
+            .child(view)
+            .enter(SharedString::from(key), Enter::Rise(6.))
     }
 }

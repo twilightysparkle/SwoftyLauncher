@@ -36,7 +36,7 @@ Load a career and go to Team HQ. The **Career Editor** page shows the game, the 
 | Other tracks | The game's other Grand Prix tracks |
 | Modded tracks | Community tracks turned on in [Mods and tracks](/using/mods#tracks), such as Okayama or Sepang |
 
-To race a modded track, import its zip on the **Mods** page, turn it on in the profile and press **Play** to build; it then shows under **Modded tracks**. A track already on this season's calendar isn't listed again. A track turned on after the last build appears once the profile builds again; **Play** builds it. Under the forms, the page names each track it doesn't offer and why, such as a track whose mod is off. An older launcher lists only tracks this championship already has.
+To race a modded track, import its zip with the [Simplified Importer](/using/mods), turn it on in the profile and press **Play** to build; it then shows under **Modded tracks**. A track already on this season's calendar isn't listed again. A track turned on after the last build appears once the profile builds again; **Play** builds it. Under the forms, the page names each track it doesn't offer and why, such as a track whose mod is off. An older launcher lists only tracks this championship already has.
 
 The number of rounds stays as the season started. The game keeps its own list of race weekends for the season, set by the season length, and the career moves through those dates; the season ends after its last race weekend. **Add a round** and **Remove a round** are open only on a season whose round count no longer matches that list.
 

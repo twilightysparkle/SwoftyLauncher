@@ -42,6 +42,8 @@ The 2026 season gives team 32 to Cadillac. A Create a Team career has no Cadilla
 
 A driver the season puts on another team who is under contract with the custom team stays with the custom team, and the seat they leave goes to the best free driver of the last season's standings. The launcher says so in the shift's notes.
 
+The Create a Team screens build their driver list from the game's stock 2024 database, so a player can pick a driver who cannot race in the chosen season: one under 18 on 1 January of the season, one without a super licence, one retired or missing from the season, or the driver the game generates for an empty seat of the custom team. After the shift, every race seat of the custom team that holds such a driver goes to the best free super-licensed driver of the season, ranked as the refills above are. A pick who can race keeps the seat, and the seat the season gives them elsewhere gets the usual refill. The driver who loses the seat becomes a free agent and leaves the standings, and the game's generated drivers are never chosen as a replacement. The shift's notes list one line per swap, `custom_team: seat N: <pick> can't race in <year> (<reason>), <driver> takes it`.
+
 The custom team's car is the stock My Team car. A set of paks that replaces the My Team car with a season's own team car (the 2026 Cadillac) lists `"custom_team": "off"` beside its `career` in `paks`, and the same set is then left out of a Create a Team career. A set that is for a Create a Team career only lists `"custom_team": "on"`. The key takes only `on` or `off`.
 
 The season's own line-up takes every race seat on the ten teams. A driver the Create a Team screens moved into a seat the season gives to another driver becomes a free agent.

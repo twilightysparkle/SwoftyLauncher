@@ -123,7 +123,7 @@ The core ends F1 25 before the title screen, with exit code 93, when it can't ar
 [saves] LAUNCHER SAVES FAILED: the save device's m_storeInCloud (+0x3e8) is off: it would read and write the player's local save folder (Steam.cloudEnabled is false), which the sandbox does not cover. The game quits now (exit code 93), before the title screen can load a save (profile default); the launcher offers to play once with your Steam saves
 ```
 
-The core writes the reason to `swofty/launcher-saves.json` in the game folder, and the session ends as stopped. The play bar says `Launcher saves could not be used, so F1 25 closed before loading a save` with **Play once with your Steam saves**, which runs one session with launcher saves off:
+The core writes the reason to `swofty/launcher-saves.json` in the game folder, and the session ends as stopped. A strip across the top of the page says `Launcher saves could not be used, so F1 25 closed before loading a save` with **Play once with your Steam saves**, which runs one session with launcher saves off:
 
 ```text
 $ swofty run --steam-saves-once
@@ -467,7 +467,7 @@ Only modes with careers count: a mode whose containers list career slots, or one
 let loss = vault.probable_loss();   // Option<Loss { snapshot, at, plain, .. }>
 ```
 
-The launcher checks at its start, before Play, when F1 25 closes outside it and after a session. The Career Saves page and the Addons page show the careers, the date of that generation and **Restore**; the play bar shows the same line with **Restore** and **Open Career saves**. **Restore** asks the core to put the lost containers back (below). **Dismiss** hides the banner for that pair of generations. `swofty run` prints the same notice:
+The launcher checks at its start, before Play, when F1 25 closes outside it and after a session. The **Saves** view and the **Addons** view of the Library show the careers, the date of that generation and **Restore**; the strip across the top of the page shows the same line with **Restore** and **Open Career saves**. **Restore** asks the core to put the lost containers back (below). **Dismiss** hides the banner for that pair of generations. `swofty run` prints the same notice:
 
 ```text
 [warning] saves: Progressive 2016, season 2016, round 7 is in the last save a launcher session wrote but not in the save the game read since. The launcher's plain store keeps it in generation 41. Put it back with `swofty saves restore-career driver_career_progressive`; the game applies it at the next Play

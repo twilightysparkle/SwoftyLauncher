@@ -78,18 +78,6 @@ impl Shell {
             .collect()
     }
 
-    pub(super) fn attention(&self) -> usize {
-        let ids: HashSet<&str> = self
-            .addons
-            .diagnosis
-            .problems
-            .iter()
-            .filter(|p| !p.fixable_by_reorder())
-            .map(|p| p.addon.as_str())
-            .collect();
-        ids.len()
-    }
-
     pub(super) fn problem_color(p: Palette, severity: order::Severity) -> Hsla {
         match severity {
             order::Severity::Red => p.error,
@@ -369,15 +357,13 @@ impl Shell {
         Some(
             h_flex()
                 .mx(px(GUTTER))
-                .mb(px(12.))
+                .mt(px(crate::ui::tokens::space::GAP))
                 .px(px(16.))
                 .py(px(12.))
                 .gap(px(14.))
                 .flex_shrink_0()
                 .items_center()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(color.opacity(0.6))
+                .rounded(px(12.))
                 .bg(color.opacity(0.1))
                 .child(
                     Icon::new(tone.icon())

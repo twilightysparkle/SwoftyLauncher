@@ -358,6 +358,33 @@ impl Shell {
         self.career_reload(cx);
     }
 
+    fn career_remove_round(&mut self, race: i64, cx: &mut Context<Self>) {
+        if !self.save_editor.editable() {
+            return;
+        }
+        let Some(open) = self.save_editor.open.as_mut() else {
+            return;
+        };
+        let Some(career) = open.career.as_mut() else {
+            return;
+        };
+        match career.remove_round(race) {
+            Ok(_) => {
+                open.swap.round = None;
+                open.swap.track = None;
+                post(Notification::success(tr("The round is off the calendar.")), cx);
+            }
+            Err(e) => post(
+                Notification::warning(trf!(
+                    "This round can't come off: {reason}.",
+                    reason = e.to_string()
+                )),
+                cx,
+            ),
+        }
+        self.career_reload(cx);
+    }
+
     pub(super) fn career_season_table(&mut self, table: bool, cx: &mut Context<Self>) {
         if let Some(open) = self.save_editor.open.as_mut() {
             open.swap.table = table;
@@ -676,6 +703,16 @@ impl Shell {
                             .child(look.name.clone()),
                     ),
             )
+            .when(self.save_editor.editable(), |d| {
+                d.child(
+                    Button::new("career-season-take-off")
+                        .ghost()
+                        .tap_sm()
+                        .label(tr("Take off"))
+                        .tooltip(tr("Takes this round off the calendar if it hasn't started"))
+                        .on_click(cx.listener(move |this, _, _, cx| this.career_remove_round(race, cx))),
+                )
+            })
             .child(
                 Button::new("career-season-close")
                     .ghost()

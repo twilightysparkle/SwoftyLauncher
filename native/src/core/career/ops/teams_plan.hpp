@@ -221,6 +221,7 @@ struct SeatRow {
     int position = -1;
     bool car = false;
     bool human = false;
+    bool created = false;
 };
 
 struct Closing {
@@ -240,6 +241,10 @@ inline Closing close_slots(const Plan &p, const std::vector<uint32_t> &slot_team
                 continue;
             if (r.human) {
                 c.refusals.push_back("slot " + std::to_string(slot) + ": closing it would release the player's seat");
+                continue;
+            }
+            if (r.created) {
+                c.refusals.push_back("slot " + std::to_string(slot) + ": closing it would release a created driver");
                 continue;
             }
             if (std::find(c.releases.begin(), c.releases.end(), r.driver_stat) == c.releases.end())

@@ -4,6 +4,7 @@
 pub(crate) mod add_friend;
 pub(crate) mod avatar;
 mod chat;
+pub(crate) mod dock;
 pub(crate) mod format;
 mod friends;
 pub(crate) mod invite;
@@ -111,6 +112,7 @@ pub(crate) struct Social {
     pub(crate) raced_with: Vec<RecentPlayer>,
     /// The server's list of people the player was in rooms with, once it answered.
     pub(crate) recent: Option<Vec<RecentPlayer>>,
+    pub(crate) dock: dock::Dock,
     pub(crate) ui: Ui,
     pub(crate) window: AnyWindowHandle,
     poll: Option<Poll>,
@@ -194,6 +196,7 @@ impl Social {
             offline: false,
             raced_with: Vec::new(),
             recent: None,
+            dock: Default::default(),
             ui: Ui {
                 search,
                 composer,
@@ -252,11 +255,6 @@ impl Social {
         }
         self.patch_status(status, cx);
         cx.notify();
-    }
-
-    /// How many friends the Friends page lists under Online: online, away or busy.
-    pub(crate) fn friends_online(&self) -> usize {
-        self.data.online().len()
     }
 
     /// Unread messages plus incoming friend requests, for the Friends tab's badge.
@@ -408,11 +406,10 @@ impl Social {
 
     /// Opens the conversation with the user `user_id` on the Friends page.
     pub(crate) fn open_chat(shell: &mut Shell, user_id: &str, cx: &mut Context<Shell>) {
-        shell.open_page(crate::shell::Page::Friends, cx);
         let id = user_id.to_owned();
         shell
             .social
-            .on_shell(cx, move |s, window, cx| s.social_select(&id, window, cx));
+            .on_shell(cx, move |s, window, cx| s.dock_open_chat(&id, window, cx));
     }
 
     /// Runs `f` on the shell with its window once the current update is over, for an action that starts from

@@ -49,8 +49,8 @@ constexpr Spec kHeaps[] = {
      "[saves] temp pool: ", "SAVE_TEMP_ALLOC", nullptr},
     {"GAME_DEFAULT", Factory::plain, 390 * kMiB, Virtual::on, 0, false, 1024, 1024, 2600, 1, "SWOFTY_GAME_HEAP_MB", "[heap] ",
      "GAME_DEFAULT heap", nullptr},
-    {"PARAMETER_STUDIO", Factory::plain, 52 * kMiB, Virtual::on, 0, false, 256, 128, 1024, 1, "SWOFTY_PARAMETER_STUDIO_MB",
-     "[heap] ", "PARAMETER_STUDIO heap", "PARAMETER_ST", 384},
+    {"PARAMETER_STUDIO", Factory::plain, 52 * kMiB, Virtual::on, 0, false, 512, 256, 1024, 1, "SWOFTY_PARAMETER_STUDIO_MB",
+     "[heap] ", "PARAMETER_STUDIO heap", "PARAMETER_ST", 768},
     {"RACE", Factory::plain, 20 * kMiB, Virtual::on, 0, false, 64, 64, 512, 1, "SWOFTY_RACE_HEAP_MB", "[heap] ", "RACE heap",
      "RACE"},
 };
@@ -168,7 +168,7 @@ inline std::string apply_line(const Spec &s, const Config &c, const char *frame,
         std::snprintf(what, sizeof what, "heap '%s' (virtual %u, pagesize %u)", frame, c.virt, c.pagesize);
     else
         std::snprintf(what, sizeof what, "heap %s (virtual %u, expand %u%%)", s.name, c.virt, c.expand);
-    std::snprintf(b, sizeof b, "%s%s: size %llu -> %llu bytes (%llu MiB, %s)", s.tag, what, (unsigned long long)old_bytes,
+    std::snprintf(b, sizeof b, "%s%s: size %llu -> %llu bytes (%llu MiB usable, %s)", s.tag, what, (unsigned long long)old_bytes,
                   (unsigned long long)ch.bytes, (unsigned long long)(ch.bytes / kMiB), source_text(s, ch.source).c_str());
     return b;
 }
@@ -197,11 +197,17 @@ inline std::string unresolved_line(const Spec &s, const char *site)
     return std::string(s.tag) + s.label + " not raised: " + site + " does not resolve on this build";
 }
 
+inline bool reports_half(const Spec &s) { return s.virt == Virtual::on && !s.expand_zero; }
+
 inline std::string armed_line(const Spec &s, const Choice &ch)
 {
-    char b[400];
-    std::snprintf(b, sizeof b, "%s%s armed: %llu MiB instead of the game's %llu MiB when system/memory_map.xml is read", s.tag,
-                  s.label, (unsigned long long)(ch.bytes / kMiB), (unsigned long long)(s.stock / kMiB));
+    char b[500];
+    int n = std::snprintf(b, sizeof b,
+                          "%s%s armed: %llu MiB usable instead of the game's %llu MiB when system/memory_map.xml is read", s.tag,
+                          s.label, (unsigned long long)(ch.bytes / kMiB), (unsigned long long)(s.stock / kMiB));
+    if (reports_half(s) && n > 0 && (size_t)n < sizeof b)
+        std::snprintf(b + n, sizeof b - n, "; the game's heap error text prints HeapSize as half of that (%llu MiB)",
+                      (unsigned long long)(ch.bytes / kMiB / 2));
     return b;
 }
 

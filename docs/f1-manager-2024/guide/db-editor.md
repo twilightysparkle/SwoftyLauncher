@@ -14,6 +14,7 @@ The **DB Editor** tab, right of **Library**, edits your F1 Manager 2024 careers:
 **CAREER SAVES** lists the career saves in the game's saves folder, newest first. **Open** opens one.
 
 ![CAREER SAVES with one card: Team Principal, Red Bull, 18 Feb, 2024, Race 1 of 24, autosave.sav](/screenshots/f1-manager-2024/db-editor-saves.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 Each card has the manager, the team, the career's date and race, the career's type, a bar for how far the season has gone, the file, when it was saved and its size. The type is `F1 Manager 2024` for the game's own career, or such as `2021 Season · SWOFTY 2021` for a [career type](/f1-manager-2024/registries/career) a season addon adds.
 
@@ -57,38 +58,52 @@ The sidebar groups the sections:
   - **All tables**: every table of the career's database as the game keeps it. It warns: `Not proven in game: an edit here may be undone or stop the game. The sections hold the edits a test run showed the game takes.`
 
 ![The Career section as one sheet of fields](/screenshots/f1-manager-2024/db-editor-career.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Teams: each team's balance, engine, cost cap, drivers and salaries, with the game's names such as RB and Kick Sauber](/screenshots/f1-manager-2024/db-editor-teams.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Facilities: each building's level, condition and state](/screenshots/f1-manager-2024/db-editor-facilities.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Pit crew: every rating of each team's crew](/screenshots/f1-manager-2024/db-editor-pit-crew.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Team history: each team's titles, wins, poles, podiums, fastest laps, points, starts, first season and first and last win](/screenshots/f1-manager-2024/db-editor-history.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![AI priorities: Step 1 to Step 5 hire staff, then steps that refurbish each building below 20% or 10%](/screenshots/f1-manager-2024/db-editor-ai.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Car performance: each part's figure and score, with bars across the teams](/screenshots/f1-manager-2024/db-editor-car.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Parts in stock: each built part's condition](/screenshots/f1-manager-2024/db-editor-parts.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Calendar: the season's races with their weather](/screenshots/f1-manager-2024/db-editor-calendar.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Regulations: each rule's current value](/screenshots/f1-manager-2024/db-editor-regulations.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![All tables, with its warning](/screenshots/f1-manager-2024/db-editor-tables.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 **Search** keeps the rows that have every word of the search, with or without accents: `perez` finds Pérez. Names show as the game spells them. The sidebar counts each section's matches, and the search stays as you move between sections. **All tables** counts the tables whose name matches.
 
 ![A search for ferrari: Pit crew shows 1 of 10, and the sidebar counts Drivers 9, Teams 3, Facilities 16](/screenshots/f1-manager-2024/db-editor-search.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ## People
 
 The **PEOPLE** sections show **Cards** or a **Table**. The cards are grouped by team, then **Without a team** and **Retired**, with **Your team** on yours. Click a card for the person's **PROFILE**, **CONTRACT**, **STATUS** and **RATINGS**.
 
 ![Drivers as cards, grouped by team](/screenshots/f1-manager-2024/db-editor-drivers.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![Technical chiefs as cards](/screenshots/f1-manager-2024/db-editor-chiefs.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 The cards show each person's face and flag, and each team's logo, from your copy of the game. A person the game has no face for shows their initials on their team's colour. A driver's card shows their race number, such as `#44`. **Teams**, **Pit crew** and **Constructors** show each team's logo beside its row, and **Race results** and **Career records** each driver's face.
 
@@ -103,14 +118,17 @@ With two drivers in **Compare**, **Swap seats** swaps their race seats: each tak
 **+ New person**, above the cards, adds `New Driver` without a team, with each rating, such as **Cornering**, at the game's default of 50. In the other **PEOPLE** sections it adds `New Chief`, `New Engineer`, `New Aerodynamicist` or `New Director`. Give them a name, a code, a nationality and ratings in the panel.
 
 ![New Driver without a team, open in the panel](/screenshots/f1-manager-2024/db-editor-new-person.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 In a person's panel, the copy button adds a copy of them, without a team. The bin takes a person away: only someone with no contract and no record in the game, such as one you made and haven't seated.
 
 With a person without a team and one with a seat in **Compare**, **Take the seat** gives the first the second's seat: the contract, the car, a race number for an F1 driver who has none, the super licence F1 asks for and the race engineer. A retired person comes out of retirement. The other is then without a team. The **Team** field only changes a contract someone already has, so this is how a person without a team or a retired one gets a seat. A driver who takes a race seat gets a line in the season's standings.
 
 ![Side by side: New Driver and Sergio Pérez, with Take the seat](/screenshots/f1-manager-2024/db-editor-compare.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ![New Driver in Red Bull's seat 2 with number 8, Sergio Pérez without a team](/screenshots/f1-manager-2024/db-editor-take-seat.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 A driver's **Number** takes 1 to 99. The number they had goes free. Number 1 is the champion's and stays theirs beside their own:
 
@@ -176,13 +194,16 @@ A custom track at an id of its own also offers **This season only** and **Every 
 
 A round goes on a Saturday or Sunday, at least 6 days from another round and a week before the season's end. A season takes up to 40 rounds.
 
-<!-- TODO(docs): from career/rounds.rs (add_round, MAX_ROUNDS 40, LEAD_DAYS 7, END_DAYS 7, free_days, free_weeks, add_to_every_season) and swap.rs career_add_preview. The sample strings are the code's templates with example values: the round number, date and week are illustrative. Not shown in a shot. Taking a round off is the CLI's remove-round only. -->
+**Take off**, in a round's panel, takes the round off this season's calendar, and the rounds after it move up: `The round is off the calendar.` Only a round of the current season that hasn't started and has nothing the game wrote for it comes off, and a season keeps at least one round. Otherwise it says why, such as `This round can't come off: round 14 has started or been run.` **Undo** puts it back.
+
+<!-- TODO(docs): from career/rounds.rs (add_round, MAX_ROUNDS 40, LEAD_DAYS 7, END_DAYS 7, free_days, free_weeks, add_to_every_season) and swap.rs career_add_preview. The sample strings are the code's templates with example values: the round number, date and week are illustrative. Not shown in a shot. Taking a round off is Take off in the round panel (swap.rs career_remove_round -> Career::remove_round) and the CLI's remove-round; not shown in a shot or proven in game yet. -->
 
 ## Inbox and News desk
 
 **Inbox and News desk**, under **STORIES**, lists the career's mail, newest first, with how many are unread: `6 mails · 2 unread`. The game's own mail is in the game's English, read from your copy of the game, and dates are as the header writes them, `18 Feb, 2024`. **Search** filters it. Click a mail to read it with its cards and links.
 
 ![The inbox: 1 mail, 1 unread, First Day from Bernadette Arnaud on 18 Feb, 2024](/screenshots/f1-manager-2024/db-editor-inbox.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 - **Mark read** and **Mark unread**, and **Delete**, on each mail. Mail the game still waits on, such as a question it waits for an answer to or a mail it waits for you to read, says **Waits for an answer** or **Waits to be read**, and can't be deleted: `The game still needs this mail`.
 - **Deleted (2)** lists the mail you deleted. **Restore** puts one back, also after it has been written.
@@ -205,6 +226,7 @@ PICTURE       No picture · Team principal · Starting grid · Headquarters · F
 ```
 
 ![The News desk: News article or Mail, the sender, headline, story, picture and Important](/screenshots/f1-manager-2024/db-editor-news-desk.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 A driver's face or a team's logo shows on the mail in the game. **Add to the inbox** puts the story in the career, and the editor writes it into the save with the other edits.
 
@@ -254,6 +276,7 @@ A key column, which other rows point at, and binary data don't change.
 **Set a field on 168 rows**, above a section, sets one field on every row it shows: pick the field, type the value, then **Set 10 rows**. Search first to set it on fewer rows. Every row takes the value or none does, and it counts as one change.
 
 ![Pit crew: Jacks for every row shown: 90, with Set 10 rows](/screenshots/f1-manager-2024/db-editor-bulk.png)
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
 
 ## Tools
 

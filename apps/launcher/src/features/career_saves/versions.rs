@@ -13,7 +13,8 @@ use super::list::{list_box, placeholder};
 use super::state::{SavesView, Version};
 use crate::shell::Shell;
 use crate::ui::format::{ago_since as ago, size};
-use crate::ui::label;
+use crate::ui::kit::heading;
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
@@ -52,8 +53,8 @@ impl Shell {
         }
         v_flex()
             .gap(px(8.))
-            .child(label(tr("VERSIONS"), p))
-            .child(list_box(rows, p))
+            .child(heading(tr("Versions"), 26.))
+            .child(list_box(rows, "saves-versions", p))
     }
 
     pub(super) fn version_row(
@@ -171,14 +172,14 @@ impl Shell {
                     ),
             )
             .when(confirming, |d| {
-                d.child(div().px(px(12.)).pb(px(12.)).child(self.restore_panel(
-                    v,
-                    layout,
-                    blocker,
-                    (restore_id, restore_source),
-                    p,
-                    cx,
-                )))
+                let key = SharedString::from(format!("restore-panel-{restore_id}"));
+                d.child(
+                    div()
+                        .px(px(12.))
+                        .pb(px(12.))
+                        .child(self.restore_panel(v, layout, blocker, (restore_id, restore_source), p, cx))
+                        .enter(key, Enter::RISE),
+                )
             })
             .into_any_element()
     }

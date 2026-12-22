@@ -230,34 +230,52 @@ pub(super) fn sort_key(sort: Sort, name: &str, author: &str, on: bool) -> (bool,
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
     Settings,
+    About,
     Changelog,
     Conflicts,
 }
 
 impl Tab {
-    pub(super) const ALL: [Tab; 3] = [Self::Settings, Self::Changelog, Self::Conflicts];
+    pub(super) const ALL: [Tab; 4] = [Self::Settings, Self::About, Self::Changelog, Self::Conflicts];
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Settings => tr("Settings"),
+            Self::About => tr("About"),
             Self::Changelog => tr("Changelog"),
             Self::Conflicts => tr("Conflicts"),
         }
     }
 }
 
+/// How much of the page the addon workspace takes: most of it, a fixed column beside the list, or none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(super) enum Room {
+    Big,
+    #[default]
+    Medium,
+}
+
 pub(crate) struct AddonsPage {
+    pub(super) room: Room,
+    /// How wide the list was drawn last frame, which sets the columns its rows show.
+    pub(super) list_w: f32,
     pub(super) search: Entity<InputState>,
+    pub(super) searching: bool,
     pub(super) window: AnyWindowHandle,
     pub(super) facets: BTreeSet<Facet>,
     pub(super) sort: Sort,
-    pub(super) chips: ScrollHandle,
     pub(super) scroll: ListState,
     pub(super) smooth: crate::ui::scroll::SmoothScroll,
     pub(super) list_items: Vec<AddonListItem>,
     /// How many addons the search and filters show, of how many are listed.
     pub(super) shown: (usize, usize),
     pub(super) seen: Option<Instant>,
+    pub(super) list_sig: String,
+    pub(super) list_gen: u32,
+    pub(super) list_changed: Option<Instant>,
+    pub(super) list_drawn: Option<usize>,
+    pub(super) folder_opened: Option<(String, u32, Instant)>,
     pub(super) scroll_pending: bool,
     /// The addon a row click opened, and where the list was scrolled then.
     pub(super) opened_from: Option<(String, ListOffset)>,
@@ -273,6 +291,7 @@ pub(crate) struct AddonsPage {
     pub(super) details: HashSet<(String, String)>,
     pub(super) all_items: HashSet<(String, String)>,
     pub(super) advanced: bool,
+    pub(super) pins: Option<Vec<String>>,
     pub(super) changes: HashMap<String, Changes>,
     pub(super) drop: Option<DropAt>,
     pub(super) selection: super::select::Selection,
@@ -300,23 +319,37 @@ impl AddonsPage {
     }
 
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Shell>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr("Search addons")));
-        let changed = cx.subscribe(&search, |_, _, e: &InputEvent, cx| {
-            if matches!(e, InputEvent::Change) {
+        let search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr("Search your addons by name, author or ID"))
+        });
+        let changed = cx.subscribe(&search, |this, _, e: &InputEvent, cx| match e {
+            InputEvent::Change => cx.notify(),
+            InputEvent::Focus => {
+                this.addons.searching = true;
                 cx.notify();
             }
+            InputEvent::Blur => {
+                this.addons.searching = false;
+                cx.notify();
+            }
+            InputEvent::PressEnter { .. } => {}
         });
         Self {
             search,
+            searching: false,
             window: window.window_handle(),
             facets: BTreeSet::new(),
             sort: Sort::LoadOrder,
-            chips: ScrollHandle::new(),
             scroll: ListState::new(0, ListAlignment::Top, px(200.)),
             smooth: Default::default(),
             list_items: Vec::new(),
             shown: (0, 0),
             seen: None,
+            list_sig: String::new(),
+            list_gen: 0,
+            list_changed: None,
+            list_drawn: None,
+            folder_opened: None,
             scroll_pending: false,
             opened_from: None,
             tab: Tab::Settings,
@@ -329,6 +362,9 @@ impl AddonsPage {
             details: HashSet::new(),
             all_items: HashSet::new(),
             advanced: false,
+            pins: None,
+            room: Room::default(),
+            list_w: 800.,
             changes: HashMap::new(),
             drop: None,
             selection: Default::default(),

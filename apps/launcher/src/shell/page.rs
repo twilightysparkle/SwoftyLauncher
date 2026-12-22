@@ -15,6 +15,8 @@ pub enum Page {
     Shaders,
     Importer,
     Tools,
+    /// The Library's Tools: every tool page of the game, the built-in ones and the ones addons bring.
+    LibraryTools,
     Careers,
     Database,
     Multiplayer,
@@ -42,6 +44,7 @@ impl Page {
             Self::Shaders => tr("Shaders"),
             Self::Importer => tr("Simplified Importer"),
             Self::Tools => tr("Tools"),
+            Self::LibraryTools => tr("Tools"),
             Self::Careers => tr("Saves"),
             Self::Database => tr("DB Editor"),
             Self::Multiplayer => tr("Multiplayer"),

@@ -1,17 +1,17 @@
 ---
 title: Playing with the launcher
-description: Pick Overcooked 2 in the bottom-left of the launcher, install and turn on addons in the Library, find addons in the Addon Browser, and press Play to start the game through Steam with Swofty Core.
+description: Pick Overcooked 2 in the game switcher in the top bar, install and turn on addons in the Library, find addons in the Addon Browser, and press Play to start the game through Steam with Swofty Core.
 ---
 
 # Playing with the launcher
 
 ## Picking the game
 
-The **Game** picker is in the bottom-left of the launcher: the art of the game you play, with the next game's card behind it. Select it and pick **Overcooked 2**. Each game shows **Found**, **Found · 2 copies** or **Not found**.
+The game switcher is in the top bar, at the left of **Play**: the art and name of the game you play. Select it and pick the **Overcooked 2** card. Each card says **Found on this computer** or **Not found**.
 
 With Overcooked 2 picked, the launcher has five tabs: **Home** with the news, **Library** with your Overcooked 2 addons, **Discover** with the Overcooked 2 Addon Browser, **Levels** with the custom levels players made (see [Levels](/overcooked-2/levels/)), and **Donate**. **Online** and the F1 25 pages, such as Shaders, the DB Editor and Saves, show with F1 25 picked. The launcher remembers the game you picked.
 
-Next to **Play**, the play bar shows the copy of Overcooked 2 it plays: its Steam build, **STEAM** or **EPIC**, and its folder. With more than one copy, select it and pick **Play this copy** on another.
+The game panel, which the switcher opens, shows the copy of Overcooked 2 **Play** starts under **Copy to launch**: its Steam build, **STEAM** or **EPIC**, and its folder. With more than one copy, select it and pick **Play this copy** on another.
 
 ## Library
 
@@ -43,7 +43,7 @@ swofty games                                                     # every game, w
 
 ## Play
 
-**Play** writes the session file and starts Overcooked 2 with Swofty Core. A copy Steam installed starts through Steam, so Steam's overlay works in the game, and with it **Invite Friends**. Play starts Steam when it's closed, unless **Start Steam automatically** is off, and the play bar shows **Waiting for Steam to start Overcooked 2…** until the game is up. Play gives up after 90 seconds with `Steam didn't start Overcooked 2 within 90 s`, which usually means Steam has an update or a message waiting. While the game runs, the play bar shows **Running · 2 addons on · pid 41234** and **Stop**, which closes the game. After it closes, the play bar shows **2 addons on · 1 failed to load last time** when an addon failed, and **Core log** opens that session's `core.log`.
+**Play** writes the session file and starts Overcooked 2 with Swofty Core. A copy Steam installed starts through Steam, so Steam's overlay works in the game, and with it **Invite Friends**. Play starts Steam when it's closed, unless **Start Steam automatically** is off, and the game panel shows **Waiting for Steam to start Overcooked 2…** until the game is up. Play gives up after 90 seconds with `Steam didn't start Overcooked 2 within 90 s`, which usually means Steam has an update or a message waiting. While the game runs, the game panel shows **Running · 2 addons on · pid 41234** and **Stop** is in the top bar, which closes the game. After it closes, the game panel shows **2 addons on · 1 failed to load last time** when an addon failed, and **Core log** opens that session's `core.log`.
 
 On Linux, the launcher plays the native Linux build. A game folder with only the Windows build (`Overcooked2.exe`) plays under Proton, the one Steam is set to run Overcooked 2 with. On Windows, and under Proton, Play puts Doorstop's `winhttp.dll` in the game folder for the session and takes it back out after, even if the game or the launcher crashed. See [the launch](/overcooked-2/core#the-launch).
 

@@ -60,6 +60,19 @@ std::optional<std::map<uint8_t, Controller>> parse_controllers(std::string_view 
     return out;
 }
 
+std::vector<uint8_t> pause_layers_named(std::string_view name)
+{
+    if (name == "pit_options")
+        return {PAUSE_PIT_OPTIONS_UI};
+    if (name == "strategy")
+        return {PAUSE_EDIT_STRATEGY_UI, PAUSE_SCENARIO_EDIT};
+    if (name == "notifications")
+        return {PAUSE_NOTIFICATIONS};
+    if (name == "car_modals")
+        return {PAUSE_CAR1_MODAL, PAUSE_CAR2_MODAL};
+    return {};
+}
+
 std::optional<std::vector<uint8_t>> parse_layers(std::string_view json, std::string *why)
 {
     swofty::json::Error err;
@@ -71,8 +84,17 @@ std::optional<std::vector<uint8_t>> parse_layers(std::string_view json, std::str
     }
     std::vector<uint8_t> out;
     for (const auto &l : *arr) {
+        if (const auto *name = l.if_string()) {
+            auto layers = pause_layers_named(*name);
+            if (layers.empty()) {
+                *why = "\"" + *name + "\" is not a pause layer name (pit_options, strategy, notifications, car_modals)";
+                return std::nullopt;
+            }
+            out.insert(out.end(), layers.begin(), layers.end());
+            continue;
+        }
         if (!l.is_int() || l.as_int() < 0 || l.as_int() > 255) {
-            *why = "a layer is a whole number 0..255";
+            *why = "a layer is a name (pit_options, strategy, notifications, car_modals) or a whole number 0..255";
             return std::nullopt;
         }
         out.push_back(static_cast<uint8_t>(l.as_int()));

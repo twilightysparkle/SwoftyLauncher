@@ -7,8 +7,8 @@ use serde_json::json;
 use super::dates;
 use super::routes::{Career, Kept, PENDING_FILE, Pending, Place, settle_plan, settle_with};
 use super::shift::{
-    DAYS, NEVER_DAY, current_season_objectives, deadline_day, delta_table, drop_orphans, previous_season,
-    races, rewrite, validate,
+    DAYS, NEVER_DAY, current_season_objectives, deadline_day, delta_table, drop_orphans, hold_triggers,
+    previous_season, races, release_triggers, rewrite, validate,
 };
 use super::start::{RACES_IN_SEASON, Races, backup_path, career_of, races_in_season, rewrite_save, start};
 use crate::games::Probe;
@@ -1550,6 +1550,35 @@ fn custom_tables_and_triggers_are_copied_after_the_rewrite_and_not_fired() {
     assert_eq!(q(&main, "SELECT count(*) FROM main.Custom_Targets"), 2);
     main.execute_batch("UPDATE Player SET TeamID = 2").unwrap();
     assert_eq!(q(&main, "SELECT count(*) FROM main.Custom_Log"), 1);
+}
+
+#[test]
+fn the_generated_staff_age_trigger_alone_fires_at_birth_and_every_trigger_stays() {
+    let c = Connection::open_in_memory().unwrap();
+    c.execute_batch(
+        "CREATE TABLE Player_State (Day INTEGER, CurrentSeason INTEGER); INSERT INTO Player_State VALUES (39495, 2008);\
+         CREATE TABLE Log (Note TEXT);\
+         CREATE TRIGGER S33_Other_OnDay AFTER UPDATE OF Day ON Player_State BEGIN INSERT INTO Log VALUES ('other'); END;",
+    )
+    .unwrap();
+    super::shift::age_at_birth(&c).unwrap();
+    assert_eq!(q(&c, "SELECT count(*) FROM Log"), 0);
+    c.execute_batch(&format!(
+        "CREATE TRIGGER {} AFTER UPDATE OF Day ON Player_State BEGIN INSERT INTO Log VALUES ('age'); END;",
+        super::shift::AGE_TRIGGER
+    ))
+    .unwrap();
+    super::shift::age_at_birth(&c).unwrap();
+    assert_eq!(q(&c, "SELECT count(*) FROM Log WHERE Note = 'age'"), 1);
+    assert_eq!(q(&c, "SELECT count(*) FROM Log WHERE Note = 'other'"), 0);
+    assert_eq!(q(&c, "SELECT Day FROM Player_State"), 39495);
+    assert_eq!(
+        q(&c, "SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"),
+        2
+    );
+    c.execute_batch("UPDATE Player_State SET Day = Day + 1").unwrap();
+    assert_eq!(q(&c, "SELECT count(*) FROM Log WHERE Note = 'age'"), 2);
+    assert_eq!(q(&c, "SELECT count(*) FROM Log WHERE Note = 'other'"), 1);
 }
 
 #[test]
@@ -3734,11 +3763,11 @@ fn feeder_duplicates_db() -> Connection {
          INSERT INTO Player_State VALUES (46496, 2027);
          CREATE TABLE Staff_BasicData (StaffID INTEGER PRIMARY KEY, DOB INTEGER);
          CREATE TABLE Staff_GameData (StaffID INTEGER PRIMARY KEY, Retired INTEGER);
-         CREATE TABLE Staff_DriverData (StaffID INTEGER PRIMARY KEY);
+         CREATE TABLE Staff_DriverData (StaffID INTEGER PRIMARY KEY, FeederSeriesAssignedCarNumber INTEGER);
          CREATE TABLE Staff_Contracts (StaffID INTEGER NOT NULL, ContractType INTEGER NOT NULL DEFAULT 0, TeamID INTEGER NOT NULL, PosInTeam INTEGER NOT NULL, StartDay INTEGER NOT NULL, EndSeason INTEGER NOT NULL, Salary INTEGER NOT NULL, PRIMARY KEY (StaffID, ContractType, TeamID));
          INSERT INTO Staff_BasicData VALUES (649, 39669), (650, 39394), (300, 36000), (700, 39700), (701, 39600), (702, 39500), (703, 39400), (704, 39300), (705, 39800), (706, 30000), (707, 39900);
          INSERT INTO Staff_GameData VALUES (649, 0), (650, 0), (300, 0), (700, 0), (701, 0), (702, 0), (703, 0), (704, 0), (705, 1), (706, 0), (707, 0);
-         INSERT INTO Staff_DriverData SELECT StaffID FROM Staff_GameData;
+         INSERT INTO Staff_DriverData SELECT StaffID, NULL FROM Staff_GameData;
          INSERT INTO Staff_Contracts VALUES
            (649, 0, 9, 4, 45340, 2028, 400000),
            (649, 0, 23, 2, 45340, 2026, 100000),
@@ -3797,6 +3826,13 @@ fn a_feeder_driver_given_many_roll_contracts_keeps_the_original_and_the_copies_g
             "SELECT count(*) FROM Staff_Contracts WHERE TeamID IN (14, 15, 16)"
         ),
         6
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Staff_Contracts c JOIN Staff_DriverData d ON d.StaffID = c.StaffID WHERE c.TeamID IN (14, 15, 16) AND c.StaffID NOT IN (649, 650, 300) AND d.FeederSeriesAssignedCarNumber = c.PosInTeam"
+        ),
+        5
     );
     assert_eq!(
         q(
@@ -4439,4 +4475,66 @@ fn exists_table(c: &Connection, name: &str) -> bool {
         c,
         &format!("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '{name}'"),
     ) > 0
+}
+
+const FOREIGN_TRIGGER: &str = "CREATE TRIGGER Foreign_Calendar AFTER INSERT ON Races BEGIN \
+     UPDATE Races SET Day = (SELECT Day FROM Races_Templates WHERE TrackID = -1) WHERE RaceID = NEW.RaceID; END";
+
+#[test]
+fn a_trigger_of_the_base_database_breaks_the_races_it_fires_on() {
+    let d = Dir::new("trigger-fires");
+    let c = race_children_fixture(&d);
+    c.execute_batch(FOREIGN_TRIGGER).unwrap();
+    let e = races(&c, 2024, 2020, 44928).unwrap_err();
+    assert!(
+        e.to_string().contains("NOT NULL constraint failed: Races.Day"),
+        "{e}"
+    );
+}
+
+#[test]
+fn the_races_are_written_with_the_base_triggers_held_and_the_triggers_come_back() {
+    let d = Dir::new("trigger-held");
+    let c = race_children_fixture(&d);
+    c.execute_batch(FOREIGN_TRIGGER).unwrap();
+    let held = hold_triggers(&c).unwrap();
+    assert_eq!(held.len(), 1);
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM main.sqlite_master WHERE type = 'trigger'"
+        ),
+        0
+    );
+    races(&c, 2024, 2020, 44928).unwrap();
+    assert_eq!(
+        q(&c, "SELECT count(*) FROM Races WHERE SeasonID = 2020 AND Day > 0"),
+        2
+    );
+    release_triggers(&c, &held).unwrap();
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM main.sqlite_master WHERE type = 'trigger' AND name = 'Foreign_Calendar'"
+        ),
+        1
+    );
+}
+
+#[test]
+fn a_held_trigger_the_season_defines_again_keeps_the_seasons_text() {
+    let d = Dir::new("trigger-season");
+    let c = race_children_fixture(&d);
+    c.execute_batch(FOREIGN_TRIGGER).unwrap();
+    let held = hold_triggers(&c).unwrap();
+    c.execute_batch("CREATE TRIGGER Foreign_Calendar AFTER DELETE ON Races BEGIN SELECT 1; END")
+        .unwrap();
+    release_triggers(&c, &held).unwrap();
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM main.sqlite_master WHERE type = 'trigger' AND sql LIKE '%AFTER DELETE%'"
+        ),
+        1
+    );
 }

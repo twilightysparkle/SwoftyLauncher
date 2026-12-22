@@ -257,7 +257,7 @@ int api_apply_teams(SwoftyText request, char *out, size_t cap, size_t *len)
             career::ops::plan::Plan p = career::ops::plan::plan(in, plan_rows(rows));
             std::vector<ct::SeatRow> seat_rows;
             for (auto &x : plan_rows(rows))
-                seat_rows.push_back({stat_of(x.driver), x.team, x.position, x.car, x.human});
+                seat_rows.push_back({stat_of(x.driver), x.team, x.position, x.car, x.human, (x.driver & 0xffu) != 0});
             ct::Closing closing = ct::close_slots(tp, slot_teams, seat_rows);
             Lineup l;
             l.year = cur.year;

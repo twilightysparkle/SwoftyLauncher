@@ -39,12 +39,12 @@ pub(super) fn swap_lock_path(addons: &Path, id: &str) -> PathBuf {
 /// start-up cleanup leaves the half-finished swap alone. The operating system
 /// drops it when the process ends, which is how a later start tells a dead
 /// swap from a live one. Where the file system cannot lock, swaps go unguarded.
-pub(super) struct SwapLock {
+pub(crate) struct SwapLock {
     pub(super) _file: std::fs::File,
 }
 
 impl SwapLock {
-    pub(super) fn try_acquire(addons: &Path, id: &str) -> Option<Option<Self>> {
+    pub(crate) fn try_acquire(addons: &Path, id: &str) -> Option<Option<Self>> {
         let path = swap_lock_path(addons, id);
         let file = std::fs::OpenOptions::new()
             .create(true)
@@ -61,7 +61,7 @@ impl SwapLock {
 
 /// The addon's [`SwapLock`]. A lock still held a moment after this process let it go, as a
 /// process starting a helper holds it until the helper runs, is waited out.
-pub(super) fn swap_lock_for(dest: &Path, name: &str) -> Result<Option<SwapLock>> {
+pub(crate) fn swap_lock_for(dest: &Path, name: &str) -> Result<Option<SwapLock>> {
     const DELAYS_MS: [u64; 3] = [10, 50, 150];
     let (Some(addons), Some(id)) = (dest.parent(), dest.file_name()) else {
         return Ok(None);

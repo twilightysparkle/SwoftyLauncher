@@ -39,10 +39,8 @@ impl ShadersView {
                 div()
                     .flex_1()
                     .min_h_0()
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(p.border)
-                    .bg(p.surface)
+                    .rounded(px(8.))
+                    .bg(p.background)
                     .overflow_hidden()
                     .child(
                         Editor::new(&self.editor.state)
@@ -292,39 +290,24 @@ impl ShadersView {
     }
 
     pub(in crate::features::shaders) fn mode_switch(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let seg = |mode: Mode, label: &'static str, icon: IconName| {
-            let on = self.mode == mode;
-            h_flex()
-                .id(SharedString::from(format!("shaders-mode-{label}")))
-                .h(px(28.))
-                .px(px(14.))
-                .gap(px(7.))
-                .items_center()
-                .rounded(px(5.))
-                .cursor_pointer()
-                .text_size(px(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .map(|d| {
-                    if on {
-                        d.bg(p.selected).text_color(p.text)
-                    } else {
-                        d.text_color(p.text_muted).hover(move |s| s.text_color(p.text))
-                    }
-                })
-                .child(Icon::new(icon).size(px(14.)))
-                .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| this.set_mode(mode, cx)))
+        let seg = |mode: Mode, label: &'static str| {
+            crate::ui::kit::tab(
+                SharedString::from(format!("shaders-mode-{label}")),
+                label,
+                None,
+                self.mode == mode,
+                p.tab_library,
+                p,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.set_mode(mode, cx)))
         };
         h_flex()
-            .p(px(2.))
-            .gap(px(2.))
-            .rounded(px(7.))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.surface)
-            .child(seg(Mode::Editor, tr("Editor"), IconName::SquarePen))
-            .child(seg(Mode::Preview, tr("Preview"), IconName::Play))
-            .child(seg(Mode::Documentation, tr("Documentation"), IconName::BookOpen))
+            .h(px(52.))
+            .gap(px(30.))
+            .items_center()
+            .child(seg(Mode::Editor, tr("Editor")))
+            .child(seg(Mode::Preview, tr("Preview")))
+            .child(seg(Mode::Documentation, tr("Documentation")))
             .into_any_element()
     }
 }

@@ -625,6 +625,17 @@ fn swoftymod_declares_the_season_picker_toggle_on() {
     assert_eq!(o.default, serde_json::Value::Bool(true));
 }
 
+#[test]
+fn swoftymod_leaves_career_gp_year_off_by_default() {
+    let core = crate::addons::builtin::core_manifest();
+    let option = core
+        .options
+        .iter()
+        .find(|o| o.id == "career_gp_year")
+        .expect("declared");
+    assert_eq!(option.default, serde_json::Value::Bool(false));
+}
+
 fn setup_settings() -> SessionSettings {
     let addon = "t.progressive";
     let years: Vec<String> = (2016..=2026).map(|y| y.to_string()).collect();

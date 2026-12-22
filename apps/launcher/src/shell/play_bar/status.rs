@@ -284,7 +284,7 @@ impl Shell {
                             },
                         )));
                 }
-                if let Some(lost) = self.saves.banner.as_ref().and_then(|b| b.lost()) {
+                if let Some(lost) = self.saves.visible_banner().and_then(|b| b.lost()) {
                     let names = lost.names().join("; ");
                     let (source, modes) = (lost.source().to_owned(), lost.modes().to_vec());
                     let (generation, at) = (lost.generation(), lost.kept_at());

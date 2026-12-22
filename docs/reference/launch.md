@@ -115,7 +115,7 @@ The launcher opens **Your game files have been edited**. It says how many files 
 1. Select **Verify game files in Steam**. It opens `steam://validate/3059520`, Steam's **Verify integrity of game files** for F1 25, which puts Steam's copies back. In Steam, it's under right-click F1 25 > **Properties** > **Installed Files**.
 2. When Steam has finished, select **Play** again.
 
-**What to do** on the play bar reopens the modal. An EA app copy is not checked against a list of the EA app's files; see [Repair the game files](/using/game-copies#repair-the-game-files).
+**What to do** in the strip across the top of the page reopens the modal. An EA app copy is not checked against a list of the EA app's files; see [Repair the game files](/using/game-copies#repair-the-game-files).
 
 `swofty run` and `swofty apply` stop with the same fix and the same link:
 

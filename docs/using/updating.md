@@ -1,6 +1,6 @@
 ---
 title: Updating
-description: Update Swofty Launcher from the update bar or the command line, and keep Simplified for Swofty, addons and mods up to date.
+description: Update Swofty Launcher from the top bar or the command line, and keep Simplified for Swofty, addons and mods up to date.
 ---
 
 # Updating
@@ -23,7 +23,7 @@ If one part of an update fails, the other part still installs. If the launcher u
 
 Running the [installer](/guide/installation#install-with-the-installer) again also installs the latest release, downloaded from the same places. It finds your install and updates it in place, or [moves it](/guide/installation#update-or-move-an-existing-install) to another folder you choose.
 
-If you built from source or installed through Nix, the launcher can't replace its own files. A bar above **Play** names the new version and links to its release page, and **Play** stays available.
+If you built from source or installed through Nix, the launcher can't replace its own files. A strip across the top of the page names the new version and links to its release page, and **Play** stays available.
 
 ### From a terminal
 
@@ -38,7 +38,7 @@ Restart the launcher after `swofty update`. In a copy built from source or insta
 
 The launcher keeps [Simplified for Swofty](/using/addons#built-in-addons) up to date through the same **Update** button. If the addon isn't installed, the launcher installs it in the background. Your mod library and each profile's mod order stay as they are.
 
-The launcher installs the newest Simplified for Swofty release that supports the launcher you'll have after the update. When a launcher update is in the same run, Simplified for Swofty is checked against the new launcher, and one **Update** installs both. A Simplified for Swofty release that needs a launcher you can't update to yet isn't offered; a bar above **Play** names it, and **Play** stays available. When an earlier launcher updated itself and Simplified for Swofty still has an update, the restarted launcher installs it on its own.
+The launcher installs the newest Simplified for Swofty release that supports the launcher you'll have after the update. When a launcher update is in the same run, Simplified for Swofty is checked against the new launcher, and one **Update** installs both. A Simplified for Swofty release that needs a launcher you can't update to yet isn't offered; a strip across the top of the page names it, and **Play** stays available. When an earlier launcher updated itself and Simplified for Swofty still has an update, the restarted launcher installs it on its own.
 
 ### Publishing a Simplified for Swofty release
 
@@ -82,9 +82,9 @@ An addon that fails to update keeps its installed version. Retry it from **Downl
 
 ## After a game update
 
-When F1 25 updates to a version Swofty Launcher doesn't have yet, the line next to **Play** reads "This game version (1.0.145.2472) isn't supported by Swofty Launcher yet. Add-ons are off until a launcher update, so the game runs without them."
+When F1 25 updates to a version Swofty Launcher doesn't have yet, the strip across the top of the page reads "This game version (1.0.145.2472) isn't supported by Swofty Launcher yet. Add-ons are off until a launcher update, so the game runs without them."
 
-The launcher identifies the game by the size and build time of `F1_25.exe`. For an exe it doesn't know, **Play** still works and starts F1 25 as the Vanilla profile does: no add-ons are loaded or applied, Launcher saves aren't used, and your Steam saves aren't touched. This is the same for every profile. The play bar's `Saves:` line reads `Steam's own save` with `this game version is not supported yet` under it; your launcher careers are not used on that run and are untouched. See [Which save Play will use](/using/career-saves#which-save-play-will-use).
+The launcher identifies the game by the size and build time of `F1_25.exe`. For an exe it doesn't know, **Play** still works and starts F1 25 as the Vanilla profile does: no add-ons are loaded or applied, Launcher saves aren't used, and your Steam saves aren't touched. This is the same for every profile. The game panel's `Saves:` line reads `Steam's own save` with `this game version is not supported yet` under it; your launcher careers are not used on that run and are untouched. See [Which save Play will use](/using/career-saves#which-save-play-will-use).
 
 The line goes away by itself when you update the launcher to a release that supports the version. Don't verify or repair the game files: the update is correct.
 

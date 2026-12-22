@@ -10,13 +10,15 @@ use swofty_i18n::{tr, trf};
 
 use crate::services::game::{self};
 
-pub(crate) const HEIGHT: f32 = 72.;
+/// Play's width beside the game in the top bar, without the menu arrow.
+pub(crate) const PLAY_WIDTH: f32 = 150.;
 use crate::shell::Shell;
 use crate::ui::theme::Palette;
 use swofty_core::install::Source;
 
 mod button;
 mod game_info;
+mod launch;
 pub(crate) mod picker;
 mod side;
 mod status;
@@ -120,35 +122,5 @@ impl Shell {
                     .text_color(p.text_placeholder)
                     .child(concat!("v", env!("CARGO_PKG_VERSION"))),
             )
-    }
-
-    pub(crate) fn play_bar(&self, p: Palette, wide: bool, cx: &mut Context<Self>) -> AnyElement {
-        if let Some(side) = self.games.side() {
-            return self.side_play_bar(side, p, wide, cx);
-        }
-        let state = self.play_state();
-        h_flex()
-            .h(px(HEIGHT))
-            .flex_shrink_0()
-            .bg(p.chrome)
-            .border_t_1()
-            .border_color(p.border_variant)
-            .child(self.game_picker(p, cx))
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .items_center()
-                    .pl(px(16.))
-                    .pr(px(16.))
-                    .gap(px(20.))
-                    .child(self.game_info(p, wide, cx))
-                    .child(self.status(&state, p, cx))
-                    .children(self.save_area(&state, p))
-                    .child(self.footer_links(p, cx))
-                    .child(self.big_button(&state, p, cx)),
-            )
-            .into_any_element()
     }
 }

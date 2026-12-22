@@ -27,5 +27,5 @@ F1 25's and Overcooked 2's addons and data stay as they are. F1 Manager 2024 kee
 ## Get started
 
 1. [Install the launcher](/guide/installation).
-2. [Pick F1 Manager 2024](/f1-manager-2024/guide/playing) in the bottom-left of the launcher, add addons in the Library and press **Play**.
+2. [Pick F1 Manager 2024](/f1-manager-2024/guide/playing) in the game switcher in the top bar, add addons in the Library and press **Play**.
 3. To make an addon, start with [Your first addon](/f1-manager-2024/addons/).

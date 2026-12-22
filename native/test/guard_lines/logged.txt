@@ -56,6 +56,11 @@
 [drivers] head guard: the hook failed: %s
 [drivers] head guard armed: a driver row whose head has no driver head row wears the stand-in head instead of faulting
 
+[log career/leverage_event_guard.cpp]
+[career] %s
+[career] leverage event guard off: needs %s, which this build does not resolve
+[career] leverage event guard off: the handler's exit is not where it was proven to be (0x%llx)
+
 [log career/myteam_partrates_guard.cpp]
 [myteam] %s
 [myteam] %s
@@ -154,12 +159,17 @@
 [log career/standings_drop.cpp]
 [career] dropped scores: best %u results count; %zu table session(s) recounted, %zu total(s) changed
 %s
+[career] standings rules: not hooked: %s%s
+[career] standings rules: the hook failed
+[career] standings rules armed: a career season's rules go in before the game builds its standings
+%s
 [career] dropped scores: not hooked: %s%s
 [career] dropped scores: the hook failed
 [career] dropped scores armed (hook at base+0x%llx), first rule set
 [career] dropped scores: data group %s %s
 
 [log career/standings_guard.cpp]
+[career] standings: %s held track %u, which has no track data; it is now stat id %d
 [career] standings: round %u has no track data (track %u is off); skipped%s
 [career] standings: round %u has no track data; skipped%s
 [career] weekends: track %u has no track data; the round shows no track
@@ -412,8 +422,12 @@
 
 [log session/race_end_probe.cpp]
 [race-end] vehicle %u is given status %u (reason %u) from status %u, time %.3f s, progress %.2f, called from %s
+[race-end] vehicle %u finish progress %.3f clamped to the race's %.0f laps (status 3, the row held %.3f, caller %s)
+[race-end] the game's bound on progress is %.3f in session type %u (0 = not read, or not a race)
 [race-end] the sort at the flag, %zu car(s) noted (status 3 = finished; finish flag = took the chequered flag; total = race time plus penalty when the sort counts it):
 [race-end]   vehicle %u status %u finish flag %u progress %.3f race time %.3f s penalty %.3f s total %.3f s (sort mode %u)
+[race-end] progress clamp %s
+[race-end] probe lines off: SWOFTY_RACE_END_PROBE is 0 or off
 
 [log session/race_retirement_guard.cpp]
 [race] retirement: car %u retired, but %s; its retirement message names no driver
@@ -421,6 +435,15 @@
 [race] retirement: car %u retired, but its entrant's driver (domain %u, stat id %u) is not in the entrants system: %s (%llu drivers); its retirement message names no driver
 [race] retirement driver guard off: needs %s, %s and %s, which this build does not resolve
 [race] retirement driver guard off: %s resolves 0x%llx past %s, not 0x%llx
+
+[log session/race_strategy_plan_guard.cpp]
+[session] race strategy plan: car %u dry tyre sets: %s; tyre rules active %lld mode %lld session %lld%s
+[session] race strategy plan: car %u has no stints in its selected plan %d (%d of the %d selectable plans have stints); %s%s
+[session] race strategy plan guard off: needs %s%s%s%s%s, which this build does not resolve
+[session] race strategy plan guard: %s: the hook failed: %s
+[session] race strategy plan guard off (SWOFTY_RACE_STRATEGY_PLAN_GUARD=%s)
+[session] race strategy plan guard armed: a car whose selected race strategy plan has no stints takes its first plan with stints, or none, instead of faulting
+[session] race strategy plan guard off: a hook failed, the ones placed are removed
 
 [log session/red_flag_recompute_guard.cpp]
 [session] a red flag strategy recompute has no race session record for a vehicle, so that vehicle is skipped%s
@@ -464,7 +487,7 @@
 [gp] weekend track guard armed at the tyre allocation's abort: a track with a record and no resource for the session ends the tyre preset instead of the game
 [gp] weekend track guard off: vt_Career_Weekend does not resolve on this build
 [gp] weekend track guard off: neither site is found on this build
-[gp] weekend track guard armed%s: a Grand Prix, Driver Career or My Team weekend whose track has no track data record races melbourne instead of %s
+[gp] weekend track guard armed%s: a Grand Prix, Driver Career or My Team weekend whose track has no track data record races the track the weekend is named for, else melbourne, instead of %s
 
 [log tracks/season_track_guard.cpp]
 [season] championship event %llu names track %llu, and this game has %llu tracks (the host has a track this game does not); the season document lists it as track byte 0 instead of faulting%s

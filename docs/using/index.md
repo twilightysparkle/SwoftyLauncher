@@ -9,14 +9,17 @@ Once the launcher has found F1 25, you do everything from one window. This secti
 
 ## The launcher window
 
-- The **sidebar** on the left opens [News](/using/news), [Addons](/using/addons), **Simplified Importer** and [Profiles](/using/profiles). Under **ADDON PANELS** it lists the [DB Editor](/using/db-editor) and the pages that addons add, such as the **Career Editor**. You can see which profile is active at the bottom, under **ACTIVE PROFILE**.
-- Open **Discover → Tools** beside **Mod Packs** to browse and install [standalone Tools](/using/tools). Once a Tool is installed, the same page also has a top-level **Tools** tab.
-- **News** opens first. It has the Swofty Developments Discord invite and the latest posts and release notes.
+- The **top bar** has the sections: **Home**, **Library**, **Discover**, **Donate**, and **Time Trial**, **Multiplayer** and **Co-op** when your account has them. On the right it has the bell for notifications, the game and **Play**, **Send logs**, **Settings** and your account.
+- A **section bar** under the top bar switches the views of a section. **Library** has [Addons](/using/addons), [Shaders](/using/shaders), [Saves](/using/career-saves) and **Tools**: the [Importer](/using/mods), the [DB Editor](/using/db-editor) and the pages that addons add, such as the **Career Editor**. You can pin up to three tools to the **Library** bar. **Discover** has **Browser**, **Mod Packs** and **Tools**. Pick the active [profile](/using/profiles) at the left of the **Library** bar.
+- Open **Discover**, then **Tools**, to browse and install [standalone Tools](/using/tools).
+- **Home** opens first. It has the Swofty Developments Discord invite and the latest posts and release notes. See [News](/using/news).
 - Every list and page that scrolls has a scrollbar at its edge. Drag it to move through a long list.
-- The **game picker** sits in the bottom-left: a stack of cards with the game you play on top and the next game behind it. Select it to switch games; each game has its own library, addons and **Play**. The first time the launcher opens after it gained the picker, a short tour points at it; **Got it**, Esc or selecting the picker closes it for good.
-- **Play** sits in the bottom-right. Its status line reads **Ready** when the launcher has found the game. The arrow next to it has **Play in VR** and **Play with console**.
-- Drop a file or folder anywhere on the window to install it. Anything with a `swofty.json` goes to **Addons**; mods and tracks go to the **Simplified Importer**.
-- **Send Logs to Developers**, at the bottom of the sidebar, sends your logs to the developers when something goes wrong.
+- The **friends dock** on the right holds your friends, your room's chat and your direct messages. It folds to a thin rail, and it starts folded when the window is under 1440 pixels wide or you are logged out. The **Friends** button on the rail opens it.
+- The **game switcher** is the game's name and picture at the left of **Play**. Select it to open the game panel: a card for each game, the copy of the game to launch, your saves and what the launcher is doing. Each game has its own library, addons and **Play**. The first time the launcher opens after it gained the switcher, a short tour points at it; **Got it**, Esc or selecting the switcher closes it for good.
+- **Play** sits in the top bar, at the right of the game. Its status line, under the game's name, names the store of the copy it found: **Steam**, **EA app** or **Folder**. The arrow on **Play** has **Play in VR** and **Play with console**. **Stop** and **Update** take its place when they apply.
+- When something needs you before you can play, such as an update, a crash or a missing game, a strip across the top of the page says what to do.
+- Drop a file or folder anywhere on the window to install it. Anything with a `swofty.json` goes to **Addons**; mods and tracks go to the **Importer**.
+- **Send logs**, in the top bar, sends your logs to the developers when something goes wrong.
 
 ## Everyday tasks
 

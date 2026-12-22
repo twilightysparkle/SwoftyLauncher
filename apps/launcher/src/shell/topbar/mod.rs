@@ -2,13 +2,12 @@ mod bar;
 mod fit;
 mod overflow;
 mod popovers;
+mod section;
 mod social_notices;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
 use swofty_core::game::GameId;
 use swofty_core::social::Status;
 use swofty_i18n::tr;
@@ -16,17 +15,30 @@ use swofty_i18n::tr;
 use crate::features::browser::{updates_game, updates_line};
 use crate::shell::tabs::{ACTIONS, Action, Cursor, Key, Row, Step, Tab, online_pages};
 use crate::shell::{Page, Shell};
-use overflow::{Link, split_overflow};
+pub(crate) use overflow::Link;
 
+pub(crate) use popovers::panel_shadow;
 pub(crate) use social_notices::NoticeTab;
 
-pub(crate) const BAR_HEIGHT: f32 = 68.;
-pub(crate) const SUB_HEIGHT: f32 = 40.;
+/// The top bar's and the section bar's heights, in layout units.
+pub(crate) const BAR_HEIGHT: f32 = 72.;
+pub(crate) const SUB_HEIGHT: f32 = 60.;
+pub(crate) const SUB_HEIGHT_TALL: f32 = 92.;
+
+/// The ids the bar's controls record where they are under, for their panels to hang from.
+pub(crate) const ANCHOR_NOTICES: &str = "anchor-notices";
+pub(crate) const ANCHOR_ACCOUNT: &str = "anchor-account";
+pub(crate) const ANCHOR_GAME: &str = "anchor-game";
+pub(crate) const ANCHOR_PROFILES: &str = "anchor-profiles";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Popover {
     Notices,
     Account,
+    /// The game switcher under the launch control.
+    Game,
+    /// The Library's profile picker, under its button at the section bar's left.
+    Profiles,
 }
 
 pub(crate) struct Notice {
@@ -42,32 +54,15 @@ pub(crate) enum NoticeTo {
     Updates(GameId),
 }
 
+/// The section bar's views: the centre of the bar under the Library, Discover and staff's Multiplayer.
 pub(crate) struct SubNav {
-    pub split: Option<usize>,
-    pub inline: Vec<Link>,
-    pub more: Vec<Link>,
+    pub links: Vec<Link>,
 }
 
 impl SubNav {
     fn flat(&self) -> Vec<Link> {
-        self.inline.iter().chain(&self.more).cloned().collect()
+        self.links.clone()
     }
-}
-
-fn filled_icon(icon: IconName, cx: &App) -> Option<Arc<[u8]>> {
-    type Cache = Mutex<HashMap<String, Option<Arc<[u8]>>>>;
-    static CACHE: LazyLock<Cache> = LazyLock::new(Mutex::default);
-    let path = icon.path();
-    let mut cache = CACHE.lock().ok()?;
-    cache
-        .entry(path.to_string())
-        .or_insert_with(|| {
-            let bytes = cx.asset_source().load(&path).ok().flatten()?;
-            let text = String::from_utf8_lossy(&bytes)
-                .replace("fill=\"none\"", "fill=\"currentColor\" fill-opacity=\"0.45\"");
-            Some(Arc::from(text.into_bytes()))
-        })
-        .clone()
 }
 
 /// What the account chip says under the name: the activity while online and doing something, else the status.
@@ -169,53 +164,56 @@ impl Shell {
         self.open_page(page, cx);
     }
 
-    fn sub_nav_left(&self) -> Pixels {
-        crate::ui::scale::px(self.profiles_width())
-    }
-
-    pub(crate) fn sub_nav(&self, layout_width: f32) -> Option<SubNav> {
-        let tab = self.current_tab();
-        let own_store = self.games.side().is_some();
-        let (links, fixed) = match tab {
-            Some(Tab::Library) if own_store => return None,
-            Some(Tab::Library) => {
-                let mut links = vec![
-                    Link::new(Page::Addons, Some(self.library.listed().count())),
-                    Link::new(Page::Shaders, None),
-                    Link::new(Page::Careers, None),
-                ];
-                links.extend(self.addon_page_links());
-                (links, 3)
-            }
-            Some(Tab::Discover) if own_store => return None,
-            Some(Tab::Discover | Tab::Tools) => (
-                vec![
-                    Link::new(Page::Browser, None),
-                    Link::new(Page::Modpacks, None),
-                    Link::new(Page::Tools, None),
-                ],
-                3,
-            ),
-            Some(Tab::Multiplayer) if self.tt_admin() && !own_store => {
-                let links: Vec<Link> = online_pages(self.nav_mp(), true)
+    pub(crate) fn sub_nav(&self, _layout_width: f32) -> Option<SubNav> {
+        let game = self.games.active;
+        let links = match self.current_tab()? {
+            Tab::Library => vec![
+                Link::new(Page::Addons, Some(self.library_count())),
+                Link::new(Page::Shaders, None),
+                Link::new(Page::Careers, None),
+                Link::new(
+                    Page::LibraryTools,
+                    Some(self.addon_page_links().len()).filter(|n| *n > 0),
+                ),
+            ],
+            Tab::Discover | Tab::Tools => vec![
+                Link::new(Page::Browser, None),
+                Link::new(Page::Modpacks, None),
+                Link::new(Page::Tools, None),
+            ],
+            Tab::Multiplayer if self.tt_admin() && self.games.side().is_none() => {
+                online_pages(self.nav_mp(), true)
                     .into_iter()
                     .map(|page| match page {
                         Page::Multiplayer => Link::named(page, self.rooms_tab_label()),
                         page => Link::new(page, None),
                     })
-                    .collect();
-                let n = links.len();
-                (links, n)
+                    .collect()
             }
             _ => return None,
         };
-        let content_width = layout_width - f32::from(self.sub_nav_left());
-        let (inline, more) = split_overflow(links, fixed, (content_width - 140.).max(300.));
-        let split = (tab == Some(Tab::Library) && inline.len() + more.len() > fixed).then_some(fixed);
-        Some(SubNav { split, inline, more })
+        let links: Vec<Link> = links
+            .into_iter()
+            .filter(|l| crate::shell::games::has_page(game, l.page))
+            .collect();
+        (!links.is_empty()).then_some(SubNav { links })
     }
 
-    fn addon_page_links(&self) -> Vec<Link> {
+    /// The count beside Addons: the addons the Library lists for the game.
+    fn library_count(&self) -> usize {
+        self.lib().listed().count()
+    }
+
+    /// Whether `link` is the view open: the Library's Tools is lit on every tool page it lists.
+    pub(crate) fn link_open(&self, link: Page) -> bool {
+        let page = self.navigation.page;
+        page == link
+            || (link == Page::LibraryTools
+                && matches!(page, Page::Importer | Page::Database | Page::Section(_)))
+    }
+
+    /// Every tool page of the game: the importer, the DB Editor and the addon sections, in the order they were linked.
+    pub(crate) fn addon_page_links(&self) -> Vec<Link> {
         let mut links = Vec::new();
         let mut importer = false;
         for (i, s) in self.library.sections.iter().enumerate() {
@@ -275,7 +273,7 @@ impl Shell {
         out
     }
 
-    fn open_popover(&mut self, which: Popover, cx: &mut Context<Self>) {
+    pub(crate) fn open_popover(&mut self, which: Popover, cx: &mut Context<Self>) {
         self.navigation.popover = (self.navigation.popover != Some(which)).then_some(which);
         if self.navigation.popover == Some(Popover::Notices) {
             cx.update_global(|n: &mut crate::shell::notices::Notices, _| {
@@ -357,7 +355,7 @@ impl Shell {
                 && plain
                 && (self.scaling.mode.is_some_and(|m| m.is_tv()) || ev.keystroke.modifiers.alt);
             if wanted && self.root_focus.is_focused(window) {
-                self.navigation.cursor = Some(Cursor::in_tabs(self.game_tabs(), self.current_tab()));
+                self.navigation.cursor = Some(Cursor::in_tabs(&self.nav_tabs(), self.current_tab()));
                 cx.stop_propagation();
                 cx.notify();
             }
@@ -376,7 +374,7 @@ impl Shell {
         };
         cx.stop_propagation();
         if let Some(k) = moved {
-            if cursor.apply(k, self.game_tabs().len() + ACTIONS, links.len()) == Step::IntoPage {
+            if cursor.apply(k, self.nav_tabs().len() + ACTIONS, links.len()) == Step::IntoPage {
                 self.navigation.cursor = None;
                 self.navigation.popover = None;
                 window.focus(&self.root_focus, cx);
@@ -385,11 +383,11 @@ impl Shell {
             }
         } else if key == "enter" || key == "space" {
             match cursor.row {
-                Row::Tabs if cursor.col < self.game_tabs().len() => {
-                    let tab = self.game_tabs()[cursor.col];
+                Row::Tabs if cursor.col < self.nav_tabs().len() => {
+                    let tab = self.nav_tabs()[cursor.col];
                     self.open_tab(tab, cx);
                 }
-                Row::Tabs => match Action::ALL[cursor.col - self.game_tabs().len()] {
+                Row::Tabs => match Action::ALL[cursor.col - self.nav_tabs().len()] {
                     Action::Notifications => self.open_popover(Popover::Notices, cx),
                     Action::Settings => self.open_page(Page::Settings, cx),
                     Action::Account => {

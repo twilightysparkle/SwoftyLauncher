@@ -218,15 +218,14 @@ static inline int swofty_f1m_learn_repair(SwoftyF1mGuardRegs *regs, const uint8_
     return 1;
 }
 
-#define SWOFTY_F1M_LOOP_FILL 256
-#define SWOFTY_F1M_LOOP_GIVE_UP 512
+#define SWOFTY_F1M_LOOP_LIMIT 256
 #define SWOFTY_F1M_LOOP_WINDOW_MS 500
 #define SWOFTY_F1M_LOOP_NONE 0
-#define SWOFTY_F1M_LOOP_FILL_ONES 1
 #define SWOFTY_F1M_LOOP_ABANDON 2
 
-/* What a learned instruction's last fault looked like. A chain walk that ends on an entry of -1 never ends on a zeroed
-   stand-in: its next index reads 0, so it walks the stand-in again and faults again with the very registers it just had. */
+/* What a learned instruction's last fault looked like. A chain walk through a map whose element array is a small
+   address (a cleared or freed map) never ends on a stand-in: its next index reads garbage, so it walks the stand-in
+   again and faults again with the very registers it just had. */
 typedef struct {
     SwoftyF1mGuardRegs regs;
     uint64_t tid;
@@ -235,9 +234,9 @@ typedef struct {
 } SwoftyF1mLearnLoop;
 
 /* Notes one more fault of a learned instruction on thread `tid` at `now_ms`, with the registers the game had when it
-   faulted. A fault with the registers of the one before it, again and again within the window, is a loop that the
-   stand-in feeds: at SWOFTY_F1M_LOOP_FILL of them the stand-in should become all ones (an end-of-chain index, a
-   not-found key) and at SWOFTY_F1M_LOOP_GIVE_UP the fault should be left to the game. */
+   faulted. A fault with the registers of the one before it, again and again within the window, is a loop that no
+   stand-in ends: at SWOFTY_F1M_LOOP_LIMIT of them the fault must be left to the game, which ends there with the real
+   access violation instead of running on with an entry made up by the guard. */
 static inline int swofty_f1m_learn_loop(SwoftyF1mLearnLoop *l, uint64_t tid, uint64_t now_ms, const SwoftyF1mGuardRegs *regs)
 {
     if (l->same && l->tid == tid && now_ms - l->since <= SWOFTY_F1M_LOOP_WINDOW_MS && memcmp(&l->regs, regs, sizeof *regs) == 0) {
@@ -248,11 +247,22 @@ static inline int swofty_f1m_learn_loop(SwoftyF1mLearnLoop *l, uint64_t tid, uin
         l->since = now_ms;
         l->same = 1;
     }
-    if (l->same >= SWOFTY_F1M_LOOP_GIVE_UP)
+    if (l->same >= SWOFTY_F1M_LOOP_LIMIT)
         return SWOFTY_F1M_LOOP_ABANDON;
-    if (l->same == SWOFTY_F1M_LOOP_FILL)
-        return SWOFTY_F1M_LOOP_FILL_ONES;
     return SWOFTY_F1M_LOOP_NONE;
+}
+
+/* The register a `cmp [base], reg` or `cmp reg, [base]` (39 or 3B, mod 00, optional REX) compares the memory it reads
+   against: the key of a map chain walk. -1 for any other instruction. */
+static inline int swofty_f1m_learn_key(const uint8_t *code, size_t n)
+{
+    size_t i = 0;
+    int rex = 0;
+    if (i < n && (code[i] & 0xf0) == 0x40)
+        rex = code[i++];
+    if (i + 1 >= n || (code[i] != 0x39 && code[i] != 0x3b) || (code[i + 1] & 0xc0) != 0)
+        return -1;
+    return ((code[i + 1] >> 3) & 7) | ((rex & 4) ? 8 : 0);
 }
 
 /* Whether the write of `fault` at `code` is a store of a game struct field through a null or near-null pointer: movss or

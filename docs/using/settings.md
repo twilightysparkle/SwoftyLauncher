@@ -5,7 +5,7 @@ description: Settings holds the launcher's own options and your account in six c
 
 # Settings
 
-**Settings**, at the bottom of the sidebar, has a category list on the left and the chosen category on the right. Press Tab to move through the list and Enter to open a category.
+**Settings**, a button in the top bar beside **Send logs**, has a category list on the left and the chosen category on the right. Press Tab to move through the list and Enter to open a category.
 
 | Category | What it holds |
 |---|---|
@@ -18,13 +18,13 @@ description: Settings holds the launcher's own options and your account in six c
 
 ## General
 
-**Language** is a drop-down listing each language by its own name: English, Deutsch, Español, 한국어, Português (Brasil), Русский or 简体中文. It changes straight away. The sidebar, the **Play** bar, **Profiles**, **Settings** and the crash screen are translated so far, and everything else stays in English, including the causes the crash screen names. Addons and F1 25 keep their own language.
+**Language** is a drop-down listing each language by its own name: English, Deutsch, Español, 한국어, Português (Brasil), Русский or 简体中文. It changes straight away. The top bar, the game panel, the **Library**, **Settings** and the crash screen are translated so far, and everything else stays in English, including the causes the crash screen names. Addons and F1 25 keep their own language.
 
 **Start Steam automatically** (or the EA app) starts your game's store when you press **Play**, as the same item in the **Play** menu does.
 
-**Use profiles** is on by default. Turned off, the launcher hides the profile sidebar, profile names in the **Play** bar, the **Addons** heading and the **Saves** page, and the **Copy careers to** action, and you can no longer switch profiles. It keeps working on the profile that is active when you turn it off, or on `default` (else your first modded profile) if that was `vanilla`. Turning it on again brings the full interface back, and your profiles are never deleted.
+**Use profiles** is on by default. Turned off, the launcher hides the profile picker in the **Library** bar, profile names in the status lines, the **Addons** heading and the **Saves** view, and the **Copy careers to** action, and you can no longer switch profiles. It keeps working on the profile that is active when you turn it off, or on `default` (else your first modded profile) if that was `vanilla`. Turning it on again brings the full interface back, and your profiles are never deleted.
 
-**Update turned-off addons** is off by default: **Update addons** in the **Play** bar updates only the addons that are on in your active profile, and updates for the others never take the place of **Play**. Turned on, **Update addons** also updates every installed addon that is off, in every profile including Vanilla, and their updates turn **Play** into **Update addons** too (see [Addon updates](/using/updating#addon-updates)). It covers addons the Addon Browser lists. Simplified for Swofty, the launcher's own updates and the addons that ship with the launcher update as before, and an install or update still installs or updates the requirements it needs, on or off. `config.json` keeps it as:
+**Update turned-off addons** is off by default: **Update addons** in the top bar updates only the addons that are on in your active profile, and updates for the others never take the place of **Play**. Turned on, **Update addons** also updates every installed addon that is off, in every profile including Vanilla, and their updates turn **Play** into **Update addons** too (see [Addon updates](/using/updating#addon-updates)). It covers addons the Addon Browser lists. Simplified for Swofty, the launcher's own updates and the addons that ship with the launcher update as before, and an install or update still installs or updates the requirements it needs, on or off. `config.json` keeps it as:
 
 ```json
 {
@@ -40,7 +40,7 @@ description: Settings holds the launcher's own options and your account in six c
 
 ## Account
 
-Logged out, **Account** has **Log in with Discord** and **Log in with Email**, as the top bar does. Logged in, it shows your name, your picture, how you logged in, and **Log out**. **Account settings** in the top bar's account menu opens it.
+Logged out, **Account** has **Log in with Discord** and **Log in with Email**, as the top bar does. Logged in, it shows your name, your picture, how you logged in, and **Log out**. **Settings** in the top bar's account menu opens it.
 
 An email account sets its own **Profile picture**: **Upload** (or **Change**) takes a PNG, JPEG, WebP or GIF of up to 8 MB, cropped to a square, and **Remove** goes back to your initial. Players see it next to your name. A Discord account's name and picture come from Discord; after a new Discord picture, log out and in again.
 
@@ -48,7 +48,7 @@ An email account sets its own **Profile picture**: **Upload** (or **Change**) ta
 
 **Display mode** switches between **PC mode**, the normal layout, and **TV mode**, which scales the whole launcher up by 30% and widens the scrollbars, for handhelds and couch play. The welcome wizard asks for it, with your language and the game to start with, the first time the launcher opens and once after an update that changes the wizard. Each choice applies as you pick it, Esc or **Skip** closes the wizard, and you can change both here at any time.
 
-**Interface scale** makes the whole launcher larger or smaller on top of the display mode. **Auto** is the default and keeps the size the display mode gives. The slider runs from 1% to 400% in steps of 1%, and the percentage multiplies the display mode's size: TV mode at 75% is about 98% of the PC layout. The change applies when you let go of the slider, and the launcher keeps it for next time. **Reset to automatic** returns to Auto, and so does **Ctrl+0** on any page. A **Reset interface scale** button also shows at a fixed size in the bottom right corner, just above the play bar, when the scale is below 60%, or above 100% with the window narrower than 1024 pixels at that scale (on a window 1920 pixels wide, from 188% in PC mode). On a Steam Deck in gaming mode, TV mode with **90%** or **75%** fits the 1280x800 screen with room to spare.
+**Interface scale** makes the whole launcher larger or smaller on top of the display mode. **Auto** is the default and keeps the size the display mode gives: 85% in PC mode and 130% in TV mode. The slider runs from 1% to 400% in steps of 1%, and the percentage multiplies the display mode's size: TV mode at 75% is about 98% of the design size. The change applies when you let go of the slider, and the launcher keeps it for next time. **Reset to automatic** returns to Auto, and so does **Ctrl+0** on any page. A **Reset interface scale** button also shows at a fixed size in the bottom right corner when the launcher would draw below 60% of the design size (a slider setting of 70% or less in PC mode), or when the slider is above 100% and the window is narrower than 1024 pixels at that scale (on a window 1920 pixels wide, from 221% in PC mode). On a Steam Deck in gaming mode, TV mode with **90%** or **75%** fits the 1280x800 screen with room to spare.
 
 ## Storage
 

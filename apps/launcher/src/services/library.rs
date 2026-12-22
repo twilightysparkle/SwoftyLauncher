@@ -327,7 +327,6 @@ fn section_icon(store: &Store, addon: &str, section: &str) -> Option<AddonIcon> 
 
 pub struct ProfileItem {
     pub name: String,
-    pub addons: Vec<String>,
 }
 
 impl ProfileItem {
@@ -428,17 +427,7 @@ impl Library {
             .unwrap_or_default()
             .into_iter()
             .filter(|name| !swofty_core::online::multiplayer::matching::is_room_profile(name))
-            .map(|name| {
-                let p = store.profile(&name).unwrap_or_else(|_| Profile::new(&name));
-                ProfileItem {
-                    addons: p
-                        .enabled()
-                        .filter_map(|id| manifests.get(id))
-                        .map(|m| m.name.clone())
-                        .collect(),
-                    name,
-                }
-            })
+            .map(|name| ProfileItem { name })
             .collect();
         let sections: Vec<SectionItem> = registry
             .iter()
@@ -503,18 +492,7 @@ impl Library {
             .profile_names(root)
             .unwrap_or_default()
             .into_iter()
-            .map(|name| ProfileItem {
-                addons: shelf
-                    .profile(root, &name)
-                    .map(|p| {
-                        p.enabled()
-                            .filter_map(|id| addons.iter().find(|a| a.manifest.id == id))
-                            .map(|a| a.manifest.name.clone())
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                name,
-            })
+            .map(|name| ProfileItem { name })
             .collect();
         let folders = shelf.folders(root);
         let (entries, _) = arrange(&mut profile, &addons, &folders);

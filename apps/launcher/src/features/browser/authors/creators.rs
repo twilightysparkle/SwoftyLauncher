@@ -1,9 +1,7 @@
 //! The Creators list, and the creators a search finds.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::catalog::publishers::Creator;
 use swofty_core::catalog::search::Query;
@@ -13,8 +11,8 @@ use super::{CREATOR_W, CREATORS_FOUND, View, joined, stats_line, text_link};
 use crate::features::browser::*;
 use crate::shell::Shell;
 use crate::ui::format;
-use crate::ui::label;
-use crate::ui::scale::{Hit, px};
+use crate::ui::kit::{Btn, DisplayText};
+use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
@@ -47,12 +45,10 @@ impl Shell {
             .flex_shrink_0()
             .p(px(12.))
             .gap(px(12.))
-            .rounded(px(10.))
-            .border_1()
-            .border_color(p.border)
+            .rounded(px(12.))
             .bg(p.surface)
             .cursor_pointer()
-            .hover(move |s| s.border_color(p.accent).bg(p.hover))
+            .hover(move |s| s.bg(p.hover))
             .child(self.publisher_avatar(&c.id, &c.name, c.avatar.as_deref(), 40., p))
             .child(
                 v_flex()
@@ -119,7 +115,7 @@ impl Shell {
                     h_flex()
                         .gap(px(8.))
                         .items_center()
-                        .child(label(tr("CREATORS"), p))
+                        .child(div().display_bold(28.).child(tr("Creators")))
                         .child(
                             div()
                                 .text_size(px(11.))
@@ -130,13 +126,7 @@ impl Shell {
                         .children(more),
                 )
                 .child(h_flex().flex_wrap().gap(px(GAP)).children(chips))
-                .child(
-                    div()
-                        .pt(px(10.))
-                        .border_t_1()
-                        .border_color(p.border_variant)
-                        .child(label(tr("ADDONS"), p)),
-                ),
+                .child(div().pt(px(6.)).display_bold(28.).child(tr("Addons"))),
         )
     }
 
@@ -155,39 +145,42 @@ impl Shell {
             .find(|l| !l.trim().is_empty())
             .unwrap_or("")
             .to_owned();
+        let figure = |n: String, title: &'static str| {
+            v_flex()
+                .gap(px(1.))
+                .child(div().display_bold(24.).child(n))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(p.text_placeholder)
+                        .child(title),
+                )
+        };
         v_flex()
             .id(SharedString::from(format!("browser-creator-{}", c.id)))
             .w(px(width))
             .flex_none()
-            .p(px(16.))
+            .p(px(18.))
             .gap(px(12.))
-            .rounded(px(10.))
-            .border_1()
-            .border_color(p.border)
+            .rounded(px(12.))
             .bg(p.surface)
             .cursor_pointer()
-            .hover(move |s| s.border_color(p.accent).bg(p.hover))
+            .hover(move |s| s.bg(p.hover))
             .on_click(cx.listener(move |this, _, _, cx| this.browse(View::Author(target.clone()), cx)))
             .child(
                 h_flex()
-                    .gap(px(12.))
+                    .gap(px(13.))
                     .items_center()
-                    .child(self.publisher_avatar(&c.id, &c.name, c.avatar.as_deref(), 48., p))
+                    .child(self.publisher_avatar(&c.id, &c.name, c.avatar.as_deref(), 58., p))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .gap(px(2.))
+                            .gap(px(3.))
+                            .child(div().display(26.).truncate().child(c.name.clone()))
                             .child(
                                 div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .truncate()
-                                    .child(c.name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(12.))
+                                    .text_size(px(13.5))
                                     .text_color(p.text_placeholder)
                                     .truncate()
                                     .child(joined(&c.joined).unwrap_or_else(|| tr("Publisher").to_owned())),
@@ -196,17 +189,21 @@ impl Shell {
                     .child(
                         div()
                             .flex_shrink_0()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if rank <= 3 { p.accent } else { p.text_placeholder })
-                            .child(format!("#{rank}")),
+                            .self_start()
+                            .display(28.)
+                            .text_color(if rank <= 3 {
+                                p.tab_discover
+                            } else {
+                                p.text_placeholder
+                            })
+                            .child(rank.to_string()),
                     ),
             )
             .child(
                 div()
-                    .h(px(38.))
-                    .text_size(px(13.))
-                    .line_height(px(19.))
+                    .h(px(42.))
+                    .text_size(px(14.))
+                    .line_height(px(21.))
                     .text_color(if bio.is_empty() {
                         p.text_placeholder
                     } else {
@@ -220,22 +217,17 @@ impl Shell {
                         bio
                     }),
             )
+            .child(div().flex_1())
             .child(
                 h_flex()
-                    .gap(px(10.))
-                    .child(stats_line(c.addons, c.downloads, c.stars, p))
-                    .when(c.downloads_30d > 0, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(p.text_placeholder)
-                                .whitespace_nowrap()
-                                .child(trf!(
-                                    "{downloads} this month",
-                                    downloads = format::compact(c.downloads_30d)
-                                )),
-                        )
-                    }),
+                    .pt(px(14.))
+                    .border_t_1()
+                    .border_color(p.border)
+                    .justify_between()
+                    .child(figure(format::compact(c.downloads), tr("downloads")))
+                    .child(figure(format::compact(c.downloads_30d), tr("month")))
+                    .child(figure(format::compact(c.stars), tr("stars")))
+                    .child(figure(c.addons.to_string(), tr("addons"))),
             )
             .into_any_element()
     }
@@ -276,37 +268,29 @@ impl Shell {
         let body = v_flex()
             .id("browser-creators-page")
             .px(px(GUTTER))
-            .pt(px(18.))
+            .pt(px(4.))
             .pb(px(24.))
             .gap(px(GAP))
             .child(
                 h_flex()
-                    .pb(px(4.))
-                    .gap(px(12.))
-                    .items_start()
+                    .pb(px(6.))
+                    .gap(px(16.))
+                    .items_end()
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(px(20.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(tr("Creators")),
-                            )
-                            .child(div().text_size(px(13.)).text_color(p.text_muted).child(trn(
+                            .gap(px(4.))
+                            .child(div().display(54.).child(tr("Creators")))
+                            .child(div().text_size(px(15.)).text_color(p.text_muted).child(trn(
                                 creators.len(),
                                 "{count} creator publishing to the registry, most downloaded first",
                                 "{count} creators publishing to the registry, most downloaded first",
                             ))),
                     )
                     .child(
-                        Button::new("browser-activity")
-                            .ghost()
-                            .tap_sm()
+                        Btn::new("browser-activity", tr("Activity"), p)
                             .icon(IconName::Activity)
-                            .label(tr("Activity"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.browser.activity_open = !this.browser.activity_open;
                                 cx.notify();

@@ -6,6 +6,7 @@ use swofty_i18n::{tr, trf};
 use super::*;
 use crate::services::download_queue::State;
 use crate::shell::{Page, Shell};
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
 use crate::ui::theme::{Palette, ScrollArea};
 
@@ -153,7 +154,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn download_row(&self, index: usize, job: &QueuedJob, p: Palette, cx: &mut Context<Self>) -> Div {
+    fn download_row(&self, index: usize, job: &QueuedJob, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         v_flex()
             .gap(px(4.))
             .p(px(12.))
@@ -165,6 +166,7 @@ impl Shell {
                     .children(self.download_action(index, job, cx)),
             )
             .child(div().text_color(p.text_muted).child(self.download_status(job)))
+            .enter_nth(format!("download-row-{}-{index}", job.id), index, Enter::Drop(8.))
     }
 
     fn download_status(&self, job: &QueuedJob) -> String {

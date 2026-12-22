@@ -219,6 +219,10 @@ impl Launch for Play {
         play::tidy(root)
     }
 
+    fn tidy_without_rebuild(&self, root: &Path) -> Vec<String> {
+        play::tidy_without_rebuild(root)
+    }
+
     fn fix_stuck_career(&self, root: &Path, game_dir: &Path) -> crate::games::CareerFix {
         let Some(folder) = saves::folder_for(Some(game_dir)) else {
             return crate::games::CareerFix::default();
@@ -305,6 +309,10 @@ impl Launch for Play {
     fn mod_conflict(&self, game_dir: &Path) -> Option<String> {
         let found = conflicts::find(game_dir);
         (!found.is_empty()).then(|| conflicts::line(&found))
+    }
+
+    fn mod_warning(&self, root: &Path, game_dir: &Path) -> Option<String> {
+        conflicts::wheels_line(root, game_dir)
     }
 
     fn move_mod_aside(&self, root: &Path, game_dir: &Path) -> Result<String> {

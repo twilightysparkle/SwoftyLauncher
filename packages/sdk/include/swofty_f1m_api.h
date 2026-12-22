@@ -44,6 +44,7 @@ typedef struct SwoftyF1mStatus {
 #define SWOFTY_F1M_CAP_CAREER_HUMANS "career.humans"
 #define SWOFTY_F1M_CAP_CAREER_FLOW "career.flow"
 #define SWOFTY_F1M_CAP_CAREER_LOOKS "career.looks"
+#define SWOFTY_F1M_CAP_RACE_RULES "race.rules"
 #define SWOFTY_F1M_CAP_RACE_READ "race.read"
 #define SWOFTY_F1M_CAP_RACE_CONTROL "race.control"
 #define SWOFTY_F1M_CAP_RACE_PUPPET "race.puppet"
@@ -142,7 +143,8 @@ typedef struct SwoftyF1mCareer {
    session load (a call during a running session applies from the next session).
    command: a team order to any car through the game's own handlers, queued; car -1 for a session-wide command
    (playback_rate, args {"value": rate}).
-   no_pause_layers: [layers] whose modal screens stop pausing the sim while set.
+   no_pause_layers: [layers] whose modal screens stop pausing the sim while set; a layer is the game's pause layer id or
+   a name: pit_options, strategy, notifications, car_modals.
    puppet_*: race.puppet; every one needs the session grant. set_controllers and command need it for race.control. */
 #define SWOFTY_F1M_RACE_VERSION 1
 typedef struct SwoftyF1mRace {

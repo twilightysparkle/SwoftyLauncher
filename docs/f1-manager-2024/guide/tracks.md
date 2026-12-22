@@ -74,6 +74,14 @@ A track addon that still takes a stock track's slot, such as `sochi`, `paul_rica
 
 A track mod you put in `Content/Paks/` yourself, such as a pak that replaces Bahrain, takes the stock track's place as before. The launcher leaves it alone and names it in the log at **Play**.
 
+A track mod you put there that brings its own copy of the game's track tables, such as a TrackHub pak (`TrackHub31_99999_P`), keeps working beside the launcher's tracks. The launcher builds its tables on top of that copy, so the mod's track stays in them, and puts them above it in the mount order. The build log at **Play** says so:
+
+```text
+race data: built on top of ~Istanbul31/TrackHub31_99999_P.pak (mount order 10000003), which holds the game's track tables; zzzz_swofty_racedata_100000_P outranks it
+```
+
+When the launcher can't read that copy, or can't go above it, **Play** warns instead: `<pak> replaces the game's track tables above the launcher's, so new tracks won't load; take it out of the Paks folder or drop it on the Library to import it as a track`.
+
 ## Game versions
 
 A track at an id of its own needs Swofty Std native's `track.slots` on your copy of the game, and the game build has to have it. The Steam build (1.11.0) and the Epic builds (1.10.0 and 1.11.0) have it. On a game build Swofty Std native doesn't know, the tracks stay out. When a copy can't take them, **Play** isn't refused and doesn't warn: the build leaves the tracks out and writes one log line:

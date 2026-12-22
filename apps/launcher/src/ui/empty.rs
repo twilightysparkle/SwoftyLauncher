@@ -5,6 +5,7 @@ use gpui_kit::*;
 
 use super::tokens::{space, text};
 use crate::ui::badge;
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
 use crate::ui::theme::palette;
 
@@ -48,6 +49,7 @@ impl EmptyState {
 impl RenderOnce for EmptyState {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = palette(cx);
+        let key = self.title.clone();
         let icon = if self.spinning && !cx.reduce_motion() {
             crate::ui::atoms::tile(44., p).child(
                 Spinner::new()
@@ -82,6 +84,7 @@ impl RenderOnce for EmptyState {
                     .child(body)
             }))
             .children(self.action.map(|a| div().pt(space::sm()).child(a)))
+            .enter(SharedString::from(format!("empty-state-{key}")), Enter::RISE)
     }
 }
 
@@ -119,6 +122,7 @@ impl EmptyPanel {
 impl RenderOnce for EmptyPanel {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = palette(cx);
+        let key = self.title.clone();
         let actions = (!self.actions.is_empty()).then(|| {
             gpui_kit::component::h_flex()
                 .pt(space::sm())
@@ -151,5 +155,6 @@ impl RenderOnce for EmptyPanel {
                     .child(body)
             }))
             .children(actions)
+            .enter(SharedString::from(format!("empty-panel-{key}")), Enter::RISE)
     }
 }

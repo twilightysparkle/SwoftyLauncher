@@ -336,6 +336,7 @@ static const SwoftyF1mCapRow SWOFTY_F1M_CAP_ROWS[] = {
     {"career.live", "import,load_slot", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick,career.import,career.import_step1,career.import_step2,career.import_restore,career.import_step3,career.export"},
     {"career.humans", "*", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick,career.humans.build_ai_team_list,career.humans.ai_team_filter_site,career.humans.ai_team_filter"},
     {"career.looks", "-", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick"},
+    {"race.rules", "-", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick"},
     {"career.flow", "-", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick,career.flow.advance_handler,career.flow.is_advancing,career.flow.request_stop,career.flow.advance_days,career.flow.can_advance_day,career.humans.ai_teams_dayend"},
     {"race.read", "-", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick,race.manager_tick,race.car_array_guard,race.read.car_count_guard,race.read.sim_car_setup,race.read.car_init,race.read.driver_commands"},
     {"race.control", "*", "ue.guobjectarray,ue.name_pool,ue.process_event,ue.find_function_checked,ue.game_engine_tick,race.manager_tick,race.car_array_guard,race.read.car_count_guard,race.control.controller_for,race.cmd_registrar,race.time_scale_push,race.time_scale_pop"},

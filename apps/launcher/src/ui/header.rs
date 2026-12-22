@@ -41,12 +41,6 @@ impl PageHeader {
         self.actions = Some(actions.into_any_element());
         self
     }
-
-    /// The two sides then share the rest of the row equally, which keeps it centred.
-    pub(crate) fn middle(mut self, middle: Option<impl IntoElement>) -> Self {
-        self.middle = middle.map(IntoElement::into_any_element);
-        self
-    }
 }
 
 impl RenderOnce for PageHeader {

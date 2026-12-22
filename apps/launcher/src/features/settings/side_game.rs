@@ -9,10 +9,10 @@ use swofty_core::game::{GameId, StoreId};
 use swofty_core::games::{Found, Setup};
 use swofty_i18n::{tr, trf, trn};
 
+use super::form::{Choice, SettingRow, ValuePill, select};
 use super::group::Group;
 use crate::shell::Shell;
 use crate::shell::games::{Side, store_label};
-use crate::ui::form::{Choice, SettingRow, ValuePill, select};
 
 /// What the copy picker calls a copy: its store and build.
 fn copy_label(copy: &Found) -> String {

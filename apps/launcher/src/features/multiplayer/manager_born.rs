@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{Disableable, TITLE_BAR_HEIGHT, h_flex, v_flex};
+use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::games::Careers;
 use swofty_core::games::f1_manager_24::multiplayer::launch::{
@@ -23,7 +23,7 @@ use super::room_dialog::dialog_card;
 use crate::app::app_log::note;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, fixed, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, Field, SeatCard, Segmented, badge, rail_card, rail_note};
 
@@ -614,7 +614,7 @@ impl Shell {
         dialog_card(820., p)
             .gap(px(12.))
             .p(px(18.))
-            .max_h((height - TITLE_BAR_HEIGHT - px(48.)).max(px(320.)))
+            .max_h((height - fixed(crate::shell::BAR_HEIGHT) - px(48.)).max(px(320.)))
             .child(self.dialog_head(
                 badge(IconName::Users, 40., p).into_any_element(),
                 tr("New multiplayer career").to_owned(),

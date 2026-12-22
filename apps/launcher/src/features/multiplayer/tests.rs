@@ -588,7 +588,7 @@ fn each_step_is_titled_by_its_id_for_the_host_or_a_player() {
     assert_eq!(step_title("room", false), "Join the room");
     assert_eq!(step_title("addons", false), "Downloading to match host");
     assert_eq!(step_title("game", true), "Start F1 25");
-    assert_eq!(step_title("lobby", false), "Join the host's LAN lobby");
+    assert_eq!(step_title("lobby", false), "Join the host's lobby");
     assert_eq!(step_title("race", false), "Race");
     assert_eq!(
         step_title("voice_chat", false),
@@ -2416,7 +2416,7 @@ mod career {
         let mut state = stepped(Phase::WaitingForGame("loading".into()), true, steps);
         let race = StepCard::of(&state, false).unwrap();
         assert_eq!(race.rows.len(), 3);
-        assert_eq!(row(&race, "lobby").title, "Open the LAN lobby");
+        assert_eq!(row(&race, "lobby").title, "Open the lobby");
         assert_eq!(row(&race, "lobby").detail.as_deref(), Some("Lobby detail"));
 
         state.room = Some(career_room(None));

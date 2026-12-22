@@ -18,6 +18,11 @@
 #   failed [strategy] teammate pairs guard: the hook failed: %s
 #   armed [strategy] teammate pairs guard armed: a team with more than two cars pairs its first two for strategy instead of throwing
 
+[hook leverage_event]
+off [career] leverage event guard off (SWOFTY_LEVERAGE_EVENT_GUARD=%s)
+failed [career] leverage event guard: the hook failed: %s
+armed [career] leverage event guard armed: a leverage entry whose event is not on the season's calendar list is skipped instead of walking off the list
+
 [hook compound_notice]
 off [hud] tyre notice guard off (SWOFTY_COMPOUND_NOTICE_GUARD=%s)
 failed [hud] tyre notice guard: the hook failed: %s
@@ -79,9 +84,9 @@ armed [phys] non-finite log armed: each physics body that holds a value that is 
 not_installed [phys] non-finite log did not install (see the [core] lines)
 
 [race_end_probe]
-off [race-end] probe off (SWOFTY_RACE_END_PROBE=%s)
+off [race-end] probe off (SWOFTY_RACE_END_HOOKS=%s)
 unresolved [race-end] probe off: needs Sess_Result_ChangeVehicleStatus and Sess_Classification_CompareEntries, which this build does not resolve
-armed [race-end] probe armed: a car's finish is logged with its callers, and the sort at the flag with each car's status, progress, race time and penalty
+armed [race-end] probe armed: a car's finish is logged with its callers, and the sort at the flag with each car's status, progress, race time and penalty; a finish that carries more progress than the race has laps is written with the race's laps
 not_installed [race-end] probe did not install (see the [core] lines)
 
 [ai_marker_cap]

@@ -20,7 +20,7 @@ links:
   - { icon: github, text: Source Code, link: https://github.com/Swofty-Developments/SwoftyLauncher }
   - { icon: tag, text: Releases, link: https://github.com/Swofty-Developments/SwoftyLauncher/releases }
 
-intro: Pick <em>Overcooked 2</em> in the bottom-left of the launcher and it becomes an Overcooked 2 launcher, with its own <em>Library</em> and <em>Addon Browser</em>. <em>Play</em> starts the game with <em>Swofty Core</em>, which loads your addons and adds a <em>MODS</em> tab to the main menu.
+intro: Pick <em>Overcooked 2</em> in the game switcher in the top bar and it becomes an Overcooked 2 launcher, with its own <em>Library</em> and <em>Addon Browser</em>. <em>Play</em> starts the game with <em>Swofty Core</em>, which loads your addons and adds a <em>MODS</em> tab to the main menu.
 
 platforms:
   - { icon: windows, text: Windows, the Steam build }
@@ -61,7 +61,7 @@ developers:
     - { icon: chip, text: How the core loads, link: /overcooked-2/core, style: outline }
 
 cta:
-  text: Read the <em>installation guide</em> to set up Swofty Launcher, then pick <em>Overcooked 2</em> in the bottom-left.
+  text: Read the <em>installation guide</em> to set up Swofty Launcher, then pick <em>Overcooked 2</em> in the game switcher in the top bar.
   actions:
     - { icon: download, text: Installation guide, link: /guide/installation }
     - { icon: book, text: Docs, link: /overcooked-2/guide/ }

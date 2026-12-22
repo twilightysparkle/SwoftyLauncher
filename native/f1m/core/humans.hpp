@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,6 +20,10 @@ inline constexpr uintptr_t MANAGER_ACTIONS = 0x100;
 inline constexpr uintptr_t ACTION_DECISION = 0x10, ACTION_SCORES = 0x30, DECISION_TYPE = 0xd0;
 // TSharedPtr<FAIAction>: the object, then its reference controller.
 inline constexpr size_t SHARED_PTR = 16;
+// UAITeamsManager: the AI-managed team ids (TArray<int64>, BuildAITeamList's output) that DayEnd walks for every AI
+// decision, design starts included.
+inline constexpr uintptr_t MANAGER_TEAMS = 0x160;
+inline constexpr int32_t MAX_AI_TEAMS = 64;
 // One element of the score map is 0x770 bytes, key first: the game's scoring loop (0x23655b0) addresses element i as
 // data + i * 0x770 and reads the key at +0.
 inline constexpr size_t SCORE_ELEMENT = 0x770;
@@ -42,6 +47,15 @@ std::vector<Action> actions(Platform &p, uintptr_t manager);
 // The team ids the action's score map holds, in slot order; false when the map does not read (or its keys are not
 // team ids, which means the layout is wrong).
 bool score_keys(Platform &p, uintptr_t action, std::vector<int64_t> *keys);
+
+struct Pruned {
+    bool read = false;
+    std::vector<int64_t> removed;
+};
+
+// Takes `humans` out of the manager's AI team list in place, for a list the filter already built before they were
+// known; `read` is false (nothing written) when the list does not read as team ids.
+Pruned prune_teams(Platform &p, uintptr_t manager, const std::set<int64_t> &humans);
 
 struct Rows {
     uintptr_t set_actions = 0, process = 0, malloc = 0, free = 0;

@@ -21,6 +21,7 @@ impl Store {
         }
         notes.extend(self.finish_swaps());
         notes.extend(self.sweep_unfinished());
+        notes.extend(crate::games::recover_interrupted_installs(&self.root));
         notes.extend(crate::catalog::pending::settle(self));
         let config = self.read_config();
         if config.as_ref().is_ok_and(|c| c.data_version >= DATA_VERSION) {
@@ -179,5 +180,23 @@ impl Store {
             }
         }
         Ok(notes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrate_puts_back_a_side_games_interrupted_update() {
+        let root = std::env::temp_dir().join(format!("swofty-migrate-recover-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let addons = root.join("games/f1_manager_24/addons");
+        let aside = addons.join(".prev-a.season-7-0");
+        std::fs::create_dir_all(&aside).unwrap();
+        std::fs::write(aside.join(MANIFEST_FILE), b"{}").unwrap();
+        Store::new(root.clone()).migrate().unwrap();
+        assert!(addons.join("a.season").join(MANIFEST_FILE).is_file());
+        std::fs::remove_dir_all(&root).ok();
     }
 }

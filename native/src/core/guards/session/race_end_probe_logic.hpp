@@ -18,7 +18,13 @@ constexpr size_t OFF_ID = 0x0, OFF_STATUS = 0x18, OFF_FINISH_FLAG = 0x125;
 constexpr size_t OFF_PROGRESS = 0x8, OFF_PROGRESS_MASK = 0x10;
 constexpr size_t OFF_TIME = 0x28, OFF_TIME_MASK = 0x30;
 constexpr size_t OFF_PENALTY = 0x38, OFF_PENALTY_MASK = 0x40;
-constexpr size_t OFF_REQUEST_STATUS = 0x11d, OFF_REQUEST_REASON = 0x11e;
+constexpr size_t OFF_REQUEST_STATUS = 0x11d, OFF_REQUEST_REASON = 0x11e, OFF_PENDING = 0x11f;
+constexpr uint8_t STATUS_RUNNING = 2;
+constexpr size_t OFF_MANAGER_SETTINGS = 0x1a8, OFF_BOUND = 0xdf0, OFF_BOUND_MASK = 0xdf8;
+constexpr size_t OFF_SESSION_TYPE = 0x4;
+constexpr uint32_t FIRST_RACE_SESSION = 15, LAST_RACE_SESSION = 17;
+constexpr float MIN_RACE_LAPS = 1.0f, MAX_RACE_LAPS = 200.0f, OVER_SLACK = 0.001f;
+constexpr unsigned MAX_OVER_LOGS = 30;
 
 struct Row {
     uint8_t id = 0;
@@ -62,7 +68,46 @@ inline Row decode(const uint8_t *e, uint8_t sort_mode)
 
 inline double total(const Row &r) { return r.sort_mode == 0 ? r.race_time + r.penalty : r.race_time; }
 
+inline bool bound_usable(float bound) { return bound >= MIN_RACE_LAPS && bound <= MAX_RACE_LAPS; }
+
+inline bool over_race(float laps, float bound) { return bound_usable(bound) && laps > bound + OVER_SLACK; }
+
+inline bool clampable(const uint8_t *e)
+{
+    return e[OFF_STATUS] == STATUS_RUNNING && e[OFF_REQUEST_STATUS] == STATUS_FINISHED && e[OFF_PENDING] != 0;
+}
+
+inline float clamp_laps(float laps, float bound, const uint8_t *e)
+{
+    return over_race(laps, bound) && clampable(e) ? bound : laps;
+}
+
+inline float bound_from(uint32_t a, uint32_t b)
+{
+    float v = float(a ^ b);
+    return bound_usable(v) ? v : 0.0f;
+}
+
+inline bool race_session(uint32_t type) { return type >= FIRST_RACE_SESSION && type <= LAST_RACE_SESSION; }
+
+inline float session_bound(uint32_t type, uint32_t a, uint32_t b) { return race_session(type) ? bound_from(a, b) : 0.0f; }
+
 inline bool worth_noting(const Row &r) { return r.status == STATUS_FINISHED || r.finish_flag != 0; }
+
+class Budget {
+public:
+    bool take()
+    {
+        if (n_ >= MAX_OVER_LOGS)
+            return false;
+        n_++;
+        return true;
+    }
+    void reset() { n_ = 0; }
+
+private:
+    unsigned n_ = 0;
+};
 
 class Callers {
 public:

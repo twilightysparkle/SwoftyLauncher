@@ -16,12 +16,12 @@ use swofty_core::online::server::api::{Api, ApiError};
 use swofty_core::social::{Badge, Friends, Me, Privacy, Profile, ProfileEdit, Status, UserCard};
 use swofty_i18n::{tr, trf};
 
+use super::form::{Choice, Notice, SettingRow, segmented_enabled};
 use super::group::Group;
 use super::{Category, General};
 use crate::shell::Shell;
 use crate::shell::notices::Notification;
 use crate::ui::face;
-use crate::ui::form::{Choice, Notice, SettingRow, segmented_enabled};
 use crate::ui::theme::Palette;
 
 const TIMEOUT: Duration = Duration::from_secs(15);

@@ -126,7 +126,7 @@ void Scheduler::set_log(std::function<void(const std::string &)> fn)
     log_ = std::move(fn);
 }
 
-void Scheduler::set_facts(std::function<void(const Context &)> fn)
+void Scheduler::set_facts(PublishFacts fn)
 {
     Lock g(mu_);
     facts_ = std::move(fn);
@@ -152,7 +152,9 @@ void Scheduler::reset()
     active_.clear();
     active_label_.clear();
     career_year_ = 0;
+    career_year_index_ = -1;
     session_name_.clear();
+    season_index_ = -1;
     activated_.clear();
     sessioned_.clear();
     boot_summary_.clear();
@@ -195,8 +197,11 @@ void Scheduler::publish(Lock &)
     ctx_.profile = store_.context().profile;
     have_ctx_ = true;
     store_.set_context(ctx_);
-    if (facts_)
-        facts_(ctx_);
+    if (facts_) {
+        // A content package supplies its own season, even if it matches an earlier career report.
+        int year_index = active_.empty() ? career_year_index_ : -1;
+        facts_(ctx_, session_name_, season_index_, year_index);
+    }
 }
 
 Totals Scheduler::run(Moment m, Applies kind, const std::function<void(Applier &, Report &)> &call, std::vector<Applier *> *ran,
@@ -664,10 +669,11 @@ Totals Scheduler::career_loaded(const std::string &career, const std::string &mo
     return t;
 }
 
-Totals Scheduler::career_season(int year)
+Totals Scheduler::career_season(int year, int index)
 {
     Lock g(mu_);
     career_year_ = year;
+    career_year_index_ = index;
     ctx_.year = year;
     ctx_.has_year = year != 0;
     std::string label = active_label_.empty() ? "career " + ctx_.career : active_label_;
@@ -676,12 +682,13 @@ Totals Scheduler::career_season(int year)
     return t;
 }
 
-bool Scheduler::career_dated(int year)
+bool Scheduler::career_dated(int year, int index)
 {
     Lock g(mu_);
-    if (!year || year == career_year_ || ctx_.career.empty())
+    if (!year || (year == career_year_ && index == career_year_index_) || ctx_.career.empty())
         return false;
     career_year_ = year;
+    career_year_index_ = index;
     if (active_.empty()) {
         ctx_.year = year;
         ctx_.has_year = true;
@@ -703,6 +710,7 @@ Totals Scheduler::career_unloaded()
     ctx_.mode.clear();
     ctx_.data_group.clear();
     career_year_ = 0;
+    career_year_index_ = -1;
     ctx_.year = 0;
     ctx_.has_year = false;
     publish(g);
@@ -728,6 +736,7 @@ Totals Scheduler::session_load(const SessionFacts &f)
     ctx_.session_type = f.type;
     ctx_.track = f.track;
     session_name_ = f.session;
+    season_index_ = f.season_index;
     publish(g);
     log_facts();
     Totals t = run(
@@ -760,10 +769,12 @@ bool Scheduler::session_started(const SessionFacts &f)
             "; the session is left unknown");
     std::string type = other_track ? std::string() : f.type, name = other_track ? std::string() : f.session;
     std::string track = ctx_.track.empty() ? f.track : ctx_.track;
-    if (type == ctx_.session_type && name == session_name_ && track == ctx_.track)
+    int season_index = other_track ? -1 : f.season_index;
+    if (type == ctx_.session_type && name == session_name_ && track == ctx_.track && season_index == season_index_)
         return false;
     ctx_.session_type = type;
     session_name_ = name;
+    season_index_ = season_index;
     ctx_.track = track;
     publish(g);
     log_facts();
@@ -783,6 +794,7 @@ Totals Scheduler::session_end_locked(Lock &g, const std::string &why)
     ctx_.session_type.clear();
     ctx_.track.clear();
     session_name_.clear();
+    season_index_ = -1;
     publish(g);
     log("[apply] session end (" + why + "): " + std::to_string(t.appliers) + " applier(s); " + counts(t));
     log_facts();

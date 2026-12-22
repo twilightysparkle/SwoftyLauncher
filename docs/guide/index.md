@@ -14,10 +14,10 @@ These pages cover playing with the launcher. To make your own addons, mods or tr
 ## Get started
 
 1. **Install the launcher** with the installer or by hand: [Installation](/guide/installation).
-2. **Go through the welcome wizard**: your language, the display mode, then **Your games**, which lists each game the launcher supports as **Installed** with its folder, **In your Steam library**, or **Not found on this computer** with **Get it**. Pick the game to start with; you can switch any time with the game picker in the bottom-left.
+2. **Go through the welcome wizard**: your language, the display mode, then **Your games**, which lists each game the launcher supports as **Installed** with its folder, **In your Steam library**, or **Not found on this computer** with **Get it**. Pick the game to start with; you can switch any time with the game switcher in the top bar, at the left of **Play**.
 3. **Set it up** to find F1 25 on [Windows](/guide/windows), or add the Steam launch option on [Linux and Steam Deck](/guide/linux).
-4. **Add content**: addons on the [Addons](/using/addons) page, mods and tracks on the [Mods](/using/mods) page. [Addons, mods and tracks](/guide/addons-mods-tracks) explains which is which.
-5. **Pick a profile and press Play**: choose your setup on the [Profiles](/using/profiles) page, then change addon settings in game under [ADDON SETTINGS](/using/swofty-mod).
+4. **Add content**: addons in the [Addons](/using/addons) view of the **Library**, mods and tracks in the [Importer](/using/mods), under **Library** > **Tools**. [Addons, mods and tracks](/guide/addons-mods-tracks) explains which is which.
+5. **Pick a profile and press Play**: choose your setup with the [profile picker](/using/profiles) in the **Library** bar, then change addon settings in game under [ADDON SETTINGS](/using/swofty-mod).
 6. **After playing**, the game folder rolls back to vanilla on its own; [restore the game](/using/profiles-and-restoring) or [uninstall](/guide/uninstall) the launcher when you need to.
 
 ## What's in this section

@@ -19,6 +19,12 @@ pub struct Palette {
     pub text_placeholder: Hsla,
     pub accent: Hsla,
     pub accent_hover: Hsla,
+    /// The lighter violet of focus rings, links on dark and the active mark on violet.
+    pub accent_hi: Hsla,
+    /// The section bar under the top bar.
+    pub sub_bar: Hsla,
+    /// Popovers and menus that float over the page.
+    pub popover: Hsla,
     pub on_accent: Hsla,
     pub success: Hsla,
     pub warning: Hsla,
@@ -51,27 +57,30 @@ impl Palette {
             elevated: hex(0x2d323f),
             selected: hex(0x2b2d47),
             border_variant: hex(0x272b35),
-            border: hex(0x3a3f4d),
+            border: hex(0x353b49),
             switch_off: hex(0x434956),
-            text: hex(0xe9ecf3),
-            text_muted: hex(0xa3a8b7),
-            text_placeholder: hex(0x737988),
+            text: hex(0xf1f1f6),
+            text_muted: hex(0xb3b8c6),
+            text_placeholder: hex(0x8c93a5),
             accent: hex(0x8b7fd6),
-            accent_hover: hex(0xa196e6),
-            on_accent: hex(0xf8f6ff),
-            success: hex(0x6bcf86),
-            warning: hex(0xe3b43e),
-            error: hex(0xf06d78),
-            tab_home: hex(0x7ba6ff),
+            accent_hover: hex(0x998ee0),
+            accent_hi: hex(0xa9a0ec),
+            sub_bar: hex(0x1c202a),
+            popover: hex(0x262b37),
+            on_accent: hex(0xffffff),
+            success: hex(0x5fd38a),
+            warning: hex(0xf4b942),
+            error: hex(0xe2706c),
+            tab_home: hex(0x7ea2ff),
             tab_library: hex(0xf4b942),
-            tab_discover: hex(0x4fd1b4),
+            tab_discover: hex(0x4fd1b0),
             tab_levels: hex(0xff8a3d),
             tab_editor: hex(0x7cc4ff),
-            tab_trial: hex(0xf27b6b),
-            tab_store: hex(0xe64980),
-            tab_multiplayer: hex(0xf27b6b),
-            tab_coop: hex(0x5fb3f9),
-            tab_friends: hex(0x6bcf86),
+            tab_trial: hex(0xf07b72),
+            tab_store: hex(0xff5fa2),
+            tab_multiplayer: hex(0x5fd38a),
+            tab_coop: hex(0x63aef5),
+            tab_friends: hex(0x8b7fd6),
         }
     }
 }
@@ -111,6 +120,9 @@ fn apply(light: bool, cx: &mut App) {
             text_placeholder: hex(0x616b80),
             accent: hex(0x5743a6),
             accent_hover: hex(0x463389),
+            accent_hi: hex(0x6a56c4),
+            sub_bar: hex(0xeeeff5),
+            popover: hex(0xffffff),
             on_accent: hex(0xffffff),
             success: hex(0x226d42),
             warning: hex(0x855700),
@@ -131,9 +143,10 @@ fn apply(light: bool, cx: &mut App) {
     };
     Theme::change(if light { ThemeMode::Light } else { ThemeMode::Dark }, None, cx);
     Theme::update(cx, |t| {
+        t.font_family = crate::ui::tokens::font::BODY.into();
         t.font_size = px(14.);
-        t.radius = px(5.);
-        t.radius_lg = px(6.);
+        t.radius = px(crate::ui::tokens::radius::CONTROL);
+        t.radius_lg = px(crate::ui::tokens::radius::SURFACE);
         t.shadow = false;
         t.background = p.background;
         t.foreground = p.text;
@@ -150,12 +163,12 @@ fn apply(light: bool, cx: &mut App) {
         t.primary_hover = p.accent_hover;
         t.primary_active = p.accent;
         t.primary_foreground = p.on_accent;
-        t.secondary = p.elevated;
-        t.secondary_hover = p.selected;
+        t.secondary = p.hover;
+        t.secondary_hover = p.border;
         t.secondary_active = p.selected;
         t.secondary_foreground = p.text;
-        t.button = p.elevated;
-        t.button_hover = p.selected;
+        t.button = p.hover;
+        t.button_hover = p.border;
         t.button_active = p.selected;
         t.button_foreground = p.text;
         t.button_primary = p.accent;
@@ -165,7 +178,7 @@ fn apply(light: bool, cx: &mut App) {
         t.link = p.text;
         t.link_hover = p.accent;
         t.link_active = p.accent;
-        t.popover = p.elevated;
+        t.popover = p.popover;
         t.popover_foreground = p.text;
         t.colors.list = p.background;
         t.list_hover = p.hover;
@@ -190,7 +203,7 @@ fn apply(light: bool, cx: &mut App) {
         t.danger = p.error;
         t.overlay = hsla(0., 0., 0., 0.55);
         t.notification.placement = Anchor::BottomRight;
-        t.notification.margins.bottom = px(crate::shell::play_bar::HEIGHT + 16.);
+        t.notification.margins.bottom = px(16.);
     });
     cx.set_global(p);
 }

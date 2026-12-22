@@ -26,8 +26,8 @@ void left_out(const std::string &addon, int teams, int vehicles, int lists);
 // online: the career is an online career (facts mode online_career).
 void career_loaded(const char *key, unsigned mode, bool online = false);
 void career_unloaded();
-void career_season(int year);
-void career_dated(int year);
+void career_season(int year, int index);
+void career_dated(int year, int index);
 void career_renamed(const char *from, const char *to);
 void box_picked(const char *entrant_list);
 void box_picked(const char *entrant_list, const void *mode_context);

@@ -328,6 +328,7 @@ Anything else gets a normal review. The workflow's summary lists each reason wit
 
 ## Repository settings this needs
 
+- Allow the `pull_request_target` event for `.github/workflows/bindings.yml` in an active Actions execution policy. GitHub blocks this event by default in public repositories, so without an applicable policy the binding workflow fails to start. A repository administrator can configure the policy under Settings → Actions → Policies, targeting the binding workflow and allowing both `pull_request_target` and `push`. See [Governing execution of GitHub Actions workflows](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution). The workflow uses `pull_request_target` so validation and auto-merge run the trusted base-branch workflow for fork contributions. Review the threat model above and [GitHub's guidance](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target) before enabling it.
 - Allow auto-merge.
 - Protect `main`: require a pull request, require the CI checks to pass (the `bindings` workflow's `validate` among them, which carries the owner's approval of export drops), do not allow bypassing.
 - A `bindings: auto-merge` label.

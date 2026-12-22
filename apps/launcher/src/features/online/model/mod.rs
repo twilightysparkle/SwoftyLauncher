@@ -1,5 +1,4 @@
 mod board;
-mod card;
 mod category;
 mod overview;
 mod setup;
@@ -8,7 +7,6 @@ mod tests;
 mod trail;
 
 pub use board::*;
-pub use card::*;
 pub use category::*;
 pub use overview::*;
 pub use setup::*;

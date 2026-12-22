@@ -14,6 +14,7 @@ pub(crate) struct SavesPage {
     pub view: Option<SavesView>,
     pub confirm: Option<String>,
     pub banner: Option<Banner>,
+    pub(super) dismissing: std::collections::HashSet<String>,
     pub game_running: bool,
     pub(super) notice_done: bool,
     pub(super) generation: u64,
@@ -97,6 +98,13 @@ impl SavesView {
 }
 
 impl SavesPage {
+    // A background probe may still return the banner while the vault is locked.
+    pub(crate) fn visible_banner(&self) -> Option<&Banner> {
+        self.banner
+            .as_ref()
+            .filter(|b| !self.dismissing.contains(b.source()))
+    }
+
     pub(crate) fn banner_for(root: &Path, profile: &str) -> Option<Banner> {
         banner_from(root, source_of_profile(root, profile)?, profile.to_owned())
     }

@@ -135,6 +135,74 @@ void recompute_hook(void *standings, char mode)
     recount(reinterpret_cast<uintptr_t>(standings), best);
 }
 
+const runtime::Sig S_REBUILD_CHAMPIONSHIP{
+    "Career_Rebuild_ChampionshipStandings",
+    "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 48 01 00 00 C5 F8 29 BC 24 30 01 00 00 C5 F8 29 B4 24 "
+    "20 01 00 00 4C 89 C6 48 89 D7 4C 8B A9 40 03 00 00",
+    0xae78f0,
+    runtime::Sig::addr,
+    0,
+    0,
+    0};
+const runtime::Sig S_REBUILD_SEASON{
+    "Career_Rebuild_SeasonStandings",
+    "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 08 01 00 00 C5 F8 29 BC 24 F0 00 00 00 C5 F8 29 B4 24 E0 "
+    "00 00 00 4C 89 CE",
+    0xae8040,
+    runtime::Sig::addr,
+    0,
+    0,
+    0};
+
+using RebuildChampionship_t = void(void *champ_list, void *extra_points, void *extra_e);
+using RebuildSeason_t = void(void *season, void *order_a, void *order_b, void *extra_points, void *extra_e);
+
+safetyhook::InlineHook h_rebuild_championship, h_rebuild_season;
+
+void rebuild_championship_hook(void *champ_list, void *extra_points, void *extra_e)
+{
+    runtime::era_career_standings_rebuild("championship standings rebuild");
+    h_rebuild_championship.call<void>(champ_list, extra_points, extra_e);
+}
+
+void rebuild_season_hook(void *season, void *order_a, void *order_b, void *extra_points, void *extra_e)
+{
+    runtime::era_career_standings_rebuild("season standings rebuild");
+    h_rebuild_season.call<void>(season, order_a, order_b, extra_points, extra_e);
+}
+
+class RulesGuard final : public guards::OnDemandGuard {
+protected:
+    bool install() override
+    {
+        char v[16];
+        if (guards::env_off("SWOFTY_STANDINGS_RULES", v)) {
+            swofty::log("%s", guards::lines::off("[career] standings rules", "SWOFTY_STANDINGS_RULES", v).c_str());
+            return false;
+        }
+        uintptr_t championship = runtime::find(S_REBUILD_CHAMPIONSHIP, "career", "career");
+        uintptr_t season = runtime::find(S_REBUILD_SEASON, "career", "career");
+        if (!championship || !season) {
+            swofty::log("[career] standings rules: not hooked: %s%s", championship ? "" : "championship rebuild ",
+                        season ? "" : "season rebuild");
+            return false;
+        }
+        auto a = safetyhook::InlineHook::create(reinterpret_cast<void *>(championship),
+                                                reinterpret_cast<void *>(&rebuild_championship_hook));
+        auto b = safetyhook::InlineHook::create(reinterpret_cast<void *>(season), reinterpret_cast<void *>(&rebuild_season_hook));
+        if (!a || !b) {
+            swofty::log("[career] standings rules: the hook failed");
+            return false;
+        }
+        h_rebuild_championship = std::move(*a);
+        h_rebuild_season = std::move(*b);
+        swofty::log("[career] standings rules armed: a career season's rules go in before the game builds its standings");
+        return true;
+    }
+};
+
+constinit RulesGuard rules_guard;
+
 class DropGuard final : public guards::OnDemandGuard {
 protected:
     bool install() override
@@ -169,6 +237,8 @@ constinit DropGuard guard;
 }
 
 namespace runtime {
+
+void standings_rules_setup() { rules_guard.arm(); }
 
 int standings_drop_set(const std::string &data_group, uint32_t best)
 {

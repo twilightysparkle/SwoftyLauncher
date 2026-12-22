@@ -353,11 +353,14 @@ impl Career {
             .and_then(|p| saves::read(&p).map_err(|e| e.to_string()));
         let of = read.and_then(|s| {
             let of = start::career_of(&s).map_err(|e| e.to_string())?;
-            Ok((of, s.meta()))
+            Ok((of, s.meta(), super::advance::marker_of(&s)))
         });
         match of {
-            Ok((Of { career, year }, meta)) => {
+            Ok((Of { career, year }, meta, progressive)) => {
                 let mut out = json!({ "career": career, "year": year });
+                if let Some(p) = progressive {
+                    out["progressive"] = p;
+                }
                 if let Some(m) = meta {
                     out["day"] = json!(m.day);
                     out["team"] = json!(m.team);

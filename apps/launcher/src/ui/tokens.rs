@@ -3,6 +3,18 @@ use gpui_kit::{Hsla, Pixels};
 use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 
+/// The two typefaces: Swofty Display for names, headings and big numbers, Onest for everything people read.
+pub mod font {
+    pub const BODY: &str = "Onest";
+    pub const DISPLAY: &str = "Swofty Display";
+}
+
+/// Heights of the shared controls, unscaled: buttons, inputs, selects and segmented controls are one height.
+pub mod size {
+    pub const CONTROL: f32 = 40.;
+    pub const CONTROL_SMALL: f32 = 34.;
+}
+
 /// Font sizes, unscaled. Use the matching function for a scaled [`Pixels`].
 pub mod text {
     use super::*;
@@ -45,6 +57,12 @@ pub mod radius {
     pub const LG: f32 = 10.;
     #[allow(dead_code)]
     pub const XL: f32 = 14.;
+    /// Buttons, inputs and other controls.
+    pub const CONTROL: f32 = 8.;
+    /// Surfaces: the raised boxes pages are built from.
+    pub const SURFACE: f32 = 12.;
+    /// Floating panels: popovers, the lobby, dialogs.
+    pub const PANEL: f32 = 14.;
 
     pub fn xs() -> Pixels {
         px(XS)
@@ -81,6 +99,8 @@ pub mod space {
     pub const XL: f32 = 24.;
     /// The page's left and right padding.
     pub const GUTTER: f32 = 28.;
+    /// The gap between a page's surfaces, and its top padding.
+    pub const GAP: f32 = 20.;
 
     pub fn xs() -> Pixels {
         px(XS)

@@ -5,7 +5,7 @@ description: Pick a shader config, edit it with live validation, preview it on a
 
 # Shaders
 
-The **Shaders** page, under **Addon Browser** in the sidebar, chooses the look of the game's picture. A look is a **config**: a short text file that lists effects, such as bloom, colour grading or sharpening, and sets their options.
+The **Shaders** view of the **Library**, in the section bar beside **Addons**, chooses the look of the game's picture. A look is a **config**: a short text file that lists effects, such as bloom, colour grading or sharpening, and sets their options.
 
 ```toml
 name = "My look"

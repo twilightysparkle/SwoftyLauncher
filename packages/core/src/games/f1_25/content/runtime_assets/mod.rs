@@ -5,12 +5,13 @@ mod overlay;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use swofty_formats::erp::{Erp, Resource};
 use swofty_formats::lng::Lng;
 
+use crate::addons::builtin::CORE_ID;
 use crate::asset::{AssetOp, FileOp, GroupOp, Kind, LangOp, Op, Source};
 use crate::manifest::relative_inside;
 use crate::{Error, Result, io_err};
@@ -57,6 +58,10 @@ pub struct Runtime {
     pub files: BTreeMap<String, PathBuf>,
     tables: BTreeMap<String, Lng>,
     defaults: BTreeMap<String, BTreeMap<String, String>>,
+    // The addon behind each string in a one-language table.
+    owners: BTreeMap<String, HashMap<String, String>>,
+    // The keys each addon set for English or for all languages.
+    renamed: HashMap<String, HashSet<String>>,
     look: Option<Vec<u8>>,
     passes: Vec<Vec<u8>>,
     images: Vec<Vec<u8>>,
@@ -145,10 +150,7 @@ impl Runtime {
                 origin: op.origin.to_string(),
             }),
             AssetOp::Lang(LangOp::Set { language, key, value }) => {
-                self.tables
-                    .entry(language.clone())
-                    .or_default()
-                    .set(key, value.clone());
+                self.say(language, &op.origin.addon, [(key.clone(), value.clone())]);
             }
             AssetOp::Lang(LangOp::Default { language, key, value }) => {
                 self.defaults
@@ -161,10 +163,8 @@ impl Runtime {
                 let bytes = std::fs::read(&path).map_err(io_err(&path))?;
                 let read =
                     Lng::parse(&bytes).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
-                let table = self.tables.entry(language.clone()).or_default();
-                for e in read.entries {
-                    table.set(&e.key, e.value);
-                }
+                let entries = read.entries.into_iter().map(|e| (e.key, e.value));
+                self.say(language, &op.origin.addon, entries);
             }
             AssetOp::File(FileOp::Put { source, target }) => {
                 if !relative_inside(target) {
@@ -185,6 +185,40 @@ impl Runtime {
             | AssetOp::Warn { .. } => {}
         }
         Ok(())
+    }
+
+    // The game reads a one-language table before the all-languages one, so for an all-languages
+    // string to follow load order, earlier one-language strings for its key go. Only those of an
+    // addon that set the key for English or all languages: one that gave other languages alone is
+    // a translation and stays. The core's menu strings are added last and replace nothing.
+    fn say(&mut self, language: &str, addon: &str, entries: impl IntoIterator<Item = (String, String)>) {
+        let entries: Vec<(String, String)> = entries.into_iter().collect();
+        if matches!(language, "*" | "eng") {
+            let renamed = self.renamed.entry(addon.to_owned()).or_default();
+            renamed.extend(entries.iter().map(|(k, _)| k.clone()));
+        }
+        if language != "*" {
+            let owners = self.owners.entry(language.to_owned()).or_default();
+            owners.extend(entries.iter().map(|(k, _)| (k.clone(), addon.to_owned())));
+        } else if addon != CORE_ID {
+            let keys: HashSet<&str> = entries.iter().map(|(k, _)| k.as_str()).collect();
+            let renamed = &self.renamed;
+            for (code, owners) in &self.owners {
+                if let Some(table) = self.tables.get_mut(code) {
+                    table.entries.retain(|e| {
+                        let replaced = keys.contains(e.key.as_str())
+                            && owners.get(&e.key).is_some_and(|o| {
+                                o != addon && renamed.get(o).is_some_and(|r| r.contains(&e.key))
+                            });
+                        !replaced
+                    });
+                }
+            }
+        }
+        let table = self.tables.entry(language.to_owned()).or_default();
+        for (key, value) in entries {
+            table.set(&key, value);
+        }
     }
 
     // One overlay archive for each origin and set of target archives, so that each
@@ -309,15 +343,27 @@ impl Runtime {
     }
 
     pub fn finish(mut self, out: &Path) -> Result<Option<Self>> {
+        // A default also gives way to an all-languages string some addon set, which the game would
+        // otherwise read after it. Taken before the all-languages defaults go in.
+        let everywhere: HashSet<String> = self
+            .tables
+            .get("*")
+            .into_iter()
+            .flat_map(|t| t.entries.iter().map(|e| e.key.clone()))
+            .collect();
         for (language, defaults) in std::mem::take(&mut self.defaults) {
+            let one_language = language != "*";
             let table = self.tables.entry(language).or_default();
             for (key, value) in defaults {
-                if table.get(&key).is_none() {
+                if table.get(&key).is_none() && !(one_language && everywhere.contains(&key)) {
                     table.set(&key, value);
                 }
             }
         }
         for (language, table) in std::mem::take(&mut self.tables) {
+            if table.entries.is_empty() {
+                continue;
+            }
             let rel = lang_file(&language);
             let path = out.join(SWOFTY).join(&rel);
             let dir = path.parent().expect("has parent");

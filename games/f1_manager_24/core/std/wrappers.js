@@ -70,7 +70,7 @@ define(["require", "exports", "./tracks", "./gate"], function (require, exports,
         out.onPose = (fn) => native.on("race.pose", fn);
         out.command = (car, command, args) => call("race.control", "command", { car: Number(car), command: String(command), args: args === undefined ? null : args });
         out.setControllers = (map) => call("race.control", "set_controllers", map || {});
-        out.noPauseLayers = (layers) => call("race.control", "no_pause_layers", (layers || []).map(Number));
+        out.noPauseLayers = (layers) => call("race.control", "no_pause_layers", (layers || []).map((layer) => (typeof layer === "string" ? layer : Number(layer))));
         out.onLocalCommand = (fn) => native.on("race.local_command", fn);
         out.puppet = Object.freeze({
             begin: () => call("race.puppet", "begin", null).then((result) => {

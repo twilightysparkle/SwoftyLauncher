@@ -16,10 +16,14 @@ hero:
   docs: /guide/
 
 showcase:
+  - id: home
+    title: Home
+    text: Your games, what's new and who's online, with Play always one click away in the top bar.
+    alt: The Home page with the F1 25 banner, the latest news, the changelogs and the friends dock on the right
   - id: library
     title: Library
-    text: Turn addons on and off per profile, set their load order and change their settings. Updates are one click.
-    alt: The Library page with a profile's 25 addons in load order, grouped into Built In, Seasons and Career, and SWOFTY 2010's settings open
+    text: Turn addons on and off per profile, set their load order and change their settings. Each addon wears its category, and updates are one click.
+    alt: The Library page with a profile's addons in load order, each with a coloured category box beside its switch, and an addon's settings open
   - id: discover
     title: Discover
     text: Browse every addon by category, creator or what's trending this month, and install it with one click.
@@ -27,15 +31,15 @@ showcase:
   - id: multiplayer
     title: Multiplayer
     text: Create a room or join one with a code. Joining installs the host's addons and tracks for you.
-    alt: A multiplayer room with six players in the lobby, the steps to join the race and the room chat
+    alt: A multiplayer room with six players in the lobby and the steps to join the race
   - id: coop
     title: Co-op
     text: Play one career with a friend, with the Career Mode Editor, Progressive Career and season careers.
-    alt: A Co-op room continuing a saved two-player career, with its steps and the room chat
+    alt: A Co-op room continuing a saved two-player career, with its steps and both players
   - id: friends
     title: Friends
-    text: See who's online and what they're playing, message them, and invite them straight into your room.
-    alt: The Friends page with friends grouped by what they are playing and a conversation with Jordi open
+    text: The friends dock stays beside every page. See who's online and what they're playing, message them, and invite them straight into your room.
+    alt: The friends dock open beside the Multiplayer page, with your lobby, friend requests and a conversation with Jordi
   - id: timetrial
     title: Time Trial
     text: Leaderboards for every track, stock and addon, with the fastest laps to race against as ghosts.
@@ -219,6 +223,9 @@ cta:
   title: Ready to <em>play</em>?
   text: Download the launcher, or read the installation guide first.
 ---
+
+<!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
+<!-- docs/public/screenshots/hero-launcher.png (also the og:image in config.ts) and gallery-launcher.png -->
 
 <Home>
 <template #code>

@@ -75,7 +75,17 @@ uint8_t controller_value(Controller c, uint8_t car);
 
 // { "<car index>": "player" | "ai" | "remote" } (or the same as an array of [car, mode] pairs is not accepted).
 std::optional<std::map<uint8_t, Controller>> parse_controllers(std::string_view json, std::string *why);
-// [layer, ...], each 0..255.
+// The game's PauseLayer ids (the second argument of its SimPauseChange event, GameTypes.js PauseLayer).
+constexpr uint8_t PAUSE_NOTIFICATIONS = 3;
+constexpr uint8_t PAUSE_EDIT_STRATEGY_UI = 7;
+constexpr uint8_t PAUSE_PIT_OPTIONS_UI = 8;
+constexpr uint8_t PAUSE_CAR1_MODAL = 17;
+constexpr uint8_t PAUSE_CAR2_MODAL = 18;
+constexpr uint8_t PAUSE_SCENARIO_EDIT = 19;
+
+// The layers of a modal screen by name: pit_options, strategy, notifications, car_modals; empty for any other name.
+std::vector<uint8_t> pause_layers_named(std::string_view name);
+// [layer, ...], each a whole number 0..255 or a name from pause_layers_named.
 std::optional<std::vector<uint8_t>> parse_layers(std::string_view json, std::string *why);
 
 // Modal screens' pause layers that no longer pause the sim: the game pushes scale 0 for a screen's layer when it opens

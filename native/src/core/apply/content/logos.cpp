@@ -6,6 +6,7 @@
 #include "core/apply/content/logo_build.hpp"
 #include "core/apply/content/logo_cache.hpp"
 #include "core/apply/content/logo_deliver.hpp"
+#include "core/apply/content/par.hpp"
 #include "core/apply/content/png_straight.hpp"
 #include "core/apply/content/svg_raster.hpp"
 #include "core/diagnostics/steps.hpp"
@@ -242,6 +243,7 @@ void prune_slices(const std::wstring &dir, const logo_build::Result &res)
 }
 
 constexpr double SLOW_STEP_MS = 10000.0;
+constexpr double BUDGET_MS = 90000.0;
 
 struct FileSource {
     HANDLE h = INVALID_HANDLE_VALUE;
@@ -449,41 +451,63 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
                         name.c_str(), ms / 1000.0);
     };
     uint64_t key = runtime::fnv64_field(runtime::FNV64_BASIS, logo_cache::CACHE_FORMAT);
-    for (auto &l : logos) {
-        if (!seen.insert(l.array + "|" + l.key).second)
-            continue;
-        logo_build::Want w;
+    std::vector<const LogoImage *> unique;
+    for (auto &l : logos)
+        if (seen.insert(l.array + "|" + l.key).second)
+            unique.push_back(&l);
+    struct Loaded {
+        logo_build::Want want;
+        std::string rel, bytes, why;
+        bool ok = false;
+    };
+    std::vector<Loaded> loaded(unique.size());
+    par::each(unique.size(), [&](size_t i) {
+        const LogoImage &l = *unique[i];
+        Loaded &out = loaded[i];
+        logo_build::Want &w = out.want;
         w.array = l.array;
         w.key = l.key;
-        key = runtime::fnv64_field(key, l.array + "|" + l.key + "|" + l.stock + (l.fallback ? "|f" : ""));
-        if (l.stock.empty()) {
-            std::string rel = "addons/" + l.addon + "/" + l.file;
-            std::string bytes = runtime::read_file(runtime::under_swofty(rel), size_t(64) << 20), why;
-            logo_build::PngInfo info;
-            if (!bytes.empty() && svg::is_svg(l.file, bytes)) {
-                w.source = logo_build::source_of(bytes);
-                info.ok = svg::decode(bytes, w.rgba, info.width, info.height, info.why);
-                why = info.why;
-            } else if (!bytes.empty()) {
-                w.source = logo_build::source_of(bytes);
-                info = logo_build::look_at_png(slices, bytes, w.source, w.rgba);
-                why = info.why;
-            }
-            if (bytes.empty() || !info.ok) {
-                refusals.add(l.context + " image does not decode: " + (why.empty() ? "it is empty" : why), l.id + " " + l.file);
-                report.refused++;
-                continue;
-            }
-            w.width = info.width, w.height = info.height;
-            key = runtime::fnv64_field(key, bytes);
-            path_of.emplace(w.source, rel);
-            if (w.rgba.empty())
-                w.png = std::move(bytes);
-        } else {
+        if (!l.stock.empty()) {
             w.donor = l.stock;
             w.fallback = l.fallback;
+            out.ok = true;
+            return;
         }
-        wants.push_back(std::move(w));
+        out.rel = "addons/" + l.addon + "/" + l.file;
+        std::string bytes = runtime::read_file(runtime::under_swofty(out.rel), size_t(64) << 20);
+        logo_build::PngInfo info;
+        if (!bytes.empty() && svg::is_svg(l.file, bytes)) {
+            w.source = logo_build::source_of(bytes);
+            info.ok = svg::decode(bytes, w.rgba, info.width, info.height, info.why);
+            out.why = info.why;
+        } else if (!bytes.empty()) {
+            w.source = logo_build::source_of(bytes);
+            info = logo_build::look_at_png(slices, bytes, w.source, w.rgba);
+            out.why = info.why;
+        }
+        if (bytes.empty() || !info.ok)
+            return;
+        w.width = info.width, w.height = info.height;
+        out.ok = true;
+        out.bytes = std::move(bytes);
+    });
+    for (size_t i = 0; i < unique.size(); i++) {
+        const LogoImage &l = *unique[i];
+        Loaded &got = loaded[i];
+        key = runtime::fnv64_field(key, l.array + "|" + l.key + "|" + l.stock + (l.fallback ? "|f" : ""));
+        if (!got.ok) {
+            refusals.add(l.context + " image does not decode: " + (got.why.empty() ? "it is empty" : got.why),
+                         l.id + " " + l.file);
+            report.refused++;
+            continue;
+        }
+        if (l.stock.empty()) {
+            key = runtime::fnv64_field(key, got.bytes);
+            path_of.emplace(got.want.source, got.rel);
+            if (got.want.rgba.empty())
+                got.want.png = std::move(got.bytes);
+        }
+        wants.push_back(std::move(got.want));
     }
     refusals.flush(report.lines);
     step(steps.lap_ms(), "decode (" + std::to_string(wants.size()) + " logo(s))");
@@ -600,6 +624,7 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
         logo_cache::Sources sources;
     } made;
     bool layered = false;
+    std::set<std::string> partial;
     auto make = [&](const std::set<std::string> &dropped) {
         logo_deliver::Attempt a;
         made = {};
@@ -611,6 +636,13 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
                 made.refused++;
             else
                 kept.push_back(w);
+        if (steps.total_ms() > BUDGET_MS) {
+            made.lines.push_back("team.logo: out of time before the build started (" +
+                                 std::to_string(int(steps.total_ms() / 1000)) +
+                                 " s spent on the logos), so no team logo is delivered this start");
+            made.refused += int(kept.size());
+            return a;
+        }
         logo_build::Result res;
         perf::Stopwatch build_steps;
         logo_build::build(env, kept, res);
@@ -640,43 +672,80 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
         }
         layered = false;
         size_t reused = 0;
-        for (auto &[rel, changes] : res.changes) {
-            auto src = env.open(rel);
-            std::string why;
-            uint64_t whole = 0;
-            bool hashed = rel == logo_build::DATABASES && hash_file(rel, whole);
-            auto state = keyed.parts.find(rel);
-            std::string file = "logos_" + id + "_" + flat(rel);
-            bool reusable = rel != logo_build::DATABASES && state != keyed.parts.end();
-            if (reusable)
-                file = "logos_" +
-                       runtime::hex16(logo_cache::archive_key(rel, state->second, logo_cache::changes_hash(changes))).substr(2) +
-                       "_" + flat(rel);
+        struct Rewrite {
+            const std::string *rel = nullptr;
+            const erpfile::Changes *changes = nullptr;
+            std::string file, why;
             uint32_t error = 0;
+            uint64_t whole = 0;
+            bool hashed = false, reuse = false, ok = false, late = false;
+        };
+        std::vector<Rewrite> jobs;
+        for (auto &[rel, changes] : res.changes) {
+            Rewrite j;
+            j.rel = &rel;
+            j.changes = &changes;
+            auto state = keyed.parts.find(rel);
+            j.file = "logos_" + id + "_" + flat(rel);
+            j.reuse = rel != logo_build::DATABASES && state != keyed.parts.end();
+            if (j.reuse)
+                j.file =
+                    "logos_" +
+                    runtime::hex16(logo_cache::archive_key(rel, state->second, logo_cache::changes_hash(changes))).substr(2) +
+                    "_" + flat(rel);
+            jobs.push_back(std::move(j));
+        }
+        par::each(jobs.size(), [&](size_t i) {
+            Rewrite &j = jobs[i];
+            j.hashed = *j.rel == logo_build::DATABASES && hash_file(*j.rel, j.whole);
             uint64_t have = 0;
-            bool ok = reusable && runtime::file_size(runtime::under_swofty(dir + file), &have) && have > 0;
-            if (ok)
+            if (j.reuse && runtime::file_size(runtime::under_swofty(dir + j.file), &have) && have > 0) {
+                j.ok = true;
+                return;
+            }
+            j.reuse = false;
+            if (steps.total_ms() > BUDGET_MS) {
+                j.late = true;
+                return;
+            }
+            auto src = env.open(*j.rel);
+            j.ok = write_copy(
+                runtime::under_swofty(dir + j.file),
+                [&](const erpfile::Sink &sink, std::string &w) {
+                    erpfile::Archive arc;
+                    return src && erpfile::open(*src, arc, w) && erpfile::rewrite(*src, arc, *j.changes, sink, w);
+                },
+                j.why, &j.error);
+        });
+        size_t late = std::count_if(jobs.begin(), jobs.end(), [](const Rewrite &j) { return j.late; });
+        for (auto &j : jobs)
+            if (j.ok)
+                partial.insert(j.file);
+        if (late) {
+            made.lines.push_back("team.logo: out of time: " + std::to_string(late) + " of " + std::to_string(jobs.size()) +
+                                 " archive(s) are not rewritten yet, so no team logo is delivered this start; the " +
+                                 std::to_string(jobs.size() - late) + " finished ones are kept and the next start carries on");
+            made.refused += int(res.changes.size());
+            made.changes = 0;
+            step(build_steps.lap_ms(), "archive rewrite stopped (" + std::to_string(late) + " archive(s) left)");
+            return a;
+        }
+        for (auto &j : jobs) {
+            const std::string &rel = *j.rel;
+            if (j.reuse)
                 reused++;
-            else
-                ok = write_copy(
-                    runtime::under_swofty(dir + file),
-                    [&](const erpfile::Sink &sink, std::string &w) {
-                        erpfile::Archive arc;
-                        return src && erpfile::open(*src, arc, w) && erpfile::rewrite(*src, arc, changes, sink, w);
-                    },
-                    why, &error);
-            a.arrays[rel] = logo_deliver::arrays_of(changes, logo_build::ARRAY_URI);
-            if (!ok) {
-                made.lines.push_back("team.logo: " + rel + " could not be rewritten" + (why.empty() ? "" : ": " + why) +
-                                     (error ? " (error " + std::to_string(error) + " on swofty/" + dir + file + ")" : ""));
+            a.arrays[rel] = logo_deliver::arrays_of(*j.changes, logo_build::ARRAY_URI);
+            if (!j.ok) {
+                made.lines.push_back("team.logo: " + rel + " could not be rewritten" + (j.why.empty() ? "" : ": " + j.why) +
+                                     (j.error ? " (error " + std::to_string(j.error) + " on swofty/" + dir + j.file + ")" : ""));
                 made.refused++;
-                a.unwritten.push_back({rel, "it could not be rewritten" + (why.empty() ? "" : ": " + why)});
+                a.unwritten.push_back({rel, "it could not be rewritten" + (j.why.empty() ? "" : ": " + j.why)});
                 continue;
             }
             layered = layered || overlay_rels.count(rel);
-            a.routes.emplace_back(rel, file);
-            if (hashed)
-                made.sources[rel] = whole;
+            a.routes.emplace_back(rel, j.file);
+            if (j.hashed)
+                made.sources[rel] = j.whole;
         }
         step(build_steps.lap_ms(),
              "archive rewrite (" + std::to_string(res.changes.size()) + " archive(s), " + std::to_string(reused) + " reused)");
@@ -816,6 +885,7 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
     for (auto &r : routes)
         keep.insert(r.second);
     keep.insert(manifest_name);
+    keep.insert(partial.begin(), partial.end());
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW((runtime::under_swofty(dir) + L"logos_*").c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) {

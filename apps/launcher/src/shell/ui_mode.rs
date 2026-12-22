@@ -54,6 +54,7 @@ impl Shell {
         let mode = self.scaling.mode.unwrap_or_default();
         crate::ui::scale::apply(mode, self.scaling.percent, window, cx);
         self.watch_tours(window, cx);
+        self.watch_design(window, cx);
         if swofty_core::data::paths::dangling_link(&self.store.root).is_some() {
             window.focus(&self.root_focus, cx);
             return;
@@ -112,8 +113,8 @@ pub(crate) fn needs_rescue(percent: Option<u16>, scale: f32, window_width: f32) 
     })
 }
 
-pub(crate) fn rescue_bottom(scale: f32, window_height: f32) -> f32 {
-    (crate::shell::play_bar::HEIGHT * scale + RESCUE_GAP)
+pub(crate) fn rescue_bottom(window_height: f32) -> f32 {
+    RESCUE_GAP
         .min(window_height - RESCUE_HEIGHT - RESCUE_GAP)
         .max(RESCUE_GAP)
 }
@@ -137,7 +138,7 @@ impl Shell {
                 .id("ui-scale-rescue")
                 .absolute()
                 .right(f(RESCUE_GAP))
-                .bottom(f(rescue_bottom(scale, f32::from(viewport.height))))
+                .bottom(f(rescue_bottom(f32::from(viewport.height))))
                 .px(f(14.))
                 .py(f(8.))
                 .rounded(f(6.))
@@ -210,16 +211,10 @@ mod tests {
     }
 
     #[test]
-    fn the_rescue_sits_above_the_play_bar_and_stays_in_the_window() {
-        let play_bar = crate::shell::play_bar::HEIGHT;
-        for scale in [0.01, 0.5, 1., TV_SCALE, 2., 4., TV_SCALE * 4.] {
-            let bottom = rescue_bottom(scale, MIN_WINDOW_HEIGHT);
-            assert!(bottom >= play_bar * scale, "{scale}");
-            assert!(bottom + RESCUE_HEIGHT <= MIN_WINDOW_HEIGHT, "{scale}");
-        }
-        assert_eq!(rescue_bottom(1., 900.), play_bar + RESCUE_GAP);
-        assert_eq!(rescue_bottom(4., 200.), 200. - RESCUE_HEIGHT - RESCUE_GAP);
-        assert_eq!(rescue_bottom(4., 10.), RESCUE_GAP);
+    fn the_rescue_sits_at_the_bottom_and_stays_in_the_window() {
+        assert_eq!(rescue_bottom(MIN_WINDOW_HEIGHT), RESCUE_GAP);
+        assert!(rescue_bottom(MIN_WINDOW_HEIGHT) + RESCUE_HEIGHT <= MIN_WINDOW_HEIGHT);
+        assert_eq!(rescue_bottom(10.), RESCUE_GAP);
     }
 
     #[test]

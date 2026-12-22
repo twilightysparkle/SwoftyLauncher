@@ -38,7 +38,7 @@ struct State {
     size_t image_size = 0;
     void (*learned)(uintptr_t) = nullptr;
     void (*answered)() = nullptr;
-    void (*looped)(uintptr_t, bool) = nullptr;
+    void (*looped)(uintptr_t, const uint8_t *, const SwoftyF1mGuardRegs *, uint64_t) = nullptr;
     SwoftyF1mLearnLoop loops[LEARN_SITES] = {};
     std::atomic<uintptr_t> learned_at[LEARN_SITES] = {};
     std::atomic<size_t> learned_count{0};
@@ -175,13 +175,8 @@ inline LONG learn_fault(EXCEPTION_POINTERS *info, State &s, uintptr_t at, const 
     int loop = swofty_f1m_learn_loop(&s.loops[slot], GetCurrentThreadId(), GetTickCount64(), &regs);
     if (loop == SWOFTY_F1M_LOOP_ABANDON) {
         if (s.looped)
-            s.looped(at, true);
+            s.looped(at, code, &regs, fault);
         return EXCEPTION_CONTINUE_SEARCH;
-    }
-    if (loop == SWOFTY_F1M_LOOP_FILL_ONES) {
-        std::memset(s.learned_standin[slot], 0xff, sizeof s.learned_standin[slot]);
-        if (s.looped)
-            s.looped(at, false);
     }
     regs.reg[base] += reinterpret_cast<uint64_t>(s.learned_standin[slot]);
     std::memcpy(&info->ContextRecord->Rax, &regs, sizeof regs);
@@ -263,9 +258,10 @@ inline LONG CALLBACK fault(EXCEPTION_POINTERS *info)
 // (track_guard.h, swofty_f1m_learn_repair), each instruction by an empty stand-in entry of its own, at most LEARN_SITES
 // distinct instructions per run, each reported once to `learned`. `image` and `size` are the exe's image.
 // An instruction whose answer makes the game fault again with the registers it just had, hundreds of times in a row (a
-// chain walk that a zeroed entry never ends), gets an all-ones entry instead, and past that is left to the game; `looped`
-// is told each time, with whether it gave up.
-inline void learn(uintptr_t image, size_t size, void (*learned)(uintptr_t), void (*looped)(uintptr_t, bool) = nullptr)
+// chain walk through a map no stand-in ends), is left to the game from then on, so it ends there with the real access
+// violation; `looped` is told each time with the instruction's bytes, the registers and the address it read.
+inline void learn(uintptr_t image, size_t size, void (*learned)(uintptr_t),
+                  void (*looped)(uintptr_t, const uint8_t *, const SwoftyF1mGuardRegs *, uint64_t) = nullptr)
 {
     State &s = state();
     s.learned = learned;

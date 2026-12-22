@@ -8,7 +8,7 @@ If you're working on `apps/launcher`, this page shows where code goes: the shell
 apps/launcher/src/
   app/        logging, fonts, dialog keys
   services/   game discovery, probing and launch; downloads; the library
-  shell/      the Shell entity: startup, navigation, top bar, play bar, host.rs
+  shell/      the Shell entity: startup, navigation, top bar (Play, the game switcher and Send logs render from play_bar/), host.rs
   dialogs/    one file or folder per dialog
   features/   one folder per page: its state, its page and its actions
   ui/         shared widgets and theme tokens
@@ -169,7 +169,7 @@ assert_eq!(tt.barred_in(&library.read()).len(), 1);
 | On `Shell` | Files | What it needs |
 |---|---|---|
 | Rendering every page, bar and dialog | `render.rs`, `features/*/page.rs`, `shell/play_bar/`, `shell/topbar/` | Pages read several states. gpui listeners are `Context<Shell>` closures. |
-| Play's prompts, starting an update from the play bar | `shell/play_dialogs.rs`, `shell/launch_alerts.rs`, `dialogs/`, `Shell::play` in `shell/play.rs`, `start_updates` in `features/update.rs` | The window. `Shell::play` takes the room launch a prompt held off `Multiplayer` and hands it to `Launching::play_for`. |
+| Play's prompts, starting an update from the top bar | `shell/play_dialogs.rs`, `shell/launch_alerts.rs`, `dialogs/`, `Shell::play` in `shell/play.rs`, `start_updates` in `features/update.rs` | The window. `Shell::play` takes the room launch a prompt held off `Multiplayer` and hands it to `Launching::play_for`. |
 | Reading the library again, profiles, turning addons on and off | `shell/reload.rs`, `shell/profile_panel.rs`, `shell/profile_edit.rs`, `features/addons/` | Every feature follows the library. |
 | Startup | `shell/startup.rs` | Builds every state and starts each watch and poll loop. |
 | The probe tick | `shell/probe.rs` | Hands its result to the game, shader, database and notice states. |

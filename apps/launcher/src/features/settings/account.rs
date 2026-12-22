@@ -10,12 +10,12 @@ use gpui_kit::*;
 use swofty_core::social::Badge;
 use swofty_i18n::{tr, trf};
 
+use super::form::SettingRow;
 use super::group::Group;
 use crate::shell::Shell;
 use crate::shell::account::Account;
 use crate::shell::notices::Notification;
 use crate::ui::face;
-use crate::ui::form::SettingRow;
 use crate::ui::theme::Palette;
 
 const PICTURE_MAX_MB: u64 = 8;

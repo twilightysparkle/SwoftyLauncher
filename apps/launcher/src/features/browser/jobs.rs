@@ -227,11 +227,17 @@ impl Browser {
                 link_path(&version.url)
             ),
         );
-        let pending =
-            catalog::pending::Pending::begin(needs.store, &addon.id, &version.version, from.as_ref());
+        let shelf = swofty_core::games::def(b.game).addons;
+        let addons = shelf.map_or_else(|| needs.store.addons_dir(), |s| s.addons_dir(&needs.store.root));
+        let pending = catalog::pending::Pending::begin(
+            needs.store,
+            &addons,
+            &addon.id,
+            &version.version,
+            from.as_ref(),
+        );
         let store = needs.store.clone();
         let catalog_now = b.addons.clone();
-        let shelf = swofty_core::games::def(b.game).addons;
         let started = Instant::now();
         let tracked = job.clone();
         cx.spawn(async move |this, cx| {

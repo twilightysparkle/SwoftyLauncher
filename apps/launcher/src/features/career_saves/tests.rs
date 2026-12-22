@@ -568,7 +568,17 @@ fn the_banner_names_the_missing_careers_and_the_version_to_restore() {
         }
         _ => panic!("expected a drop banner"),
     }
-    Vault::open(&d, "steam-1").unwrap().dismiss_drop().unwrap();
+    let mut page = SavesPage {
+        banner: banner_from(&d, "steam-1".into(), "vanilla".into()),
+        ..Default::default()
+    };
+    page.dismissing.insert("launcher-other".into());
+    assert!(page.visible_banner().is_some());
+    page.dismissing.insert("steam-1".into());
+    assert!(page.visible_banner().is_none());
+    page.banner = banner_from(&d, "steam-1".into(), "vanilla".into());
+    assert!(page.visible_banner().is_none(), "a probe while the write waits");
+    super::banner::dismiss(&d, super::banner_data::Kind::Dropped, "steam-1", "").unwrap();
     assert!(banner_from(&d, "steam-1".into(), "vanilla".into()).is_none());
 }
 

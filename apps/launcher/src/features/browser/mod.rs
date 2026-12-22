@@ -2,6 +2,7 @@
 //! sort, filter, star, read about, and install or update in one click.
 
 mod authors;
+mod bar;
 mod card;
 mod detail;
 mod detail_cards;
@@ -27,7 +28,6 @@ mod tracks;
 mod updates;
 
 pub(crate) use authors::View;
-pub(crate) use jobs::close_to_update;
 pub(crate) use model::DetailTab;
 pub(crate) use sidebar::shelf_glyph;
 pub(crate) use state::Browser;
@@ -56,7 +56,7 @@ const STAR_DELAY: Duration = Duration::from_secs(1);
 const ACTIVITY_KEPT: usize = 50;
 const ICONS_DIR: &str = "icons";
 const AVATARS_DIR: &str = "avatars";
-const CARD_W: f32 = 300.;
+const CARD_W: f32 = 250.;
 const GAP: f32 = 14.;
 const HELMET: &[u8] = include_bytes!("../../../assets/helmet.svg");
 const VERIFYING: u8 = 1;

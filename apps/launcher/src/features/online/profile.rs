@@ -5,6 +5,7 @@ use super::widgets::*;
 use super::{Load, Online};
 use crate::shell::{Page, Shell};
 use crate::ui::format::{iso_date, lap_time};
+use crate::ui::kit::DisplayText;
 use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
@@ -104,14 +105,14 @@ impl Shell {
                 .gap(px(10.))
                 .flex_wrap()
                 .child(stat_card(
-                    tr("GLOBAL RANK"),
+                    tr("Global rank"),
                     format!("#{}", g.rank),
                     medal(g.rank, &p),
                     p,
                 ))
-                .child(stat_card(tr("SCORE"), score_text(g.points), p.text, p))
-                .child(stat_card(tr("WINS"), g.wins.to_string(), p.text, p))
-                .child(stat_card(tr("PODIUMS"), g.podiums.to_string(), p.text, p))
+                .child(stat_card(tr("Score"), score_text(g.points), p.text, p))
+                .child(stat_card(tr("Wins"), g.wins.to_string(), p.text, p))
+                .child(stat_card(tr("Podiums"), g.podiums.to_string(), p.text, p))
         })
     }
 
@@ -150,13 +151,7 @@ impl Shell {
                     .size(px(16.))
                     .text_color(p.accent_hover),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Time Trial")),
-            )
+            .child(div().flex_1().display_bold(28.).child(tr("Time Trial")))
             .child(
                 h_flex()
                     .id("tt-summary-all")
@@ -432,25 +427,14 @@ fn note(icon: IconName, title: &'static str, body: String, p: Palette) -> Div {
 
 fn stat_card(label: &'static str, value: String, colour: Hsla, p: Palette) -> Div {
     v_flex()
-        .min_w(px(96.))
-        .px(px(14.))
-        .py(px(10.))
+        .min_w(px(110.))
+        .flex_1()
+        .px(px(16.))
+        .py(px(12.))
         .rounded(px(10.))
-        .bg(p.elevated)
-        .child(
-            div()
-                .text_size(px(10.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(p.text_placeholder)
-                .child(label),
-        )
-        .child(
-            div()
-                .text_size(px(22.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(colour)
-                .child(value),
-        )
+        .bg(p.hover)
+        .child(div().display(40.).text_color(colour).child(value))
+        .child(div().text_size(px(13.)).text_color(p.text_muted).child(label))
 }
 
 #[cfg(test)]

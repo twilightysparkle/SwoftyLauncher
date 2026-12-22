@@ -5,9 +5,9 @@ use gpui_kit::*;
 use swofty_core::session::SocialPopups;
 use swofty_i18n::tr;
 
+use super::form::SettingRow;
 use super::group::Group;
 use crate::shell::Shell;
-use crate::ui::form::SettingRow;
 
 /// One popup toggle: its switch id, label, description, and the field it reads and writes.
 struct Toggle {

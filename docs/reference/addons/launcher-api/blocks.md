@@ -175,7 +175,7 @@ Blocks side by side.
 
 ## Tabs {#tabs}
 
-*Launcher 1.0.10.* A `tabs` block draws a row of tabs, so one sidebar page can hold several views.
+*Launcher 1.0.10.* A `tabs` block draws a row of tabs, so one page can hold several views.
 
 ```json
 { "tabs": {

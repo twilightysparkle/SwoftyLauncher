@@ -42,8 +42,6 @@ jobs:
         include:
           - part: cli
             package: swofty-cli
-          - part: launcher
-            package: swofty-launcher
     # Set for the whole job, so rust-cache, which hashes every CARGO* variable into its key, keeps the builds with
     # and without LTO apart. 'thin' is what Cargo.toml's release profile already says.
     env:
@@ -105,15 +103,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Upload the launcher
-        if: matrix.part == 'launcher'
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-binaries-part-launcher
-          path: target/release/swofty-launcher.exe
-          if-no-files-found: error
-          retention-days: 1
-
       # The installer as ci.yml's pull request Installer job builds it: without the server addresses, and in a
       # cargo run of its own, so that its features cannot change the binaries above. It comes after their
       # upload; rebuilding swofty-core without the addresses leaves the linked binaries as they are.
@@ -142,17 +131,11 @@ jobs:
           name: windows-binaries-part-cli
           path: .
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: windows-binaries-part-launcher
-          path: target/release
-
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.thin-lto && 'windows-binaries' || 'windows-binaries-no-lto' }}
           path: |
             target/release/swofty.exe
-            target/release/swofty-launcher.exe
             dist/swofty-ui/swofty-ui.exe
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}

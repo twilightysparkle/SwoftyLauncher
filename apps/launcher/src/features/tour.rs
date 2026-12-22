@@ -42,7 +42,7 @@ pub(crate) struct Tour {
 pub(crate) const GAME_PICKER: Tour = Tour {
     id: "game-picker",
     target: "game-picker",
-    placement: Placement::Above,
+    placement: Placement::Below,
     text: || {
         (
             tr("Switch games here"),
@@ -129,6 +129,11 @@ impl Tours {
     }
 
     /// Whether a tour is still to show or is showing.
+    /// Whether a tour is on the screen now.
+    pub(crate) fn showing(&self) -> bool {
+        self.due.showing.is_some()
+    }
+
     pub(crate) fn pending(&self) -> bool {
         self.due.pending()
     }
@@ -148,7 +153,8 @@ impl Tours {
         .size_full()
     }
 
-    fn bounds(&self, id: &str) -> Option<Bounds<Pixels>> {
+    /// Where `id` was laid out last, for anything that points at it.
+    pub(crate) fn bounds(&self, id: &str) -> Option<Bounds<Pixels>> {
         self.targets.borrow().get(id).copied()
     }
 }
@@ -193,7 +199,7 @@ impl Shell {
     }
 
     /// Nothing is over the window and no game is starting: no onboarding, dialog, popup, update or launch.
-    fn tour_moment(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn tour_moment(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let launching = match self.games.side() {
             Some(side) => matches!(side.state(), SideState::Starting | SideState::Stopping),
             None => matches!(
@@ -206,6 +212,7 @@ impl Shell {
             ),
         };
         self.overlays.onboarding.is_none()
+            && !self.design.showing
             && !self.consent_check
             && self.overlays.progress.is_none()
             && !matches!(self.updates.phase, Phase::Installing | Phase::Restarting)

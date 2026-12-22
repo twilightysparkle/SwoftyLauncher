@@ -9,9 +9,9 @@ From 1.3.1, the launcher plays any copy of F1 25 you have: Steam's, the EA app's
 
 ## Switch copies
 
-The bottom-left of the launcher shows the active copy: its version, a **STEAM** or **EA APP** badge, and how it runs.
+The game panel shows the active copy under **Copy to launch**: its version, a **STEAM** or **EA APP** badge, and how it runs. Select the game's name in the top bar, at the left of **Play**, to open it.
 
-1. Select the game name next to the cover art.
+1. Select the game's name in the top bar to open the game panel, then select the copy under **Copy to launch**.
 2. Under **Play this copy**, select the copy you want. Each one shows its store, version and folder, and the active one has a check.
 
 The launcher remembers your choice. If the active copy is uninstalled, the launcher plays the first copy it finds instead.
@@ -21,13 +21,13 @@ The launcher remembers your choice. If the active copy is uninstalled, the launc
 The launcher matches a running F1 25 to a copy by the folder its `F1_25.exe` runs from.
 
 - **Stop** closes the active copy's game only.
-- While another copy's game runs, the play bar says which store it's from and **Play** is unavailable. You can still switch copies, and **Switch to it** makes the running copy the active one.
+- While another copy's game runs, a strip across the top of the page says which store it's from and **Play** is unavailable. You can still switch copies, and **Switch to it** makes the running copy the active one.
 - The launcher never closes a running F1 25 it can't match to the active copy.
 - `swofty run --restart` closes a running F1 25 only when it's the copy being played.
 
 ## Add a game folder
 
-1. Select the game name, then **Add another folder…**. When no copy is found, select **Locate game** on the **Play** button instead.
+1. Open the game panel from the game's name in the top bar, select the copy under **Copy to launch**, then **Add another folder…**. When no copy is found, select **Locate game** in the top bar instead.
 2. Type the folder's path, or select **Browse…** and choose it. It's the folder with `F1_25.exe`.
 3. Select **Add and play this copy**.
 

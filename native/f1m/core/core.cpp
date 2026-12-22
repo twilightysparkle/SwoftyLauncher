@@ -670,6 +670,13 @@ void Core::run(const Call &call, Reply reply)
                              : live().looks_status(queued);
         if (s.ok())
             return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_RULES && (m == "set" || m == "restore" || m == "status" || m == "probe")) {
+        s = m == "set"       ? live().rules_set(call.args, queued)
+            : m == "restore" ? live().rules_restore(queued)
+            : m == "probe"   ? live().rules_probe(call.args, queued)
+                             : live().rules_status(queued);
+        if (s.ok())
+            return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_LIVE && m == "export") {
         s = live().career_export([reply](const Status &st, std::string bytes) {
             if (!st.ok()) {

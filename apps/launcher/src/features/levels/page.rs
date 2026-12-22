@@ -15,6 +15,7 @@ use super::*;
 use crate::shell::{Page, Shell};
 use crate::ui::facet::{FILTERS_W, facet_row};
 use crate::ui::format;
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
@@ -571,18 +572,31 @@ impl Shell {
     ) -> Vec<AnyElement> {
         let (columns, card_w) = card_fit(width, most);
         ids.chunks(columns)
-            .map(|chunk| {
+            .enumerate()
+            .map(|(row, chunk)| {
                 h_flex()
                     .flex_shrink_0()
                     .items_stretch()
                     .gap(px(GAP))
-                    .children(chunk.iter().map(|id| self.level_card(id, card_w, p, cx)))
+                    .children(
+                        chunk
+                            .iter()
+                            .enumerate()
+                            .map(|(col, id)| self.level_card(id, row * columns + col, card_w, p, cx)),
+                    )
                     .into_any_element()
             })
             .collect()
     }
 
-    fn level_card(&self, id: &str, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn level_card(
+        &self,
+        id: &str,
+        index: usize,
+        width: f32,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(entry) = self.levels.entry(id) else {
             return div().into_any_element();
         };
@@ -625,7 +639,11 @@ impl Shell {
                             .child(self.level_play_button(id, "level-card-play", cx).tap_sm()),
                     ),
             )
-            .into_any_element()
+            .enter_nth(
+                SharedString::from(format!("level-card-in-{id}")),
+                index,
+                Enter::RISE,
+            )
     }
 
     /// Opens the page of the level `id`, on the Levels page from wherever its card was.

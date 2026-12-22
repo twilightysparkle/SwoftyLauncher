@@ -3,6 +3,7 @@
 #include "core/apply/content/erp_file.hpp"
 #include "core/apply/content/logo_array.hpp"
 #include "core/apply/content/logo_cache.hpp"
+#include "core/apply/content/par.hpp"
 #include "core/apply/content/png_straight.hpp"
 #include "core/apply/content/uidb.hpp"
 #include "core/runtime/hashing.hpp"
@@ -144,36 +145,7 @@ struct Encoded {
     std::string bytes, why;
 };
 
-inline void run_parallel(size_t n, const std::function<void(size_t)> &fn)
-{
-    unsigned cores = std::thread::hardware_concurrency();
-    size_t workers = std::min<size_t>(n, std::clamp<unsigned>(cores > 1 ? cores - 1 : 1, 1, 8));
-    std::atomic<size_t> next{0};
-    std::vector<std::exception_ptr> failed(n);
-    auto drain = [&] {
-        for (size_t i; (i = next.fetch_add(1)) < n;) {
-            try {
-                fn(i);
-            } catch (...) {
-                failed[i] = std::current_exception();
-            }
-        }
-    };
-    std::vector<std::thread> pool;
-    for (size_t k = 1; k < workers; k++) {
-        try {
-            pool.emplace_back(drain);
-        } catch (...) {
-            break;
-        }
-    }
-    drain();
-    for (auto &t : pool)
-        t.join();
-    for (auto &e : failed)
-        if (e)
-            std::rethrow_exception(e);
-}
+inline void run_parallel(size_t n, const std::function<void(size_t)> &fn) { par::each(n, fn); }
 
 struct EncodeStats {
     size_t cached = 0, encoded = 0, decoded = 0;

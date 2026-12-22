@@ -24,14 +24,13 @@ mod play_dialogs;
 mod prefs;
 mod probe;
 mod profile_edit;
-pub(crate) mod profile_panel;
 mod prompt;
 mod reload;
 mod render;
 mod seen;
 mod startup;
 pub(crate) mod tabs;
-mod topbar;
+pub(crate) mod topbar;
 pub(crate) mod ui_mode;
 
 pub(crate) use launch_alerts::{f1_25_terms, usage_note};
@@ -40,7 +39,7 @@ pub(crate) use play::Launching;
 pub(crate) use prompt::Prompt;
 pub(crate) use seen::Seen;
 pub(crate) use startup::Prepared;
-pub(crate) use topbar::{BAR_HEIGHT, SUB_HEIGHT};
+pub(crate) use topbar::{BAR_HEIGHT, SUB_HEIGHT, SUB_HEIGHT_TALL};
 
 pub struct Shell {
     pub(crate) store: Store,
@@ -95,6 +94,7 @@ pub struct Shell {
     pub(crate) games: crate::shell::games::Games,
     /// The tours, which one is due and where their targets are.
     pub(crate) tours: crate::features::tour::Tours,
+    pub(crate) design: crate::features::design_trial::DesignTrial,
     /// The stacked cards of the game picker in the bottom left.
     pub(crate) picker: crate::shell::play_bar::picker::Stack,
     /// Friends, messages, presence and social notifications.

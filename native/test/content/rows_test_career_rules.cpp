@@ -149,6 +149,62 @@ void store_tests()
           "a stock career never takes Progressive's seasons");
 }
 
+void filter_tests()
+{
+    Store st;
+    st.set_log([](const std::string &) {});
+    for (const char *name : {"career.season", "content.package"})
+        st.declare(name, parse(R"({"type":"object","x-version":"1.0"})"), true);
+    for (int year = 2008; year <= 2012; year++)
+        st.add(
+            "swofty.progressive", "career.season", std::to_string(year),
+            parse((R"({"data_group":"f1_career_progressive","year":)" + std::to_string(year) + R"(,"box":"a/stock"})").c_str()),
+            nullptr);
+    st.add("mod.o", "career.season", "moved", parse(R"({"data_group":"f1_career_other","year":1999,"box":"a/stock"})"), nullptr);
+    Context ctx = st.context();
+    ctx.career = "dc:1";
+    ctx.data_group = "f1_career_progressive";
+    ctx.year = 2010;
+    ctx.has_year = true;
+    Value wanted = parse(R"({"data_group":"f1_career_progressive","year":2010})");
+    auto held = [&] {
+        std::vector<std::string> out;
+        for (auto &id : st.list("career.season", ""))
+            if (st.may_hold("career.season", id, ctx, wanted))
+                out.push_back(id);
+        return out;
+    };
+    using Ids = std::vector<std::string>;
+    check(held() == Ids{"swofty.progressive/2010"}, "only the season of the career's data group and year is computed");
+
+    auto patch = [&](const char *id, const char *change) {
+        swofty_core::registry::LayerSpec spec;
+        spec.addon = "mod.o";
+        spec.registry = "career.season";
+        spec.id = id;
+        spec.change.is_patch = true;
+        spec.change.patch = parse(change);
+        st.layer(spec, nullptr);
+    };
+    patch("swofty.progressive/2012", R"({"box":"a/other"})");
+    check(held() == Ids{"swofty.progressive/2010"}, "a patch of another field brings no season in");
+    patch("mod.o/moved", R"({"data_group":"f1_career_progressive","year":2010})");
+    check(held() == Ids{"mod.o/moved", "swofty.progressive/2010"}, "a season a patch moves into the year is computed");
+    content::CareerBox b = content::career_box(st, ctx);
+    check(has(b.line, "are both for 2010"), "and counts against the year as before");
+
+    st.variant(
+        "mod.o", "career.season", "variant", "swofty.progressive/2011",
+        [] {
+            swofty_core::registry::Change c;
+            c.is_patch = true;
+            c.patch = parse(R"({"year":2010})");
+            return c;
+        }(),
+        nullptr);
+    check(held() == Ids{"mod.o/moved", "mod.o/variant", "swofty.progressive/2010"}, "so is a variant that changes its year");
+}
+
 void room_tests()
 {
     check(content::season_rules_run("driver_career", false) && content::season_rules_run("my_team", false) &&
@@ -198,5 +254,6 @@ void career_rules_tests()
     pick_tests();
     host_label_tests();
     store_tests();
+    filter_tests();
     room_tests();
 }

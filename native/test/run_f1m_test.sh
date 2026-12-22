@@ -36,5 +36,6 @@ python3 -I f1m/tools/test_kepler_def.py
 "$OUT/f1m_live_test"
 "$OUT/f1m_follow_slice_test"
 "$OUT/f1m_looks_test"
+"$OUT/f1m_race_rules_test"
 "$OUT/f1m_guard_test"
 "$OUT/f1m_crash_test"

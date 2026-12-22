@@ -58,10 +58,10 @@ fn now(conn: &Connection) -> Result<Now> {
     .map_err(sql)
 }
 
-/// Saturday or Sunday: the days a race is run on (a game day number counts from a Saturday-before-Sunday serial where
-/// a multiple of seven is a Sunday).
+/// Saturday or Sunday: the days a race is run on (a game day number counts from Saturday 30 December 1899, so a
+/// multiple of seven is a Saturday).
 fn weekend_day(day: i64) -> bool {
-    matches!(day.rem_euclid(7), 0 | 6)
+    matches!(day.rem_euclid(7), 0 | 1)
 }
 
 /// What keeps a round of the current season off `day`, or nothing.
@@ -800,7 +800,7 @@ mod tests {
           (43, 0, 0, 20, 30, 8, 0, 3);
     ";
 
-    /// 2025, day 45717 (Sunday 2 March) is race 1; races every second Sunday after it.
+    /// 2025, day 45717 (Saturday 1 March) is race 1; races every second Saturday after it.
     fn sample() -> Connection {
         let c = Connection::open_in_memory().unwrap();
         c.execute_batch(SCHEMA).unwrap();
@@ -1005,12 +1005,24 @@ mod tests {
         let c = sample();
         let why = |day| add_round(&c, 14, day).unwrap_err().to_string();
         assert!(why(45717 + 14).contains("less than 6 days from the round on"));
-        assert!(why(45730).contains("less than 6 days"));
-        assert!(why(45717 + 8).contains("not a Saturday or a Sunday"));
+        assert!(why(45732).contains("less than 6 days"));
+        assert!(why(45717 + 6).contains("not a Saturday or a Sunday"));
         assert!(why(45696).contains("less than 7 days away"));
         assert!(why(46023).contains("not in 2025"));
         assert!(why(46018).contains("too near the end"));
         assert_eq!(count(&c).unwrap(), 4);
+    }
+
+    #[test]
+    fn a_round_goes_on_a_saturday_or_a_sunday_and_never_a_friday() {
+        let on = |date: &str| weekend_day(names::day(date).unwrap());
+        assert!(on("2025-03-01"));
+        assert!(on("2025-03-02"));
+        assert!(!on("2025-02-28"));
+        assert!(!on("2025-03-03"));
+        let c = sample();
+        assert!(clash(&c, 45717 + 8).unwrap().is_none());
+        assert!(free_days(&c).unwrap().contains(&(45717 + 8)));
     }
 
     #[test]

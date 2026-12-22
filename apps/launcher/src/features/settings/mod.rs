@@ -5,6 +5,7 @@
 
 mod account;
 mod category;
+mod form;
 mod group;
 mod notifications;
 mod privacy;
@@ -13,30 +14,29 @@ mod side_game;
 mod usage;
 
 use crate::ui::scale::px;
-use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::data::space::Usage;
 use swofty_core::game::GameId;
 use swofty_i18n::{tr, trf, trn};
 
-use crate::shell::play_bar::picker::art;
 use crate::shell::{Page, Shell};
-use crate::ui::form::{SettingsSection, side_nav_item};
+use crate::ui::kit::muted;
+use crate::ui::kit::{find, tab};
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::theme::Palette;
+use crate::ui::tokens::space::{GAP, GUTTER};
 use category::{GameCategory, RailGroup, group_label};
+use form::SettingsSection;
 use group::{Card, Found, Group, Query};
 
 pub use category::{Category, General};
 pub use usage::{GameCopy, clear_logs_at_start, low_space_warning};
 
-const NAV_WIDTH: f32 = 260.;
-const CONTENT_PAD_X: f32 = 36.;
-const SECTION_GAP: f32 = 24.;
-/// The content width (unscaled, rail excluded) from which section cards sit in two columns.
-const TWO_COLUMNS_FROM: f32 = 1300.;
+const SECTION_GAP: f32 = 20.;
+const THREE_COLUMNS_FROM: f32 = 1200.;
+const TWO_COLUMNS_FROM: f32 = 780.;
 
 /// Opens Settings for a `SWOFTY_LAUNCHER_OPEN_PAGE` value: `settings`, `settings:<category>` or `account`. A key
 /// that names its game, such as `overcooked_2:game`, opens that game's category whichever game is shown.
@@ -215,7 +215,7 @@ impl Shell {
         }
         let category = self.settings.category;
         let query = self.settings.query(cx);
-        if (query.is_some() || category == Category::General(General::Storage))
+        if (query.is_some() || matches!(category, Category::General(General::Storage | General::About)))
             && self.settings.usage.is_none()
         {
             Settings::measure(self, cx);
@@ -223,208 +223,87 @@ impl Shell {
         if query.is_some() || matches!(category, Category::General(General::Account | General::Privacy)) {
             privacy::SocialSettings::load(self, cx);
         }
-        let two = two_columns(self.layout.window_width / crate::ui::scale::current() - NAV_WIDTH);
-        let (rail, content) = match &query {
+        let tabs = settings_tabs(&rail, self.games.active);
+        let columns = column_count(self.layout.content_width - 2. * GUTTER);
+        let content = match &query {
             Some(query) => {
                 let found = self.settings_search(query, &rail, cx);
-                let counts: Vec<(Category, usize)> = found.iter().map(|(c, rows)| (*c, rows.len())).collect();
-                (
-                    self.settings_rail(category, &rail, Some(&counts), p, cx),
-                    search_results(found, two, p),
-                )
+                search_results(found, columns, p)
             }
-            None => (
-                self.settings_rail(category, &rail, None, p, cx),
-                self.settings_category_page(category, two, p, cx),
-            ),
+            None => {
+                let shown = tabs
+                    .iter()
+                    .find(|t| t.categories.contains(&category))
+                    .map(|t| t.categories.clone())
+                    .unwrap_or_else(|| vec![category]);
+                let mut cards = Vec::new();
+                for c in shown {
+                    cards.extend(self.settings_groups(c, p, cx).into_iter().map(Group::card));
+                }
+                lay_out(cards, columns, &category.key()).into_any_element()
+            }
         };
         let scroll = match &query {
             Some(_) => SharedString::from("settings-scroll-search"),
             None => SharedString::from(format!("settings-scroll-{}", category.key())),
         };
-        h_flex()
+        let search = self.settings.search.as_ref().map(|s| s.input.clone());
+        let searching = query.is_some();
+        let strip = h_flex()
+            .flex_shrink_0()
+            .h(px(44.))
+            .gap(px(24.))
+            .items_center()
+            .border_b_1()
+            .border_color(p.border_variant)
+            .children(tabs.iter().map(|t| {
+                let first = t.categories[0];
+                let active = !searching && t.categories.contains(&category);
+                let shell = cx.entity().downgrade();
+                let search = search.clone();
+                tab(
+                    SharedString::from(format!("settings-tab-{}", first.key())),
+                    t.label.clone(),
+                    None,
+                    active,
+                    p.text,
+                    p,
+                )
+                .on_click(move |_, window, cx| {
+                    if let Some(search) = &search {
+                        search.update(cx, |s, cx| s.set_value("", window, cx));
+                    }
+                    shell
+                        .update(cx, |s, cx| {
+                            s.settings.category = first;
+                            cx.notify();
+                        })
+                        .ok();
+                })
+            }))
+            .child(div().flex_1())
+            .children(search.map(|input| {
+                div().w(px(280.)).mb(px(2.)).child(find(
+                    Input::new(&input).appearance(false).cleanable(true),
+                    false,
+                    p,
+                ))
+            }));
+        v_flex()
             .size_full()
-            .items_start()
-            .child(rail)
+            .px(px(GUTTER))
+            .pt(px(GAP))
+            .gap(px(GAP))
+            .child(strip)
             .child(
                 div()
                     .id(scroll)
                     .flex_1()
-                    .min_w_0()
-                    .h_full()
+                    .min_h_0()
+                    .w_full()
                     .overflow_y_scroll()
-                    .child(
-                        v_flex()
-                            .w_full()
-                            .px(px(CONTENT_PAD_X))
-                            .pt(px(28.))
-                            .pb(px(40.))
-                            .gap(px(SECTION_GAP))
-                            .child(content),
-                    ),
+                    .child(v_flex().w_full().pb(px(GAP)).child(content)),
             )
-            .into_any_element()
-    }
-
-    /// The full-height panel on the left: the page's name, the search box and the categories under General and
-    /// each game; while searching, only the categories with matches and their counts, under their groups.
-    fn settings_rail(
-        &self,
-        current: Category,
-        rail: &[RailGroup],
-        counts: Option<&[(Category, usize)]>,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let search = self.settings.search.as_ref().map(|s| s.input.clone());
-        let nothing = counts.is_some_and(<[_]>::is_empty);
-        let shown = match counts {
-            Some(counts) => category::found_rail(rail, counts),
-            None => rail.to_vec(),
-        };
-        let count = |c: Category| counts.and_then(|cs| cs.iter().find(|(x, _)| *x == c).map(|(_, n)| *n));
-        v_flex()
-            .id("settings-rail")
-            .w(px(NAV_WIDTH))
-            .flex_shrink_0()
-            .h_full()
-            .overflow_y_scroll()
-            .bg(p.chrome)
-            .border_r_1()
-            .border_color(p.border_variant)
-            .px(px(14.))
-            .pt(px(22.))
-            .pb(px(16.))
-            .gap(px(3.))
-            .child(
-                div()
-                    .px(px(6.))
-                    .pb(px(10.))
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(Page::Settings.label()),
-            )
-            .children(search.as_ref().map(|input| {
-                div().pb(px(12.)).child(
-                    Input::new(input).cleanable(true).prefix(
-                        Icon::new(IconName::Search)
-                            .size(px(14.))
-                            .text_color(p.text_placeholder),
-                    ),
-                )
-            }))
-            .child(
-                v_flex()
-                    .gap(px(3.))
-                    .tab_group()
-                    .children(shown.into_iter().enumerate().map(|(i, group)| {
-                        v_flex()
-                            .gap(px(3.))
-                            .child(self.settings_rail_heading(group.game, i == 0, p))
-                            .children(group.categories.into_iter().map(|category| {
-                                self.settings_rail_item(category, count(category), current, p, cx)
-                            }))
-                    })),
-            )
-            .when(nothing, |rail| {
-                rail.child(
-                    div()
-                        .px(px(12.))
-                        .py(px(8.))
-                        .text_size(px(13.))
-                        .text_color(p.text_muted)
-                        .child(tr("No matches")),
-                )
-            })
-            .into_any_element()
-    }
-
-    /// A group's heading in the rail: General, or a game's art and name, a little stronger for the game shown.
-    fn settings_rail_heading(&self, game: Option<GameId>, first: bool, p: Palette) -> Div {
-        let shown = game == Some(self.games.active);
-        h_flex()
-            .px(px(12.))
-            .pt(px(if first { 2. } else { 16. }))
-            .pb(px(4.))
-            .gap(px(8.))
-            .items_center()
-            .children(game.map(|g| art(self.art_of(g), 16., p)))
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if shown { p.text_muted } else { p.text_placeholder })
-                    .child(group_label(game).to_uppercase()),
-            )
-    }
-
-    /// A category in the rail, with its count of matches while searching. Picking it clears the search.
-    fn settings_rail_item(
-        &self,
-        category: Category,
-        count: Option<usize>,
-        current: Category,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let shell = cx.entity().downgrade();
-        let search = self.settings.search.as_ref().map(|s| s.input.clone());
-        let item = side_nav_item(
-            SharedString::from(format!("settings-nav-{}", category.key())),
-            category.icon(),
-            category.label(),
-            count.is_none() && category == current,
-            move |window, cx| {
-                if let Some(search) = &search {
-                    search.update(cx, |s, cx| s.set_value("", window, cx));
-                }
-                shell
-                    .update(cx, |s, cx| {
-                        s.settings.category = category;
-                        cx.notify();
-                    })
-                    .ok();
-            },
-            p,
-        );
-        match count {
-            Some(n) => item.child(
-                div()
-                    .px(px(7.))
-                    .rounded_full()
-                    .bg(p.elevated)
-                    .text_size(px(12.))
-                    .text_color(p.text_muted)
-                    .child(n.to_string()),
-            ),
-            None => item,
-        }
-    }
-
-    fn settings_category_page(
-        &mut self,
-        category: Category,
-        two: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let cards = self
-            .settings_groups(category, p, cx)
-            .into_iter()
-            .map(Group::card)
-            .collect();
-        v_flex()
-            .w_full()
-            .gap(px(SECTION_GAP))
-            .child(page_title(
-                Some(category.group()),
-                category.label(),
-                category.description(),
-                p,
-            ))
-            .child(lay_out(cards, two))
             .into_any_element()
     }
 
@@ -470,85 +349,102 @@ impl Shell {
     }
 }
 
-/// Whether a content area this wide (unscaled) lays its section cards out in two columns.
-fn two_columns(content_width: f32) -> bool {
-    content_width >= TWO_COLUMNS_FROM
+struct SettingsTab {
+    label: String,
+    categories: Vec<Category>,
 }
 
-/// Which column each card goes in, by row count: each card joins the shorter column so far. `true` is the right.
-fn columns(weights: &[usize]) -> Vec<bool> {
-    let (mut left, mut right) = (0, 0);
+fn settings_tabs(rail: &[RailGroup], active: GameId) -> Vec<SettingsTab> {
+    let general: Vec<Category> = rail
+        .iter()
+        .filter(|g| g.game.is_none())
+        .flat_map(|g| g.categories.iter().copied())
+        .collect();
+    let account = |c: &Category| matches!(c, Category::General(General::Account | General::Privacy));
+    let game = |g: &RailGroup| SettingsTab {
+        label: group_label(g.game).to_owned(),
+        categories: g.categories.clone(),
+    };
+    let mut games: Vec<&RailGroup> = rail.iter().filter(|g| g.game.is_some()).collect();
+    games.sort_by_key(|g| g.game != Some(active));
+    let (first, rest) = match games.split_first() {
+        Some((first, rest)) if first.game == Some(active) => (Some(game(first)), rest.to_vec()),
+        _ => (None, games),
+    };
+    let mut tabs: Vec<SettingsTab> = first.into_iter().collect();
+    tabs.push(SettingsTab {
+        label: tr("Launcher").to_owned(),
+        categories: general.iter().copied().filter(|c| !account(c)).collect(),
+    });
+    tabs.push(SettingsTab {
+        label: tr("Account").to_owned(),
+        categories: general.iter().copied().filter(account).collect(),
+    });
+    tabs.extend(rest.into_iter().map(game));
+    tabs.retain(|t| !t.categories.is_empty());
+    tabs
+}
+
+fn column_count(content_width: f32) -> usize {
+    if content_width >= THREE_COLUMNS_FROM {
+        3
+    } else if content_width >= TWO_COLUMNS_FROM {
+        2
+    } else {
+        1
+    }
+}
+
+fn columns(weights: &[usize], count: usize) -> Vec<usize> {
+    let mut heights = vec![0; count.max(1)];
     weights
         .iter()
         .map(|&w| {
-            let right_side = right < left;
-            if right_side {
-                right += w;
-            } else {
-                left += w;
-            }
-            right_side
+            let at = heights
+                .iter()
+                .enumerate()
+                .min_by_key(|&(_, h)| *h)
+                .map_or(0, |(i, _)| i);
+            heights[at] += w;
+            at
         })
         .collect()
 }
 
-/// The page's section cards: one full-width column, or two side by side on wide windows, where cards that
-/// span both columns come first.
-fn lay_out(cards: Vec<Card>, two: bool) -> Div {
+fn lay_out(cards: Vec<Card>, count: usize, key: &str) -> Div {
+    let stage = |at: usize, section: SettingsSection| {
+        div().w_full().child(section).enter_nth(
+            SharedString::from(format!("settings-card-{key}-{at}")),
+            at,
+            Enter::RISE,
+        )
+    };
     let column = || v_flex().flex_1().min_w_0().gap(px(SECTION_GAP));
-    if !two || cards.iter().filter(|c| !c.full).count() < 2 {
-        return column().w_full().children(cards.into_iter().map(|c| c.section));
+    if count < 2 {
+        return column()
+            .w_full()
+            .children(cards.into_iter().enumerate().map(|(i, c)| stage(i, c.section)));
     }
     let (full, halves): (Vec<Card>, Vec<Card>) = cards.into_iter().partition(|c| c.full);
-    let sides = columns(&halves.iter().map(|c| c.weight).collect::<Vec<_>>());
-    let (mut left, mut right) = (column(), column());
-    for (card, right_side) in halves.into_iter().zip(sides) {
-        if right_side {
-            right = right.child(card.section);
-        } else {
-            left = left.child(card.section);
-        }
+    let sides = columns(&halves.iter().map(|c| c.weight).collect::<Vec<_>>(), count);
+    let mut cols: Vec<Div> = (0..count).map(|_| column()).collect();
+    let fulls = full.len();
+    for (at, (card, side)) in halves.into_iter().zip(sides).enumerate() {
+        cols[side] = std::mem::replace(&mut cols[side], div()).child(stage(fulls + at, card.section));
     }
     column()
         .w_full()
-        .children(full.into_iter().map(|c| c.section))
+        .children(full.into_iter().enumerate().map(|(i, c)| stage(i, c.section)))
         .child(
             h_flex()
                 .w_full()
                 .items_start()
                 .gap(px(SECTION_GAP))
-                .child(left)
-                .child(right),
+                .children(cols),
         )
 }
 
-/// The page's heading: the group it is under (General or the game) above its name, then what it holds.
-fn page_title(group: Option<&str>, title: &str, description: &str, p: Palette) -> Div {
-    v_flex()
-        .gap(px(6.))
-        .children(group.map(|group| {
-            div()
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(p.text_placeholder)
-                .child(group.to_uppercase())
-        }))
-        .child(
-            div()
-                .text_size(px(24.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title.to_owned()),
-        )
-        .child(
-            div()
-                .text_size(px(14.))
-                .text_color(p.text_muted)
-                .child(description.to_owned()),
-        )
-}
-
-/// The search's answer: each matching category's rows in one card under its group and name.
-fn search_results(found: Vec<(Category, Vec<Found>)>, two: bool, p: Palette) -> AnyElement {
+fn search_results(found: Vec<(Category, Vec<Found>)>, count: usize, p: Palette) -> AnyElement {
     let total: usize = found.iter().map(|(_, rows)| rows.len()).sum();
     let description = if total == 0 {
         tr("No settings match. Try another word, or press Esc to go back.").to_owned()
@@ -562,45 +458,38 @@ fn search_results(found: Vec<(Category, Vec<Found>)>, two: bool, p: Palette) -> 
         .into_iter()
         .map(|(category, rows)| Card {
             weight: 1 + rows.iter().map(|f| f.weight).sum::<usize>(),
-            full: rows.iter().any(|f| f.full),
-            section: rows.into_iter().map(|f| f.row).fold(
-                SettingsSection::new(category.full_label()).action(
-                    h_flex()
-                        .gap(px(6.))
-                        .items_center()
-                        .text_size(px(12.))
-                        .text_color(p.text_placeholder)
-                        .child(Icon::new(category.icon()).size(px(14.)))
-                        .child(category.description()),
-                ),
-                SettingsSection::row,
-            ),
+            full: false,
+            section: rows
+                .into_iter()
+                .map(|f| f.row)
+                .fold(SettingsSection::new(category.full_label()), SettingsSection::row),
         })
         .collect();
     v_flex()
         .w_full()
         .gap(px(SECTION_GAP))
-        .child(page_title(None, tr("Search results"), &description, p))
-        .child(lay_out(cards, two))
+        .child(muted(description, p))
+        .child(lay_out(cards, count, "search"))
         .into_any_element()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AddonRecheck, addon_recheck_description, columns, two_columns};
+    use super::{AddonRecheck, addon_recheck_description, column_count, columns};
 
     #[test]
     fn cards_join_the_shorter_column() {
-        assert_eq!(columns(&[2, 2, 2, 2]), [false, true, false, true]);
-        assert_eq!(columns(&[6, 2, 2, 2]), [false, true, true, true]);
-        assert_eq!(columns(&[3, 5, 2]), [false, true, false]);
-        assert!(columns(&[]).is_empty());
+        assert_eq!(columns(&[2, 2, 2, 2], 2), [0, 1, 0, 1]);
+        assert_eq!(columns(&[6, 2, 2, 2], 2), [0, 1, 1, 1]);
+        assert_eq!(columns(&[3, 5, 2], 3), [0, 1, 2]);
+        assert!(columns(&[], 3).is_empty());
     }
 
     #[test]
-    fn two_columns_only_on_wide_content() {
-        assert!(!two_columns(1100.));
-        assert!(two_columns(1340.));
+    fn more_columns_on_wider_content() {
+        assert_eq!(column_count(600.), 1);
+        assert_eq!(column_count(1000.), 2);
+        assert_eq!(column_count(1400.), 3);
     }
 
     #[test]

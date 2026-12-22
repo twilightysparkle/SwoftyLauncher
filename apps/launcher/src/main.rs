@@ -38,6 +38,15 @@ fn main() {
     app_log::step("app runtime ready, entering the event loop");
     app.run(move |cx| {
         app_log::step("event loop running");
+        cx.spawn(async move |cx| {
+            loop {
+                app_log::beat();
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(1))
+                    .await;
+            }
+        })
+        .detach();
         fonts::install(cx);
         gpui_kit::init(cx);
         app_log::step("ui kit ready");
@@ -65,6 +74,7 @@ fn main() {
             cx.new(|cx| Launcher::new(prepared, discord_presence, window, cx))
         });
     });
+    app_log::note("closed");
     presence.shutdown(discord_worker);
 }
 

@@ -5,6 +5,8 @@ use gpui_kit::{App, Pixels, Window};
 use swofty_core::session::{UiMode, clamp_ui_scale};
 
 pub const TV_SCALE: f32 = 1.3;
+/// A PC window draws everything at 85%: the redesign's sizes are its 100%.
+pub const PC_SCALE: f32 = 0.85;
 const BASE_REM: f32 = 16.;
 const BASE_FONT: f32 = 14.;
 
@@ -18,7 +20,7 @@ static TV: AtomicBool = AtomicBool::new(false);
 
 pub fn scale_for(mode: UiMode) -> f32 {
     match mode {
-        UiMode::Pc => 1.,
+        UiMode::Pc => PC_SCALE,
         UiMode::Tv => TV_SCALE,
     }
 }
@@ -89,7 +91,7 @@ pub fn apply(mode: UiMode, percent: Option<u16>, window: &mut Window, cx: &mut A
     window.set_rem_size(gpui_kit::px(BASE_REM * scale));
     Theme::update(cx, |t| {
         t.font_size = gpui_kit::px(BASE_FONT * scale);
-        t.notification.margins.bottom = gpui_kit::px((crate::shell::play_bar::HEIGHT + 16.) * scale);
+        t.notification.margins.bottom = gpui_kit::px(16. * scale);
     });
     Theme::sync_base(cx);
     if mode.is_tv() {
@@ -121,7 +123,7 @@ mod tests {
 
     #[test]
     fn pc_keeps_the_layout_and_tv_scales_it_up() {
-        assert_eq!(scale_for(UiMode::Pc), 1.);
+        assert_eq!(scale_for(UiMode::Pc), PC_SCALE);
         assert!(scale_for(UiMode::Tv) > 1.);
     }
 
@@ -147,15 +149,15 @@ mod tests {
 
     #[test]
     fn auto_keeps_the_mode_scale_and_a_percent_multiplies_it() {
-        assert_eq!(scale_with(UiMode::Pc, None), 1.);
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-5;
+        assert_eq!(scale_with(UiMode::Pc, None), PC_SCALE);
         assert_eq!(scale_with(UiMode::Tv, None), TV_SCALE);
-        assert_eq!(scale_with(UiMode::Pc, Some(100)), 1.);
-        assert_eq!(scale_with(UiMode::Pc, Some(150)), 1.5);
-        assert!((scale_with(UiMode::Tv, Some(75)) - TV_SCALE * 0.75).abs() < 1e-6);
-        assert_eq!(scale_with(UiMode::Pc, Some(9999)), 4.);
-        assert_eq!(scale_with(UiMode::Pc, Some(0)), 0.01);
-        assert_eq!(scale_with(UiMode::Pc, Some(1)), 0.01);
-        assert_eq!(scale_with(UiMode::Pc, Some(237)), 2.37);
+        assert!(near(scale_with(UiMode::Pc, Some(100)), PC_SCALE));
+        assert!(near(scale_with(UiMode::Pc, Some(150)), PC_SCALE * 1.5));
+        assert!(near(scale_with(UiMode::Tv, Some(75)), TV_SCALE * 0.75));
+        assert!(near(scale_with(UiMode::Pc, Some(9999)), PC_SCALE * 4.));
+        assert!(near(scale_with(UiMode::Pc, Some(0)), PC_SCALE * 0.01));
+        assert!(near(scale_with(UiMode::Pc, Some(237)), PC_SCALE * 2.37));
     }
 
     #[test]

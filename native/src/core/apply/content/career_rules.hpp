@@ -173,12 +173,18 @@ inline CareerBox career_box(registry::Store &st, const registry::Context &ctx, b
 {
     CareerSeasonFacts f = career_facts(ctx, safety_car);
     std::vector<std::pair<std::string, Value>> held;
-    if (!f.career.empty() && !f.data_group.empty() && f.year)
+    if (!f.career.empty() && !f.data_group.empty() && f.year) {
+        Value wanted = Value::object();
+        wanted.set("data_group", Value(f.data_group));
+        wanted.set("year", Value(f.year));
         for (auto &id : st.list("career.season", "")) {
+            if (!st.may_hold("career.season", id, ctx, wanted))
+                continue;
             registry::Record r = st.get_live("career.season", id, ctx);
             if (r.status == registry::Status::ok)
                 held.emplace_back(id, std::move(r.value));
         }
+    }
     std::vector<std::pair<std::string, const Value *>> seasons;
     for (auto &[id, v] : held)
         seasons.emplace_back(id, &v);

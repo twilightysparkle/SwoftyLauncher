@@ -271,6 +271,51 @@ fn a_row_count_past_the_rows_there_stays_at_the_rows() {
 }
 
 #[test]
+fn a_preset_short_of_dry_sets_is_topped_up() {
+    use crate::dbedit::Catalog;
+    use crate::dbedit::package::Package;
+    use crate::dbedit::tyre_presets::tests::{key, stock};
+    if loader_dir().is_some() {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("swofty-build-tyres-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let dir = root.join("game");
+    std::fs::create_dir_all(dir.join("game_package/gamedatabases")).unwrap();
+    std::fs::write(dir.join(crate::GAME_EXE), "exe").unwrap();
+    let stock = stock().to_bytes();
+    std::fs::write(dir.join(GVDB), &stock).unwrap();
+    let game = Game {
+        identity: Identity::detect(&dir, Some(1)).unwrap(),
+        dir: dir.clone(),
+        user_reg: None,
+    };
+    let store = Store::new(root.join("data"));
+    let cat = Catalog::load(&stock).unwrap();
+    let mut p = Package::create(&store, "test").unwrap();
+    let field = key(1, "Qualifying1");
+    p.edits
+        .set(&cat, swofty_formats::hash::fnv1a64(&field), "0,0,1,0,0")
+        .unwrap();
+    p.save(&store, &cat).unwrap();
+    store
+        .update_profile("default", |pr| pr.set_enabled(&p.id, true))
+        .unwrap();
+
+    let built = build(&store, "default", &game).unwrap();
+    assert!(
+        built.warnings.contains(
+            &"test: tyre allocation f1_1990: Qualifying1 has fewer dry sets than f1_1990_softer, which crashes the game; added the missing sets, now 1,0,1,0,0".to_owned()
+        ),
+        "{:?}",
+        built.warnings
+    );
+    let out = Gvdb::parse(&std::fs::read(&built.plan.data[GVDB]).unwrap()).unwrap();
+    assert_eq!(out.get_text(&field).as_deref(), Some("1,0,1,0,0"));
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn a_special_livery_with_an_unknown_team_kit_builds_with_an_empty_one() {
     use crate::dbedit::Catalog;
     use crate::dbedit::package::Package;

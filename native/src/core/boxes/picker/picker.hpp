@@ -273,6 +273,7 @@ struct CareerSession {
 CareerSession career_session(uintptr_t ctx, bool room_set);
 std::string mode_label(uintptr_t ctx);
 void apply_career_rules();
+void career_rules_before_standings(const char *what, bool season_changed);
 void put_back_career_rules(const char *why);
 void forget_career_rules();
 void put_back_failed(const Narrowed &n);

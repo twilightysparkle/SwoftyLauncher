@@ -27,7 +27,7 @@ You can now start the modded game with either Steam's **Play** button or the lau
 
 ## 3. Play
 
-1. Open **Swofty Launcher** from the app menu, or `bin/swofty-launcher` in the install folder. The status line next to **Play** reads **Ready** when the launcher has found the game.
+1. Open **Swofty Launcher** from the app menu, or `bin/swofty-launcher` in the install folder. The line under the game's name in the top bar reads **Steam** or **EA app** when the launcher has found the game.
 2. [Install your addons](/using/addons) and [mods](/using/mods), then pick a [profile](/using/profiles).
 3. Press **Play**.
 4. On your first Play, the launcher opens a one-time setup. Say whether your game folder holds mods Swofty didn't add, then select **I understand**. If you said no on a Steam copy, the launcher checks the game files against Steam's own list at launch and goes straight on. Otherwise select **Verify game files in Steam**, wait for Steam to finish, then select **I've verified, continue**. On the EA app copy, repair the game in the EA app instead.
@@ -61,7 +61,7 @@ The next launch checks the game again and continues once it matches Steam's copy
 
 ## If an addon needs a newer F1 25
 
-Addons are made for the latest F1 25 update. When an addon's changes don't apply to an older F1 25, F1 25 is not started and the play bar names the addon, your F1 25 version and the version it needs. Update F1 25 in Steam or the EA app, then press **Play** again. The original error is in the launch log, under **View log**.
+Addons are made for the latest F1 25 update. When an addon's changes don't apply to an older F1 25, F1 25 is not started and a strip across the top of the page names the addon, your F1 25 version and the version it needs. Update F1 25 in Steam or the EA app, then press **Play** again. The original error is in the launch log, under **View log**.
 
 ## If the game closes as it starts
 

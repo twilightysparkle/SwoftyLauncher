@@ -150,57 +150,6 @@ impl Shell {
         .detach();
     }
 
-    /// Moves the career save `save` into the launcher's backups, off the UI thread, and says what it did.
-    pub(crate) fn move_career_aside(
-        &mut self,
-        save: std::path::PathBuf,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(launch) = self.games.side().and_then(|s| s.def.launch) else {
-            return;
-        };
-        let root = self.store.root.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let done = cx
-                .background_executor()
-                .spawn(async move { launch.move_career_aside(&root, &save) })
-                .await;
-            this.update_in(cx, |this, window, cx| {
-                match done {
-                    Ok(a) => {
-                        crate::app::app_log::note(&format!(
-                            "play: moved {} aside to {}",
-                            a.career,
-                            a.backup.display()
-                        ));
-                        window.notify(
-                            Notification::success(trf!(
-                                "{career} is out of the game's saves now. Its copy is in the launcher's backups, and Put it back returns it.",
-                                career = a.career
-                            ))
-                            .title(tr("Career moved aside")),
-                            cx,
-                        );
-                    }
-                    Err(e) => {
-                        crate::app::app_log::action("move a career aside").failed(&e);
-                        window.notify(
-                            Notification::error(e.to_string()).title(tr("Couldn't move the career")),
-                            cx,
-                        );
-                    }
-                }
-                if let Some(side) = this.games.side_mut() {
-                    side.unloadable = None;
-                }
-                this.reload_side(cx);
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     /// Moves the mod that turns the native core's crash protection off into the launcher's backups, off the UI thread.
     pub(crate) fn move_mod_aside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((launch, dir)) = self
@@ -282,15 +231,10 @@ impl Shell {
             return;
         };
         let root = self.store.root.clone();
-        let copy = self.games.side().and_then(|s| s.copy().map(|c| c.dir.clone()));
         cx.spawn_in(window, async move |this, cx| {
-            let (done, unloadable) = cx
+            let done = cx
                 .background_executor()
-                .spawn(async move {
-                    let done = launch.restore_career_aside(&root, &aside);
-                    let unloadable = copy.and_then(|dir| launch.career_unloadable(&root, &dir));
-                    (done, unloadable)
-                })
+                .spawn(async move { launch.restore_career_aside(&root, &aside) })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 match done {
@@ -307,9 +251,6 @@ impl Shell {
                     }
                 }
                 this.reload_side(cx);
-                if let Some(side) = this.games.side_mut() {
-                    side.unloadable = unloadable;
-                }
             })
             .ok();
         })

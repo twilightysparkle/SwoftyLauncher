@@ -234,7 +234,7 @@ impl Shell {
             .child(self.dialog_head(
                 badge(IconName::Users, 44., p).into_any_element(),
                 tr("Create a room").to_owned(),
-                Some(tr("F1 25 opens its LAN lobby, where you pick the tracks and settings.").to_owned()),
+                Some(tr("F1 25 opens its lobby, where you pick the tracks and settings.").to_owned()),
                 p,
                 cx,
             ))

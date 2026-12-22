@@ -46,7 +46,7 @@ Status start_save(Platform &p, const SlotSites &s, uintptr_t handler, const std:
 Status start_load(Platform &p, const SlotSites &s, uintptr_t world, const std::string &slot);
 
 struct CareerSites {
-    uintptr_t export_image = 0, release_cache = 0, load_image = 0, on_load_failed = 0, rebuild_cache = 0, free = 0;
+    uintptr_t export_image = 0, release_cache = 0, load_image = 0, on_load_failed = 0, rebuild_cache = 0, malloc = 0, free = 0;
 };
 
 // The live career database's bytes. busy while another thread holds the lock (a save, load or import). The image the
@@ -55,7 +55,8 @@ struct CareerSites {
 Status export_career(Platform &p, const CareerSites &s, uintptr_t handler, std::string *bytes);
 
 // Replaces the live career database with `bytes` (one SQLite image). failed when the game's LoadImage refuses it, after
-// the game's own failure step has put the career back. `note` gets anything worth a log line.
-Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size, std::string *note);
+// the game's own failure step has put the career back. The game keeps the image, so it is handed over in FMemory
+// (`malloc` and `free`).
+Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size);
 
 } // namespace f1m

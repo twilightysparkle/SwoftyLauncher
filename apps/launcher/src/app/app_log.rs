@@ -6,6 +6,8 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use swofty_core::diagnostics::live_memory;
+
 pub(crate) const FILE: &str = "state/launcher-app.log";
 /// A log past this size starts over.
 const CAP: u64 = 256 << 10;
@@ -183,6 +185,45 @@ pub(crate) fn window_shown() {
     if !SHOWN.swap(true, std::sync::atomic::Ordering::Relaxed) {
         step("window drawn");
     }
+}
+
+static BEAT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Called every second from the UI thread. The first call starts the thread that logs when they stop.
+pub(crate) fn beat() {
+    let first = BEAT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .replace(std::time::Instant::now())
+        .is_none();
+    if first {
+        watch_ui();
+    }
+}
+
+fn watch_ui() {
+    std::thread::Builder::new()
+        .name("ui-watch".into())
+        .spawn(|| {
+            let every = std::time::Duration::from_secs(5);
+            let mut reported = 0;
+            loop {
+                let slept = std::time::Instant::now();
+                std::thread::sleep(every);
+                if slept.elapsed() > every * 2 {
+                    std::thread::sleep(every);
+                    continue;
+                }
+                let age = BEAT
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .map_or(0, |at| at.elapsed().as_secs());
+                if let Some(line) = live_memory::stall_line(age, &mut reported) {
+                    note(&line);
+                }
+            }
+        })
+        .ok();
 }
 
 fn stalled_line(last: &str, secs: u64) -> String {

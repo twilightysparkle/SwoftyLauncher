@@ -12,6 +12,8 @@ namespace swofty_core::guards {
 // order (tools/core_link_order.txt): lld lays a DLL's static constructors out in link order and the mingw crt calls them
 // from the last (gccmain.c __do_global_ctors), and the SDK lists on-load entries as they are constructed.
 enum class HookGuardId : uint8_t {
+    race_strategy_plan,
+    leverage_event,
     compound_notice,
     results_points,
     ui_walk,
@@ -39,11 +41,28 @@ enum class HookGuardId : uint8_t {
 constexpr size_t HOOK_GUARD_COUNT = size_t(HookGuardId::count);
 
 constexpr std::array<std::string_view, HOOK_GUARD_COUNT> HOOK_GUARD_NAMES = {
-    "compound_notice",  "results_points",   "ui_walk",         "ai_behaviour_cell",
-    "phys_list",        "driver_head_miss", "team_move_sort",  "myteam_partrates",
-    "pit_garage_state", "gp_weekend_track", "rnd_suppliers",   "replay_read",
-    "ai_curves",        "ai_ers",           "calendar_track",  "teamhq_track",
-    "setup_vm",         "teammate_pairs",   "race_retirement", "sequencer_records",
+    "race_strategy_plan",
+    "leverage_event",
+    "compound_notice",
+    "results_points",
+    "ui_walk",
+    "ai_behaviour_cell",
+    "phys_list",
+    "driver_head_miss",
+    "team_move_sort",
+    "myteam_partrates",
+    "pit_garage_state",
+    "gp_weekend_track",
+    "rnd_suppliers",
+    "replay_read",
+    "ai_curves",
+    "ai_ers",
+    "calendar_track",
+    "teamhq_track",
+    "setup_vm",
+    "teammate_pairs",
+    "race_retirement",
+    "sequencer_records",
     "activity_resume",
 };
 

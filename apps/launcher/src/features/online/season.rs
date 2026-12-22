@@ -2,15 +2,15 @@ use super::model::*;
 use super::widgets::*;
 use super::{Load, Online, Target};
 use crate::shell::Shell;
+use crate::ui::Segmented;
+use crate::ui::kit::{DisplayText, find};
 use crate::ui::scale::px;
 use crate::ui::theme::{Palette, ScrollArea};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_i18n::{tr, trn};
-
-const RAIL_W: f32 = 190.;
+use swofty_i18n::tr;
 
 impl Shell {
     pub(crate) fn online_season(&mut self, id: &str, p: Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -46,18 +46,14 @@ impl Shell {
         );
         let tracks: Vec<_> = shown.iter().chain(&custom_shown).copied().collect();
         let mut bylines = self.online_bylines(&tracks).into_iter();
-        let main_width = self.layout.content_width
-            - 56.
-            - 20.
-            - RAIL_W
-            - if wide { 20. + super::ranking::RIGHT_W } else { 0. };
+        let main_width =
+            self.layout.content_width - 56. - if wide { 20. + super::ranking::RIGHT_W } else { 0. };
         let rows = self.track_rows(&shown, &mut bylines, &mut items, p, cx);
         let custom_rows = self.track_rows(&custom_shown, &mut bylines, &mut items, p, cx);
-        let ranking = self.rank_column(id, tr("SEASON RANKING"), &mut items, p, cx);
+        let ranking = self.rank_column(id, tr("Season ranking"), &mut items, p, cx);
         self.online.items = items;
-        let header = self.season_header(&page.season, p);
+        let header = self.season_header(&page.season, id, p, cx);
         let bar = self.track_filter_bar(&page.tracks, &filter, me.is_some(), p, cx);
-        let rail = self.season_rail(id, p, cx);
         let ad = self.ad_banner(crate::features::ads::Unit::Online, main_width, p);
         let empty = rows.is_empty() && custom_rows.is_empty();
         let (narrow_ranking, side_ranking) = if wide {
@@ -111,7 +107,6 @@ impl Shell {
             .px(px(28.))
             .gap(px(20.))
             .items_start()
-            .child(rail)
             .child(main)
             .when(wide, |d| {
                 d.child(
@@ -126,107 +121,84 @@ impl Shell {
             .into_any_element()
     }
 
-    fn season_rail(&self, current: &str, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let recents: Vec<RecentSeason> = self.online.recents.list().to_vec();
+    fn season_header(&self, s: &SeasonCard, current: &str, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let cover = self.season_icon(&s.id, &s.name, s.cover.as_ref(), 72., p);
+        let figure = |n: u32, label: &'static str| {
+            v_flex()
+                .child(div().display(34.).child(n.to_string()))
+                .child(div().text_size(px(13.)).text_color(p.text_muted).child(label))
+        };
+        let recents: Vec<RecentSeason> = self
+            .online
+            .recents
+            .list()
+            .iter()
+            .filter(|r| r.id != current)
+            .take(8)
+            .cloned()
+            .collect();
         let covers: Vec<Option<String>> = match &self.online.overview {
             Load::Ready(o) => recents
                 .iter()
                 .map(|r| {
                     o.seasons
                         .iter()
-                        .find(|s| s.id == r.id)
-                        .and_then(|s| s.cover.clone())
+                        .find(|x| x.id == r.id)
+                        .and_then(|x| x.cover.clone())
                 })
                 .collect(),
             _ => vec![None; recents.len()],
         };
-        v_flex()
-            .w(px(RAIL_W))
-            .flex_shrink_0()
-            .h_full()
-            .scroll_y("online-rail")
-            .gap(px(4.))
-            .pb(px(28.))
-            .child(
-                h_flex()
-                    .id("rail-all")
-                    .h(px(34.))
-                    .px(px(10.))
-                    .items_center()
-                    .rounded(px(8.))
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(p.text_muted)
-                    .hover(move |s| s.bg(p.hover).text_color(p.text))
-                    .child(tr("All seasons"))
-                    .on_click(cx.listener(|this, _, _, cx| Online::jump(this, 1, cx))),
-            )
-            .child(
-                div()
-                    .px(px(10.))
-                    .pt(px(8.))
-                    .pb(px(2.))
-                    .child(section_title(tr("RECENTLY VIEWED"), p)),
-            )
-            .children(recents.into_iter().zip(covers).map(|(r, cover)| {
-                let active = r.id == current;
-                let (id, name) = (r.id.clone(), r.name.clone());
-                h_flex()
-                    .id(SharedString::from(format!("rail-{}", r.id)))
-                    .h(px(44.))
-                    .px(px(10.))
-                    .gap(px(10.))
-                    .items_center()
-                    .rounded(px(8.))
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .map(|d| {
-                        if active {
-                            d.bg(p.selected)
-                                .text_color(p.text)
-                                .font_weight(FontWeight::SEMIBOLD)
-                        } else {
-                            d.text_color(p.text_muted)
-                                .hover(move |s| s.bg(p.hover).text_color(p.text))
-                        }
-                    })
-                    .child(self.season_icon(&r.id, cover.as_ref(), 28., p))
-                    .child(div().flex_1().min_w_0().truncate().child(r.name.clone()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        Online::open_recent(this, id.clone(), name.clone(), cx)
-                    }))
-            }))
-            .into_any_element()
-    }
-
-    fn season_header(&self, s: &SeasonCard, p: Palette) -> AnyElement {
         h_flex()
-            .gap(px(16.))
+            .gap(px(20.))
             .items_center()
-            .pt(px(4.))
-            .child(self.season_icon(&s.id, s.cover.as_ref(), 64., p))
+            .p(px(8.))
+            .pr(px(20.))
+            .rounded(px(12.))
+            .bg(p.surface)
+            .child(cover)
             .child(
                 v_flex()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .text_size(px(24.))
-                            .font_weight(FontWeight::BOLD)
-                            .child(s.name.clone()),
-                    )
-                    .child(
-                        h_flex()
-                            .gap(px(12.))
-                            .items_center()
-                            .child(div().text_size(px(13.)).text_color(p.text_muted).child(format!(
-                                "{} - {}",
-                                trn(s.tracks as usize, "{count} track", "{count} tracks"),
-                                trn(s.drivers as usize, "{count} driver", "{count} drivers")
-                            )))
-                            .child(self.tt_faces(&s.top, 24., p)),
-                    ),
+                    .gap(px(2.))
+                    .child(div().display(30.).child(s.name.clone()))
+                    .child(self.tt_faces(&s.top, 22., p)),
             )
+            .child(figure(s.tracks, tr("tracks")))
+            .child(figure(s.drivers, tr("drivers")))
+            .child(div().flex_1())
+            .when(!recents.is_empty(), |d| {
+                d.child(
+                    v_flex()
+                        .gap(px(6.))
+                        .items_end()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(p.text_placeholder)
+                                .child(tr("Recently viewed")),
+                        )
+                        .child(h_flex().gap(px(6.)).children(recents.into_iter().zip(covers).map(
+                            |(r, cover)| {
+                                let (id, name) = (r.id.clone(), r.name.clone());
+                                let face = self.season_icon(&r.id, &r.name, cover.as_ref(), 40., p);
+                                div()
+                                    .id(SharedString::from(format!("rail-{}", r.id)))
+                                    .cursor_pointer()
+                                    .tooltip(move |window, cx| {
+                                        gpui_kit::component::tooltip::Tooltip::new(name.clone())
+                                            .build(window, cx)
+                                    })
+                                    .child(face)
+                                    .on_click({
+                                        let name = r.name.clone();
+                                        cx.listener(move |this, _, _, cx| {
+                                            Online::open_recent(this, id.clone(), name.clone(), cx)
+                                        })
+                                    })
+                            },
+                        ))),
+                )
+            })
             .into_any_element()
     }
 
@@ -239,9 +211,25 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let weathers = weathers(tracks);
-        let sort = |id: &'static str, label: &'static str, which: Sort, cx: &mut Context<Self>| {
-            self.filter_chip(id, label, f.sort == which, p, cx, move |t| t.sort = which)
+        let pick = |which: Sort| {
+            let shell = cx.entity().downgrade();
+            move |_: &mut Window, cx: &mut App| {
+                shell
+                    .update(cx, |this, cx| {
+                        if this.online.filter_tracks.sort != which {
+                            this.online.filter_tracks.sort = which;
+                            this.online.cursor = None;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+            }
         };
+        let sorts = Segmented::new("track-sort", p)
+            .item(tr("Name"), f.sort == Sort::Name, pick(Sort::Name))
+            .item(tr("Record"), f.sort == Sort::Record, pick(Sort::Record))
+            .item(tr("Most drivers"), f.sort == Sort::Drivers, pick(Sort::Drivers))
+            .item(tr("Most laps"), f.sort == Sort::Laps, pick(Sort::Laps));
         v_flex()
             .gap(px(10.))
             .child(
@@ -250,21 +238,18 @@ impl Shell {
                     .gap(px(10.))
                     .items_center()
                     .child(
-                        div()
-                            .w(px(240.))
-                            .max_w_full()
-                            .children(self.online.search.as_ref().map(Input::new)),
+                        div().w(px(280.)).max_w_full().child(find(
+                            div().children(
+                                self.online
+                                    .search
+                                    .as_ref()
+                                    .map(|s| Input::new(s).appearance(false)),
+                            ),
+                            false,
+                            p,
+                        )),
                     )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(p.text_placeholder)
-                            .child(tr("SORT")),
-                    )
-                    .child(sort("sort-name", tr("Name"), Sort::Name, cx))
-                    .child(sort("sort-record", tr("Record"), Sort::Record, cx))
-                    .child(sort("sort-drivers", tr("Most drivers"), Sort::Drivers, cx))
-                    .child(sort("sort-laps", tr("Most laps"), Sort::Laps, cx)),
+                    .child(sorts),
             )
             .child(
                 h_flex()

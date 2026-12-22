@@ -1,3 +1,4 @@
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -356,7 +357,14 @@ fn step_node(node: &Node, before: Option<Hsla>, after: Option<Hsla>, p: Palette)
                                 d.child(Spinner::new().icon(icon).with_size(px(ICON)).color(color))
                             }
                             _ => d.child(Icon::new(icon).size(px(ICON)).text_color(color)),
-                        }),
+                        })
+                        .enter(
+                            SharedString::from(format!(
+                                "mp-step-mark-{}-{:?}-{}",
+                                node.id, node.mark, node.dimmed
+                            )),
+                            Enter::Fade,
+                        ),
                 )
                 .child(segment(after)),
         )

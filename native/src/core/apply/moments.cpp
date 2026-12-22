@@ -123,9 +123,8 @@ std::string owner_of(const std::string &id)
     return s == std::string::npos ? std::string() : id.substr(0, s);
 }
 
-void facts(const reg::Context &c)
+void facts(const reg::Context &c, const std::string &session, int season_index, int year_index)
 {
-    std::string session = scheduler().session_name();
     hooks::update_facts([&](hooks::Facts &f) {
         f.mode = c.mode.empty() ? std::string("unknown") : c.mode;
         f.content = c.content.empty() ? std::string() : c.content.front();
@@ -141,6 +140,7 @@ void facts(const reg::Context &c)
             f.career->id = c.career;
             f.career->data_group = c.data_group;
             f.career->year = c.has_year ? c.year : 0;
+            f.career->year_index = year_index;
         } else {
             f.career.reset();
         }
@@ -149,8 +149,14 @@ void facts(const reg::Context &c)
                 f.session.emplace();
             f.session->type = c.session_type;
             f.session->session = session;
+            f.session->season_index = season_index;
             f.session->track = c.track;
             f.session->setup_mode = c.setup_mode;
+            tracks::GrandPrixTitles titles;
+            if (c.session_type == "race" && !c.track.empty())
+                titles = tracks::base().race_titles(c.track, hooks::uses_2026_titles(f));
+            f.session->gp_grid_key = std::move(titles.grid);
+            f.session->gp_card_key = std::move(titles.card);
         } else {
             f.session.reset();
             f.player.reset();
@@ -288,6 +294,7 @@ bool vtable_is(uintptr_t obj, const char *id)
 
 struct Weekend {
     uintptr_t at = 0;
+    int season_index = -1;
     uint32_t session = 0;
     bool sprint = false;
     int track = -1;
@@ -318,6 +325,7 @@ bool weekend(uintptr_t holder, Weekend &out)
         !rd(wb + wi * 8, wk) || !vtable_is(wk, "vt_Career_Weekend"))
         return false;
     out.at = wk;
+    out.season_index = int(si);
     out.round = wi + 1;
     out.rounds = uint32_t((we - wb) / 8);
     rd(wk + offsetof(g::Weekend, progress_state), out.progress);
@@ -522,6 +530,7 @@ SessionFacts at_session_load(std::string *already_ran = nullptr)
         once("session id " + std::to_string(w.session) + " is not a known session");
     f.type = s.type;
     f.session = s.session;
+    f.season_index = w.season_index;
     f.track = track_id(w.track);
     return f;
 }
@@ -705,16 +714,18 @@ void career_unloaded()
     scheduler().career_unloaded();
 }
 
-void career_season(int year)
+void career_season(int year, int index)
 {
     attach();
-    scheduler().career_season(year);
+    scheduler().career_season(year, index);
+    runtime::era_career_standings_rebuild("career season started", true);
 }
 
-void career_dated(int year)
+void career_dated(int year, int index)
 {
     attach();
-    scheduler().career_dated(year);
+    if (scheduler().career_dated(year, index))
+        runtime::era_career_standings_rebuild("career loaded", true);
 }
 
 void box_picked(const char *entrant_list) { box_picked(entrant_list, nullptr); }

@@ -102,6 +102,20 @@ int main()
     fuji[36] = {true, "suzuka24"};
     expect(!wt::decide(36, fuji).missing, "the suzuka24 slot with its imported track's record is left alone");
 
+    auto replaced = stock_items(91);
+    replaced[77] = {true, "hockenheim"};
+    replaced[78] = {true, "anderst"};
+    replaced[89] = {true, "portimao26"};
+    replaced[90] = {true, "nurburgring"};
+    expect(wt::decide(43, replaced, "rw_hockenheim").to == 77, "a round follows its track to the new add-on's stat id");
+    expect(wt::decide(44, replaced, "rw_nurburgring_26").to == 90, "the 2026 weekend name finds the same track");
+    expect(wt::decide(73, replaced, "rw_anderst").to == 78, "an add-on only track is found by its code");
+    expect(wt::decide(88, replaced, "rw_portimao26").to == 89, "a code ending in 26 is matched whole");
+    expect(wt::decide(88, replaced, "rw_laguna_seca").to == 0, "a removed track still moves to melbourne");
+    expect(wt::named_id(replaced, "rw_paul_ricard") == -1, "a slot without a record is not named");
+    expect(wt::named_id(replaced, "8") == -1 && wt::named_id(replaced, "") == -1, "index weekends name no track");
+    expect(!wt::decide(9, replaced, "rw_hockenheim").missing, "a track with a record is kept whatever the name");
+
     std::string fixed = wt::line(past, 47, ea.size(), "grand_prix", wt::Site::tyre_allocation, "", "melbourne");
     expect(has(fixed, "grand_prix weekend races track stat id 47,") && has(fixed, "43 record slot(s)") &&
                has(fixed, "now melbourne (stat id 0) so the tyre allocation reads"),

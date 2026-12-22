@@ -12,7 +12,7 @@ use super::plain::{PlainCareer, PlainMode};
 use super::state::{Entry, Imported, SavesView};
 use crate::shell::Shell;
 use crate::ui::format::ago_since as ago;
-use crate::ui::label;
+use crate::ui::kit::heading;
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 
@@ -67,8 +67,8 @@ impl Shell {
             .collect();
         v_flex()
             .gap(px(8.))
-            .child(label(tr("CAREERS"), p))
-            .child(list_box(rows, p))
+            .child(heading(tr("Careers"), 26.))
+            .child(list_box(rows, "saves-careers", p))
             .children(notes)
     }
 

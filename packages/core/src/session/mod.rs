@@ -241,6 +241,16 @@ pub struct UpdateConfig {
     /// The player went back from the redesign to the normal launcher, so updates never move them onto it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub old_design: bool,
+    /// How long the player has had the redesign's window in front, in seconds.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub design_seconds: u64,
+    /// The player answered the redesign's question, so it is not asked again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub design_answered: bool,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 impl Default for UpdateConfig {
@@ -248,6 +258,8 @@ impl Default for UpdateConfig {
         Self {
             check: true,
             old_design: false,
+            design_seconds: 0,
+            design_answered: false,
         }
     }
 }

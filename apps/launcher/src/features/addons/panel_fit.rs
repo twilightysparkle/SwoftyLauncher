@@ -1,18 +1,15 @@
 use super::DETAIL_W;
+use crate::ui::tokens::space::{GAP, GUTTER};
 use swofty_core::addons::builtin::CORE_ID;
 
-/// The widest the side panel gets.
-const PANEL_MAX: f32 = 760.;
-
-/// The share of the page the side panel takes.
-const PANEL_SHARE: f32 = 0.38;
-
-/// The panel width from which an addon's settings sit in two columns.
-pub(super) const TWO_COLUMNS: f32 = 560.;
-
-/// The side panel's width on a page `content` wide: a share of it, so big windows give settings the room.
-pub(crate) fn panel_width(content: f32) -> f32 {
-    (content * PANEL_SHARE).clamp(DETAIL_W, PANEL_MAX)
+/// The workspace's width on a page `content` wide in `room`: a column of 390 or 440 beside the list, or all but a third of the page.
+pub(super) fn workspace_width(content: f32, room: super::model::Room) -> f32 {
+    let avail = (content - 2. * GUTTER - GAP).max(0.);
+    match room {
+        super::model::Room::Medium if content < 1100. => 390.,
+        super::model::Room::Medium => DETAIL_W,
+        super::model::Room::Big => (avail - (avail * 0.32).max(400.)).max(DETAIL_W),
+    }
 }
 
 /// The addon the side panel shows among those `shown`: the one open, else the one last picked, else
@@ -49,16 +46,16 @@ pub(super) fn readable_req(req: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{overflows, panel_pick, panel_width, readable_req};
+    use super::{overflows, panel_pick, readable_req, workspace_width};
     use crate::features::addons::DETAIL_W;
     use swofty_core::addons::builtin::CORE_ID;
 
     #[test]
-    fn the_panel_takes_a_share_of_the_page_within_bounds() {
-        assert_eq!(panel_width(1000.), DETAIL_W);
-        assert!((panel_width(1496.) - 568.48).abs() < 0.01);
-        assert!((panel_width(1796.) - 682.48).abs() < 0.01);
-        assert_eq!(panel_width(2600.), 760.);
+    fn the_workspace_is_a_column_or_all_but_a_third() {
+        use crate::features::addons::model::Room;
+        assert_eq!(workspace_width(1000., Room::Medium), 390.);
+        assert_eq!(workspace_width(1500., Room::Medium), DETAIL_W);
+        assert!((workspace_width(1500., Room::Big) - 968.).abs() < 1.);
     }
 
     #[test]

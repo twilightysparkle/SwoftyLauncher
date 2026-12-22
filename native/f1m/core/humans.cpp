@@ -66,6 +66,44 @@ bool score_keys(Platform &p, uintptr_t action, std::vector<int64_t> *keys)
     return true;
 }
 
+Pruned prune_teams(Platform &p, uintptr_t manager, const std::set<int64_t> &humans)
+{
+    Pruned out;
+    uintptr_t data = 0;
+    int32_t num = 0, max = 0;
+    if (!manager || !p.get(manager + MANAGER_TEAMS, &data) || !p.get(manager + MANAGER_TEAMS + 8, &num) ||
+        !p.get(manager + MANAGER_TEAMS + 12, &max) || !data || num <= 0 || num > max || max > MAX_AI_TEAMS)
+        return out;
+    std::vector<int64_t> teams(static_cast<size_t>(num));
+    if (!p.read(data, teams.data(), teams.size() * sizeof(int64_t)))
+        return out;
+    std::vector<int64_t> kept;
+    for (int64_t t : teams) {
+        if (t < 0 || t > MAX_TEAM_ID) {
+            out.removed.clear();
+            return out;
+        }
+        if (humans.count(t))
+            out.removed.push_back(t);
+        else
+            kept.push_back(t);
+    }
+    out.read = true;
+    if (out.removed.empty())
+        return out;
+    int32_t left = static_cast<int32_t>(kept.size());
+    if (!kept.empty() && !p.write(data, kept.data(), kept.size() * sizeof(int64_t))) {
+        out.read = false;
+        out.removed.clear();
+        return out;
+    }
+    if (!p.put(manager + MANAGER_TEAMS + 8, left)) {
+        out.read = false;
+        out.removed.clear();
+    }
+    return out;
+}
+
 Handback handback(Platform &p, const Rows &rows, uintptr_t manager, int64_t team, uint8_t type, int32_t day)
 {
     Handback h;

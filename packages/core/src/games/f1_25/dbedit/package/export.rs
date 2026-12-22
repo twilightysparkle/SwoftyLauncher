@@ -68,6 +68,14 @@ pub fn export_packages(store: &Store, game: &Game, packages: &[Package], out: &P
             left_out += 1;
         }
     }
+    let short: Vec<String> = crate::dbedit::tyre_presets::keep_tyre_presets(&mut db)
+        .iter()
+        .map(|t| {
+            let writer = |key: u64| packages.iter().rev().find(|p| p.edits.get(key).is_some());
+            let by = writer(t.key).or_else(|| writer(t.softer_key));
+            t.line(by.map_or("database", |p| p.manifest.name.as_str()))
+        })
+        .collect();
     for c in crate::dbedit::calendar::cut_rounds(&db) {
         let by = packages.iter().rev().find(|p| p.edits.get(c.key).is_some());
         export
@@ -94,10 +102,13 @@ pub fn export_packages(store: &Store, game: &Game, packages: &[Package], out: &P
     }
     let bytes = db.to_bytes();
     if bytes == stock {
-        return Err(Error::Other(
-            "these addons change nothing in this game's database".into(),
-        ));
+        let mut why = "these addons change nothing in this game's database".to_owned();
+        if !short.is_empty() {
+            why = format!("{why}: {}", short.join("; "));
+        }
+        return Err(Error::Other(why));
     }
+    export.warnings.extend(short);
     let build = crate::game_folder::baseline::sha256_bytes(&stock)[..16].to_owned();
     let readme = readme(packages, game, &build, left_out);
     let tmp = out.with_extension(format!("zip.{}.tmp", std::process::id()));

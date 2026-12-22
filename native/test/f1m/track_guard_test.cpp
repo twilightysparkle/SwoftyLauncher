@@ -258,13 +258,6 @@ static void learn()
            "cmp qword [rcx],0 in its column read (+146b72f) is answered with an entry of its own");
 }
 
-static uint32_t chain_next(const uint8_t *standin, uint64_t entry)
-{
-    uint32_t next;
-    std::memcpy(&next, standin + (entry - reinterpret_cast<uint64_t>(standin)) + 8, 4);
-    return next;
-}
-
 static void loop()
 {
     const uint8_t chain_cmp[] = {0x4d, 0x39, 0x18};
@@ -273,44 +266,47 @@ static void loop()
     SwoftyF1mGuardRegs r;
     for (int i = 0; i < SWOFTY_F1M_GUARD_REGS; i++)
         r.reg[i] = 0x7ff600000000 + static_cast<uint64_t>(i) * 0x1000;
-    const uint64_t elements = 0x66;
+    r.reg[8] = 0x66;
     SwoftyF1mLearnLoop l = {};
-    uint64_t now = 1000;
-    int fills = 0, abandoned = 0;
+    int abandoned_at = 0;
     bool answered = true;
-    uint64_t first_fill = 0;
-    uint64_t index = 2;
-    for (int fault = 1; fault <= 4000 && !abandoned; fault++) {
-        r.reg[8] = elements + (index << 4);
-        r.reg[2] = index;
+    for (int fault = 1; fault <= 4000 && !abandoned_at; fault++) {
         SwoftyF1mGuardRegs before = r;
-        int verdict = swofty_f1m_learn_loop(&l, 7, now, &before);
-        if (verdict == SWOFTY_F1M_LOOP_ABANDON) {
-            abandoned = 1;
+        if (swofty_f1m_learn_loop(&l, 7, 1000, &before) == SWOFTY_F1M_LOOP_ABANDON) {
+            abandoned_at = fault;
             break;
-        }
-        if (verdict == SWOFTY_F1M_LOOP_FILL_ONES) {
-            std::memset(standin, 0xff, sizeof standin);
-            fills++;
-            first_fill = static_cast<uint64_t>(fault);
         }
         answered =
-            answered && swofty_f1m_learn_repair(&r, chain_cmp, sizeof chain_cmp, r.reg[8], reinterpret_cast<uint64_t>(standin));
-        uint32_t next = chain_next(standin, r.reg[8]);
-        if (next == 0xffffffffu)
-            break;
-        index = next;
+            answered && swofty_f1m_learn_repair(&r, chain_cmp, sizeof chain_cmp, 0x66, reinterpret_cast<uint64_t>(standin));
+        r.reg[8] = 0x66;
     }
-    expect(answered, "cmp [r8],r11 through the chain's small element address is answered every time");
-    expect(fills == 1 && !abandoned, "a zeroed stand-in that never ends the chain walk is filled with ones once");
-    expect(first_fill == SWOFTY_F1M_LOOP_FILL + 1, "the chain walk is given the all-ones entry after the loop is certain");
+    expect(answered, "cmp [r8],r11 through the chain's small element address is answered until the loop is certain");
+    expect(abandoned_at == SWOFTY_F1M_LOOP_LIMIT,
+           "a chain walk no stand-in ends is left to the game at the limit, with no all-ones entry first");
+    for (size_t i = 0; i < sizeof standin; i++)
+        if (standin[i]) {
+            expect(false, "the stand-in is never filled");
+            break;
+        }
 
     SwoftyF1mLearnLoop k = {};
     SwoftyF1mGuardRegs a = regs_with(8, 0x66);
     int last = SWOFTY_F1M_LOOP_NONE;
-    for (int i = 0; i < SWOFTY_F1M_LOOP_GIVE_UP; i++)
+    for (int i = 0; i < SWOFTY_F1M_LOOP_LIMIT - 1; i++)
         last = swofty_f1m_learn_loop(&k, 7, 5, &a);
-    expect(last == SWOFTY_F1M_LOOP_ABANDON, "an all-ones entry that does not end it either is left to the game");
+    expect(last == SWOFTY_F1M_LOOP_NONE, "one fault short of the limit is still answered");
+    last = swofty_f1m_learn_loop(&k, 7, 5, &a);
+    expect(last == SWOFTY_F1M_LOOP_ABANDON, "the fault at the limit is left to the game");
+    last = swofty_f1m_learn_loop(&k, 7, 5, &a);
+    expect(last == SWOFTY_F1M_LOOP_ABANDON, "and every one after it");
+
+    expect(swofty_f1m_learn_key(chain_cmp, sizeof chain_cmp) == 11, "cmp [r8],r11 names r11 as the key");
+    const uint8_t cmp_rax_rcx[] = {0x48, 0x3b, 0x01};
+    expect(swofty_f1m_learn_key(cmp_rax_rcx, sizeof cmp_rax_rcx) == 0, "cmp rax,[rcx] names rax as the key");
+    const uint8_t mov_load[] = {0x4d, 0x8b, 0x18};
+    expect(swofty_f1m_learn_key(mov_load, sizeof mov_load) == -1, "a load is not a key compare");
+    const uint8_t cmp_disp[] = {0x4d, 0x39, 0x58, 0x08};
+    expect(swofty_f1m_learn_key(cmp_disp, sizeof cmp_disp) == -1, "a compare through a displacement is not named");
 
     SwoftyF1mLearnLoop m = {};
     SwoftyF1mGuardRegs b = regs_with(8, 0x66), c = regs_with(8, 0x86);

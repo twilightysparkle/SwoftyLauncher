@@ -3856,3 +3856,46 @@ fn a_player_who_never_ran_f1_manager_24_gets_one_line_and_no_folder() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn bundles_f1_manager_24_ue4ss_mods_and_log_and_names_them_in_the_summary() {
+    let root = tmp("f1m-ue4ss");
+    let (store, game) = fake_data(&root);
+    let f1m = store.root.join("games/f1_manager_24");
+    let copy_dir = root.join("lib/steamapps/common/F1 Manager 2024");
+    put(&copy_dir.join("F1Manager24.exe"), "MZ");
+    put(
+        &f1m.join("sessions/20261221-110000/session.json"),
+        serde_json::to_string(
+            &json!({"launcher": "1.12.62", "game_dir": copy_dir, "started": 1, "addons": [], "applied": []}),
+        )
+        .unwrap(),
+    );
+    let win64 = copy_dir.join("F1Manager24/Binaries/Win64");
+    put(&win64.join("F1Manager24.exe"), "MZ");
+    put(&win64.join("dwmapi.dll"), "MZ");
+    put(&win64.join("ue4ss/UE4SS.dll"), "MZ");
+    put(&win64.join("ue4ss/UE4SS.log"), "[UE4SS] Starting mods\n");
+    put(
+        &win64.join("ue4ss/Mods/mods.txt"),
+        "; comment\nCarTweaks : 1\nBPModLoaderMod : 0\n",
+    );
+    let mut found = report(&game);
+    found.f1_manager_24 = Some(crate::games::Found {
+        game: crate::game::GameId::F1Manager24,
+        dir: copy_dir.clone(),
+        store: Some(crate::game::StoreId::Steam { app_id: 2_591_280 }),
+        build_id: Some(777),
+    });
+    let bundle = Bundle::collect_with(&store, &found, Limits::default(), "x");
+    let listing: BTreeSet<String> = bundle.entries.iter().map(|e| e.path.clone()).collect();
+    assert!(listing.contains("f1_manager_24/ue4ss/mods.txt"), "{listing:?}");
+    assert!(listing.contains("f1_manager_24/ue4ss/UE4SS.log"), "{listing:?}");
+    let summary = summary_of(&bundle);
+    let want = format!(
+        "\n  UE4SS            in {} (dwmapi.dll loads it); mods on 1: CarTweaks; off 1: BPModLoaderMod\n",
+        win64.join("ue4ss").display()
+    );
+    assert!(summary.contains(&want), "{want} missing from:\n{summary}");
+    std::fs::remove_dir_all(&root).ok();
+}

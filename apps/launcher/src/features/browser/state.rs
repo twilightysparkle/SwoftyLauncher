@@ -46,6 +46,8 @@ pub(crate) struct Browser {
     pub(super) grid_scroll: ListState,
     pub(super) grid_cache: Option<GridCache>,
     pub(super) catalog_revision: u64,
+    pub(super) grid_epoch: u64,
+    pub(super) grid_changed: Option<Instant>,
     pub(super) facet_counts: RefCell<HashMap<Facet, usize>>,
     pub(super) needs_cache: RefCell<HashMap<String, AddonNeeds>>,
     pub(super) grid_layout: (Arc<[usize]>, usize, bool, u32),
@@ -103,6 +105,11 @@ pub(crate) struct Rooms {
 }
 
 impl Browser {
+    pub(super) fn grid_fresh(&self) -> bool {
+        self.grid_changed
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(600))
+    }
+
     pub(crate) fn new(
         root: &Path,
         game: swofty_core::game::GameId,
@@ -138,6 +145,8 @@ impl Browser {
             grid_layout: Default::default(),
             grid_cache: None,
             catalog_revision: 0,
+            grid_epoch: 0,
+            grid_changed: None,
             facet_counts: RefCell::default(),
             needs_cache: RefCell::default(),
             smooth: Default::default(),

@@ -384,7 +384,7 @@ hello. An addon whose list is only `track.slots` never opens the std lib's socke
 | `std.career.setHumanTeams(ids)`, `.humanTeams()`, `.onDeadline(fn)` | `career.humans`: teams the game's AI doesn't manage, and `deadline_handled` |
 | `std.flow.hold(reason)`, `.release()`, `.advanceTo(day)`, `.closeBlockers()`, `.onContinue(fn)`, `.onAdvanced(fn)` | `career.flow`: while held, Continue is reported (`continue_pressed`) instead of advancing; `advanceTo` resolves to `{ day, target, stopped_by }` |
 | `std.race.frame()`, `.onTick(fn)`, `.onPose(fn)` | `race.read`: a full frame, once per sim second, and car poses |
-| `std.race.command(car, command, args)`, `.setControllers({ car: "player" \| "ai" \| "remote" })`, `.noPauseLayers(layers)`, `.onLocalCommand(fn)` | `race.control` |
+| `std.race.command(car, command, args)`, `.setControllers({ car: "player" \| "ai" \| "remote" })`, `.noPauseLayers(layers)`, `.onLocalCommand(fn)` | `race.control`: `layers` are names (`"pit_options"`, `"strategy"`, `"notifications"`, `"car_modals"`) or the game's pause layer ids; a screen on a listed layer no longer pauses the sim |
 | `std.race.puppet.begin()`, `.end()`, `.apply(frame, poses)`, `.incidents(on)` | `race.puppet`: `frame` is a `std.race.frame()` result, `poses` `[{ car, at, position: [x, y, z], orientation: [x, y, z, w] }]` (cm, `at` in ms of the sender's session clock); `incidents(false)` stops local race control's own incidents |
 | `std.tracks.status`, `std.tracks.added`, `std.tracks.allowed(id)` | `track.slots`: its status, the ids from 29 up it added, and whether an id is on |
 

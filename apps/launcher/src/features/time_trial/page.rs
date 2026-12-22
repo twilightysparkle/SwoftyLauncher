@@ -10,6 +10,7 @@ use swofty_i18n::{tr, trf};
 use super::moderation::flag;
 use super::state::{Load, Pick, TtPage, View};
 use crate::shell::{PlayState, Shell};
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
@@ -269,7 +270,7 @@ impl Shell {
         }
         frame()
             .child(div().flex_1().min_h_0().scroll_y("tt-tracks").child(list))
-            .into_any_element()
+            .enter("tt-tracks-in", Enter::RISE)
     }
 
     fn tt_board(&mut self, p: Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -309,6 +310,10 @@ impl Shell {
                     .into_any_element()
             }
         };
+        let board_key = SharedString::from(format!(
+            "tt-board-in-{}-{}-{}",
+            pick.content, pick.track, pick.weather
+        ));
         v_flex()
             .flex_1()
             .min_w_0()
@@ -353,7 +358,8 @@ impl Shell {
                                     .text_color(p.text_placeholder),
                             ),
                         ),
-                    ),
+                    )
+                    .enter(board_key, Enter::Fade),
             )
             .child(
                 v_flex()
@@ -443,11 +449,18 @@ impl Shell {
                 cx,
             )
         });
+        let board = self.tt.pick.as_ref().map_or_else(String::new, |k| {
+            format!("{}-{}-{}", k.content, k.track, k.weather)
+        });
         v_flex()
             .when(i > 0, |d| d.border_t_1().border_color(p.border_variant))
             .child(line)
             .children(panel)
-            .into_any_element()
+            .enter_nth(
+                SharedString::from(format!("tt-row-in-{board}-{}", row.lap_id)),
+                i,
+                Enter::Rise(6.),
+            )
     }
 
     /// The byline of every catalog track, in the catalog's order.

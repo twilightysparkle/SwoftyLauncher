@@ -10,7 +10,6 @@ pub(crate) struct Navigation {
     pub(crate) page: Page,
     pub(crate) cursor: Option<super::tabs::Cursor>,
     pub(crate) popover: Option<super::topbar::Popover>,
-    pub(crate) profiles_open: bool,
     pub(crate) open_addon: Option<String>,
     /// The addon the Addons page highlights, and since when.
     pub(crate) highlight: Option<(String, Instant)>,
@@ -19,13 +18,7 @@ pub(crate) struct Navigation {
     pub(crate) profile_from: Page,
     /// The profile was opened from outside the pages (the account menu, Settings, a link), so Friends is lit under it.
     pub(crate) profile_outside: bool,
-    /// The locked right-hand group of tabs is hovered, which frosts it over.
-    pub(crate) frost: bool,
-    /// Counts hovers of the locked group, keying its fade.
-    pub(crate) frost_seq: usize,
     pub(crate) notice_tab: super::topbar::NoticeTab,
-    /// Where the profiles notch hangs: the page's list top and the area it is drawn in.
-    pub(crate) notch: super::profile_panel::NotchAnchor,
 }
 
 impl Shell {

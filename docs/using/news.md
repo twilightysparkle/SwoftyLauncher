@@ -5,7 +5,7 @@ description: The News page, the first page the launcher opens, with the Swofty D
 
 # News
 
-**News** is the first page the launcher opens. It's at the top of the sidebar.
+**News** is the first page the launcher opens. It's the **Home** section in the top bar.
 
 ## The Discord banner
 

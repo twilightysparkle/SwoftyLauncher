@@ -1,11 +1,11 @@
 ---
 title: Saves
-description: The Saves page under Profiles shows the active profile's save, its careers and versions, copies saves between profiles and to and from Steam, and restores a version.
+description: The Saves view of the Library shows the active profile's save, its careers and versions, copies saves between profiles and to and from Steam, and restores a version.
 ---
 
 # Saves
 
-**Saves** is a page under **Profiles** in the sidebar. It shows the save of the active profile; switch profiles with the picker at the bottom left to see another profile's save. Vanilla plays on your Steam save.
+**Saves** is a view of **Library**, in the section bar beside **Addons**, **Shaders** and **Tools**. It shows the save of the active profile; switch profiles with the profile picker at the left of the **Library** bar to see another profile's save. Vanilla plays on your Steam save.
 
 ```text
 progressive saves                         [Copy careers to…] [Import from Steam] [Export to Steam]
@@ -122,11 +122,11 @@ The arrow beside **Play** opens a menu. **Use launcher saves** (ticked by defaul
 $ swofty run --steam-saves-once
 ```
 
-If the core can't use launcher saves it closes F1 25 before the title screen, and the play bar says `Launcher saves could not be used, so F1 25 closed before loading a save`, with the same **Play once with your Steam saves** (**Play once with your EA app saves** on the EA app copy), **Open logs** and **Dismiss**. Nothing was read or written. The EA app copy plays on launcher saves too: see [The EA app copy](/reference/saves#the-ea-app-copy).
+If the core can't use launcher saves it closes F1 25 before the title screen, and a strip across the top of the page says `Launcher saves could not be used, so F1 25 closed before loading a save`, with the same **Play once with your Steam saves** (**Play once with your EA app saves** on the EA app copy), **Open logs** and **Dismiss**. Nothing was read or written. The EA app copy plays on launcher saves too: see [The EA app copy](/reference/saves#the-ea-app-copy).
 
 ## Which save Play will use
 
-A line on the play bar names the save the next **Play** uses. With launcher saves in use it reads `Saves: grid launcher save`, with the profile's name. When Play uses the game copy's own save instead, the line turns amber and reads `Saves: Steam's own save (your launcher careers are not used on this run)`, with the reason under it. On the EA app copy it says `the EA app's own save`.
+A line in the game panel, under **Copy to launch**, names the save the next **Play** uses. Select the game's name in the top bar to open it. With launcher saves in use it reads `Saves: grid launcher save`, with the profile's name. When Play uses the game copy's own save instead, the line turns amber and reads `Saves: Steam's own save (your launcher careers are not used on this run)`, with the reason under it. On the EA app copy it says `the EA app's own save`.
 
 | Reason line | Case |
 |---|---|

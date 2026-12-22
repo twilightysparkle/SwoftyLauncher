@@ -1350,6 +1350,37 @@ struct Engine {
         return true;
     }
 
+    static bool touches(const Change &c, const std::string &field)
+    {
+        return !c.is_patch || !c.patch.is_object() || c.patch.find(field);
+    }
+
+    bool may_hold(const std::string &id, const Value &fields)
+    {
+        if (r.def.shared)
+            return true;
+        std::vector<std::string> path;
+        if (chain_state(r, id, &path) != 0)
+            return false;
+        std::optional<Value> dv = dynamic(r, path.front());
+        const Value &base = dv ? *dv : prov(r, path.front())->value;
+        for (auto &[field, value] : *fields.if_object()) {
+            const Value *held = base.find(field);
+            if (held && *held == value)
+                continue;
+            bool touched = false;
+            for (std::size_t i = 0; i < path.size() && !touched; i++) {
+                touched = i && touches(prov(r, path[i])->change, field);
+                for (auto &L : r.layers)
+                    touched = touched || (touches(L.spec.change, field) && active(L) &&
+                                          (L.spec.selector ? sel_matches(L, path[i]) : L.spec.id == path[i]));
+            }
+            if (!touched)
+                return false;
+        }
+        return true;
+    }
+
     Res compute(const std::string &id, const std::set<uint32_t> &excluded)
     {
         std::string key = id;
@@ -2548,6 +2579,18 @@ Record Store::get_live(const std::string &registry, const std::string &id, const
         out.origins = std::move(R.origins);
     }
     return out;
+}
+
+bool Store::may_hold(const std::string &registry, const std::string &id, const Context &ctx, const Value &fields)
+{
+    std::lock_guard g(d->mu);
+    Reg *r = d->reg(registry);
+    if (!r || (tl_computing && tl_computing->count(r->def.name)))
+        return true;
+    d->evaluate(*r);
+    Context c = ctx;
+    c.career.clear();
+    return Engine(*d, *r, r->eval.dropped, c).may_hold(id, fields);
 }
 
 std::optional<Def> Store::def(const std::string &registry) const

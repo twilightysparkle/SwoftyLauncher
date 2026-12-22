@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use crate::shell::{Page, Shell};
+use crate::ui::motion::{self, Motion};
 use crate::ui::theme::Palette;
 use swofty_i18n::{tr, trf};
 
@@ -40,7 +41,6 @@ pub(crate) struct Dock {
     dismissed: usize,
     base: Option<usize>,
     pub(crate) wake: bool,
-    pub(crate) notch_beside: bool,
 }
 
 impl Dock {
@@ -155,12 +155,10 @@ impl Shell {
     pub(crate) fn download_notch(
         &mut self,
         p: Palette,
-        layout_width: f32,
-        has_sub: bool,
+        sub_height: Option<f32>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.dock.notch_beside = false;
         let now = Instant::now();
         let input = self.dock_input();
         let fake = cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_DOWNLOAD").is_some();
@@ -214,13 +212,7 @@ impl Shell {
         } else {
             return None;
         };
-        let beside = has_sub && layout_width >= 1150.;
-        self.dock.notch_beside = beside;
-        let top = if has_sub && !beside {
-            crate::shell::BAR_HEIGHT + crate::shell::SUB_HEIGHT
-        } else {
-            crate::shell::BAR_HEIGHT
-        };
+        let top = crate::shell::BAR_HEIGHT + sub_height.unwrap_or(0.);
         let offset = if fake { 0. } else { frame.map_or(0., |f| f.out) };
         let row = h_flex()
             .opacity(1. - offset)
@@ -265,9 +257,10 @@ impl Shell {
                     .left_0()
                     .bottom_0()
                     .h(crate::ui::scale::fixed(3.))
-                    .w(relative(f))
                     .bg(p.accent)
-                    .into_any_element(),
+                    .spring_to("download-notch-bar", f, None, motion::gentle(), |el, v| {
+                        el.w(relative(v.clamp(0., 1.)))
+                    }),
                 None if reduce_motion => div()
                     .absolute()
                     .left_0()
@@ -289,23 +282,17 @@ impl Shell {
                     ))
                     .into_any_element(),
             });
-        let placed = if beside {
+        Some(
             div()
                 .absolute()
-                .top(crate::ui::scale::fixed(top))
-                .right(crate::ui::scale::fixed(24.))
-                .child(row)
-        } else {
-            div()
-                .absolute()
-                .top(crate::ui::scale::fixed(top))
+                .top(crate::ui::scale::px(top))
                 .left_0()
-                .right_0()
+                .right(crate::ui::scale::px(self.dock_width()))
                 .flex()
                 .justify_center()
                 .child(row)
-        };
-        Some(placed.into_any_element())
+                .into_any_element(),
+        )
     }
 }
 

@@ -269,6 +269,7 @@ pub fn keep(conn: &Connection, year: i64, delta: i64, yd: i64) -> Result<Vec<Str
             "note: {filled} race seat(s) of the season had no driver and were given to free drivers"
         ));
     }
+    notes.extend(unfit_picks(conn, year)?);
     car_numbers(conn)?;
     conn.execute_batch(&format!(
         "UPDATE main.Staff_Contracts SET StartDay = {start}, EndSeason = MAX({year}, EndSeason - {yd}) WHERE TeamID = {TEAM}",
@@ -331,6 +332,173 @@ fn car_numbers(conn: &Connection) -> Result<()> {
     .map_err(sql)
 }
 
+fn free_driver(conn: &Connection, year: i64) -> Result<Option<i64>> {
+    let stand_in = match generated_column(conn)? {
+        true => {
+            "AND g.StaffID NOT IN (SELECT StaffID FROM main.Staff_BasicData WHERE IFNULL(IsGeneratedForCustomTeam, 0) = 1)"
+        }
+        false => "",
+    };
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT g.StaffID FROM main.Staff_GameData g \
+                 LEFT JOIN main.Races_DriverStandings p ON p.DriverID = g.StaffID AND p.SeasonID = {year} - 1 AND p.RaceFormula = 1 \
+                 WHERE g.StaffType = 0 AND g.Retired = 0 {stand_in} \
+                 AND NOT EXISTS (SELECT 1 FROM main.Staff_Contracts c WHERE c.StaffID = g.StaffID AND c.ContractType = 0) \
+                 AND g.StaffID IN (SELECT StaffID FROM main.Staff_DriverData WHERE HasSuperLicense = 1) \
+                 ORDER BY p.Position IS NULL, p.Position, g.StaffID LIMIT 1"
+            ),
+            [],
+            |r| r.get(0),
+        )
+        .ok())
+}
+
+fn generated_column(conn: &Connection) -> Result<bool> {
+    Ok(exists(conn, "main", "Staff_BasicData")?
+        && columns(conn, "main", "Staff_BasicData")?
+            .iter()
+            .any(|c| c.0 == "IsGeneratedForCustomTeam"))
+}
+
+fn season_attached(conn: &Connection) -> Result<bool> {
+    let mut stmt = conn.prepare("PRAGMA database_list").map_err(sql)?;
+    let names: Vec<String> = stmt.query_map([], |r| r.get(1)).map_err(sql)?.flatten().collect();
+    Ok(names.iter().any(|n| n == "s"))
+}
+
+fn unfit_reason(
+    conn: &Connection,
+    id: i64,
+    year: i64,
+    in_season: bool,
+    generated: bool,
+) -> Result<Option<String>> {
+    if generated
+        && one(
+            conn,
+            &format!(
+                "SELECT count(*) FROM main.Staff_BasicData WHERE StaffID = {id} AND IFNULL(IsGeneratedForCustomTeam, 0) = 1"
+            ),
+        )? > 0
+    {
+        return Ok(Some("a game-generated stand-in".into()));
+    }
+    if in_season
+        && one(
+            conn,
+            &format!("SELECT count(*) FROM s.Staff_GameData WHERE StaffID = {id}"),
+        )? == 0
+    {
+        return Ok(Some("not in the season".into()));
+    }
+    if one(
+        conn,
+        &format!("SELECT count(*) FROM main.Staff_GameData WHERE StaffID = {id} AND IFNULL(Retired, 0) = 1"),
+    )? > 0
+    {
+        return Ok(Some("retired".into()));
+    }
+    if exists(conn, "main", "Staff_BasicData")? {
+        let born: Option<String> = conn
+            .query_row(
+                &format!(
+                    "SELECT date('1899-12-30', '+' || DOB || ' days') FROM main.Staff_BasicData WHERE StaffID = {id} AND DOB > 0"
+                ),
+                [],
+                |r| r.get(0),
+            )
+            .ok()
+            .flatten();
+        if let Some(born) = born.filter(|b| b.len() == 10) {
+            let birth_year: i64 = born[..4].parse().unwrap_or(year - 30);
+            let age = year - birth_year - i64::from(&born[5..] > "01-01");
+            if age < 18 {
+                return Ok(Some(format!("under 18, age {age}")));
+            }
+        }
+    }
+    if one(
+        conn,
+        &format!(
+            "SELECT count(*) FROM main.Staff_DriverData WHERE StaffID = {id} AND IFNULL(HasSuperLicense, 0) = 1"
+        ),
+    )? == 0
+    {
+        return Ok(Some("no super licence".into()));
+    }
+    Ok(None)
+}
+
+fn name_of(conn: &Connection, id: i64) -> String {
+    let named: Option<String> = exists(conn, "main", "Staff_BasicData")
+        .ok()
+        .filter(|has| *has)
+        .and_then(|_| {
+            conn.query_row(
+                &format!(
+                    "SELECT FirstName || ' ' || LastName FROM main.Staff_BasicData WHERE StaffID = {id}"
+                ),
+                [],
+                |r| r.get(0),
+            )
+            .ok()
+        });
+    named.unwrap_or_else(|| format!("staff {id}"))
+}
+
+fn unfit_picks(conn: &Connection, year: i64) -> Result<Vec<String>> {
+    let seats: Vec<(i64, i64)> = conn
+        .prepare(&format!(
+            "SELECT k.PosInTeam, k.StaffID FROM main.Staff_Contracts k \
+             JOIN main.Staff_GameData g ON g.StaffID = k.StaffID \
+             WHERE k.TeamID = {TEAM} AND k.ContractType = 0 AND k.PosInTeam IN (1, 2) AND g.StaffType = 0 \
+             ORDER BY k.PosInTeam"
+        ))
+        .and_then(|mut s| s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .map_err(sql)?;
+    let in_season = season_attached(conn)? && exists(conn, "s", "Staff_GameData")?;
+    let generated = generated_column(conn)?;
+    let mut notes = Vec::new();
+    for (pos, old) in seats {
+        let Some(why) = unfit_reason(conn, old, year, in_season, generated)? else {
+            continue;
+        };
+        let Some(free) = free_driver(conn, year)? else {
+            return Err(Error::Other(format!(
+                "no free driver is left for seat {pos} of your custom team, which holds {} who cannot race in {year}",
+                name_of(conn, old)
+            )));
+        };
+        let (was, now) = (name_of(conn, old), name_of(conn, free));
+        conn.execute(
+            &format!(
+                "UPDATE main.Staff_Contracts SET StaffID = {free} WHERE StaffID = {old} AND ContractType = 0 AND TeamID = {TEAM}"
+            ),
+            [],
+        )
+        .map_err(sql)?;
+        if one(
+            conn,
+            &format!("SELECT count(*) FROM main.Staff_Contracts WHERE StaffID = {old}"),
+        )? == 0
+            && exists(conn, "main", "Races_DriverStandings")?
+        {
+            conn.execute(
+                "DELETE FROM main.Races_DriverStandings WHERE SeasonID = ?1 AND RaceFormula = 1 AND DriverID = ?2",
+                [year, old],
+            )
+            .map_err(sql)?;
+            renumber_standings(conn, year)?;
+        }
+        notes.push(format!(
+            "custom_team: seat {pos}: {was} can't race in {year} ({why}), {now} takes it"
+        ));
+    }
+    Ok(notes)
+}
+
 fn displaced(conn: &Connection, year: i64) -> Result<(usize, usize)> {
     let held = format!(
         "EXISTS (SELECT 1 FROM main.Staff_Contracts c WHERE c.TeamID = {TEAM} AND c.StaffID = o.StaffID AND c.ContractType = o.ContractType AND o.TeamID <> {TEAM})"
@@ -354,20 +522,7 @@ fn displaced(conn: &Connection, year: i64) -> Result<(usize, usize)> {
         .map_err(sql)?;
     let columns = "ContractType, TeamID, PosInTeam, StartDay, EndSeason, Salary, StartingBonus, RaceBonus, RaceBonusTargetPos, BreakoutClause, AffiliateDualRoleClause";
     for (team, pos) in &seats {
-        let free: Option<i64> = conn
-            .query_row(
-                &format!(
-                    "SELECT g.StaffID FROM main.Staff_GameData g \
-                     LEFT JOIN main.Races_DriverStandings p ON p.DriverID = g.StaffID AND p.SeasonID = {year} - 1 AND p.RaceFormula = 1 \
-                     WHERE g.StaffType = 0 AND g.Retired = 0 \
-                     AND NOT EXISTS (SELECT 1 FROM main.Staff_Contracts c WHERE c.StaffID = g.StaffID AND c.ContractType = 0) \
-                     AND g.StaffID IN (SELECT StaffID FROM main.Staff_DriverData WHERE HasSuperLicense = 1) \
-                     ORDER BY p.Position IS NULL, p.Position, g.StaffID LIMIT 1"
-                ),
-                [],
-                |r| r.get(0),
-            )
-            .ok();
+        let free = free_driver(conn, year)?;
         let Some(free) = free else {
             return Err(Error::Other(format!(
                 "no free driver is left for seat {pos} of team {team}, which a driver of your custom team left empty"
@@ -446,6 +601,7 @@ mod tests {
         CREATE TABLE Board_Objectives (TeamID INTEGER NOT NULL, Type INTEGER NOT NULL, StartYear INTEGER NOT NULL, TargetEndYear INTEGER NOT NULL, State INTEGER NOT NULL DEFAULT 0, EndYear INTEGER);
         CREATE TABLE Races_DriverStandings (SeasonID INTEGER NOT NULL, DriverID INTEGER NOT NULL, Points INTEGER NOT NULL, Position INTEGER NOT NULL, RaceFormula INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (SeasonID, DriverID, RaceFormula));
         CREATE TABLE Player (TeamID INTEGER, CustomTeamEnabled INTEGER);
+        CREATE TABLE Staff_BasicData (StaffID INTEGER PRIMARY KEY, FirstName TEXT, LastName TEXT, DOB INTEGER, IsGeneratedForCustomTeam INTEGER NOT NULL DEFAULT 0);
     ";
 
     fn drivers(conn: &Connection, ids: &[i64]) {
@@ -677,6 +833,120 @@ mod tests {
                 car
             );
         }
+    }
+
+    fn person(c: &Connection, id: i64, first: &str, last: &str, dob: i64, generated: i64) {
+        c.execute_batch(&format!(
+            "INSERT INTO Staff_BasicData VALUES ({id}, '{first}', '{last}', {dob}, {generated})"
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn a_junior_pick_and_a_generated_stand_in_lose_their_seats_to_the_best_free_drivers_and_a_valid_pick_stays()
+     {
+        let c = career();
+        drivers(&c, &[30, 31, 32]);
+        c.execute_batch("UPDATE Staff_DriverData SET HasSuperLicense = 0 WHERE StaffID = 30")
+            .unwrap();
+        for (id, first, last, dob, generated) in [
+            (30, "Max", "Junior", 33604, 0),
+            (31, "Beatriz", "Nogueira", 25000, 1),
+            (32, "Fernando", "Alonso", 29000, 0),
+            (21, "Free", "Second", 29000, 0),
+            (22, "Free", "First", 29000, 0),
+        ] {
+            person(&c, id, first, last, dob, generated);
+        }
+        seat(&c, 30, 32, 1);
+        seat(&c, 31, 32, 2);
+        for (staff, team, pos) in [(10, 1, 1), (11, 1, 2), (12, 2, 1), (13, 2, 2)] {
+            seat(&c, staff, team, pos);
+        }
+        c.execute_batch(
+            "INSERT INTO Races_DriverStandings VALUES (2007, 22, 9, 1, 1), (2007, 21, 5, 2, 1), (2008, 30, 0, 1, 1), (2008, 31, 0, 2, 1)",
+        )
+        .unwrap();
+        remember(&c).unwrap();
+        let notes = keep(&c, 2008, 364, 16).unwrap();
+        assert!(
+            notes.contains(
+                &"custom_team: seat 1: Max Junior can't race in 2008 (under 18, age 16), Free First takes it"
+                    .to_string()
+            ),
+            "{notes:?}"
+        );
+        assert!(notes.contains(&"custom_team: seat 2: Beatriz Nogueira can't race in 2008 (a game-generated stand-in), Free Second takes it".to_string()), "{notes:?}");
+        assert_eq!(
+            q(
+                &c,
+                "SELECT StaffID FROM Staff_Contracts WHERE TeamID = 32 AND PosInTeam = 1"
+            ),
+            22
+        );
+        assert_eq!(
+            q(
+                &c,
+                "SELECT StaffID FROM Staff_Contracts WHERE TeamID = 32 AND PosInTeam = 2"
+            ),
+            21
+        );
+        assert_eq!(
+            q(
+                &c,
+                "SELECT count(*) FROM Staff_Contracts WHERE StaffID IN (30, 31)"
+            ),
+            0
+        );
+        assert_eq!(
+            q(
+                &c,
+                "SELECT count(*) FROM Races_DriverStandings WHERE DriverID IN (30, 31)"
+            ),
+            0
+        );
+        assert_eq!(q(&c, "SELECT count(*) FROM Staff_Contracts WHERE TeamID = 32"), 2);
+        assert_eq!(
+            q(
+                &c,
+                "SELECT AssignedCarNumber FROM Staff_DriverData WHERE StaffID = 22"
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn a_pick_who_can_race_in_the_season_keeps_the_seat_and_changes_no_other_team() {
+        let c = career();
+        drivers(&c, &[32]);
+        person(&c, 32, "Fernando", "Alonso", 29000, 0);
+        person(&c, 20, "Adult", "Pick", 29000, 0);
+        seat(&c, 32, 32, 1);
+        seat(&c, 20, 32, 2);
+        for (staff, team, pos) in [(10, 1, 1), (11, 1, 2), (12, 2, 1), (13, 2, 2)] {
+            seat(&c, staff, team, pos);
+        }
+        remember(&c).unwrap();
+        let notes = keep(&c, 2008, 364, 16).unwrap();
+        assert!(!notes.iter().any(|n| n.contains("can't race")), "{notes:?}");
+        assert_eq!(
+            q(
+                &c,
+                "SELECT StaffID FROM Staff_Contracts WHERE TeamID = 32 AND PosInTeam = 1"
+            ),
+            32
+        );
+        assert_eq!(
+            q(
+                &c,
+                "SELECT StaffID FROM Staff_Contracts WHERE TeamID = 32 AND PosInTeam = 2"
+            ),
+            20
+        );
+        assert_eq!(
+            q(&c, "SELECT count(*) FROM Staff_Contracts WHERE TeamID IN (1, 2)"),
+            4
+        );
     }
 
     #[test]

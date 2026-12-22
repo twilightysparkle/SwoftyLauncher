@@ -533,7 +533,7 @@ fn starts_steam_and_reports_each_stage_once() {
         ]),
         || {
             starts.set(starts.get() + 1);
-            Command::new("true").spawn()
+            exits()
         },
         quick(),
         |r| seen.push(r),
@@ -569,8 +569,13 @@ fn waits_for_a_steam_already_starting_without_starting_another() {
 #[test]
 fn gives_up_after_the_timeout() {
     let spawn = || {
-        Command::new("sleep")
-            .arg("5")
+        let mut child = Command::new(if cfg!(windows) { "powershell.exe" } else { "sleep" });
+        if cfg!(windows) {
+            child.args(["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep 5"]);
+        } else {
+            child.arg("5");
+        }
+        child
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

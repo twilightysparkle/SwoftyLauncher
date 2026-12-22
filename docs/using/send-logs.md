@@ -7,7 +7,7 @@ description: Send the launcher and game logs to the Swofty Launcher developers i
 
 When something goes wrong, you can send your logs to the developers straight from the launcher.
 
-1. Select **Send Logs to Developers** at the bottom of the sidebar, above **ACTIVE PROFILE**.
+1. Select **Send logs** in the top bar, to the right of **Play**. Its tooltip reads **Send Logs to Developers**.
 2. Enter your Discord username. The developers use it to reply to you.
 3. Under **What went wrong?**, describe what happened and what you were doing when it went wrong, in 10 to 1000 characters.
 4. Select **Send**. Until both fields are filled in, **Send** is greyed out and a hint under each field says what's missing.
@@ -28,7 +28,7 @@ When a game session ends in a crash, the launcher opens a full-window **F1 25 cr
 | F1 25 needs more free space | F1 25's own **Insufficient Storage** dialog before it closed. The screen names the drive, the space F1 25 needs there and how much to free |
 | Windows blocked Swofty's files from loading | Exit code `0xc0e90002`, from Smart App Control or an app control policy |
 | F1 25's game memory filled up | `Ne heap error 0xc` in the `GAME_DEFAULT` heap. The screen names the imported tracks on in the profile, Sepang first, and the number of Classic Seasons years. The step to turn a track off says that a career whose next round is at that track needs the round changed with the Career Mode Editor first |
-| F1 25's smoke, spray and spark memory filled up | `Ne heap error 0xc` in the `PARAMETER_STUDIO` heap. It comes seconds after a race restart or the second or third race start in one run of the game. The step is to leave to the main menu instead of restarting the session, and to restart F1 25 every few races |
+| F1 25's smoke, spray and spark memory filled up | `Ne heap error 0xc` in the `PARAMETER_STUDIO` heap. It comes seconds after a race restart or the second or third race start in one run of the game. The step is to leave to the main menu instead of restarting the session, and to restart F1 25 every few races. The launcher gives this heap 512 MiB (768 MiB in a multiplayer room), and F1 25's error text prints `HeapSize` as half of that |
 | Windows ran out of memory | `Ne heap error 0x58` or `0x5`, or an `allocateAligned` / `useAddressSpace` failure: RAM and the page file are used up |
 | F1 25 froze and closed itself | F1 25's own 30-second hang watchdog closed the game. The screen names an addon that kept the game busy while it froze, a graphics driver error just before it, and graphics mods in the game folder |
 | Manual Pit Lane crashed F1 25 in the pit lane | A crash in F1 25's code just as Manual Pit Lane (`kizi.pitlane`) kept control of the car or read a garbage control mode for it, as happens on Return to Garage or a flashback in the pit lane |
@@ -71,7 +71,7 @@ Last loader.log lines:
   [crash] crash log armed: fatal exceptions (first 16 in full, deduplicated by address), the top-level filter, ExitProcess hooked, TerminateProcess hooked
 ```
 
-A session counts as a crash when it ended with a crash exit code, an exception the mod loader saw or F1 25's **Insufficient Storage** dialog, including a game the EA app started. A game that closes with another code, such as -1, shows as closed, not crashed. The screen opens by itself for a crash from the last 15 minutes. The play bar keeps **Crashed** with the cause, and **What happened** opens the screen again. `state/wrapper-run.log` gets a `[crash] known problem <id>: <title>` line, or `[crash] no known problem matches this crash`.
+A session counts as a crash when it ended with a crash exit code, an exception the mod loader saw or F1 25's **Insufficient Storage** dialog, including a game the EA app started. A game that closes with another code, such as -1, shows as closed, not crashed. The screen opens by itself for a crash from the last 15 minutes. The strip across the top of the page and the game panel keep **Crashed** with the cause, and **What happened** opens the screen again. `state/wrapper-run.log` gets a `[crash] known problem <id>: <title>` line, or `[crash] no known problem matches this crash`.
 
 ## Send the zip yourself
 

@@ -13,6 +13,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     let types = [];
     let bridge = null;
     let looks = [];
+    let rules = [];
+    let rulesOn = false;
     let mountedLook = null;
     let lookSets = [];
     let nativeApi = null;
@@ -26,6 +28,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         bridge = registry && registry.bridge && typeof registry.bridge.career === "string" ? registry.bridge.career.replace(/\/+$/, "") : null;
         const lr = registry && registry.records && registry.records["car.look"];
         looks = Array.isArray(lr) ? lr : [];
+        const rr = registry && registry.records && registry.records["race.rules"];
+        rules = Array.isArray(rr) ? rr : [];
         lookSets = registry && Array.isArray(registry.look_sets) ? registry.look_sets : [];
         mountedLook = registry && typeof registry.look === "string" && registry.look ? registry.look : null;
         const sr = registry && registry.records && registry.records.string;
@@ -146,6 +150,23 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     const LOOKUP_TRIES = 3;
     const LOOKUP_RETRY_MS = 700;
 
+    function progressiveOf(answer) {
+        let p = answer ? answer.progressive : null;
+        if (typeof p === "string") {
+            try {
+                p = JSON.parse(p);
+            }
+            catch (e) {
+                return null;
+            }
+        }
+        if (!p || typeof p !== "object" || !(Number(p.start) > 0))
+            return null;
+        return { start: Number(p.start), settings: p.settings && typeof p.settings === "object" ? p.settings : {}, applied: p.applied === undefined ? null : p.applied };
+    }
+
+    let loadedMarker = null;
+
     function resolveLoaded(slot) {
         if (!hasTypes())
             return Promise.resolve();
@@ -158,6 +179,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             if (!answer)
                 log.core.warn("career: the launcher gave no answer for " + path + " after " + LOOKUP_TRIES + " tries, so the career is taken as stock");
             const id = answer && typeof answer.career === "string" ? answer.career : "stock";
+            loadedMarker = answer && find(id) && !find(id).stock ? { year: Number(answer.year) || 0, progressive: progressiveOf(answer) } : null;
             set(find(id) ? id : "stock", false);
         });
     }
@@ -174,7 +196,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         if (asking.has(key))
             return asking.get(key);
         const run = () => ask("/of?slot=" + encodeURIComponent(key)).then((answer) => {
-            const info = answer ? { career: String(answer.career || "stock"), year: Number(answer.year) || 0, day: Number(answer.day) || 0, stock: !answer.career || answer.career === "stock" } : null;
+            const info = answer ? { career: String(answer.career || "stock"), year: Number(answer.year) || 0, day: Number(answer.day) || 0, stock: !answer.career || answer.career === "stock", progressive: progressiveOf(answer) } : null;
             if (info)
                 slots.set(key, info);
             return info;
@@ -243,7 +265,54 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         nativeApi = handle;
     }
 
+    function rulesCall(method, args) {
+        return nativeReady().then(() => Promise.race([
+            nativeApi.call("race.rules", method, args),
+            new Promise((resolve) => setTimeout(() => resolve({ status: "unavailable", reason: "no answer from the native side", result: null }), NATIVE_WAIT_MS * 2)),
+        ]));
+    }
+
+    function applyRules(type) {
+        if (!rules.length || !nativeApi)
+            return Promise.resolve(false);
+        const mine = type && !type.stock ? rules.filter((r) => r.data && holds(r.data.when || r.when, r.addon, type)) : [];
+        if (!mine.length)
+            return restoreRules();
+        const args = {
+            drs: !mine.some((r) => r.data.drs === false),
+            ers: !mine.some((r) => r.data.ers === false),
+        };
+        return rulesCall("set", args).then((reply) => {
+            rulesOn = reply.status === "ok";
+            if (!rulesOn)
+                log.core.info("race.rules.set: " + reply.status + (reply.reason ? " (" + reply.reason + ")" : "") + ", stock race rules");
+            return rulesOn;
+        }).catch((e) => {
+            log.core.info("race.rules.set failed: " + (e && e.message));
+            return false;
+        });
+    }
+
+    function restoreRules() {
+        if (!rules.length || !nativeApi || !rulesOn)
+            return Promise.resolve(false);
+        return rulesCall("restore", null).then((reply) => {
+            if (reply.status === "ok")
+                rulesOn = false;
+            else
+                log.core.warn("race.rules.restore: " + reply.status + (reply.reason ? " (" + reply.reason + ")" : ""));
+            return reply.status === "ok";
+        }).catch((e) => {
+            log.core.warn("race.rules.restore failed: " + (e && e.message));
+            return false;
+        });
+    }
+
     function applyLooks(type) {
+        return applyRules(type).then(() => applyCarLooks(type));
+    }
+
+    function applyCarLooks(type) {
         if (!looks.length || !nativeApi || !type || type.stock)
             return Promise.resolve(false);
         return nativeReady().then(() => {
@@ -292,6 +361,10 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     }
 
     function restoreLooks() {
+        return restoreRules().then(() => restoreCarLooks());
+    }
+
+    function restoreCarLooks() {
         if (!looks.length || !nativeApi)
             return Promise.resolve("unavailable");
         return restoreOnce().then((first) => {
@@ -330,12 +403,14 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         return lookSets.filter((l) => l.career === id || l.addon + "/" + l.career === id).map((l) => l.addon + "/" + l.set).sort().join(",");
     }
 
-    function lookMismatch(type) {
+    function lookMismatch(type, opts) {
         if (mountedLook === null || !lookSets.length || !type)
             return null;
         const mounted = scopedSets(mountedLook);
         if (scopedSets(type.id) === mounted)
             return null;
+        if (opts && opts.creating)
+            return "This career uses the " + type.name + " cars. The game will close and start again with them once the career is created. Confirm to continue.";
         const was = mounted ? find(mountedLook) : STOCK;
         return "This career uses the " + type.name + " cars, but the " + (was ? was.name : mountedLook) + " cars were loaded when you pressed Play. Save, close the game and press Play again to load them.";
     }
@@ -1185,6 +1260,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     exports.STUCK_TITLE = STUCK_TITLE;
     exports.STUCK_MESSAGE = STUCK_MESSAGE;
     exports.lookup = lookup;
+    exports.progressive = () => (loadedMarker && loadedMarker.progressive ? Object.assign({ year: loadedMarker.year }, loadedMarker.progressive) : null);
     exports.cached = cached;
     exports.forget = forget;
     exports.pendingGet = pendingGet;

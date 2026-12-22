@@ -5,6 +5,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
 use crate::ui::tag;
 use crate::ui::theme::{Palette, palette};
@@ -184,7 +185,13 @@ impl RenderOnce for SeatCard {
                 ),
             false => team_mark(self.logo.as_ref(), &self.title, self.colour, side, p),
         };
-        v_flex()
+        let key = SharedString::from(format!(
+            "{}-{}",
+            self.id,
+            if self.open { "open" } else { "taken" }
+        ));
+        let dense = self.dense;
+        let card = v_flex()
             .id(self.id)
             .min_w_0()
             .rounded(px(8.))
@@ -235,9 +242,14 @@ impl RenderOnce for SeatCard {
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(colour)
-                            .child(text)
+                            .child(text.clone())
+                            .enter(SharedString::from(format!("{key}-status-{text}")), Enter::Fade)
                     })),
             )
-            .when_some(self.on_click, |d, f| d.on_click(move |e, w, cx| f(e, w, cx)))
+            .when_some(self.on_click, |d, f| d.on_click(move |e, w, cx| f(e, w, cx)));
+        match dense {
+            true => card.into_any_element(),
+            false => card.enter(key, Enter::RISE),
+        }
     }
 }

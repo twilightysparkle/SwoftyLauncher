@@ -320,6 +320,29 @@ fn the_oc2_addon_is_refused_by_the_f1_25_store() {
 }
 
 #[test]
+fn addons_turned_on_at_the_same_time_all_stay_on() {
+    let t = Tree::new("toggle-together");
+    let data = t.0.join("data");
+    let store = Store::new(&data);
+    let ids: Vec<String> = (0..8).map(|i| format!("a.together{i}")).collect();
+    for id in &ids {
+        t.addon(&format!("src/{id}"), id, "1.0.0", "overcooked_2");
+        store.install(&t.0.join(format!("src/{id}"))).remove(0).unwrap();
+        store.set_enabled(id, false).unwrap();
+    }
+    assert!(store.enabled().is_empty());
+    std::thread::scope(|s| {
+        for id in &ids {
+            let store = store.clone();
+            s.spawn(move || store.set_enabled(id, true).unwrap());
+        }
+    });
+    let mut on = store.enabled();
+    on.sort();
+    assert_eq!(on, ids);
+}
+
+#[test]
 fn enable_disable_and_uninstall_keep_the_load_order_and_the_addon_data() {
     let t = Tree::new("toggle");
     let data = t.0.join("data");

@@ -638,6 +638,7 @@
   "career.live": true,
   "career.humans": true,
   "career.looks": true,
+  "race.rules": true,
   "career.flow": true,
   "race.read": true,
   "race.control": true,

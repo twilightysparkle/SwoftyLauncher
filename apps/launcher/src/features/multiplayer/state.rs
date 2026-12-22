@@ -157,6 +157,8 @@ pub(crate) struct Multiplayer {
     pub(super) expanded: Option<String>,
     pub(super) name: Entity<InputState>,
     pub(super) code: Entity<InputState>,
+    pub(super) list_search: Entity<InputState>,
+    pub(super) list_filter: super::model::RoomFilter,
     pub(super) public: bool,
     pub(super) max: u8,
     pub(super) starting: Option<String>,
@@ -178,7 +180,7 @@ pub(crate) struct Multiplayer {
     pub(super) host_print: Option<HostPrint>,
     pub(super) faces: HashMap<String, Arc<Image>>,
     pub(super) faces_asked: HashSet<String>,
-    pub(super) _inputs: [Subscription; 2],
+    pub(super) _inputs: [Subscription; 3],
     pub(super) lobby: Lobby,
     /// The player's saved careers, and the career room the Co-op page last asked for.
     pub(super) careers: Careers,
@@ -211,7 +213,13 @@ impl Multiplayer {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Shell>) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx).placeholder(tr("Room name")));
         let code = cx.new(|cx| InputState::new(window, cx).placeholder(tr("Invite code")));
+        let list_search = cx.new(|cx| InputState::new(window, cx).placeholder(tr("Search rooms and hosts")));
         let inputs = [
+            cx.subscribe_in(&list_search, window, |_: &mut Shell, _, e: &InputEvent, _, cx| {
+                if matches!(e, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
             cx.subscribe_in(
                 &name,
                 window,
@@ -264,6 +272,8 @@ impl Multiplayer {
             expanded: None,
             name,
             code,
+            list_search,
+            list_filter: super::model::RoomFilter::default(),
             public: true,
             max: RoomSettings::default().max_members,
             starting: None,
@@ -329,6 +339,11 @@ impl Multiplayer {
     /// The code of the room the page shows, once the room has one.
     pub(crate) fn room_code(&self) -> Option<String> {
         self.state.as_ref()?.room.as_ref().map(|r| r.code.clone())
+    }
+
+    /// The room the page shows, a previewed one included.
+    pub(crate) fn shown_room(&self) -> Option<&swofty_core::online::multiplayer::types::RoomInfo> {
+        self.state.as_ref()?.room.as_ref()
     }
 
     /// The members of the room the page shows.

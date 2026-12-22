@@ -9,10 +9,10 @@ mod triggers;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -21,9 +21,9 @@ use swofty_core::store::Store;
 use swofty_i18n::{tr, trf};
 use swofty_shaders::Catalog;
 
-use crate::ui::PageHeader;
+use crate::ui::kit::heading;
 use crate::ui::theme::{Palette, palette};
-use crate::ui::tokens::space::GUTTER;
+use crate::ui::tokens::space::{GAP, GUTTER};
 
 pub(crate) const KEYS: [&str; 10] = [
     "B",
@@ -37,7 +37,7 @@ pub(crate) const KEYS: [&str; 10] = [
     "Page Down",
     "None",
 ];
-const LIST_WIDTH: f32 = 320.;
+const LIST_WIDTH: f32 = 400.;
 
 /// What the shell tells the page about the profile and the game.
 #[derive(Clone, Default)]
@@ -320,39 +320,6 @@ impl ShadersView {
         }
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> AnyElement {
-        let shaders = cx.entity().downgrade();
-        let current = self.key.clone();
-        let keys = Button::new("shaders-key")
-            .outline()
-            .tap_sm()
-            .icon(IconName::Power)
-            .label(trf!("In-game key: {current}", current = current))
-            .dropdown_caret(true)
-            .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
-                for key in KEYS {
-                    let shaders = shaders.clone();
-                    menu = menu.item(PopupMenuItem::new(key).checked(key == current).on_click(
-                        move |_, _, cx| {
-                            shaders.update(cx, |v, cx| v.set_key(key, cx)).ok();
-                        },
-                    ));
-                }
-                menu
-            });
-        let browse = Button::new("shaders-browse")
-            .outline()
-            .tap_sm()
-            .icon(IconName::PackageSearch)
-            .label(tr("Browse shaders"))
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Browse)));
-        PageHeader::new(tr("Shaders"))
-            .subtitle(self.subtitle())
-            .error(self.error.clone())
-            .actions(h_flex().gap(px(8.)).child(keys).child(browse))
-            .into_any_element()
-    }
-
     fn set_key(&mut self, key: &'static str, cx: &mut Context<Self>) {
         if self.key == key {
             return;
@@ -393,15 +360,13 @@ impl ShadersView {
         Some(
             h_flex()
                 .mx(px(GUTTER))
-                .mb(px(14.))
-                .px(px(14.))
-                .py(px(11.))
+                .mt(px(GAP))
+                .px(px(16.))
+                .py(px(12.))
                 .gap(px(12.))
                 .items_center()
                 .flex_shrink_0()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(p.accent)
+                .rounded(px(12.))
                 .bg(p.selected)
                 .child(Icon::new(IconName::Lock).size(px(16.)).text_color(p.accent))
                 .child(
@@ -441,33 +406,67 @@ impl Render for ShadersView {
         self.ensure_loaded(window, cx);
         self.start_pending_rename(window, cx);
         self.sync_slider(window, cx);
-        let left = match self.mode {
+        let body = match self.mode {
             Mode::Editor => self.editor_pane(p, cx),
             Mode::Preview => self.preview_pane(p, cx),
             Mode::Documentation => self.docs_pane(p, cx),
         };
-        v_flex()
-            .size_full()
-            .child(self.header(cx))
-            .children(self.forced_banner(p, cx))
+        let workspace = v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .rounded(px(12.))
+            .bg(p.surface)
+            .overflow_hidden()
+            .child(self.workspace_head(p, cx))
             .child(
-                h_flex()
+                div()
                     .flex_1()
                     .min_h_0()
-                    .px(px(GUTTER))
+                    .px(px(20.))
+                    .pt(px(16.))
                     .pb(px(20.))
-                    .gap(px(18.))
-                    .items_stretch()
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(10.))
-                            .child(h_flex().flex_shrink_0().child(self.mode_switch(p, cx)))
-                            .child(div().flex_1().min_h_0().child(left)),
-                    )
-                    .child(self.list_pane(p, cx)),
-            )
+                    .child(div().size_full().child(body).enter(
+                        SharedString::from(format!("shaders-body-{}", self.mode as u8)),
+                        Enter::Rise(6.),
+                    )),
+            );
+        v_flex().size_full().children(self.forced_banner(p, cx)).child(
+            h_flex()
+                .flex_1()
+                .min_h_0()
+                .px(px(GUTTER))
+                .pt(px(GAP))
+                .pb(px(24.))
+                .gap(px(GAP))
+                .items_stretch()
+                .child(self.list_pane(p, cx))
+                .child(workspace),
+        )
+    }
+}
+
+impl ShadersView {
+    fn workspace_head(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        let wash = linear_gradient(
+            100.,
+            linear_color_stop(rgb(0x14161d), 0.),
+            linear_color_stop(p.background.blend(p.tab_library.opacity(0.22)), 1.),
+        );
+        let current = match &self.error {
+            Some(e) => div().text_size(px(13.)).text_color(p.error).child(e.clone()),
+            None => div()
+                .text_size(px(14.))
+                .text_color(rgb(0xcfd2dd))
+                .child(self.subtitle()),
+        };
+        div().flex_shrink_0().px(px(28.)).pt(px(22.)).bg(wash).child(
+            v_flex()
+                .gap(px(6.))
+                .child(heading(tr("Shaders"), 46.))
+                .child(current)
+                .child(self.mode_switch(p, cx)),
+        )
     }
 }
 

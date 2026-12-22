@@ -14,7 +14,7 @@ use crate::ui::tokens::space::GUTTER;
 
 impl Shell {
     pub(crate) fn saves_banner(&self, on_page: bool, _: Palette, cx: &mut Context<Self>) -> Option<Div> {
-        let shown = self.saves.banner.as_ref()?.shown();
+        let shown = self.saves.visible_banner()?.shown();
         let kind = shown.kind;
         let review = shown.snapshot.clone();
         let restorable = shown.restorable;
@@ -65,20 +65,34 @@ impl Shell {
                     .label(tr("Dismiss"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let root = this.store.root.clone();
-                        if kind == Kind::Stalled {
-                            swofty_core::saves::stall::dismiss(&root, &dismiss_source, &dismiss_sha).ok();
+                        let source = dismiss_source.clone();
+                        let sha = dismiss_sha.clone();
+                        if !this.saves.dismissing.insert(source.clone()) {
+                            return;
                         }
-                        if kind == Kind::Stuck {
-                            swofty_core::saves::stuck::dismiss(&root, &dismiss_source, &dismiss_sha).ok();
-                        }
-                        if let Ok(v) = Vault::open(&root, &dismiss_source) {
-                            v.dismiss_drop().ok();
-                            if kind == Kind::Lost {
-                                v.dismiss_loss().ok();
-                                Notice::clear(&root);
-                            }
-                        }
-                        super::SavesPage::refresh(this, cx);
+                        cx.spawn(async move |this, cx| {
+                            let target = source.clone();
+                            let result = cx
+                                .background_executor()
+                                .spawn(async move { dismiss(&root, kind, &source, &sha) })
+                                .await;
+                            this.update(cx, |shell, cx| {
+                                let saves = &mut shell.saves;
+                                if result.is_ok()
+                                    && saves.banner.as_ref().is_some_and(|b| b.source() == target)
+                                {
+                                    saves.banner = None;
+                                }
+                                saves.dismissing.remove(&target);
+                                if let Err(e) = result {
+                                    crate::app::app_log::action("dismiss the save warning").failed(&e);
+                                }
+                                super::SavesPage::refresh(shell, cx);
+                                cx.notify();
+                            })
+                            .ok();
+                        })
+                        .detach();
                         cx.notify();
                     })),
             );
@@ -89,5 +103,23 @@ impl Shell {
                 .flex_shrink_0()
                 .child(Callout::warning(shown.text).actions(actions)),
         )
+    }
+}
+
+pub(super) fn dismiss(
+    root: &std::path::Path,
+    kind: Kind,
+    source: &str,
+    sha: &str,
+) -> swofty_core::Result<()> {
+    match kind {
+        Kind::Stalled => swofty_core::saves::stall::dismiss(root, source, sha),
+        Kind::Stuck => swofty_core::saves::stuck::dismiss(root, source, sha),
+        Kind::Dropped => Vault::open(root, source)?.dismiss_drop(),
+        Kind::Lost => {
+            Vault::open(root, source)?.dismiss_loss()?;
+            Notice::clear(root);
+            Ok(())
+        }
     }
 }

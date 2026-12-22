@@ -5,7 +5,7 @@ description: Change F1 25's game database in the launcher and save your changes 
 
 # DB Editor
 
-The **DB Editor** page edits F1 25's game database, `gamedatabases.2025.bin`: drivers, teams, cars, line-ups, tracks, the calendar, weather, points, game modes and every other value the game reads from it. It's built into the launcher.
+The **DB Editor** page edits F1 25's game database, `gamedatabases.2025.bin`: drivers, teams, cars, line-ups, tracks, the calendar, weather, points, game modes and every other value the game reads from it. It's built into the launcher: open **Library**, select **Tools** in the section bar, then **DB Editor**.
 
 ## Save your changes as an addon
 

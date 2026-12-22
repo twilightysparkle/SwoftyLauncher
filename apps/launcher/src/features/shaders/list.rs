@@ -1,3 +1,4 @@
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -7,12 +8,10 @@ use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::content::shaders::{ConfigEntry, ConfigRef};
-use swofty_i18n::tr;
+use swofty_i18n::{tr, trf};
 
 use super::{ShadersView, list_width};
-use crate::ui::selectable_row;
 use crate::ui::theme::{Palette, ScrollArea};
-use crate::ui::{label, tag};
 
 #[derive(Default)]
 pub(super) struct ListState {
@@ -33,29 +32,24 @@ impl ShadersView {
         let yours: Vec<ConfigEntry> = self.entries.iter().filter(|e| e.editable).cloned().collect();
         let addons: Vec<ConfigEntry> = self.entries.iter().filter(|e| !e.editable).cloned().collect();
         let off_on = self.active.is_none() && self.forced.is_none();
-        let off = selectable_row("shaders-off", off_on, p).child(
-            h_flex()
-                .flex_1()
-                .gap(px(10.))
-                .items_center()
-                .child(self.state_dot(off_on, p))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(tr("Off")),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(p.text_placeholder)
-                                .child(tr("Play without shaders")),
-                        ),
-                ),
-        );
+        let off = row_frame("shaders-off", off_on, p)
+            .child(self.state_dot(off_on, p))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(tr("Off")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(p.text_muted)
+                            .child(tr("Play without shaders")),
+                    ),
+            );
         let off = if locked {
             off.opacity(0.5)
         } else {
@@ -63,25 +57,25 @@ impl ShadersView {
                 .hover(move |s| s.bg(p.hover))
                 .on_click(cx.listener(|this, _, _, cx| this.use_config(None, cx)))
         };
-        let mut body = v_flex().gap(px(2.)).p(px(6.)).child(off);
-        body = body.child(self.group_label(tr("YOUR CONFIGS"), yours.len(), p));
+        let mut body = v_flex().child(off);
+        body = body.child(self.group_label(tr("Your configs"), yours.len(), p));
         if yours.is_empty() {
             body = body.child(self.hint(tr("Nothing here yet. Start from the template, or import one."), p));
         }
-        for entry in &yours {
-            body = body.child(self.config_row(entry, locked, p, cx));
+        for (i, entry) in yours.iter().enumerate() {
+            body = body.child(self.config_row(entry, i, locked, p, cx));
         }
-        body = body.child(self.group_label(tr("FROM ADDONS"), addons.len(), p));
+        body = body.child(self.group_label(tr("From addons"), addons.len(), p));
         if addons.is_empty() {
             body = body.child(self.hint(tr("Addons that bundle shader configs show up here."), p));
         }
-        for entry in &addons {
-            body = body.child(self.config_row(entry, locked, p, cx));
+        for (i, entry) in addons.iter().enumerate() {
+            body = body.child(self.config_row(entry, yours.len() + i, locked, p, cx));
         }
         let shaders = cx.entity().downgrade();
         let import = Button::new("shaders-import")
             .outline()
-            .tap_sm()
+            .h(px(40.))
             .icon(IconName::FileUp)
             .label(tr("Import"))
             .dropdown_caret(true)
@@ -103,11 +97,23 @@ impl ShadersView {
             .w(px(list_width()))
             .flex_shrink_0()
             .h_full()
-            .rounded(px(6.))
-            .border_1()
-            .border_color(p.border)
+            .rounded(px(12.))
             .bg(p.surface)
             .overflow_hidden()
+            .child(self.list_toolbar(p, cx))
+            .child(
+                div()
+                    .h(px(38.))
+                    .flex_shrink_0()
+                    .px(px(14.))
+                    .flex()
+                    .items_center()
+                    .border_y_1()
+                    .border_color(p.border)
+                    .text_size(px(13.))
+                    .text_color(p.text_placeholder)
+                    .child(tr("Config")),
+            )
             .child(
                 div()
                     .flex_1()
@@ -117,13 +123,15 @@ impl ShadersView {
             .child(
                 h_flex()
                     .flex_shrink_0()
-                    .p(px(10.))
+                    .px(px(14.))
+                    .py(px(12.))
                     .gap(px(8.))
                     .border_t_1()
-                    .border_color(p.border_variant)
+                    .border_color(p.border)
                     .child(
                         Button::new("shaders-new")
-                            .tap_sm()
+                            .outline()
+                            .h(px(40.))
                             .icon(IconName::Plus)
                             .label(tr("New config"))
                             .disabled(self.busy)
@@ -136,24 +144,66 @@ impl ShadersView {
 
     fn group_label(&self, title: &'static str, count: usize, p: Palette) -> Div {
         h_flex()
-            .px(px(8.))
-            .pt(px(14.))
-            .pb(px(4.))
-            .gap(px(6.))
-            .child(label(title, p))
+            .h(px(46.))
+            .px(px(14.))
+            .gap(px(10.))
+            .items_center()
+            .bg(rgb(0x232834))
             .child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(p.text_placeholder)
+                    .flex_1()
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(p.text_muted)
                     .child(count.to_string()),
             )
     }
 
+    fn list_toolbar(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        let shaders = cx.entity().downgrade();
+        let current = self.key.clone();
+        let keys = Button::new("shaders-key")
+            .outline()
+            .h(px(40.))
+            .icon(IconName::Power)
+            .label(trf!("In-game key: {current}", current = current))
+            .dropdown_caret(true)
+            .dropdown_menu_with_anchor(Anchor::TopLeft, move |mut menu, _, _| {
+                for key in super::KEYS {
+                    let shaders = shaders.clone();
+                    menu = menu.item(PopupMenuItem::new(key).checked(key == current).on_click(
+                        move |_, _, cx| {
+                            shaders.update(cx, |v, cx| v.set_key(key, cx)).ok();
+                        },
+                    ));
+                }
+                menu
+            });
+        let browse = Button::new("shaders-browse")
+            .outline()
+            .h(px(40.))
+            .icon(IconName::PackageSearch)
+            .label(tr("Browse shaders"))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(super::Event::Browse)));
+        let _ = p;
+        h_flex()
+            .flex_shrink_0()
+            .p(px(14.))
+            .gap(px(8.))
+            .child(keys)
+            .child(browse)
+    }
+
     fn hint(&self, text: &'static str, p: Palette) -> Div {
         div()
-            .px(px(8.))
-            .py(px(6.))
-            .text_size(px(12.))
+            .px(px(14.))
+            .py(px(10.))
+            .text_size(px(13.))
             .text_color(p.text_placeholder)
             .child(text)
     }
@@ -177,6 +227,7 @@ impl ShadersView {
     fn config_row(
         &self,
         entry: &ConfigEntry,
+        nth: usize,
         locked: bool,
         p: Palette,
         cx: &mut Context<Self>,
@@ -185,6 +236,7 @@ impl ShadersView {
         let is_active = self.running_ref() == Some(&r) && (self.forced.is_some() || self.active.is_some());
         let selected = self.selected.as_ref() == Some(&r);
         let id = SharedString::from(format!("shaders-row-{r}"));
+        let r_key = r.to_string();
         let pick = r.clone();
         let dot_ref = r.clone();
         let dot = div()
@@ -196,9 +248,8 @@ impl ShadersView {
                     this.use_config(Some(dot_ref.clone()), cx)
                 }))
             });
-        selectable_row(id, selected, p)
+        row_frame(id, selected, p)
             .cursor_pointer()
-            .hover(move |s| if selected { s } else { s.bg(p.hover) })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.selected = Some(pick.clone());
                 cx.notify();
@@ -206,7 +257,11 @@ impl ShadersView {
             .child(dot)
             .child(self.config_name(entry, p))
             .child(self.config_menu(entry, locked, cx))
-            .into_any_element()
+            .enter_nth(
+                SharedString::from(format!("shaders-enter-{r_key}")),
+                nth,
+                Enter::Rise(6.),
+            )
     }
 
     fn config_name(&self, entry: &ConfigEntry, p: Palette) -> AnyElement {
@@ -223,18 +278,21 @@ impl ShadersView {
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(entry.name.clone()),
                 )
-                .child(div().flex().child(tag(
-                    if entry.editable {
-                        tr("Yours").to_owned()
-                    } else {
-                        entry.source.clone()
-                    },
-                    p,
-                )))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(12.5))
+                        .text_color(p.text_muted)
+                        .child(if entry.editable {
+                            tr("Yours").to_owned()
+                        } else {
+                            entry.source.clone()
+                        }),
+                )
                 .into_any_element(),
         }
     }
@@ -276,4 +334,18 @@ impl ShadersView {
                 }
             })
     }
+}
+
+fn row_frame(id: impl Into<ElementId>, selected: bool, p: Palette) -> Stateful<Div> {
+    h_flex()
+        .id(id)
+        .h(px(60.))
+        .px(px(14.))
+        .gap(px(14.))
+        .items_center()
+        .flex_shrink_0()
+        .map(|d| match selected {
+            true => d.bg(p.selected),
+            false => d.hover(move |s| s.bg(p.hover)),
+        })
 }

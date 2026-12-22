@@ -12,75 +12,72 @@ use super::parts::*;
 use crate::features::time_trial::Load;
 use crate::shell::Shell;
 use crate::ui::Overlay;
+use crate::ui::kit::{DisplayText, surface};
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
-use crate::ui::theme::{Palette, ScrollArea};
+use crate::ui::theme::Palette;
+use crate::ui::tokens::space::{GAP, GUTTER};
 
 const SUPPORTER_MIN: f32 = 220.;
-const GAP: f32 = 10.;
+const CARD_GAP: f32 = 10.;
 
 fn empty_note(text: String, p: Palette) -> AnyElement {
-    div()
+    surface(p)
         .w_full()
         .py(px(24.))
         .flex()
         .justify_center()
-        .rounded(px(10.))
-        .border_1()
-        .border_color(p.border_variant)
-        .bg(p.surface)
-        .text_size(px(13.))
+        .text_size(px(14.))
         .text_color(p.text_muted)
         .child(text)
         .into_any_element()
 }
 
-/// A quiet rule naming one tier's group on the wall and how many are in it.
-fn group_label(plus: bool, count: usize, p: Palette) -> Div {
-    h_flex()
-        .h(px(16.))
-        .gap(px(8.))
-        .child(
-            div()
-                .flex_shrink_0()
-                .text_size(px(11.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(hue(if plus { PLUS_NAME } else { PINK }))
-                .child(tier_name(if plus { "supporter_plus" } else { "supporter" }).to_uppercase()),
-        )
-        .child(
-            div()
-                .flex_shrink_0()
-                .text_size(px(11.))
-                .text_color(p.text_placeholder)
-                .child(count.to_string()),
-        )
-        .child(div().flex_1().h(px(1.)).bg(p.border_variant))
-}
-
 impl Shell {
-    /// The supporter wall: it takes the rest of the page's height and scrolls on its own.
     pub(super) fn store_supporters(&self, p: Palette) -> AnyElement {
-        let wall = match &self.store_page.supporters {
+        match &self.store_page.supporters {
             Load::Idle | Load::Loading => empty_note(tr("Loading supporters…").to_owned(), p),
             Load::Failed(e) => empty_note(e.clone(), p),
             Load::Ready(s) if s.is_empty() => {
                 empty_note(tr("No supporters yet. Be the first.").to_owned(), p)
             }
             Load::Ready(s) => {
-                let width = self.layout.content_width;
-                let cols = ((width + GAP) / (SUPPORTER_MIN + GAP)).floor().max(1.) as u16;
+                let wide = self.layout.content_width >= 1000.;
+                let width = self.layout.content_width - 2. * GUTTER;
+                let group_width = if wide { (width - GAP) / 2. } else { width } - 56.;
+                let cols = ((group_width + CARD_GAP) / (SUPPORTER_MIN + CARD_GAP))
+                    .floor()
+                    .max(1.) as u16;
                 let split = s.partition_point(Supporter::plus);
                 let groups = [(true, 0, &s[..split]), (false, split, &s[split..])];
-                v_flex()
-                    .pr(px(4.))
-                    .gap(px(16.))
+                div()
+                    .flex()
+                    .when(!wide, |d| d.flex_col())
+                    .items_start()
+                    .gap(px(GAP))
                     .children(groups.into_iter().filter(|(_, _, g)| !g.is_empty()).map(
                         |(plus, from, group)| {
-                            v_flex()
-                                .gap(px(8.))
-                                .child(group_label(plus, group.len(), p))
+                            let color = hue(if plus { PLUS_NAME } else { PINK });
+                            surface(p)
+                                .flex_1()
+                                .min_w_0()
+                                .w_full()
+                                .p(px(28.))
                                 .child(
-                                    div().w_full().grid().grid_cols(cols).gap(px(GAP)).children(
+                                    h_flex()
+                                        .items_baseline()
+                                        .gap(px(14.))
+                                        .mb(px(20.))
+                                        .text_color(color)
+                                        .child(div().display(60.).child(group.len().to_string()))
+                                        .child(div().display(34.).child(tier_name(if plus {
+                                            "supporter_plus"
+                                        } else {
+                                            "supporter"
+                                        }))),
+                                )
+                                .child(
+                                    div().w_full().grid().grid_cols(cols).gap(px(CARD_GAP)).children(
                                         group
                                             .iter()
                                             .enumerate()
@@ -89,15 +86,9 @@ impl Shell {
                                 )
                         },
                     ))
-                    .into_any_element()
+                    .enter_nth("store-supporters-wall", 3, Enter::RISE)
             }
-        };
-        div()
-            .flex_1()
-            .min_h_0()
-            .scroll_y("store-supporters")
-            .child(wall)
-            .into_any_element()
+        }
     }
 
     fn supporter_card(&self, i: usize, s: &Supporter, p: Palette) -> AnyElement {
@@ -115,54 +106,38 @@ impl Shell {
                 .child(Icon::new(IconName::User).size(px(18.)).text_color(p.text_muted)),
         };
         let plus = s.plus();
-        let face = face.when(plus, |d| d.border_2().border_color(rgb(PURPLE)));
         let bio = s.bio.clone().filter(|b| !b.trim().is_empty());
         h_flex()
             .id(SharedString::from(format!("supporter-{i}")))
             .min_w_0()
-            .gap(px(10.))
-            .px(px(10.))
-            .py(px(8.))
+            .gap(px(12.))
+            .px(px(14.))
+            .py(px(10.))
             .rounded(px(10.))
-            .border_1()
-            .map(|d| match plus {
-                true => d.border_color(hue(PURPLE).opacity(0.45)).bg(linear_gradient(
-                    135.,
-                    linear_color_stop(tinted(p, PURPLE, 0.16), 0.),
-                    linear_color_stop(p.surface, 1.),
-                )),
-                false => d.border_color(p.border_variant).bg(p.surface),
-            })
+            .bg(if plus { tinted(p, PURPLE, 0.22) } else { p.hover })
             .child(face)
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(2.))
                     .child(
-                        h_flex()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(if plus { PLUS_NAME } else { PINK }))
-                                    .child(named.map_or_else(|| tr("Anonymous").to_owned(), str::to_owned)),
-                            )
-                            .child(badge(SharedString::from(format!("supporter-glint-{i}")), plus)),
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(named.map_or_else(|| tr("Anonymous").to_owned(), str::to_owned)),
                     )
                     .children(bio.map(|b| {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(px(13.))
                             .text_color(p.text_muted)
                             .child(b)
                     })),
             )
-            .into_any_element()
+            .enter_nth(format!("supporter-enter-{i}"), i, Enter::Fade)
     }
 
     /// The signed-in supporter's own line on the wall and how they are shown there, in a modal.

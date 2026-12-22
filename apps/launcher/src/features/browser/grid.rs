@@ -2,18 +2,19 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_core::catalog::search::Query;
 use swofty_i18n::{tr, trf, trn};
 
-use super::tiles::landing_rows;
+use super::tiles::{landing_rows, section_head};
 use super::*;
 use crate::services::library::Type;
 use crate::shell::Shell;
-use crate::ui::scale::{Hit, px};
+use crate::ui::kit::Btn;
+use crate::ui::motion::{Enter, Motion};
+use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 use crate::ui::tile;
 use crate::ui::tokens::space::GUTTER;
@@ -24,7 +25,7 @@ fn discover_body(bar: Div, body: impl IntoElement) -> AnyElement {
         .flex_1()
         .min_h_0()
         .pl(px(GUTTER))
-        .pt(px(10.))
+        .pt(px(4.))
         .pb(px(20.))
         .child(bar.pr(px(GUTTER)))
         .child(body)
@@ -140,6 +141,14 @@ impl Shell {
             .as_ref()
             .is_none_or(|cache| cache.key != key);
         if stale {
+            let replay = self.browser.grid_cache.as_ref().is_none_or(|cache| {
+                let (old, new) = (&cache.key, &key);
+                (&old.0, old.1, old.2, &old.3, old.4) != (&new.0, new.1, new.2, &new.3, new.4)
+            });
+            if replay {
+                self.browser.grid_epoch += 1;
+                self.browser.grid_changed = Some(std::time::Instant::now());
+            }
             self.rebuild_grid_cache(key, &query, sort);
         }
         let cache = self.browser.grid_cache.as_ref().unwrap();
@@ -200,11 +209,8 @@ impl Shell {
                     "Nobody has published an addon for {game} yet. Addons for {game} that creators publish show here, and you can still install one from a file in the Library.",
                     game = game
                 ),
-                Button::new("browser-empty-retry")
-                    .outline()
-                    .tap_sm()
+                Btn::new("browser-empty-retry", tr("Check again"), p)
                     .icon(IconName::RefreshCw)
-                    .label(tr("Check again"))
                     .disabled(self.browser.feed.fetching)
                     .on_click(cx.listener(|this, _, _, cx| Browser::fetch_catalog(this, cx))),
             )
@@ -216,11 +222,8 @@ impl Shell {
                 } else {
                     tr("The registry couldn't be reached. Retry to check again.").to_owned()
                 },
-                Button::new("browser-empty-retry")
-                    .outline()
-                    .tap_sm()
+                Btn::new("browser-empty-retry", tr("Retry"), p)
                     .icon(IconName::RefreshCw)
-                    .label(tr("Retry"))
                     .disabled(self.browser.feed.fetching)
                     .on_click(cx.listener(|this, _, _, cx| Browser::fetch_catalog(this, cx))),
             )
@@ -231,11 +234,8 @@ impl Shell {
                     "Nothing matches this search and these filters. Check the spelling, or try author: or category:.",
                 )
                 .to_owned(),
-                Button::new("browser-empty-clear")
-                    .outline()
-                    .tap_sm()
+                Btn::new("browser-empty-clear", tr("Clear search and filters"), p)
                     .icon(IconName::X)
-                    .label(tr("Clear search and filters"))
                     .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
             )
         };
@@ -296,11 +296,8 @@ impl Shell {
             )
             .child(
                 h_flex().pt(px(8.)).gap(px(8.)).child(
-                    Button::new("browser-shelf-empty-all")
-                        .outline()
-                        .tap_sm()
+                    Btn::new("browser-shelf-empty-all", tr("All addons"), p)
                         .icon(IconName::LayoutGrid)
-                        .label(tr("All addons"))
                         .on_click(cx.listener(|this, _, _, cx| this.shelve(None, cx))),
                 ),
             )
@@ -362,8 +359,19 @@ impl Shell {
         let content = list(
             self.browser.grid_scroll.clone(),
             cx.processor(move |this, row: usize, _, cx| {
+                let epoch = this.browser.grid_epoch;
+                let fresh = this.browser.grid_fresh();
+                let staggered = move |el: AnyElement| -> AnyElement {
+                    if fresh {
+                        div()
+                            .child(el)
+                            .enter_nth(format!("browser-grid-row-{epoch}-{row}"), row, Enter::RISE)
+                    } else {
+                        el
+                    }
+                };
                 if row < header_rows {
-                    return if landing {
+                    return staggered(if landing {
                         if row + 1 == header_rows {
                             this.all_heading(count.clone(), width, p)
                                 .pb(px(GAP))
@@ -375,21 +383,23 @@ impl Shell {
                         v_flex()
                             .children(this.creators_found(&query, p, cx))
                             .into_any_element()
-                    };
+                    });
                 }
                 let start = (row - header_rows) * columns;
                 let end = (start + columns).min(indices.len());
-                h_flex()
-                    .pb(px(GAP))
-                    .items_stretch()
-                    .gap(px(GAP))
-                    .children(indices[start..end].iter().filter_map(|&index| {
-                        this.browser
-                            .addons
-                            .get(index)
-                            .map(|a| this.browser_card(a, &query, card_w, p, cx))
-                    }))
-                    .into_any_element()
+                staggered(
+                    h_flex()
+                        .pb(px(GAP))
+                        .items_stretch()
+                        .gap(px(GAP))
+                        .children(indices[start..end].iter().filter_map(|&index| {
+                            this.browser
+                                .addons
+                                .get(index)
+                                .map(|a| this.browser_card(a, &query, card_w, p, cx))
+                        }))
+                        .into_any_element(),
+                )
             }),
         )
         .size_full();
@@ -400,26 +410,9 @@ impl Shell {
     }
 
     fn all_heading(&self, count: String, width: f32, p: Palette) -> Div {
-        h_flex()
+        section_head(tr("All addons"), Some(count), p)
             .w(px(width - 1.))
-            .pt(px(10.))
-            .gap(px(12.))
-            .flex_shrink_0()
-            .items_center()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("All addons")),
-            )
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(p.text_placeholder)
-                    .child(count),
-            )
+            .pb(px(GAP))
     }
 
     pub(super) fn scroll_area(&self, body: Stateful<Div>, cx: &Context<Self>) -> Div {

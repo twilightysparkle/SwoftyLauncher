@@ -44,9 +44,10 @@ pub const BUILD_DIR: &str = "build";
 pub const SAVED_FILE: &str = "built.json";
 /// The generated set's name, without its extension.
 pub const GENERATED: &str = "zzzz_swofty_P";
-/// The set that holds the race-sim track tables. Its chunk version 99 gives it the mount order 10001 in `Saved/Paks`,
-/// above any pak a player has in `Content/Paks` (103 and up for an ordinary `_P` pak), so a player's copy of the
-/// tables never hides the slots' entries the build adds.
+/// The set that holds the race-sim track tables when no player's pak outranks it. Its chunk version 99 gives it the
+/// mount order 10001 in `Saved/Paks`, above an ordinary `_P` pak in `Content/Paks` (103 and up). A track mod's own copy
+/// of the tables can sit higher (a TrackHub pak is chunk 9999 or 99999), so the build raises the chunk version above the
+/// highest ([`hook::race_data_chunk`]) and builds on top of that copy.
 pub const RACE_DATA_SET: &str = "zzzz_swofty_racedata_99_P";
 /// What every generated pak's paths hang off: the game's root, three folders above the pak folder.
 pub const MOUNT: &str = "../../../";
@@ -156,17 +157,22 @@ pub struct Game {
     pub rivals: Vec<hook::Rival>,
     /// The player's paks that couldn't be read to look for them.
     pub unread: Vec<String>,
+    /// The player's containers with the game's race-sim track tables ([`hook::track_rivals`]), the one that wins first.
+    pub track_rivals: Vec<hook::TrackRival>,
 }
 
 impl Game {
     pub fn of(game_dir: &Path) -> Self {
-        let (rivals, unread) = hook::rivals(game_dir);
+        let (rivals, mut unread) = hook::rivals(game_dir);
+        let (track_rivals, unread_tracks) = hook::track_rivals(game_dir);
+        unread.extend(unread_tracks);
         Self {
             stamp: Paks::new(game_dir).stamp(),
             build: stock::game_build(game_dir),
             culture: stock::game_culture(game_dir),
             rivals,
             unread,
+            track_rivals,
         }
     }
 }
@@ -433,6 +439,7 @@ pub fn build(
     game: &Game,
     std_lib: &Std,
 ) -> Result<Built> {
+    crate::now_doing("reading the addons");
     let (mut on, left) = source.on();
     let mut off_lines = Vec::new();
     if let Some(why) = std_lib.own_ids_off.as_deref() {
@@ -460,7 +467,11 @@ pub fn build(
         }
     }
     let look_lines = look_lines(&on, look.as_deref(), source.career_why());
-    let layered = stock::Layered::new(stock, &paks::containers(&on)).without(&paks::dropped(&on));
+    let race_base = hook::track_base(&game.track_rivals);
+    let mut layered = stock::Layered::new(stock, &paks::containers(&on)).without(&paks::dropped(&on));
+    if let Some((rival, Ok(()))) = &race_base {
+        layered = layered.over_race_tables(&rival.path);
+    }
     let stock: &dyn Stock = &layered;
     let picks = source.picks();
     let strings = source.strings();
@@ -500,7 +511,11 @@ pub fn build(
         ),
         None => extra,
     };
-    let extra = format!("{extra}\n{}", hook::fingerprint(&game.rivals));
+    let extra = format!(
+        "{extra}\n{}\n{}",
+        hook::fingerprint(&game.rivals),
+        hook::track_fingerprint(&game.track_rivals)
+    );
     let hash = cache::inputs(&stamp, core.map(|c| c.0.as_path()), &extra, &on);
     if let Some(mut saved) = saved(dir).filter(|s| s.hash == hash) {
         saved.lines.retain(|l| !l.starts_with(LOOK_LINE));
@@ -609,6 +624,7 @@ pub fn build(
     let shared = std::mem::take(&mut out.db);
     let mut changes = shared.clone();
     changes.extend(db_changes);
+    crate::now_doing("editing the game database");
     let merged = database::merge(stock, changes, &work);
     built.problems.extend(
         out.dropped
@@ -647,8 +663,9 @@ pub fn build(
     let (race_data, rest) = split_race_data(std::mem::take(&mut packages));
     packages = rest;
     if !race_data.is_empty() {
+        let name = race_data_set(&game.track_rivals, race_base.as_ref(), &mut built);
         sets.push(container::Set {
-            name: RACE_DATA_SET.to_owned(),
+            name,
             packages: race_data,
             files: Vec::new(),
         });
@@ -730,6 +747,7 @@ pub fn build(
         writer.add(rel, bytes);
     }
     clear(dir)?;
+    crate::now_doing("building the career databases");
     let made = careers::build(
         dir,
         stock,
@@ -745,6 +763,7 @@ pub fn build(
         .problems
         .extend(made.dropped.iter().map(|d| Problem::of(&on, d, true)));
     built.careers = made.dbs;
+    crate::now_doing("writing the pak sets");
     let mut written = Vec::new();
     if !packages.is_empty() {
         match container::write(dir, &packages, &writer) {
@@ -836,10 +855,7 @@ fn loader_pak(
     lines: &mut Vec<String>,
     warnings: &mut Vec<String>,
 ) -> Result<Placed> {
-    let folder = match super::Place::current() {
-        super::Place::Mods => mount::Folder::Content,
-        super::Place::SavedPaks => mount::Folder::Saved,
-    };
+    let folder = place_folder();
     let at = |name: &str| match folder {
         mount::Folder::Content => format!("{}/{name}", stock::MODS_DIR),
         mount::Folder::Saved => name.to_owned(),
@@ -901,6 +917,47 @@ pub fn saved(dir: &Path) -> Option<Built> {
     whole.then_some(built)
 }
 
+fn place_folder() -> mount::Folder {
+    match super::Place::current() {
+        super::Place::Mods => mount::Folder::Content,
+        super::Place::SavedPaks => mount::Folder::Saved,
+    }
+}
+
+/// The name of the race-sim tables' set, with the log line or warning about the player's containers (`rivals`) that
+/// hold the game's tables too: the set's chunk version goes above the highest of them, and the tables were built on
+/// top of `base`, the winning one, when its copy reads.
+fn race_data_set(
+    rivals: &[hook::TrackRival],
+    base: Option<&(&hook::TrackRival, std::result::Result<(), String>)>,
+    built: &mut Built,
+) -> String {
+    let folder = place_folder();
+    let Some(top) = rivals.first() else {
+        return RACE_DATA_SET.to_owned();
+    };
+    let chunk = hook::race_data_chunk(folder, rivals);
+    let name = hook::race_data_name(chunk.unwrap_or(hook::RACE_DATA_CHUNK));
+    match base {
+        Some((rival, Ok(()))) => built.lines.push(format!(
+            "race data: built on top of {}, which holds the game's track tables; {name} outranks it",
+            rival.named()
+        )),
+        Some((rival, Err(why))) => built.warnings.push(format!(
+            "{} holds the game's track tables but they can't be read ({why}); the launcher's tracks are added to the game's own, so that pak's tracks won't load",
+            rival.named()
+        )),
+        None => {}
+    }
+    if chunk.is_none() {
+        built.warnings.push(format!(
+            "{} replaces the game's track tables above the launcher's, so new tracks won't load; take it out of the Paks folder or drop it on the Library to import it as a track",
+            top.named()
+        ));
+    }
+    name
+}
+
 /// `packages` split into the race-sim track tables and the rest.
 fn split_race_data(packages: Vec<Package>) -> (Vec<Package>, Vec<Package>) {
     packages.into_iter().partition(|p| {
@@ -913,11 +970,6 @@ fn clear(dir: &Path) -> Result<()> {
     for name in paks::EXTENSIONS
         .iter()
         .map(|ext| format!("{GENERATED}.{ext}"))
-        .chain(
-            paks::EXTENSIONS
-                .iter()
-                .map(|ext| format!("{RACE_DATA_SET}.{ext}")),
-        )
         .chain([format!("{}.pak", hook::LOADER)])
     {
         let path = dir.join(name);
@@ -927,7 +979,8 @@ fn clear(dir: &Path) -> Result<()> {
     }
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let ours = name.starts_with(super::car_data::SET_PREFIX)
+        let ours = (name.starts_with(super::car_data::SET_PREFIX)
+            || name.starts_with(hook::RACE_DATA_PREFIX))
             && paks::EXTENSIONS
                 .iter()
                 .any(|ext| name.ends_with(&format!("_P.{ext}")));

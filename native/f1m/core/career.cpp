@@ -1,7 +1,6 @@
 #include "career.hpp"
 
 #include <cstring>
-#include <memory>
 #include <vector>
 
 namespace f1m {
@@ -15,6 +14,38 @@ struct ByteArray {
 };
 
 const char SQLITE_MAGIC[16] = {'S', 'Q', 'L', 'i', 't', 'e', ' ', 'f', 'o', 'r', 'm', 'a', 't', ' ', '3', '\0'};
+
+// Frees what is left of a TUniquePtr<TArray<uint8>> as its destructor would: the data, when the array still has it, then
+// the array.
+void free_image(Platform &p, const CareerSites &s, ByteArray *image)
+{
+    ByteArray arr{};
+    uintptr_t ret = 0;
+    if (!image || !p.read(reinterpret_cast<uintptr_t>(image), &arr, sizeof arr))
+        return;
+    if (arr.data)
+        p.call(s.free, reinterpret_cast<uintptr_t>(arr.data), 0, 0, &ret);
+    p.call(s.free, reinterpret_cast<uintptr_t>(image), 0, 0, &ret);
+}
+
+// The image as the game's own import has it, in FMemory: LoadImage moves the data into the database manager's file store,
+// which frees it with FMemory::Free when the manager goes away.
+bool game_image(Platform &p, const CareerSites &s, const void *bytes, size_t size, ByteArray **out)
+{
+    uintptr_t data = 0, image = 0, ret = 0;
+    if (!p.call(s.malloc, size, 0, 0, &data) || !data)
+        return false;
+    ByteArray arr{reinterpret_cast<uint8_t *>(data), static_cast<int32_t>(size), static_cast<int32_t>(size)};
+    if (p.write(data, bytes, size) && p.call(s.malloc, sizeof arr, 0, 0, &image) && image) {
+        if (p.write(image, &arr, sizeof arr)) {
+            *out = reinterpret_cast<ByteArray *>(image);
+            return true;
+        }
+        p.call(s.free, image, 0, 0, &ret);
+    }
+    p.call(s.free, data, 0, 0, &ret);
+    return false;
+}
 
 Status locked_out() { return Status::busy("the save handler is busy (a save, load or import holds its lock)"); }
 
@@ -55,7 +86,7 @@ Status export_career(Platform &p, const CareerSites &s, uintptr_t handler, std::
     return st;
 }
 
-Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size, std::string *note)
+Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size)
 {
     if (!bytes || size < sizeof SQLITE_MAGIC || std::memcmp(bytes, SQLITE_MAGIC, sizeof SQLITE_MAGIC))
         return Status::refused("the bytes are not an SQLite database image");
@@ -67,10 +98,11 @@ Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const
     if (!p.try_lock(handler + career::HANDLER_LOCK))
         return locked_out();
 
-    auto data = std::make_unique<uint8_t[]>(size);
-    std::memcpy(data.get(), bytes, size);
-    ByteArray arr{data.get(), static_cast<int32_t>(size), static_cast<int32_t>(size)};
-    ByteArray *image = &arr;
+    ByteArray *image = nullptr;
+    if (!game_image(p, s, bytes, size, &image)) {
+        p.unlock(handler + career::HANDLER_LOCK);
+        return Status::failed("the game's FMemory::Malloc did not give the image memory");
+    }
     uintptr_t ret = 0;
     Status st = Status::good();
     if (!p.call(s.release_cache, dbm, 0, 0, &ret)) {
@@ -84,11 +116,8 @@ Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const
     }
     if (!p.call(s.rebuild_cache, dbm, 0, 0, &ret) && st.ok())
         st = Status::failed("the game's RebuildCache faulted");
+    free_image(p, s, image);
     p.unlock(handler + career::HANDLER_LOCK);
-    if (image != &arr) {
-        (void)data.release();
-        *note = "the game's LoadImage kept the image it was given; it is left to the game";
-    }
     return st;
 }
 

@@ -11,7 +11,7 @@ mod config;
 mod migrate;
 mod profiles;
 mod scan;
-mod swap;
+pub(crate) mod swap;
 
 pub use config::set_warning_sink;
 pub use profiles::ProfileDeletion;

@@ -12,6 +12,7 @@ use super::page::{players_text, time_text};
 use super::*;
 use crate::shell::{Page, Shell};
 use crate::ui::format;
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
@@ -85,13 +86,18 @@ impl Shell {
             .gap(px(16.))
             .child(picture)
             .child(about)
-            .child(self.level_facts(&entry, p));
+            .child(self.level_facts(&entry, p))
+            .enter(SharedString::from(format!("level-main-{id}")), Enter::RISE);
         let side = v_flex()
             .w(px(SIDE_W))
             .flex_shrink_0()
             .gap(px(16.))
             .child(self.level_actions(&entry, &chips, p, cx))
-            .children(self.level_addons_panel(&chips, p, cx));
+            .children(self.level_addons_panel(&chips, p, cx))
+            .enter(
+                SharedString::from(format!("level-side-{id}")),
+                Enter::FromRight(14.),
+            );
         let body = v_flex()
             .id("level-detail")
             .px(px(GUTTER))

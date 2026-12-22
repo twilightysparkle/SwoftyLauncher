@@ -11,7 +11,7 @@ Anything that already has a `swofty.json` is an addon; install it on the [Addons
 
 ## Import a mod or track
 
-1. Open **Simplified Importer** in the sidebar.
+1. Open **Library**, select **Tools** in the section bar, then **Importer**.
 2. Drop the mod anywhere on the launcher window, or select **Choose a mod…**. You can import:
    - a zip, 7z or RAR archive, or a folder, with files laid out like the game folder;
    - a `.serps` package made with Simplified Studio;

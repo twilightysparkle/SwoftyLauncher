@@ -14,7 +14,7 @@ Follow [Installation](/guide/installation) to install the launcher with the inst
 1. Make sure you have F1 25 installed with Steam.
 2. Open **Swofty Launcher** from the Start menu, or `bin\swofty-launcher.exe` in the install folder.
 
-Watch the status line next to **Play**: you'll see **Detecting F1 25…** while the launcher looks for the game, then **Ready** when it finds it.
+Watch the line under the game's name in the top bar: it reads **Looking…** while the launcher looks for the game, then **Steam**, **EA app** or **Folder** when it finds it. **Not found** means it didn't.
 
 ### If the game is not found
 
@@ -112,7 +112,7 @@ The next launch checks the game again and continues once it matches Steam's copy
 
 ## If an addon needs a newer F1 25
 
-Addons are made for the latest F1 25 update. When an addon's changes don't apply to an older F1 25, F1 25 is not started and the play bar names the addon, your F1 25 version and the version it needs. Update F1 25 in Steam or the EA app, then press **Play** again. The original error is in the launch log, under **View log**.
+Addons are made for the latest F1 25 update. When an addon's changes don't apply to an older F1 25, F1 25 is not started and a strip across the top of the page names the addon, your F1 25 version and the version it needs. Update F1 25 in Steam or the EA app, then press **Play** again. The original error is in the launch log, under **View log**.
 
 ## If a program is set to run as administrator
 

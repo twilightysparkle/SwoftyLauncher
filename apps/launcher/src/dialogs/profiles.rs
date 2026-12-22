@@ -230,7 +230,6 @@ mod tests {
     fn item(name: &str) -> ProfileItem {
         ProfileItem {
             name: name.to_owned(),
-            addons: Vec::new(),
         }
     }
 

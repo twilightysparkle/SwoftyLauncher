@@ -2,18 +2,17 @@ use super::filters::counted;
 use super::model::Tab;
 use super::needs::NeedKind;
 use super::panel_fit::{panel_pick, readable_req};
-use super::row::fallback_icon;
 use super::{AddonsPage, SPLIT_AT};
 use crate::features::browser::View;
 use crate::services::library::{AddonItem, Source, Type};
 use crate::shell::Shell;
+use crate::ui::Segmented;
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
-use crate::ui::{Segmented, addon_icon, logo};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::manifest::{AddonManifest, Category};
@@ -39,97 +38,6 @@ fn chip(icon: Option<IconName>, text: impl Into<SharedString>, tint: Option<Hsla
 }
 
 impl Shell {
-    /// The top of the side panel: icon, name, version and author, the switch and the menu.
-    pub(super) fn detail_hero(&self, m: &AddonItem, p: Palette, cx: &mut Context<Self>) -> Div {
-        let man = &m.manifest;
-        let icon = match &m.icon {
-            _ if man.is_builtin() => logo(48.),
-            Some(icon) => addon_icon(icon, 48., p),
-            None => fallback_icon(m, 48., p),
-        };
-        let owner = self
-            .browser
-            .find(&man.id)
-            .and_then(|a| a.owner())
-            .map(|o| (o.id.clone(), o.name.clone()));
-        let author: Option<AnyElement> = match owner {
-            Some((owner, name)) => {
-                let from = man.id.clone();
-                Some(
-                    div()
-                        .id("detail-author")
-                        .min_w_0()
-                        .truncate()
-                        .cursor_pointer()
-                        .text_color(p.accent)
-                        .hover(move |s| s.text_color(p.accent_hover).underline())
-                        .child(name)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.browse_from_addons(&from, View::Author(owner.clone()), cx)
-                        }))
-                        .into_any_element(),
-                )
-            }
-            None => match man.author.trim() {
-                "" | "Unknown" => None,
-                a => Some(div().min_w_0().truncate().child(a.to_owned()).into_any_element()),
-            },
-        };
-        h_flex()
-            .gap(px(12.))
-            .items_center()
-            .child(div().flex_shrink_0().child(icon))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .line_clamp(2)
-                            .text_size(px(16.))
-                            .line_height(px(21.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(man.name.clone()),
-                    )
-                    .child(
-                        h_flex()
-                            .gap(px(4.))
-                            .min_w_0()
-                            .text_size(px(13.))
-                            .text_color(p.text_muted)
-                            .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .text_color(p.text_placeholder)
-                                    .child(man.version.to_string()),
-                            )
-                            .when_some(author, |d, a| {
-                                d.child(div().flex_shrink_0().text_color(p.text_placeholder).child("·"))
-                                    .child(div().flex_shrink_0().child(tr("by")))
-                                    .child(a)
-                            }),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .flex_shrink_0()
-                    .gap(px(4.))
-                    .items_center()
-                    .child(self.panel_switch(m, p, cx))
-                    .child(self.panel_menu(m, p, cx))
-                    .child(
-                        Button::new("close-addon-panel")
-                            .ghost()
-                            .tap_xs()
-                            .icon(IconName::X)
-                            .tooltip(tr("Close addon details"))
-                            .on_click(cx.listener(|this, _, _, cx| this.close_addon_panel(cx))),
-                    ),
-            )
-    }
-
     /// On a wide page the side panel always shows an addon: the one open, else the one last picked,
     /// else SwoftyMod, else the first the search and filters show.
     pub(super) fn keep_panel_addon(&mut self, query: &str) {
@@ -154,7 +62,7 @@ impl Shell {
     }
 
     /// The addon's On/Off switch, a lock for one that is always on, or Open in Shaders for a shader pack.
-    fn panel_switch(&self, m: &AddonItem, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn panel_switch(&self, m: &AddonItem, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let man = &m.manifest;
         let id = man.id.clone();
         if man.is_shader_only() {
@@ -285,26 +193,28 @@ impl Shell {
     }
 
     /// Small facts under the hero: type, category, source, load order, game version and requirements.
-    pub(super) fn detail_chips(&self, m: &AddonItem, p: Palette) -> Div {
+    pub(super) fn detail_chips(&self, m: &AddonItem, full: bool, requires: bool, p: Palette) -> Div {
         let man = &m.manifest;
         let mut chips: Vec<Div> = Vec::new();
-        if !man.kind.is_empty() {
+        if full && !man.kind.is_empty() {
             chips.push(chip(None, Type::list(m), None, p));
         }
-        if m.category().is_some() || m.source != Source::Builtin {
+        if full && (m.category().is_some() || m.source != Source::Builtin) {
             let category = m.category().map_or(tr("Uncategorised"), Category::label);
             chips.push(chip(None, category, None, p));
         }
-        if m.source != Source::Installed {
+        if full && m.source != Source::Installed {
             chips.push(chip(None, m.source.label(), None, p));
         }
         let (positions, loaded) = self.positions();
-        if let Some(i) = positions.get(man.id.as_str()) {
+        if let (true, Some(i)) = (full, positions.get(man.id.as_str())) {
             chips.push(chip(None, trf!("Load {i}/{n}", i = i, n = loaded), None, p));
         }
-        chips.push(self.compat_chip(man, p));
+        if full {
+            chips.push(self.compat_chip(man, p));
+        }
         let needs = self.needs(m);
-        for r in &man.requires {
+        for r in man.requires.iter().filter(|_| requires) {
             let named = format!(
                 "{} {}",
                 self.addon_name(&r.id),
@@ -326,6 +236,56 @@ impl Shell {
             chips.push(chip(tint.map(|_| IconName::TriangleAlert), text, tint, p));
         }
         h_flex().flex_wrap().gap(px(6.)).children(chips)
+    }
+
+    /// The one line under the version in the workspace head: whether the addon works with the installed game.
+    pub(super) fn compat_line(&self, man: &AddonManifest, p: Palette) -> Div {
+        let made_for = man
+            .compat
+            .game_builds
+            .iter()
+            .map(|b| {
+                b.to_string()
+                    .trim_start_matches(['>', '<', '=', '^', '~'])
+                    .to_owned()
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let build = match self.games.side() {
+            Some(side) => side.copy().and_then(|c| c.build_id),
+            None => self.game.install.as_ref().and_then(|i| i.build_id),
+        };
+        let (icon, tint, text) = match build {
+            _ if man.compat.game_builds.is_empty() => {
+                (None, None, tr("Works with any game version").to_owned())
+            }
+            Some(b) if man.compat.accepts_build(b) => (
+                Some(IconName::CircleCheck),
+                Some(p.success),
+                tr("Works with your game version").to_owned(),
+            ),
+            Some(b) => (
+                Some(IconName::TriangleAlert),
+                Some(p.warning),
+                trf!(
+                    "Made for game build {made_for} (yours: {b})",
+                    made_for = made_for,
+                    b = b
+                ),
+            ),
+            None => (
+                None,
+                None,
+                trf!("Made for game build {made_for}", made_for = made_for),
+            ),
+        };
+        h_flex()
+            .gap(px(6.))
+            .items_center()
+            .text_size(px(13.))
+            .text_color(tint.unwrap_or(p.text_muted))
+            .children(icon.map(|i| Icon::new(i).size(px(14.))))
+            .child(text)
     }
 
     fn compat_chip(&self, man: &AddonManifest, p: Palette) -> Div {
@@ -371,26 +331,21 @@ impl Shell {
         }
     }
 
-    /// Settings · Changelog · Conflicts, for an addon with settings.
+    /// The panel's views as a segmented control, for the panel open inline in the list.
     pub(super) fn panel_views(&self, m: &AddonItem, p: Palette, cx: &mut Context<Self>) -> Segmented {
-        let (conflicts, settings) = match self.games.side() {
-            Some(_) => (
-                self.side_conflicts(&m.manifest.id),
-                self.side_settings_count(&m.manifest.id),
-            ),
-            None => (self.pairs_of(&m.manifest.id).count(), m.manifest.options.len()),
-        };
+        let (conflicts, settings) = self.view_counts(m);
         let shell = cx.entity().downgrade();
         Tab::ALL
             .into_iter()
+            .filter(|t| *t != Tab::Settings || settings > 0)
             .fold(Segmented::new("detail-views", p), |seg, t| {
                 let text = match t {
                     Tab::Settings => counted(t.label(), settings),
                     Tab::Conflicts => counted(t.label(), conflicts),
-                    Tab::Changelog => t.label().to_owned(),
+                    Tab::About | Tab::Changelog => t.label().to_owned(),
                 };
                 let shell = shell.clone();
-                seg.item(text, self.addons.tab == t, move |_, cx| {
+                seg.item(text, self.effective_tab(settings > 0) == t, move |_, cx| {
                     shell
                         .update(cx, |s, cx| {
                             s.addons.tab = t;
@@ -399,5 +354,22 @@ impl Shell {
                         .ok();
                 })
             })
+    }
+
+    pub(super) fn view_counts(&self, m: &AddonItem) -> (usize, usize) {
+        match self.games.side() {
+            Some(_) => (
+                self.side_conflicts(&m.manifest.id),
+                self.side_settings_count(&m.manifest.id),
+            ),
+            None => (self.pairs_of(&m.manifest.id).count(), m.manifest.options.len()),
+        }
+    }
+
+    pub(super) fn effective_tab(&self, settings: bool) -> Tab {
+        match self.addons.tab {
+            Tab::Settings if !settings => Tab::About,
+            t => t,
+        }
     }
 }

@@ -1,10 +1,11 @@
 use crate::shell::notices::Notify;
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
 use crate::ui::theme::palette;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use swofty_core::game::GameId;
 
 use super::{Page, PlayState, Shell};
@@ -68,11 +69,7 @@ impl Render for Shell {
             crate::ui::scale::current(),
         );
         self.layout.window_width = layout_width;
-        let side = self.profiles_sidebar(p, cx);
-        let gutter = side.as_ref().map(|_| self.profiles_gutter(cx));
-        if side.is_some() {
-            self.layout.content_width = (self.layout.content_width - self.profiles_width()).max(320.);
-        }
+        self.layout.content_width = (self.layout.content_width - self.dock_width()).max(320.);
         self.sync_sliders(window, cx);
         self.sync_blocks(window, cx);
         self.db_pending_tab(window, cx);
@@ -102,6 +99,7 @@ impl Render for Shell {
                 .child(div().flex_shrink_0().child(self.tools_page(p, cx)))
                 .into_any_element(),
             Page::Addons => self.addons_page(p, cx),
+            Page::LibraryTools => self.library_tools_page(p, window, cx),
             Page::Browser => self.browser_page(p, cx),
             Page::Modpacks => self.modpacks_page(p, cx),
             Page::Levels => self.levels_page(p, cx),
@@ -124,20 +122,20 @@ impl Render for Shell {
         if self.overlays.dropping && !cx.has_active_drag() {
             self.overlays.dropping = false;
         }
-        let has_sub = self.sub_nav(layout_width).is_some();
+        let section = self.section_bar(p, cx);
+        let sub_height = section.as_ref().map(|s| s.1);
+        let section = section.map(|s| s.0);
+        let strip = self.status_strip(p, cx);
+        let dock = self.dock_panel(p, window, cx);
+        let tint = self.current_tab().map_or(p.accent, |t| t.tint(&p));
         let page = self.page_name();
-        let content = if self.navigation.transition == 0 || cx.reduce_motion() {
+        let content = if self.navigation.transition == 0 {
             content
         } else {
             div()
                 .size_full()
                 .child(content)
-                .with_animation(
-                    ("page-enter", self.navigation.transition),
-                    Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
-                    |el, t| el.opacity(0.72 + 0.28 * t),
-                )
-                .into_any_element()
+                .enter(("page-enter", self.navigation.transition), Enter::RISE)
         };
         let tree = v_flex()
             .id("shell")
@@ -164,44 +162,53 @@ impl Render for Shell {
             }))
             .bg(p.background)
             .text_color(p.text)
+            .font_family(crate::ui::tokens::font::BODY)
             .text_size(px(14.))
             .child(self.top_bar(p, layout_width, window, cx))
             .child(
-                self.game_fade(
-                    "game-fade-page",
-                    8.,
-                    h_flex().flex_1().min_h_0().items_start().bg(p.background).child(
-                        h_flex()
-                            .relative()
-                            .flex_1()
-                            .h_full()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .bg(p.background)
-                            .children(gutter)
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .h_full()
-                                    .min_w_0()
-                                    .pt(crate::ui::scale::fixed(if has_sub {
-                                        super::topbar::SUB_HEIGHT - 20.
-                                    } else {
-                                        0.
-                                    }))
-                                    .child(content),
-                            )
-                            .children(side),
-                    ),
-                    cx.reduce_motion(),
-                ),
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(
+                        self.game_fade(
+                            "game-fade-page",
+                            8.,
+                            v_flex()
+                                .relative()
+                                .flex_1()
+                                .h_full()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .bg(p.background)
+                                .children(strip)
+                                .children(section)
+                                .child(
+                                    h_flex()
+                                        .relative()
+                                        .flex_1()
+                                        .min_h_0()
+                                        .min_w_0()
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                .top_0()
+                                                .left_0()
+                                                .right_0()
+                                                .h(px(220.))
+                                                .bg(crate::ui::kit::section_wash(tint, p)),
+                                        )
+                                        .child(v_flex().flex_1().h_full().min_w_0().child(content)),
+                                ),
+                            cx.reduce_motion(),
+                        ),
+                    )
+                    .children(dock),
             )
-            .children(self.sub_row(p, layout_width, cx))
-            .children(self.download_notch(p, layout_width, has_sub, window, cx))
+            .children(self.download_notch(p, sub_height, window, cx))
             .children(self.popover_layer(p, window, cx))
             .children(self.popup_layer(p, cx))
             .children(self.update_bar(p))
-            .child(self.play_bar(p, wide, cx))
             .children(ad_video)
             .children(self.task_dialog(p, window, cx))
             .children(self.crash_overlay(p, cx).filter(|_| !own_store))
@@ -218,6 +225,7 @@ impl Render for Shell {
             .when(self.overlays.dropping, |d| d.child(self.drop_overlay(p)))
             .children(self.scale_rescue(p, window, cx))
             .children(self.tour_layer(p, window, cx))
+            .children(self.design_survey(p, cx))
             .children(self.consent_probe(p))
             .children(self.ads.sweep());
         self.note_slow("render", page, started);

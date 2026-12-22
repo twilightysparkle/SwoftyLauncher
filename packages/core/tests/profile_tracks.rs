@@ -246,9 +246,26 @@ fn manifest_names_point_every_cloned_row_at_the_tracks_own_keys() {
             "copy_from_track": "melbourne",
             "overrides": [{ "path": "TrackNameData_0.title", "value": "lng_track_jpn_gp_title_short" }],
         },
-        "names": { "title": { "eng": "Test Ring", "ger": "Testring" }, "gp_long_name": "Test Ring Grand Prix" },
+        "names": {
+            "title": { "eng": "Test Ring", "ger": "Testring" },
+            "gp_long_name": "Test Ring Grand Prix",
+            "gp_long_name_multiline": { "eng": "Test Ring\nGrand Prix", "ger": "Großer Preis\nvon Testring" }
+        },
     });
     let pkg = TrackPackage::parse(&serde_json::to_vec(&json).unwrap()).unwrap();
+    let card = pkg.name_key("gp_long_name_multiline");
+    assert_eq!(card, "lng_swofty_track_testring_gp_long_name_multiline");
+    let strings = pkg.name_strings();
+    for (lang, text) in [
+        ("ger", "Großer Preis\nvon Testring"),
+        ("fre", "Test Ring\nGrand Prix"),
+    ] {
+        assert!(
+            strings
+                .iter()
+                .any(|(l, k, v)| l == lang && k == &card && v == text)
+        );
+    }
     let mut db = Gvdb::parse(&std::fs::read(dir.join(GVDB)).unwrap()).unwrap();
     let reg = Registry::builtin();
     let report = activate(
@@ -283,7 +300,9 @@ fn manifest_names_point_every_cloned_row_at_the_tracks_own_keys() {
                 Some("testring") if !has_names() => {
                     // Season and sprint rows can inherit the entire block, e.g. f2_2026 -> f2.
                     assert!(
-                        name("title").is_none() && name("gp_long_name").is_none(),
+                        name("title").is_none()
+                            && name("gp_long_name").is_none()
+                            && name("gp_long_name_multiline").is_none(),
                         "{label}"
                     );
                     let parent = db.get_text(&format!("{set}.parent_data_set")).unwrap();
@@ -296,13 +315,14 @@ fn manifest_names_point_every_cloned_row_at_the_tracks_own_keys() {
                         name("gp_long_name").as_deref(),
                         Some("lng_swofty_track_testring_gp_long_name")
                     );
+                    assert_eq!(name("gp_long_name_multiline").as_ref(), Some(&card));
                 }
                 Some("melbourne") => {
                     donor_rows += 1;
                     if has_names() {
                         donor_blocks.insert(label.clone());
                     }
-                    for field in ["title", "gp_long_name"] {
+                    for field in ["title", "gp_long_name", "gp_long_name_multiline"] {
                         assert!(!name(field).unwrap_or_default().starts_with("lng_swofty_"));
                     }
                 }

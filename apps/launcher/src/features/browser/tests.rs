@@ -799,7 +799,7 @@ fn only_a_game_that_plays_its_addons_from_the_store_holds_their_updates_while_it
         None
     );
     assert_eq!(
-        super::close_to_update("Overcooked 2"),
+        super::jobs::close_to_update("Overcooked 2"),
         "Close Overcooked 2 before updating addons."
     );
 }

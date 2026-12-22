@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/apply/content/par.hpp"
 #include "core/runtime/hashing.hpp"
 
 #include <algorithm>
@@ -357,38 +358,69 @@ inline Keyed key_archives(uint64_t key, const std::vector<std::string> &files, c
     std::vector<std::string> ordered = files;
     std::sort(ordered.begin(), ordered.end());
     ordered.erase(std::unique(ordered.begin(), ordered.end()), ordered.end());
-    for (auto &rel : ordered) {
-        if (!inputs.count(rel)) {
-            uint64_t size = 0;
-            if (env.size(rel, size)) {
-                key = runtime::fnv64_field(key, rel + "|" + std::to_string(size) + "|s");
-                out.parts[rel] = "s" + std::to_string(size);
-            }
+    struct Item {
+        const std::string *rel;
+        Seen now, kept;
+        bool input = false, present = false, rehash = false, hashed = false;
+        uint64_t size = 0;
+    };
+    std::vector<Item> items(ordered.size());
+    for (size_t i = 0; i < ordered.size(); i++) {
+        Item &it = items[i];
+        it.rel = &ordered[i];
+        it.input = inputs.count(ordered[i]) != 0;
+    }
+    par::each(items.size(), [&](size_t i) {
+        Item &it = items[i];
+        if (!it.input) {
+            it.present = env.size(*it.rel, it.size);
+            return;
+        }
+        it.present = env.stat(*it.rel, it.now);
+    });
+    std::vector<size_t> todo;
+    for (auto &it : items) {
+        if (!it.input || !it.present)
+            continue;
+        it.kept = it.now;
+        auto was = before.find(*it.rel);
+        if (was != before.end() && was->second.hashed && same_file(was->second, it.now)) {
+            it.now.hash = was->second.hash;
+            it.now.hashed = true;
+            it.kept = it.now;
+        } else
+            todo.push_back(size_t(&it - items.data()));
+    }
+    par::each(todo.size(), [&](size_t k) {
+        Item &it = items[todo[k]];
+        if (!env.hash(*it.rel, it.now.hash))
+            return;
+        it.now.hashed = true;
+        it.hashed = true;
+        Seen after;
+        if (env.stat(*it.rel, after) && unmoved(it.now, after) && settled(it.now, env.clock()))
+            it.kept = it.now;
+    });
+    for (auto &it : items) {
+        const std::string &rel = *it.rel;
+        if (!it.present)
+            continue;
+        if (!it.input) {
+            key = runtime::fnv64_field(key, rel + "|" + std::to_string(it.size) + "|s");
+            out.parts[rel] = "s" + std::to_string(it.size);
             continue;
         }
-        Seen now;
-        if (!env.stat(rel, now))
-            continue;
-        Seen kept = now;
-        auto was = before.find(rel);
-        if (was != before.end() && was->second.hashed && same_file(was->second, now)) {
-            now.hash = was->second.hash;
-            now.hashed = true;
-            kept = now;
-        } else if (env.hash(rel, now.hash)) {
-            now.hashed = true;
+        if (it.hashed) {
             out.hashed++;
-            out.hashed_bytes += now.size;
-            Seen after;
-            if (env.stat(rel, after) && unmoved(now, after) && settled(now, env.clock()))
-                kept = now;
+            out.hashed_bytes += it.now.size;
         }
         char hex[17];
-        std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(now.hash));
-        std::string part = now.hashed ? std::string("h") + hex : std::to_string(now.size) + "|t" + std::to_string(now.time);
+        std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(it.now.hash));
+        std::string part =
+            it.now.hashed ? std::string("h") + hex : std::to_string(it.now.size) + "|t" + std::to_string(it.now.time);
         key = runtime::fnv64_field(key, rel + "|" + part);
-        out.parts[rel] = now.hashed ? part : "t" + part;
-        out.stamps[rel] = kept;
+        out.parts[rel] = it.now.hashed ? part : "t" + part;
+        out.stamps[rel] = it.kept;
     }
     out.key = key;
     return out;

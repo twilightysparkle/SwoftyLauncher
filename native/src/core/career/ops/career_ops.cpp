@@ -288,9 +288,9 @@ int api_swap_drivers(uint32_t a, uint32_t b)
         r = SWOFTY_ASSET_LATE;
     } else {
         int ia = row_index(rows, a), ib = row_index(rows, b);
-        auto seated = [&](int i) {
-            return i >= 0 && has_car(rows[i].rec) && !teamless(rows[i].rec) && position_of(rows[i].rec) >= 0;
-        };
+        auto view = plan_rows(rows);
+        auto seat = [&](int i) { return i < 0 ? -1 : career::ops::plan::seat_of(view, i); };
+        auto seated = [&](int i) { return seat(i) >= 0; };
         if (ia < 0 || ib < 0) {
             summary = "refused: " + driver_name(ia < 0 ? a : b) + " has no single career row";
             r = SWOFTY_ASSET_INVALID;
@@ -303,13 +303,12 @@ int api_swap_drivers(uint32_t a, uint32_t b)
         } else {
             Lineup l;
             l.why = "swap";
+            l.whole = true;
             for (auto &row : rows)
                 if (human(row.rec) && !teamless(row.rec))
                     l.player_team = static_cast<int>(stat_of(row.rec.team_stat_id));
-            l.moves.push_back({a, static_cast<int>(stat_of(rows[ib].rec.team_stat_id)), position_of(rows[ib].rec), -1,
-                               static_cast<int>(b), -1});
-            l.moves.push_back({b, static_cast<int>(stat_of(rows[ia].rec.team_stat_id)), position_of(rows[ia].rec), -1,
-                               static_cast<int>(a), -1});
+            l.moves.push_back({a, static_cast<int>(stat_of(rows[ib].rec.team_stat_id)), seat(ib), -1, static_cast<int>(b), -1});
+            l.moves.push_back({b, static_cast<int>(stat_of(rows[ia].rec.team_stat_id)), seat(ia), -1, static_cast<int>(a), -1});
             r = execute(l, rep, summary);
         }
     }
@@ -439,6 +438,7 @@ int api_set_seat(SwoftyText request, char *out, size_t cap, size_t *len)
             } else {
                 Lineup l;
                 l.why = "set_seat";
+                l.whole = true;
                 l.player_team = sp.player_team;
                 l.moves.push_back({sp.driver, sp.team, sp.seat, number(j["car"]), sp.holder, -1});
                 if (sp.what == career::ops::seat::Holder::swapped)

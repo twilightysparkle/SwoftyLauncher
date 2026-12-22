@@ -16,6 +16,7 @@ use crate::catalog::requires::Event;
 use crate::catalog::{self, Addon, Stage, Version};
 use crate::games::{Addons, Conflict, CoreOption, Installed, Listing, Unreadable};
 use crate::manifest::AddonManifest;
+use crate::store::swap::SwapLock;
 use crate::{Error, Result, io_err};
 
 pub const GAMES_DIR: &str = "games";
@@ -36,6 +37,15 @@ static OPTIONS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn options_lock() -> std::sync::MutexGuard<'static, ()> {
     OPTIONS_WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Held while the list of addons on is read, changed and written, so installs that finish together each keep theirs.
+static ENABLED_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn enabled_lock() -> std::sync::MutexGuard<'static, ()> {
+    ENABLED_WRITE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
@@ -333,10 +343,11 @@ impl<M> Store<M> {
 
     fn save_enabled(&self, ids: Vec<String>) -> Result<()> {
         std::fs::create_dir_all(&self.dir).map_err(io_err(&self.dir))?;
-        crate::write_json(&self.enabled_path(), &Enabled { enabled: ids })
+        crate::write_json_shared(&self.enabled_path(), &Enabled { enabled: ids })
     }
 
     pub fn set_enabled(&self, id: &str, on: bool) -> Result<()> {
+        let _held = enabled_lock();
         let mut ids = self.enabled();
         if on && self.vanilla_active() {
             return Err(Error::Other(format!(
@@ -375,12 +386,13 @@ impl<M> Store<M> {
     fn scratch(&self) -> Result<Scratch> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = self
-            .downloads_dir()
-            .join(format!(".unpack-{}-{n}", std::process::id()));
+        let downloads = self.downloads_dir();
+        let name = format!("{}{}-{n}", folders::UNPACK, std::process::id());
+        let lock = folders::lock(&downloads, &name).flatten();
+        let dir = downloads.join(&name);
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).map_err(io_err(&dir))?;
-        Ok(Scratch(dir))
+        Ok(Scratch(dir, lock))
     }
 
     fn unpack(&self, archive: &Path) -> Result<Scratch> {
@@ -448,6 +460,7 @@ impl<M: Shelved> Store<M> {
         }
         let _quiet = M::changing_addons();
         folders::remove(&dir)?;
+        let _held = enabled_lock();
         let mut ids = self.enabled();
         ids.retain(|i| i != id);
         self.save_enabled(ids)?;
@@ -549,7 +562,17 @@ impl<M: Shelved> Store<M> {
         let addons = self.addons_dir();
         std::fs::create_dir_all(&addons).map_err(io_err(&addons))?;
         let dest = addons.join(m.id());
-        let staging = addons.join(format!(".staging-{}", m.id()));
+        let staged = format!("{}{}", folders::STAGING, m.id());
+        let staging = addons.join(&staged);
+        let _staging = match folders::lock(&addons, &staged) {
+            Some(None) => {
+                return Err(Error::Other(format!(
+                    "Couldn't install {}: another Swofty Launcher is installing it right now",
+                    m.id()
+                )));
+            }
+            held => held,
+        };
         std::fs::remove_dir_all(&staging).ok();
         copy_dir(src, &staging).inspect_err(|_| {
             std::fs::remove_dir_all(&staging).ok();
@@ -644,7 +667,7 @@ fn copy_dir(src: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-struct Scratch(PathBuf);
+struct Scratch(PathBuf, #[allow(dead_code)] Option<SwapLock>);
 
 impl Drop for Scratch {
     fn drop(&mut self) {

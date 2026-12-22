@@ -14,7 +14,7 @@ use swofty_i18n::{tr, trf, trn};
 use super::*;
 use crate::shell::Shell;
 use crate::ui::format;
-use crate::ui::label;
+use crate::ui::kit::DisplayText;
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 
@@ -94,28 +94,21 @@ fn author_totals(totals: publishers::Totals, p: Palette) -> Div {
     let figure = |title: &'static str, value: String| {
         v_flex()
             .flex_1()
-            .gap(px(2.))
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(value),
-            )
-            .child(label(title, p))
+            .px(px(30.))
+            .py(px(18.))
+            .flex_col_reverse()
+            .child(div().text_size(px(14.)).text_color(p.text_muted).child(title))
+            .child(div().display(44.).child(value))
     };
     h_flex()
-        .px(px(24.))
-        .py(px(16.))
-        .gap(px(24.))
-        .border_t_1()
-        .border_color(p.border_variant)
-        .child(figure(tr("ADDONS"), totals.addons.to_string()))
-        .child(figure(tr("DOWNLOADS"), format::compact(totals.downloads)))
+        .bg(p.chrome.opacity(0.55))
+        .child(figure(tr("Addons"), totals.addons.to_string()))
+        .child(figure(tr("Downloads"), format::compact(totals.downloads)))
         .child(figure(
-            tr("DOWNLOADS THIS MONTH"),
+            tr("Downloads this month"),
             format::compact(totals.downloads_30d),
         ))
-        .child(figure(tr("STARS"), format::compact(totals.stars)))
+        .child(figure(tr("Stars"), format::compact(totals.stars)))
 }
 
 fn text_link(key: String, text: impl Into<SharedString>, p: Palette) -> Stateful<Div> {
@@ -124,18 +117,18 @@ fn text_link(key: String, text: impl Into<SharedString>, p: Palette) -> Stateful
         .gap(px(4.))
         .flex_shrink_0()
         .cursor_pointer()
-        .text_size(px(12.))
+        .text_size(px(14.))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(p.accent)
-        .hover(move |s| s.text_color(p.accent_hover).underline())
+        .text_color(p.tab_discover)
+        .hover(move |s| s.underline())
         .child(text.into())
 }
 
 fn stats_line(addons: u64, downloads: u64, stars: u64, p: Palette) -> Div {
     h_flex()
-        .gap(px(10.))
-        .text_size(px(12.))
-        .text_color(p.text_placeholder)
+        .gap(px(14.))
+        .text_size(px(13.5))
+        .text_color(p.text_muted)
         .whitespace_nowrap()
         .child(
             h_flex()

@@ -1,0 +1,61 @@
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <swofty/json.hpp>
+
+#include "platform.hpp"
+#include "status.hpp"
+#include "ue.hpp"
+
+namespace f1m {
+
+namespace race_rules {
+inline constexpr uint64_t SCAN_MS = 3000;
+inline constexpr float WATER_LIMIT_OFF = -1.0f;
+} // namespace race_rules
+
+class RaceRules {
+public:
+    RaceRules(Platform &p, Reflection r) : p_(p), r_(std::move(r)) {}
+
+    Status set(std::string_view json, std::string *result);
+    Status restore(std::string *result);
+    std::string status_json() const;
+    Status probe(std::string_view json, std::string *result);
+    bool active() const { return drs_off_ || ers_off_; }
+    void tick(uint64_t now_ms);
+    void on_log(std::function<void(const std::string &)> f) { log_ = std::move(f); }
+
+private:
+    struct Saved {
+        uintptr_t at = 0;
+        uint32_t size = 0;
+        uint64_t stock = 0;
+        uint64_t wrote = 0;
+    };
+
+    bool find_classes();
+    void scan();
+    void write_float(uintptr_t obj, uintptr_t cls, std::string_view prop, float value);
+    void write_array_empty(uintptr_t obj, uintptr_t cls, std::string_view prop);
+    void note(Saved s);
+    void put_back(std::vector<std::string> *failed);
+    void say(const std::string &line) const;
+
+    Platform &p_;
+    Reflection r_;
+    std::function<void(const std::string &)> log_;
+    bool drs_off_ = false, ers_off_ = false;
+    uint64_t last_scan_ms_ = 0;
+    std::map<uintptr_t, Saved> saved_;
+    int drs_targets_ = 0, ers_targets_ = 0;
+    bool classes_ready_ = false;
+    std::vector<uintptr_t> classes_;
+};
+
+} // namespace f1m

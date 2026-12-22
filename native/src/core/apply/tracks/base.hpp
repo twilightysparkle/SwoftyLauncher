@@ -27,6 +27,10 @@ inline const char *kind_name(Kind k)
     }
 }
 
+struct GrandPrixTitles {
+    std::string grid, card;
+};
+
 struct BaseTrack {
     std::string id;
     std::string code;
@@ -39,6 +43,7 @@ struct BaseTrack {
     Kind kind = Kind::stock;
     std::string addon;
     std::string name;
+    GrandPrixTitles gp_2025{}, gp_2026{};
 };
 
 struct Base {
@@ -72,6 +77,17 @@ struct Base {
             if (t.stat_id == stat_id)
                 return &t;
         return nullptr;
+    }
+
+    GrandPrixTitles race_titles(std::string_view track, bool season_26) const
+    {
+        const BaseTrack *t = by_id(track);
+        // The session can report game/<row label> before a registry record has a stat id.
+        if (!t && track.starts_with("game/"))
+            t = by_code(track.substr(5));
+        if (!t || t->kind == Kind::stock)
+            return {};
+        return season_26 ? t->gp_2026 : t->gp_2025;
     }
 
     const BaseTrack *venue(std::string_view venue_id) const

@@ -1,4 +1,4 @@
-use gpui_kit::component::button::Button;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -11,9 +11,11 @@ use super::*;
 use crate::features::ads::Unit;
 use crate::shell::Shell;
 use crate::ui::format;
-use crate::ui::scale::{Hit, px};
+use crate::ui::kit::{self, Btn, DisplayText, surface};
+use crate::ui::motion::{Enter, Motion};
+use crate::ui::scale::px;
 use crate::ui::theme::Palette;
-use crate::ui::tokens::space::GUTTER;
+use crate::ui::tokens::space::{GAP, GUTTER};
 use crate::ui::{label, tag};
 
 /// The content width from which an addon's page sets its media beside the reading column.
@@ -81,12 +83,7 @@ impl Shell {
                 h_flex()
                     .gap(px(8.))
                     .items_center()
-                    .child(
-                        div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("v{}", v.version)),
-                    )
+                    .child(div().display_bold(24.).child(format!("v{}", v.version)))
                     .when(current, |d| {
                         d.child(tag(tr("Installed"), p).text_color(p.success))
                     })
@@ -255,12 +252,20 @@ impl Shell {
                 .browser_versions(a, installed.as_ref(), loading, &mono, p)
                 .into_any_element(),
         };
+        let read = div().child(read).enter(
+            format!("browser-detail-read-{id}-{:?}", self.browser.detail_tab),
+            Enter::Fade,
+        );
         let reading = v_flex()
             .flex_1()
             .min_w(px(if wide { READ_MIN } else { 0. }))
-            .gap(px(16.))
-            .child(self.addon_tabs(a, p, cx))
-            .child(read)
+            .gap(px(GAP))
+            .child(
+                surface(p)
+                    .overflow_hidden()
+                    .child(self.addon_tabs(a, p, cx))
+                    .child(read),
+            )
             .child(self.comments_tab(listed, p, cx));
         let media = self.browser_gallery(a, p, cx).map(|gallery| {
             div()
@@ -280,18 +285,19 @@ impl Shell {
         let columns = if wide {
             h_flex()
                 .items_start()
-                .gap(px(20.))
-                .child(reading)
+                .gap(px(GAP))
+                .child(reading.enter_nth(format!("browser-detail-reading-{id}"), 1, Enter::RISE))
                 .child(
                     v_flex()
                         .w(relative(MEDIA_SHARE))
                         .max_w(px(MEDIA_MAX_W))
                         .flex_shrink_0()
-                        .gap(px(16.))
+                        .gap(px(GAP))
                         .children(media)
                         .children(published)
                         .children(more)
-                        .children(trend),
+                        .children(trend)
+                        .enter_nth(format!("browser-detail-side-{id}"), 2, Enter::RISE),
                 )
                 .into_any_element()
         } else {
@@ -299,34 +305,36 @@ impl Shell {
                 v_flex()
                     .flex_1()
                     .min_w(px(280.))
-                    .gap(px(16.))
+                    .gap(px(GAP))
                     .children(published)
                     .children(more)
             });
             v_flex()
-                .gap(px(16.))
+                .gap(px(GAP))
                 .child(
                     h_flex()
                         .flex_wrap()
                         .items_start()
-                        .gap(px(16.))
+                        .gap(px(GAP))
                         .children(media)
                         .children(side),
                 )
                 .child(reading)
                 .children(trend)
-                .into_any_element()
+                .enter_nth(format!("browser-detail-columns-{id}"), 1, Enter::RISE)
         };
         let body = v_flex()
             .px(px(GUTTER))
-            .pt(px(18.))
+            .pt(px(4.))
             .pb(px(24.))
-            .gap(px(16.))
-            .child(self.browser_hero(listed, a, p, cx))
+            .gap(px(GAP))
+            .child(
+                self.browser_hero(listed, a, installed.as_ref(), &mono, p, cx)
+                    .enter_nth(format!("browser-detail-hero-{id}"), 0, Enter::RISE),
+            )
             .children(self.browser_working(a, p))
-            .children(self.browser_failure(a, installed.is_some(), cx))
+            .children(self.browser_failure(a, installed.is_some(), p, cx))
             .children(self.browser_needs(listed, installed.is_some()))
-            .child(self.browser_facts(listed, a, installed.as_ref(), &mono, p))
             .child(columns);
         let page = v_flex()
             .id("browser-detail")
@@ -343,10 +351,12 @@ impl Shell {
             return about;
         }
         let toggle = |label: &'static str| {
-            Button::new("browser-about-toggle")
-                .outline()
-                .tap_sm()
-                .label(label)
+            Btn::new("browser-about-toggle", label, p)
+                .trailing(if self.browser.about_open {
+                    IconName::ChevronUp
+                } else {
+                    IconName::ChevronDown
+                })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.browser.about_open = !this.browser.about_open;
                     cx.notify();
@@ -363,8 +373,8 @@ impl Shell {
                 .right_0()
                 .h(px(96.))
                 .pb(px(16.))
+                .px(px(28.))
                 .items_end()
-                .justify_center()
                 .bg(linear_gradient(
                     180.,
                     linear_color_stop(p.surface.opacity(0.), 0.),
@@ -374,42 +384,35 @@ impl Shell {
         )
     }
 
-    /// Overview · Versions (n), above the comments.
+    /// Overview · Versions (n), at the top of the reading box.
     fn addon_tabs(&self, a: &Addon, p: Palette, cx: &mut Context<Self>) -> Div {
         let versions = a.listed().len();
-        let tab = |which: DetailTab, text: String| {
+        let tab = |which: DetailTab, text: &'static str, count: Option<String>| {
             let on = self.browser.detail_tab == which;
-            div()
-                .id(SharedString::from(format!("browser-detail-tab-{which:?}")))
-                .h(px(36.))
-                .px(px(4.))
-                .mr(px(20.))
-                .flex()
-                .items_center()
-                .border_b_2()
-                .border_color(if on { p.accent } else { transparent_black() })
-                .text_size(px(14.))
-                .font_weight(if on {
-                    FontWeight::SEMIBOLD
-                } else {
-                    FontWeight::MEDIUM
-                })
-                .text_color(if on { p.text } else { p.text_muted })
-                .cursor_pointer()
-                .hover(move |s| s.text_color(p.text))
-                .child(text)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.browser.detail_tab = which;
-                    cx.notify();
-                }))
+            kit::tab(
+                SharedString::from(format!("browser-detail-tab-{which:?}")),
+                text,
+                count.map(SharedString::from),
+                on,
+                p.tab_discover,
+                p,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.browser.detail_tab = which;
+                cx.notify();
+            }))
         };
         h_flex()
+            .h(px(56.))
+            .px(px(28.))
+            .gap(px(30.))
             .border_b_1()
-            .border_color(p.border_variant)
-            .child(tab(DetailTab::Overview, tr("Overview").to_owned()))
+            .border_color(p.border)
+            .child(tab(DetailTab::Overview, tr("Overview"), None))
             .child(tab(
                 DetailTab::Versions,
-                trf!("Versions ({count})", count = versions),
+                tr("Versions"),
+                Some(versions.to_string()),
             ))
     }
 }

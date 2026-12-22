@@ -210,6 +210,29 @@ fn writes_a_container_it_reads_back() {
 }
 
 #[test]
+fn chunks_read_while_writing_make_the_same_container() {
+    let package = sample_package("/Game/Database/Volta", &[70_000], &[0]);
+    let store = zen::Package::parse(&package)
+        .unwrap()
+        .standalone_store_entry()
+        .unwrap();
+    let bulk = content(150_000, 3);
+    let (uasset, ubulk) = (
+        "F1Manager24/Content/Database/Volta.uasset",
+        "F1Manager24/Content/Database/Volta.ubulk",
+    );
+    let mut held = ContainerWriter::new("zzzz_swofty_P");
+    held.add_package(uasset, package.clone(), store.clone()).unwrap();
+    held.add_file(ubulk, bulk.clone()).unwrap();
+    let mut later = ContainerWriter::new("zzzz_swofty_P");
+    later
+        .add_package_later(uasset, move || Ok(package.clone()), store)
+        .unwrap();
+    later.add_file_later(ubulk, move || Ok(bulk.clone())).unwrap();
+    assert_eq!(later.to_bytes().unwrap(), held.to_bytes().unwrap());
+}
+
+#[test]
 fn writes_the_companion_pak() {
     let dir = std::env::temp_dir().join(format!("swofty-iostore-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

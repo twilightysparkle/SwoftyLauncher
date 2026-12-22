@@ -255,6 +255,32 @@ static void broadcast_name_tests(const Fixture &f)
                tk::text_at(db, row, "gp_short_name") == gp;
     };
     check(event(block("f1"), "lng_gp") && event(block("f1_2026"), "lng_gp"), "F1 uses the GP on the grid and title card");
+    // The small lowering fixture omits the parent links. Model the game's f1_2025 -> f1 here.
+    auto child = tk::Table::of(t.datasets).row_of(db, "f1_2025", "_metadata_");
+    if (child)
+        db.put(tk::field(*child, "parent_data_set"), 2, "f1");
+    auto inherited = tk::gp_titles(db, t, "ring", "f1_2025");
+    check(inherited.grid == "lng_gp" && inherited.card == "lng_gp", "the 2025 career inherits both GP keys from F1");
+    auto current = block("f1_2026");
+    db.set_text(tk::field(current, "gp_long_name"), "lng_swofty_track_ring_gp_long_name");
+    db.set_text(tk::field(current, "gp_long_name_multiline"), "lng_swofty_track_ring_gp_long_name_multiline");
+    auto split = tk::gp_titles(db, t, "ring", "f1_2026");
+    check(split.grid == "lng_swofty_track_ring_gp_long_name" && split.card == "lng_swofty_track_ring_gp_long_name_multiline",
+          "the manifest can bind separate grid and opening card translations");
+    tk::Base active;
+    auto &track = active.tracks.emplace_back();
+    track.id = "mod.x/ring";
+    track.code = "ring";
+    track.kind = tk::Kind::record;
+    track.gp_2025 = inherited;
+    track.gp_2026 = split;
+    check(active.race_titles("mod.x/ring", true).card == split.card && active.race_titles("game/ring", false).grid == "lng_gp" &&
+              active.race_titles("game/melbourne", true).grid.empty(),
+          "the active track resolves by id or row label without passing its GP on to another track");
+    db.set_text(tk::field(current, "gp_long_name"), "lng_menu");
+    db.set_text(tk::field(current, "gp_long_name_multiline"), labels("f1").city);
+    auto shared = tk::gp_titles(db, t, "ring", "f1_2026");
+    check(shared.grid.empty() && shared.card.empty(), "do not date a menu or city key reused as the GP name");
     check(event(block("f2"), labels("f2").city.c_str()), "F2 takes the location supplied by the addon");
     auto row = block("f2");
     auto n = labels("f2");
@@ -574,6 +600,8 @@ static void seed_tests(const Fixture &f, const std::string &regs)
         return tk::text_at(replay, tk::row(tk::sub_table(data.value_or(tk::Key{}), "TrackNameData"), 0), field);
     };
     auto gp = label("albert", "f1_2026", "gp_long_name").value_or("");
+    auto titles = tk::gp_titles(replay, tk::builtin_tables(), "albert", "f1_2026");
+    check(!gp.empty() && titles.card == gp && titles.grid == gp, "use the resolved track.data literal for this season");
     check(label("albert", "f1_2026", "gp_long_name_multiline") == gp && label("albert", "f1_2026", "gp_short_name") == gp &&
               label("albert", "f1_2026", "gp_long_name_multiline_previous") == "lng_albert_gp" &&
               again.literals[gp] == "Albert Park Grand Prix 2026" && label("albert", "f1", "gp_long_name") == "lng_albert_gp" &&

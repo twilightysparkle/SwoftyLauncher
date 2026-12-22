@@ -2,16 +2,21 @@
 
 use std::sync::Arc;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_core::catalog::search::Query;
 use swofty_i18n::tr;
 
+use super::offer::got;
+use super::sidebar::shelf_tint;
+use super::tiles::section_head;
 use super::*;
 use crate::shell::Shell;
+use crate::ui::format;
+use crate::ui::kit::{Btn, DisplayText, Look};
 use crate::ui::scale::px;
-use crate::ui::side_scroll;
 use crate::ui::theme::Palette;
 
 const ROW_LEN: usize = 12;
@@ -74,6 +79,15 @@ pub(super) fn strip(addons: &[Addon], shown: &[usize], strip: Strip) -> Vec<usiz
     }
 }
 
+/// Scrolls a sideways row by most of its width, within its ends.
+fn page(handle: &ScrollHandle, forward: bool) {
+    let step = handle.bounds().size.width.as_f32() * 0.75;
+    let max = handle.max_offset().x.as_f32().max(0.);
+    let now = handle.offset().x.as_f32();
+    let to = if forward { now - step } else { now + step };
+    handle.set_offset(point(Pixels::from(to.clamp(-max, 0.)), handle.offset().y));
+}
+
 impl Shell {
     fn landing_shown(&self) -> Arc<[usize]> {
         self.browser
@@ -82,7 +96,7 @@ impl Shell {
             .map_or_else(|| Arc::from(Vec::new()), |c| c.shown.clone())
     }
 
-    /// The row `strip` on Discover's landing: its title, then its addons scrolling sideways.
+    /// The row `strip` on Discover's landing: its title and paging arrows, then its addons scrolling sideways.
     pub(super) fn landing_strip(
         &self,
         strip: Strip,
@@ -95,7 +109,21 @@ impl Shell {
         if picks.is_empty() {
             return div().into_any_element();
         }
+        let handle = self.browser.strips[strip.slot()].clone();
         let query = Query::default();
+        let wide = strip == Strip::Trending;
+        let per = if width >= 1300. {
+            4.
+        } else if width >= 960. {
+            3.
+        } else {
+            2.
+        };
+        let card_w = if wide {
+            ((width - 1. - GAP * (per - 1.)) / per).floor()
+        } else {
+            ROW_CARD_W
+        };
         let row = h_flex()
             .id(strip.id())
             .w_full()
@@ -103,34 +131,157 @@ impl Shell {
             .gap(px(GAP))
             .overflow_x_scroll()
             .restrict_scroll_to_axis()
-            .children(picks.iter().filter_map(|&i| {
+            .track_scroll(&handle)
+            .children(picks.iter().enumerate().filter_map(|(rank, &i)| {
                 let a = self.browser.addons.get(i)?;
-                Some(
+                Some(if wide {
+                    self.trending_card(rank + 1, a, card_w, p, cx)
+                } else {
                     div()
                         .flex_shrink_0()
-                        .w(px(ROW_CARD_W))
+                        .w(px(card_w))
                         .flex()
-                        .child(self.browser_card(a, &query, ROW_CARD_W, p, cx)),
-                )
+                        .child(self.browser_card(a, &query, card_w, p, cx))
+                        .into_any_element()
+                })
             }));
+        let arrow = |forward: bool| {
+            let handle = handle.clone();
+            Btn::icon_only(
+                (strip.id(), usize::from(forward)),
+                if forward {
+                    IconName::ChevronRight
+                } else {
+                    IconName::ChevronLeft
+                },
+                p,
+            )
+            .look(Look::Plain)
+            .on_click(cx.listener(move |_, _, _, cx| {
+                page(&handle, forward);
+                cx.notify();
+            }))
+        };
         v_flex()
             .w(px(width - 1.))
             .flex_shrink_0()
-            .pb(px(GAP + 6.))
-            .gap(px(10.))
+            .pb(px(GAP))
+            .child(
+                section_head(strip.title(), None, p)
+                    .child(div().flex_1())
+                    .child(h_flex().gap(px(8.)).child(arrow(false)).child(arrow(true))),
+            )
+            .child(row)
+            .into_any_element()
+    }
+
+    fn trending_card(
+        &self,
+        rank: usize,
+        a: &Addon,
+        width: f32,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = a.id.clone();
+        let tint = shelf_tint(Some(a.category()), p);
+        let image = a.icon.as_ref().and_then(|u| self.browser.icons.get(u)).cloned();
+        let installed = matches!(self.offer(a), Offer::Installed(_));
+        let soft = Hsla { a: 1., ..p.chrome };
+        v_flex()
+            .id(SharedString::from(format!("browser-trending-{}", a.id)))
+            .relative()
+            .w(px(width))
+            .h(px(236.))
+            .flex_none()
+            .justify_end()
+            .p(px(18.))
+            .rounded(px(12.))
+            .overflow_hidden()
+            .bg(p.chrome.blend(tint.opacity(0.3)))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| this.open_details(&id, window, cx)))
+            .children(image.clone().map(|image| {
+                div()
+                    .absolute()
+                    .top(px(-30.))
+                    .left(px(-30.))
+                    .w(px(width + 60.))
+                    .h(px(296.))
+                    .opacity(0.5)
+                    .child(img(image).size_full().object_fit(ObjectFit::Cover))
+            }))
+            .child(div().absolute().top_0().left_0().size_full().bg(linear_gradient(
+                180.,
+                linear_color_stop(soft.opacity(0.2), 0.),
+                linear_color_stop(soft.opacity(0.95), 0.8),
+            )))
             .child(
                 div()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(strip.title()),
+                    .absolute()
+                    .left(px(18.))
+                    .top(px(14.))
+                    .display(46.)
+                    .text_color(p.text)
+                    .child(rank.to_string()),
             )
-            .child(side_scroll(
-                strip.id(),
-                row,
-                &self.browser.strips[strip.slot()],
-                p,
-                cx,
-            ))
+            .children(image.map(|image| {
+                div()
+                    .absolute()
+                    .right(px(18.))
+                    .top(px(18.))
+                    .size(px(56.))
+                    .rounded(px(12.))
+                    .overflow_hidden()
+                    .child(img(image).size_full())
+            }))
+            .child(
+                div()
+                    .display(34.)
+                    .text_color(p.text)
+                    .truncate()
+                    .child(a.name.clone()),
+            )
+            .child(
+                div()
+                    .mt(px(4.))
+                    .text_size(px(14.))
+                    .text_color(p.text.opacity(0.82))
+                    .truncate()
+                    .child(a.summary.clone()),
+            )
+            .child(
+                h_flex()
+                    .mt(px(10.))
+                    .gap(px(8.))
+                    .items_center()
+                    .child(
+                        div()
+                            .display(26.)
+                            .text_color(p.tab_discover)
+                            .child(format::compact(a.downloads_30d)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .text_color(p.text.opacity(0.82))
+                            .child(tr("this month")),
+                    )
+                    .child(div().flex_1())
+                    .child(if installed {
+                        got(p).h(px(32.)).into_any_element()
+                    } else {
+                        self.offer_btn(
+                            a,
+                            format!("browser-trending-offer-{}", a.id),
+                            tr("Install"),
+                            34.,
+                            p,
+                            cx,
+                        )
+                        .into_any_element()
+                    }),
+            )
             .into_any_element()
     }
 }

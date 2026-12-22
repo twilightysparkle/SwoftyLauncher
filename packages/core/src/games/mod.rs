@@ -9,6 +9,7 @@ pub mod f1_manager_24;
 pub mod heroic;
 pub mod overcooked_2;
 pub mod store;
+pub mod uninstall;
 
 #[cfg(test)]
 mod tests;
@@ -229,6 +230,12 @@ pub trait Launch: Sync {
         None
     }
 
+    /// A warning about a mod in the copy in `game_dir` that can clash with the addons on in `root`, which the page
+    /// shows and Play logs; none when there is none. Unlike [`Launch::mod_conflict`] nothing is moved aside.
+    fn mod_warning(&self, _root: &Path, _game_dir: &Path) -> Option<String> {
+        None
+    }
+
     /// Moves that mod into the launcher's backups, where it can be put back; says where it went.
     fn move_mod_aside(&self, _root: &Path, _game_dir: &Path) -> crate::Result<String> {
         Err(crate::Error::Other("this game has no mod to move".into()))
@@ -330,6 +337,12 @@ pub trait Launch: Sync {
     /// folder in line with the addons on; gives a line for each thing done or left.
     fn tidy(&self, _root: &Path) -> Vec<String> {
         Vec::new()
+    }
+
+    /// [`Launch::tidy`] while addons are still being installed: a game whose addon files take long to rebuild
+    /// leaves that for later.
+    fn tidy_without_rebuild(&self, root: &Path) -> Vec<String> {
+        self.tidy(root)
     }
 
     /// Whether a change to the addons is waiting for the game to close before [`Launch::tidy`] brings the game's files
@@ -979,6 +992,27 @@ impl GameDef {
 }
 
 pub static ALL: [&GameDef; 3] = [&f1_25::DEF, &overcooked_2::DEF, &f1_manager_24::DEF];
+
+/// Puts back the add-on and level folders a game's own store was replacing when the launcher closed, then
+/// deletes what installs cut short left behind.
+pub fn recover_interrupted_installs(root: &Path) -> Vec<String> {
+    let shelves = ALL.iter().filter_map(|d| d.addons);
+    let levels = overcooked_2::levels::Store::new(root).dir_of(overcooked_2::levels::Origin::Downloaded);
+    let parents: Vec<PathBuf> = shelves
+        .clone()
+        .map(|s| s.addons_dir(root))
+        .chain([levels])
+        .collect();
+    let mut notes: Vec<String> = parents.iter().flat_map(|d| store::folders::recover(d)).collect();
+    let downloads = shelves.map(|s| s.dir(root).join(store::DOWNLOADS_DIR));
+    notes.extend(
+        parents
+            .into_iter()
+            .chain(downloads)
+            .flat_map(|d| store::folders::sweep(&d)),
+    );
+    notes
+}
 
 pub fn def(game: GameId) -> &'static GameDef {
     ALL.iter()

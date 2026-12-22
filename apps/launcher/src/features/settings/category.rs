@@ -1,7 +1,6 @@
 //! The Settings categories: the launcher's own under General, then each game's under the game's name, and which
 //! one Settings shows when the game changes.
 
-use gpui_kit::assets::IconName;
 use swofty_core::game::GameId;
 use swofty_i18n::tr;
 
@@ -128,43 +127,6 @@ impl Category {
         }
     }
 
-    pub(super) fn description(self) -> &'static str {
-        match self {
-            Self::General(General::Account) => tr("How you log in, and your profile."),
-            Self::General(General::Privacy) => {
-                tr("Who can reach you, what friends see, and who you blocked.")
-            }
-            Self::General(General::Notifications) => {
-                tr("Which popups show. Everything still lands in Notifications.")
-            }
-            Self::General(General::Appearance) => tr("Language, size and motion."),
-            Self::General(General::Storage) => tr("Where Swofty keeps its files, and clearing old ones."),
-            Self::General(General::Advanced) => tr("Developer tools."),
-            Self::General(General::About) => tr("Version, updates and links."),
-            Self::Game(GameId::F1_25, GameCategory::Game) => tr("How Play starts the game."),
-            Self::Game(_, GameCategory::Game) => tr("The copy Play uses, and how Play starts it."),
-            Self::Game(_, GameCategory::Addons) => tr("Profiles, and how addons update."),
-            Self::Game(_, GameCategory::TimeTrial) => tr("The Swofty leaderboards for your Time Trial laps."),
-            Self::Game(_, GameCategory::Multiplayer) => tr("What happens when the game crashes in a room."),
-        }
-    }
-
-    pub(super) fn icon(self) -> IconName {
-        match self {
-            Self::General(General::Account) => IconName::UserRound,
-            Self::General(General::Privacy) => IconName::Shield,
-            Self::General(General::Notifications) => IconName::Bell,
-            Self::General(General::Appearance) => IconName::Palette,
-            Self::General(General::Storage) => IconName::HardDrive,
-            Self::General(General::Advanced) => IconName::Wrench,
-            Self::General(General::About) => IconName::Info,
-            Self::Game(_, GameCategory::Game) => IconName::Gamepad2,
-            Self::Game(_, GameCategory::Addons) => IconName::Puzzle,
-            Self::Game(_, GameCategory::TimeTrial) => IconName::Timer,
-            Self::Game(_, GameCategory::Multiplayer) => IconName::Flag,
-        }
-    }
-
     /// The game the category belongs to, `None` for the launcher's own.
     pub(super) fn game(self) -> Option<GameId> {
         match self {
@@ -267,27 +229,9 @@ pub(super) fn rail(offered: &[GameId], multiplayer: bool) -> Vec<RailGroup> {
         .collect()
 }
 
-/// The rail while searching: the groups that have categories in `found`, each with only those categories.
-pub(super) fn found_rail(rail: &[RailGroup], found: &[(Category, usize)]) -> Vec<RailGroup> {
-    rail.iter()
-        .filter_map(|group| {
-            let categories: Vec<Category> = group
-                .categories
-                .iter()
-                .copied()
-                .filter(|c| found.iter().any(|(f, _)| f == c))
-                .collect();
-            (!categories.is_empty()).then_some(RailGroup {
-                game: group.game,
-                categories,
-            })
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Category, GameCategory, General, RailGroup, found_rail, rail};
+    use super::{Category, GameCategory, General, RailGroup, rail};
     use swofty_core::game::GameId;
 
     const BOTH: [GameId; 2] = [GameId::F1_25, GameId::Overcooked2];
@@ -433,30 +377,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn a_search_keeps_only_the_groups_and_categories_with_matches() {
-        let groups = rail(&BOTH, true);
-        let found = [(f1(GameCategory::Game), 1), (oc2(GameCategory::Game), 3)];
-        assert_eq!(
-            found_rail(&groups, &found),
-            [
-                RailGroup {
-                    game: Some(GameId::F1_25),
-                    categories: vec![f1(GameCategory::Game)],
-                },
-                RailGroup {
-                    game: Some(GameId::Overcooked2),
-                    categories: vec![oc2(GameCategory::Game)],
-                },
-            ]
-        );
-        let general = [(Category::General(General::Storage), 2)];
-        let only = found_rail(&groups, &general);
-        assert_eq!(only.len(), 1);
-        assert_eq!(only[0].game, None);
-        assert!(found_rail(&groups, &[]).is_empty());
     }
 
     #[test]

@@ -286,7 +286,7 @@ static void table()
 {
     using namespace f1m;
     const auto &defs = capability_defs();
-    expect(defs.size() == 18, "eighteen capabilities (std-native 1.0, track.ai_base, career.looks, career.guard, track.guard, "
+    expect(defs.size() == 19, "nineteen capabilities (std-native 1.0, track.ai_base, career.looks, career.guard, track.guard, "
                               "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock and string.guard)");
     auto *slots = capability_def("track.slots");
     expect(slots && !slots->needs_grant("list") && slots->rows.size() == 1 && slots->rows[0] == "track.slots.enum_params",

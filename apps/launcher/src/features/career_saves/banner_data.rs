@@ -84,6 +84,14 @@ pub(super) enum Kind {
 }
 
 impl Banner {
+    pub(super) fn source(&self) -> &str {
+        match self {
+            Self::Dropped(m) | Self::Lost(m) => &m.source,
+            Self::Stalled(s) => &s.source,
+            Self::Stuck(s) => &s.source,
+        }
+    }
+
     pub(crate) fn lost(&self) -> Option<&Missing> {
         match self {
             Self::Lost(m) => Some(m),

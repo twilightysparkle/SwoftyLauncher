@@ -14,9 +14,9 @@ use swofty_core::updates::release as update;
 use swofty_core::updates::updater;
 use swofty_i18n::{tr, trf};
 
+use super::form::{Choice, Notice, SettingRow, ValuePill, segmented, select, usage_bar};
 use super::group::Group;
 use crate::shell::Shell;
-use crate::ui::form::{Choice, Notice, SettingRow, ValuePill, segmented, select, usage_bar};
 use crate::ui::format::size_coarse as size;
 use crate::ui::theme::Palette;
 
@@ -242,7 +242,7 @@ impl Shell {
                 .row(
                     SettingRow::new(tr("Interface scale"))
                         .description(tr("Makes the whole launcher larger or smaller, on top of the display mode. Auto keeps the size the display mode gives"))
-                        .control(scale),
+                        .below(scale),
                 )
                 .row(
                     SettingRow::new(tr("Display mode"))
@@ -594,10 +594,39 @@ impl Shell {
                     .on_click(move |_, _, cx| cx.open_url(&url)),
             );
         }
+        let config = self.store.config();
+        let design = (update::Channel::current() == update::Channel::Design).then(|| {
+            let row = SettingRow::new(tr("Launcher design"));
+            match crate::features::design_trial::on_design(&config) {
+                true => row
+                    .description(tr(
+                        "You're trying the new launcher design. You can go back to the old one at any time, and updates keep you there.",
+                    ))
+                    .control(
+                        Button::new("settings-old-design")
+                            .outline()
+                            .icon(IconName::RotateCcw)
+                            .label(tr("Go back to the old look"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.answer_design(
+                                    false,
+                                    crate::features::design_trial::Source::Settings,
+                                    window,
+                                    cx,
+                                )
+                            })),
+                    ),
+                false => row.description(tr("The old launcher design installs with the next update.")),
+            }
+        });
+        let mut launcher = Group::new(tr("Swofty Launcher"))
+            .row(SettingRow::new(tr("Version")).control(ValuePill::new(format!("v{current}"))))
+            .row(updates);
+        if let Some(design) = design {
+            launcher = launcher.row(design);
+        }
         vec![
-            Group::new(tr("Swofty Launcher"))
-                .row(SettingRow::new(tr("Version")).control(ValuePill::new(format!("v{current}"))))
-                .row(updates),
+            launcher,
             Group::new(tr("Links"))
                 .row(
                     SettingRow::new(tr("Documentation"))

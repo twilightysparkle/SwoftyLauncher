@@ -17,6 +17,7 @@ use super::invite::{InviteTo, game_invite_sent, invite_for};
 use super::session::now_ms;
 use super::state::{Conversation, Pending};
 use crate::shell::Shell;
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 
@@ -51,7 +52,10 @@ impl Shell {
             .child(self.conversation_header(&friend.user, p, cx))
             .child(self.message_list(&friend.user, &conversation, &me, p, cx))
             .child(self.composer(&friend.user, p, cx))
-            .into_any_element()
+            .enter(
+                SharedString::from(format!("conversation-{id}")),
+                Enter::FromRight(18.),
+            )
     }
 
     fn conversation_header(
@@ -175,11 +179,17 @@ impl Shell {
                                 cx.notify();
                             })),
                     )
-                    .when(menu_open, |d| d.child(self.friend_menu(user, p, cx))),
+                    .when(menu_open, |d| d.child(self.friend_menu(user, false, p, cx))),
             )
     }
 
-    fn friend_menu(&self, user: &UserCard, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn friend_menu(
+        &self,
+        user: &UserCard,
+        up: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let id = user.id.as_str();
         let item = |key: &'static str, icon: IconName, label: &'static str, danger: bool| {
             h_flex()
@@ -203,7 +213,8 @@ impl Shell {
         v_flex()
             .id("friend-menu")
             .absolute()
-            .top(px(36.))
+            .when(up, |d| d.bottom(px(36.)))
+            .when(!up, |d| d.top(px(36.)))
             .right_0()
             .w(px(200.))
             .p(px(4.))

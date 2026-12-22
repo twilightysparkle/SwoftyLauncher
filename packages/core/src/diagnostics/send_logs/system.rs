@@ -175,31 +175,7 @@ pub(super) fn memory_text(ram: u64, commit: Option<u64>) -> String {
 /// The PC's RAM and commit limit in bytes.
 #[cfg(windows)]
 pub(super) fn windows_memory() -> Option<(u64, u64)> {
-    #[repr(C)]
-    #[derive(Default)]
-    struct MemoryStatus {
-        length: u32,
-        load: u32,
-        total_phys: u64,
-        avail_phys: u64,
-        total_page_file: u64,
-        avail_page_file: u64,
-        total_virtual: u64,
-        avail_virtual: u64,
-        avail_extended_virtual: u64,
-    }
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GlobalMemoryStatusEx(status: *mut MemoryStatus) -> i32;
-    }
-    let mut status = MemoryStatus {
-        length: std::mem::size_of::<MemoryStatus>() as u32,
-        ..MemoryStatus::default()
-    };
-    // SAFETY: `status` is a MEMORYSTATUSEX with its length set, and it
-    // outlives the call.
-    let ok = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
-    ok.then_some((status.total_phys, status.total_page_file))
+    crate::diagnostics::live_memory::status().map(|s| (s.total_phys, s.total_page_file))
 }
 
 #[cfg(not(windows))]

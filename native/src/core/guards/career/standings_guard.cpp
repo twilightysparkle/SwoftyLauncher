@@ -1,6 +1,7 @@
 #include "core/guards/guard.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/guards/tracks/track_record_logic.hpp"
+#include "core/guards/tracks/weekend_track_items.hpp"
 
 #include <windows.h>
 
@@ -11,6 +12,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <vector>
 
 // Standings track guard (re/db/globals.tsv site_Career_StandingsWeekendTrackLoad).
@@ -25,6 +27,10 @@
 // At site_Career_StandingsWeekendTrackLoad a null rbx continues at site_Career_StandingsWeekendTrackDone, the checked
 // branch, which the game takes for a round without a record and which leaves that round's track fields empty. A
 // round with a record runs the game's code unchanged.
+//
+// A round can also have lost its record because the add-on providing its track changed: the save holds the old stat
+// id while the weekend is still named rw_<code>. When a record of that name exists (TrackDataSystem from the builder,
+// [[r12+0x20]+0xf58]), its stat id is written into the weekend, the save keeps it, and the round shows that track.
 //
 // The same guard covers the weekend list builder at 0x14181b3a0 (Career_Weekends_BuildResultNodes), which Team HQ
 // screens such as the R&D table build per round: weekend_<n> nodes with track, show_pos_result, pos_string and
@@ -58,6 +64,7 @@ constexpr const char *RECORD_LOAD = "site_Career_WeekendsTrackRecordLoad";
 constexpr size_t FRAME_WEEKEND = 0xa0;
 constexpr size_t WEEKEND_TRACK = 0x278;
 constexpr size_t LOG_ROUNDS = 64;
+constexpr size_t STANDINGS_OWNER = 0x20;
 
 constexpr size_t RECORD_LOAD_LEN = 7;
 constexpr size_t BUILDER_MODE = 0x40;
@@ -68,19 +75,43 @@ constexpr size_t RECORD_ITEM = 0x10;
 constexpr size_t RECORD_NODE = 0x2c0;
 constexpr size_t NODE_FIRST_WORD = 0x8;
 
-uintptr_t track_done = 0, record_next = 0;
+uintptr_t track_done = 0, record_next = 0, weekend_vtable = 0;
 guards::FirstBytes record_seen;
 std::mutex record_lock;
 guards::FirstKeys<uint32_t, LOG_ROUNDS> logged{"rounds"};
+
+bool restore_named(SwoftyContext *c, uintptr_t weekend, uint8_t track)
+{
+    namespace wt = runtime::gp_weekend_track;
+    uintptr_t vt = 0, owner = 0, data = 0, begin = 0;
+    size_t count = 0;
+    if (!weekend_vtable || !mem::read(weekend, vt) || vt != weekend_vtable || !mem::read(c->r12 + STANDINGS_OWNER, owner) ||
+        !mem::object_like(owner) || !mem::read(owner + MODE_TRACK_DATA, data) || !wt::item_vector(data, begin, count))
+        return false;
+    std::string name = wt::weekend_name(weekend);
+    int to = wt::named_id(wt::read_items(begin, count), name);
+    if (to < 0)
+        return false;
+    uintptr_t record = wt::item_record(begin, count, size_t(to));
+    if (!mem::readable(record + RECORD_NODE, sizeof(uintptr_t)))
+        return false;
+    *reinterpret_cast<uint8_t *>(weekend + WEEKEND_TRACK) = uint8_t(to);
+    c->rbx = record;
+    swofty::log("[career] standings: %s held track %u, which has no track data; it is now stat id %d", name.c_str(),
+                unsigned(track), to);
+    return true;
+}
 
 void track_load(SwoftyContext *c)
 {
     if (c->rbx)
         return;
-    c->rip = track_done;
     uintptr_t weekend = 0;
     uint8_t track = 0;
     bool known = mem::read(c->rsp + FRAME_WEEKEND, weekend) && weekend && mem::read(weekend + WEEKEND_TRACK, track);
+    if (known && restore_named(c, weekend, track))
+        return;
+    c->rip = track_done;
     uint32_t round = static_cast<uint32_t>(c->rbp) + 1;
     uint32_t key = (round << 9) | (known ? track : 0x100u);
     auto line = logged.note(key);
@@ -154,6 +185,7 @@ public:
 private:
     void extend(runtime::CoreMixins &set) override
     {
+        weekend_vtable = swofty::api->resolve("vt_Career_Weekend");
         uintptr_t record_load_site = swofty::api->resolve(RECORD_LOAD);
         if (record_load_site) {
             record_next = record_load_site + RECORD_LOAD_LEN;

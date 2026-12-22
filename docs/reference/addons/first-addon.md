@@ -1,11 +1,11 @@
 ---
 title: Your first addon
-description: Build an addon with one setting and a launcher plugin that adds a sidebar page reporting the installed game, then install it and open the page. Every file and command first, then what each part does.
+description: Build an addon with one setting and a launcher plugin that adds a page reporting the installed game, then install it and open the page. Every file and command first, then what each part does.
 ---
 
 # Your first addon
 
-This addon has one setting and a sidebar page that reports the installed game. The page comes from a **launcher plugin**: a helper program the launcher runs. The helper here is Rust, so you need `cargo` (the Rust toolchain); the protocol is plain JSON, so a plugin can be written in any language.
+This addon has one setting and a page under **Library** > **Tools** that reports the installed game. The page comes from a **launcher plugin**: a helper program the launcher runs. The helper here is Rust, so you need `cargo` (the Rust toolchain); the protocol is plain JSON, so a plugin can be written in any language.
 
 ## The files
 
@@ -39,7 +39,7 @@ my-first-addon/
   ],
   "launcher": {
     "program": { "linux": "bin/my-first-addon", "windows": "bin/my-first-addon.exe" },   // the helper for each OS
-    "sections": [{ "id": "game", "title": "Game", "icon": "gamepad" }]                   // one sidebar page
+    "sections": [{ "id": "game", "title": "Game", "icon": "gamepad" }]                   // one Tools page
   }
 }
 ```
@@ -141,7 +141,7 @@ swofty addons enable yourname.my-first-addon     # into the active profile
 
 On Windows, build `my-first-addon.exe` and copy it to `bin/`.
 
-Open **Game** under **ADDON PANELS** in the launcher's sidebar. The launcher starts your helper and calls `view`:
+Open **Library**, select **Tools** in the section bar, then **Game**. The launcher starts your helper and calls `view`:
 
 ```text
 INSTALLED GAME
@@ -158,7 +158,7 @@ To see the setting in game, run `swofty run --apply`, open **Career → ADDON SE
 - **`id`**: at least two dot-separated parts, using lowercase letters, digits, `.`, `_` and `-`. The `swofty.` prefix is reserved.
 - **`options`**: one choice, stored per profile. It shows on your addon's row on the **Addons** page and on its tile in **ADDON SETTINGS** in game. With `binds: native`, an [engine plugin](./native-plugins#settings) reads the setting live; [Settings](./settings) shows how to read it.
 - **`launcher.program`**: the helper the launcher runs, for each OS.
-- **`launcher.sections`**: the sidebar pages the helper draws. This one adds **Game**.
+- **`launcher.sections`**: the pages the helper draws. This one adds **Game**.
 
 [The manifest reference](./manifest) lists every field.
 

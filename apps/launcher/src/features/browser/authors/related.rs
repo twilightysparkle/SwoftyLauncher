@@ -10,9 +10,11 @@ use swofty_core::catalog::publishers::{self};
 use swofty_i18n::{tr, trf, trn};
 
 use super::{MORE_INSTALLED, MORE_SHOWN, View, stats_line, text_link};
+use crate::features::browser::tiles::box_head;
 use crate::features::browser::*;
 use crate::shell::Shell;
 use crate::ui::format;
+use crate::ui::kit::{DisplayText, surface};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use crate::ui::{label, tag};
@@ -51,32 +53,42 @@ impl Shell {
             })
             .collect();
         Some(
-            v_flex()
-                .p(px(16.))
-                .gap(px(12.))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(p.border)
-                .bg(p.surface)
-                .child(label(tr("PUBLISHED BY"), p))
+            surface(p)
+                .px(px(24.))
+                .py(px(22.))
+                .child(box_head(
+                    tr("Published by"),
+                    Some(
+                        text_link("browser-publisher-profile".into(), tr("View profile"), p)
+                            .text_color(p.tab_discover)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.browse(View::Author(target.clone()), cx)
+                            }))
+                            .into_any_element(),
+                    ),
+                ))
                 .child(
                     h_flex()
-                        .gap(px(12.))
+                        .pt(px(16.))
+                        .gap(px(16.))
                         .items_center()
-                        .child(self.publisher_avatar(&owner.id, &owner.name, owner.avatar.as_deref(), 40., p))
+                        .child(self.publisher_avatar(&owner.id, &owner.name, owner.avatar.as_deref(), 64., p))
                         .child(
                             v_flex()
                                 .flex_1()
                                 .min_w_0()
-                                .gap(px(3.))
-                                .child(self.author_link(
-                                    "browser-publisher".into(),
-                                    &owner.id,
-                                    &owner.name,
-                                    14.,
-                                    p,
-                                    cx,
-                                ))
+                                .gap(px(4.))
+                                .child(
+                                    self.author_link(
+                                        "browser-publisher".into(),
+                                        &owner.id,
+                                        &owner.name,
+                                        30.,
+                                        p,
+                                        cx,
+                                    )
+                                    .display(30.),
+                                )
                                 .when_some(creator.as_ref(), |d, c| {
                                     d.child(stats_line(c.addons, c.downloads, c.stars, p))
                                 }),
@@ -85,8 +97,9 @@ impl Shell {
                 .when_some(bio, |d, bio| {
                     d.child(
                         div()
-                            .text_size(px(13.))
-                            .line_height(px(19.))
+                            .pt(px(14.))
+                            .text_size(px(15.))
+                            .line_height(px(23.))
                             .text_color(p.text_muted)
                             .line_clamp(3)
                             .text_ellipsis()
@@ -94,15 +107,19 @@ impl Shell {
                     )
                 })
                 .when(!others.is_empty(), |d| {
-                    d.child(v_flex().gap(px(6.)).child(label(tr("WITH"), p)).children(others))
-                })
-                .child(
-                    text_link("browser-publisher-profile".into(), tr("View profile"), p)
-                        .child(Icon::new(IconName::ArrowRight).size(px(12.)))
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.browse(View::Author(target.clone()), cx)),
-                        ),
-                ),
+                    d.child(
+                        v_flex()
+                            .pt(px(14.))
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(p.text_placeholder)
+                                    .child(tr("With")),
+                            )
+                            .children(others),
+                    )
+                }),
         )
     }
 
@@ -110,31 +127,24 @@ impl Shell {
         let target = a.id.clone();
         h_flex()
             .id(SharedString::from(format!("browser-more-{}", a.id)))
-            .px(px(16.))
-            .py(px(10.))
-            .gap(px(12.))
+            .w_full()
+            .px(px(12.))
+            .py(px(11.))
+            .gap(px(14.))
             .items_center()
-            .border_t_1()
-            .border_color(p.border_variant)
+            .rounded(px(10.))
             .cursor_pointer()
             .hover(move |s| s.bg(p.hover))
-            .child(self.catalog_icon(a, 36., p))
+            .child(self.catalog_icon(a, 48., p))
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(1.))
+                    .child(div().display_bold(22.).truncate().child(a.name.clone()))
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(a.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(p.text_muted)
+                            .text_size(px(14.))
+                            .text_color(p.text_placeholder)
                             .truncate()
                             .child(a.summary.clone()),
                     ),
@@ -144,19 +154,29 @@ impl Shell {
                     .flex_shrink_0()
                     .items_end()
                     .gap(px(2.))
-                    .text_size(px(11.))
-                    .text_color(p.text_placeholder)
+                    .text_size(px(13.5))
+                    .text_color(p.text_muted)
                     .child(
                         h_flex()
-                            .gap(px(3.))
+                            .gap(px(6.))
+                            .items_center()
                             .when(self.browser.stars.has(&a.id), |d| d.text_color(p.warning))
-                            .child(Icon::new(IconName::Star).size(px(11.)))
+                            .child(
+                                Icon::new(IconName::Star)
+                                    .size(px(14.))
+                                    .text_color(p.text_placeholder),
+                            )
                             .child(format::compact(self.browser.stars_of(a))),
                     )
                     .child(
                         h_flex()
-                            .gap(px(3.))
-                            .child(Icon::new(IconName::Download).size(px(11.)))
+                            .gap(px(6.))
+                            .items_center()
+                            .child(
+                                Icon::new(IconName::Download)
+                                    .size(px(14.))
+                                    .text_color(p.text_placeholder),
+                            )
                             .child(format::compact(a.downloads)),
                     ),
             )
@@ -177,36 +197,26 @@ impl Shell {
         }
         let target = owner.id.clone();
         Some(
-            v_flex()
-                .rounded(px(10.))
-                .border_1()
-                .border_color(p.border)
-                .bg(p.surface)
-                .overflow_hidden()
+            surface(p)
+                .px(px(24.))
+                .py(px(22.))
+                .child(box_head(
+                    trf!("More from {name}", name = owner.name),
+                    Some(
+                        text_link("browser-more-all".into(), tr("See all"), p)
+                            .text_color(p.tab_discover)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.browse(View::Author(target.clone()), cx)
+                            }))
+                            .into_any_element(),
+                    ),
+                ))
                 .child(
-                    h_flex()
-                        .px(px(16.))
-                        .h(px(46.))
-                        .gap(px(10.))
-                        .items_center()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(trf!("More from {name}", name = owner.name)),
-                        )
-                        .child(
-                            text_link("browser-more-all".into(), tr("See all"), p)
-                                .child(Icon::new(IconName::ArrowRight).size(px(12.)))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.browse(View::Author(target.clone()), cx)
-                                })),
-                        ),
-                )
-                .children(others.into_iter().map(|o| self.compact_card(o, p, cx))),
+                    v_flex()
+                        .mt(px(12.))
+                        .mx(px(-12.))
+                        .children(others.into_iter().map(|o| self.compact_card(o, p, cx))),
+                ),
         )
     }
 

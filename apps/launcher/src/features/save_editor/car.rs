@@ -11,7 +11,7 @@ use super::team_colour;
 use crate::shell::Shell;
 use crate::ui::Segmented;
 use crate::ui::scale::px;
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, ScrollArea};
 
 const CARD_W: f32 = 250.;
 const NAME_W: f32 = 92.;
@@ -58,17 +58,26 @@ impl Shell {
             .collect();
         Some(
             v_flex()
-                .flex_shrink_0()
+                .min_h_0()
+                .max_h(relative(0.5))
                 .gap(px(10.))
                 .pb(px(14.))
-                .child(h_flex().id("career-car-parts").overflow_x_scroll().child(picker))
                 .child(
                     h_flex()
-                        .id("career-car-cards")
+                        .id("career-car-parts")
+                        .flex_shrink_0()
                         .overflow_x_scroll()
-                        .gap(px(12.))
-                        .items_start()
-                        .children(cards),
+                        .child(picker),
+                )
+                .child(
+                    v_flex().flex_1().min_h_0().scroll_y("career-car-chart").child(
+                        h_flex()
+                            .id("career-car-cards")
+                            .overflow_x_scroll()
+                            .gap(px(12.))
+                            .items_start()
+                            .children(cards),
+                    ),
                 )
                 .into_any_element(),
         )

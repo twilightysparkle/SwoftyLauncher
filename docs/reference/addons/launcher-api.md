@@ -1,13 +1,13 @@
 ---
 title: Launcher plugins
-description: A launcher plugin is a helper program named in launcher.program, run as a subprocess that speaks newline-delimited JSON. It adds sidebar pages, an importer, a build hook, swofty commands and a profile summary. One full plugin, and a map of the protocol.
+description: A launcher plugin is a helper program named in launcher.program, run as a subprocess that speaks newline-delimited JSON. It adds pages to the launcher's **Tools**, an importer, a build hook, swofty commands and a profile summary. One full plugin, and a map of the protocol.
 ---
 
 # Launcher plugins
 
 A **launcher plugin** is a prebuilt program inside your addon that the launcher runs as a subprocess and talks to in newline-delimited JSON over stdin and stdout. It can add:
 
-- pages in the launcher's sidebar;
+- pages in the launcher, on the **Tools** page of the **Library**;
 - an importer for files dropped on the window;
 - asset ops contributed when a profile builds;
 - `swofty` subcommands;
@@ -17,7 +17,7 @@ Any language that reads and writes a line of JSON works. The examples use [`temp
 
 ## A plugin in full
 
-This plugin adds one sidebar page with a switch per item, handles the switch's event, and keeps the switches in the profile with two host calls. It is `templates/launcher-addon` trimmed to those three parts.
+This plugin adds one page with a switch per item, handles the switch's event, and keeps the switches in the profile with two host calls. It is `templates/launcher-addon` trimmed to those three parts.
 
 ```json [swofty.json]
 {
@@ -194,7 +194,7 @@ swofty addons enable example.launcher-addon
 ```
 
 - Ship one binary per OS you support, at the path in `program`. If players use both platforms, ship both.
-- Enable the addon in a modded profile: its **Example** section shows in the sidebar, under the addon's name. Opening the section starts the plugin and calls `view`.
+- Enable the addon in a modded profile: its **Example** section shows on the **Tools** page of the **Library**, marked **Added by** the addon. Opening the section starts the plugin and calls `view`.
 - When something fails, read `$DATA/cache/addons/<id>/helper.log` ([Running and failures](./launcher-api/protocol#isolation-and-failures)).
 - Ship the binaries in the `.swoftyaddon` ([Packaging and publishing](./publishing)).
 
@@ -208,7 +208,7 @@ The smaller helper is in [Your first addon](./first-addon).
 "launcher": {
   // a path inside the addon folder per OS; keys: linux, windows, macos (at least one)
   "program": { "windows": "bin/example-helper.exe", "linux": "bin/example-helper" },
-  // one sidebar page each; the launcher lists them without starting the plugin
+  // one Tools page each; the launcher lists them without starting the plugin
   "sections": [
     { "id": "overview", "title": "Overview", "icon": "activity" },
     { "id": "items", "title": "Example", "icon": "package" }
@@ -221,8 +221,8 @@ The smaller helper is in [Your first addon](./first-addon).
 }
 ```
 
-- A `sections/<id>.svg` in your addon replaces the page's icon in the sidebar and on rows without art. `icon` is one of the [fixed icons](./launcher-api/views#icons).
-- Simplified for Swofty's sections are listed under **SIMPLIFIED FOR SWOFTY** in this order, its `mods` section as **Importer**. Every other addon's sections are under **ADDON PANELS**.
+- A `sections/<id>.svg` in your addon replaces the page's icon on the **Tools** page and on rows without art. `icon` is one of the [fixed icons](./launcher-api/views#icons).
+- Simplified for Swofty's `mods` section shows as **Importer** on the **Tools** page. Every other addon's sections show there too, marked **Added by** the addon.
 - The block takes no other keys: an unknown key fails the manifest.
 
 ## The map

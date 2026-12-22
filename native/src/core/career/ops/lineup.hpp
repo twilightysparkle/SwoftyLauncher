@@ -44,6 +44,7 @@ struct Lineup {
     bool visuals = false;
     bool player_numbers = false;
     bool player_team_leaves = false;
+    bool whole = false; // any stopped move refuses the batch
     int player_team = -1;
     struct Move {
         uint32_t driver;

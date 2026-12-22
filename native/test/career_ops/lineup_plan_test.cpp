@@ -176,6 +176,99 @@ int main()
         CHECK(p.moves.size() == 1 && p.moves[0].driver == 30 && p.releases.size() == 1 && p.releases[0] == 10 &&
               p.refusals.empty());
     }
+    {
+        auto g = grid();
+        g[1].position = -1;
+        Input in = input();
+        in.teams = {team(1, 30, -2)};
+        g[0].position = 1;
+        Plan p = plan(in, g);
+        CHECK(p.moves.size() == 1 && p.releases.size() == 1 && p.releases[0] == 11);
+
+        g[0].position = -1;
+        in.teams = {team(1, 30, 31)};
+        p = plan(in, g);
+        CHECK(p.moves.size() == 2 && p.releases.size() == 2);
+    }
+    {
+        std::vector<Row> g = {race(1, 476, -1), race(2, 476, -1), free_agent(9)};
+        Input in = input();
+        in.teams = {team(1, 9, 1)};
+        Plan p = plan(in, g);
+        CHECK(p.releases.size() == 1 && p.releases[0] == 2);
+
+        in.teams = {team(1, 2, 9)};
+        p = plan(in, g);
+        CHECK(p.releases.size() == 1 && p.releases[0] == 1);
+
+        g = {race(1, 476, 1), race(2, 476, -1), free_agent(9)};
+        in.teams = {team(1, 1, 9)};
+        p = plan(in, g);
+        CHECK(p.releases.size() == 1 && p.releases[0] == 2);
+    }
+    {
+        std::vector<Row> g = {race(1, 476, 1), race(2, 476, -1), free_agent(9)};
+        Trim t = trim(g, {{2, 476, 0}}, {});
+        CHECK(t.releases == std::vector<int>{1} && t.renumber.empty());
+        CHECK(seat_source(g, 2, 476, 0, -1, {{2, 476, 0}}, t.releases, {}) == 1);
+
+        g = {race(1, 476, 0), race(2, 476, 0), free_agent(9)};
+        t = trim(g, {{2, 476, 0}}, {0});
+        CHECK(t.releases.empty() && t.renumber.size() == 1 && t.renumber[0].row == 1 && t.renumber[0].seat == 1);
+
+        g = {race(1, 476, 1), race(2, 476, -1), free_agent(9)};
+        t = trim(g, {{0, 476, 0}, {2, 476, 1}}, {});
+        CHECK(t.releases == std::vector<int>{1});
+        std::vector<Placed> moving = {{0, 476, 0}, {2, 476, 1}};
+        CHECK(seat_source(g, 0, 476, 0, -1, moving, t.releases, {}) == 0);
+        CHECK(seat_source(g, 2, 476, 1, -1, moving, t.releases, {}) == 1);
+
+        g = {race(1, 476, -1), race(2, 476, -1), free_agent(9)};
+        g[0].contracted = true;
+        CHECK(trim(g, {{2, 476, 0}}, {}).releases == std::vector<int>{1});
+        g[0].contracted = false;
+        g[1].contracted = true;
+        CHECK(trim(g, {{2, 476, 0}}, {}).releases == std::vector<int>{0});
+
+        g[0].human = true;
+        g[1] = {0x00070001, 476, -1, true, false};
+        CHECK(trim(g, {{2, 476, 0}}, {}).releases.empty());
+    }
+    {
+        Row created{key(7) | 1, 476, 1, true, false};
+        std::vector<Row> g = {race(10, 476, 0), created, free_agent(30), race(7, 477, 0)};
+        Input in = input();
+        in.teams = {team(1, -2, 30)};
+        Plan p = plan(in, g);
+        CHECK(p.moves.empty() && p.releases.empty());
+        CHECK(refused_with(p, "a created driver's seat"));
+        CHECK(blocked(g, 2, 476, 1, {{2, 476, 1}}) == 1);
+        CHECK(blocked(g, 2, 476, 0, {{2, 476, 0}}) < 0);
+        CHECK(blocked(g, 2, 476, 1, {{2, 476, 1}, {1, 477, 1}}) < 0);
+    }
+    {
+        std::vector<Row> g = {race(1, 476, 0), race(2, 476, 1), free_agent(9)};
+        std::vector<Placed> kept = kept_rows(g, {{2, 476, 0}}, {{2, 1}});
+        CHECK(kept.size() == 1 && kept[0].row == 2 && kept[0].team == 476 && kept[0].seat == 1);
+        CHECK(trim(g, kept, {0}).releases.empty());
+        kept = kept_rows(g, {}, {{1, 0}});
+        CHECK(kept.size() == 1 && kept[0].team == 476 && kept[0].seat == 0);
+    }
+    {
+        std::vector<Row> g = {race(1, 476, 0), race(2, 476, 1), free_agent(9)};
+        g[0].contracted = true;
+        Trim t = trim(g, {{2, 476, 0}}, {});
+        CHECK(t.releases == std::vector<int>{1});
+        CHECK(t.renumber.size() == 1 && t.renumber[0].row == 0 && t.renumber[0].seat == 1);
+    }
+    {
+        std::vector<Row> g = {race(1, 476, 0), race(2, 476, 0), free_agent(9)};
+        g[0].contracted = true;
+        Input in = input();
+        in.teams = {team(1, 9, -2)};
+        Plan p = plan(in, g);
+        CHECK(p.releases == std::vector<uint32_t>{2});
+    }
     if (failures) {
         std::printf("lineup_plan_test: %d failure(s)\n", failures);
         return 1;

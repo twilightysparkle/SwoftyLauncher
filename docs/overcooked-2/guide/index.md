@@ -44,5 +44,5 @@ Tested in game under Proton on Linux: Swofty Core and the **MODS** tab, addons, 
 ## Get started
 
 1. [Install the launcher](/guide/installation).
-2. [Pick Overcooked 2](/overcooked-2/guide/playing) in the bottom-left of the launcher, add addons in the Library and press **Play**.
+2. [Pick Overcooked 2](/overcooked-2/guide/playing) in the game switcher in the top bar, add addons in the Library and press **Play**.
 3. To make an addon, start with [Your first addon](/overcooked-2/addons/).

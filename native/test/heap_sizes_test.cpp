@@ -105,24 +105,25 @@ int main()
         CHECK(hs::choose(race, "many", 32 * GiB).bad_env);
         c = hs::choose(race, nullptr, 32 * GiB);
         CHECK(hs::apply_line(race, {1, 100, 0}, "RACE", race.stock, c) ==
-              "[heap] heap 'RACE' (virtual 1, pagesize 0): size 20971520 -> 67108864 bytes (64 MiB, default)");
+              "[heap] heap 'RACE' (virtual 1, pagesize 0): size 20971520 -> 67108864 bytes (64 MiB usable, default)");
         CHECK(hs::armed_line(race, c) ==
-              "[heap] RACE heap armed: 64 MiB instead of the game's 20 MiB when system/memory_map.xml is read");
+              "[heap] RACE heap armed: 64 MiB usable instead of the game's 20 MiB when system/memory_map.xml is read; the game's "
+              "heap error text prints HeapSize as half of that (32 MiB)");
         CHECK(hs::kept_line(race, "0") == "[heap] RACE heap kept at the game's 20 MiB (SWOFTY_RACE_HEAP_MB=0)");
     }
     {
         hs::Choice c = hs::choose(param, nullptr, 32 * GiB);
-        CHECK(c.raised(param) && c.bytes == 256 * M && c.source == hs::Source::ram);
+        CHECK(c.raised(param) && c.bytes == 512 * M && c.source == hs::Source::ram);
         c = hs::choose(param, nullptr, 16226 * M, true);
-        CHECK(c.raised(param) && c.bytes == 384 * M && c.source == hs::Source::room);
-        CHECK(hs::choose(param, nullptr, 14 * GiB, true).bytes == 256 * M);
-        CHECK(hs::choose(param, nullptr, 8 * GiB, true).bytes == 128 * M);
-        CHECK(hs::choose(param, nullptr, 0, true).bytes == 256 * M);
+        CHECK(c.raised(param) && c.bytes == 768 * M && c.source == hs::Source::room);
+        CHECK(hs::choose(param, nullptr, 14 * GiB, true).bytes == 512 * M);
+        CHECK(hs::choose(param, nullptr, 8 * GiB, true).bytes == 256 * M);
+        CHECK(hs::choose(param, nullptr, 0, true).bytes == 512 * M);
         CHECK(hs::choose(param, "300", 32 * GiB, true).bytes == 300 * M);
         CHECK(!hs::choose(param, "off", 32 * GiB, true).raised(param));
         CHECK(hs::choose(game, nullptr, 32 * GiB, true).bytes == hs::choose(game, nullptr, 32 * GiB).bytes);
         c = hs::choose(param, nullptr, 8 * GiB);
-        CHECK(c.raised(param) && c.bytes == 128 * M && c.source == hs::Source::small_ram);
+        CHECK(c.raised(param) && c.bytes == 256 * M && c.source == hs::Source::small_ram);
         c = hs::choose(param, "300", 32 * GiB);
         CHECK(c.bytes == 300 * M && c.source == hs::Source::env);
         CHECK(hs::choose(param, "99999", 32 * GiB).bytes == 1024 * M);
@@ -133,8 +134,14 @@ int main()
         CHECK(hs::choose(param, "53", 32 * GiB).raised(param));
         CHECK(hs::choose(param, "lots", 32 * GiB).bad_env);
         c = hs::choose(param, nullptr, 32 * GiB);
+        CHECK(hs::armed_line(param, c) ==
+              "[heap] PARAMETER_STUDIO heap armed: 512 MiB usable instead of the game's 52 MiB when "
+              "system/memory_map.xml is read; the game's heap error text prints HeapSize as half of that "
+              "(256 MiB)");
+        CHECK(hs::reports_half(param) && hs::reports_half(game) && !hs::reports_half(audio) && !hs::reports_half(save));
+        CHECK(hs::armed_line(audio, hs::choose(audio, nullptr, 32 * GiB)).find("half") == std::string::npos);
         CHECK(hs::apply_line(param, {1, 100, 0}, "PARAMETER_ST", param.stock, c) ==
-              "[heap] heap 'PARAMETER_ST' (virtual 1, pagesize 0): size 54525952 -> 268435456 bytes (256 MiB, default)");
+              "[heap] heap 'PARAMETER_ST' (virtual 1, pagesize 0): size 54525952 -> 536870912 bytes (512 MiB usable, default)");
     }
     {
         hs::Choice c = hs::choose(audio, nullptr, 32 * GiB);
@@ -199,19 +206,22 @@ int main()
     {
         hs::Choice c = hs::choose(audio, nullptr, 32 * GiB);
         CHECK(hs::apply_line(audio, {0, 0, 2 * M}, "AUDIO_BUNDLE", audio.stock, c) ==
-              "[audio] heap 'AUDIO_BUNDLE' (virtual 0, pagesize 2097152): size 45088768 -> 100663296 bytes (96 MiB, default)");
+              "[audio] heap 'AUDIO_BUNDLE' (virtual 0, pagesize 2097152): size 45088768 -> 100663296 bytes (96 MiB usable, "
+              "default)");
         c = hs::choose(save, nullptr, 32 * GiB);
-        CHECK(hs::apply_line(save, {1, 0, 0}, "", save.stock, c) == "[saves] temp pool: heap SAVE_TEMP_ALLOC (virtual 1, expand "
-                                                                    "0%): size 78643200 -> 536870912 bytes (512 MiB, default)");
+        CHECK(hs::apply_line(save, {1, 0, 0}, "", save.stock, c) ==
+              "[saves] temp pool: heap SAVE_TEMP_ALLOC (virtual 1, expand "
+              "0%): size 78643200 -> 536870912 bytes (512 MiB usable, default)");
         c = hs::choose(game, "600", 32 * GiB);
         CHECK(hs::apply_line(game, {1, 100, 0}, "GAME_DEFAULT", game.stock, c) ==
-              "[heap] heap 'GAME_DEFAULT' (virtual 1, pagesize 0): size 408944640 -> 629145600 bytes (600 MiB, "
+              "[heap] heap 'GAME_DEFAULT' (virtual 1, pagesize 0): size 408944640 -> 629145600 bytes (600 MiB usable, "
               "SWOFTY_GAME_HEAP_MB)");
         CHECK(hs::kept_line(audio, nullptr) == "[audio] AUDIO_BUNDLE heap kept at the game's 43 MiB (SWOFTY_AUDIO_BUNDLE_MB=)");
         CHECK(hs::kept_line(save, "off") ==
               "[saves] temp pool: SAVE_TEMP_ALLOC kept at the game's 75 MiB (SWOFTY_SAVE_TEMP_MB=off)");
         CHECK(hs::armed_line(game, hs::choose(game, nullptr, 32 * GiB)) ==
-              "[heap] GAME_DEFAULT heap armed: 1024 MiB instead of the game's 390 MiB when system/memory_map.xml is read");
+              "[heap] GAME_DEFAULT heap armed: 1024 MiB usable instead of the game's 390 MiB when system/memory_map.xml is read; "
+              "the game's heap error text prints HeapSize as half of that (512 MiB)");
         CHECK(hs::bad_env_line(save) ==
               "[saves] temp pool: SWOFTY_SAVE_TEMP_MB is not a number of MiB, 0 or off; using the default");
         CHECK(hs::late_line(audio, "window").find("the core loaded at the window stage") != std::string::npos);

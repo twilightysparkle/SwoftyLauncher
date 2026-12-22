@@ -68,7 +68,10 @@ UNITS = [
     Unit('abi_layout', 'Live car and standings ABI layout unit test'),
     Unit('f1m_abi_layout', 'F1 Manager 2024 plugin ABI layout unit test'),
     Unit('activity_resume', 'Activity resume guard unit test'),
+    Unit('career_rebuild', 'Career standings rebuild rules unit test'),
     Unit('ai_behaviour_cell', 'AI behaviour cell guard unit test'),
+    Unit('race_strategy_plan', 'Race strategy plan guard unit test'),
+    Unit('leverage_event', 'Leverage event guard unit test'),
     Unit('compound_notice', 'Tyre and compound notice guard unit test'),
     Unit('results_points', 'Session results points guard unit test'),
     Unit('ui_walk', 'UI walk guard unit test'),
@@ -374,7 +377,7 @@ JSON_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullabil
 F1M_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK, '-Iinclude',
              '-Isrc/loader', '-If1m/common', '-If1m/core']
 F1M_PORTABLE = [f'f1m/core/{f}.cpp' for f in ('abi', 'arm', 'bridge', 'capabilities', 'career', 'conflicts', 'core', 'crash', 'gui', 'guard', 'humans', 'live',
-                                             'looks', 'looks_guard', 'log', 'net', 'queue', 'race', 'sites', 'state', 'status', 'ue', 'ws')]
+                                             'looks', 'looks_guard', 'log', 'net', 'queue', 'race', 'race_rules', 'sites', 'state', 'status', 'ue', 'ws')]
 F1M_CORE = Objects(F1M_PORTABLE, F1M_FLAGS)
 F1M = [
     Program('f1m_gate_test', [Objects(['test/f1m/gate_test.cpp'], F1M_FLAGS)]),
@@ -389,6 +392,7 @@ F1M = [
     Program('f1m_guard_test', [Objects(['test/f1m/guard_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_follow_slice_test', [Objects(['test/f1m/follow_slice_test.cpp'], F1M_FLAGS)]),
     Program('f1m_looks_test', [Objects(['test/f1m/looks_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('f1m_race_rules_test', [Objects(['test/f1m/race_rules_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_looks_guard_test', [Objects(['test/f1m/looks_guard_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_crash_test', [Objects(['test/f1m/crash_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('swofty_std.dll', [Objects(F1M_PORTABLE + ['f1m/core/win.cpp', 'f1m/core/crash_win.cpp'], F1M_FLAGS + ['-fms-extensions', '-isystem',
@@ -515,6 +519,8 @@ SCRIPTS = [
     Script('settings_get', 'Settings read memo Wine test', ['bash', 'native/test/run_settings_get_test.sh'], wine=True),
     Script('career_list', 'Career list Wine test', ['bash', 'native/test/run_career_list_test.sh'], wine=True),
     Script('hooks', 'Hook points, events and services host test', ['{out}/hooks_test'], cwd='test', programs=[hook_test('hooks')]),
+    Script('race_strategy_plan_hook', 'Race strategy plan guard real mid hook test', ['{out}/race_strategy_plan_hook_test'],
+           cwd='test', programs=[hook_test('race_strategy_plan_hook')]),
     Script('game_points', 'Game hook points host test', ['{out}/game_points_test'], cwd='test', programs=[hook_test('game_points')]),
     Script('ui_hot', 'Hot UI points (lang.lookup, ui.vm.resolve) and view-model path host test', ['{out}/ui_hot_test'], cwd='test',
            programs=[hook_test('ui_hot')]),

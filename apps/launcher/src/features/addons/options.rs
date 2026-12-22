@@ -1,5 +1,7 @@
 use crate::shell::{Shell, SliderSlot};
 use crate::ui::Toggle;
+use crate::ui::kit::{DisplayText, heading, muted};
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use gpui_kit::component::button::Button;
@@ -12,97 +14,70 @@ use swofty_core::addons::settings::OnAddons;
 use swofty_core::manifest::{AddonManifest, AddonOption, Binds, OptionType};
 use swofty_i18n::{fill, tr};
 
+struct Parts {
+    title: String,
+    hint: Option<(String, Hsla)>,
+    desc: Option<String>,
+    control: AnyElement,
+}
+
 impl Shell {
-    /// An addon's settings, one cell each in one column or `two`, under a line saying when changes apply
-    /// and Reset to defaults.
+    /// An addon's settings in a `width` wide panel: the sliders as cards with their value in big type, then
+    /// the other settings in one or two columns.
     pub(crate) fn options_panel(
         &self,
         man: &AddonManifest,
-        two: bool,
+        width: f32,
         p: Palette,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let customised = !self.vanilla() && self.lib().profile.options.contains_key(&man.id);
-        let reset = customised.then(|| {
-            let man = man.clone();
-            div()
-                .id(SharedString::from(format!("reset-{}", man.id)))
-                .flex_shrink_0()
-                .cursor_pointer()
-                .text_size(px(12.))
-                .text_color(p.text_muted)
-                .hover(move |s| s.text_color(p.text))
-                .child(tr("Reset to defaults"))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.update_profile(window, cx, |p| p.reset_options(&man).map(drop))
-                }))
-        });
+    ) -> Div {
         let binds = usual(man.options.iter().map(|o| o.binds));
         let applies = binds.map(|b| match b {
             Binds::Native => tr("Changes apply live"),
             Binds::Db => tr("Changes apply after a rebuild"),
         });
         let on = self.lib().on();
-        let two = two && man.options.len() > 1;
-        let style = RowStyle {
-            usual: binds,
-            stacked: two,
-        };
-        let mut cells = man
-            .options
-            .iter()
-            .map(|o| self.setting_row(man, o, &on, style, p, cx));
-        let mut rows: Vec<Div> = Vec::new();
-        while let Some(cell) = cells.next() {
-            let row = h_flex()
-                .items_stretch()
-                .when(!rows.is_empty(), |d| {
-                    d.border_t_1().border_color(p.border_variant)
-                })
-                .child(div().flex_1().flex_basis(px(0.)).min_w_0().child(cell));
-            let row = match two {
-                true => row.child(
-                    div()
-                        .flex_1()
-                        .flex_basis(px(0.))
-                        .min_w_0()
-                        .border_l_1()
-                        .border_color(p.border_variant)
-                        .children(cells.next()),
-                ),
-                false => row,
-            };
-            rows.push(row);
-        }
-        v_flex()
-            .gap(px(8.))
-            .when(applies.is_some() || reset.is_some(), |d| {
-                d.child(
-                    h_flex()
-                        .gap(px(12.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_size(px(12.))
-                                .text_color(p.text_placeholder)
-                                .children(applies),
-                        )
-                        .children(reset),
-                )
+        let style = RowStyle { usual: binds };
+        let (sliders, rest): (Vec<&AddonOption>, Vec<&AddonOption>) =
+            man.options.iter().partition(|o| o.kind == OptionType::Slider);
+        let cards: Vec<AnyElement> = sliders
+            .into_iter()
+            .map(|o| {
+                let parts = self.setting_parts(man, o, &on, style, p, cx);
+                self.slider_card(man, o, parts, p, cx)
             })
+            .collect();
+        let rows: Vec<AnyElement> = rest
+            .into_iter()
+            .map(|o| {
+                let parts = self.setting_parts(man, o, &on, style, p, cx);
+                setting_line(parts, p)
+            })
+            .collect();
+        let card_cols = (((width + 12.) / (160. + 12.)).floor() as usize).clamp(1, 4);
+        let row_cols = if width >= 720. { 2 } else { 1 };
+        v_flex()
+            .gap(px(22.))
             .child(
-                v_flex()
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(p.border_variant)
-                    .children(rows),
+                h_flex()
+                    .items_baseline()
+                    .justify_between()
+                    .gap(px(12.))
+                    .pb(px(12.))
+                    .border_b_1()
+                    .border_color(p.border)
+                    .child(heading(tr("Settings"), 26.))
+                    .children(applies.map(|t| muted(t, p))),
             )
+            .when(!cards.is_empty(), |d| {
+                d.child(grid(cards, card_cols, 12., 12., &format!("opt-cards-{}", man.id)))
+            })
+            .when(!rows.is_empty(), |d| {
+                d.child(grid(rows, row_cols, 40., 0., &format!("opt-rows-{}", man.id)))
+            })
     }
 
-    /// One setting: its title and control on one line, a note when it is held back or applies differently
-    /// from most of the addon's settings, and its description under them.
-    pub(super) fn setting_row(
+    fn setting_parts(
         &self,
         man: &AddonManifest,
         o: &AddonOption,
@@ -110,7 +85,7 @@ impl Shell {
         style: RowStyle,
         p: Palette,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Parts {
         let key = format!("{}.{}", man.id, o.id);
         let pending = !self.vanilla() && self.lib().rebuild.contains(&key);
         let needs = on.missing(o).map(|n| {
@@ -135,7 +110,6 @@ impl Shell {
             (None, Binds::Db) => Some((tr("Applies after a rebuild").to_owned(), p.text_placeholder)),
         };
         let value = on.value(&self.lib().profile, man, o);
-        let wide = o.kind == OptionType::Slider || (style.stacked && o.kind == OptionType::Choice);
         let control = match o.kind {
             OptionType::Toggle => {
                 let (man, id) = (man.clone(), o.id.clone());
@@ -147,56 +121,64 @@ impl Shell {
                     .into_any_element()
             }
             OptionType::Choice => self.choice(&key, man, o, &value, locked, cx),
-            OptionType::Slider => self.slider(&key, o, &value, locked, p, cx),
+            OptionType::Slider => self.slider(&key, locked, cx),
             OptionType::Text => div()
                 .max_w(px(260.))
-                .text_size(px(12.))
+                .text_size(px(13.))
                 .text_color(p.text_muted)
                 .child(o.text(&value))
                 .into_any_element(),
         };
-        let (beside, under) = match wide {
-            true => (None, Some(control)),
-            false => (Some(control), None),
+        Parts {
+            title: o.title().to_owned(),
+            hint,
+            desc: o.description.clone(),
+            control,
+        }
+    }
+
+    fn slider_card(
+        &self,
+        man: &AddonManifest,
+        o: &AddonOption,
+        parts: Parts,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let key = format!("{}.{}", man.id, o.id);
+        let value = self.lib().on().value(&self.lib().profile, man, o);
+        let text = self.slider_text(&key, o, &value, cx);
+        let size = match text.chars().count() {
+            0..=4 => 56.,
+            5..=8 => 34.,
+            _ => 22.,
         };
         v_flex()
             .size_full()
-            .px(px(12.))
-            .py(px(10.))
-            .gap(px(6.))
+            .p(px(16.))
+            .gap(px(4.))
+            .rounded(px(12.))
+            .bg(p.background)
             .child(
-                h_flex()
-                    .gap(px(12.))
-                    .items_start()
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(1.))
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(o.title().to_owned()),
-                            )
-                            .children(
-                                hint.map(|(text, color)| {
-                                    div().text_size(px(12.)).text_color(color).child(text)
-                                }),
-                            ),
-                    )
-                    .children(beside.map(|c| div().flex_shrink_0().child(c))),
+                div()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(parts.title),
             )
-            .when_some(o.description.clone(), |d, t| {
-                d.child(
-                    div()
-                        .text_size(px(12.))
-                        .line_height(px(18.))
-                        .text_color(p.text_muted)
-                        .child(t),
-                )
-            })
-            .children(under)
+            .child(div().h(px(62.)).flex().items_center().display(size).child(text))
+            .child(parts.control)
+            .children(
+                parts
+                    .hint
+                    .map(|(t, c)| div().text_size(px(12.)).text_color(c).child(t)),
+            )
+            .children(parts.desc.map(|d| {
+                div()
+                    .text_size(px(13.))
+                    .line_height(px(19.))
+                    .text_color(p.text_muted)
+                    .child(d)
+            }))
             .into_any_element()
     }
 
@@ -243,42 +225,33 @@ impl Shell {
             .into_any_element()
     }
 
-    pub(super) fn slider(
+    fn slider_text(
         &self,
         key: &str,
         o: &AddonOption,
         value: &serde_json::Value,
-        locked: bool,
-        p: Palette,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> String {
+        let Some(slot) = self.sliders.get(key) else {
+            return o.text(value);
+        };
+        let at = slot.state.read(cx).value().start().round().max(0.) as usize;
+        o.states()
+            .get(at)
+            .map_or_else(|| o.text(value), |s| s.text.clone())
+    }
+
+    pub(super) fn slider(&self, key: &str, locked: bool, _cx: &mut Context<Self>) -> AnyElement {
         let Some(slot) = self.sliders.get(key) else {
             return div().into_any_element();
         };
-        let at = slot.state.read(cx).value().start().round().max(0.) as usize;
-        let text = o
-            .states()
-            .get(at)
-            .map_or_else(|| o.text(value), |s| s.text.clone());
-        h_flex()
+        div()
             .w_full()
-            .max_w(px(360.))
             .h(px(28.))
-            .gap(px(12.))
             .child(
                 Slider::new(&slot.state)
                     .disabled(self.vanilla() || locked)
-                    .flex_1(),
-            )
-            .child(
-                div()
-                    .w(px(48.))
-                    .flex_shrink_0()
-                    .flex()
-                    .justify_end()
-                    .text_size(px(13.))
-                    .text_color(p.text)
-                    .child(text),
+                    .w_full(),
             )
             .into_any_element()
     }
@@ -344,8 +317,79 @@ impl Shell {
 pub(super) struct RowStyle {
     /// When most of the addon's settings apply, which the list says once instead of on each row.
     usual: Option<Binds>,
-    /// In a narrow column: a choice goes under the description, like a slider.
-    stacked: bool,
+}
+
+fn setting_line(parts: Parts, p: Palette) -> AnyElement {
+    h_flex()
+        .items_center()
+        .gap(px(24.))
+        .py(px(15.))
+        .border_b_1()
+        .border_color(p.border_variant)
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(parts.title),
+                )
+                .children(
+                    parts
+                        .hint
+                        .map(|(t, c)| div().text_size(px(12.)).text_color(c).child(t)),
+                )
+                .children(parts.desc.map(|d| {
+                    div()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .text_color(p.text_muted)
+                        .child(d)
+                })),
+        )
+        .child(div().flex_shrink_0().child(parts.control))
+        .into_any_element()
+}
+
+fn grid(cells: Vec<AnyElement>, cols: usize, gap: f32, _row_gap: f32, tag: &str) -> Div {
+    let mut rows = Vec::new();
+    let mut nth = 0;
+    let mut it = cells.into_iter();
+    loop {
+        let mut row: Vec<AnyElement> = it.by_ref().take(cols).collect();
+        if row.is_empty() {
+            break;
+        }
+        while row.len() < cols {
+            row.push(div().into_any_element());
+        }
+        rows.push(
+            h_flex()
+                .gap(px(gap))
+                .items_stretch()
+                .children(row.into_iter().map(|c| {
+                    nth += 1;
+                    div()
+                        .flex_1()
+                        .flex_basis(px(0.))
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(c)
+                        .enter_nth(
+                            SharedString::from(format!("{tag}-{nth}")),
+                            nth - 1,
+                            Enter::Rise(6.),
+                        )
+                })),
+        );
+    }
+    v_flex()
+        .gap(px(if cols > 1 && gap < 20. { gap } else { 0. }))
+        .children(rows)
 }
 
 /// The value most items have, the first of those tied, or nothing when there are none.

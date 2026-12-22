@@ -13,11 +13,13 @@
 #include <string_view>
 #include <vector>
 
+#include "../common/track_guard.h"
 #include "capabilities.hpp"
 #include "gui.hpp"
 #include "humans.hpp"
 #include "looks.hpp"
 #include "looks_guard.hpp"
+#include "race_rules.hpp"
 #include "platform.hpp"
 #include "race.hpp"
 #include "track_fallback.hpp"
@@ -88,7 +90,7 @@ public:
     // on any thread, inside the exception handler.
     void on_track_guard(uintptr_t site);
     void on_track_learn(uintptr_t rva);
-    void on_track_loop(uintptr_t rva, bool gave_up);
+    void on_track_loop(uintptr_t rva, const uint8_t *code, const SwoftyF1mGuardRegs &regs, uint64_t fault);
     uint32_t track_learned() const { return learned_.load(); }
     void on_track_entry_miss(uint8_t track);
     uint32_t track_entry_misses() const { return entry_misses_.load(); }
@@ -158,6 +160,10 @@ public:
     // career.looks: on the game thread through the queue; the status is read there too.
     Status looks_apply(std::string json, Done done);
     Status looks_restore(Done done);
+    Status rules_set(std::string json, Done done);
+    Status rules_restore(Done done);
+    Status rules_status(Done done);
+    Status rules_probe(std::string json, Done done);
     Status looks_status(Done done);
     Status looks_probe(std::string json, Done done);
     // career.humans
@@ -257,10 +263,15 @@ private:
         Done done;
     } advance_;
     std::unique_ptr<Looks> looks_;
+    std::unique_ptr<RaceRules> rules_;
+    RaceRules *rules();
     std::unique_ptr<LooksGuard> looks_guard_;
     std::set<int64_t> humans_, humans_applied_;
     TeamGuard team_guard_;
     bool list_built_ = false;
+    std::atomic<bool> prune_pending_{false};
+    int64_t last_prune_ms_ = 0;
+    void prune_ai_list();
 
     std::atomic<bool> state_on_{false};
     StateRows state_rows_;

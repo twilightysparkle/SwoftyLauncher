@@ -104,17 +104,17 @@ fn stacked_sync_tracks_banner_visibility() {
 
     scroll.sync(&news, false, true, true);
     let initial = scroll.stacked_rows.len();
-    assert!(matches!(scroll.stacked_rows.first(), Some(StackedRow::Banner)));
+    assert!(matches!(scroll.stacked_rows.get(1), Some(StackedRow::Banner)));
     assert_eq!(scroll.stacked.item_count(), initial);
 
     scroll.sync(&news, false, true, false);
     assert_eq!(scroll.stacked_rows.len(), initial - 1);
-    assert!(!matches!(scroll.stacked_rows.first(), Some(StackedRow::Banner)));
+    assert!(!matches!(scroll.stacked_rows.get(1), Some(StackedRow::Banner)));
     assert_eq!(scroll.stacked.item_count(), initial - 1);
 
     scroll.sync(&news, false, true, true);
     assert_eq!(scroll.stacked_rows.len(), initial);
-    assert!(matches!(scroll.stacked_rows.first(), Some(StackedRow::Banner)));
+    assert!(matches!(scroll.stacked_rows.get(1), Some(StackedRow::Banner)));
     assert_eq!(scroll.stacked.item_count(), initial);
 }
 

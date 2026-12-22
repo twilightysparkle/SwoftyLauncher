@@ -364,7 +364,9 @@ impl Store {
         let downloaded = self.dir_of(Origin::Downloaded);
         std::fs::create_dir_all(&downloaded).map_err(io_err(&downloaded))?;
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let staging = downloaded.join(format!(".staging-{}-{n}", std::process::id()));
+        let staged = format!(".staging-{}-{n}", std::process::id());
+        let staging = downloaded.join(&staged);
+        let _staging = super::folders::lock(&downloaded, &staged);
         std::fs::remove_dir_all(&staging).ok();
         let placed = package::unpack(bytes, &staging).and_then(|()| {
             let envelope = read(&staging)?;

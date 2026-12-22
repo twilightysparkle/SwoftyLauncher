@@ -2,21 +2,26 @@
 //! out in [`super::career`].
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::online::multiplayer::types::Career;
 use swofty_i18n::{tr, trf};
 
-use super::career::{Listing, Offer, Pick, career_meta, career_title, outdated_lines, partner, pickable};
-use super::rooms::{action_card, list_loading, list_note};
+use super::career::{Listing, Offer, Pick, career_title, outdated_lines, partner, pickable};
+use super::rooms::{list_loading, list_note};
+use crate::features::online::look::top_line;
+use crate::features::online::look::year_cover;
 use crate::features::social::people::Person;
 use crate::shell::{Page, Shell};
+use crate::ui::Callout;
 use crate::ui::format::capitalised;
-use crate::ui::scale::{Hit, px};
-use crate::ui::theme::Palette;
-use crate::ui::{Callout, badge};
+use crate::ui::kit::{self, Btn, DisplayText, Look, find};
+use crate::ui::motion::{Enter, Motion};
+use crate::ui::scale::px;
+use crate::ui::theme::{Palette, ScrollArea};
+use crate::ui::tokens::space::{GAP, GUTTER};
+use gpui_kit::component::input::Input;
 
 impl Shell {
     /// Opens the Co-op page with career `id` marked in its list, once the list has it; one it doesn't list just
@@ -29,34 +34,61 @@ impl Shell {
         }
     }
 
-    /// The Co-op page's main column: starting a career and joining a partner's by its invite code, and the
-    /// player's careers.
-    pub(crate) fn coop_column(&mut self, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    /// The Co-op page: the header with the partner's code and the new career, the careers as cards, the strip
+    /// about Co-op addons.
+    pub(crate) fn coop_column(
+        &mut self,
+        width: f32,
+        focused: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         self.rooms.careers.settle_focus();
         let careers = &self.rooms.careers;
         let listing = careers.listing();
-        let title = match &listing {
-            Listing::Careers(list) => trf!("YOUR CAREERS \u{00b7} {count}", count = list.len()),
-            _ => tr("YOUR CAREERS").to_owned(),
-        };
-        let head = self
-            .section_head(title, p)
-            .child(div().flex_1())
-            .when(width >= 900., |d| d.child(self.game_status(p)));
-        // In a race room the page offers no room of its own: the strip says where the player is.
         let elsewhere = self.room_home().is_some_and(|home| home != Page::Coop);
         let error = self.rooms.error_on(Page::Coop);
         let refused = careers.refused.as_deref().map(capitalised);
-        // A read or a delete that failed with careers listed says why under them.
         let failed = match listing {
             Listing::Careers(_) => careers.error.as_deref().map(capitalised),
             _ => None,
         };
-        v_flex()
-            .gap(px(12.))
-            .child(self.coop_addons_banner(p, cx))
+        let busy = self.rooms.occupied() || careers.offer() != Offer::Ready;
+        let ad = self.page_ad(self.rooms.form_open(Page::Coop), width, p);
+        let head = top_line(tr("Co-op careers"))
+            .child(div().flex_1())
+            .when(width >= 1100., |d| d.child(self.game_status(p)))
+            .when(!elsewhere, |d| {
+                d.child(div().w(px(250.)).child(find(
+                    Input::new(&self.rooms.code).appearance(false),
+                    focused,
+                    p,
+                )))
+                .child(
+                    Btn::new("coop-code-join", tr("Join"), p)
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if this.rooms.careers.offer() == Offer::Ready {
+                                this.room_join_code(window, cx);
+                            }
+                        })),
+                )
+                .child(
+                    Btn::new("coop-new", tr("New career"), p)
+                        .go()
+                        .icon(IconName::Plus)
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, _, window, cx| this.coop_start(Pick::New, window, cx))),
+                )
+            });
+        let body = v_flex()
+            .flex_1()
+            .min_h_0()
+            .scroll_y("coop-page")
+            .px(px(GUTTER))
+            .pb(px(GUTTER))
+            .gap(px(GAP))
             .children(self.room_strip(Page::Coop, p, cx))
-            .when(!elsewhere, |d| d.child(self.coop_actions(p, cx)))
             .when_some(self.rooms.notice.clone(), |d, n| {
                 d.child(div().text_size(px(13.)).text_color(p.text_muted).child(n))
             })
@@ -64,146 +96,62 @@ impl Shell {
             .when_some(error, |d, e| {
                 d.child(div().text_size(px(13.)).text_color(p.error).child(e))
             })
-            .child(
-                v_flex()
-                    .gap(px(8.))
-                    .child(head)
-                    .child(self.coop_list(elsewhere, p, cx))
-                    .children(failed.map(Callout::error)),
-            )
-            .into_any_element()
+            .child(self.coop_list(width, elsewhere, busy, p, cx))
+            .children(failed.map(Callout::error))
+            .child(self.coop_addons_banner(p, cx))
+            .children(ad);
+        v_flex().size_full().child(head).child(body).into_any_element()
     }
 
-    /// The banner at the top of the Co-op page, which opens the Addon Browser on the addons that work in Co-op
-    /// careers.
     fn coop_addons_banner(&self, p: Palette, cx: &mut Context<Self>) -> Stateful<Div> {
-        let tint = p.tab_trial;
+        let tint = p.tab_coop;
         h_flex()
             .id("coop-addons-banner")
-            .relative()
             .flex_shrink_0()
             .w_full()
-            .min_h(px(116.))
-            .px(px(24.))
-            .py(px(20.))
-            .gap(px(18.))
+            .px(px(16.))
+            .py(px(14.))
+            .gap(px(16.))
             .items_center()
-            .rounded(px(10.))
-            .overflow_hidden()
-            .border_1()
-            .border_color(tint.opacity(0.35))
-            .bg(p.surface.blend(tint.opacity(0.14)))
-            .cursor_pointer()
-            .hover(move |s| {
-                s.bg(p.surface.blend(tint.opacity(0.2)))
-                    .border_color(tint.opacity(0.6))
-            })
-            .on_click(cx.listener(|this, _, _, cx| this.show_coop_addons(cx)))
-            .child(
-                div().absolute().top(px(-30.)).right(px(-18.)).child(
-                    Icon::new(IconName::Users)
-                        .size(px(170.))
-                        .text_color(tint.opacity(0.1)),
-                ),
-            )
+            .rounded(px(12.))
+            .bg(p.surface.blend(p.error.opacity(0.14)))
             .child(
                 div()
-                    .size(px(64.))
+                    .size(px(56.))
                     .flex_shrink_0()
-                    .rounded(px(16.))
-                    .bg(tint.opacity(0.18))
-                    .border_1()
-                    .border_color(tint.opacity(0.4))
+                    .rounded(px(12.))
+                    .bg(p.error.opacity(0.2))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(Icon::new(IconName::Package).size(px(30.)).text_color(tint)),
+                    .child(Icon::new(IconName::Puzzle).size(px(26.)).text_color(p.error)),
             )
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(3.))
-                    .child(
-                        h_flex()
-                            .gap(px(6.))
-                            .items_center()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(tint)
-                            .child(Icon::new(IconName::Users).size(px(13.)))
-                            .child(tr("CO-OP ADDONS")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(20.))
-                            .font_weight(FontWeight::BOLD)
-                            .child(tr("Want to play Co-op with addons?")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .line_height(px(18.))
-                            .text_color(p.text_muted)
-                            .child(tr(
-                                "Addons marked Co-op work in Co-op careers, and your partner gets the same ones automatically.",
-                            )),
-                    ),
+                    .gap(px(2.))
+                    .child(div().display(24.).child(tr("Play Co-op with addons")))
+                    .child(div().text_size(px(14.)).text_color(p.text_muted).child(tr(
+                        "Addons marked Co-op work in Co-op careers, and your partner gets the same ones automatically.",
+                    ))),
             )
             .child(
-                Button::new("coop-addons-browse")
-                    .primary()
-                    .h(px(38.))
-                    .px(px(16.))
-                    .flex_shrink_0()
-                    .icon(IconName::PackageSearch)
-                    .label(tr("Browse Co-op addons"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.show_coop_addons(cx);
-                    })),
+                Btn::new("coop-addons-browse", tr("Browse Co-op addons"), p)
+                    .look(Look::Tint(p.hover, p.text))
+                    .on_click(cx.listener(|this, _, _, cx| this.show_coop_addons(cx))),
             )
+            .when(false, |d| d.border_color(tint))
     }
 
-    /// The two ways into a co-op room that aren't a saved career: starting a new career, and joining a
-    /// partner's room by its code.
-    fn coop_actions(&self, p: Palette, cx: &mut Context<Self>) -> Div {
-        // Neither is offered until the session module is known to open career rooms.
-        let busy = self.rooms.occupied() || self.rooms.careers.offer() != Offer::Ready;
-        h_flex()
-            .gap(px(12.))
-            .flex_wrap()
-            .child(
-                action_card(
-                    "coop-new",
-                    IconName::Plus,
-                    tr("New career"),
-                    None,
-                    (true, busy),
-                    p,
-                )
-                .on_click(cx.listener(|this, _, window, cx| this.coop_start(Pick::New, window, cx))),
-            )
-            .child(
-                action_card(
-                    "coop-code-open",
-                    IconName::KeyRound,
-                    tr("Join with code"),
-                    None,
-                    (false, busy),
-                    p,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    if this.rooms.careers.offer() == Offer::Ready {
-                        this.room_open_code(window, cx);
-                    }
-                })),
-            )
-    }
-
-    /// The player's careers, or what stands in for them: the first read, the room server's refusal in its own
-    /// words, or that there are none yet. `elsewhere` is a player in a race room, who can't continue one now.
-    fn coop_list(&self, elsewhere: bool, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn coop_list(
+        &self,
+        width: f32,
+        elsewhere: bool,
+        busy: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let list = match self.rooms.careers.listing() {
             Listing::Loading => return list_loading(tr("Loading careers\u{2026}"), p),
             Listing::Outdated => {
@@ -219,26 +167,76 @@ impl Shell {
                 );
             }
             Listing::Empty => {
-                return list_note(
-                    IconName::Trophy,
-                    tr("No careers yet").to_owned(),
-                    tr("Start a new career, or join your partner's with its invite code."),
-                    p,
-                );
+                return v_flex()
+                    .gap(px(GAP))
+                    .child(kit::none(
+                        tr("No careers yet"),
+                        tr("Start a new career, or join your partner's with its invite code."),
+                        None,
+                        p,
+                    ))
+                    .into_any_element();
             }
             Listing::Careers(list) => list,
         };
         let now = crate::services::game::now_secs() as u64;
-        v_flex()
-            .rounded(px(6.))
-            .border_1()
-            .border_color(p.border)
-            .overflow_hidden()
+        let cols: u16 = if width >= 1250. {
+            3
+        } else if width >= 800. {
+            2
+        } else {
+            1
+        };
+        let new = (!elsewhere).then(|| {
+            v_flex()
+                .id("coop-new-card")
+                .min_h(px(142.))
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .rounded(px(12.))
+                .border_1()
+                .border_dashed()
+                .border_color(p.border)
+                .when(!busy, |d| {
+                    d.cursor_pointer().hover(move |s| s.border_color(p.accent))
+                })
+                .when(busy, |d| d.opacity(0.5))
+                .child(
+                    div()
+                        .size(px(54.))
+                        .rounded(px(12.))
+                        .bg(p.selected)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::new(IconName::Plus).size(px(26.)).text_color(p.accent_hover)),
+                )
+                .child(div().display(24.).child(tr("New career")))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(p.text_muted)
+                        .child(tr("Pick a season and a partner")),
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if !this.rooms.occupied() {
+                        this.coop_start(Pick::New, window, cx)
+                    }
+                }))
+                .enter_nth("coop-new-in", list.len(), Enter::RISE)
+        });
+        div()
+            .w_full()
+            .grid()
+            .grid_cols(cols)
+            .gap(px(14.))
             .children(
                 list.iter()
                     .enumerate()
-                    .map(|(i, c)| self.coop_row(c, (i == 0, elsewhere), now, p, cx)),
+                    .map(|(i, c)| self.coop_row(c, i, elsewhere, now, p, cx)),
             )
+            .children(new)
             .into_any_element()
     }
 
@@ -248,8 +246,7 @@ impl Shell {
         let colour = if dim { p.text_placeholder } else { p.text };
         let Some(partner) = partner(career) else {
             return div()
-                .text_size(px(15.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .display_bold(22.)
                 .text_color(colour)
                 .truncate()
                 .child(career_title(career))
@@ -259,24 +256,24 @@ impl Shell {
         let key = format!("coop-{}", career.career_id);
         h_flex()
             .min_w_0()
-            .gap(px(6.))
+            .gap(px(8.))
             .items_center()
-            .text_size(px(15.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .display_bold(22.)
             .text_color(colour)
             .child(div().flex_shrink_0().child(tr("With")))
-            .child(self.person_avatar(&key, &who, 20., p, cx))
-            .child(self.person_name(&key, &who, (15., colour), p, cx))
+            .child(self.person_avatar(&key, &who, 22., p, cx))
+            .child(self.person_name(&key, &who, (22., colour), p, cx))
             .into_any_element()
     }
 
-    /// A saved career in the list. The room server says which ones the player started, and only those have a
+    /// A saved career as a card. The room server says which ones the player started, and only those have a
     /// delete button; it refuses anyone else whatever the launcher offers. One that a room has open can't be
-    /// continued in a second room, so its row is greyed with the room first in its line.
+    /// continued in a second room, so its card is greyed with the room first in its line.
     fn coop_row(
         &self,
         career: &Career,
-        (first, elsewhere): (bool, bool),
+        index: usize,
+        elsewhere: bool,
         now: u64,
         p: Palette,
         cx: &mut Context<Self>,
@@ -292,93 +289,173 @@ impl Shell {
         let starting = (self.rooms.starting.is_some() && careers.pick == Pick::Saved(id.to_owned()))
             || careers.preparing.as_deref() == Some(id);
         let focused = careers.focus.as_deref() == Some(id);
-        // Only the player who started a career records its addons, and not while a room plays it.
         let addons = career.owned.then(|| {
             let ask = id.to_owned();
-            Button::new(SharedString::from(format!("coop-addons-{id}")))
-                .ghost()
-                .tap_sm()
-                .icon(IconName::Puzzle)
-                .tooltip(tr("Update addons"))
-                .disabled(open || busy || elsewhere)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.career_addons_open(ask.clone(), cx);
-                }))
+            Btn::icon_only(
+                SharedString::from(format!("coop-addons-{id}")),
+                IconName::Puzzle,
+                p,
+            )
+            .small()
+            .look(Look::Plain)
+            .tooltip(tr("Update addons"))
+            .disabled(open || busy || elsewhere)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.career_addons_open(ask.clone(), cx);
+            }))
         });
         let edit = career.owned.then(|| {
             let ask = id.to_owned();
-            Button::new(SharedString::from(format!("coop-edit-{id}")))
-                .ghost()
-                .tap_sm()
-                .icon(IconName::SquarePen)
-                .tooltip(tr("Change the calendar and the drivers' seats"))
-                .on_click(cx.listener(move |this, _, _, cx| this.career_edit_open(ask.clone(), cx)))
+            Btn::icon_only(
+                SharedString::from(format!("coop-edit-{id}")),
+                IconName::SquarePen,
+                p,
+            )
+            .small()
+            .look(Look::Plain)
+            .tooltip(tr("Change the calendar and the drivers' seats"))
+            .on_click(cx.listener(move |this, _, _, cx| this.career_edit_open(ask.clone(), cx)))
         });
         let delete = career.owned.then(|| {
             let ask = id.to_owned();
-            Button::new(SharedString::from(format!("coop-delete-{id}")))
-                .ghost()
-                .tap_sm()
-                .icon(IconName::Trash)
-                .tooltip(tr("Delete this career"))
-                .loading(careers.deleting.as_deref() == Some(id))
-                .disabled(careers.deleting.is_some() || own)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.room_delete_career(ask.clone(), window, cx);
-                }))
+            Btn::icon_only(
+                SharedString::from(format!("coop-delete-{id}")),
+                IconName::Trash,
+                p,
+            )
+            .small()
+            .look(Look::Plain)
+            .tooltip(tr("Delete this career"))
+            .disabled(careers.deleting.is_some() || own)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.room_delete_career(ask.clone(), window, cx);
+            }))
         });
         let play = if own {
-            Button::new(SharedString::from(format!("coop-open-{id}")))
-                .primary()
-                .h(px(32.))
-                .px(px(18.))
-                .label(tr("Open room"))
+            Btn::new(SharedString::from(format!("coop-open-{id}")), tr("Open room"), p)
+                .go()
+                .small()
                 .on_click(cx.listener(|this, _, _, cx| this.room_step_in(cx)))
         } else {
             let pick = Pick::Saved(id.to_owned());
-            Button::new(SharedString::from(format!("coop-continue-{id}")))
-                .when(focused, |b| b.primary())
-                .when(!focused, |b| b.outline())
-                .h(px(32.))
-                .px(px(18.))
-                .label(tr("Continue"))
-                .loading(starting)
-                .disabled(open || busy || elsewhere || careers.preparing.is_some())
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.coop_start(pick.clone(), window, cx);
-                }))
+            Btn::new(
+                SharedString::from(format!("coop-continue-{id}")),
+                if starting {
+                    tr("Starting\u{2026}")
+                } else {
+                    tr("Continue")
+                },
+                p,
+            )
+            .go()
+            .small()
+            .disabled(open || busy || elsewhere || careers.preparing.is_some())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.coop_start(pick.clone(), window, cx);
+            }))
         };
-        let icon = if open && !own {
-            IconName::Lock
+        let year = career
+            .setup
+            .as_ref()
+            .and_then(|s| s.get("start_year")?.as_u64())
+            .map(|y| y.to_string());
+        let kind_line = super::career_set::career_kind_line(career);
+        let year = year.or_else(|| {
+            kind_line
+                .as_deref()
+                .and_then(crate::features::online::look::year_of)
+        });
+        let swofty = kind_line
+            .as_deref()
+            .is_some_and(|k| k.to_ascii_lowercase().contains("progressive"));
+        let cover = match &year {
+            Some(y) => year_cover(y, swofty, 78., 142., p).rounded_r(px(0.)),
+            None => div()
+                .w(px(78.))
+                .h(px(142.))
+                .flex_shrink_0()
+                .bg(p.hover)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Icon::new(if open && !own {
+                        IconName::Lock
+                    } else {
+                        IconName::Trophy
+                    })
+                    .size(px(26.))
+                    .text_color(p.text_muted),
+                ),
+        };
+        let stat = |value: String, label: &'static str| {
+            v_flex()
+                .gap(px(1.))
+                .child(div().display_bold(20.).whitespace_nowrap().child(value))
+                .child(div().text_size(px(12.)).text_color(p.text_muted).child(label))
+        };
+        let played = if career.updated_at > 0 {
+            crate::ui::format::ago(now.saturating_sub(career.updated_at) as f64)
         } else {
-            IconName::Trophy
+            "\u{2014}".to_owned()
+        };
+        let sub = match (&career.room, kind_line) {
+            (Some(code), Some(k)) => format!("{} \u{00b7} {k}", trf!("Open in room {code}", code = code)),
+            (Some(code), None) => trf!("Open in room {code}", code = code),
+            (None, Some(k)) => k,
+            (None, None) => String::new(),
         };
         h_flex()
-            .px(px(16.))
-            .py(px(12.))
-            .gap(px(14.))
-            .items_center()
-            .when(!first, |d| d.border_t_1().border_color(p.border_variant))
-            .when(focused, |d| d.bg(p.accent.opacity(0.12)))
-            .child(badge(icon, 36., p))
+            .min_h(px(142.))
+            .overflow_hidden()
+            .rounded(px(12.))
+            .bg(p.surface)
+            .when(focused, |d| d.bg(p.selected))
+            .when(open && !own, |d| d.opacity(0.7))
+            .child(cover)
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(2.))
-                    .child(self.coop_title(career, open && !own, p, cx))
+                    .p(px(12.))
+                    .pl(px(14.))
+                    .gap(px(8.))
                     .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(p.text_muted)
-                            .truncate()
-                            .child(career_meta(career, now)),
+                        v_flex()
+                            .gap(px(1.))
+                            .child(self.coop_title(career, open && !own, p, cx))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(p.text_placeholder)
+                                    .truncate()
+                                    .child(sub),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .gap(px(20.))
+                            .child(stat(played, tr("Last played")))
+                            .child(stat(career.version.to_string(), tr("Save slot")))
+                            .child(stat(
+                                career
+                                    .addons
+                                    .as_ref()
+                                    .map_or_else(|| tr("None").to_owned(), |s| s.count.to_string()),
+                                tr("Addons"),
+                            )),
+                    )
+                    .child(
+                        h_flex()
+                            .gap(px(6.))
+                            .items_center()
+                            .children(addons)
+                            .children(edit)
+                            .children(delete)
+                            .child(div().flex_1())
+                            .child(play),
                     ),
             )
-            .children(addons)
-            .children(edit)
-            .children(delete)
-            .child(play)
-            .into_any_element()
+            .enter_nth(SharedString::from(format!("coop-in-{id}")), index, Enter::RISE)
     }
 }

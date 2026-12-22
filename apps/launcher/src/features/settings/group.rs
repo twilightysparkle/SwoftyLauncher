@@ -2,7 +2,8 @@
 
 use gpui_kit::*;
 
-use crate::ui::form::{SettingRow, SettingsSection};
+use super::form::{SettingRow, SettingsSection};
+use crate::ui::motion::{Enter, Motion};
 
 /// A titled section of rows, each with the text the Settings search matches against.
 pub(super) struct Group {
@@ -47,9 +48,10 @@ impl Group {
     }
 
     pub(super) fn row(mut self, row: SettingRow) -> Self {
+        let key = SharedString::from(format!("settings-row-{}-{}", self.title, row.key()));
         self.entries.push(Entry {
             text: row.search_text(),
-            row: row.into_any_element(),
+            row: div().child(row).enter(key, Enter::Rise(6.)),
             weight: 1,
         });
         self
@@ -101,14 +103,13 @@ impl Group {
 
     /// The rows that match `query`, where `context` (the category's name) counts as part of every row.
     pub(super) fn matching(self, query: &Query, context: &str) -> Vec<Found> {
-        let (title, full) = (self.title, self.full);
+        let title = self.title;
         self.entries
             .into_iter()
             .filter(|e| query.matches(&format!("{context} {title} {}", e.text)))
             .map(|e| Found {
                 row: e.row,
                 weight: e.weight,
-                full,
             })
             .collect()
     }
@@ -118,7 +119,6 @@ impl Group {
 pub(super) struct Found {
     pub(super) row: AnyElement,
     pub(super) weight: usize,
-    pub(super) full: bool,
 }
 
 /// What the player typed in the Settings search: lower-case words that must each start a word of a row.

@@ -1,5 +1,4 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -8,13 +7,14 @@ use swofty_core::updates::release::current_version;
 use swofty_i18n::{tr, trf, trn};
 
 use super::Browser;
+use super::sidebar::shelf_tint;
 use super::{day, since};
 use crate::shell::Shell;
 use crate::ui::format;
-use crate::ui::scale::{Hit, px};
+use crate::ui::kit::{Btn, DisplayText};
+use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, ProgressBar};
-use crate::ui::{label, stat};
 
 pub(super) fn detail_about(a: &Addon, mono: &SharedString, p: Palette) -> Div {
     let description = if a.description.trim().is_empty() {
@@ -32,92 +32,148 @@ pub(super) fn detail_about(a: &Addon, mono: &SharedString, p: Palette) -> Div {
         crate::features::news::render_markdown(&format!("browser-{}", a.id), &a.description, p, mono)
     };
     v_flex()
-        .p(px(24.))
-        .rounded(px(10.))
-        .border_1()
-        .border_color(p.border)
-        .bg(p.surface)
-        .text_size(px(14.))
-        .line_height(px(22.))
-        .child(div().pb(px(12.)).child(label(tr("ABOUT"), p)))
+        .px(px(28.))
+        .py(px(24.))
+        .text_size(px(15.))
+        .line_height(px(25.))
+        .text_color(p.text.opacity(0.84))
         .children(description)
 }
 
 impl Shell {
-    pub(super) fn browser_hero(&self, listed: &Addon, a: &Addon, p: Palette, cx: &mut Context<Self>) -> Div {
+    /// The hero of an addon's page: its art, name, byline and what it is, and the actions beside them, over the
+    /// facts.
+    pub(super) fn browser_hero(
+        &self,
+        listed: &Addon,
+        a: &Addon,
+        installed: Option<&semver::Version>,
+        mono: &SharedString,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let link = |id: &'static str, label: &'static str, url: String| {
+            Btn::new(id, label, p)
+                .small()
+                .ghost()
+                .icon(IconName::ExternalLink)
+                .on_click(move |_, _, cx| cx.open_url(&url))
+        };
         let homepage = a
             .homepage
             .clone()
             .filter(|u| u.starts_with("https://"))
-            .map(|url| {
-                Button::new("browser-homepage")
-                    .ghost()
-                    .tap_sm()
-                    .icon(IconName::ExternalLink)
-                    .label(tr("Homepage"))
-                    .on_click(move |_, _, cx| cx.open_url(&url))
-            });
-        let source_code = a.source_url().map(str::to_owned).map(|url| {
-            Button::new("browser-source-code")
-                .ghost()
-                .tap_sm()
-                .icon(IconName::ExternalLink)
-                .label(tr("Source code"))
-                .on_click(move |_, _, cx| cx.open_url(&url))
-        });
-        let comments = Button::new("browser-detail-comments")
-            .ghost()
-            .tap_sm()
-            .icon(IconName::MessageCircle)
-            .label(format::compact(u64::from(
-                self.browser.comments.count_for(listed),
-            )))
-            .tooltip(tr("Go to the comments"))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.browser.comments.jump = true;
-                cx.notify();
-            }));
+            .map(|url| link("browser-homepage", tr("Homepage"), url));
+        let source_code = a
+            .source_url()
+            .map(str::to_owned)
+            .map(|url| link("browser-source-code", tr("Source code"), url));
+        let comments = Btn::new(
+            "browser-detail-comments",
+            format::compact(u64::from(self.browser.comments.count_for(listed))),
+            p,
+        )
+        .height(44.)
+        .icon(IconName::MessageCircle)
+        .tooltip(tr("Go to the comments"))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.browser.comments.jump = true;
+            cx.notify();
+        }));
+        let tint = shelf_tint(Some(a.category()), p);
+        let image = a.icon.as_ref().and_then(|u| self.browser.icons.get(u)).cloned();
         let title = v_flex()
             .flex_1()
             .min_w_0()
-            .gap(px(6.))
-            .child(
-                div()
-                    .text_size(px(22.))
-                    .line_height(px(28.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(a.name.clone()),
-            )
+            .gap(px(4.))
+            .child(div().display(64.).line_height(px(62.)).child(a.name.clone()))
             .child(
                 h_flex()
                     .gap(px(4.))
                     .min_w_0()
-                    .child(self.byline(a, "browser-detail-by".into(), 13., p, cx))
+                    .pt(px(6.))
+                    .child(self.byline(a, "browser-detail-by".into(), 15., p, cx))
                     .child(
                         div()
                             .flex_shrink_0()
-                            .text_size(px(13.))
+                            .text_size(px(15.))
                             .text_color(p.text_placeholder)
                             .child(format!("· {}", a.id)),
                     ),
             )
-            .children(self.tags(a, "browser-detail-native".into(), p));
-        h_flex()
-            .gap(px(16.))
-            .items_start()
+            .child(
+                div()
+                    .pt(px(6.))
+                    .children(self.tags(a, "browser-detail-native".into(), p)),
+            )
+            .when(homepage.is_some() || source_code.is_some(), |d| {
+                d.child(
+                    h_flex()
+                        .pt(px(6.))
+                        .ml(px(-14.))
+                        .gap(px(4.))
+                        .children(homepage)
+                        .children(source_code),
+                )
+            });
+        let actions = v_flex()
+            .w(px(210.))
             .flex_shrink_0()
-            .child(self.catalog_icon(a, 64., p))
-            .child(title)
+            .gap(px(8.))
+            .child(
+                self.offer_btn(listed, "browser-detail-offer".into(), tr("Install"), 52., p, cx)
+                    .full_width(),
+            )
             .child(
                 h_flex()
                     .gap(px(8.))
-                    .flex_shrink_0()
-                    .child(comments)
-                    .child(self.star_button(listed, "browser-detail-star".into(), true, p, cx))
-                    .children(homepage)
-                    .children(source_code)
-                    .child(self.offer_button(listed, "browser-detail-offer".into(), cx)),
+                    .child(div().flex_1().child(self.star_button(
+                        listed,
+                        "browser-detail-star".into(),
+                        true,
+                        p,
+                        cx,
+                    )))
+                    .child(div().flex_1().flex().child(comments.full_width())),
+            );
+        let facts = self.browser_facts(listed, a, installed, mono, p);
+        v_flex()
+            .relative()
+            .rounded(px(14.))
+            .overflow_hidden()
+            .bg(p.chrome.blend(tint.opacity(0.2)))
+            .children(image.map(|image| {
+                div()
+                    .absolute()
+                    .top(px(-60.))
+                    .left(px(-60.))
+                    .w_full()
+                    .h(px(500.))
+                    .opacity(0.35)
+                    .child(img(image).size_full().object_fit(ObjectFit::Cover))
+            }))
+            .child(div().absolute().top_0().left_0().size_full().bg(linear_gradient(
+                90.,
+                linear_color_stop(p.chrome.opacity(0.92), 0.),
+                linear_color_stop(p.chrome.opacity(0.6), 1.),
+            )))
+            .child(
+                h_flex()
+                    .relative()
+                    .gap(px(26.))
+                    .p(px(30.))
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .rounded(px(24.))
+                            .overflow_hidden()
+                            .child(self.catalog_icon(a, 124., p)),
+                    )
+                    .child(title)
+                    .child(actions),
             )
+            .child(facts)
     }
 
     pub(super) fn browser_working(&self, a: &Addon, p: Palette) -> Option<Div> {
@@ -150,6 +206,7 @@ impl Shell {
         &self,
         a: &Addon,
         installed: bool,
+        p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Callout> {
         let error = self.browser.failed.get(&a.id)?;
@@ -161,11 +218,9 @@ impl Shell {
         } else {
             tr("The install failed")
         };
-        let retry = Button::new("browser-detail-retry")
-            .outline()
-            .tap_sm()
+        let retry = Btn::new("browser-detail-retry", tr("Retry"), p)
+            .small()
             .icon(IconName::RotateCw)
-            .label(tr("Retry"))
             .on_click(cx.listener(move |this, _, _, cx| Browser::install(this, &target, cx)));
         Some(
             Callout::error(error.clone())
@@ -204,7 +259,7 @@ impl Shell {
         }
     }
 
-    pub(super) fn browser_facts(
+    fn browser_facts(
         &self,
         listed: &Addon,
         a: &Addon,
@@ -221,68 +276,78 @@ impl Shell {
         let sha = offered
             .map(|v| v.sha256.chars().take(12).collect::<String>())
             .unwrap_or_default();
+        let fact = |title: &'static str, value: String, color: Hsla| {
+            v_flex()
+                .gap(px(2.))
+                .child(div().text_size(px(13.)).text_color(p.text_muted).child(title))
+                .child(
+                    div()
+                        .display_bold(25.)
+                        .text_color(color)
+                        .whitespace_nowrap()
+                        .child(value),
+                )
+        };
         h_flex()
+            .relative()
             .flex_wrap()
+            .justify_between()
             .gap_x(px(28.))
             .gap_y(px(14.))
-            .p(px(16.))
-            .rounded(px(10.))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.surface)
-            .child(stat(
-                tr("STARS"),
+            .px(px(30.))
+            .py(px(18.))
+            .bg(p.chrome.opacity(0.55))
+            .child(fact(
+                tr("Stars"),
                 format::compact(self.browser.stars_of(listed)),
                 p.text,
-                p,
             ))
-            .child(stat(
-                tr("DOWNLOADS"),
+            .child(fact(
+                tr("Downloads"),
                 trf!(
                     "{total} · {recent} in 30 days",
                     total = format::compact(a.downloads),
                     recent = format::compact(a.downloads_30d)
                 ),
                 p.text,
-                p,
             ))
-            .child(stat(
-                tr("SIZE"),
+            .child(fact(
+                tr("Size"),
                 offered.map(|v| format::size(v.size)).unwrap_or_default(),
                 p.text,
-                p,
             ))
-            .child(stat(
-                tr("LAST UPDATED"),
+            .child(fact(
+                tr("Last updated"),
                 since(&a.updated_at).unwrap_or_else(|| "–".into()),
                 p.text,
-                p,
             ))
-            .child(stat(tr("FIRST PUBLISHED"), day(&a.created_at), p.text, p))
-            .child(stat(
-                tr("LAUNCHER"),
+            .child(fact(tr("First published"), day(&a.created_at), p.text))
+            .child(fact(
+                tr("Launcher"),
                 requirement,
                 if fits { p.text } else { p.warning },
-                p,
             ))
             .child(
-                v_flex().gap(px(3.)).child(label("SHA-256", p)).child(
-                    div()
-                        .text_size(px(13.))
-                        .font_family(mono.clone())
-                        .child(format!("{sha}…")),
-                ),
+                v_flex()
+                    .gap(px(2.))
+                    .child(div().text_size(px(13.)).text_color(p.text_muted).child("SHA-256"))
+                    .child(
+                        div()
+                            .pt(px(4.))
+                            .text_size(px(14.))
+                            .font_family(mono.clone())
+                            .child(format!("{sha}…")),
+                    ),
             )
             .when_some(installed, |d, v| {
-                d.child(stat(tr("INSTALLED"), format!("v{v}"), p.success, p))
+                d.child(fact(tr("Installed"), format!("v{v}"), p.success))
             })
             .when(self.level_content(a), |d| {
-                d.child(stat(
-                    tr("LEVELS"),
+                d.child(fact(
+                    tr("Levels"),
                     crate::features::levels::used_text(self.levels_using(&a.id))
                         .unwrap_or_else(|| tr("None of your levels use it").to_owned()),
                     p.text,
-                    p,
                 ))
             })
     }
@@ -301,7 +366,7 @@ impl Shell {
         let rows: Vec<AnyElement> = listed
             .into_iter()
             .enumerate()
-            .map(|(i, v)| self.release_row(&key, v, i == 0, installed, false, 16., mono, p))
+            .map(|(i, v)| self.release_row(&key, v, i == 0, installed, false, 28., mono, p))
             .collect();
         let summary = if loading {
             tr("Loading…").to_owned()
@@ -309,18 +374,12 @@ impl Shell {
             trn(count, "{count} version", "{count} versions")
         };
         v_flex()
-            .rounded(px(10.))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.surface)
             .overflow_hidden()
             .child(
                 h_flex()
-                    .px(px(16.))
+                    .px(px(28.))
                     .h(px(46.))
                     .items_center()
-                    .border_b_1()
-                    .border_color(p.border)
                     .child(
                         div()
                             .text_size(px(14.))

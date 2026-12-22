@@ -297,6 +297,7 @@ public:
         for (auto &l : s.lines)
             report.lines.push_back(l);
         Plan p;
+        Db db(reader(s));
         std::vector<std::string> records = records_in_order(st, s.older.tracks);
         if (s.ok && !records.empty() && !db::staging().available()) {
             report.refused += int(records.size());
@@ -304,7 +305,6 @@ public:
         } else if (s.ok && !records.empty()) {
             ids::store().define_pool("track", track_pool(s.scan.used, s.older.tracks));
             ids::store().set_live("track", records);
-            Db db(reader(s));
             p = lower_records(st, db, builtin_tables(), s.scan, s.older.tracks, pool_ids(s), ui_lists_of, video_of, s.intros);
             for (auto &[key, text] : p.literals) {
                 const SwoftyLang *lang = runtime::lang_table();
@@ -346,6 +346,10 @@ public:
         s.intros = Value{};
         std::size_t older = 0, record = 0;
         for (auto &t : b.tracks) {
+            if (t.kind != Kind::stock) {
+                t.gp_2025 = gp_titles(db, builtin_tables(), t.code, "f1_2025");
+                t.gp_2026 = gp_titles(db, builtin_tables(), t.code, "f1_2026");
+            }
             older += t.kind == Kind::older;
             record += t.kind == Kind::record;
         }

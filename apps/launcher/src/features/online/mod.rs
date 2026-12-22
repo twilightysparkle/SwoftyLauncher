@@ -1,9 +1,8 @@
 mod api;
 mod board;
-mod card;
-mod frame;
 mod images;
 mod landing;
+pub(crate) mod look;
 mod mock;
 mod model;
 mod profile;
@@ -86,6 +85,7 @@ pub(crate) struct Online {
     recents: Recents,
     filter_tracks: TrackFilter,
     search: Option<Entity<InputState>>,
+    season_sort: look::SeasonSort,
     my_times: HashMap<BoardKey, u64>,
     feeds: HashMap<String, Feed>,
     handles: HashMap<String, UniformListScrollHandle>,
@@ -125,6 +125,7 @@ impl Online {
             recents: Recents::load(data),
             filter_tracks: TrackFilter::default(),
             search: None,
+            season_sort: look::SeasonSort::default(),
             my_times: HashMap::new(),
             feeds: HashMap::new(),
             handles: HashMap::new(),
@@ -756,8 +757,9 @@ impl Shell {
             .shell
             .get_or_insert_with(|| cx.entity().downgrade());
         if self.online.search.is_none() {
-            let search =
-                cx.new(|cx| InputState::new(window, cx).placeholder(swofty_i18n::tr("Search tracks")));
+            let search = cx.new(|cx| {
+                InputState::new(window, cx).placeholder(swofty_i18n::tr("Search seasons and tracks"))
+            });
             cx.subscribe(&search, |shell, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
                     shell.online.cursor = None;
@@ -777,35 +779,10 @@ impl Shell {
     ) -> AnyElement {
         use gpui_kit::component::v_flex;
         self.online_prepare(window, cx);
-        let crumbs = self.crumb_bar(OnlineTab::TimeTrial, None, p, cx);
-        let banner = self.sign_in_banner(p, cx);
         let screen = self.online.trail.current().clone();
-        let category = matches!(screen, Screen::Landing).then(|| {
-            use crate::ui::scale::px;
-            let updating = self.online.overview_pending && matches!(self.online.overview, Load::Ready(_));
-            v_flex()
-                .px(px(28.))
-                .pb(px(12.))
-                .gap(px(6.))
-                .child(self.tt_category_bar(self.online.category, false, p, cx))
-                .children(updating.then(|| {
-                    div()
-                        .text_size(px(12.))
-                        .text_color(p.text_muted)
-                        .child(swofty_i18n::tr(
-                            "Showing previous results while Time Trial refreshes.",
-                        ))
-                }))
-                .children(self.online.overview_error.as_ref().map(|error| {
-                    div()
-                        .text_size(px(12.))
-                        .text_color(p.warning)
-                        .child(swofty_i18n::trf!(
-                            "Showing previous results. Refresh failed: {error}",
-                            error = error.message
-                        ))
-                }))
-        });
+        let crumbs =
+            (!matches!(screen, Screen::Landing)).then(|| self.crumb_bar(OnlineTab::TimeTrial, None, p, cx));
+        let banner = self.sign_in_banner(p, cx);
         let body = match screen {
             Screen::Landing => self.online_landing(p, cx),
             Screen::Season(id) => self.online_season(&id, p, cx),
@@ -813,9 +790,8 @@ impl Shell {
         };
         v_flex()
             .size_full()
-            .child(crumbs)
+            .children(crumbs)
             .children(banner)
-            .children(category)
             .child(v_flex().flex_1().min_h_0().child(body))
             .into_any_element()
     }

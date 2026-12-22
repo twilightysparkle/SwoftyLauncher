@@ -1,0 +1,480 @@
+//! The launch control at the right of the top bar: the game and its copy, which opens the game switcher, and Play
+//! beside it. What Play is doing shows under the game's name, the whole of it in the switcher, and anything that
+//! needs the player in the strip under the bar.
+
+use crate::ui::motion::{Enter, Motion};
+use crate::ui::scale::px;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+use swofty_core::game::{GameId, StoreId};
+use swofty_core::install::Source;
+use swofty_core::updates::updater::Gate;
+use swofty_i18n::tr;
+
+use super::picker::art;
+use super::status_row;
+use crate::features::tour::GAME_PICKER;
+use crate::shell::games::SideState;
+use crate::shell::topbar::Popover;
+use crate::shell::{PlayState, Shell};
+use crate::ui::kit::DisplayText;
+use crate::ui::theme::Palette;
+
+/// The colour a game's card in the switcher is washed with.
+fn game_tint(game: GameId) -> Hsla {
+    match game {
+        GameId::F1_25 => rgb(0x6b3b28).into(),
+        GameId::Overcooked2 => rgb(0x1c6e78).into(),
+        GameId::F1Manager24 => rgb(0x7a1d2c).into(),
+    }
+}
+
+fn store_name(store: Option<StoreId>) -> &'static str {
+    match store {
+        Some(StoreId::Steam { .. }) => "Steam",
+        Some(StoreId::Epic { .. }) => "Epic Games",
+        Some(StoreId::EaApp { .. }) => tr("EA app"),
+        None => tr("Folder"),
+    }
+}
+
+fn source_label(source: Source) -> &'static str {
+    match source {
+        Source::Steam => "Steam",
+        Source::EaApp => tr("EA app"),
+        Source::Unknown => tr("Folder"),
+    }
+}
+
+impl Shell {
+    /// The width the Play control takes beside the game, for fitting the bar.
+    pub(crate) fn play_width(&self) -> f32 {
+        let state = self.play_state();
+        if self.update_gate(&state) != Gate::Play {
+            return crate::features::update::BUTTON_WIDTH;
+        }
+        match self.games.side() {
+            Some(_) => super::PLAY_WIDTH,
+            None if matches!(state, PlayState::Ready | PlayState::Crashed(_)) => super::PLAY_WIDTH + 34.,
+            None => super::PLAY_WIDTH,
+        }
+    }
+
+    /// Play, or what stands in for it: an update to install, addon updates, Stop while the game runs.
+    pub(crate) fn play_button(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let state = self.play_state();
+        let gate = self.update_gate(&state);
+        let (stage, button) = if let Some(side) = self.games.side() {
+            let needs_updates = side.state() == SideState::Ready && self.manager_updates_take_play();
+            let button = match gate {
+                Gate::Play if needs_updates => self.addon_update_button(p, cx),
+                Gate::Play => self.side_button(side, p, cx),
+                _ => self.update_button(gate, p, cx),
+            };
+            (format!("side-{:?}-{needs_updates}", side.state()), button)
+        } else {
+            let stage = format!("{}-{}", super::button::stage(&state), self.launching.cancelling);
+            (stage, self.big_button(&state, p, cx))
+        };
+        div()
+            .flex_shrink_0()
+            .child(button)
+            .enter(SharedString::from(format!("play-{stage}-{gate:?}")), Enter::Fade)
+    }
+
+    /// The line under the game's name: the copy's store, or what Play is doing.
+    fn launch_line(&self, p: Palette) -> (String, Hsla) {
+        let quiet = p.text_placeholder;
+        if let Some(side) = self.games.side() {
+            let (text, colour) = match side.state() {
+                SideState::Running => (tr("Running"), p.success),
+                SideState::Starting => (tr("Starting…"), p.accent_hi),
+                SideState::Stopping => (tr("Closing…"), p.warning),
+                SideState::Detecting => (tr("Looking…"), quiet),
+                SideState::NotFound => (tr("Not found"), quiet),
+                SideState::NoCore => (tr("Core missing"), p.warning),
+                SideState::Ready if side.notice.is_some() => (tr("Launch failed"), p.error),
+                SideState::Ready => (side.copy().map_or(tr("Folder"), |c| store_name(c.store)), quiet),
+            };
+            return (text.to_owned(), colour);
+        }
+        if self.launching.notice.is_some() {
+            return (tr("Launch failed").to_owned(), p.error);
+        }
+        let (text, colour) = match self.play_state() {
+            PlayState::Running => (tr("Running"), p.success),
+            PlayState::Launching | PlayState::Preparing => (tr("Starting…"), p.accent_hi),
+            PlayState::Building => (tr("Building…"), p.warning),
+            PlayState::Restoring => (tr("Restoring…"), p.warning),
+            PlayState::Crashed(_) => (tr("Crashed"), p.error),
+            PlayState::Elsewhere(_) => (tr("Running elsewhere"), p.warning),
+            PlayState::NotInstalled => (tr("Not found"), quiet),
+            PlayState::Detecting => (tr("Looking…"), quiet),
+            PlayState::Checking | PlayState::Ready => (
+                self.game
+                    .install
+                    .as_ref()
+                    .map_or(tr("Folder"), |i| source_label(i.source)),
+                quiet,
+            ),
+        };
+        (text.to_owned(), colour)
+    }
+
+    /// The game and Play, one control: the game's half opens the switcher.
+    pub(crate) fn launch_control(&self, name: bool, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        self.draw_cards(cx);
+        let open = self.navigation.popover == Some(Popover::Game);
+        let game = self.games.active;
+        let (line, tone) = self.launch_line(p);
+        let current = h_flex()
+            .id("launch-game")
+            .relative()
+            .h_full()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(11.))
+            .pl(px(6.))
+            .pr(px(if name { 12. } else { 8. }))
+            .rounded_l(px(10.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(p.hover))
+            .when(open, |d| d.bg(p.hover))
+            .child(art(self.art_of(game), 40., p))
+            .when(name, |d| {
+                d.child(
+                    v_flex()
+                        .min_w_0()
+                        .max_w(px(170.))
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .display(23.)
+                                .text_color(p.text)
+                                .truncate()
+                                .child(game.info().name),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .line_height(px(14.))
+                                .text_color(tone)
+                                .truncate()
+                                .child(line.clone())
+                                .enter(SharedString::from(format!("launch-line-{line}")), Enter::Fade),
+                        ),
+                )
+            })
+            .when(!name && tone != p.text_placeholder, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(40.))
+                        .top(px(4.))
+                        .size(px(9.))
+                        .rounded_full()
+                        .border_2()
+                        .border_color(p.surface)
+                        .bg(tone),
+                )
+            })
+            .child(
+                Icon::new(IconName::ChevronDown)
+                    .size(px(14.))
+                    .text_color(p.text_placeholder),
+            )
+            .capture_any_mouse_down(cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                if ev.button == MouseButton::Left {
+                    this.tour_target_pressed(GAME_PICKER.target, window, cx);
+                }
+            }))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.navigation.cursor = None;
+                this.open_popover(Popover::Game, cx);
+            }))
+            .child(self.tours.target(GAME_PICKER.target));
+        h_flex()
+            .id("launch")
+            .relative()
+            .occlude()
+            .h(px(52.))
+            .flex_shrink_0()
+            .rounded(px(10.))
+            .bg(p.surface)
+            .child(current)
+            .child(self.play_button(p, cx))
+            .child(self.tours.target(crate::shell::topbar::ANCHOR_GAME))
+            .into_any_element()
+    }
+
+    /// The game switcher: a card for each game, the copy Play uses and its save, what Play is doing, and the logs.
+    pub(crate) fn game_panel(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let active = self.games.active;
+        let busy = self.game_busy();
+        let cards: Vec<AnyElement> = self
+            .games
+            .offered()
+            .into_iter()
+            .enumerate()
+            .map(|(i, game)| {
+                let chosen = game == active;
+                let line = if chosen {
+                    match (self.games.side(), &self.game.install) {
+                        (None, Some(i)) => i
+                            .version()
+                            .map(|v| swofty_i18n::trf!("Version {version}", version = v))
+                            .unwrap_or_else(|| tr("Found on this computer").to_owned()),
+                        _ => self.found_line(game).1,
+                    }
+                } else {
+                    match self.found_line(game) {
+                        (Some(true), _) => tr("Found on this computer").to_owned(),
+                        (_, line) => line,
+                    }
+                };
+                let tint = game_tint(game);
+                let left = Hsla {
+                    l: 0.13,
+                    a: 1.,
+                    ..tint
+                };
+                let right = Hsla {
+                    l: (tint.l + 0.06).min(0.4),
+                    a: 1.,
+                    ..tint
+                };
+                let shade = |a: f32| Hsla::from(rgb(0x14161d)).opacity(a);
+                let group = SharedString::from(format!("game-card-{}", game.info().name));
+                h_flex()
+                    .id(group.clone())
+                    .group(group.clone())
+                    .relative()
+                    .w_full()
+                    .h(px(84.))
+                    .px(px(16.))
+                    .gap(px(16.))
+                    .items_center()
+                    .rounded(px(10.))
+                    .overflow_hidden()
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(left, 0.),
+                        linear_color_stop(right, 1.),
+                    ))
+                    .children(self.wash_of(game).map(|wash| {
+                        img(wash)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(ObjectFit::Cover)
+                            .opacity(0.75)
+                    }))
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .bg(linear_gradient(
+                                90.,
+                                linear_color_stop(shade(0.8), 0.),
+                                linear_color_stop(shade(0.4), 1.),
+                            ))
+                            .when(!chosen, |d| {
+                                d.group_hover(group.clone(), move |s| s.bg(shade(0.35)))
+                            }),
+                    )
+                    .when(chosen, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .rounded(px(10.))
+                                .border_2()
+                                .border_color(gpui_kit::white()),
+                        )
+                    })
+                    .when(!chosen, |d| d.cursor_pointer())
+                    .child(art(self.art_of(game), 52., p))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(3.))
+                            .child(
+                                div()
+                                    .display(28.)
+                                    .text_color(gpui_kit::white())
+                                    .truncate()
+                                    .child(game.info().name),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(rgb(0xd6d8e3))
+                                    .truncate()
+                                    .child(line),
+                            ),
+                    )
+                    .when(chosen, |d| {
+                        d.child(
+                            Icon::new(IconName::Check)
+                                .size(px(18.))
+                                .text_color(gpui_kit::white()),
+                        )
+                    })
+                    .when(!chosen, |d| {
+                        d.on_click(cx.listener(move |this, _, window, cx| {
+                            this.navigation.popover = None;
+                            this.pick_game(game, window, cx);
+                        }))
+                    })
+                    .enter_nth(("game-card-in", i), i, Enter::Rise(6.))
+            })
+            .collect();
+        let count = cards.len();
+        let copy = match self.games.side() {
+            Some(side) => self.side_info(side, p, true, cx),
+            None => self.game_info(p, true, cx),
+        };
+        let state = self.play_state();
+        let status = match self.games.side() {
+            Some(side) => self.side_status_line(side, p, cx),
+            None => self.status(&state, p, cx).into_any_element(),
+        };
+        let saves = self
+            .games
+            .side()
+            .is_none()
+            .then(|| self.save_area(&state, p))
+            .flatten();
+        let label = |text: &'static str| {
+            div()
+                .px(px(6.))
+                .pt(px(8.))
+                .pb(px(4.))
+                .text_size(px(13.))
+                .text_color(p.text_placeholder)
+                .child(text)
+        };
+        v_flex()
+            .id("game-panel")
+            .w(px(400.))
+            .p(px(10.))
+            .rounded(px(14.))
+            .bg(p.popover)
+            .shadow(vec![BoxShadow {
+                color: hsla(0., 0., 0., 0.7),
+                offset: point(px(0.), px(24.)),
+                blur_radius: px(70.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .occlude()
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(v_flex().gap(px(6.)).children(cards))
+            .child(
+                v_flex()
+                    .child(label(tr("Copy to launch")))
+                    .child(div().px(px(6.)).when(busy, |d| d.opacity(0.6)).child(copy))
+                    .children(saves.map(|s| div().px(px(6.)).pt(px(4.)).child(s)))
+                    .enter_nth("game-panel-copy", count, Enter::Rise(6.)),
+            )
+            .child(
+                v_flex()
+                    .child(label(tr("Status")))
+                    .child(div().px(px(6.)).pb(px(6.)).text_color(p.text_muted).child(status))
+                    .enter_nth("game-panel-status", count + 1, Enter::Rise(6.)),
+            )
+            .child(div().h(px(1.)).mx(px(6.)).my(px(6.)).bg(p.border))
+            .child(
+                h_flex()
+                    .px(px(6.))
+                    .h(px(36.))
+                    .items_center()
+                    .justify_between()
+                    .child(self.footer_links(p, cx)),
+            )
+            .into_any_element()
+    }
+
+    /// Whether Play's state needs the player, so the strip under the bar says it.
+    fn status_needs_you(&self, state: &PlayState) -> bool {
+        if self.launching.game_edited.is_some() || self.launching.notice.is_some() {
+            return true;
+        }
+        let gate = self.update_gate(state);
+        if gate != Gate::Play && gate != Gate::Installing && gate != Gate::Restarting {
+            return true;
+        }
+        match state {
+            PlayState::Elsewhere(_) | PlayState::Crashed(_) | PlayState::NotInstalled => true,
+            PlayState::Ready => {
+                let unsupported = self.game.install.as_ref().is_some_and(|i| {
+                    super::unsupported_build::notice(&i.dir.join(swofty_core::GAME_EXE)).is_some()
+                });
+                let rebuild = !self.library.profile.is_vanilla() && !self.library.rebuild.is_empty();
+                unsupported
+                    || rebuild
+                    || self.saves_refused().is_some()
+                    || self.saves.banner.as_ref().and_then(|b| b.lost()).is_some()
+                    || self.saves_await_import()
+            }
+            _ => false,
+        }
+    }
+
+    /// The strip under the bar while Play needs the player: a crash, a failed launch, a missing game, lost careers.
+    pub(crate) fn status_strip(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let row = if let Some(side) = self.games.side() {
+            let gate = self.update_gate(&self.play_state());
+            let attention = side.notice.is_some()
+                || side.state() == SideState::NoCore
+                || !matches!(gate, Gate::Play | Gate::Installing | Gate::Restarting);
+            if !attention {
+                return None;
+            }
+            self.side_status_line(side, p, cx)
+        } else {
+            let state = self.play_state();
+            if !self.status_needs_you(&state) {
+                return None;
+            }
+            self.status(&state, p, cx).into_any_element()
+        };
+        Some(
+            h_flex()
+                .id("status-strip")
+                .flex_shrink_0()
+                .min_h(px(44.))
+                .px(px(28.))
+                .py(px(8.))
+                .items_center()
+                .gap(px(12.))
+                .bg(p.surface)
+                .border_b_1()
+                .border_color(p.border_variant)
+                .text_color(p.text)
+                .child(div().flex_1().min_w_0().child(row))
+                .enter("status-strip-enter", Enter::Fade),
+        )
+    }
+
+    /// What Play of a game run through its own services is doing, or the update standing in front of it.
+    fn side_status_line(
+        &self,
+        side: &crate::shell::games::Side,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let gate = self.update_gate(&self.play_state());
+        let needs_updates = side.state() == SideState::Ready && self.manager_updates_take_play();
+        match self.update_status(gate, status_row(), p, cx) {
+            Some(row) => row.into_any_element(),
+            None if needs_updates => self
+                .addon_update_status(&PlayState::Ready, status_row(), p, cx)
+                .map_or_else(|| self.side_status(side, p), |row| row.into_any_element()),
+            None => self.side_status(side, p),
+        }
+    }
+}

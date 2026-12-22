@@ -163,7 +163,6 @@ impl Shell {
                 avatar: crate::services::avatar::load(&root),
                 avatar_link: None,
                 picture_busy: false,
-                nudge_hidden: false,
             },
             prefs,
             discord_presence,
@@ -188,22 +187,19 @@ impl Shell {
             overlays: super::overlays::Overlays::default(),
             games,
             tours: crate::features::tour::Tours::new(&config, cx),
+            design: crate::features::design_trial::DesignTrial::new(&config, cx),
             picker: Default::default(),
             social: crate::features::social::Social::new(window, cx),
             navigation: crate::shell::nav::Navigation {
                 page: Page::News,
                 cursor: None,
                 popover: None,
-                profiles_open: false,
                 open_addon: None,
                 highlight: None,
                 transition: 0,
                 profile_from: Page::News,
                 profile_outside: false,
-                frost: false,
-                frost_seq: 0,
                 notice_tab: Default::default(),
-                notch: Default::default(),
             },
         };
         crate::features::sections::AddonViews::refresh(&mut shell, cx);
@@ -384,6 +380,7 @@ impl Shell {
             let confirming = confirming.clone();
             cx.spawn(async move |cx| {
                 if answer.await.ok() == Some(1) {
+                    crate::app::app_log::note(&format!("closing with {pending} download(s) unfinished"));
                     handle.update(cx, |_, window, _| window.remove_window()).ok();
                 }
                 confirming.set(false);

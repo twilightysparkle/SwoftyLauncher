@@ -1,6 +1,10 @@
 #include "core/apply/content/logo_cache.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -40,7 +44,7 @@ struct Disk {
     std::map<std::string, File> files;
     uint64_t next_id = 1;
     uint64_t now = 1000 * SECOND;
-    int hashes = 0;
+    std::atomic<int> hashes{0};
     std::function<void(const std::string &rel)> while_hashing;
 
     void put(const std::string &rel, const std::string &bytes, uint64_t time) { files[rel] = {bytes, time, time, next_id++, 1}; }
@@ -131,8 +135,119 @@ static std::string old_format(const std::string &stamps)
     return "#format\t2\n" + out;
 }
 
+static lc::Keyed reference_key(uint64_t key, const std::vector<std::string> &files, const std::set<std::string> &inputs,
+                               const lc::Env &env, const lc::Stamps &before)
+{
+    lc::Keyed out;
+    std::vector<std::string> ordered = files;
+    std::sort(ordered.begin(), ordered.end());
+    ordered.erase(std::unique(ordered.begin(), ordered.end()), ordered.end());
+    for (auto &rel : ordered) {
+        if (!inputs.count(rel)) {
+            uint64_t size = 0;
+            if (env.size(rel, size)) {
+                key = runtime::fnv64_field(key, rel + "|" + std::to_string(size) + "|s");
+                out.parts[rel] = "s" + std::to_string(size);
+            }
+            continue;
+        }
+        lc::Seen now;
+        if (!env.stat(rel, now))
+            continue;
+        lc::Seen kept = now;
+        auto was = before.find(rel);
+        if (was != before.end() && was->second.hashed && lc::same_file(was->second, now)) {
+            now.hash = was->second.hash;
+            now.hashed = true;
+            kept = now;
+        } else if (env.hash(rel, now.hash)) {
+            now.hashed = true;
+            out.hashed++;
+            out.hashed_bytes += now.size;
+            lc::Seen after;
+            if (env.stat(rel, after) && lc::unmoved(now, after) && lc::settled(now, env.clock()))
+                kept = now;
+        }
+        char hex[17];
+        std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(now.hash));
+        std::string part = now.hashed ? std::string("h") + hex : std::to_string(now.size) + "|t" + std::to_string(now.time);
+        key = runtime::fnv64_field(key, rel + "|" + part);
+        out.parts[rel] = now.hashed ? part : "t" + part;
+        out.stamps[rel] = kept;
+    }
+    out.key = key;
+    return out;
+}
+
+static void pause(int us) { std::this_thread::sleep_for(std::chrono::microseconds(us)); }
+
+// A slow-disk boot: 3200 archives to size or stat and 24 inputs to hash, each access paying the latency a busy drive adds.
+static void slow_disk()
+{
+    std::map<std::string, std::pair<std::string, uint64_t>> files;
+    std::vector<std::string> names;
+    std::set<std::string> inputs;
+    for (int i = 0; i < 3200; i++) {
+        std::string rel = "ui/a" + std::to_string(i) + ".erp";
+        files[rel] = {std::string(size_t(100 + i * 37), char('a' + i % 26)), uint64_t(1000 + i)};
+        names.push_back(rel);
+        if (i % 130 == 0)
+            inputs.insert(rel);
+    }
+    inputs.insert("ui/missing.erp");
+    names.push_back("ui/missing.erp");
+    auto find = [&](const std::string &rel) { return files.find(rel); };
+    lc::Env env{
+        [&](const std::string &rel, uint64_t &size) {
+            pause(300);
+            auto f = find(rel);
+            if (f == files.end())
+                return false;
+            size = f->second.first.size();
+            return true;
+        },
+        [&](const std::string &rel, lc::Seen &seen) {
+            pause(300);
+            auto f = find(rel);
+            if (f == files.end())
+                return false;
+            seen.size = f->second.first.size();
+            seen.time = seen.changed = f->second.second;
+            seen.id = 1;
+            seen.links = 1;
+            return true;
+        },
+        [&](const std::string &rel, uint64_t &hash) {
+            pause(40000);
+            auto f = find(rel);
+            if (f == files.end() || rel == "ui/a130.erp")
+                return false;
+            hash = hash_of(f->second.first, 4096);
+            return true;
+        },
+        [] { return 5000 * SECOND; },
+    };
+    lc::Stamps none;
+    using clock = std::chrono::steady_clock;
+    auto t0 = clock::now();
+    lc::Keyed want = reference_key(7, names, inputs, env, none);
+    auto t1 = clock::now();
+    lc::Keyed got = lc::key_archives(7, names, inputs, env, none);
+    auto t2 = clock::now();
+    double before = std::chrono::duration<double, std::milli>(t1 - t0).count(),
+           after = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    std::printf("keying 3200 archives, 25 inputs on a slow disk: one thread %.0f ms, several threads %.0f ms (%.1fx)\n", before,
+                after, before / after);
+    check(got.key == want.key && got.hashed == want.hashed && got.hashed_bytes == want.hashed_bytes &&
+              lc::text(got.stamps) == lc::text(want.stamps) && got.parts == want.parts,
+          "keying on several threads gives the one-thread key, parts and stamps");
+    check(std::thread::hardware_concurrency() < 3 || after * 2 < before,
+          "keying on several threads is at least twice as fast on a slow disk");
+}
+
 int main()
 {
+    slow_disk();
     std::string data(100000, '\0');
     for (size_t i = 0; i < data.size(); i++)
         data[i] = char((i * 2654435761u) >> 13);

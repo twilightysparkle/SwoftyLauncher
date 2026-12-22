@@ -13,6 +13,7 @@ use super::addons::{self, Store};
 use super::applied::{self, Applied, Wanted};
 use super::native;
 use super::{bridge, build, tracks};
+use crate::diagnostics::long_work;
 use crate::game_folder::baseline::{sha256_file, sha256_opt};
 use crate::games::detect::{EpicApp, epic_app_in, epic_dirs};
 use crate::games::heroic::{self, HeroicApp};
@@ -505,6 +506,7 @@ fn apply_unless(
     dir: &Path,
     busy: &dyn Fn() -> bool,
 ) -> Result<Option<Vec<String>>> {
+    let _watched = long_work::watch(root, "f1m add-on apply");
     let store = Store::new(root);
     let inputs = addons::inputs(&store, game_dir, dir, &launcher());
     if store.vanilla_active() {
@@ -581,6 +583,7 @@ fn apply_unless(
     if busy() {
         return Ok(None);
     }
+    crate::now_doing("placing files");
     lines.extend(applied::apply(&store, game_dir, dir, &wanted, &inputs)?);
     Ok(Some(lines))
 }
@@ -659,6 +662,9 @@ pub fn start_with(
     let found = super::conflicts::find(game_dir);
     let conflict = (!found.is_empty()).then(|| super::conflicts::line(&found));
     if let Some(line) = &conflict {
+        note(ClientNote::Log(format!("warning: {line}")));
+    }
+    if let Some(line) = super::conflicts::wheels_line(root, game_dir) {
         note(ClientNote::Log(format!("warning: {line}")));
     }
     if armed(root, game_dir)
@@ -1047,6 +1053,28 @@ pub fn tidy_with(
     copy: Option<&Path>,
     place: super::Place,
 ) -> Vec<String> {
+    tidy_holding(root, running, copy, place, false)
+}
+
+/// [`tidy`], leaving the addon files as they are unless the vanilla profile is on, when taking them out is quick.
+pub fn tidy_without_rebuild(root: &Path) -> Vec<String> {
+    tidy_holding(
+        root,
+        &running_or_starting,
+        play_copy(root).as_deref(),
+        super::Place::current(),
+        true,
+    )
+}
+
+/// [`tidy_with`], holding back the rebuild of the addon files when `hold` is set.
+pub fn tidy_holding(
+    root: &Path,
+    running: &dyn Fn() -> Vec<Running>,
+    copy: Option<&Path>,
+    place: super::Place,
+    hold: bool,
+) -> Vec<String> {
     let store = Store::new(root);
     if !running().is_empty() || starting_elsewhere(root, crate::catalog::now_secs()) {
         return Vec::new();
@@ -1079,6 +1107,9 @@ pub fn tidy_with(
             return lines;
         }
     };
+    if hold && !store.vanilla_active() {
+        return lines;
+    }
     let busy = || !running().is_empty() || starting_elsewhere(root, crate::catalog::now_secs());
     match apply_unless(root, copy, &dir, &busy) {
         Ok(Some(done)) => lines.extend(done),

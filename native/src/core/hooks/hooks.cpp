@@ -5,6 +5,7 @@
 
 #include "core/diagnostics/crash/blackbox.hpp"
 #include "core/diagnostics/perf.hpp"
+#include "core/hooks/career_gp_year.hpp"
 #include "core/hooks/core_events.hpp"
 #include "core/hooks/guard.hpp"
 #include "core/hooks/hooks.hpp"
@@ -311,6 +312,9 @@ void window_stage()
     Table &t = the_table();
     if (t.armed())
         return;
+    SwoftySettingValue year{};
+    if (settings_get(gp_year::OPTION, SWOFTY_SETTING_TOGGLE, &year) && year.toggle)
+        gp_year::attach(t);
     t.arm();
     arm_session_points();
     arm_car_points();

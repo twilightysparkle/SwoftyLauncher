@@ -444,7 +444,7 @@ impl Shell {
 
     /// The conversation on screen, when the launcher has focus.
     fn social_open_conversation(&self) -> Option<String> {
-        (self.navigation.page == Page::Friends && self.social.focused)
+        ((self.navigation.page == Page::Friends || self.dock_shows_conversation()) && self.social.focused)
             .then(|| self.social.selected.clone())
             .flatten()
     }

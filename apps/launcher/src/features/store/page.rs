@@ -1,10 +1,8 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use std::time::Duration;
 use swofty_core::online::server::support::{Kind, format_date, tier_name};
 use swofty_i18n::{tr, trf};
 
@@ -12,32 +10,23 @@ use super::StorePage;
 use super::parts::*;
 use crate::features::time_trial::Load;
 use crate::shell::Shell;
+use crate::ui::kit::{Btn, DisplayText, Look, surface};
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
-use crate::ui::theme::Palette;
-use crate::ui::tokens::space::GUTTER;
+use crate::ui::theme::{Palette, ScrollArea};
+use crate::ui::tokens::space::{GAP, GUTTER};
 
-const ROW_GAP: f32 = 16.;
-const TIERS_MAX: f32 = 1120.;
-const CHIP_ROW: f32 = 20.;
-const ACTION_W: f32 = 220.;
-const ACTION_H: f32 = 34.;
-const FIGURE_H: f32 = 48.;
+const SIDE_W: f32 = 372.;
+const DONATE_W: f32 = 312.;
+const SPLIT_BELOW: f32 = 1400.;
 
-fn perk_row(icon: IconName, text: &'static str, hot: bool, accent: Hsla, p: Palette) -> Div {
+fn perk_row(icon: IconName, text: &'static str, accent: Hsla, color: Hsla) -> Div {
     h_flex()
         .items_start()
-        .gap(px(10.))
-        .when(hot, |d| {
-            d.mx(px(-8.))
-                .px(px(8.))
-                .py(px(3.))
-                .my(px(-3.))
-                .rounded(px(6.))
-                .bg(accent.opacity(0.16))
-        })
+        .gap(px(12.))
         .child(
             Icon::new(icon)
-                .size(px(16.))
+                .size(px(18.))
                 .mt(px(2.))
                 .flex_shrink_0()
                 .text_color(accent),
@@ -45,100 +34,60 @@ fn perk_row(icon: IconName, text: &'static str, hot: bool, accent: Hsla, p: Pale
         .child(
             div()
                 .min_w_0()
-                .text_size(px(14.))
-                .line_height(px(20.))
-                .text_color(if hot { accent } else { p.text })
-                .when(hot, |d| d.font_weight(FontWeight::BOLD))
+                .text_size(px(15.))
+                .line_height(px(21.))
+                .text_color(color)
                 .child(text),
         )
 }
 
-/// The top of a store column: its chip row, icon and name, a figure row of fixed height, and one muted line.
-fn column_head(
-    chips: Div,
+fn tier_head(
     icon: IconName,
     name: impl Into<SharedString>,
-    accent: Hsla,
-    figure: impl IntoElement,
-    tagline: &'static str,
+    size: f32,
+    color: Hsla,
+    current: bool,
     p: Palette,
 ) -> Div {
-    v_flex()
+    h_flex()
+        .gap(px(10.))
         .items_center()
-        .child(chips.h(px(CHIP_ROW)).justify_center().gap(px(6.)))
-        .child(
-            h_flex()
-                .mt(px(10.))
-                .gap(px(6.))
-                .child(Icon::new(icon).size(px(15.)).text_color(accent))
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(accent)
-                        .child(name.into()),
-                ),
-        )
-        .child(
-            h_flex()
-                .mt(px(8.))
-                .h(px(FIGURE_H))
-                .w_full()
-                .justify_center()
-                .items_center()
-                .child(figure),
-        )
-        .child(
-            div()
-                .mt(px(6.))
-                .max_w(px(280.))
-                .text_center()
-                .text_size(px(12.))
-                .line_height(px(16.))
-                .text_color(p.text_muted)
-                .child(tagline),
-        )
+        .child(Icon::new(icon).size(px(size * 0.75)).text_color(color))
+        .child(div().display(size).text_color(color).child(name.into()))
+        .when(current, |d| {
+            d.child(
+                div()
+                    .ml(px(6.))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(hue(GREEN))
+                    .child(tr("Your tier")),
+            )
+        })
+        .text_color(p.text)
 }
 
-/// A tier's price: the amount large, its period small beside it.
-fn price(amount: &'static str, color: Hsla, p: Palette) -> Div {
+fn price(amount: &'static str, size: f32, color: Hsla, p: Palette) -> Div {
     h_flex()
         .items_end()
-        .gap(px(4.))
+        .gap(px(10.))
+        .mt(px(14.))
+        .child(div().display(size).text_color(color).child(amount))
         .child(
             div()
-                .text_size(px(40.))
-                .line_height(px(42.))
-                .font_weight(FontWeight::EXTRA_BOLD)
-                .text_color(color)
-                .child(amount),
-        )
-        .child(
-            div()
-                .pb(px(7.))
-                .text_size(px(13.))
+                .pb(px(size * 0.1))
+                .text_size(px(15.))
                 .text_color(p.text_muted)
-                .child(tr("/ month")),
+                .child(tr("a month")),
         )
 }
 
-/// A column's main button: full width up to the action size, pinned under the column's content.
-fn action(id: &'static str) -> Stateful<Div> {
-    div()
-        .id(id)
-        .relative()
-        .overflow_hidden()
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(8.))
-        .h(px(ACTION_H))
-        .w_full()
-        .max_w(px(ACTION_W))
-        .rounded(px(8.))
-        .text_size(px(14.))
-        .font_weight(FontWeight::BOLD)
+fn months(typed: &str, per: f64) -> u32 {
+    typed
+        .trim()
+        .trim_start_matches('$')
+        .parse::<f64>()
+        .map_or(0, |v| (v.max(0.) / per).floor() as u32)
 }
 
 impl Shell {
@@ -165,55 +114,213 @@ impl Shell {
             .listing_open
             .then(|| self.store_listing_modal(bio, p, cx))
             .flatten();
-        let tiers = self.store_tiers(amount, p, cx);
-        let top = h_flex()
-            .flex_shrink_0()
-            .items_stretch()
-            .gap(px(ROW_GAP))
-            .child(tiers)
-            .children(self.store_previews(p));
+        let current = match &self.store_page.me {
+            Load::Ready(me) if me.active => me.tier.as_deref(),
+            _ => None,
+        };
+        let split = self.layout.content_width < SPLIT_BELOW;
+        let plus = self.plus_card(current == Some("supporter_plus"), p, cx);
+        let supporter = self.supporter_card_tier(current == Some("supporter"), p, cx);
+        let donation = self.store_account(amount, p, cx);
+        let tiers =
+            if split {
+                v_flex()
+                    .gap(px(GAP))
+                    .child(plus.enter_nth("store-tier-plus", 0, Enter::RISE))
+                    .child(
+                        h_flex()
+                            .items_stretch()
+                            .gap(px(GAP))
+                            .child(supporter.flex_1().min_w_0().enter_nth(
+                                "store-tier-supporter",
+                                1,
+                                Enter::RISE,
+                            ))
+                            .child(donation.flex_1().min_w_0().enter_nth(
+                                "store-tier-donate",
+                                2,
+                                Enter::RISE,
+                            )),
+                    )
+                    .into_any_element()
+            } else {
+                h_flex()
+                    .items_stretch()
+                    .gap(px(GAP))
+                    .child(
+                        plus.flex_1()
+                            .min_w(px(520.))
+                            .enter_nth("store-tier-plus", 0, Enter::RISE),
+                    )
+                    .child(supporter.w(px(SIDE_W)).flex_shrink_0().enter_nth(
+                        "store-tier-supporter",
+                        1,
+                        Enter::RISE,
+                    ))
+                    .child(donation.w(px(DONATE_W)).flex_shrink_0().enter_nth(
+                        "store-tier-donate",
+                        2,
+                        Enter::RISE,
+                    ))
+                    .into_any_element()
+            };
         v_flex()
             .relative()
             .size_full()
             .child(
-                v_flex()
-                    .size_full()
-                    .px(px(GUTTER))
-                    .pt(px(12.))
-                    .pb(px(16.))
-                    .gap(px(ROW_GAP))
-                    .child(top)
-                    .child(self.store_supporters(p)),
+                v_flex().size_full().scroll_y("store-page").child(
+                    v_flex()
+                        .w_full()
+                        .flex_shrink_0()
+                        .px(px(GUTTER))
+                        .pt(px(GAP))
+                        .pb(px(GAP))
+                        .gap(px(GAP))
+                        .child(tiers)
+                        .child(self.store_supporters(p)),
+                ),
             )
             .children(claim)
             .children(listing)
             .into_any_element()
     }
 
-    /// The donation column: a one-time gift of any amount, claiming an earlier one, and the supporter's own status.
+    fn plus_card(&self, current: bool, p: Palette, cx: &mut Context<Self>) -> Div {
+        let white = hue(WHITE);
+        let soft = white.opacity(0.9);
+        let perks = [
+            (IconName::Layers, tr("All of Supporter")),
+            (IconName::Rocket, tr("Early access to addons in testing")),
+            (IconName::Beaker, tr("Access to private betatesting")),
+        ];
+        let main = v_flex()
+            .flex_1()
+            .min_w_0()
+            .p(px(32.))
+            .child(tier_head(
+                IconName::Crown,
+                tier_name("supporter_plus"),
+                48.,
+                white,
+                current,
+                p,
+            ))
+            .child(
+                h_flex()
+                    .items_end()
+                    .gap(px(10.))
+                    .mt(px(14.))
+                    .child(div().display(132.).text_color(white).child("$20"))
+                    .child(
+                        div()
+                            .pb(px(14.))
+                            .text_size(px(15.))
+                            .text_color(white.opacity(0.8))
+                            .child(tr("a month")),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(14.))
+                    .text_size(px(17.))
+                    .text_color(white)
+                    .child(tr("Play new addons before anyone else")),
+            )
+            .child(
+                v_flex()
+                    .mt(px(24.))
+                    .gap(px(14.))
+                    .children(perks.into_iter().map(|(i, t)| perk_row(i, t, white, soft))),
+            )
+            .child(div().flex_1().min_h(px(24.)))
+            .child(self.subscribe_button(Kind::SupporterPlus, p, cx));
+        div()
+            .rounded(px(12.))
+            .overflow_hidden()
+            .bg(linear_gradient(
+                120.,
+                linear_color_stop(rgb(0xff2d87), 0.),
+                linear_color_stop(rgb(PURPLE), 0.75),
+            ))
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .child(main)
+            .children(self.store_previews(p))
+    }
+
+    fn supporter_card_tier(&self, current: bool, p: Palette, cx: &mut Context<Self>) -> Div {
+        let pink = hue(PINK);
+        let perks = [
+            (IconName::MegaphoneOff, tr("No ads in the launcher")),
+            (IconName::Handshake, tr("Multiplayer and Co-op careers")),
+            (IconName::KeyRound, tr("Access to #f1-supporter-leaks")),
+            (IconName::MessageCircle, tr("The #f1-supporter-general chat")),
+            (
+                IconName::Link,
+                tr("Discord embed links and external emoji permissions"),
+            ),
+            (IconName::Code, tr("Supporting a free and open-source launcher")),
+        ];
+        surface(p)
+            .flex()
+            .flex_col()
+            .p(px(28.))
+            .child(tier_head(
+                IconName::Heart,
+                tier_name("supporter"),
+                34.,
+                pink,
+                current,
+                p,
+            ))
+            .child(price("$5", 104., p.text, p))
+            .child(
+                div()
+                    .mt(px(12.))
+                    .text_size(px(15.))
+                    .text_color(p.text_muted)
+                    .child(tr("Back the launcher and lose the ads")),
+            )
+            .child(
+                v_flex()
+                    .mt(px(24.))
+                    .gap(px(14.))
+                    .children(perks.into_iter().map(|(i, t)| perk_row(i, t, pink, p.text))),
+            )
+            .child(div().flex_1().min_h(px(24.)))
+            .child(self.subscribe_button(Kind::Supporter, p, cx))
+    }
+
     fn store_account(&self, amount: Entity<InputState>, p: Palette, cx: &mut Context<Self>) -> Div {
         let busy = self.store_page.busy;
         let typed = amount.read(cx).value().to_string();
-        let donate = action("store-onetime")
-            .bg(rgb(YELLOW))
-            .text_color(rgb(0x1a1400))
-            .when(busy, |d| d.opacity(0.6))
-            .when(!busy, |d| d.cursor_pointer().hover(|d| d.opacity(0.9)))
-            .child(tr("Donate"))
-            .child(
-                Icon::new(IconName::ArrowRight)
-                    .size(px(15.))
-                    .text_color(rgb(0x1a1400)),
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
+        let yellow = hue(YELLOW);
+        let amount_label = typed.trim().trim_start_matches('$').to_owned();
+        let donate = Btn::new(
+            "store-onetime",
+            if amount_label.is_empty() {
+                tr("Donate").to_owned()
+            } else {
+                trf!("Donate ${amount}", amount = amount_label)
+            },
+            p,
+        )
+        .look(Look::Tint(yellow, rgb(0x241a02).into()))
+        .height(52.)
+        .full_width()
+        .disabled(busy)
+        .on_click({
+            let typed = typed.clone();
+            cx.listener(move |this, _, _, cx| {
                 StorePage::checkout(this, Kind::OneTime, Some(typed.clone()), cx)
-            }));
+            })
+        });
         let email = self.account.session.as_ref().is_some_and(|s| s.is_email());
         let claim = (!email).then(|| {
-            Button::new("store-claim-open")
-                .outline()
+            Btn::new("store-claim-open", tr("Claim previous donation"), p)
                 .icon(IconName::ReceiptText)
-                .label(tr("Claim previous donation"))
+                .full_width()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.store_page.claim_open = true;
                     this.store_page.notice = None;
@@ -222,41 +329,36 @@ impl Shell {
         });
         let active = matches!(&self.store_page.me, Load::Ready(me) if me.active);
         let status = match &self.store_page.me {
-            _ if self.account.session.is_none() => Some(
-                muted(tr("Sign in with Discord to subscribe."), p)
-                    .text_size(px(12.))
-                    .text_center(),
-            ),
+            _ if self.account.session.is_none() => {
+                Some(muted(tr("Sign in with Discord to subscribe."), p).text_size(px(13.)))
+            }
             _ if email => Some(self.store_email_status(p, cx)),
             Load::Ready(me) if me.active => {
                 let plus = me.tier.as_deref() == Some("supporter_plus");
                 let when = me.expires_at.as_ref().map(format_date).unwrap_or_default();
                 Some(
                     v_flex()
-                        .items_center()
                         .gap(px(4.))
-                        .child(badge("store-me-glint", plus))
                         .child(
                             div()
-                                .text_center()
-                                .text_size(px(12.))
-                                .text_color(p.text_muted)
-                                .child(trf!(
-                                    "{months} months left (expires {date})",
-                                    months = me.months_left.unwrap_or(0),
-                                    date = when
-                                )),
-                        ),
+                                .display(26.)
+                                .text_color(hue(if plus { PLUS_NAME } else { PINK }))
+                                .child(tier_name(if plus { "supporter_plus" } else { "supporter" })),
+                        )
+                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(trf!(
+                            "{months} months left (expires {date})",
+                            months = me.months_left.unwrap_or(0),
+                            date = when
+                        ))),
                 )
             }
             _ => None,
         };
         let edit = active.then(|| {
-            Button::new("store-listing-open")
-                .outline()
+            Btn::new("store-listing-open", tr("Edit your listing"), p)
                 .small()
                 .icon(IconName::Pencil)
-                .label(tr("Edit your listing"))
+                .full_width()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.store_page.listing_open = true;
                     this.store_page.notice = None;
@@ -264,11 +366,10 @@ impl Shell {
                 }))
         });
         let manage = self.store_page.subscription().is_some().then(|| {
-            Button::new("store-manage-subscription")
-                .outline()
+            Btn::new("store-manage-subscription", tr("Manage subscription"), p)
                 .small()
                 .icon(IconName::CreditCard)
-                .label(tr("Manage subscription"))
+                .full_width()
                 .on_click(cx.listener(|this, _, _, cx| StorePage::portal(this, None, cx)))
         });
         let note = self
@@ -276,39 +377,86 @@ impl Shell {
             .notice
             .as_ref()
             .filter(|_| !self.store_page.claim_open && !self.store_page.listing_open)
-            .map(|(ok, text)| notice(*ok, text.clone(), p).text_size(px(12.)).text_center());
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .px(px(20.))
-            .child(column_head(
-                h_flex(),
+            .map(|(ok, text)| notice(*ok, text.clone(), p).text_size(px(13.)));
+        let buy = |label: &'static str, per: f64, color: Hsla| {
+            let n = months(&typed, per);
+            h_flex()
+                .py(px(11.))
+                .gap(px(8.))
+                .items_baseline()
+                .border_b_1()
+                .border_color(p.border)
+                .child(div().text_size(px(15.)).child(label))
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .display(34.)
+                        .text_color(if n == 0 { p.text_placeholder } else { color })
+                        .child(n.to_string()),
+                )
+                .child(
+                    div()
+                        .min_w(px(52.))
+                        .text_size(px(13.))
+                        .text_color(p.text_placeholder)
+                        .child(if n == 1 { tr("month") } else { tr("months") }),
+                )
+        };
+        surface(p)
+            .flex()
+            .flex_col()
+            .p(px(28.))
+            .child(tier_head(
                 IconName::Gift,
                 tr("One-time donation"),
-                hue(YELLOW),
-                div().w(px(ACTION_W)).child(
-                    Input::new(&amount)
-                        .large()
-                        .prefix(div().text_color(p.text_muted).child("$")),
-                ),
-                tr("Converts to whole months of a tier"),
+                34.,
+                yellow,
+                false,
                 p,
             ))
             .child(
-                v_flex()
-                    .flex_grow_1()
-                    .w_full()
-                    .max_w(px(ACTION_W))
+                h_flex()
                     .mt(px(20.))
+                    .h(px(92.))
+                    .px(px(18.))
                     .items_center()
-                    .children(claim)
-                    .children(status.map(|s| s.mt(px(10.))))
-                    .children(edit.map(|e| div().mt(px(8.)).child(e)))
-                    .children(manage.map(|m| div().mt(px(8.)).child(m)))
-                    .children(note.map(|n| n.mt(px(10.)))),
+                    .rounded(px(10.))
+                    .bg(p.background)
+                    .child(div().display(40.).text_color(yellow).mr(px(8.)).child("$"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .display(60.)
+                            .child(Input::new(&amount).appearance(false).text_size(px(26.))),
+                    ),
             )
-            .child(donate.mt(px(22.)))
+            .child(
+                div()
+                    .mt(px(12.))
+                    .text_size(px(15.))
+                    .text_color(p.text_muted)
+                    .child(tr("Converts to whole months of a tier")),
+            )
+            .child(
+                v_flex()
+                    .mt(px(12.))
+                    .mb(px(18.))
+                    .child(buy(tier_name("supporter"), 5., hue(PINK)))
+                    .child(buy(tier_name("supporter_plus"), 20., hue(PLUS_NAME))),
+            )
+            .children(status.map(|s| div().mb(px(12.)).child(s)))
+            .child(
+                v_flex()
+                    .gap(px(8.))
+                    .mb(px(12.))
+                    .children(edit)
+                    .children(manage)
+                    .children(note),
+            )
+            .child(div().flex_1().min_h(px(8.)))
+            .child(donate)
+            .child(div().mt(px(10.)).children(claim))
     }
 
     /// An email account's status: Supporter perks are Discord roles, so it offers the Discord log in that also moves
@@ -362,104 +510,7 @@ impl Shell {
             .child(button)
     }
 
-    fn store_tiers(&self, amount: Entity<InputState>, p: Palette, cx: &mut Context<Self>) -> Div {
-        let current = match &self.store_page.me {
-            Load::Ready(me) if me.active => me.tier.as_deref(),
-            _ => None,
-        };
-        let basic = vec![
-            (IconName::MegaphoneOff, tr("No ads in the launcher"), false),
-            (IconName::KeyRound, tr("Access to #f1-supporter-leaks"), false),
-            (
-                IconName::MessageCircle,
-                tr("The #f1-supporter-general chat"),
-                false,
-            ),
-            (
-                IconName::Link,
-                tr("Discord embed links and external emoji permissions"),
-                false,
-            ),
-            (
-                IconName::Code,
-                tr("Supporting a free and open-source launcher"),
-                false,
-            ),
-        ];
-        let plus = vec![
-            (IconName::Layers, tr("All of Supporter"), false),
-            (IconName::Rocket, tr("Early access to addons in testing"), true),
-            (IconName::Beaker, tr("Access to private betatesting"), false),
-        ];
-        let divider = || div().flex_shrink_0().w(px(1.)).my(px(8.)).bg(p.border_variant);
-        v_flex().flex_1().min_w_0().items_center().child(
-            h_flex()
-                .w_full()
-                .max_w(px(TIERS_MAX))
-                .items_stretch()
-                .child(self.store_account(amount, p, cx))
-                .child(divider())
-                .child(self.tier_column(Kind::Supporter, basic, current == Some("supporter"), p, cx))
-                .child(divider())
-                .child(self.tier_column(
-                    Kind::SupporterPlus,
-                    plus,
-                    current == Some("supporter_plus"),
-                    p,
-                    cx,
-                )),
-        )
-    }
-
-    /// One tier as a centred column: its head and perks over its Subscribe button, which sits level with its neighbours'.
-    fn tier_column(
-        &self,
-        kind: Kind,
-        perks: Vec<(IconName, &'static str, bool)>,
-        current: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let plus = kind == Kind::SupporterPlus;
-        let (amount, tagline) = match plus {
-            true => ("$20", tr("Play new addons before anyone else")),
-            false => ("$5", tr("Back the launcher and lose the ads")),
-        };
-        let accent = hue(if plus { PLUS_NAME } else { PINK });
-        let chips = h_flex().when(current, |d| {
-            d.child(chip(tr("Your tier"), hue(GREEN).opacity(0.16), hue(GREEN)))
-        });
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .px(px(20.))
-            .child(column_head(
-                chips,
-                if plus { IconName::Crown } else { IconName::Heart },
-                tier_name(if plus { "supporter_plus" } else { "supporter" }),
-                accent,
-                price(amount, if plus { accent } else { p.text }, p),
-                tagline,
-                p,
-            ))
-            .child(
-                v_flex()
-                    .flex_grow_1()
-                    .max_w_full()
-                    .mt(px(20.))
-                    .gap(px(10.))
-                    .children(
-                        perks
-                            .into_iter()
-                            .map(|(icon, text, hot)| perk_row(icon, text, hot, accent, p)),
-                    ),
-            )
-            .child(self.subscribe_button(kind, cx).mt(px(22.)))
-    }
-
-    /// Subscribe, or for a subscriber Manage on their own tier and Switch on the other, which open Stripe's portal.
-    fn subscribe_button(&self, kind: Kind, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn subscribe_button(&self, kind: Kind, p: Palette, cx: &mut Context<Self>) -> Btn {
         let plus = kind == Kind::SupporterPlus;
         let busy = self.store_page.busy;
         let signed_in = self.account.session.is_some();
@@ -468,28 +519,28 @@ impl Shell {
         let label = match subscribed {
             Some(true) => tr("Manage"),
             Some(false) => tr("Switch"),
-            None => tr("Subscribe"),
+            None => match plus {
+                true => tr("Subscribe to Supporter+"),
+                false => tr("Subscribe to Supporter"),
+            },
         };
-        action(if plus {
-            "store-subscribe-plus"
-        } else {
-            "store-subscribe"
-        })
-        .text_color(hue(WHITE))
-        .map(|d| match plus {
-            true => d
-                .bg(gradient())
-                .child(glint("store-plus-glint", Duration::from_millis(2600))),
-            false => d.bg(rgb(PINK)),
-        })
-        .when(busy, |d| d.opacity(0.6))
-        .when(!busy, |d| d.cursor_pointer().hover(|d| d.opacity(0.9)))
-        .child(label)
-        .child(
-            Icon::new(IconName::ArrowRight)
-                .size(px(15.))
-                .text_color(hue(WHITE)),
+        Btn::new(
+            if plus {
+                "store-subscribe-plus"
+            } else {
+                "store-subscribe"
+            },
+            label,
+            p,
         )
+        .look(if plus {
+            Look::Tint(hue(WHITE), rgb(0x5a0f9c).into())
+        } else {
+            Look::Tint(hue(PINK), rgb(0x22060f).into())
+        })
+        .height(52.)
+        .full_width()
+        .disabled(busy)
         .on_click(cx.listener(move |this, _, _, cx| {
             if let Some(own) = subscribed {
                 StorePage::portal(this, (!own).then_some(kind), cx);

@@ -1,6 +1,7 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
 use crate::ui::seat_strip;
 use crate::ui::theme::palette;
@@ -24,6 +25,7 @@ pub(crate) struct RoomTile {
     lead: Vec<AnyElement>,
     action: Option<AnyElement>,
     below: Option<AnyElement>,
+    nth: usize,
 }
 
 impl RoomTile {
@@ -38,6 +40,7 @@ impl RoomTile {
             lead: Vec::new(),
             action: None,
             below: None,
+            nth: 0,
         }
     }
 
@@ -70,9 +73,9 @@ impl RoomTile {
         self
     }
 
-    /// Something under the tile's foot, such as the room's addons opened out.
-    pub(crate) fn below(mut self, below: Option<impl IntoElement>) -> Self {
-        self.below = below.map(IntoElement::into_any_element);
+    /// Where the tile stands in its run, so later tiles arrive a beat after earlier ones.
+    pub(crate) fn nth(mut self, nth: usize) -> Self {
+        self.nth = nth;
         self
     }
 
@@ -85,6 +88,7 @@ impl RoomTile {
 impl RenderOnce for RoomTile {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = palette(cx);
+        let (key, nth) = (SharedString::from(format!("{}-in", self.id)), self.nth);
         v_flex()
             .id(self.id)
             .min_w_0()
@@ -138,5 +142,6 @@ impl RenderOnce for RoomTile {
                     .children(self.action),
             )
             .children(self.below)
+            .enter_nth(key, nth, Enter::RISE)
     }
 }

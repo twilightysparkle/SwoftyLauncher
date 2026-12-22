@@ -1,4 +1,5 @@
-use crate::ui::scale::{Hit, fixed, px};
+use crate::ui::motion::{Enter, Motion};
+use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -8,14 +9,17 @@ use gpui_kit::*;
 use swofty_i18n::tr;
 
 use super::social_notices::{NoticeTab, now_secs};
-use super::{BAR_HEIGHT, Popover, presence_dot};
+use super::{
+    ANCHOR_ACCOUNT, ANCHOR_GAME, ANCHOR_NOTICES, ANCHOR_PROFILES, BAR_HEIGHT, Popover, presence_dot,
+};
 use crate::shell::{Page, Shell};
 use crate::ui::Segmented;
 use gpui_kit::component::tooltip::Tooltip;
-use swofty_core::game::GameId;
 use swofty_core::social::Status;
 
 impl Shell {
+    /// The open panel of the bar under the control it belongs to, over a layer that closes it on a click anywhere
+    /// else.
     pub(in crate::shell) fn popover_layer(
         &self,
         p: Palette,
@@ -23,30 +27,24 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let which = self.navigation.popover?;
-        let panel = match which {
-            Popover::Notices => self.notices_panel(p, window, cx),
-            Popover::Account => self.account_panel(p, cx),
+        let (panel, anchor) = match which {
+            Popover::Notices => (self.notices_panel(p, window, cx), ANCHOR_NOTICES),
+            Popover::Account => (self.account_panel(p, cx), ANCHOR_ACCOUNT),
+            Popover::Game => (self.game_panel(p, cx), ANCHOR_GAME),
+            Popover::Profiles => (self.profiles_panel(p, cx)?, ANCHOR_PROFILES),
         };
-        let panel = match which {
-            Popover::Notices => div().absolute().top(fixed(BAR_HEIGHT)).right(px(8.)),
-            Popover::Account => div()
-                .absolute()
-                .top(fixed(BAR_HEIGHT / 2. + 22. + 6.))
-                .right(fixed(
-                    super::fit::ACCOUNT_MARGIN + super::bar::window_controls_width(window),
-                )),
-        }
-        .child(panel);
-        let panel = if cx.reduce_motion() {
-            panel.into_any_element()
-        } else {
-            panel
-                .with_animation(
-                    ("topbar-popover", usize::from(which == Popover::Notices)),
-                    Animation::new(std::time::Duration::from_millis(140)).with_easing(ease_out_quint()),
-                    |el, t| el.opacity(0.7 + 0.3 * t),
-                )
-                .into_any_element()
+        let viewport = window.viewport_size();
+        let bounds = self.tours.bounds(anchor);
+        let top = bounds.map_or(px(BAR_HEIGHT + 6.), |b| b.bottom() + px(10.));
+        let panel = div().absolute().top(top).child(
+            div()
+                .child(panel)
+                .enter(("topbar-popover", which as usize), Enter::Drop(6.)),
+        );
+        let panel = match (which, bounds) {
+            (Popover::Profiles, Some(b)) => panel.left(b.left()),
+            (_, Some(b)) => panel.right((viewport.width - b.right()).max(px(8.))),
+            (_, None) => panel.right(px(16.)),
         };
         Some(
             div()
@@ -66,26 +64,45 @@ impl Shell {
     pub(super) fn panel(&self, p: Palette) -> Stateful<Div> {
         v_flex()
             .id("popover-panel")
-            .w(px(340.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.elevated)
+            .w(px(380.))
+            .rounded(px(14.))
+            .bg(p.popover)
+            .shadow(panel_shadow())
             .overflow_hidden()
+            .occlude()
             .on_click(|_, _, cx| cx.stop_propagation())
     }
 
     pub(super) fn account_panel(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let name = self.account.display_name().unwrap_or_default();
         let status = self.social.my_status();
+        let status_line = super::status_words(status, None);
         let header = h_flex()
-            .h(px(52.))
-            .px(px(8.))
-            .gap(px(10.))
+            .relative()
+            .gap(px(14.))
+            .p(px(14.))
+            .mb(px(6.))
             .items_center()
+            .rounded(px(10.))
+            .overflow_hidden()
+            .bg(linear_gradient(
+                120.,
+                linear_color_stop(rgb(0x3a1f63), 0.),
+                linear_color_stop(p.popover, 1.),
+            ))
+            .children(self.social.data.me.as_ref().map(|me| {
+                self.banner_fill(
+                    &crate::features::social::profile::Banner::of(&me.user, p),
+                    None,
+                    p,
+                )
+                .absolute()
+                .inset_0()
+                .opacity(0.35)
+            }))
             .child(
-                self.my_face(&name, 36., p).child(
-                    presence_dot(status, 11., p.elevated, p)
+                self.my_face(&name, 52., p).child(
+                    presence_dot(status, 11., p.popover, p)
                         .absolute()
                         .right(px(-2.))
                         .bottom(px(-2.)),
@@ -93,87 +110,114 @@ impl Shell {
             )
             .child(
                 v_flex()
+                    .relative()
                     .flex_1()
                     .min_w_0()
+                    .gap(px(2.))
+                    .child(super::bar::display_name(name.clone(), 28.))
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(14.))
-                            .line_height(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(name.clone()),
-                    )
-                    .children(self.social.my_handle().map(|h| {
-                        div()
-                            .truncate()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
-                            .text_color(p.text_muted)
-                            .child(format!("@{h}"))
-                    })),
+                            .text_size(px(13.))
+                            .text_color(rgb(0xa3a9ba))
+                            .child(match self.social.my_handle() {
+                                Some(h) => format!("@{h} · {status_line}"),
+                                None => status_line,
+                            }),
+                    ),
             );
-        let row = |id: SharedString| {
-            h_flex()
-                .id(id)
-                .h(px(36.))
-                .px(px(8.))
-                .gap(px(10.))
-                .items_center()
-                .rounded(px(6.))
-                .cursor_pointer()
-                .text_size(px(13.))
-                .hover(move |s| s.bg(p.hover))
-        };
-        let action = |id: &'static str, icon: IconName, label: &'static str| {
-            row(id.into())
-                .child(Icon::new(icon).size(px(16.)).text_color(p.text_muted))
-                .child(label)
-        };
-        let rule = || div().h(px(1.)).mx(px(-8.)).my(px(8.)).bg(p.border_variant);
         let statuses = [
-            (Status::Online, tr("Online")),
-            (Status::Away, tr("Away")),
-            (Status::Dnd, tr("Do not disturb")),
-            (Status::Invisible, tr("Invisible")),
+            (
+                Status::Online,
+                tr("Online"),
+                tr("Friends can see you and invite you"),
+            ),
+            (
+                Status::Away,
+                tr("Away"),
+                tr("You show as away, invites still arrive"),
+            ),
+            (
+                Status::Dnd,
+                tr("Do not disturb"),
+                tr("Invites and messages stay quiet"),
+            ),
+            (
+                Status::Invisible,
+                tr("Invisible"),
+                tr("You look offline to everyone"),
+            ),
         ];
-        let status_rows = statuses.into_iter().map(|(choice, label)| {
+        let status_rows = statuses.into_iter().map(|(choice, label, line)| {
             let chosen = choice == status;
-            row(SharedString::from(format!("status-{label}")))
-                .child(div().w(px(16.)).flex().justify_center().child(presence_dot(
-                    choice,
-                    8.,
-                    transparent_black(),
-                    p,
-                )))
-                .child(div().flex_1().child(label))
+            let (tone, hollow) = super::status_tone(choice, &p);
+            h_flex()
+                .id(SharedString::from(format!("status-{label}")))
+                .w_full()
+                .gap(px(12.))
+                .px(px(12.))
+                .py(px(9.))
+                .items_center()
+                .rounded(px(8.))
+                .cursor_pointer()
+                .when(chosen, |d| d.bg(p.selected))
+                .hover(|s| s.bg(rgb(0x363c4b)))
+                .child(div().size(px(20.)).flex_shrink_0().rounded_full().map(|d| {
+                    if hollow {
+                        d.border_4().border_color(rgb(0x7c8396))
+                    } else {
+                        d.bg(tone)
+                    }
+                }))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().font_weight(FontWeight::MEDIUM).child(label))
+                        .child(div().text_size(px(12.5)).text_color(rgb(0xa3a9ba)).child(line)),
+                )
                 .when(chosen, |d| {
-                    d.child(
-                        Icon::new(IconName::Check)
-                            .size(px(15.))
-                            .text_color(p.accent_hover),
-                    )
+                    d.child(Icon::new(IconName::Check).size(px(16.)).text_color(p.accent_hi))
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.social_pick_status(choice, cx);
                 }))
         });
+        let action = |id: &'static str, icon: IconName, label: &'static str| {
+            h_flex()
+                .id(id)
+                .h(px(42.))
+                .px(px(12.))
+                .gap(px(13.))
+                .items_center()
+                .rounded(px(8.))
+                .cursor_pointer()
+                .font_weight(FontWeight::MEDIUM)
+                .hover(|s| s.bg(rgb(0x363c4b)))
+                .child(Icon::new(icon).size(px(18.)).text_color(rgb(0xa3a9ba)))
+                .child(label)
+        };
+        let rule = || div().h(px(1.)).mx(px(4.)).my(px(8.)).bg(rgb(0x3d4354));
         let game_busy = self.game_busy();
-        let banner = self.social.data.me.as_ref().map(|me| {
-            self.banner_fill(
-                &crate::features::social::profile::Banner::of(&me.user, p),
-                None,
-                p,
-            )
-            .h(px(44.))
-            .mb(px(4.))
-            .rounded(px(6.))
-        });
-        self.panel(p)
-            .w(px(260.))
+        v_flex()
+            .id("account-panel")
+            .w(px(320.))
             .p(px(8.))
-            .children(banner)
+            .rounded(px(14.))
+            .bg(p.popover)
+            .shadow(panel_shadow())
+            .occlude()
+            .on_click(|_, _, cx| cx.stop_propagation())
             .child(header)
-            .child(rule())
+            .child(
+                div()
+                    .px(px(12.))
+                    .pt(px(8.))
+                    .pb(px(4.))
+                    .text_size(px(13.))
+                    .text_color(p.text_placeholder)
+                    .child(tr("Set your status")),
+            )
             .children(status_rows)
             .child(rule())
             .child(
@@ -192,6 +236,14 @@ impl Shell {
                             crate::features::settings::General::Account,
                         );
                         this.open_page(Page::Settings, cx);
+                    },
+                )),
+            )
+            .child(
+                action("account-tutorials", IconName::Compass, tr("Tutorials")).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.navigation.popover = None;
+                        this.show_tours_again(window, cx);
                     },
                 )),
             )
@@ -238,6 +290,18 @@ impl Shell {
             }
         }
         rows.sort_by_key(|(age, _)| *age);
+        let rows: Vec<(i64, AnyElement)> = rows
+            .into_iter()
+            .enumerate()
+            .map(|(i, (age, row))| {
+                let row = div().child(row).enter_nth(
+                    SharedString::from(format!("notice-row-{}-{i}", tab as usize)),
+                    i,
+                    Enter::Rise(6.),
+                );
+                (age, row)
+            })
+            .collect();
         let unread =
             social.iter().any(|n| !n.read) || cx.global::<crate::shell::notices::Notices>().unread() > 0;
         let body: Vec<AnyElement> = if rows.is_empty() {
@@ -260,7 +324,10 @@ impl Shell {
                                 _ => tr("No notifications"),
                             }),
                     )
-                    .into_any_element(),
+                    .enter(
+                        SharedString::from(format!("notice-empty-{}", tab as usize)),
+                        Enter::Fade,
+                    ),
             ]
         } else {
             rows.into_iter().map(|(_, row)| row).collect()
@@ -342,9 +409,9 @@ impl Shell {
                 v_flex()
                     .id("notice-history-scroll")
                     .max_h(
-                        (window.viewport_size().height - fixed(BAR_HEIGHT) - px(110.))
+                        (window.viewport_size().height - px(BAR_HEIGHT) - px(110.))
                             .max(px(0.))
-                            .min(px(420.)),
+                            .min(px(560.)),
                     )
                     .overflow_y_scroll()
                     .children(body),
@@ -506,10 +573,16 @@ impl Shell {
         let toast_cards: Vec<AnyElement> = toasts
             .iter()
             .rev()
-            .map(|t| self.toast_card(t, now, p, cx))
+            .map(|t| {
+                div().child(self.toast_card(t, now, p, cx)).enter(
+                    SharedString::from(format!("toast-enter-{}", t.id)),
+                    Enter::FromRight(28.),
+                )
+            })
             .collect();
-        let beside_chat = if self.room_chat_beside() {
-            crate::features::social::room_chat::WIDTH
+        let beside_dock = self.dock_width();
+        let above_foot = if self.navigation.page == Page::Addons {
+            crate::features::addons::FOOT_HEIGHT + 24.
         } else {
             0.
         };
@@ -517,8 +590,8 @@ impl Shell {
             v_flex()
                 .id("toasts")
                 .absolute()
-                .bottom(px(crate::shell::play_bar::HEIGHT + 16.))
-                .right(px(16. + beside_chat))
+                .bottom(px(16. + above_foot))
+                .right(px(16. + beside_dock))
                 .w(px(360.))
                 .gap(px(6.))
                 .children(toast_cards)
@@ -527,34 +600,35 @@ impl Shell {
             v_flex()
                 .id("popups")
                 .absolute()
-                .top(fixed(
-                    BAR_HEIGHT
-                        + 6.
-                        + if self.dock.notch_beside {
-                            crate::shell::download_dock::NOTCH_HEIGHT + 6.
-                        } else {
-                            0.
-                        },
-                ))
-                .right(px(8.))
+                .top(px(BAR_HEIGHT + 6.))
+                .right(px(16. + beside_dock))
                 .w(px(360.))
                 .gap(px(6.))
                 .children(popups.iter().map(|e| {
                     let id = e.id;
                     div()
-                        .id(SharedString::from(format!("popup-{id}")))
-                        .rounded(px(8.))
-                        .border_1()
-                        .border_color(p.border)
-                        .bg(p.elevated)
-                        .overflow_hidden()
-                        .cursor_pointer()
-                        .occlude()
-                        .child(self.history_row(e, p))
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.update_global(|n: &mut crate::shell::notices::Notices, _| n.dismiss_popup(id));
-                            cx.notify();
-                        }))
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("popup-{id}")))
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(p.border)
+                                .bg(p.elevated)
+                                .overflow_hidden()
+                                .cursor_pointer()
+                                .occlude()
+                                .child(self.history_row(e, p))
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.update_global(|n: &mut crate::shell::notices::Notices, _| {
+                                        n.dismiss_popup(id)
+                                    });
+                                    cx.notify();
+                                })),
+                        )
+                        .enter(
+                            SharedString::from(format!("popup-enter-{id}")),
+                            Enter::FromRight(28.),
+                        )
                 }))
         });
         Some(
@@ -565,17 +639,6 @@ impl Shell {
                 .children(toast_stack)
                 .into_any_element(),
         )
-    }
-
-    /// Whether the room page is open with its chat on screen at the right, which the toasts keep clear of.
-    fn room_chat_beside(&self) -> bool {
-        let page = self.navigation.page;
-        let manager_room = page == Page::Multiplayer && self.games.active == GameId::F1Manager24;
-        let in_room = match manager_room {
-            true => self.room_chat_available(),
-            false => matches!(page, Page::Multiplayer | Page::Coop) && self.room_on(page),
-        };
-        in_room && self.room_chat_visible()
     }
 
     /// A toast card: the sender's picture, title, two lines of body, its buttons, a close button and the line
@@ -707,4 +770,14 @@ impl Shell {
             .child(line)
             .into_any_element()
     }
+}
+
+pub(crate) fn panel_shadow() -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: hsla(0., 0., 0., 0.7),
+        offset: point(px(0.), px(24.)),
+        blur_radius: px(70.),
+        spread_radius: px(0.),
+        inset: false,
+    }]
 }

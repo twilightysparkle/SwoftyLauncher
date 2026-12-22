@@ -114,6 +114,7 @@ impl Command {
                 | Command::Levels(_)
                 | Command::Play(_)
                 | Command::Games(_)
+                | Command::Uninstall(_)
                 | Command::Run(_)
                 | Command::UsageSession(_)
         )
@@ -141,6 +142,7 @@ impl Execute for Command {
             Command::Apply(args) => args.execute(invocation),
             Command::Verify(args) => args.execute(invocation),
             Command::Restore(args) => args.execute(invocation),
+            Command::Uninstall(args) => args.execute(invocation),
             Command::Addons(cmd) => cmd.execute(invocation),
             Command::Tools(cmd) => cmd.execute(invocation),
             Command::Offline(cmd) => cmd.execute(invocation),

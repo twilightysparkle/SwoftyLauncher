@@ -142,7 +142,7 @@ $DATA/addons/<id>/<program[os]>         started with stdin and stdout piped
 $DATA/cache/addons/<id>/helper.log      stderr, replaced each time the plugin starts
 ```
 
-- The plugin starts when the launcher first needs it: when the launcher starts with one of its sections in the sidebar, or when someone drops a file routed to it, builds a profile that enables it, or runs one of its commands.
+- The plugin starts when the launcher first needs it: when the launcher starts with one of its sections on the **Tools** page, or when someone drops a file routed to it, builds a profile that enables it, or runs one of its commands.
 - The launcher picks `program[<os>]` for the host OS (`linux`, `windows`, `macos`). Without that entry the plugin fails with `has no helper for <os>`.
 - On Windows the process gets no console window. On Linux and macOS the launcher sets the program's execute bit when it is missing.
 - It keeps running until the launcher exits or the addon is reinstalled. It should exit when stdin closes.

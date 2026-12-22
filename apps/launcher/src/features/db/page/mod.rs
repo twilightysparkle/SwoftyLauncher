@@ -3,6 +3,7 @@ mod nav;
 mod rows;
 mod search;
 
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -370,12 +371,13 @@ impl Shell {
             .capture_key_down(cx.listener(Self::db_page_keys))
             .child(self.db_header(p, cx))
             .child(strip)
-            .children(vanilla)
-            .children(broken)
+            .children(vanilla.map(|n| n.enter("db-note-vanilla", Enter::Rise(6.))))
+            .children(broken.map(|n| n.enter("db-note-broken", Enter::Rise(6.))))
             .children(self.db.autosave.error.clone().map(|e| {
                 notice("db-save-error", IconName::CircleAlert, p.error, e, p)
                     .mx(px(GUTTER))
                     .mb(px(10.))
+                    .enter("db-note-save-error", Enter::Rise(6.))
             }))
             .children(self.db.autosave.newer.then(|| {
                 notice(
@@ -402,12 +404,19 @@ impl Shell {
                         .label(tr("Keep this window's changes"))
                         .on_click(cx.listener(|this, _, _, cx| this.db_keep_mine(cx))),
                 )
+                .enter("db-note-newer", Enter::Rise(6.))
             }))
             .child(body)
             .into_any_element()
     }
 
     fn db_body(&mut self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let view_key = match &self.db.nav {
+            Nav::Module(id) => format!("db-view-module-{id}"),
+            Nav::Raw(_) => "db-view-raw".to_owned(),
+            Nav::Unnamed => "db-view-unnamed".to_owned(),
+            Nav::Changes => "db-view-changes".to_owned(),
+        };
         let main = match self.db.nav.clone() {
             Nav::Module(id) => self.db_module(&id, p, cx),
             Nav::Raw(node) => self.db_raw(node, p, cx),
@@ -437,7 +446,16 @@ impl Shell {
                         }),
                     )
                     .child(self.db_nav(p, cx))
-                    .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(main)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .child(main)
+                            .enter(SharedString::from(view_key), Enter::Rise(6.)),
+                    ),
             )
             .into_any_element()
     }

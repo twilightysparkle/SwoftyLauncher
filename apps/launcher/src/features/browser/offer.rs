@@ -1,9 +1,10 @@
-use crate::ui::scale::Hit;
+use crate::ui::scale::{Hit, px};
 use std::collections::BTreeSet;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Disableable;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_core::catalog::requires::{self, Have, Plan};
@@ -13,6 +14,9 @@ use swofty_i18n::{tr, trf};
 use super::*;
 use crate::services::library::{Library, Source};
 use crate::shell::{Page, Shell};
+use crate::ui::kit::{Btn, Look};
+use crate::ui::motion::{self, Motion};
+use crate::ui::theme::Palette;
 
 impl Shell {
     pub(super) fn offer(&self, a: &Addon) -> Offer {
@@ -95,8 +99,116 @@ impl Shell {
         trf!("Requires {names}", names = named.join(", "))
     }
 
-    pub(crate) fn offer_button(&self, a: &Addon, id: String, cx: &mut Context<Self>) -> Button {
-        self.offer_button_as(a, id, tr("Install"), cx)
+    /// What an addon offers, as a control: the main action in violet, and for an installed one a plain line.
+    pub(super) fn offer_view(
+        &self,
+        a: &Addon,
+        id: String,
+        height: f32,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let offer = self.offer(a);
+        let slot = offer.slot();
+        let swap = format!("browser-offer-swap-{id}");
+        let shown = if let Offer::Installed(_) = offer {
+            got(p).into_any_element()
+        } else {
+            self.offer_btn(a, id, tr("Install"), height, p, cx)
+                .into_any_element()
+        };
+        div()
+            .flex_shrink_0()
+            .child(shown)
+            .spring_to(swap, slot, None, motion::gentle(), move |el, v| {
+                el.opacity((1. - (v - slot).abs()).clamp(0., 1.))
+            })
+    }
+
+    pub(super) fn offer_btn(
+        &self,
+        a: &Addon,
+        id: String,
+        install: &str,
+        height: f32,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Btn {
+        let target = a.id.clone();
+        let (icon, label, look, off) = match self.offer(a) {
+            Offer::Install => (IconName::Download, install.to_owned(), Look::Go, false),
+            Offer::Update(from, to) => (
+                IconName::CircleArrowUp,
+                trf!("Installed v{from} · v{to} in the play bar", from = from, to = to),
+                Look::Plain,
+                true,
+            ),
+            Offer::UpdateHere(from, to) => (
+                IconName::CircleArrowUp,
+                trf!("Installed v{from} · Update to v{to}", from = from, to = to),
+                Look::Go,
+                false,
+            ),
+            Offer::Separate(v) => (
+                IconName::TriangleAlert,
+                trf!("Your import v{version} has this id", version = v),
+                Look::Plain,
+                true,
+            ),
+            Offer::Failed => (
+                IconName::RotateCw,
+                tr("Failed – Retry").to_owned(),
+                Look::Danger,
+                false,
+            ),
+            Offer::Installed(v) => (
+                IconName::Check,
+                trf!("Installed v{version}", version = v),
+                Look::Plain,
+                true,
+            ),
+            Offer::TooOld => (
+                IconName::Download,
+                tr("Needs a newer launcher").to_owned(),
+                Look::Plain,
+                true,
+            ),
+            Offer::Blocked => (
+                IconName::TriangleAlert,
+                tr("Missing requirements").to_owned(),
+                Look::Plain,
+                true,
+            ),
+            Offer::Queued => (
+                IconName::Download,
+                tr("Queued · View downloads").to_owned(),
+                Look::Plain,
+                false,
+            ),
+            Offer::Working(progress) => (IconName::Download, progress.short(), Look::Go, true),
+        };
+        let offer = self.offer(a);
+        let separate = matches!(offer, Offer::Separate(_)).then(|| self.separate_text(a));
+        let button = Btn::new(SharedString::from(id), label, p)
+            .height(height)
+            .icon(icon)
+            .look(look)
+            .disabled(off)
+            .when_some(separate, |b, tip| b.tooltip(tip));
+        match offer {
+            Offer::Failed => button.on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.retry_download(&target, cx);
+            })),
+            Offer::Queued => button.on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.open_page(Page::Downloads, cx);
+            })),
+            _ => button.on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                Browser::install(this, &target, cx);
+            })),
+        }
     }
 
     /// The install button, reading `install` while the addon can be installed.
@@ -192,6 +304,23 @@ impl Shell {
     }
 }
 
+/// The line an installed addon shows where its install button would be.
+pub(super) fn got(p: Palette) -> Div {
+    gpui_kit::component::h_flex()
+        .h(px(38.))
+        .gap(px(6.))
+        .items_center()
+        .flex_shrink_0()
+        .text_size(px(14.))
+        .text_color(p.text_muted)
+        .child(
+            gpui_kit::component::Icon::new(IconName::CircleCheck)
+                .size(px(16.))
+                .text_color(p.success),
+        )
+        .child(tr("Installed"))
+}
+
 /// What the Addon Browser offers for an addon that stands at `standing`, with the copy installed under
 /// its id when there is one: an import keeps its id to itself, and the page itself updates a version
 /// the player skipped, which the play bar doesn't.
@@ -243,5 +372,21 @@ impl Browser {
             builtin.contains(id)
         });
         requires::preview(a, v, &self.addons, &have, &launcher)
+    }
+}
+
+impl Offer {
+    fn slot(&self) -> f32 {
+        match self {
+            Self::Install => 0.,
+            Self::Installed(_) => 1.,
+            Self::Update(..) | Self::UpdateHere(..) => 2.,
+            Self::Separate(_) => 3.,
+            Self::TooOld => 4.,
+            Self::Queued => 5.,
+            Self::Working(_) => 6.,
+            Self::Failed => 7.,
+            Self::Blocked => 8.,
+        }
     }
 }

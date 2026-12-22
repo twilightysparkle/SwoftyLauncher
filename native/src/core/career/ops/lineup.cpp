@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <map>
 #include <mutex>
+#include <set>
 
 #include "core/career/ops/driver_rows.hpp"
 #include "core/career/ops/my_team_plan.hpp"
@@ -142,13 +143,13 @@ int named_or_holder(const std::vector<Row> &rows, int named, uint32_t team, int 
     return holder_of(rows, team, seat);
 }
 
-bool seat_template(const std::vector<Row> &rows, const Row &driver, uint32_t team, int seat, int car, int holder, int mate_of,
-                   EntrantWriteData &data, uint16_t &position, std::string &why)
+bool seat_template(const std::vector<Row> &rows, const Row &driver, uint32_t team, int seat, int car, int source, int holder,
+                   int mate_of, EntrantWriteData &data, uint16_t &position, std::string &why)
 {
-    int h = named_or_holder(rows, holder, team, seat);
+    int h = source >= 0 ? source : named_or_holder(rows, holder, team, seat);
     if (h >= 0) {
         data = seat_data(driver, rows[h]);
-        position = rows[h].rec.team_position;
+        position = position_of(rows[h].rec) == seat ? rows[h].rec.team_position : static_cast<uint16_t>(0x100 | seat);
         return true;
     }
     const Row *tpl = nullptr;
@@ -173,6 +174,33 @@ bool seat_template(const std::vector<Row> &rows, const Row &driver, uint32_t tea
 }
 
 std::string seat_text(uint32_t team, int seat) { return team_name(team) + " seat " + std::to_string(seat + 1); }
+
+// The cars of a team whose seat numbers are missing or repeated, before the batch writes it.
+void log_unnumbered(const std::vector<career::ops::plan::Row> &view, const std::vector<career::ops::plan::Placed> &kept)
+{
+    constexpr size_t kListed = 6;
+    std::set<int> done;
+    for (auto &k : kept) {
+        if (!done.insert(k.team).second)
+            continue;
+        std::string cars;
+        std::set<int> numbers;
+        size_t n = 0;
+        bool odd = false;
+        for (auto &r : view) {
+            if (!r.car || r.team != k.team)
+                continue;
+            odd |= !career::ops::plan::numbered(r) || !numbers.insert(r.position).second;
+            if (n++ < kListed)
+                cars += (cars.empty() ? "" : ", ") + driver_name(stat_of(r.driver)) +
+                        (r.position < 0 ? std::string(" no number") : " number " + std::to_string(r.position)) +
+                        (r.human ? " (player)" : "") + (r.contracted ? "" : " (no contract)");
+        }
+        if (odd)
+            swofty::log("[career-ops]   %s seat numbers before the write, %zu car(s): %s",
+                        team_name(static_cast<uint32_t>(k.team)).c_str(), n, cars.c_str());
+    }
+}
 
 int execute(const Lineup &request, Report &rep, std::string &summary)
 {
@@ -277,6 +305,49 @@ int execute(const Lineup &request, Report &rep, std::string &summary)
         w.number = rows[idx].rec.car_number;
         return writes.emplace(idx, w).first->second;
     };
+    namespace pl = career::ops::plan;
+    std::vector<pl::Row> view = plan_rows(rows);
+    std::vector<pl::Placed> moving, kept;
+    std::vector<int> leaving, used;
+    auto refuse_write = [&](const std::string &why) {
+        swofty::log("[career-ops]   refused: %s", why.c_str());
+        rep.refusals.push_back(why);
+        rep.refused = rep.refusals.size();
+    };
+    std::vector<pl::Placed> wanted;
+    for (auto &m : p.moves)
+        wanted.push_back({row_index(rows, m.driver), m.team, m.seat});
+    pl::Screen screened = pl::screen(view, wanted, p.whole);
+    for (size_t i = 0; i < p.moves.size(); ++i)
+        if (int h = screened.held[i]; h >= 0)
+            refuse_write(driver_name(p.moves[i].driver) + ": " +
+                         seat_text(static_cast<uint32_t>(p.moves[i].team), p.moves[i].seat) + " is " +
+                         (view[h].human ? "the player's seat" : "a created driver's seat") + ", who is never released");
+    if (p.whole && !rep.refusals.empty()) {
+        rep.result = "refused";
+        summary = "refused: " + rep.refusals.front();
+        return SWOFTY_ASSET_INVALID;
+    }
+    moving = screened.moving;
+    size_t kept_move = 0;
+    std::erase_if(p.moves, [&](const Lineup::Move &) { return screened.held[kept_move++] >= 0; });
+    std::vector<pl::Reposition> repositions;
+    for (auto &m : p.repositions)
+        if (int i = row_index(rows, m.driver); i >= 0)
+            repositions.push_back({i, m.seat});
+    kept = pl::kept_rows(view, moving, repositions);
+    for (uint32_t d : p.releases) {
+        int i = row_index(rows, d);
+        if (i < 0)
+            continue;
+        if (pl::releasable(view[i]))
+            leaving.push_back(i);
+        else
+            refuse_write(driver_name(d) + ": the player is never released");
+    }
+    pl::Trim extra = pl::trim(view, kept, leaving);
+    leaving.insert(leaving.end(), extra.releases.begin(), extra.releases.end());
+    log_unnumbered(view, kept);
     for (auto &m : p.moves) {
         int idx = row_index(rows, m.driver);
         if (idx < 0) {
@@ -287,8 +358,12 @@ int execute(const Lineup &request, Report &rep, std::string &summary)
         EntrantWriteData data{};
         uint16_t position = 0;
         std::string bad;
-        if (!seat_template(rows, rows[idx], static_cast<uint32_t>(m.team), m.seat, m.car, m.holder, m.mate, data, position,
-                           bad)) {
+        int named = m.holder >= 0 ? row_index(rows, static_cast<uint32_t>(m.holder)) : -1;
+        int source = pl::seat_source(view, idx, m.team, m.seat, named, moving, leaving, used);
+        if (source >= 0 && source != idx)
+            used.push_back(source);
+        if (!seat_template(rows, rows[idx], static_cast<uint32_t>(m.team), m.seat, m.car, source, m.holder, m.mate, data,
+                           position, bad)) {
             rep.result = "refused";
             summary = seat_text(static_cast<uint32_t>(m.team), m.seat) + " is empty and cannot be written: " + bad;
             return SWOFTY_ASSET_INVALID;
@@ -300,10 +375,11 @@ int execute(const Lineup &request, Report &rep, std::string &summary)
         w.move = true;
         w.old_team = rows[idx].rec.team_stat_id;
         w.new_team = data.team_stat_id;
-        w.why = (teamless(rows[idx].rec) || !has_car(rows[idx].rec) ? std::string("free agent")
-                                                                    : seat_text(stat_of(rows[idx].rec.team_stat_id), from)) +
-                " -> " + seat_text(static_cast<uint32_t>(m.team), m.seat) +
-                (named_or_holder(rows, m.holder, static_cast<uint32_t>(m.team), m.seat) < 0 ? " (an empty seat)" : "");
+        w.why =
+            (teamless(rows[idx].rec) || !has_car(rows[idx].rec) ? std::string("free agent")
+                                                                : seat_text(stat_of(rows[idx].rec.team_stat_id), from)) +
+            " -> " + seat_text(static_cast<uint32_t>(m.team), m.seat) +
+            (source < 0 && named_or_holder(rows, m.holder, static_cast<uint32_t>(m.team), m.seat) < 0 ? " (an empty seat)" : "");
     }
     for (auto &m : p.repositions) {
         int idx = row_index(rows, m.driver);
@@ -313,10 +389,12 @@ int execute(const Lineup &request, Report &rep, std::string &summary)
         w.position = static_cast<uint16_t>(0x100 | m.seat);
         w.why = "race seat position " + std::to_string(position_of(rows[idx].rec)) + " -> " + std::to_string(m.seat);
     }
-    for (uint32_t d : p.releases) {
-        int idx = row_index(rows, d);
-        if (idx < 0)
-            continue;
+    for (auto &m : extra.renumber) {
+        Write &w = write_for(m.row);
+        w.position = static_cast<uint16_t>(0x100 | m.seat);
+        w.why = "race seat position " + std::to_string(view[m.row].position) + " -> " + std::to_string(m.seat);
+    }
+    for (int idx : leaving) {
         Write &w = write_for(idx);
         w.data = released_data(rows[idx]);
         w.position = 0;
@@ -518,7 +596,7 @@ int execute(const Lineup &request, Report &rep, std::string &summary)
                     ps.dropped_moves, ps.dropped_quotes);
     }
     bool fin = true;
-    if (!p.moves.empty() || !p.releases.empty()) {
+    if (!p.moves.empty() || !leaving.empty()) {
         fin = finalise(e, baseline, rep.changes);
         rep.finalise = fin ? "posted" : "failed";
         if (!fin)
@@ -533,10 +611,15 @@ int execute(const Lineup &request, Report &rep, std::string &summary)
 
 std::vector<career::ops::plan::Row> plan_rows(const std::vector<Row> &rows)
 {
+    std::vector<uintptr_t> contracts;
+    uintptr_t manager = component("k_Career_DriverCareerContractsManagerComponentDesc");
+    if (manager && !contract_objects(manager, contracts))
+        contracts.clear();
     std::vector<career::ops::plan::Row> out;
     for (auto &r : rows)
         out.push_back({driver_of(r.rec), teamless(r.rec) ? -1 : static_cast<int>(stat_of(r.rec.team_stat_id)), position_of(r.rec),
-                       has_car(r.rec) && !teamless(r.rec), human(r.rec)});
+                       has_car(r.rec) && !teamless(r.rec), human(r.rec),
+                       contract_fits(contract_of(contracts, driver_of(r.rec)), r.rec.team_stat_id)});
     return out;
 }
 

@@ -127,7 +127,7 @@ swofty: invalid manifest: yourname.my-addon: option ai_offset: a slider has at m
 - **`license`** (string, optional): an SPDX identifier, such as `MIT`.
 - **`homepage`** (string, optional): a URL.
 - **`repository`** (string, optional): the `https://` URL of your addon's source code. The **Addons** page links to it under **Source code**, and shows **Not listed** for an installed addon without one. A launcher before 1.8.19 rejects this field; set `"compat": { "launcher": ">=1.8.19" }` when you use it.
-- **`icon`** (string, optional): a path inside your addon, shown on the Tools page and your addon's sidebar pages. Use an `.svg` for a one-colour glyph in the launcher's icon style, or a square `.png`, `.jpg` or `.webp` to show the image as it is.
+- **`icon`** (string, optional): a path inside your addon, shown on the Tools page and your addon's pages. Use an `.svg` for a one-colour glyph in the launcher's icon style, or a square `.png`, `.jpg` or `.webp` to show the image as it is.
 - **`kind`** (string array): what the addon touches.
 
 | `kind` | Launcher |
@@ -349,6 +349,10 @@ The page template is `swofty_hub_<name>` and its data `view_model_data.hud_swoft
 
 The page needs your addon on in the profile. An addon has at most one `hub_tab`. A launcher before 1.5.13 rejects the field.
 
+## Session settings
+
+Set `"in_session": true` on a visible option with `"binds": "native"` to expose it in the pause menu's **Addon Settings** entry, selected with the usual menu navigation and Select controls. Toggle, choice and slider options use the same states, defaults, profile persistence and native setting watchers as the home menu. Only enabled addons with at least one such available option appear in this menu. Opt in only to values the addon can safely apply while a session is active.
+
 ## hud
 
 `hud.mfd` puts some of your options on an ADDONS page of the race MFD, after the game's own pages.
@@ -459,12 +463,12 @@ Some operation types are still in development. Check [Current status](/design/#c
 
 ## launcher
 
-`launcher` (object, optional) names a [launcher plugin](./launcher-api): a prebuilt program the launcher runs as a subprocess. It adds sidebar pages, an importer, a build hook and commands.
+`launcher` (object, optional) names a [launcher plugin](./launcher-api): a prebuilt program the launcher runs as a subprocess. It adds pages to the launcher's **Tools**, an importer, a build hook and commands.
 
 ```jsonc
 "launcher": {
   "program": { "windows": "bin/example-helper.exe", "linux": "bin/example-helper" },   // keys: linux, windows, macos; at least one
-  "sections": [{ "id": "items", "title": "Example", "icon": "package" }],              // one sidebar page each
+  "sections": [{ "id": "items", "title": "Example", "icon": "package" }],              // one Tools page each
   "imports": ["exmod"],            // extensions without the dot; dropped files with them go to your plugin
   "build": true,                   // your plugin answers the build call; defaults to false
   "commands": [{                   // swofty subcommands
@@ -479,7 +483,7 @@ Some operation types are still in development. Check [Current status](/design/#c
 ```
 
 - **`program`**: the plugin's path inside your addon for each OS.
-- **`sections`**: each `{ id, title, icon }` adds a sidebar page. Choose an `icon` from the launcher's [icon set](./launcher-api#views). To give a page an icon of your own, ship a one-colour `sections/<id>.svg`: the sidebar and the page's rows without art show it. A page with the id `tracks` is listed in the sidebar's ADDONS group, beside Tools and Database, rather than under your addon.
+- **`sections`**: each `{ id, title, icon }` adds a page to the **Tools** page of the **Library**. Choose an `icon` from the launcher's [icon set](./launcher-api#views). To give a page an icon of your own, ship a one-colour `sections/<id>.svg`: the **Tools** page and the page's rows without art show it.
 - **`imports`**: when someone drops a file with one of these extensions, the launcher routes it to your plugin. Each entry is non-empty and has no dot.
 - **`build`**: set to `true` when your plugin answers the `build` call.
 - **`commands`**: `{ name, about, args, subcommands }`. Each arg is `{ name, help, required, many }`.

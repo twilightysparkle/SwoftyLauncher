@@ -70,6 +70,13 @@ test("2025 mounted and a 2022 career warns, naming both", () => {
     assert.ok(text.includes("press Play again"), text);
 });
 
+test("a new career says the game restarts instead of asking to press Play again", () => {
+    const c = loadMounted("s/2025", ["2025", "2026"]);
+    const text = c.lookMismatch(c.find("s/2022"), { creating: true });
+    assert.ok(text.includes("2022 season cars") && text.includes("close and start again"), text);
+    assert.ok(!text.includes("press Play again"), text);
+});
+
 test("2025 mounted and a stock career warns", () => {
     assert.ok(warns("s/2025", ["2025", "2026"], "stock").includes("F1 Manager 2024 cars"));
 });

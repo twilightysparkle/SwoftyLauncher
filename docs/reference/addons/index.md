@@ -130,7 +130,7 @@ Every part of making an addon, with the manifest field that turns it on:
   - **[In-game UI](./in-game-ui)**: a screen, a home tile, a career setup page and a Team HQ tab.
   - **[Standard library](/reference/std/)**: events, the career, the overlay, telemetry, database reads, storage, settings and logging.
   - **[Engine API](/reference/game/)**: the engine functions, structs and sites you can call and hook.
-- **[Launcher plugins](./launcher-api)** (`launcher`): a helper program that adds sidebar pages, an importer, a build hook, `swofty` commands and a profile summary.
+- **[Launcher plugins](./launcher-api)** (`launcher`): a helper program that adds pages to the launcher's **Tools**, an importer, a build hook, `swofty` commands and a profile summary.
 - **Looks**: the race picture.
   - **[Shader packs](./shader-packs)** (`shader`): change the race's colours with a `.cube` LUT.
   - **[Post-process passes](./postfx)** (`postfx`): run your own shader on the race picture.

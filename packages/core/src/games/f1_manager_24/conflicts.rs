@@ -4,6 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
+
 use super::play::INNER_EXE;
 use crate::{Result, io_err};
 
@@ -13,6 +15,23 @@ pub const ASIDE: &str = "games/f1_manager_24/mod-backups";
 const UE4SS_FOLDERS: [&str; 2] = ["ue4ss/Mods", "Mods"];
 const UI_MODULES: &[u8] = b"project/mods/Multiplayer/";
 const PAK_TAIL: u64 = 8 << 20;
+/// The dlls next to the game's exe that load UE4SS: `dwmapi.dll` in its current releases, `xinput1_3.dll` in older ones.
+pub const UE4SS_PROXIES: [&str; 2] = ["dwmapi.dll", "xinput1_3.dll"];
+/// The mods UE4SS ships and turns on by itself. None of them changes a car.
+const UE4SS_OWN: [&str; 10] = [
+    "ActorDumperMod",
+    "BPML_GenericFunctions",
+    "BPModLoaderMod",
+    "CheatManagerEnablerMod",
+    "ConsoleCommandsMod",
+    "ConsoleEnablerMod",
+    "jsbLuaProfilerMod",
+    "Keybinds",
+    "LineTraceMod",
+    "SplitScreenMod",
+];
+/// UE4SS mods players found hiding the wheels of the season cars; the warning names them first.
+const UE4SS_CAR_MODS: [&str; 1] = ["2021tyres"];
 
 /// An installed mod the core refuses to run next to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +131,126 @@ pub fn find(game_dir: &Path) -> Vec<Conflict> {
         }
     }
     out
+}
+
+/// UE4SS in a copy of the game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ue4ss {
+    /// Its folder: `ue4ss/` next to the exe, or the exe's own folder in its old layout.
+    pub dir: PathBuf,
+    /// The dll next to the exe that loads it; none when nothing does.
+    pub loader: Option<&'static str>,
+    /// Whether it has a `Mods/mods.txt`.
+    pub listed: bool,
+    /// The mods on: `Name : 1` in `mods.txt`, or a mod folder with an `enabled.txt`.
+    pub on: Vec<String>,
+    /// The mods `mods.txt` turns off.
+    pub off: Vec<String>,
+}
+
+impl Ue4ss {
+    /// The mods on that aren't UE4SS's own, those known to change cars first.
+    pub fn players_mods(&self) -> Vec<String> {
+        let own = |m: &String| UE4SS_OWN.iter().any(|o| o.eq_ignore_ascii_case(m));
+        let car = |m: &String| UE4SS_CAR_MODS.iter().any(|c| c.eq_ignore_ascii_case(m));
+        let mut out: Vec<String> = self.on.iter().filter(|m| !own(m) && car(m)).cloned().collect();
+        out.extend(self.on.iter().filter(|m| !own(m) && !car(m)).cloned());
+        out
+    }
+}
+
+/// UE4SS in the copy in `game_dir`, read from its folder next to the exe; none when it isn't installed.
+pub fn ue4ss(game_dir: &Path) -> Option<Ue4ss> {
+    let exe = game_dir.join(INNER_EXE);
+    let exe_dir = exe.parent()?;
+    let nested = exe_dir.join("ue4ss");
+    let dir = if nested.join("UE4SS.dll").is_file() || nested.join("Mods").is_dir() {
+        nested
+    } else if exe_dir.join("UE4SS.dll").is_file() {
+        exe_dir.to_path_buf()
+    } else {
+        return None;
+    };
+    let loader = UE4SS_PROXIES.iter().copied().find(|d| exe_dir.join(d).is_file());
+    let mods = dir.join("Mods");
+    let text = std::fs::read_to_string(mods.join("mods.txt")).ok();
+    let (mut on, off) = text.as_deref().map(ue4ss_mods).unwrap_or_default();
+    let mut flagged: Vec<String> = std::fs::read_dir(&mods)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().join("enabled.txt").is_file())
+        .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+        .filter(|name| !on.iter().any(|m| m.eq_ignore_ascii_case(name)))
+        .collect();
+    flagged.sort();
+    on.extend(flagged);
+    Some(Ue4ss {
+        dir,
+        loader,
+        listed: text.is_some(),
+        on,
+        off,
+    })
+}
+
+/// The mods UE4SS's `mods.txt` turns on (`Name : 1`) and off, skipping its `;` comments.
+pub fn ue4ss_mods(text: &str) -> (Vec<String>, Vec<String>) {
+    let (mut on, mut off) = (Vec::new(), Vec::new());
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with(';') {
+            continue;
+        }
+        let Some((name, flag)) = line.split_once(':') else {
+            continue;
+        };
+        match flag.trim() == "1" {
+            true => on.push(name.trim().to_owned()),
+            false => off.push(name.trim().to_owned()),
+        }
+    }
+    (on, off)
+}
+
+/// The warning Play and the page show when UE4SS loads mods of the player's own next to an addon on that makes the
+/// season's wheels (a `car.wheels` record): such mods have hidden the wheels of the season cars. None otherwise, so a
+/// copy with UE4SS and only its own mods, or with no season that makes wheels, says nothing.
+pub fn wheels_line(root: &Path, game_dir: &Path) -> Option<String> {
+    let found = ue4ss(game_dir)?;
+    found.loader?;
+    let mods = found.players_mods();
+    if mods.is_empty() || !wheels_on(root) {
+        return None;
+    }
+    Some(format!(
+        "UE4SS mods are on ({}). Mods that change cars or tyres can hide the wheels of the SWOFTY season cars. If the \
+         cars have no wheels, turn those mods off: set them to 0 in {}",
+        mods.join(", "),
+        found.dir.join("Mods").join("mods.txt").display()
+    ))
+}
+
+/// Whether an addon on has a `car.wheels` record in its `registry/` files.
+fn wheels_on(root: &Path) -> bool {
+    let store = super::addons::Store::new(root);
+    store.enabled().iter().any(|id| {
+        let dir = store.addons_dir().join(id).join(super::build::records::DIR);
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .any(|p| {
+                crate::read_json::<Value>(&p).is_ok_and(|doc| {
+                    doc.get("records").and_then(Value::as_array).is_some_and(|list| {
+                        list.iter().any(|r| {
+                            r.get("registry").and_then(Value::as_str) == Some(super::build::wheels::REGISTRY)
+                        })
+                    })
+                })
+            })
+    })
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<()> {
@@ -219,6 +358,104 @@ mod tests {
         std::fs::create_dir_all(game.join(INNER_EXE).parent().unwrap()).unwrap();
         std::fs::create_dir_all(game.join("F1Manager24/Content/Paks")).unwrap();
         game
+    }
+
+    fn ue4ss_with(game: &Path, mods: &str) {
+        let win64 = game.join(INNER_EXE).parent().unwrap().to_path_buf();
+        std::fs::write(win64.join("dwmapi.dll"), b"MZ").unwrap();
+        std::fs::create_dir_all(win64.join("ue4ss/Mods")).unwrap();
+        std::fs::write(win64.join("ue4ss/UE4SS.dll"), b"MZ").unwrap();
+        std::fs::write(win64.join("ue4ss/Mods/mods.txt"), mods).unwrap();
+    }
+
+    fn season_with_wheels(root: &Path, on: bool) {
+        let addon = root.join("games/f1_manager_24/addons/swofty.f1m-seasons-2018");
+        std::fs::create_dir_all(addon.join("registry")).unwrap();
+        std::fs::write(
+            addon.join(crate::manifest::MANIFEST_FILE),
+            r#"{"id":"swofty.f1m-seasons-2018","name":"SWOFTY 2018","version":"1.0.2","compat":{"game":"f1_manager_24"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            addon.join("registry/car-wheels.json"),
+            r#"{"records":[{"registry":"car.wheels","key":"2018","data":{}}]}"#,
+        )
+        .unwrap();
+        let enabled = match on {
+            true => r#"{"enabled":["swofty.f1m-seasons-2018"]}"#,
+            false => r#"{"enabled":[]}"#,
+        };
+        std::fs::write(root.join("games/f1_manager_24/enabled.json"), enabled).unwrap();
+    }
+
+    #[test]
+    fn mods_txt_lists_the_mods_on_and_off_without_comments() {
+        let (on, off) = ue4ss_mods(
+            "; Built-in keybinds, do not move up!\nCheatManagerEnablerMod : 1\nConsoleCommandsMod : 1\n\
+             BPModLoaderMod : 0\n\n  F1MCarTweaks :1\nnot a mod line\n",
+        );
+        assert_eq!(
+            on,
+            ["CheatManagerEnablerMod", "ConsoleCommandsMod", "F1MCarTweaks"]
+        );
+        assert_eq!(off, ["BPModLoaderMod"]);
+    }
+
+    #[test]
+    fn ue4ss_mods_on_next_to_a_season_with_wheels_warn_and_name_the_tyre_mod_first() {
+        let dir = temp("w");
+        let game = game(&dir);
+        let root = dir.join("data");
+        season_with_wheels(&root, true);
+        ue4ss_with(
+            &game,
+            "CheatManagerEnablerMod : 1\nBPModLoaderMod : 1\n2021Q2 : 1\n2021RulesNative : 1\n2021tyres : 1\nOld : 0\n",
+        );
+        let line = wheels_line(&root, &game).unwrap();
+        assert!(
+            line.starts_with(
+                "UE4SS mods are on (2021tyres, 2021Q2, 2021RulesNative). Mods that change cars or tyres"
+            ),
+            "{line}"
+        );
+        assert!(
+            line.contains("hide the wheels of the SWOFTY season cars"),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn ue4ss_says_nothing_with_only_its_own_mods_no_wheels_season_or_no_loader() {
+        let dir = temp("q");
+        let game = game(&dir);
+        let root = dir.join("data");
+        season_with_wheels(&root, true);
+        ue4ss_with(
+            &game,
+            "CheatManagerEnablerMod : 1\nBPModLoaderMod : 1\nKeybinds : 1\n2021tyres : 0\n",
+        );
+        assert_eq!(wheels_line(&root, &game), None);
+        ue4ss_with(&game, "2021tyres : 1\n");
+        season_with_wheels(&root, false);
+        assert_eq!(wheels_line(&root, &game), None);
+        season_with_wheels(&root, true);
+        assert!(wheels_line(&root, &game).is_some());
+        std::fs::remove_file(game.join(INNER_EXE).parent().unwrap().join("dwmapi.dll")).unwrap();
+        assert_eq!(wheels_line(&root, &game), None);
+    }
+
+    #[test]
+    fn a_mod_folder_with_enabled_txt_counts_as_on() {
+        let dir = temp("e");
+        let game = game(&dir);
+        ue4ss_with(&game, "");
+        let mods = game.join(INNER_EXE).parent().unwrap().join("ue4ss/Mods/CarSwap");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("enabled.txt"), b"").unwrap();
+        let found = ue4ss(&game).unwrap();
+        assert_eq!(found.loader, Some("dwmapi.dll"));
+        assert!(found.listed);
+        assert_eq!(found.on, ["CarSwap"]);
     }
 
     #[test]

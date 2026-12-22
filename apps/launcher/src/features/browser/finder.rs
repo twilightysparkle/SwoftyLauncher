@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Icon;
+use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::*;
 use swofty_core::catalog::publishers;
 use swofty_core::catalog::search::Query;
@@ -742,6 +742,68 @@ impl Shell {
             on,
         }
         .render(&self.browser.finder, p, cx)
+    }
+
+    /// The "Try" chips over the right of an empty search: tokens to click, each running that search.
+    pub(super) fn search_hints(&mut self, p: Palette, cx: &mut Context<Self>) -> Option<Div> {
+        let idle = !self.browser.finder.focused()
+            && self.browser.finder.text(cx).is_empty()
+            && self.chosen(false).is_empty();
+        if !idle || self.layout.content_width < 1080. || self.browser.addons.is_empty() {
+            return None;
+        }
+        let top = self.browser.all_creators().into_iter().next().map(|c| c.name);
+        let mut hints: Vec<String> = top.map(|name| format!("author:{name}")).into_iter().collect();
+        if self.browser.typed() {
+            hints.extend(
+                self.browser
+                    .shelves()
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .next()
+                    .map(|c| format!("category:{}", c.label())),
+            );
+        }
+        hints.push("is:installed".to_owned());
+        if self.coop_shown() {
+            hints.push("is:coop".to_owned());
+        }
+        hints.push("is:starred".to_owned());
+        let tint = p.tab_discover;
+        let chips = hints.into_iter().enumerate().map(|(i, text)| {
+            let run = text.clone();
+            div()
+                .id(("browser-hint", i))
+                .h(px(32.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .rounded(px(8.))
+                .bg(p.surface.blend(tint.opacity(0.16)))
+                .text_size(px(13.))
+                .text_color(tint.blend(p.text.opacity(0.6)))
+                .cursor_pointer()
+                .hover(move |s| s.bg(p.surface.blend(tint.opacity(0.32))))
+                .child(text)
+                .on_click(cx.listener(move |this, _, window, cx| this.run_search(&run, window, cx)))
+        });
+        Some(
+            h_flex()
+                .absolute()
+                .top_0()
+                .right(px(92.))
+                .h(px(54.))
+                .gap(px(8.))
+                .items_center()
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(p.text_placeholder)
+                        .child(tr("Try")),
+                )
+                .children(chips),
+        )
     }
 
     /// Ctrl+K anywhere on Discover's grid, or / when nothing else has the keyboard, puts the cursor in the search.

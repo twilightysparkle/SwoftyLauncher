@@ -233,7 +233,7 @@ pub enum Effect {
 
 `Fact`, `Tag`, `Notice`, `Tone`, `Style`, `Art` and `Icon` are small value types: label and value, text and tone, a fixed icon set, a monogram or an image path. Every type is serde-serialisable.
 
-- Each section gives you one page and one sidebar entry. The sidebar lists Profiles, Addons, a divider, then addon sections in registry order. If your section's body is a list, its entry shows the row count.
+- Each section gives you one page and one entry on the **Tools** page of the **Library**. If your section's body is a list, its entry shows the row count.
 - `footer` is a muted line under the body. `Effect::Open` opens a file or folder with the system's handler.
 - Return a `View` and the shell renders it with the same components as core pages: page header, list, row, switch, choice button, stats, facts, notices and empty state. Put a row's expanded body in `detail`. A `reorder` list gets a drag handle and Move up and Move down entries.
 - The shell keeps your section's `View` until `Effect::Reload`, a profile switch or a store reload makes it ask again.
@@ -284,7 +284,7 @@ Declare your helper and what it provides in the manifest:
 | Field | Meaning |
 |---|---|
 | `program` | The helper's path inside the addon folder, keyed by `std::env::consts::OS` (`windows`, `linux`) |
-| `sections` | `SectionSpec`s. The sidebar lists them without starting the helper. |
+| `sections` | `SectionSpec`s. The **Tools** page lists them without starting the helper. |
 | `imports` | File extensions without the dot. A file with one of them gets `Claim::Yes`. |
 | `build` | `true` when the helper has a build hook |
 | `commands` | `CommandSpec`s added to the CLI |
@@ -505,7 +505,7 @@ To mark a native feature `stable`, its runtime test must pass and a verifier mus
 
 - Track activation comes first, followed by addons in resolver order. Within your addon, declared ops apply before build hook ops, which keep the order you returned them in. The later write wins.
 - The planner records the target of each write. A write that replaces a target (`put`, `replace` and `remove` ops, `db.set`, `db.put-record`, `lang.set`, `file.put`, `erp.add-mipmaps`) after another origin wrote it is a conflict. Edits inside a resource (`patch-pkg`) and row additions compose and are not conflicts.
-- You'll see each conflict in the build output with its winner and overridden origins, and in the launcher under the play bar.
+- You'll see each conflict in the build output with its winner and overridden origins, and in the launcher, in the strip across the top of the page.
 
 ### 3.6 Language baseline
 
@@ -678,7 +678,7 @@ A team rename package points team name records at its own keys, such as `lng_tea
 
 ### 4.8 Section
 
-You'll find `Mods` after `Addons` in the sidebar, with the library size as its count.
+The importer is on the **Tools** page of the **Library**, as **Importer**.
 
 - **Header.** The title is `Mods`, with subtitle `<n> in library · <k> on in <profile> · lower in the list wins`. Choose `Import…` to pick `.serps` and `.zip` files and folders, several at once.
 - **Notices.** You'll see a notice when the addon is off in this profile (button `Turn on`), the vanilla profile is active, or mods haven't been compared with the installed game build (button `Compare`).

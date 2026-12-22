@@ -17,14 +17,16 @@ use super::Load;
 use super::thread::{Act, acts, counter, links, moderates, postable};
 use crate::features::social::report::ReportTarget;
 use crate::shell::Shell;
+use crate::ui::kit::{Btn, DisplayText};
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, EmptyState, Segmented, format};
 
 /// How far replies sit in from their comment.
-const REPLY_INDENT: f32 = 44.;
-const AVATAR: f32 = 32.;
-const REPLY_AVATAR: f32 = 26.;
+const REPLY_INDENT: f32 = 58.;
+const AVATAR: f32 = 44.;
+const REPLY_AVATAR: f32 = 34.;
 /// How far below the page's top a marked comment lands.
 const COMMENT_MARGIN: f32 = 120.;
 /// How far below the page's top the comments land when the header's count is clicked.
@@ -113,7 +115,7 @@ fn link_text(id: impl Into<SharedString>, text: impl Into<SharedString>, p: Pale
     div()
         .id(id.into())
         .flex_shrink_0()
-        .text_size(px(12.))
+        .text_size(px(14.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text_muted)
         .cursor_pointer()
@@ -135,14 +137,9 @@ impl Shell {
         let head = h_flex()
             .items_center()
             .gap(px(10.))
-            .child(
-                div()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Comments")),
-            )
+            .child(div().display_bold(28.).child(tr("Comments")))
             .when(c.load == Load::Ready, |d| {
-                d.child(div().text_size(px(12.)).text_color(p.text_placeholder).child(trn(
+                d.child(div().text_size(px(14.)).text_color(p.text_placeholder).child(trn(
                     c.thread.count as usize,
                     "{count} comment",
                     "{count} comments",
@@ -207,7 +204,7 @@ impl Shell {
                         .top()
                         .into_iter()
                         .enumerate()
-                        .map(|(i, t)| self.comment_block(t, i == 0, &viewer, p, cx)),
+                        .map(|(i, t)| self.comment_block(t, i, i == 0, &viewer, p, cx)),
                 )
                 .into_any_element(),
         };
@@ -226,10 +223,9 @@ impl Shell {
             .id("comments")
             .relative()
             .gap(px(16.))
-            .p(px(20.))
-            .rounded(px(10.))
-            .border_1()
-            .border_color(p.border)
+            .px(px(24.))
+            .py(px(22.))
+            .rounded(px(12.))
             .bg(p.surface)
             .child(head)
             .child(composer)
@@ -279,11 +275,8 @@ impl Shell {
                                     .child(n)
                             }))
                             .child(
-                                Button::new("comments-post")
-                                    .primary()
-                                    .tap_sm()
-                                    .label(tr("Post"))
-                                    .loading(c.sending && c.replying.is_none() && c.editing.is_none())
+                                Btn::new("comments-post", tr("Post"), p)
+                                    .go()
                                     .disabled(!postable(&text, MAX_BODY) || c.sending || shut)
                                     .on_click(cx.listener(|this, _, _, cx| this.send_comment(None, cx))),
                             ),
@@ -296,9 +289,7 @@ impl Shell {
             .gap(px(12.))
             .items_center()
             .p(px(14.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(p.border_variant)
+            .rounded(px(10.))
             .bg(p.background)
             .child(
                 Icon::new(IconName::MessageCircle)
@@ -313,11 +304,9 @@ impl Shell {
                     .child(tr("Join the conversation about this addon")),
             )
             .child(
-                Button::new("comments-log-in")
-                    .primary()
-                    .tap_sm()
+                Btn::new("comments-log-in", tr("Log in to comment"), p)
+                    .go()
                     .icon(IconName::LogIn)
-                    .label(tr("Log in to comment"))
                     .on_click(cx.listener(|this, _, _, cx| this.open_login_sheet(cx))),
             )
     }
@@ -326,6 +315,7 @@ impl Shell {
     fn comment_block(
         &self,
         t: &Comment,
+        index: usize,
         first: bool,
         viewer: &Viewer,
         p: Palette,
@@ -369,16 +359,19 @@ impl Shell {
             .child(self.comment_row(t, false, viewer, p, cx))
             .when(!replies.is_empty(), |d| {
                 d.child(
-                    v_flex().pl(px(REPLY_INDENT)).gap(px(10.)).children(
-                        replies
-                            .into_iter()
-                            .map(|r| self.comment_row(r, true, viewer, p, cx)),
-                    ),
+                    v_flex()
+                        .pl(px(REPLY_INDENT))
+                        .gap(px(10.))
+                        .children(replies.into_iter().map(|r| {
+                            div()
+                                .child(self.comment_row(r, true, viewer, p, cx))
+                                .enter(format!("comment-enter-{}", r.id), Enter::RISE)
+                        })),
                 )
             })
             .children(more)
             .children(reply_box)
-            .into_any_element()
+            .enter_nth(format!("comment-enter-{}", t.id), index, Enter::RISE)
     }
 
     fn reply_box(&self, parent: &str, p: Palette, cx: &mut Context<Self>) -> Div {
@@ -411,11 +404,8 @@ impl Shell {
                             })),
                     )
                     .child(
-                        Button::new("comment-reply-send")
-                            .primary()
-                            .tap_sm()
-                            .label(tr("Reply"))
-                            .loading(c.sending)
+                        Btn::new("comment-reply-send", tr("Reply"), p)
+                            .go()
                             .disabled(!postable(&text, MAX_BODY) || c.sending || shut)
                             .on_click(
                                 cx.listener(move |this, _, _, cx| {
@@ -465,7 +455,7 @@ impl Shell {
             .id(SharedString::from(format!("comment-author-{}", c.id)))
             .min_w_0()
             .truncate()
-            .text_size(px(13.))
+            .text_size(px(15.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(if c.deleted { p.text_muted } else { p.text })
             .child(name)
@@ -509,8 +499,8 @@ impl Shell {
             self.edit_box(p, cx).into_any_element()
         } else {
             div()
-                .text_size(px(13.))
-                .line_height(px(19.))
+                .text_size(px(15.))
+                .line_height(px(23.))
                 .text_color(p.text.opacity(0.9))
                 .child(body_text(&c.id, &c.body, p))
                 .into_any_element()
@@ -628,13 +618,13 @@ impl Shell {
         let heart = if liked { p.error } else { p.text_placeholder };
         let like = h_flex()
             .id(SharedString::from(format!("comment-like-{}", c.id)))
-            .h(px(24.))
-            .px(px(6.))
-            .ml(px(-6.))
-            .gap(px(5.))
+            .h(px(32.))
+            .px(px(9.))
+            .ml(px(-9.))
+            .gap(px(7.))
             .items_center()
-            .rounded(px(5.))
-            .text_size(px(12.))
+            .rounded(px(7.))
+            .text_size(px(14.))
             .text_color(if liked { p.text } else { p.text_muted })
             .child(Icon::new(IconName::Heart).size(px(14.)).text_color(heart))
             .when(c.likes > 0, |d| d.child(format::compact(u64::from(c.likes))))

@@ -9,10 +9,7 @@ Everything the launcher loads is an addon: a folder with a `swofty.json`. A data
 
 ## Install an addon
 
-The two cards at the top of the **Addons** page are the ways in:
-
-- **Installing a Swofty Addon?** Drop a `.swoftyaddon`, a zip of an addon or an addon folder on the card, or click it to choose a file. **Choose a folder…** picks an addon folder. You can also drop an addon anywhere on the launcher window.
-- **Installing a mod?** **Go to Simplified Importer** opens the [Simplified Importer](/using/mods), which turns the mod into an addon.
+Drop a `.swoftyaddon`, a zip of an addon or an addon folder anywhere on the launcher window, or select **Install from computer** under the list in **Library**'s **Addons** view and pick **Choose a file…** or **Choose a folder…**. To install a mod, use the [Simplified Importer](/using/mods), which turns the mod into an addon.
 
 A file that isn't an addon, and that no addon such as the Simplified Importer imports, opens a dialog that names it. The dialog lists up to five files. **Go to Simplified Importer** opens the [Simplified Importer](/using/mods), and **Read the addon docs** opens the [addon reference](/reference/addons/) in your browser.
 
@@ -20,26 +17,27 @@ The launcher copies the addon to `$DATA/addons/<id>/`, opens **Addons** and high
 
 ## Find an addon
 
-Type in the search box on the left to search names, ids, authors and descriptions. Under it, the filters narrow the list:
+Type in the search field above the list to search names, ids, authors and descriptions. Under it, the menus and toggles narrow the list:
 
-| Filter | Values |
+| Control | Values |
 |---|---|
-| Category | What the addon is for: Seasons, Tracks, Cars, Helmets, Shaders, Career, AI, Performance, Utility, or Uncategorised. Built-in addons show no category. Shaders are [colour looks](/reference/addons/shader-packs) for the race. |
-| Type | What it changes: Database, Archives, Text & UI, Simplified, Files, Code. Simplified is a mod merged into the game's shader packages, as the Simplified Suite loads `.serps` mods. |
-| Source | Built in, DB Editor, Imported, Installed. Imported addons come from the [Simplified Importer](/using/mods). |
-| State | On, Off, Has conflicts, Update available |
+| **Category** | What the addon is for: Seasons, Tracks, Cars, Helmets, Shaders, Career, AI, Performance, Utility, or Uncategorised. Built-in addons show no category. Shaders are [colour looks](/reference/addons/shader-packs) for the race. |
+| **Type** | What it changes: Database, Archives, Text & UI, Simplified, Files, Code. Simplified is a mod merged into the game's shader packages, as the Simplified Suite loads `.serps` mods. |
+| **Source** | Built in, DB Editor, Imported, Installed. Imported addons come from the [Simplified Importer](/using/mods). |
+| **Sort** | Load order, Name, Author, On first |
+| **On**, **Off**, **Has updates**, **Problems**, **Has conflicts** | Toggles that show only addons in that state. The first four are one choice at a time. **Problems** and **Has conflicts** show only while an addon has them. |
 
-Under its name, each row shows the addon's category, its types and a tag with its source. An addon that turns on an experimental feature of the game's core, such as the [overlay](/reference/std/overlay) or a [shader pack](/reference/addons/shader-packs)'s look, also has a **Uses experimental features** tag, and its panel lists the features. Tags also say what the addon does in game: **Draws over the game** (the overlay) and **Changes the picture** (a shader pack's look). Its panel lists them under **In game**. Each value shows how many addons match. **Clear** removes every filter. An open panel closes when its addon no longer matches.
-
-On a window less than 760 pixels tall, the install cards shrink to one row.
+Under its name, each row shows the addon's category, its types and a tag with its source. An addon that turns on an experimental feature of the game's core, such as the [overlay](/reference/std/overlay) or a [shader pack](/reference/addons/shader-packs)'s look, also has a **Uses experimental features** tag, and its panel lists the features. Tags also say what the addon does in game: **Draws over the game** (the overlay) and **Changes the picture** (a shader pack's look). Its panel lists them under **In game**. Each value shows how many addons match. **Clear** removes the search and every filter. An open panel closes when its addon no longer matches.
 
 ## Turn addons on or off
 
 Use the switch on a row to turn an addon on or off in the active [profile](/using/profiles). An addon keeps its place in the list when it is off; its row is dimmed and has no load order number. The next time you press **Play**, the launcher builds the profile with the change.
 
+An addon with an update shows its own **Update** button beside its switch. Select it to install the new version.
+
 Some addons, such as Driver Manager, change what your careers store. Turning one of those off asks first: careers you played with it may not load without it. Select **Turn off anyway** to go ahead, or **Cancel** to leave it on.
 
-**Turn off all** turns off every addon except those that show **Always on** and those that would ask about your saves; the launcher names those. **Undo** on the message that follows turns the same addons back on in their old order.
+**Turn off all**, in the **More** menu beside **Install from computer**, turns off every addon except those that show **Always on** and those that would ask about your saves; the launcher names those. **Undo** on the message that follows turns the same addons back on in their old order.
 
 In the `vanilla` profile the list is read-only and shows every installed addon. Switch to a modded profile to turn addons on.
 
@@ -73,7 +71,7 @@ The list groups addons into folders:
 - **Built In** holds SwoftyMod and Simplified for Swofty. It is always first and its addons can't be moved.
 - Each category with an addon gets a folder of the same name, such as **Seasons** or **AI**. A new addon goes into its category's folder.
 - Uncategorised addons sit outside the folders.
-- **New folder**, above the list, makes a folder of your own. A new folder starts at the end of the list. The pencil on its row renames it, and the bin removes it; its addons go back to their category's folder or out of folders.
+- **New folder**, in the **More** menu beside **Install from computer**, makes a folder of your own. A new folder starts at the end of the list. The pencil on its row renames it, and the bin removes it; its addons go back to their category's folder or out of folders.
 
 Drag an addon onto a folder to put it at the end of that folder, or between two of its rows to put it there. Drag it between two rows outside a folder, or onto **Drop here to move to the end**, to take it out. An addon you move into another folder stays there; one you take out stays out of folders.
 
@@ -101,7 +99,7 @@ F1 2012 Season         F1 2012 has more teams than this track has garages (with 
 - When addons load below something they need, a bar at the top of the page says how many, with one large **Fix load order** button. It reorders the profile with the smallest change that puts every addon below what it needs, and keeps the rest of your order. If a folder would pull an addon back above what it needs, the addon leaves that folder and a message names it. The page checks the new order afterwards and checks conflicts again, so you see the result.
 - If addons need each other above themselves, the bar is red, names them and has a **Turn off X** button.
 - **Needs X, which is off** and **Needs X, which isn't installed** stop Play. **Turn X on** and **Install X** fix them. A version outside the required range says which version is installed and opens the Addon Browser.
-- **Can't be on with X** is a declared conflict. **Turn X off** fixes it. Play stops on it before anything is built, and the play bar names both addons: **Y conflicts with X. Turn one of them off on the Addons page**.
+- **Can't be on with X** is a declared conflict. **Turn X off** fixes it. Play stops on it before anything is built, and a strip across the top of the page names both addons: **Y conflicts with X. Turn one of them off on the Addons page**.
 - **Changes rows that X adds** comes from the profile's last build: the addon's database changes waited for rows X adds. **Fix load order** puts it below X.
 - Addons in Built In, such as Simplified for Swofty, don't move and never show an order problem. **Fix load order** leaves them in place, and the addons below them win where they overlap. The build still loads them after every addon they require or load after.
 - **Your career K needs X, which is off** shows on X's row when a saved career lists X among the addons it needs. It also shows when X is not installed or outside the range the career needs.
@@ -118,7 +116,7 @@ A row whose addon asks to remove records the game's database ships with shows a 
 
 Select a row to open its panel: description, author, version, source, whether it works with your game version, what it changes (database values, game assets, text, files, tracks), its settings and its conflicts. **Game version** says **Works with this game version**, or names the game build the addon was made for next to yours. **Advanced** shows the addon's id. **Back**, pinned at the top of the panel, closes it; in a narrow window the panel opens under its row, and **Back** appears over the list once that row scrolls out of view and returns the list to where it was. **Escape**, **Alt+Left** and the mouse's back button also close the panel.
 
-**Conflicts** lists the addons this one overrides and the ones that override it, with what they both change. The list comes from the profile's last build. **Check conflicts**, at the top of the page and in the panel, builds the profile again without starting the game and refreshes the list. The list says it is out of date after an addon is turned on, turned off or moved, or after the addon itself changes. Play waits while a check runs.
+**Conflicts** lists the addons this one overrides and the ones that override it, with what they both change. The list comes from the profile's last build. **Check conflicts**, in the **More** menu and in the panel's menu, builds the profile again without starting the game and refreshes the list. The list says it is out of date after an addon is turned on, turned off or moved, or after the addon itself changes. Play waits while a check runs.
 
 Select a conflict to see what it covers, grouped by archive, database table, text or folder. **Details** lists the items, ten at first; **Show all** lists the rest.
 

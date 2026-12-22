@@ -435,8 +435,8 @@ void learn_image()
     f1m::guard::learn(
         base, nt->OptionalHeader.SizeOfImage,
         [](uintptr_t at) { f1m::live().on_track_learn(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))); },
-        [](uintptr_t at, bool gave_up) {
-            f1m::live().on_track_loop(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), gave_up);
+        [](uintptr_t at, const uint8_t *code, const SwoftyF1mGuardRegs *regs, uint64_t fault) {
+            f1m::live().on_track_loop(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), code, *regs, fault);
         });
 }
 

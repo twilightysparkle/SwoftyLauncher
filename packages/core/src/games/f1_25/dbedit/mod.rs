@@ -13,6 +13,7 @@ pub mod package;
 pub mod rows;
 mod schema;
 mod search;
+pub mod tyre_presets;
 
 pub use catalog::{Catalog, FieldMeta, Node, NodeId, NodeKind, RecordView, UNNAMED};
 pub use draft::Draft;

@@ -277,6 +277,10 @@ fn entries(data: &[u8], names: &[String], order: &[String]) -> Result<Vec<(usize
         out.push((at, track.clone()));
         from = at + 8;
     }
+    if out.len() < want {
+        out.extend(foreign_entries(data, names, order));
+        out.sort_by_key(|e| e.0);
+    }
     if out.len() != want {
         return Err(Error::Other(format!(
             "found {} of the map's {want} entries",
@@ -284,6 +288,33 @@ fn entries(data: &[u8], names: &[String], order: &[String]) -> Result<Vec<(usize
         )));
     }
     Ok(out)
+}
+
+/// The entries of the map in `data` for tracks that `order` doesn't name, such as the track a player's own track mod
+/// adds to its copy of the map: each key the name map holds as `ERaceTrack::<track>`, found by where it first stands.
+fn foreign_entries(data: &[u8], names: &[String], order: &[String]) -> Vec<(usize, String)> {
+    names
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, name)| {
+            let track = name.strip_prefix("ERaceTrack::")?;
+            if order.iter().any(|t| t == track) {
+                return None;
+            }
+            let mut key = [0u8; 8];
+            key[..4].copy_from_slice(&(idx as u32).to_le_bytes());
+            let at = data.get(ENTRIES..)?.windows(8).position(|w| w == key)? + ENTRIES;
+            Some((at, track.to_owned()))
+        })
+        .collect()
+}
+
+/// Whether `bytes` is a track map the build can add entries to: the game's own, or a copy of it with the entries of
+/// tracks of its own.
+pub fn readable(bytes: &[u8]) -> Result<()> {
+    let zen = Package::parse(bytes)?;
+    let data = zen.export_data(0)?;
+    entries(data, &zen.names, &order(&[])).map(|_| ())
 }
 
 /// `names` with `name` in it, and where.

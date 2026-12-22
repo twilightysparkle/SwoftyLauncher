@@ -7,6 +7,8 @@ pub mod ea_launch;
 pub mod fast_fail;
 pub mod known_problems;
 pub mod launch;
+pub mod live_memory;
+pub(crate) mod long_work;
 pub mod overlay_guard;
 pub mod phases;
 pub mod quarantine;

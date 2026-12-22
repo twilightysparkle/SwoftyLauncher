@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
-use super::{dates, shift};
+use super::{advance, dates, shift};
 use crate::games::f1_manager_24::build::careers::TABLE as MARKER;
 use crate::games::f1_manager_24::career::db::Db;
 use crate::games::f1_manager_24::career::describe;
@@ -292,8 +292,13 @@ pub fn rewrite_save(save: &Save, season: &Path, volta: &[u8], created: &str) -> 
     let mut out = save.clone();
     out.db = bytes.clone();
     out.older[0] = bytes;
-    describe(&db, &mut out)?;
-    let counted = races_in_season(&db, RACES_IN_SEASON)?;
+    refresh(&db, &mut out)?;
+    Ok((out, done))
+}
+
+pub(super) fn refresh(db: &Db, out: &mut Save) -> Result<()> {
+    describe(db, out)?;
+    let counted = races_in_season(db, RACES_IN_SEASON)?;
     if let Ok(n) = i8::try_from(counted) {
         out.set_meta(
             "RacesInSeason",
@@ -301,6 +306,18 @@ pub fn rewrite_save(save: &Save, season: &Path, volta: &[u8], created: &str) -> 
         );
     }
     out.mirror_meta();
+    Ok(())
+}
+
+fn rewrite_marked(
+    root: &Path,
+    save: &Save,
+    season: &Path,
+    volta: &[u8],
+    created: &str,
+) -> Result<(Save, shift::Done)> {
+    let (mut out, done) = rewrite_save(save, season, volta, created)?;
+    advance::mark_start(root, &mut out, done.year)?;
     Ok((out, done))
 }
 
@@ -324,7 +341,7 @@ pub fn start(root: &Path, path: &Path, season: &Path, volta: &[u8]) -> Result<St
         e
     };
     let (rewritten, done) =
-        rewrite_save(&save, season, volta, &dates::iso(crate::time::now_secs())).map_err(&restore)?;
+        rewrite_marked(root, &save, season, volta, &dates::iso(crate::time::now_secs())).map_err(&restore)?;
     saves::write(root, path, &rewritten).map_err(&restore)?;
     let check = || -> Result<()> {
         let back = saves::read(path)?;
@@ -353,7 +370,7 @@ pub fn start(root: &Path, path: &Path, season: &Path, volta: &[u8]) -> Result<St
     check().map_err(&restore)?;
     let mut redo = || -> Result<()> {
         let again = saves::read(path)?;
-        let (bytes, _) = rewrite_save(&again, season, volta, &dates::iso(crate::time::now_secs()))?;
+        let (bytes, _) = rewrite_marked(root, &again, season, volta, &dates::iso(crate::time::now_secs()))?;
         saves::write(root, path, &bytes)?;
         check()
     };
@@ -519,6 +536,7 @@ pub fn repair_feeder_all(root: &Path, saves_dir: &Path) -> (Option<String>, Vec<
     let mut skipped: Vec<String> = Vec::new();
     let mut by_repair: Vec<(&'static str, Vec<String>)> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
+    let packs = advance::built_packs(root);
     for (s, of) in saves::list(saves_dir).into_iter().filter_map(|s| {
         let of = saves::read(&s.path).ok().and_then(|r| career_of(&r).ok())?;
         (of.career != "stock").then_some((s, of))
@@ -526,6 +544,15 @@ pub fn repair_feeder_all(root: &Path, saves_dir: &Path) -> (Option<String>, Vec<
         let mut notes = Vec::new();
         let mut done = Vec::new();
         let mut facts = Vec::new();
+        match advance::advance_save(root, &s.path, &packs) {
+            Ok(advance::Outcome::Applied(_)) => done.push(advance::ADVANCED),
+            Ok(advance::Outcome::Left(why)) => skipped.push(format!("{}: {why}", s.name)),
+            Ok(advance::Outcome::Nothing) => {}
+            Err(e) => skipped.push(format!(
+                "{}: the next season was not applied, left as it was ({e})",
+                s.name
+            )),
+        }
         let saved = repair_feeder_noted(root, &s.path, &mut notes, &mut done, &mut facts);
         seen.push(format!("{} ({}): {}", s.name, of.career, facts.join(" | ")));
         skipped.extend(notes.into_iter().map(|why| format!("{}: {why}", s.name)));
@@ -548,6 +575,9 @@ pub fn repair_feeder_all(root: &Path, saves_dir: &Path) -> (Option<String>, Vec<
 
 pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: &[String]) -> Option<String> {
     let describe = |what: &str| match what {
+        advance::ADVANCED => {
+            "moved the career into the new season: its real teams, line-ups, ratings, car pace, calendar and rules for the year the game just rolled into"
+        }
         shift::FEEDER => {
             "gave last season's Formula 2 and 3 standings their positions, so the scouting email on 21 April and 13 September no longer hangs the game"
         }

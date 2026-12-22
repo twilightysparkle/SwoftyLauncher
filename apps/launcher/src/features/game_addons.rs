@@ -62,22 +62,12 @@ impl Shell {
             })
     }
 
-    /// What shows over the list: that changes apply once the game closes while it runs, and why Play would refuse
-    /// the next build.
+    /// What shows over the list: why Play would refuse the next build, and what needs the player's hand.
     pub(crate) fn side_library_notes(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(side) = self.games.side() else {
             return Vec::new();
         };
         let name = side.def.info.name;
-        let waits = side.waits.then(|| {
-            Callout::info(trf!(
-                "{game} is running. The addon changes you made apply when it closes.",
-                game = name
-            ))
-            .icon(IconName::Clock)
-            .title(tr("Applies when the game closes"))
-            .into_any_element()
-        });
         let armed = (!side.armed.is_empty()).then(|| {
             Callout::info(trf!(
                 "A multiplayer room armed Swofty Std native for this session: {capabilities}",
@@ -95,13 +85,12 @@ impl Shell {
             .icon(IconName::RotateCcw)
             .into_any_element()
         });
-        waits
-            .into_iter()
-            .chain(look)
+        look.into_iter()
             .chain(armed)
             .chain(self.side_core_problems(CORE_ID))
             .chain(self.side_mod_conflict(cx))
-            .chain(self.side_unloadable_career(cx))
+            .chain(self.side_mod_warning())
+            .chain(self.side_careers_aside(cx))
             .chain(self.side_career_warnings(cx))
             .map(|e| div().px(px(GUTTER)).pb(px(12.)).child(e).into_any_element())
             .collect()
@@ -155,56 +144,25 @@ impl Shell {
         ]
     }
 
-    /// The notice for the newest career save that names tracks this copy can't load, with Move this career aside, and
-    /// a line with Put it back for each career moved aside. Not a dialog: Play never waits on it.
-    fn side_unloadable_career(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The notice for a mod in the copy that can clash with the addons on, such as UE4SS mods next to a season that
+    /// makes its own wheels. Nothing to move: the player turns the mods off.
+    fn side_mod_warning(&self) -> Vec<AnyElement> {
+        let Some(text) = self.games.side().and_then(|s| s.mod_warning.clone()) else {
+            return Vec::new();
+        };
+        vec![
+            Callout::warning(text)
+                .icon(IconName::TriangleAlert)
+                .into_any_element(),
+        ]
+    }
+
+    /// A line with Put it back for each career moved aside. Not a dialog: Play never waits on it.
+    fn side_careers_aside(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(side) = self.games.side() else {
             return Vec::new();
         };
         let mut out = Vec::new();
-        if let Some(c) = side.unloadable.clone() {
-            let text = if c.blocked_by_community_mod {
-                trf!(
-                    "Your newest career, {career}, has races at {tracks}. The community multiplayer mod disables the custom-track loader. Use the warning above to move the mod aside, or back up this career.",
-                    career = c.career,
-                    tracks = c.tracks.join(", ")
-                )
-            } else if c.needs_steam {
-                trf!(
-                    "Your newest career, {career}, has races at {tracks}, which this copy of the game can't load, and the game crashes at start with it. Moving it aside keeps it in the launcher's backups; you can put it back.",
-                    career = c.career,
-                    tracks = c.tracks.join(", ")
-                )
-            } else {
-                trf!(
-                    "Your newest career, {career}, has races at {tracks}, and no addon you have on provides them, so the game crashes at start with it. Turn their addons on, or move it aside: that keeps it in the launcher's backups, and you can put it back.",
-                    career = c.career,
-                    tracks = c.tracks.join(", ")
-                )
-            };
-            let save = c.save.clone();
-            out.push(
-                h_flex()
-                    .gap(px(12.))
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Callout::warning(text).icon(IconName::TriangleAlert)),
-                    )
-                    .child(
-                        Button::new("career-move-aside")
-                            .outline()
-                            .tap_sm()
-                            .label(tr("Move this career aside"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.move_career_aside(save.clone(), window, cx)
-                            })),
-                    )
-                    .into_any_element(),
-            );
-        }
         for (i, a) in side.asides.iter().enumerate().take(3) {
             let text = trf!(
                 "{career} was moved aside to the launcher's backups, out of the game's saves.",
@@ -326,20 +284,10 @@ impl Shell {
         )
     }
 
-    /// Opens the folder the addons are in.
-    pub(crate) fn side_open_folder_button(&self) -> Option<Button> {
+    /// The folder a side game's addons are in.
+    pub(crate) fn side_open_folder_path(&self) -> Option<std::path::PathBuf> {
         let side = self.games.side()?;
-        let folder = side.shelf.addons_dir(&self.store.root);
-        Some(
-            Button::new("side-open-folder")
-                .ghost()
-                .icon(IconName::FolderOpen)
-                .label(tr("Open folder"))
-                .on_click(move |_, _, cx| {
-                    std::fs::create_dir_all(&folder).ok();
-                    crate::services::reveal::show(&folder, cx);
-                }),
-        )
+        Some(side.shelf.addons_dir(&self.store.root))
     }
 
     /// How many settings the addon `id` has, from its manifest and its option records.

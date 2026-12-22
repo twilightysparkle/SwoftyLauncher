@@ -144,6 +144,11 @@ int main()
         rows[1].human = true;
         Closing d = close_slots(p, teams, rows);
         CHECK(d.releases == (std::vector<uint32_t>{3}) && mentions(d.refusals, "player's seat"));
+        rows[1].human = false;
+        rows[1].created = true;
+        rows.push_back({2, 100, 1, true, false});
+        Closing e = close_slots(p, teams, rows);
+        CHECK(e.releases == (std::vector<uint32_t>{3}) && mentions(e.refusals, "created driver"));
     }
     {
         Table t = build_table({season(2012, 12)}, false);
@@ -230,7 +235,8 @@ int main()
     if (failures)
         return 1;
     std::printf("teams_plan_test: slot table (12 slots, first filling season, My Team and 13 refused, shared rows), open, "
-                "dressed and closed slots, closing releases and the player's seat, the start-season dress plan (an added team on "
+                "dressed and closed slots, closing releases, the player's seat and a created driver's, the start-season dress "
+                "plan (an added team on "
                 "its slot row, no row for a twelfth, the same row and team as the season dress): ok\n");
     return 0;
 }

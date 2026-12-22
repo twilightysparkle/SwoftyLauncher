@@ -1,7 +1,7 @@
 //! F1 Manager 2024 in a bundle: under `f1_manager_24/`, its addons, the record of the addon files Play keeps, the
 //! newest sessions, the game's newest crash report (the shipping game writes no log file; a crash leaves a folder in
-//! `Saved/Crashes/`), any Unreal logs there are, Swofty Std native's logs, and the summary's F1 Manager 2024 line and
-//! section, read from them.
+//! `Saved/Crashes/`), any Unreal logs there are, Swofty Std native's logs, UE4SS's mod list and log when it is
+//! installed, and the summary's F1 Manager 2024 line and section, read from them.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -50,6 +50,8 @@ const DUMP_CAP: u64 = 2 << 20;
 const CRASH_TEXT: [&str; 3] = [".runtime-xml", ".log", ".txt"];
 /// The file of a crash report with the engine's own account of the crash.
 const CRASH_CONTEXT: &str = "CrashContext.runtime-xml";
+const UE4SS_LOG_CAP: u64 = 512 << 10;
+const UE4SS_MODS_CAP: u64 = 16 << 10;
 /// How much of the end of the newest Unreal log the summary reads.
 const LOG_READ: u64 = 4 << 20;
 const ERROR_LINES: usize = 40;
@@ -112,6 +114,12 @@ impl F1Manager24 {
 
     fn saved_dir(&self) -> Option<PathBuf> {
         self.game_dir().and_then(|d| game::saved_dir(&d))
+    }
+
+    /// UE4SS in the copy, when it is installed ([`game::conflicts::ue4ss`]). Its Lua mods can change the same game
+    /// objects Swofty Std native and the season addons work on.
+    fn ue4ss(&self) -> Option<game::conflicts::Ue4ss> {
+        self.game_dir().and_then(|d| game::conflicts::ue4ss(&d))
     }
 
     /// The game's Unreal logs, the newest first.
@@ -267,6 +275,9 @@ impl F1Manager24 {
             .unwrap_or_default();
         if !found.is_empty() {
             at(&mut out, "Conflicting mod", &game::conflicts::line(&found));
+        }
+        if let Some(found) = self.ue4ss() {
+            at(&mut out, "UE4SS", &ue4ss_line(&found));
         }
         let kept = match applied::Applied::read(&self.store) {
             Some(a) if a.files.is_empty() => "none: restored, or nothing to place (applied.json)".to_owned(),
@@ -459,6 +470,17 @@ impl Collector {
                 NATIVE_LOG_CAP,
             );
         }
+        if let Some(found) = f1m.ue4ss() {
+            let dir = found.dir;
+            let mods = dir.join("Mods").join("mods.txt");
+            if mods.is_file() {
+                self.file_capped(format!("{DIR}/ue4ss/mods.txt"), &mods, None, UE4SS_MODS_CAP);
+            }
+            let log = dir.join("UE4SS.log");
+            if log.is_file() {
+                self.file_with_head(format!("{DIR}/ue4ss/UE4SS.log"), &log, UE4SS_LOG_CAP, UE_LOG_HEAD);
+            }
+        }
         if let Some(dir) = f1m.game_dir() {
             self.push(
                 format!("{DIR}/native/win64-listing.txt"),
@@ -555,6 +577,18 @@ pub(super) fn over_std_files(rivals: &[game::build::hook::Rival]) -> String {
         mount::order(mount::Folder::Saved, &loader),
         mount::order(mount::Folder::Saved, "zzzz_swofty_P.pak"),
     )
+}
+
+/// The summary's UE4SS line: where it is, which dll loads it, and the mods it turns on and off.
+fn ue4ss_line(found: &game::conflicts::Ue4ss) -> String {
+    let loader = found
+        .loader
+        .map_or_else(|| "no dll loads it".to_owned(), |d| format!("{d} loads it"));
+    let mods = match found.listed {
+        true => format!("mods on {}; off {}", listed(&found.on), listed(&found.off)),
+        false => format!("no Mods/mods.txt; mods on {}", listed(&found.on)),
+    };
+    format!("in {} ({loader}); {mods}", found.dir.display())
 }
 
 fn listed(items: &[String]) -> String {

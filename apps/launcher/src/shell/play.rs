@@ -34,6 +34,7 @@ pub(crate) struct Launching {
     pub(crate) game_edited: Option<Edited>,
     pub(crate) steam_saves_once: bool,
     pub(crate) rtss_ack_once: bool,
+    pub(crate) played: bool,
 }
 
 /// What a Play press came to once its checks passed or stopped it.
@@ -615,6 +616,7 @@ impl Shell {
     }
 
     pub(crate) fn play(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.launching.played = true;
         self.games.invited = None;
         let room = self.rooms.game.take_held();
         let is_room = room.is_some();

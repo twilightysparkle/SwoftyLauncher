@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::catalog::media::{Kind, Media};
@@ -14,7 +14,8 @@ use swofty_i18n::{tr, trf, trn};
 use super::*;
 use crate::shell::Shell;
 use crate::shell::host::Host;
-use crate::ui::label;
+use crate::ui::kit::{DisplayText, surface};
+use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 
@@ -129,7 +130,12 @@ impl Shell {
             .rounded(px(8.))
             .overflow_hidden()
             .bg(black())
-            .child(img(picture.clone()).size_full().object_fit(ObjectFit::Contain))
+            .child(
+                div()
+                    .size_full()
+                    .child(img(picture.clone()).size_full().object_fit(ObjectFit::Contain))
+                    .enter(format!("browser-media-image-{}-{pick}", a.id), Enter::Fade),
+            )
             .when(current.playable(), |d| d.child(play_badge(64.)))
             .when_some(current.opens(&registry).map(str::to_owned), |d, url| {
                 d.cursor_pointer()
@@ -193,26 +199,25 @@ impl Shell {
                 }))
         });
         Some(
-            v_flex()
-                .p(px(16.))
-                .gap(px(10.))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(p.border)
-                .bg(p.surface)
-                .child(
-                    h_flex()
-                        .items_center()
-                        .child(div().flex_1().child(label(tr("MEDIA"), p)))
-                        .child(div().text_size(px(12.)).text_color(p.text_placeholder).child(trn(
-                            shown.len(),
-                            "{count} item",
-                            "{count} items",
-                        ))),
-                )
-                .child(viewer)
-                .child(about)
-                .children(strip),
+            surface(p).p(px(16.)).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .child(div().flex_1().display_bold(28.).child(tr("Media")))
+                            .child(div().text_size(px(13.)).text_color(p.text_placeholder).child(trn(
+                                shown.len(),
+                                "{count} item",
+                                "{count} items",
+                            ))),
+                    )
+                    .child(viewer)
+                    .child(about)
+                    .children(strip),
+            ),
         )
     }
 }

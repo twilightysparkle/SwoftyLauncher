@@ -187,7 +187,7 @@ impl Shell {
             v_flex()
                 .absolute()
                 .right(px(16.))
-                .bottom(px(crate::shell::play_bar::HEIGHT + 16.))
+                .bottom(px(16.))
                 .p(px(8.))
                 .gap(px(6.))
                 .rounded(px(10.))

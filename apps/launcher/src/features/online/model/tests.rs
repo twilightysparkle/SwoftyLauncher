@@ -450,42 +450,6 @@ fn a_full_board_pins_the_own_lap_only_when_its_rows_lack_it() {
     assert_eq!(pinned_row(&rows, own_row(&rows, None, Some("9"))), None);
 }
 
-#[test]
-fn the_time_trial_card_lists_the_season_viewed_last_else_the_first() {
-    let season = |id: &str| SeasonCard {
-        id: id.into(),
-        name: id.into(),
-        cover: None,
-        tracks: 0,
-        drivers: 0,
-        top: Vec::new(),
-    };
-    let recent = |id: &str| RecentSeason {
-        id: id.into(),
-        name: id.into(),
-    };
-    let seasons = [season("2016"), season("2017"), season("2018")];
-    let id = |s: Option<&SeasonCard>| s.map(|s| s.id.clone());
-    assert_eq!(
-        id(preview_season(&seasons, &[recent("gone"), recent("2018")])).as_deref(),
-        Some("2018")
-    );
-    assert_eq!(
-        id(preview_season(&seasons, &[recent("gone")])).as_deref(),
-        Some("2016")
-    );
-    assert_eq!(id(preview_season(&seasons, &[])).as_deref(), Some("2016"));
-    assert_eq!(preview_season(&[], &[recent("2018")]), None);
-}
-
-#[test]
-fn the_time_trial_card_shows_the_players_best_against_the_record() {
-    assert_eq!(own_gap(None, Some(90_000)), OwnGap::NoLap);
-    assert_eq!(own_gap(Some(90_000), Some(90_000)), OwnGap::Record);
-    assert_eq!(own_gap(Some(91_234), Some(90_000)), OwnGap::Behind(1_234));
-    assert_eq!(own_gap(Some(91_234), None), OwnGap::Record);
-}
-
 fn me_with(global: u32, seasons: &[(&str, u32, f32)]) -> (Me, Profile) {
     let driver = Driver {
         id: "7".into(),

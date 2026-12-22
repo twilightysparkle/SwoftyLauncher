@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::manifest::AddonManifest;
+use crate::manifest::MANIFEST_FILE;
 use crate::store::Store;
 
 pub const DIR: &str = "state/registry-jobs";
@@ -20,6 +20,13 @@ struct Mark {
     version: semver::Version,
     from: Option<semver::Version>,
     started: String,
+    /// The addons folder the job installs into, relative to the data folder. Each game has its own.
+    #[serde(default = "default_folder")]
+    folder: PathBuf,
+}
+
+fn default_folder() -> PathBuf {
+    PathBuf::from("addons")
 }
 
 impl Mark {
@@ -30,6 +37,7 @@ impl Mark {
             version,
             from,
             started,
+            folder: _,
         } = self;
         let (done, failed) = match from {
             Some(_) => ("Updated", "Couldn't update"),
@@ -60,7 +68,14 @@ pub struct Pending {
 }
 
 impl Pending {
-    pub fn begin(store: &Store, id: &str, version: &semver::Version, from: Option<&semver::Version>) -> Self {
+    /// `addons` is the folder the job installs into.
+    pub fn begin(
+        store: &Store,
+        addons: &Path,
+        id: &str,
+        version: &semver::Version,
+        from: Option<&semver::Version>,
+    ) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = store.root.join(DIR);
@@ -70,6 +85,7 @@ impl Pending {
             version: version.clone(),
             from: from.cloned(),
             started: super::iso(super::now_secs()),
+            folder: addons.strip_prefix(&store.root).unwrap_or(addons).to_path_buf(),
         };
         let file = std::fs::create_dir_all(&dir)
             .and_then(|()| {
@@ -96,8 +112,13 @@ impl Pending {
     }
 }
 
-fn installed_version(store: &Store, id: &str) -> Option<semver::Version> {
-    AddonManifest::load(&store.addons_dir().join(id))
+/// The version in the `swofty.json` of `dir`. Each game reads the rest of the manifest its own way.
+fn installed_version(dir: &Path) -> Option<semver::Version> {
+    #[derive(Deserialize)]
+    struct Versioned {
+        version: semver::Version,
+    }
+    crate::read_json::<Versioned>(&dir.join(MANIFEST_FILE))
         .ok()
         .map(|m| m.version)
 }
@@ -121,7 +142,8 @@ pub fn settle(store: &Store) -> Vec<String> {
             continue;
         };
         if let Some(mark) = mark {
-            let line = mark.line(installed_version(store, &mark.id).as_ref());
+            let dir = store.root.join(&mark.folder).join(&mark.id);
+            let line = mark.line(installed_version(&dir).as_ref());
             super::log(&store.root, &line);
             notes.push(line);
         }
@@ -178,7 +200,13 @@ mod tests {
     #[test]
     fn an_ended_job_leaves_no_file_and_no_line() {
         let (root, store) = tmp("ended");
-        let job = Pending::begin(&store, "a.real", &v("1.1.7"), Some(&v("1.1.6")));
+        let job = Pending::begin(
+            &store,
+            &store.addons_dir(),
+            "a.real",
+            &v("1.1.7"),
+            Some(&v("1.1.6")),
+        );
         assert_eq!(jobs(&root), 1);
         job.end();
         assert_eq!(jobs(&root), 0);
@@ -191,7 +219,13 @@ mod tests {
     fn a_job_a_closed_launcher_left_gets_its_failed_line_on_the_next_start() {
         let (root, store) = tmp("left");
         install(&store, "a.real", "1.1.6");
-        let job = Pending::begin(&store, "a.real", &v("1.1.7"), Some(&v("1.1.6")));
+        let job = Pending::begin(
+            &store,
+            &store.addons_dir(),
+            "a.real",
+            &v("1.1.7"),
+            Some(&v("1.1.6")),
+        );
         let live = settle(&store);
         assert!(live.is_empty(), "{live:?}");
         assert_eq!(jobs(&root), 1);
@@ -215,7 +249,13 @@ mod tests {
     #[test]
     fn a_job_that_finished_before_the_launcher_closed_gets_an_ok_line() {
         let (root, store) = tmp("finished");
-        let job = Pending::begin(&store, "a.real", &v("1.1.7"), Some(&v("1.1.6")));
+        let job = Pending::begin(
+            &store,
+            &store.addons_dir(),
+            "a.real",
+            &v("1.1.7"),
+            Some(&v("1.1.6")),
+        );
         install(&store, "a.real", "1.1.7");
         drop(job);
         let notes = settle(&store);
@@ -230,7 +270,13 @@ mod tests {
     #[test]
     fn a_dropped_new_install_is_settled_on_the_next_start() {
         let (root, store) = tmp("dropped");
-        drop(Pending::begin(&store, "a.new", &v("0.1.0"), None));
+        drop(Pending::begin(
+            &store,
+            &store.addons_dir(),
+            "a.new",
+            &v("0.1.0"),
+            None,
+        ));
         assert_eq!(jobs(&root), 1);
         assert_eq!(log(&root), "");
         let notes = settle(&store);
@@ -253,6 +299,24 @@ mod tests {
         assert!(settle(&store).is_empty());
         assert_eq!(jobs(&root), 0);
         assert_eq!(log(&root), "");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_side_games_job_is_settled_against_that_games_addons_folder() {
+        let (root, store) = tmp("side");
+        let addons = root.join("games/f1_manager_24/addons");
+        std::fs::create_dir_all(addons.join("a.season")).unwrap();
+        std::fs::write(addons.join("a.season/swofty.json"), r#"{"version":"1.0.4"}"#).unwrap();
+        drop(Pending::begin(
+            &store,
+            &addons,
+            "a.season",
+            &v("1.0.5"),
+            Some(&v("1.0.4")),
+        ));
+        let notes = settle(&store);
+        assert!(notes[0].ends_with("; a.season stays at 1.0.4"), "{}", notes[0]);
         std::fs::remove_dir_all(&root).ok();
     }
 }

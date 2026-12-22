@@ -46,6 +46,15 @@
       "multiplayer": "cosmetic"
     },
     {
+      "id": "career_gp_year",
+      "type": "toggle",
+      "label": "Career year in Grand Prix titles",
+      "description": "Show the season year in the race intro and grid in F1 2025 and 2026 Driver Career, My Team and Progressive Career. Uses the season package's year and dates custom Grand Prix titles. Applies the next time you press Play.",
+      "default": false,
+      "binds": "native",
+      "multiplayer": "cosmetic"
+    },
+    {
       "id": "hud_editor",
       "type": "toggle",
       "label": "HUD editor",

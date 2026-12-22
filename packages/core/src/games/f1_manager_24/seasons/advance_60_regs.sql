@@ -1,0 +1,2 @@
+-- regs=real: the season value where the game's own regulations vote left the value as the last season had it.
+UPDATE main."Regulations_Enum_Changes" AS m SET "CurrentValue" = ss."CurrentValue" FROM v."Regulations_Enum_Changes" AS vv, s."Regulations_Enum_Changes" AS ss WHERE m."ChangeID" = ss."ChangeID" AND vv."ChangeID" = ss."ChangeID" AND m."CurrentValue" IS vv."CurrentValue" AND ss."CurrentValue" IS NOT vv."CurrentValue" AND 1;

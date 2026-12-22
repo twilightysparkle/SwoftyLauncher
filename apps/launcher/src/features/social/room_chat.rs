@@ -7,25 +7,22 @@ use std::time::Duration;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::component::{Disableable, Icon, Selectable, Sizable, h_flex, v_flex};
+use gpui_kit::component::{Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::GameId;
 use swofty_core::games::f1_manager_24::multiplayer::Room;
 use swofty_core::online::multiplayer::types::MemberState;
 use swofty_core::social::client::{Muted, SocialError};
-use swofty_core::social::{Badge, Event, RoomMessage, RoomUser, clock, mock};
+use swofty_core::social::{Event, RoomMessage, RoomUser, clock, mock};
 use swofty_i18n::{tr, trf};
 
-use super::people::Person;
 use super::profile::accent_colour;
 use super::report::ReportTarget;
 use crate::shell::Shell;
 use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 
-/// The chat column's width: the side rail's, as every room and lobby page has it.
-pub(crate) const WIDTH: f32 = crate::ui::RAIL_WIDTH;
 const BODY_MAX: usize = 300;
 /// From this many characters the composer shows how many are used.
 const COUNT_FROM: usize = 250;
@@ -34,8 +31,6 @@ const KEPT: usize = 200;
 const MOCK_FEED: Duration = Duration::from_secs(4);
 /// Lines from one person this close together share a name and face.
 const GROUP_MS: i64 = 5 * 60 * 1000;
-const FACE: f32 = 24.;
-const GUTTER: f32 = 34.;
 
 /// Why the composer is off.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,23 +64,10 @@ pub(crate) fn blocked_by(status: u16, message: &str) -> Option<Blocked> {
     }
 }
 
-/// Where a line sits in the chat: inside a group, at its end, the player's own, from the host.
-#[derive(Clone, Copy, Debug, Default)]
-struct Place {
-    follows: bool,
-    ends: bool,
-    mine: bool,
-    hosting: bool,
-}
-
 /// The chat's composer, its column or drawer, and the lines of each room the player is in.
 #[derive(Default)]
 pub(crate) struct RoomChatView {
     draft: Option<Entity<TextareaState>>,
-    /// The drawer is open, while the room is too narrow for the column.
-    pub(crate) drawer: bool,
-    /// The column is folded away, while the room is wide enough for it.
-    pub(crate) collapsed: bool,
     /// The room and the newest line the New messages and unread counts have taken in.
     tail: Option<(String, String)>,
     /// The room whose lines were fetched when it opened.
@@ -103,11 +85,6 @@ pub(crate) struct RoomChatView {
     unread: usize,
     scroll: ScrollHandle,
     _subs: Vec<Subscription>,
-}
-
-/// Whether the room's content is wide enough to show the chat as a column.
-pub(crate) fn fits_column(content_width: f32) -> bool {
-    crate::ui::fits_rail(content_width)
 }
 
 /// Adds `new` lines to `lines`: no repeats, in time order, the newest [`KEPT`].
@@ -294,37 +271,6 @@ impl Shell {
         }
     }
 
-    /// Whether the player is in a room of the game on screen, which has a chat. A room page shows the chat's
-    /// toggle and rail only then.
-    pub(crate) fn room_chat_available(&self) -> bool {
-        self.chat_room_code().is_some()
-    }
-
-    /// The width the chat takes beside a room page's content: its column while it shows, else nothing.
-    pub(crate) fn room_chat_column_width(&self) -> f32 {
-        let column = fits_column(self.layout.content_width) && !self.social.room_chat.collapsed;
-        if column && self.room_chat_available() {
-            WIDTH
-        } else {
-            0.
-        }
-    }
-
-    /// The chat panel a room page puts beside its content, with whether it is a drawer over the page rather than
-    /// a column: nothing while the player is in no room or the chat is folded away.
-    pub(crate) fn room_chat_rail(&self, p: Palette, cx: &mut Context<Self>) -> Option<(Div, bool)> {
-        if !self.room_chat_available() {
-            return None;
-        }
-        let wide = fits_column(self.layout.content_width);
-        let shown = if wide {
-            !self.social.room_chat.collapsed
-        } else {
-            self.social.room_chat.drawer
-        };
-        shown.then(|| (self.room_chat_panel(!wide, p, cx), !wide))
-    }
-
     fn my_room_id(&self) -> String {
         self.social
             .data
@@ -383,12 +329,7 @@ impl Shell {
 
     /// Whether the chat is on screen: the column while the room is wide, else the drawer.
     pub(crate) fn room_chat_visible(&self) -> bool {
-        let chat = &self.social.room_chat;
-        if fits_column(self.layout.content_width) {
-            !chat.collapsed
-        } else {
-            chat.drawer
-        }
+        self.dock_shows_room_chat()
     }
 
     fn room_chat_blocked(&self) -> Option<Blocked> {
@@ -548,498 +489,6 @@ impl Shell {
         })
         .detach();
     }
-
-    /// The room header's Chat button, while the chat is a drawer or folded away, with how many lines came in
-    /// meanwhile.
-    pub(crate) fn room_chat_toggle(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let wide = fits_column(self.layout.content_width);
-        let chat = &self.social.room_chat;
-        if wide && !chat.collapsed {
-            return None;
-        }
-        let p = crate::ui::theme::palette(cx);
-        let unread = chat.unread;
-        let button = Button::new("room-chat-toggle")
-            .outline()
-            .icon(IconName::MessageSquare)
-            .label(tr("Chat"))
-            .selected(!wide && chat.drawer)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let chat = &mut this.social.room_chat;
-                if wide {
-                    chat.collapsed = false;
-                } else {
-                    chat.drawer = !chat.drawer;
-                }
-                chat.unread = 0;
-                chat.scroll.scroll_to_bottom();
-                cx.notify();
-            }));
-        Some(
-            div()
-                .relative()
-                .child(button)
-                .when(unread > 0, |d| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .top(px(-6.))
-                            .right(px(-6.))
-                            .min_w(px(18.))
-                            .h(px(18.))
-                            .px(px(5.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(9.))
-                            .bg(p.accent)
-                            .border_2()
-                            .border_color(p.background)
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(p.on_accent)
-                            .child(if unread > 99 {
-                                "99+".to_owned()
-                            } else {
-                                unread.to_string()
-                            }),
-                    )
-                })
-                .into_any_element(),
-        )
-    }
-
-    /// Someone the launcher knows more about than the chat says: a friend, or a debug build's made-up person.
-    /// The room chat panel: its header, its lines and the composer. `drawer` closes it instead of folding it.
-    pub(crate) fn room_chat_panel(&self, drawer: bool, p: Palette, cx: &mut Context<Self>) -> Div {
-        let chat = &self.social.room_chat;
-        let code = self.chat_room_code().unwrap_or_default();
-        let lines = self
-            .social
-            .data
-            .room_chat
-            .get(&code)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let me = self.my_room_id();
-        let members = self.chat_members();
-        let online = members.iter().filter(|m| m.connected).count();
-        let host = members
-            .iter()
-            .find(|m| m.host)
-            .map(|m| if m.me { me.clone() } else { m.id.clone() })
-            .or_else(|| {
-                lines
-                    .iter()
-                    .rev()
-                    .find(|m| m.system.as_deref() == Some("host"))
-                    .and_then(|m| m.from.as_ref().map(|f| f.id.clone()))
-            });
-        let head = h_flex()
-            .h(px(52.))
-            .flex_shrink_0()
-            .pl(px(16.))
-            .pr(px(10.))
-            .gap(px(8.))
-            .items_center()
-            .border_b_1()
-            .border_color(p.border_variant)
-            .child(
-                Icon::new(IconName::MessageSquare)
-                    .size(px(16.))
-                    .text_color(p.text_muted),
-            )
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Room chat")),
-            )
-            .child(
-                h_flex()
-                    .gap(px(5.))
-                    .items_center()
-                    .text_size(px(12.))
-                    .text_color(p.text_muted)
-                    .child(div().size(px(6.)).rounded_full().bg(p.success))
-                    .child(trf!("{count} online", count = online)),
-            )
-            .child(div().flex_1())
-            .child(
-                Button::new("room-chat-fold")
-                    .ghost()
-                    .small()
-                    .icon(
-                        Icon::new(if drawer {
-                            IconName::X
-                        } else {
-                            IconName::PanelRightClose
-                        })
-                        .size(px(16.)),
-                    )
-                    .tooltip(if drawer { tr("Close") } else { tr("Hide chat") })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let chat = &mut this.social.room_chat;
-                        if drawer {
-                            chat.drawer = false;
-                        } else {
-                            chat.collapsed = true;
-                        }
-                        cx.notify();
-                    })),
-            );
-        let rows: Vec<AnyElement> = lines
-            .iter()
-            .enumerate()
-            .map(|(i, m)| {
-                let from = m.from.as_ref().map(|f| f.id.as_str());
-                let place = Place {
-                    follows: i > 0 && continues(&lines[i - 1], m),
-                    ends: lines.get(i + 1).is_none_or(|next| !continues(m, next)),
-                    mine: from == Some(me.as_str()),
-                    hosting: m
-                        .from
-                        .as_ref()
-                        .is_some_and(|f| f.host || Some(f.id.as_str()) == host.as_deref()),
-                };
-                self.chat_line(m, place, p, cx)
-            })
-            .collect();
-        let empty = rows.is_empty();
-        let list = v_flex()
-            .id("room-chat-lines")
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&chat.scroll)
-            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
-            .px(px(8.))
-            .py(px(10.))
-            .when(empty, |d| d.justify_center().child(empty_chat(p)))
-            .children(rows);
-        let pill = (chat.unseen > 0).then(|| {
-            div()
-                .absolute()
-                .bottom(px(12.))
-                .left_0()
-                .right_0()
-                .flex()
-                .justify_center()
-                .child(
-                    h_flex()
-                        .id("room-chat-new")
-                        .h(px(28.))
-                        .px(px(12.))
-                        .gap(px(6.))
-                        .items_center()
-                        .rounded(px(14.))
-                        .bg(p.accent)
-                        .shadow_md()
-                        .cursor_pointer()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.on_accent)
-                        .child(tr("New messages"))
-                        .child(
-                            Icon::new(IconName::ArrowDown)
-                                .size(px(13.))
-                                .text_color(p.on_accent),
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let chat = &mut this.social.room_chat;
-                            chat.unseen = 0;
-                            chat.scroll.scroll_to_bottom();
-                            cx.notify();
-                        })),
-                )
-        });
-        v_flex()
-            .w(px(WIDTH))
-            .h_full()
-            .flex_shrink_0()
-            .bg(p.chrome)
-            .border_l_1()
-            .border_color(p.border_variant)
-            .child(head)
-            .child(div().relative().flex_1().min_h_0().child(list).children(pill))
-            .child(self.room_chat_composer(p, cx))
-    }
-
-    fn room_chat_composer(&self, p: Palette, cx: &mut Context<Self>) -> Div {
-        let chat = &self.social.room_chat;
-        let bar = v_flex()
-            .flex_shrink_0()
-            .px(px(12.))
-            .pt(px(10.))
-            .pb(px(12.))
-            .gap(px(6.))
-            .border_t_1()
-            .border_color(p.border_variant);
-        if let Some(blocked) = self.room_chat_blocked() {
-            return bar.child(
-                h_flex()
-                    .min_h(px(38.))
-                    .px(px(12.))
-                    .gap(px(8.))
-                    .items_center()
-                    .rounded(px(8.))
-                    .bg(p.surface)
-                    .border_1()
-                    .border_color(p.border_variant)
-                    .text_size(px(12.))
-                    .text_color(p.text_muted)
-                    .child(
-                        Icon::new(match blocked {
-                            Blocked::Muted(_) => IconName::MessageSquareOff,
-                            Blocked::NotMember | Blocked::SignedOut => IconName::Lock,
-                        })
-                        .size(px(14.))
-                        .flex_shrink_0()
-                        .text_color(p.text_placeholder),
-                    )
-                    .child(div().flex_1().min_w_0().child({
-                        let now = swofty_core::time::now_secs();
-                        blocked.text(now, clock::offset(now))
-                    })),
-            );
-        }
-        let typed = chat
-            .draft
-            .as_ref()
-            .map_or(0, |d| d.read(cx).value().trim().chars().count());
-        bar.children(
-            chat.error
-                .clone()
-                .map(|e| div().text_size(px(12.)).text_color(p.error).child(e)),
-        )
-        .child(
-            h_flex()
-                .gap(px(6.))
-                .items_end()
-                .children(chat.draft.as_ref().map(|d| {
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(Textarea::new(d).disabled(chat.sending))
-                }))
-                .child(
-                    Button::new("room-chat-send")
-                        .primary()
-                        .icon(IconName::SendHorizontal)
-                        .tooltip(tr("Send"))
-                        .disabled(chat.sending || typed == 0 || typed > BODY_MAX)
-                        .on_click(cx.listener(|this, _, window, cx| this.room_chat_send(window, cx))),
-                ),
-        )
-        .children(chat.screened.clone().map(|why| {
-            h_flex()
-                .gap(px(6.))
-                .items_start()
-                .text_size(px(12.))
-                .line_height(px(16.))
-                .text_color(p.error)
-                .child(
-                    Icon::new(IconName::CircleAlert)
-                        .size(px(13.))
-                        .mt(px(1.5))
-                        .flex_shrink_0()
-                        .text_color(p.error),
-                )
-                .child(div().flex_1().min_w_0().child(why))
-        }))
-        .child(
-            h_flex()
-                .gap(px(8.))
-                .text_size(px(11.))
-                .text_color(p.text_placeholder)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .child(tr("Enter to send, Shift+Enter for a new line")),
-                )
-                .when(typed >= COUNT_FROM, |d| {
-                    d.child(
-                        div()
-                            .flex_shrink_0()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if typed > BODY_MAX { p.error } else { p.warning })
-                            .child(format!("{typed}/{BODY_MAX}")),
-                    )
-                }),
-        )
-    }
-
-    fn chat_line(&self, m: &RoomMessage, place: Place, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        if m.system.is_some() {
-            return h_flex()
-                .w_full()
-                .py(px(8.))
-                .px(px(12.))
-                .gap(px(8.))
-                .items_center()
-                .text_size(px(11.))
-                .text_color(p.text_placeholder)
-                .child(div().flex_1().h(px(1.)).bg(p.border_variant))
-                .child(div().flex_shrink_0().child(system_text(m)))
-                .child(div().flex_1().h(px(1.)).bg(p.border_variant))
-                .into_any_element();
-        }
-        let from = m.from.clone().unwrap_or_default();
-        let known = self.known_card(&from.id);
-        let accent = known.as_ref().and_then(|c| c.accent.clone());
-        let staff = from.badges.contains(&Badge::Staff)
-            || known.as_ref().is_some_and(|c| c.badges.contains(&Badge::Staff));
-        let name_colour = match &accent {
-            Some(_) => accent_colour(accent.as_deref(), p),
-            None => crate::ui::face_color(&from.id, p),
-        };
-        let time = super::format::clock_time(m.at);
-        let who = Person {
-            me: place.mine,
-            ..Person::from(&from)
-        };
-        let key = format!("room-chat-{}", m.id);
-        let report = ReportTarget::room_message(&m.id, &from.name);
-        let gutter = if place.follows {
-            div()
-                .w(px(GUTTER))
-                .flex_shrink_0()
-                .pt(px(2.))
-                .text_size(px(10.))
-                .text_color(p.text_placeholder)
-                .invisible()
-                .group_hover("chat-line", |s| s.visible())
-                .child(time.clone())
-                .into_any_element()
-        } else {
-            div()
-                .w(px(GUTTER))
-                .flex_shrink_0()
-                .pt(px(2.))
-                .child(self.person_avatar(&key, &who, FACE, p, cx))
-                .into_any_element()
-        };
-        let chip = |text: &'static str, icon: IconName, colour: Hsla| {
-            h_flex()
-                .h(px(16.))
-                .px(px(5.))
-                .gap(px(3.))
-                .items_center()
-                .flex_shrink_0()
-                .rounded(px(4.))
-                .bg(colour.opacity(0.14))
-                .text_size(px(10.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(colour)
-                .child(Icon::new(icon).size(px(10.)).text_color(colour))
-                .child(text)
-        };
-        let name_row = h_flex()
-            .gap(px(6.))
-            .items_center()
-            .min_w_0()
-            .child(
-                self.person_name(&key, &who, (13., name_colour), p, cx)
-                    .font_weight(FontWeight::SEMIBOLD),
-            )
-            .when(place.hosting, |d| {
-                d.child(chip(tr("Host"), IconName::Crown, p.warning))
-            })
-            .when(staff, |d| {
-                d.child(chip(tr("Staff"), IconName::ShieldCheck, p.error))
-            })
-            .child(div().flex_1())
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .text_size(px(11.))
-                    .text_color(p.text_placeholder)
-                    .child(time),
-            );
-        let flag = (!place.mine).then(|| {
-            div()
-                .absolute()
-                .top(px(if place.follows { -2. } else { 26. }))
-                .right(px(2.))
-                .invisible()
-                .group_hover("chat-line", |s| s.visible())
-                .child(
-                    Button::new(SharedString::from(format!("room-chat-report-{}", m.id)))
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Flag)
-                        .tooltip(tr("Report"))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_report(report.clone(), window, cx)
-                        })),
-                )
-        });
-        h_flex()
-            .id(SharedString::from(format!("room-chat-{}", m.id)))
-            .group("chat-line")
-            .relative()
-            .w_full()
-            .px(px(6.))
-            .pt(px(if place.follows { 1. } else { 10. }))
-            .pb(px(if place.ends { 2. } else { 1. }))
-            .rounded(px(6.))
-            .items_start()
-            .hover(move |s| s.bg(p.hover.opacity(0.5)))
-            .child(gutter)
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(2.))
-                    .when(!place.follows, |d| d.child(name_row))
-                    .child(div().pr(px(18.)).child(self.message_body(
-                        &format!("room-chat-text-{}", m.id),
-                        &m.body,
-                        p.text,
-                        p,
-                        cx,
-                    ))),
-            )
-            .children(flag)
-            .into_any_element()
-    }
-}
-
-fn empty_chat(p: Palette) -> Div {
-    v_flex()
-        .w_full()
-        .px(px(24.))
-        .gap(px(10.))
-        .items_center()
-        .child(
-            div()
-                .size(px(44.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(p.accent.opacity(0.14))
-                .child(
-                    Icon::new(IconName::MessageSquare)
-                        .size(px(20.))
-                        .text_color(p.accent),
-                ),
-        )
-        .child(
-            div()
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(p.text)
-                .child(tr("Say hi to the room")),
-        )
-        .child(
-            div()
-                .text_size(px(12.))
-                .text_center()
-                .text_color(p.text_muted)
-                .child(tr("Messages stay here while the room is open.")),
-        )
 }
 
 /// A seed that differs between sends, for message nonces.
@@ -1216,6 +665,209 @@ impl Shell {
                 }
             }
         })
+    }
+}
+
+impl Shell {
+    pub(super) fn chat_member_list(&self) -> Vec<ChatMember> {
+        self.chat_members()
+    }
+
+    pub(super) fn room_chat_unread(&self) -> usize {
+        self.social.room_chat.unread
+    }
+
+    pub(super) fn room_chat_dock(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        let chat = &self.social.room_chat;
+        let code = self.chat_room_code().unwrap_or_default();
+        let lines = self
+            .social
+            .data
+            .room_chat
+            .get(&code)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let me = self.my_room_id();
+        let rows: Vec<AnyElement> = lines
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let follows = i > 0 && continues(&lines[i - 1], m);
+                self.dock_room_line(m, follows, m.from.as_ref().is_some_and(|f| f.id == me), p, cx)
+            })
+            .collect();
+        let list = div()
+            .id("dock-room-lines")
+            .min_h(px(110.))
+            .max_h(self.social.dock.list_max)
+            .overflow_y_scroll()
+            .track_scroll(&chat.scroll)
+            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+            .child(
+                v_flex()
+                    .min_h_full()
+                    .justify_end()
+                    .gap(px(6.))
+                    .px(px(16.))
+                    .py(px(8.))
+                    .when(rows.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .py(px(12.))
+                                .text_size(px(13.))
+                                .text_center()
+                                .text_color(p.text_placeholder)
+                                .child(tr("Nobody has said anything yet.")),
+                        )
+                    })
+                    .children(rows),
+            );
+        let composer = match self.room_chat_blocked() {
+            Some(blocked) => {
+                let now = swofty_core::time::now_secs();
+                div().px(px(12.)).pt(px(8.)).pb(px(12.)).child(
+                    div()
+                        .p(px(10.))
+                        .rounded(px(8.))
+                        .bg(p.background)
+                        .text_size(px(13.))
+                        .text_color(p.text_muted)
+                        .child(blocked.text(now, clock::offset(now))),
+                )
+            }
+            None => {
+                let typed = chat
+                    .draft
+                    .as_ref()
+                    .map_or(0, |d| d.read(cx).value().trim().chars().count());
+                div().px(px(12.)).pt(px(8.)).pb(px(12.)).child(
+                    v_flex()
+                        .gap(px(4.))
+                        .child(
+                            h_flex()
+                                .gap(px(6.))
+                                .items_end()
+                                .children(chat.draft.as_ref().map(|d| {
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(Textarea::new(d).disabled(chat.sending))
+                                }))
+                                .child(
+                                    crate::ui::kit::Btn::icon_only(
+                                        "dock-room-send",
+                                        IconName::SendHorizontal,
+                                        p,
+                                    )
+                                    .look(crate::ui::kit::Look::Go)
+                                    .tooltip(tr("Send"))
+                                    .disabled(chat.sending || typed == 0 || typed > BODY_MAX)
+                                    .on_click(
+                                        cx.listener(|this, _, window, cx| this.room_chat_send(window, cx)),
+                                    ),
+                                ),
+                        )
+                        .children(
+                            chat.error
+                                .clone()
+                                .or_else(|| chat.screened.clone())
+                                .map(|e| div().text_size(px(12.)).text_color(p.error).child(e)),
+                        )
+                        .when(typed >= COUNT_FROM, |d| {
+                            d.child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(if typed > BODY_MAX { p.error } else { p.warning })
+                                    .child(format!("{typed}/{BODY_MAX}")),
+                            )
+                        }),
+                )
+            }
+        };
+        v_flex().child(list).child(composer)
+    }
+
+    fn dock_room_line(
+        &self,
+        m: &RoomMessage,
+        follows: bool,
+        mine: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if m.system.is_some() {
+            return div()
+                .w_full()
+                .py(px(4.))
+                .text_size(px(13.))
+                .text_center()
+                .text_color(p.text_placeholder)
+                .child(system_text(m))
+                .into_any_element();
+        }
+        let from = m.from.clone().unwrap_or_default();
+        let known = self.known_card(&from.id);
+        let colour = match known.as_ref().and_then(|c| c.accent.clone()) {
+            Some(a) => accent_colour(Some(&a), p),
+            None => crate::ui::face_color(&from.id, p),
+        };
+        let report = ReportTarget::room_message(&m.id, &from.name);
+        let name = from.name.clone();
+        v_flex()
+            .id(SharedString::from(format!("dock-room-{}", m.id)))
+            .group("dock-line")
+            .w_full()
+            .min_w_0()
+            .gap(px(2.))
+            .when(mine, |d| d.items_end())
+            .when(!mine && !follows, |d| {
+                d.child(
+                    div()
+                        .pl(px(4.))
+                        .pt(px(4.))
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(colour)
+                        .child(name),
+                )
+            })
+            .child(
+                h_flex()
+                    .max_w(relative(0.9))
+                    .gap(px(4.))
+                    .items_center()
+                    .when(mine, |d| d.flex_row_reverse())
+                    .child(
+                        div()
+                            .min_w_0()
+                            .px(px(12.))
+                            .py(px(8.))
+                            .rounded(px(12.))
+                            .bg(if mine { p.accent } else { p.hover })
+                            .child(self.message_body(
+                                &format!("dock-room-text-{}", m.id),
+                                &m.body,
+                                if mine { p.on_accent } else { p.text },
+                                p,
+                                cx,
+                            )),
+                    )
+                    .when(!mine, |d| {
+                        d.child(
+                            div().invisible().group_hover("dock-line", |s| s.visible()).child(
+                                Button::new(SharedString::from(format!("dock-room-report-{}", m.id)))
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(IconName::Flag)
+                                    .tooltip(tr("Report"))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.open_report(report.clone(), window, cx)
+                                    })),
+                            ),
+                        )
+                    }),
+            )
+            .into_any_element()
     }
 }
 
@@ -1404,11 +1056,5 @@ mod tests {
         assert_eq!(talkers(&busy), ["a", "b", "c", "d", "me"]);
         assert!(mock_later("F1-X", &busy, 3, 0).is_some_and(|m| m.from.is_some_and(|f| f.id == "e")));
         assert!(mock_later("F1-X", &pair, 3, 0).is_none());
-    }
-
-    #[test]
-    fn the_chat_folds_into_a_drawer_when_narrow() {
-        assert!(fits_column(1240.));
-        assert!(!fits_column(1100.));
     }
 }

@@ -144,8 +144,7 @@ impl Shell {
         }
         back_row(self.page_back_button(cx), parts, p)
             .px(px(GUTTER))
-            .pb(px(12.))
-            .border_b_1()
-            .border_color(p.border_variant)
+            .pt(px(16.))
+            .pb(px(16.))
     }
 }

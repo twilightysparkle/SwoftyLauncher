@@ -36,6 +36,7 @@ pub(super) enum NewsRow {
 
 #[derive(Clone, Copy)]
 pub(super) enum StackedRow {
+    Hero,
     Banner,
     ArticlesTop,
     Article(usize),
@@ -108,17 +109,17 @@ impl NewsScroll {
             self.show_banner = show_banner;
             if self.revision.is_some() {
                 if show_banner {
-                    self.stacked_rows.insert(0, StackedRow::Banner);
-                    self.stacked.splice(0..0, 1);
-                } else if matches!(self.stacked_rows.first(), Some(StackedRow::Banner)) {
-                    self.stacked_rows.remove(0);
-                    self.stacked.splice(0..1, 0);
+                    self.stacked_rows.insert(1, StackedRow::Banner);
+                    self.stacked.splice(1..1, 1);
+                } else if matches!(self.stacked_rows.get(1), Some(StackedRow::Banner)) {
+                    self.stacked_rows.remove(1);
+                    self.stacked.splice(1..2, 0);
                 }
             }
         }
         if self.short != short {
             self.short = short;
-            if self.show_banner && self.stacked.item_count() > 0 {
+            if self.stacked.item_count() > 0 {
                 self.stacked.remeasure_items(0..1);
             }
         }
@@ -147,6 +148,7 @@ impl NewsScroll {
             }
         }
         self.stacked_rows.clear();
+        self.stacked_rows.push(StackedRow::Hero);
         if show_banner {
             self.stacked_rows.push(StackedRow::Banner);
         }

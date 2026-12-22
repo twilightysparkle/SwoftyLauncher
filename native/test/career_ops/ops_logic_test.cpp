@@ -65,6 +65,246 @@ static void test_seats()
     CHECK(std::strcmp(seat::name(Holder::released), "released") == 0 && std::strcmp(seat::name(Holder::none), "none") == 0);
 }
 
+static void test_seats_without_a_position()
+{
+    using seat::Holder;
+    std::vector<plan::Row> g = {race(147, 483, 1),
+                                {key(28), 483, -1, true, false},
+                                free_agent(7),
+                                race(58, 477, 0),
+                                {0x00070001, 477, 1, true, true},
+                                race(5, 476, 0),
+                                race(6, 476, 1),
+                                free_agent(30)};
+
+    seat::Plan p = seat::plan(g, 7, 483, 0);
+    CHECK(p.refusal.empty() && p.what == Holder::released && p.holder == 28);
+
+    p = seat::plan(g, 5, 483, 0);
+    CHECK(p.refusal.empty() && p.what == Holder::swapped && p.holder == 28 && p.from_team == 476 && p.from_seat == 0);
+
+    g[0].position = -1;
+    CHECK(seat::plan(g, 7, 483, 0).holder == 147);
+    CHECK(seat::plan(g, 7, 483, 1).holder == 28);
+
+    g[1].car = false;
+    p = seat::plan(g, 7, 483, 0);
+    CHECK(p.refusal.empty() && p.what == Holder::none && p.holder == -1);
+
+    g[4] = {0x00070001, 477, -1, true, true};
+    CHECK(seat::plan(g, 30, 477, 1).refusal == "the player's seat is never given away");
+}
+
+static void test_drivers_without_a_number()
+{
+    using seat::Holder;
+    std::vector<plan::Row> g = {race(1, 100, 1), race(2, 100, -1), race(3, 101, 0), race(4, 101, 1), free_agent(9)};
+
+    seat::Plan p = seat::plan(g, 1, 100, 0);
+    CHECK(p.refusal.empty() && p.what == Holder::swapped && p.holder == 2 && p.from_team == 100 && p.from_seat == 1);
+
+    p = seat::plan(g, 2, 101, 0);
+    CHECK(p.refusal.empty() && p.what == Holder::swapped && p.holder == 3 && p.from_team == 100 && p.from_seat == 0);
+
+    p = seat::plan(g, 2, 100, 0);
+    CHECK(p.refusal.empty() && !p.unchanged && p.what == Holder::none && p.holder == -1);
+
+    g = {race(1, 100, 0), race(2, 100, 0), free_agent(8)};
+    CHECK(seat::plan(g, 8, 100, 1).holder == 2 && seat::plan(g, 8, 100, 0).holder == 2);
+    g[1].contracted = true;
+    CHECK(seat::plan(g, 8, 100, 1).holder == 1 && seat::plan(g, 8, 100, 0).holder == 1);
+
+    g = {race(1, 100, -1), race(2, 100, -1), free_agent(9)};
+    g[0].contracted = true;
+    CHECK(seat::plan(g, 9, 100, 0).holder == 2 && seat::plan(g, 9, 100, 1).holder == 2);
+    g[0].contracted = false;
+    g[1].contracted = true;
+    CHECK(seat::plan(g, 9, 100, 0).holder == 1 && seat::plan(g, 9, 100, 1).holder == 1);
+
+    g = {race(1, 100, -1), free_agent(9)};
+    CHECK(seat::plan(g, 9, 100, 0).holder == -1 && plan::seat_of(g, 0) == 0);
+}
+
+static void test_a_created_drivers_seat()
+{
+    plan::Row created{key(7) | 1, 100, 1, true, false};
+    std::vector<plan::Row> g = {race(1, 100, 0), created, free_agent(9), race(3, 101, 0), race(4, 101, 1)};
+    CHECK(seat::plan(g, 9, 100, 1).refusal == "the seat's driver is a created driver, who is never released");
+    CHECK(seat::plan(g, 3, 100, 1).refusal == "the seat's driver is a created driver, who is never released");
+    g.push_back(race(7, 102, 0));
+    CHECK(seat::plan(g, 9, 100, 1).refusal == "the seat's driver is a created driver, who is never released");
+    CHECK(seat::plan(g, 9, 100, 0).holder == 1);
+}
+
+// A Silly Season new-season batch from a player's log: the season change had put the player (created driver, stat 4)
+// at Red Bull and left a stand-in in his McLaren car, with one McLaren and one Ferrari car unusable as seat 2.
+// apply_plan() is execute()'s line-up composition (lineup.cpp) over plan rows.
+static constexpr int kMercedes = 0, kFerrari = 1, kRedBull = 2, kWilliams = 3, kForceIndia = 4, kRenault = 5, kToroRosso = 6,
+                     kHaas = 7, kMcLaren = 8, kSauber = 9;
+
+static int pick_row(const std::vector<plan::Row> &g, uint32_t stat)
+{
+    std::vector<career::ops::rows::Row> view;
+    for (auto &r : g)
+        view.push_back({r.driver, r.team < 0});
+    return career::ops::rows::pick(view, stat);
+}
+
+static void apply_plan(std::vector<plan::Row> &g, const seat::Plan &p)
+{
+    std::vector<plan::Placed> wanted = {{pick_row(g, p.driver), p.team, p.seat}};
+    if (p.what == seat::Holder::swapped)
+        wanted.push_back({pick_row(g, static_cast<uint32_t>(p.holder)), p.from_team, p.from_seat});
+    plan::Screen screened = plan::screen(g, wanted, true);
+    if (screened.refused)
+        return;
+    const std::vector<plan::Placed> &moving = screened.moving;
+    std::vector<int> leaving;
+    if (p.what == seat::Holder::released)
+        leaving.push_back(pick_row(g, static_cast<uint32_t>(p.holder)));
+    plan::Trim extra = plan::trim(g, plan::kept_rows(g, moving, {}), leaving);
+    leaving.insert(leaving.end(), extra.releases.begin(), extra.releases.end());
+    for (auto &m : moving) {
+        plan::Row &r = g[static_cast<size_t>(m.row)];
+        r.team = m.team;
+        r.position = m.seat;
+        r.car = true;
+    }
+    for (auto &m : extra.renumber)
+        g[static_cast<size_t>(m.row)].position = m.seat;
+    for (int i : leaving) {
+        plan::Row &r = g[static_cast<size_t>(i)];
+        CHECK(plan::releasable(r));
+        r = {r.driver, -1, -1, false, r.human, false};
+    }
+    for (auto &r : g)
+        r.contracted = r.car;
+}
+
+static bool drives(const std::vector<plan::Row> &g, uint32_t driver_key, int team)
+{
+    for (auto &r : g)
+        if (r.driver == driver_key)
+            return r.car && r.team == team;
+    return false;
+}
+
+struct Pair {
+    int first, second;
+};
+
+static void season_batch(Pair mclaren, Pair ferrari, int player_seat, bool atiyeh_contracted, bool murray_contracted)
+{
+    const uint32_t player = key(4) | 1;
+    std::vector<plan::Row> g;
+    auto drive = [&](uint32_t stat, int team, int pos) { g.push_back({key(stat), team, pos, true, false, true}); };
+    drive(54, kRenault, 1);
+    drive(58, kFerrari, ferrari.first);
+    drive(0, kMcLaren, mclaren.first);
+    drive(9, kMercedes, 1);
+    drive(2, kMercedes, 0);
+    drive(19, kForceIndia, 0);
+    drive(136, kForceIndia, 1);
+    drive(59, kRenault, 0);
+    drive(10, kHaas, 0);
+    drive(94, kRedBull, 0);
+    drive(62, kHaas, 1);
+    drive(80, kWilliams, 0);
+    drive(161, kSauber, 1);
+    drive(22, kFerrari, ferrari.second);
+    g.back().contracted = murray_contracted;
+    drive(30, kMcLaren, mclaren.second);
+    g.back().contracted = atiyeh_contracted;
+    drive(145, kSauber, 0);
+    drive(160, kToroRosso, 1);
+    drive(169, kToroRosso, 0);
+    drive(163, kWilliams, 1);
+    g.push_back({player, kRedBull, player_seat, true, true, true});
+    for (uint32_t stat : {4, 50, 113, 148, 208, 209, 146, 175, 172, 17})
+        g.push_back(free_agent(stat));
+
+    struct Call {
+        uint32_t stat;
+        int team, seat;
+    };
+    const Call calls[] = {{4, kMcLaren, 1},      {50, kFerrari, 1},  {113, kRedBull, 0}, {62, kMercedes, 0}, {59, kForceIndia, 0},
+                          {148, kForceIndia, 1}, {208, kRenault, 0}, {209, kRenault, 1}, {146, kHaas, 0},    {175, kHaas, 1},
+                          {172, kToroRosso, 0},  {17, kWilliams, 1}, {54, kSauber, 0}};
+    for (auto &c : calls) {
+        seat::Plan p = seat::plan(g, c.stat, c.team, c.seat);
+        CHECK(p.refusal.empty());
+        if (p.refusal.empty() && !p.unchanged)
+            apply_plan(g, p);
+    }
+
+    for (int team = 0; team < 10; ++team) {
+        int cars = 0, seats = 0;
+        for (auto &r : g)
+            if (r.car && r.team == team) {
+                ++cars;
+                seats |= r.position >= 0 ? 1 << r.position : 0;
+            }
+        CHECK(cars == 2);
+        CHECK(team == kRedBull ? (seats & 1) != 0 : seats == 3);
+    }
+    CHECK(drives(g, player, kRedBull) && drives(g, key(113), kRedBull));
+    CHECK(drives(g, key(4), kMcLaren) && drives(g, key(50), kFerrari));
+    CHECK(drives(g, key(0), kMcLaren) != drives(g, key(30), kMcLaren));
+    CHECK(drives(g, key(58), kFerrari) != drives(g, key(22), kFerrari));
+    bool stand_in_numbered_alone = mclaren.first < 0 && mclaren.second == 0;
+    if (!atiyeh_contracted)
+        CHECK(drives(g, key(0), kMcLaren) == !stand_in_numbered_alone);
+}
+
+static void test_a_season_batch()
+{
+    const Pair numbers[] = {{0, -1}, {-1, 0}, {-1, -1}, {0, 0}};
+    for (const Pair &m : numbers)
+        for (const Pair &f : numbers)
+            for (int player_seat : {1, -1})
+                for (bool atiyeh : {false, true})
+                    for (bool murray : {false, true}) {
+                        int before = failures;
+                        season_batch(m, f, player_seat, atiyeh, murray);
+                        if (failures != before) {
+                            std::printf("  mclaren %d/%d ferrari %d/%d player %d contracted %d %d\n", m.first, m.second, f.first,
+                                        f.second, player_seat, atiyeh, murray);
+                            return;
+                        }
+                    }
+}
+
+static void test_a_swap_next_to_an_unnumbered_player()
+{
+    std::vector<plan::Row> g = {race(1, 100, 0), race(2, 100, 1), race(3, 101, -1), {key(4) | 1, 101, -1, true, true}};
+    g[0].contracted = g[1].contracted = g[2].contracted = true;
+    seat::Plan p = seat::plan(g, 3, 100, 0);
+    CHECK(p.refusal.empty() && p.what == seat::Holder::swapped && p.holder == 1 && p.from_team == 101);
+    std::vector<plan::Row> before = g;
+    apply_plan(g, p);
+    for (size_t i = 0; i < g.size(); ++i)
+        CHECK(g[i].team == before[i].team && g[i].position == before[i].position && g[i].car == before[i].car);
+
+    plan::Screen s = plan::screen(g, {{2, 100, 0}, {0, 101, p.from_seat}}, true);
+    CHECK(s.refused && s.moving.empty() && s.held[0] < 0 && s.held[1] == 3);
+    s = plan::screen(g, {{2, 100, 0}, {0, 101, p.from_seat}}, false);
+    CHECK(!s.refused && s.moving.size() == 1 && s.moving[0].row == 2);
+
+    for (int seat : {0, 1})
+        CHECK(plan::blocked(g, 2, 101, seat, {{2, 101, seat}}) < 0);
+    CHECK(plan::blocked(g, 0, 101, 0, {{0, 101, 0}}) >= 0 || plan::blocked(g, 0, 101, 1, {{0, 101, 1}}) >= 0);
+}
+
+static void test_a_repeated_number_on_the_other_seat()
+{
+    std::vector<plan::Row> g = {race(1, 100, 0), race(2, 100, 1), race(3, 100, 1), free_agent(9)};
+    CHECK(plan::occupant(g, 100, 0, 3) == 0);
+    CHECK(seat::plan(g, 9, 100, 0).holder == 1);
+    CHECK(plan::occupant(g, 100, 1, 3) != 0);
+    g[0].position = 1;
+    CHECK(plan::occupant(g, 100, 0, 3) == 2);
+}
+
 static void test_numbers()
 {
     using numbers::Error;
@@ -173,6 +413,12 @@ int main()
 {
     test_driver_rows();
     test_seats();
+    test_seats_without_a_position();
+    test_drivers_without_a_number();
+    test_a_created_drivers_seat();
+    test_a_season_batch();
+    test_a_swap_next_to_an_unnumbered_player();
+    test_a_repeated_number_on_the_other_seat();
     test_numbers();
     test_driver_ids();
     test_fuel_sets();

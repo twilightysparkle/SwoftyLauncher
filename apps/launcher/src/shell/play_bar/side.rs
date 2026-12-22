@@ -9,12 +9,11 @@ use gpui_kit::component::{Disableable, Icon, Side as MenuSide, Sizable, h_flex, 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::StoreId;
-use swofty_core::updates::updater::Gate;
 use swofty_i18n::{tr, trf, trn};
 
-use super::{HEIGHT, badge, launch_failed, link, status_row};
+use super::{badge, launch_failed, link, status_row};
+use crate::shell::Shell;
 use crate::shell::games::{Side, SideState, store_label};
-use crate::shell::{PlayState, Shell};
 use crate::ui::theme::Palette;
 
 fn store_colour(store: Option<StoreId>, p: Palette) -> Hsla {
@@ -27,50 +26,13 @@ fn store_colour(store: Option<StoreId>, p: Palette) -> Hsla {
 }
 
 impl Shell {
-    pub(super) fn side_play_bar(
+    pub(super) fn side_info(
         &self,
         side: &Side,
         p: Palette,
         wide: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let gate = self.update_gate(&self.play_state());
-        let needs_updates = side.state() == SideState::Ready && self.manager_updates_take_play();
-        h_flex()
-            .h(px(HEIGHT))
-            .flex_shrink_0()
-            .bg(p.chrome)
-            .border_t_1()
-            .border_color(p.border_variant)
-            .child(self.game_picker(p, cx))
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .items_center()
-                    .pl(px(16.))
-                    .pr(px(16.))
-                    .gap(px(20.))
-                    .child(self.side_info(side, p, wide, cx))
-                    .child(match self.update_status(gate, status_row(), p, cx) {
-                        Some(row) => row.into_any_element(),
-                        None if needs_updates => self
-                            .addon_update_status(&PlayState::Ready, status_row(), p, cx)
-                            .map_or_else(|| self.side_status(side, p), |row| row.into_any_element()),
-                        None => self.side_status(side, p),
-                    })
-                    .child(self.footer_links(p, cx))
-                    .child(match gate {
-                        Gate::Play if needs_updates => self.addon_update_button(p, cx),
-                        Gate::Play => self.side_button(side, p, cx),
-                        _ => self.update_button(gate, p, cx),
-                    }),
-            )
-            .into_any_element()
-    }
-
-    fn side_info(&self, side: &Side, p: Palette, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let width = if wide { 320. } else { 240. };
         let name = side.def.info.name;
         let muted = |s: String| {
@@ -200,7 +162,7 @@ impl Shell {
             .into_any_element()
     }
 
-    fn side_status(&self, side: &Side, p: Palette) -> AnyElement {
+    pub(super) fn side_status(&self, side: &Side, p: Palette) -> AnyElement {
         let dot = |c: Hsla| div().size(px(7.)).rounded_full().bg(c).flex_shrink_0();
         let row = status_row();
         let addons = match side.on() {
@@ -287,7 +249,7 @@ impl Shell {
         }
     }
 
-    fn side_button(&self, side: &Side, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn side_button(&self, side: &Side, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let state = side.state();
         let (icon, label, bg, fg, enabled) = match state {
             SideState::Ready => (IconName::Play, tr("Play"), p.accent, p.on_accent, true),
@@ -323,9 +285,9 @@ impl Shell {
         div()
             .id("play")
             .h(px(52.))
-            .w(px(170.))
+            .w(px(super::PLAY_WIDTH))
             .flex_shrink_0()
-            .rounded(px(9.))
+            .rounded(px(10.))
             .when(invited, |d| d.shadow(super::invited_ring(p)))
             .bg(bg)
             .text_color(fg)
@@ -333,7 +295,6 @@ impl Shell {
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .when(!ready, |d| d.border_1().border_color(p.border))
             .when(ready, |d| d.hover(move |s| s.bg(p.accent_hover)))
             .when(running, |d| d.hover(move |s| s.bg(p.selected)))
             .when(enabled, |d| d.cursor_pointer())

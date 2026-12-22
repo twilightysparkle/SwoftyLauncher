@@ -30,5 +30,7 @@ inline constexpr address<"Render_Texture_CreateFromResource"> Render_Texture_Cre
 inline constexpr address<"Render_Write_PngFile"> Render_Write_PngFile{}; // L2 experimental
 inline constexpr address<"Render_XeSS_Evaluate"> Render_XeSS_Evaluate{}; // L2 experimental
 inline constexpr address<"Render_XeSS_PrepareInputs"> Render_XeSS_PrepareInputs{}; // L2 experimental
+inline constexpr data<"g_Render_CommandContextTlsIndex", uint32_t> g_Render_CommandContextTlsIndex{}; // L2 experimental
+inline constexpr data<"g_Render_GfxDevice", void *> g_Render_GfxDevice{}; // L2 experimental
 
 }

@@ -32,6 +32,10 @@ An addon's page shows 18 rows. When it has more, moving past the bottom row slid
 
 Only addons have settings. A mod's page shows its id, author and version; a track's page shows its track code, author and version. For an addon with no settings, you'll see its id and version. That makes **ADDON SETTINGS** the one place in game to see everything a profile turns on.
 
+## Addon settings during a session
+
+While a session is paused, the **Addon Settings** prompt (F9 or R3) opens a separate list of enabled addons with live settings available during the session. These settings are explicitly opted in by the addon author. Back returns to the pause menu, and changes are saved to the same active profile.
+
 ## When changes take effect
 
 Your changes save to the active profile, but when they take effect depends on the setting: a live setting reaches the addon at once, while a database setting applies after you restart the game. You can also find these settings in the launcher, in each addon's row on the **Addons** page.
@@ -43,6 +47,16 @@ If the game build isn't recognised, the **ADDON SETTINGS** entry may be unavaila
 SwoftyMod splits the era picker of **Grand Prix** and **Time Trial** into two rows. The top row, **Built In**, holds the game's own eras, such as F1 2026 and F2 2026. The bottom row, **Addons**, holds the eras that addons add. Each row scrolls sideways on its own; press **Up** or **Down** to move between them.
 
 Some addons, such as imported season mods, replace this menu with their own copy. When SwoftyMod can't edit that copy, the menu stays as the addon made it, without the Addons row, while the addon is on. The build shows a warning that names the addon.
+
+## Career year in Grand Prix titles
+
+Turn on **Career year in Grand Prix titles** in SwoftyMod's settings to advance the year in the race intro and starting grid. In an F1 2026 career, for example, the second season shows 2027 and the third shows 2028. The year follows the loaded save, including when you resume an existing career.
+
+Season packages supply their own year. For example, a 2008 season on the F1 2025 career uses 2008. Progressive Career uses the year it reports for the current season and keeps the original title until that report arrives.
+
+On a [custom track](/reference/mods/tracks#the-track-s-name), a Grand Prix title without a year gets one from the first season. For example, **Test Ring Grand Prix** becomes **Test Ring Grand Prix 2026** and then **Test Ring Grand Prix 2027**. The setting works with separate intro and grid translations and with a shared [Grand Prix name](/std/systems/tracks#names-and-cameras). A title that already contains 2025 or 2026 uses the career year in place of that date. Historical dates and keys shared with the circuit name or city are left alone.
+
+This setting is off by default and takes effect the next time you press **Play**. It applies to single-player F1 2025 and F1 2026 Driver Career, My Team and Progressive Career. It changes the year in the title text only. The series logo, calendar and save stay the same.
 
 ## HUD editor
 

@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 
 use crate::commands::{
     addons, build, career, db, dev, game, games, hud, laps, levels, logs, offline, play, postfx, profile,
-    registry, run, saves, settings, setup, shaders, steam, testing, tools, update, usage,
+    registry, run, saves, settings, setup, shaders, steam, testing, tools, uninstall, update, usage,
 };
 
 #[derive(Parser)]
@@ -60,6 +60,10 @@ pub(crate) enum Command {
         about = "Put the game folder and prefix back to the baseline: roll back journals, remove additions"
     )]
     Restore(build::RestoreArgs),
+    #[command(
+        about = "Before removing the launcher: take its files out of every game it changed (F1 25, F1 Manager 2024, Overcooked 2)"
+    )]
+    Uninstall(uninstall::UninstallArgs),
     #[command(
         subcommand,
         alias = "mods",

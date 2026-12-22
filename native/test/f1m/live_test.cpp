@@ -132,6 +132,28 @@ struct Fake final : f1m::Platform {
 };
 
 // Every row of the shipped database resolved, at a fake address of its own.
+// FMemory::Malloc and Free at two of the fake game's addresses.
+struct GameHeap {
+    std::map<uintptr_t, std::unique_ptr<uint8_t[]>> blocks;
+    int bad_frees = 0;
+
+    GameHeap(Fake &p, uintptr_t malloc_at, uintptr_t free_at)
+    {
+        p.fns[malloc_at] = [this, &p](uintptr_t n, uintptr_t, uintptr_t) {
+            auto block = std::make_unique<uint8_t[]>(n);
+            auto ptr = reinterpret_cast<uintptr_t>(block.get());
+            p.allow(block.get(), n);
+            blocks[ptr] = std::move(block);
+            return ptr;
+        };
+        p.fns[free_at] = [this](uintptr_t ptr, uintptr_t, uintptr_t) {
+            bad_frees += ptr && !blocks.erase(ptr);
+            return uintptr_t(0);
+        };
+    }
+    bool owns(uintptr_t ptr) const { return blocks.count(ptr) != 0; }
+};
+
 std::map<std::string, f1m::RowResult> all_rows()
 {
     std::map<std::string, f1m::RowResult> rows;
@@ -230,7 +252,7 @@ static void database()
     expect(patterns >= 79 && pending >= 1, "the database has the RE lane's rows and the core's pending ones");
     expect(known_build("1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356") != nullptr,
            "the RE lane's build file is the known build");
-    expect(capability_defs().size() == 18, "eighteen capabilities, with career.humans, career.looks, career.guard, track.slots, "
+    expect(capability_defs().size() == 19, "nineteen capabilities, with career.humans, career.looks, career.guard, track.slots, "
                                            "track.ai_base, track.guard, heap.guard, sql.guard, track.entry, track.fallback and "
                                            "career.advance_lock and string.guard");
     auto t = table();
@@ -600,6 +622,14 @@ static void time_scale()
     auto layers = parse_layers("[1, 2, 255]", &why);
     expect(layers && layers->size() == 3, "layers parse");
     expect(!parse_layers("[256]", &why) && !parse_layers("[1.5]", &why) && !parse_layers("{}", &why), "a layer is 0..255");
+    auto named = parse_layers("[\"pit_options\", \"strategy\", \"notifications\", \"car_modals\", 9]", &why);
+    expect(named && *named == std::vector<uint8_t>({8, 7, 19, 3, 17, 18, 9}),
+           "the documented names map to the game's pause layers");
+    expect(!parse_layers("[\"pit_optionz\"]", &why) && why.find("pit_optionz") != std::string::npos,
+           "an unknown name is refused by name");
+    f.set(*named);
+    expect(!f.push(8, true, 0.0f) && !f.push(19, true, 0.0f) && !f.push(18, true, 0.0f) && f.push(2, true, 0.0f),
+           "named layers skip their pause and leave the user's own pause");
 }
 
 static void race()
@@ -767,6 +797,11 @@ static void race()
     l.puppet(false);
     expect(l.no_pause_layers("[2]").ok() && !l.on_time_scale_push(2, true, 0.0f) && !l.on_time_scale_pop(2),
            "no_pause_layers filters the shared time-scale setter");
+    expect(l.no_pause_layers("[\"pit_options\",\"strategy\",\"notifications\",\"car_modals\"]").ok() &&
+               !l.on_time_scale_push(8, true, 0.0f) && !l.on_time_scale_push(3, true, 0.0f) &&
+               l.on_time_scale_push(2, true, 0.0f),
+           "no_pause_layers takes the documented names");
+    expect(l.no_pause_layers("[\"menus\"]").code == Code::refused, "an unknown layer name refuses the call");
     expect(pit_release_refusal(0, 0) == std::nullopt, "no block, no hold: the game releases");
 }
 
@@ -921,20 +956,44 @@ static void career()
         steps.push_back("rebuild");
         return uintptr_t(0);
     };
-    std::string note;
-    expect(import_career(p, s, h, image.data(), image.size(), &note).ok() && loaded == image &&
+    // The game's allocator, and a LoadImage that keeps the image's data as the database manager's file store does.
+    GameHeap heap(p, 0x700, 0x600);
+    s.malloc = 0x700;
+    s.free = 0x600;
+    uintptr_t stored = 0;
+    auto keeps = [&](uintptr_t, uintptr_t img, uintptr_t) {
+        steps.push_back("load");
+        auto *arr = *reinterpret_cast<ByteArray **>(img);
+        loaded.assign(reinterpret_cast<char *>(arr->data), static_cast<size_t>(arr->num));
+        stored = reinterpret_cast<uintptr_t>(arr->data);
+        *arr = {};
+        return uintptr_t(1);
+    };
+    auto reads = p.fns[0x300];
+    p.fns[0x300] = keeps;
+    expect(import_career(p, s, h, image.data(), image.size()).ok() && loaded == image && heap.owns(stored) &&
+               heap.blocks.size() == 1,
+           "the image data the game keeps is the game's own memory, still allocated, and the array around it is freed");
+    p.fns[0x300] = reads;
+    heap.blocks.clear();
+    steps.clear();
+    expect(import_career(p, s, h, image.data(), image.size()).ok() && loaded == image && heap.blocks.empty() &&
                steps == std::vector<std::string>{"release", "load", "rebuild"} && handler[career::HANDLER_LOADED] == 1,
            "an import runs the game's steps on the image");
     steps.clear();
     accept = false;
-    auto st = import_career(p, s, h, image.data(), image.size(), &note);
+    auto st = import_career(p, s, h, image.data(), image.size());
     expect(st.code == Code::failed && steps == std::vector<std::string>{"release", "load", "failed", "rebuild"} &&
                handler[career::HANDLER_LOADED] == 0,
            "a refused image runs the game's failure step and writes its result, as the game's import does");
-    expect(import_career(p, s, h, "not a db at all!", 16, &note).code == Code::refused, "bytes that are not SQLite are refused");
+    expect(heap.blocks.empty() && heap.bad_frees == 0, "a refused image is freed once");
+    p.fns[0x700] = [](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t(0); };
+    steps.clear();
+    expect(import_career(p, s, h, image.data(), image.size()).code == Code::failed && steps.empty() && p.locks == p.unlocks,
+           "without memory for the image the career is left alone and the lock is given back");
+    expect(import_career(p, s, h, "not a db at all!", 16).code == Code::refused, "bytes that are not SQLite are refused");
     p.held_elsewhere = true;
-    expect(import_career(p, s, h, image.data(), image.size(), &note).code == Code::busy,
-           "an import is busy under another's lock");
+    expect(import_career(p, s, h, image.data(), image.size()).code == Code::busy, "an import is busy under another's lock");
     p.held_elsewhere = false;
 
     Live l;
@@ -1742,12 +1801,56 @@ static void humans()
     expect(l.on_ai_team_filter(1) && !l.on_ai_team_filter(3) && !l.on_ai_team_filter(7),
            "the filter keeps human teams off the AI list");
     expect(l.human_teams(&json).ok() && json == "[3,7]", "human_teams answers what the last list build applied");
-    expect(l.set_human_teams("[3]", &result).ok() && has(result, "next_load"),
-           "after a list build a change applies at the next load");
+    expect(l.set_human_teams("[3]", &result).ok() && has(result, "now"),
+           "after a list build a change is taken off the live list at the next tick, not at the next load");
     expect(l.human_teams(&json).ok() && json == "[3,7]", "until then the last build's teams stay in effect");
     expect(l.set_human_teams("{\"teams\": [4]}", &result).ok(), "the room engine's {teams: [...]} shape is taken as the list");
     expect(l.set_human_teams("{}", &result).code == Code::refused && l.set_human_teams("[\"x\"]", &result).code == Code::refused,
            "team ids are a list of numbers");
+}
+
+static void humans_prune()
+{
+    using namespace f1m;
+    Fake p;
+    std::vector<int64_t> teams = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0};
+    std::vector<uint8_t> manager(0x200, 0);
+    auto put = [&](size_t off, auto x) { std::memcpy(manager.data() + off, &x, sizeof x); };
+    auto count = [&] {
+        int32_t n = 0;
+        std::memcpy(&n, manager.data() + 0x168, sizeof n);
+        return n;
+    };
+    put(0x160, reinterpret_cast<uintptr_t>(teams.data()));
+    put(0x168, int32_t{10});
+    put(0x16c, int32_t{12});
+    p.allow(manager.data(), manager.size());
+    p.allow(teams.data(), teams.size() * sizeof(int64_t));
+    uintptr_t mgr = reinterpret_cast<uintptr_t>(manager.data());
+
+    auto r = humans::prune_teams(p, mgr, {});
+    expect(r.read && r.removed.empty() && count() == 10, "no human teams leave the list alone");
+    r = humans::prune_teams(p, mgr, {3, 7, 99});
+    expect(r.read && r.removed == std::vector<int64_t>({3, 7}) && count() == 8,
+           "a list built before the humans were known loses exactly their teams");
+    expect(std::vector<int64_t>(teams.begin(), teams.begin() + 8) == std::vector<int64_t>({1, 2, 4, 5, 6, 8, 9, 10}),
+           "the other AI teams keep their order");
+    r = humans::prune_teams(p, mgr, {3, 7});
+    expect(r.read && r.removed.empty() && count() == 8, "pruning twice changes nothing more");
+    r = humans::prune_teams(p, mgr, {1, 2, 4, 5, 6, 8, 9, 10});
+    expect(r.read && r.removed.size() == 8 && count() == 0, "a list of only human teams empties");
+
+    put(0x168, int32_t{3});
+    teams = {1, 2, 99999};
+    r = humans::prune_teams(p, mgr, {1});
+    expect(!r.read && r.removed.empty() && count() == 3 && teams[0] == 1, "a key that is no team id writes nothing");
+    put(0x168, int32_t{20});
+    r = humans::prune_teams(p, mgr, {1});
+    expect(!r.read && count() == 20, "a count past the capacity writes nothing");
+    put(0x168, int32_t{3});
+    put(0x160, uintptr_t{0});
+    expect(!humans::prune_teams(p, mgr, {1}).read && !humans::prune_teams(p, 0, {1}).read,
+           "no list and no manager read as not read");
 }
 
 static void humans_handback()
@@ -2284,6 +2387,7 @@ int main()
     advance_lock();
     track_fallback();
     humans();
+    humans_prune();
     humans_handback();
     base64_round_trip();
     return check::done("f1m live");

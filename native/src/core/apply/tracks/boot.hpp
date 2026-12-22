@@ -348,6 +348,35 @@ inline std::size_t declare_data_variants(registry::Store &st, const Plan &p)
     return n;
 }
 
+// Read the actual bindings after track.add and registry records have both supplied their names.
+// A child with no TrackNameData block inherits the parent's entire block.
+inline GrandPrixTitles gp_titles(const Db &db, const Tables &tables, const std::string &code, std::string dataset)
+{
+    const Table sets = Table::of(tables.datasets);
+    if (!sets.ok || !tables.track_data.path)
+        return {};
+    for (size_t left = sets.len(db); left && !dataset.empty(); --left) {
+        auto set = sets.row_of(db, dataset, "_metadata_");
+        if (!set)
+            break;
+        auto data = Table::nested(*set, *tables.track_data.path).row_of(db, code, "track");
+        if (data && db.count(sub_count(*data, "TrackNameData").h).value_or(0)) {
+            auto names = row(sub_table(*data, "TrackNameData"), 0);
+            auto event = [&](const char *field) {
+                auto key = text_at(db, names, field).value_or("");
+                // A registry track without its own GP name can reuse the menu title or location.
+                for (auto label : {"title", "circuit", "city_name", "city_name_short", "country_name", "acronym_name"})
+                    if (text_at(db, names, label) == key)
+                        return std::string{};
+                return key;
+            };
+            return {event("gp_long_name"), event("gp_long_name_multiline")};
+        }
+        dataset = text_at(db, *set, "parent_data_set").value_or("");
+    }
+    return {};
+}
+
 // The effective base: every row with assets in row order (a row an older track holds is its, a dormant row a record
 // fills is the record's), then the record tracks with rows of their own, and each venue's resolved track.
 inline Base make_base(const Scan &scan, const std::vector<Older> &older, const Plan &p, const std::vector<std::string> &venue_ids,
